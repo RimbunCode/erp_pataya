@@ -4,6 +4,7 @@ namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
+use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -66,7 +67,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'supplier.id'                      => ['required', new ExistsExcludingTrashed('suppliers')],
             'supplier.*'                       => ['nullable'],
             'currency.code'                    => ['nullable', 'exists:currencies,code'],
-            'exchange_rate'                    => ['nullable', 'numeric'],
+            'exchange_rate'                    => ExchangeRateInputRules::make(),
             'external_note'                    => ['nullable', 'string'],
             'supplier_invoice'                 => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),

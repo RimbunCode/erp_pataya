@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Finances\Currency;
 
-use App\Enums\RateType;
 use App\Exceptions\Finances\ImmutableRateException;
 use App\Exceptions\Finances\InvalidJournalException;
 use App\Models\Core\CoreSetting;
@@ -21,6 +20,7 @@ use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\SalesInvoiceService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -160,7 +160,7 @@ class DocumentExchangeRateTraceTest extends TestCase {
         $rate = $this->makeRate('USD', 'IDR', '15500', '2026-11-27');
         $this->referenceRate($rate);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
         DB::table('exchange_rates')->where('id', $rate->id)->delete();
     }
 
@@ -168,7 +168,7 @@ class DocumentExchangeRateTraceTest extends TestCase {
         $rate = $this->makeRate('USD', 'IDR', '15500', '2026-11-27');
         $rate->delete();
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
         SalesInvoice::factory()->create(['exchange_rate_id' => $rate->id]);
     }
 
@@ -227,7 +227,6 @@ class DocumentExchangeRateTraceTest extends TestCase {
         $this->assertSame($rate->id, $line->exchange_rate_id);
     }
 
-
     public function test_foreign_invoice_posts_base_amounts_with_foreign_trace_on_receivable_line(): void {
         $rate    = $this->makeRate('USD', 'IDR', '15000', '2026-11-20');
         $invoice = $this->makeSalesInvoice($this->receivable, $this->sales, [
@@ -244,7 +243,7 @@ class DocumentExchangeRateTraceTest extends TestCase {
         $revenue    = $this->ledgerOf($invoice)->firstWhere('account_id', $this->sales->id);
 
         // 2 x 1.000 USD + pajak (nilai dokumen dalam USD) dikalikan 15.000 menjadi nilai dasar.
-        $this->assertEqualsWithDelta($invoice->amount * 15000, $receivable->debit, 0.01);
+        $this->assertEqualsWithDelta((float) $receivable->foreign_debit * 15000, $receivable->debit, 0.01);
         $this->assertEqualsWithDelta($receivable->debit, $revenue->credit, 0.01);
         $this->assertSame('USD', $receivable->foreign_currency_code);
         $this->assertEqualsWithDelta($invoice->amount, (float) $receivable->foreign_debit, 0.01);

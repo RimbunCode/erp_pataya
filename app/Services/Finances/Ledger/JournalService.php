@@ -231,7 +231,7 @@ final class JournalService {
 
         $ids = array_keys($ids);
         sort($ids);
-        ExchangeRate::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        ExchangeRate::query()->whereIn('id', $ids)->orderBy('id')->sharedLock()->get();
     }
 
     private function insertJournal(JournalDraft $draft, NormalizedJournal $normalized, ?string $currencyCode, ?FiscalPeriod $period): Journal {

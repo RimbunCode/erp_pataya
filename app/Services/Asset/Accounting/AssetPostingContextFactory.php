@@ -9,6 +9,7 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Sales\Accounting\SalesInvoicePostingContextFactory;
@@ -88,7 +89,16 @@ final class AssetPostingContextFactory {
         $line->loadMissing(['item' => fn ($query) => $query->withTrashed()]);
         $variant  = $line->item;
         $discount = (float) $line->discount_amount;
-        $split    = $discount > 0
+        // Sales Invoice valas: hasil penjualan dan diskon baris (mata uang dokumen) dikonversi ke mata uang dasar dengan kurs
+        // tersimpan Sales Invoice, sama dengan jurnal SI yang kini mengkredit pendapatan dalam nilai dasar (Finance Fase 4).
+        $fx          = DocumentFxScaler::fromDocument($line->salesInvoice);
+        $lineAmounts = ['amount' => $proceeds, 'gross_amount' => $proceeds + $discount, 'discount_amount' => $discount];
+        if ($fx !== null) {
+            $lineAmounts = $fx->rawAmounts($lineAmounts);
+            $proceeds    = $fx->base($proceeds);
+            $discount    = $fx->base($discount);
+        }
+        $split = $discount > 0
             && ($this->salesInvoiceFactory ?? app(SalesInvoicePostingContextFactory::class))
                 ->postsDiscountSplit($line->salesInvoice, $invoiceDate ?? $transactionDate);
 
@@ -111,7 +121,7 @@ final class AssetPostingContextFactory {
             ],
             masterAccounts: $this->masters($accounts, ['gain_loss_disposal', 'fixed_asset', 'accumulated_depreciation']),
             lines: [new LineAttributes(
-                amounts: ['amount' => $proceeds, 'gross_amount' => $proceeds + $discount, 'discount_amount' => $discount],
+                amounts: $lineAmounts,
                 itemType: $variant?->type !== null ? (string) $variant->type : null,
                 isStockItem: $variant?->is_stock_item !== null ? (bool) $variant->is_stock_item : null,
                 itemCategoryId: $variant?->category_id !== null ? (string) $variant->category_id : null,

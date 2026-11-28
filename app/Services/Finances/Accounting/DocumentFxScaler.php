@@ -7,6 +7,7 @@ use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\TaxComponentLine;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -55,9 +56,32 @@ final class DocumentFxScaler {
         return (float) Decimal::multiply(Decimal::normalize($amount), $this->rate);
     }
 
-    /** Jumlah asing untuk baris piutang/utang (jumlah apa adanya di mata uang dokumen). */
-    public function foreign(float $amount): ForeignAmount {
-        return new ForeignAmount($this->currencyCode, Decimal::normalize($amount), $this->rate, $this->exchangeRateId);
+    /** Presisi jumlah asing yang tersimpan di jurnal (`foreign_debit/credit` decimal(20,4)). */
+    private const FOREIGN_SCALE = 4;
+
+    /** Jumlah dibulatkan HALF_UP ke presisi tersimpan, sebagai string desimal. */
+    public function stored(float $amount): string {
+        return Decimal::roundHalfUp(Decimal::normalize($amount), self::FOREIGN_SCALE);
+    }
+
+    /**
+     * Total dokumen valas yang konsisten dengan jumlah asing TERSIMPAN (decimal(20,4)): nilai dasar diturunkan dari
+     * total asing yang sudah dibulatkan, sehingga pembalikan jurnal (yang membaca nilai tersimpan) lolos validasi
+     * asing × kurs. `$delta` = selisih nilai dasar baru terhadap nilai mentah (`raw($total)`), yang diserap baris
+     * pendapatan/beban terbesar lewat `lines()` agar jurnal tetap seimbang.
+     *
+     * @return array{base: float, delta: float, control: ForeignAmount}
+     */
+    public function totals(float $total, float $withholding): array {
+        $storedTotal       = $this->stored($total);
+        $storedWithholding = $this->stored($withholding);
+        $base              = $this->base((float) $storedTotal);
+
+        return [
+            'base'    => $base,
+            'delta'   => round($base - $this->raw($total), 8),
+            'control' => new ForeignAmount($this->currencyCode, (string) BigDecimal::of($storedTotal)->minus($storedWithholding), $this->rate, $this->exchangeRateId),
+        ];
     }
 
     /**
@@ -72,14 +96,35 @@ final class DocumentFxScaler {
      * @param  list<LineAttributes>  $lines
      * @return list<LineAttributes>
      */
-    public function lines(array $lines): array {
-        return array_map(fn (LineAttributes $line): LineAttributes => new LineAttributes(
+    public function lines(array $lines, float $delta = 0.0): array {
+        $scaled = array_map(fn (LineAttributes $line): LineAttributes => new LineAttributes(
             $this->rawAmounts($line->amounts),
             $line->itemType,
             $line->isStockItem,
             $line->itemCategoryId,
             $line->lineId,
         ), $lines);
+
+        if ($delta === 0.0 || $scaled === []) {
+            return $scaled;
+        }
+
+        // Selisih pembulatan total asing tersimpan diserap baris terbesar (`amount` dan `gross_amount` bergeser sama).
+        $largest = 0;
+        foreach ($scaled as $index => $line) {
+            if (abs($line->amount('amount')) > abs($scaled[$largest]->amount('amount'))) {
+                $largest = $index;
+            }
+        }
+        $amounts = $scaled[$largest]->amounts;
+        foreach (['amount', 'gross_amount'] as $key) {
+            if (isset($amounts[$key])) {
+                $amounts[$key] = (float) $amounts[$key] + $delta;
+            }
+        }
+        $scaled[$largest] = new LineAttributes($amounts, $scaled[$largest]->itemType, $scaled[$largest]->isStockItem, $scaled[$largest]->itemCategoryId, $scaled[$largest]->lineId);
+
+        return $scaled;
     }
 
     /**
@@ -92,8 +137,9 @@ final class DocumentFxScaler {
      */
     public function components(array $components): array {
         $withholdingForeign = array_sum(array_map(static fn (TaxComponentLine $component): float => $component->withholding ? $component->amount : 0.0, $components));
-        $remaining          = $this->base($withholdingForeign);
-        $lastWithholding    = null;
+        // Potongan asing dibulatkan ke presisi tersimpan lebih dulu (konsisten dengan `totals()`).
+        $remaining       = $this->base((float) $this->stored($withholdingForeign));
+        $lastWithholding = null;
         foreach ($components as $index => $component) {
             if ($component->withholding) {
                 $lastWithholding = $index;
@@ -105,7 +151,7 @@ final class DocumentFxScaler {
             if ($component->withholding) {
                 $amount    = $index === $lastWithholding ? $remaining : min($remaining, $this->base($component->amount));
                 $remaining = round($remaining - $amount, 6);
-                $result[]  = $this->rebuild($component, $amount, $component->lineShares);
+                $result[]  = $this->rebuild($component, $amount, $this->rawAmounts($component->lineShares));
 
                 continue;
             }

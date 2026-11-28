@@ -56,9 +56,10 @@ final class PurchaseInvoicePostingContextFactory {
         $controlForeign = null;
         $discountSplit  = $this->discountSplitActive($lines, $transactionDate, $purchaseInvoice, $isReturn);
         if ($fx !== null) {
-            $controlForeign = $fx->foreign($totalAmount - $this->sum($withholding));
-            $totalAmount    = $fx->base($totalAmount);
-            $lines          = $fx->lines($lines);
+            $fxTotals       = $fx->totals($totalAmount, $this->sum($withholding));
+            $controlForeign = $fxTotals['control'];
+            $lines          = $fx->lines($lines, $fxTotals['delta']);
+            $totalAmount    = $fxTotals['base'];
             $components     = $fx->components([...$taxComponents, ...$withholding]);
             $withholding    = array_values(array_filter($components, static fn (TaxComponentLine $component): bool => $component->withholding));
         } else {

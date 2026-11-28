@@ -14,8 +14,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Hasil (`array`) langsung dapat digabung ke atribut dokumen:
  * - `exchange_rate`: nilai dasar per 1 unit mata uang dokumen. Untuk kurs kebalikan (baris tersimpan `dasar -> dokumen`)
- *   nilainya `1/kurs tersimpan` pada 8 digit (`FxConversion::$rate`); jejaknya (`exchange_rate_id` menunjuk baris
- *   kebalikan, arahnya terbaca dari `from_currency_code`/`to_currency_code` baris itu).
+ *   nilainya `1/kurs tersimpan` pada 8 digit; jejaknya (`exchange_rate_id` menunjuk baris kebalikan, arahnya terbaca dari
+ *   `from_currency_code`/`to_currency_code` baris itu).
  * - `exchange_rate_id/type/date/source`: jejak. Seluruhnya null untuk dokumen mata uang dasar.
  *
  * Kurs ketikan pengguna: sama dengan kurs master -> jejak master; berbeda, atau master tidak ada -> diterima apa adanya
@@ -61,16 +61,22 @@ final class DocumentExchangeRateResolver {
 
         $typed = $this->typed($typedRate);
 
-        if ($conversion !== null && ($typed === null || Decimal::compare($typed, $conversion->rate) === 0)) {
-            $this->lockRate($conversion->exchangeRateId);
+        if ($conversion !== null) {
+            // Kunci baris dulu, lalu pakai NILAI dari pembacaan berkunci (current read): di MySQL REPEATABLE READ pembacaan
+            // biasa (FxEngine) dapat melihat snapshot lama, sehingga `exchange_rate` dan baris yang dirujuk
+            // `exchange_rate_id` akan berbeda bila kurs dikoreksi di sela keduanya.
+            $row  = $this->lockRate((string) $conversion->exchangeRateId);
+            $rate = $conversion->inverse ? Decimal::divide('1', $row->rate, ExchangeRate::RATE_SCALE) : $row->rate;
 
-            return [
-                'exchange_rate'        => $conversion->rate,
-                'exchange_rate_id'     => $conversion->exchangeRateId,
-                'exchange_rate_type'   => $conversion->rateType->value,
-                'exchange_rate_date'   => $conversion->rateDate->toDateString(),
-                'exchange_rate_source' => $conversion->source,
-            ];
+            if ($typed === null || Decimal::compare($typed, $rate) === 0) {
+                return [
+                    'exchange_rate'        => $rate,
+                    'exchange_rate_id'     => (string) $row->getKey(),
+                    'exchange_rate_type'   => $row->rate_type->value,
+                    'exchange_rate_date'   => $row->rate_date->toDateString(),
+                    'exchange_rate_source' => $row->source,
+                ];
+            }
         }
 
         if ($typed === null) {
@@ -87,26 +93,38 @@ final class DocumentExchangeRateResolver {
     }
 
     /**
-     * Mengunci baris kurs yang akan dirujuk dokumen di dalam transaksi dokumen, sehingga hapus/koreksi kurs yang
-     * bersamaan menunggu (MySQL). Pengaman utamanya FK `restrictOnDelete` pada `exchange_rate_id` (SQLite mengabaikan
-     * `lockForUpdate`): kurs yang terhapus di sela pencarian dan penyimpanan membuat dokumen gagal disimpan.
+     * Mengunci baris kurs yang akan dirujuk dokumen di dalam transaksi dokumen (`sharedLock` (FOR SHARE): cukup agar hapus/koreksi
+     * kurs yang bersamaan menunggu, dan tidak saling memblokir dokumen lain yang merujuk kurs yang sama). Pengaman
+     * utamanya FK `restrictOnDelete` pada `exchange_rate_id` (SQLite mengabaikan kunci baris). Mengembalikan baris dari
+     * pembacaan berkunci.
+     *
+     * @throws ValidationException bila kurs sudah terhapus di sela pencarian dan penguncian
      */
-    private function lockRate(?string $id): void {
-        if ($id === null) {
-            return;
+    private function lockRate(string $id): ExchangeRate {
+        $row = ExchangeRate::query()->whereKey($id)->sharedLock()->first();
+        if ($row === null) {
+            throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.not_found')]);
         }
 
-        if (! ExchangeRate::query()->whereKey($id)->lockForUpdate()->exists()) {
-            throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.immutable_referenced')]);
-        }
+        return $row;
     }
 
     /** Kurs ketikan yang valid (> 0) sebagai string desimal, atau null bila kosong/0 (default kolom `payment_entries`). */
     private function typed(mixed $rate): ?string {
-        if ($rate === null || $rate === '' || ! is_numeric($rate) || (float) $rate <= 0) {
+        if ($rate === null || $rate === '') {
+            return null;
+        }
+        if (! is_numeric($rate) || (float) $rate < 0) {
+            throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.rate_not_positive')]);
+        }
+        if ((float) $rate === 0.0) {
             return null;
         }
 
-        return Decimal::normalize(\is_string($rate) ? $rate : (float) $rate);
+        try {
+            return Decimal::normalize(\is_string($rate) ? $rate : (float) $rate);
+        } catch (\InvalidArgumentException) {
+            throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.rate_invalid_format')]);
+        }
     }
 }

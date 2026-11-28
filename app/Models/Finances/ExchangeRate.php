@@ -9,6 +9,7 @@ use App\Models\Model;
 use App\Models\User\User;
 use App\Traits\DataTable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -201,8 +202,42 @@ class ExchangeRate extends Model {
         return false;
     }
 
+    /** Status dirujuk hasil pemuatan per halaman (null = belum dimuat). Bukan atribut database. */
+    public ?bool $referencedPreloaded = null;
+
+    /**
+     * Penanda hapus untuk tampilan daftar (accessor `canDelete` per baris). Model hasil satu pembacaan koleksi
+     * (`newCollection`) memakai status yang dihitung sekali per halaman; instans lain jatuh ke `isReferenced()`.
+     * Guard `deleting` dan `ExchangeRateController::remove` selalu memakai `isReferenced()` yang segar.
+     */
     public function canDelete() {
-        return ! $this->isReferenced();
+        return ! ($this->referencedPreloaded ?? $this->isReferenced());
+    }
+
+    /**
+     * Memuat status "dirujuk" untuk seluruh model satu pembacaan dengan satu `whereIn` per tabel referensi.
+     *
+     * @param  array<int, static>  $models
+     */
+    public function newCollection(array $models = []): Collection {
+        $collection = parent::newCollection($models);
+
+        $ids = array_map(fn (self $rate): string => (string) $rate->getKey(), $models);
+        if ($ids === []) {
+            return $collection;
+        }
+
+        $referenced = [];
+        foreach (self::REFERENCING_TABLES as $table) {
+            foreach (DB::table($table)->whereIn('exchange_rate_id', $ids)->distinct()->pluck('exchange_rate_id') as $id) {
+                $referenced[(string) $id] = true;
+            }
+        }
+        foreach ($models as $rate) {
+            $rate->referencedPreloaded = isset($referenced[(string) $rate->getKey()]);
+        }
+
+        return $collection;
     }
 
     public function fromCurrency(): BelongsTo {
