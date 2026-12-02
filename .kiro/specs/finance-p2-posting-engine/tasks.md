@@ -16,14 +16,15 @@ Urutan: fondasi data dan resolver (1–3), kontrak + rule + service + gateway de
 
 ## Tasks
 
-- [ ] 1. Verifikasi dan persiapan
+- [-] 1. Verifikasi dan persiapan (1.1–1.2 selesai; 1.3 tidak berlaku sekarang, 2 Desember 2026, menunggu COA produksi)
   - [x] 1.1 Baca penuh `StockEntryService` (~540–650, semua jenis stock entry), `PostScrapWriteOff`, `PostValueAdjustmentEntry`, `PostAssetDisposalGainLoss`; lengkapi tabel peta rule di `design.md` dan hapus `[TODO]`
     - _Requirements: 4.3, 7.4_
   - [x] 1.2 Inventarisasi kolom akun per-dokumen (`*_account_id` di Sales/Purchase Invoice, Payment Entry, Stock Entry, Additional Cost, Asset Value Adjustment), field form dan request validasinya yang akan dihapus (Req. 13), serta tabel item yang perlu kolom `posted_account_id`; catat juga akun master (`PaymentMethod.default_account_id`, `AssetCategoryAccount`)
     - _Requirements: 3.1, 13.1–13.3_
-  - [ ] 1.3 Audit COA aktual vs `account_type` yang dibutuhkan peran (jalankan `init-posting-profile` dalam mode laporan pada salinan data staging); catat peran ambigu/hilang untuk akuntan
-    - **Kemajuan (27 November 2026):** mode laporan `init-posting-profile` dijalankan pada DB dev (data uji, bukan salinan staging): 8 peran ter-resolve, `payable` dan `revenue` ambigu, 0 peran tanpa akun, 3 usulan aturan. Belum dicentang: butir ini menunggu salinan data staging dan peninjauan akuntan.
-    - **Keputusan pemilik produk (27 November 2026):** Task 1.3 ditunda sampai salinan data staging tersedia dan akuntan dapat meninjau hasilnya; sengaja tidak dicentang. Pembaruan graph (`graphify update .`) juga ditunda karena alatnya belum terpasang di lingkungan pengembangan.
+  - [ ] 1.3 (status: tidak berlaku sekarang, bukan selesai) **TIDAK BERLAKU SEKARANG (2 Desember 2026):** produksi belum memiliki data, sehingga tidak ada COA atau transaksi nyata yang dapat diaudit. Dijalankan kembali saat COA produksi pertama dibuat, SEBELUM Posting Profile produksi diaktifkan; butir ini menjadi langkah pengecekan awal, bukan penghambat task lain. Tidak dicentang `[x]` karena memang tidak dikerjakan. Teks semula: Audit COA aktual vs `account_type` yang dibutuhkan peran (jalankan `init-posting-profile` dalam mode laporan pada salinan data staging); catat peran ambigu/hilang untuk akuntan
+    - **Kemajuan (27 November 2026):** mode laporan `init-posting-profile` dijalankan pada DB dev (data uji, bukan salinan staging): 8 peran ter-resolve, `payable` dan `revenue` ambigu, 0 peran tanpa akun, 3 usulan aturan. Belum dicentang: lihat keputusan pemilik produk 2 Desember 2026 di bawah.
+    - **Keputusan pemilik produk (27 November 2026, digantikan 2 Desember 2026):** semula Task 1.3 ditunda sampai salinan data staging tersedia dan akuntan dapat meninjau hasilnya. Pembaruan graph (`graphify update .`) juga ditunda karena alatnya belum terpasang di lingkungan pengembangan.
+    - **Keputusan pemilik produk (2 Desember 2026, pemilik produk menyetujui):** Task 1.3 dinyatakan tidak berlaku sekarang. Alasan: audit ini memeriksa COA (daftar akun) terhadap akun yang dibutuhkan tiap peran, dan produksi belum memiliki data sehingga tidak ada yang dapat diaudit; butir ini tidak menghambat task lain. Risiko yang tetap ada: bila COA produksi kelak memuat peran ambigu (lebih dari satu kandidat akun), resolver gagal tertutup (Q-P2-6) dan engine melempar `UnresolvedAccountRoleException`. Mitigasinya: saat COA produksi dibuat, jalankan `finance:init-posting-profile --report`, minta akuntan menentukan akun untuk peran ambigu, baru aktifkan Posting Profile produksi. Hasil kemajuan 27 November (DB dev) tetap menjadi catatan riwayat.
     - _Requirements: 2.5_
 
 - [x] 2. Enum, kontrak, dan model data
