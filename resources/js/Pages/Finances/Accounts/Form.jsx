@@ -175,7 +175,7 @@ export default function Form() {
             name="account_type"
             label={t("finances.account.columns.account_type")}
             disabled={data.is_group}
-            readOnly={data?.have_transactions}
+            readOnly={data?.have_transactions || data?.account_type_locked}
           >
             <Select
               placeholder={t(

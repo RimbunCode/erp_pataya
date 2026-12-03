@@ -242,7 +242,7 @@ final class PostingService {
      * @return list<JournalLineDraft>
      */
     private function resolveLines(PostingContext $ctx, RoleJournalDraft $draft, int $minorUnit, array &$notes): array {
-        /** @var array<string, array{account: string, side: string, amount: float, description: ?string, roles: list<string>}> $groups */
+        /** @var array<string, array{account: string, side: string, amount: float, description: ?string, roles: list<string>, party: array{type: string, id: string}|null}> $groups */
         $groups = [];
 
         foreach ($draft->lines as $line) {
@@ -255,10 +255,13 @@ final class PostingService {
             $key     = $line->side . '|' . $account->getKey() . ($line->taxRuleVersionId !== null ? '|' . $line->taxRuleVersionId : '')
                 . ($foreign !== null ? '|fx:' . $foreign->currencyCode . ':' . $foreign->rate . ':' . ($foreign->exchangeRateId ?? '') : '');
 
-            $groups[$key] ??= ['account' => (string) $account->getKey(), 'side' => $line->side, 'amount' => 0.0, 'description' => $line->description, 'roles' => [], 'taxRuleVersionId' => $line->taxRuleVersionId, 'foreign' => $foreign === null ? null : ['currency' => $foreign->currencyCode, 'amount' => '0', 'rate' => $foreign->rate, 'exchangeRateId' => $foreign->exchangeRateId]];
+            $groups[$key] ??= ['account' => (string) $account->getKey(), 'side' => $line->side, 'amount' => 0.0, 'description' => $line->description, 'roles' => [], 'taxRuleVersionId' => $line->taxRuleVersionId, 'party' => null, 'foreign' => $foreign === null ? null : ['currency' => $foreign->currencyCode, 'amount' => '0', 'rate' => $foreign->rate, 'exchangeRateId' => $foreign->exchangeRateId]];
             if ($foreign !== null) {
                 $groups[$key]['foreign']['amount'] = (string) BigDecimal::of($groups[$key]['foreign']['amount'])->plus(Decimal::normalize($foreign->amount));
             }
+            // Pihak (Finance Fase 4, K3): tidak masuk kunci; kelompok yang memuat baris berpihak (hanya `receivable`/`payable`)
+            // membawa pihak seluruhnya, siapa pun yang tiba lebih dulu, sama dengan hasil backfill berbasis akun (K8).
+            $groups[$key]['party'] ??= $line->party;
             $groups[$key]['amount'] += (float) $line->amount;
             if (! \in_array($line->roleValue(), $groups[$key]['roles'], true)) {
                 $groups[$key]['roles'][] = $line->roleValue();
@@ -299,6 +302,8 @@ final class PostingService {
                 credit: $debit ? 0 : $group['amount'],
                 description: $group['description'],
                 againstAccountId: \count($against) === 1 ? $against[0] : null,
+                partyType: $group['party']['type'] ?? null,
+                partyId: $group['party']['id'] ?? null,
                 taxRuleVersionId: $group['taxRuleVersionId'],
                 foreign: isset($group['foreign']) ? new ForeignAmount($group['foreign']['currency'], $group['foreign']['amount'], $group['foreign']['rate'], $group['foreign']['exchangeRateId']) : null,
             );

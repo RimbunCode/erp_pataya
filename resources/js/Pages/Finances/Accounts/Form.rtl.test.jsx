@@ -360,6 +360,25 @@ describe("Form (Finances/Accounts)", () => {
       expect(isGroupCheckbox).not.toHaveAttribute("disabled");
     });
 
+    it("account_type_locked=true (akun sudah dipakai): account_type readOnly, field lain tetap bisa diubah", () => {
+      renderForm({
+        initialData: {
+          have_transactions: false,
+          account_type_locked: true,
+          root_type: "asset",
+        },
+      });
+
+      expect(screen.getByTestId("forminput-account_type")).toHaveAttribute(
+        "data-readonly",
+        "true",
+      );
+      expect(screen.getByTestId("forminput-parent_account")).toHaveAttribute(
+        "data-readonly",
+        "false",
+      );
+    });
+
     it("is_group=true: FormInput account_type disabled", () => {
       renderForm({ initialData: { is_group: true } });
 

@@ -3,8 +3,9 @@ import {
   FormPageContentTitle,
   useFormPage,
 } from "@/Pages/Core/FormPage";
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect } from "react";
 
+import { Alert, AlertContent, AlertDescription } from "@/Components/ui/alert";
 import { Button } from "@/Components/ui/button";
 import NumberInput from "@/Components/NumberInput";
 import CurrencyLinkModel from "@/Pages/Core/CurrencyLinkModel";
@@ -21,6 +22,9 @@ import { cn } from "@/lib/utils";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
+
+const hasPartyFields = (record) =>
+  Boolean(record?.party_type || record?.partyable || record?.paymentable);
 
 export default function Form() {
   const { data, defaultData, setData } = useFormPage(
@@ -147,6 +151,29 @@ export default function Form() {
       },
     },
   ];
+  // Draft lama atau draft lokal bisa memuat transfer internal yang masih berisi
+  // pihak/dokumen. Field-nya tersembunyi dan server menolaknya, jadi dibersihkan
+  // agar draft itu tetap dapat disimpan.
+  const hasTransferLeftover =
+    data?.payment_type === "internal_transfer" &&
+    !defaultData?.submitted_at &&
+    hasPartyFields(data);
+  // Draft tersimpan yang berisi sisa langsung berubah saat dibuka, jadi alasannya
+  // ditampilkan. Dibaca dari data tersimpan sehingga hilang sesudah disimpan.
+  const showTransferLeftoverNotice =
+    data?.payment_type === "internal_transfer" &&
+    defaultData?.payment_type === "internal_transfer" &&
+    !defaultData?.submitted_at &&
+    hasPartyFields(defaultData);
+  useEffect(() => {
+    if (!hasTransferLeftover) return;
+    setData((prev) => ({
+      ...prev,
+      party_type: null,
+      partyable: null,
+      paymentable: null,
+    }));
+  }, [hasTransferLeftover, setData]);
   const getAmountPayment = useCallback((paymentSchedules) => {
     let amount = 0;
     paymentSchedules.forEach((paymentSchedule, idx) => {
@@ -208,6 +235,20 @@ export default function Form() {
     <>
       <FormPageContent value="detail">
         <div className="grid md:grid-cols-2  gap-x-3 gap-y-4">
+          {showTransferLeftoverNotice && (
+            <Alert
+              variant="warning"
+              appearance="light"
+              size="sm"
+              className="md:col-span-2"
+            >
+              <AlertContent>
+                <AlertDescription>
+                  {t("finances.paymentEntry.transfer_leftover_cleared")}
+                </AlertDescription>
+              </AlertContent>
+            </Alert>
+          )}
           <FormInput
             name="date"
             required={true}
@@ -239,6 +280,11 @@ export default function Form() {
                         ? "supplier"
                         : null
                     : null,
+                  // Transfer internal tidak membawa pihak maupun dokumen yang dibayar;
+                  // server menolak bila terisi, jadi isian sisa dari jenis sebelumnya dibuang.
+                  ...(val === "internal_transfer"
+                    ? { partyable: null, paymentable: null }
+                    : {}),
                   payment_method:
                     prev.payment_type != val ? null : prev.payment_method,
                 }));

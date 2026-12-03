@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\AccountRequest;
 use App\Models\Core\Currency;
 use App\Models\Finances\Account;
+use App\Services\Finances\AccountTypeLock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -85,6 +86,8 @@ class AccountController extends Controller {
         return Inertia::render('Finances/Accounts/Show', [
             'account' => function () use ($account) {
                 $account->loadRelations([], withTrashed: true);
+                // Form menandai jenis akun terkunci; penolakannya sendiri ada di `AccountRequest`.
+                $account->setAttribute('account_type_locked', app(AccountTypeLock::class)->isLocked($account->id));
 
                 return $account;
             },
@@ -103,14 +106,17 @@ class AccountController extends Controller {
      */
     public function update(AccountRequest $request, Account $account) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $data['parent_id']     = $data['parent_account']['id'];
-        $data['currency_code'] = isset($data['currency']) ? $data['currency']['code'] : null;
-        $parent_account        = Account::find($data['parent_id']);
-        $data['root_type']     = $parent_account->root_type;
-        $data['report_type']   = $parent_account->report_type;
-        $account->fillForUpdate($data);
-        DB::commit();
+        DB::transaction(function () use ($account, $data): void {
+            // Harus paling dulu di transaksi ini (lihat `AccountTypeLock::assertAllowedUnderLock`).
+            app(AccountTypeLock::class)->assertAllowedUnderLock($account, $data);
+
+            $data['parent_id']     = $data['parent_account']['id'];
+            $data['currency_code'] = isset($data['currency']) ? $data['currency']['code'] : null;
+            $parent_account        = Account::find($data['parent_id']);
+            $data['root_type']     = $parent_account->root_type;
+            $data['report_type']   = $parent_account->report_type;
+            $account->fillForUpdate($data);
+        });
 
         return redirect()->back();
     }

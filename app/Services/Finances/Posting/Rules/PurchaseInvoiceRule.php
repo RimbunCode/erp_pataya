@@ -36,6 +36,9 @@ use App\Services\Finances\Posting\RoleLine;
  * Pajak potong (Bagian B, Requirement 12.4, D-12): komponen `withholding` (di luar `tax_split`) mengurangi kredit
  * `payable` menjadi `total - Σ potongan` (sama dengan `amount` dokumen) dan dikredit pada `withholding_payable`
  * sebesar potongan; biaya dan pajak penambah tidak berubah, sehingga jurnal tetap seimbang.
+ *
+ * Pihak (Finance Fase 4, Requirement 4.1): baris `payable` membawa `$ctx->party` (pemasok dokumen); baris lain dan jurnal
+ * `stock` tidak.
  */
 final class PurchaseInvoiceRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {
@@ -98,7 +101,7 @@ final class PurchaseInvoiceRule extends BasePostingRule {
 
         $payable = self::isZero($payableAmount)
             ? []
-            : [$return ? RoleLine::debit(AccountRole::Payable, $payableAmount, foreign: $ctx->controlForeign) : RoleLine::credit(AccountRole::Payable, $payableAmount, foreign: $ctx->controlForeign)];
+            : [$return ? RoleLine::debit(AccountRole::Payable, $payableAmount, foreign: $ctx->controlForeign, party: $ctx->party) : RoleLine::credit(AccountRole::Payable, $payableAmount, foreign: $ctx->controlForeign, party: $ctx->party)];
         foreach ($withholdingLines as $component) {
             $payable[] = $return
                 ? RoleLine::debit($component->role, $component->amount, taxRuleVersionId: $component->ruleVersionId)

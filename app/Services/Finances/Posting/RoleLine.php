@@ -15,11 +15,18 @@ use App\Services\Finances\Posting\Contexts\LineAttributes;
  *
  * `$taxRuleVersionId` (Finance Fase 3, Requirement 5.4 dan 7.4) diisi pada baris pajak terpisah dan diteruskan ke
  * `general_ledgers.tax_rule_version_id`; baris dengan versi berbeda tidak digabung walau akunnya sama.
+ *
+ * `$party` (Finance Fase 4, Requirement 4.1 dan keputusan K1/K3, 2 Desember 2026) diisi rule hanya pada baris
+ * `receivable`/`payable` dan diteruskan ke `general_ledgers.partyable_*`. Kunci penggabungan baris tidak memuat pihak:
+ * `PostingService` membawa pihak ke seluruh kelompok yang memuat baris berpihak, tanpa bergantung pada urutan baris.
  */
 final readonly class RoleLine {
     public const DEBIT  = 'debit';
     public const CREDIT = 'credit';
 
+    /**
+     * @param  array{type: string, id: string}|null  $party  pihak baris kontrol (`partyable_type` FQCN model, `partyable_id`)
+     */
     public function __construct(
         public AccountRole|string $role,
         public string $side,
@@ -28,14 +35,21 @@ final readonly class RoleLine {
         public ?LineAttributes $line = null,
         public ?string $taxRuleVersionId = null,
         public ?ForeignAmount $foreign = null,
+        public ?array $party = null,
     ) {}
 
-    public static function debit(AccountRole|string $role, float|int|string $amount, ?string $description = null, ?LineAttributes $line = null, ?string $taxRuleVersionId = null, ?ForeignAmount $foreign = null): self {
-        return new self($role, self::DEBIT, $amount, $description, $line, $taxRuleVersionId, $foreign);
+    /**
+     * @param  array{type: string, id: string}|null  $party
+     */
+    public static function debit(AccountRole|string $role, float|int|string $amount, ?string $description = null, ?LineAttributes $line = null, ?string $taxRuleVersionId = null, ?ForeignAmount $foreign = null, ?array $party = null): self {
+        return new self($role, self::DEBIT, $amount, $description, $line, $taxRuleVersionId, $foreign, $party);
     }
 
-    public static function credit(AccountRole|string $role, float|int|string $amount, ?string $description = null, ?LineAttributes $line = null, ?string $taxRuleVersionId = null, ?ForeignAmount $foreign = null): self {
-        return new self($role, self::CREDIT, $amount, $description, $line, $taxRuleVersionId, $foreign);
+    /**
+     * @param  array{type: string, id: string}|null  $party
+     */
+    public static function credit(AccountRole|string $role, float|int|string $amount, ?string $description = null, ?LineAttributes $line = null, ?string $taxRuleVersionId = null, ?ForeignAmount $foreign = null, ?array $party = null): self {
+        return new self($role, self::CREDIT, $amount, $description, $line, $taxRuleVersionId, $foreign, $party);
     }
 
     public function roleValue(): string {

@@ -11,6 +11,7 @@ use App\Models\Finances\PaymentMethod;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Sales\Customer;
 use App\Services\Finances\PaymentEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -129,13 +130,26 @@ class PaymentEntryPostingTest extends TestCase {
         $this->assertCount(2, $this->ledgerOf($payment));
     }
 
-    public function test_payment_does_not_fill_partyable_on_ledger_rows(): void {
-        // F-18 berlaku juga di pembayaran: GL tidak membawa pihak (pelanggan/pemasok).
+    public function test_payment_fills_partyable_only_on_the_receivable_row(): void {
+        // F-18 diubah oleh Finance Fase 4 Task 5.1 (keputusan K1, 2 Desember 2026): baris lawan kas (piutang) membawa pihak
+        // entri pembayaran, baris kas tidak.
         $invoice = $this->makeUnpaidSalesInvoice(500);
         $payment = $this->makePaymentEntry($invoice, 500, $this->receivable, $this->cash, ['payment_method_id' => $this->method->id]);
 
         app(PaymentEntryService::class)->onApproved($payment->fresh());
 
-        $this->assertTrue($this->ledgerOf($payment)->every(fn ($row) => $row->partyable_id === null));
+        $rows = $this->ledgerOf($payment);
+        $this->assertCount(2, $rows);
+        $this->assertCount(1, $rows->where('account_id', $this->receivable->id), 'Harus ada tepat satu baris piutang.');
+        foreach ($rows as $row) {
+            if ($row->account_id === $this->receivable->id) {
+                $this->assertSame(Customer::class, $row->partyable_type);
+                $this->assertSame($payment->partyable_id, $row->partyable_id);
+            } else {
+                $this->assertSame($this->cash->id, $row->account_id);
+                $this->assertNull($row->partyable_type);
+                $this->assertNull($row->partyable_id);
+            }
+        }
     }
 }

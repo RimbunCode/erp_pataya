@@ -4,6 +4,7 @@ namespace App\Services\Sales\Accounting;
 
 use App\Enums\PostingDocumentType;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Sales\Customer;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Accounting\InvoiceLineAttributesBuilder;
 use App\Services\Finances\Accounting\InvoiceTaxComponentsBuilder;
@@ -27,6 +28,9 @@ use Illuminate\Support\Facades\Log;
  * `grand_total` header memuat porsi pajak sedangkan diskon baris adalah pengurang DPP) serta flag `discount_split`
  * dari `DiscountSplitResolver` (tanggal jurnal terhadap setting cutover; retur mengikuti invoice asal, keputusan 22 November 2026). Bila daftar baris dikosongkan builder
  * (total baris tak konsisten dengan `total`), flag dipaksa false dan dicatat: jurnal tetap bersih (konservatif).
+ *
+ * Pihak (Finance Fase 4, Requirement 4.1): `party` dari kolom `customer_id` (bukan relasi), bertipe FQCN `Customer`; null bila
+ * kolom kosong (dokumen tanpa pelanggan tetap valid, barisnya tanpa pihak).
  */
 final class SalesInvoicePostingContextFactory {
     public function __construct(
@@ -77,6 +81,7 @@ final class SalesInvoicePostingContextFactory {
             amounts: ['total' => $totalAmount, 'withholding' => $this->sum($withholding), ...$this->lines->discountTotals($lines)],
             flags: ['is_return' => $isReturn, 'discount_split' => $discountSplit, 'tax_split' => $taxSplitActive],
             lines: $lines,
+            party: $salesInvoice->customer_id !== null ? ['type' => Customer::class, 'id' => (string) $salesInvoice->customer_id] : null,
             taxComponents: $components,
             controlForeign: $controlForeign,
         );

@@ -33,6 +33,9 @@ use App\Services\Finances\Posting\RoleLine;
  * Pajak potong (Bagian B, Requirement 12.4, D-12): komponen `withholding` (di luar `tax_split`) mengurangi debit
  * `receivable` menjadi `total - Σ potongan` (sama dengan `amount` dokumen) dan didebit pada `withholding_receivable`
  * sebesar potongan; pendapatan dan pajak penambah tidak berubah, sehingga jurnal tetap seimbang.
+ *
+ * Pihak (Finance Fase 4, Requirement 4.1): baris `receivable` membawa `$ctx->party` (pelanggan dokumen); baris lain tidak.
+ * Retur menyalin pihak saat membangun ulang baris dengan sisi tertukar.
  */
 final class SalesInvoiceRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {
@@ -69,7 +72,7 @@ final class SalesInvoiceRule extends BasePostingRule {
         $withholdingLines = array_values(array_filter($ctx->taxComponents, static fn (TaxComponentLine $component): bool => $component->withholding && $component->amount > 0));
         $receivable       = $total - array_sum(array_map(static fn (TaxComponentLine $component): float => $component->amount, $withholdingLines));
 
-        $lines = self::isZero($receivable) ? [] : [RoleLine::debit(AccountRole::Receivable, $receivable, foreign: $ctx->controlForeign)];
+        $lines = self::isZero($receivable) ? [] : [RoleLine::debit(AccountRole::Receivable, $receivable, foreign: $ctx->controlForeign, party: $ctx->party)];
         foreach ($withholdingLines as $component) {
             $lines[] = RoleLine::debit($component->role, $component->amount, taxRuleVersionId: $component->ruleVersionId);
         }
@@ -90,6 +93,7 @@ final class SalesInvoiceRule extends BasePostingRule {
                 $line->line,
                 $line->taxRuleVersionId,
                 $line->foreign,
+                $line->party,
             ), $lines);
         }
 

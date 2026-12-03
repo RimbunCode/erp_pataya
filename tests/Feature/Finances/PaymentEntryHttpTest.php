@@ -3,19 +3,24 @@
 namespace Tests\Feature\Finances;
 
 use App\Enums\FormStatus;
+use App\Events\Core\DocumentSubmitted;
 use App\Http\Requests\Finances\PaymentEntryRequest;
 use App\Models\Finances\Account;
+use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentMethod;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\Supplier;
 use App\Services\Finances\PaymentEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
@@ -306,6 +311,438 @@ class PaymentEntryHttpTest extends TestCase {
 
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page->where('defaultData.paid_amount', fn ($value) => abs((float) $value - 600_000) < 0.01));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Pihak harus pemilik invoice yang dibayar (Finance Fase 4, keputusan pemilik produk 3 Desember 2026)
+    // ---------------------------------------------------------------------------------------------------------
+
+    private function salesInvoiceOf(?string $customerId): SalesInvoice {
+        $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['customer_id' => $customerId]);
+
+        return $invoice->refresh();
+    }
+
+    private function purchaseInvoiceOf(?string $supplierId): PurchaseInvoice {
+        $invoice = $this->makeUnpaidPurchaseInvoice(1_000_000);
+        DB::table('purchase_invoices')->where('id', $invoice->id)->update(['supplier_id' => $supplierId]);
+
+        return $invoice->refresh();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function paymentPayload(string $paymentType, string $partyType, string $partyId, string $invoiceId, float $amount = 1000): array {
+        return [
+            'date'         => now()->toDateString(),
+            'payment_type' => $paymentType,
+            'party_type'   => $partyType,
+            'paid_amount'  => $amount,
+            'partyable'    => ['id' => $partyId],
+            'paymentable'  => ['id' => $invoiceId],
+        ];
+    }
+
+    private function ownerMessage(string $locale = 'en'): string {
+        return trans('finances/paymentEntry.errors.party_not_invoice_owner', [], $locale);
+    }
+
+    public function test_store_rejects_a_customer_who_does_not_own_the_sales_invoice(): void {
+        $invoice = $this->salesInvoiceOf($this->makeCustomerId());
+
+        $response = $this->http()->post('/paymentEntries', $this->paymentPayload('receive', 'customer', $this->makeCustomerId(), $invoice->id));
+
+        $response->assertSessionHasErrors(['partyable' => $this->ownerMessage()]);
+        $this->assertSame(0, PaymentEntry::count());
+    }
+
+    public function test_store_rejects_a_supplier_who_does_not_own_the_purchase_invoice(): void {
+        $invoice = $this->purchaseInvoiceOf($this->makeSupplierId());
+
+        $response = $this->http()->post('/paymentEntries', $this->paymentPayload('pay', 'supplier', $this->makeSupplierId(), $invoice->id));
+
+        $response->assertSessionHasErrors(['partyable' => $this->ownerMessage()]);
+        $this->assertSame(0, PaymentEntry::count());
+    }
+
+    public function test_store_accepts_the_owner_of_the_invoice_and_invoices_without_an_owner(): void {
+        $customerId = $this->makeCustomerId();
+        $supplierId = $this->makeSupplierId();
+
+        $this->http()->post('/paymentEntries', $this->paymentPayload('receive', 'customer', $customerId, $this->salesInvoiceOf($customerId)->id))->assertSessionHasNoErrors();
+        $this->http()->post('/paymentEntries', $this->paymentPayload('pay', 'supplier', $supplierId, $this->purchaseInvoiceOf($supplierId)->id))->assertSessionHasNoErrors();
+        // Invoice tanpa pelanggan: tidak ada yang bisa dibandingkan, tidak ditolak oleh aturan ini.
+        $this->http()->post('/paymentEntries', $this->paymentPayload('receive', 'customer', $this->makeCustomerId(), $this->salesInvoiceOf(null)->id))->assertSessionHasNoErrors();
+
+        $this->assertSame(3, PaymentEntry::count());
+    }
+
+    public function test_update_rejects_a_party_who_does_not_own_the_invoice_and_keeps_the_draft(): void {
+        $customerId = $this->makeCustomerId();
+        $invoice    = $this->salesInvoiceOf($customerId);
+        $payment    = $this->makePaymentEntry($invoice, 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+
+        $response = $this->http()->put('/paymentEntries/' . $payment->id, $this->paymentPayload('receive', 'customer', $this->makeCustomerId(), $invoice->id, 250_000));
+
+        $response->assertSessionHasErrors(['partyable' => $this->ownerMessage()]);
+        $this->assertSame($customerId, $payment->fresh()->partyable_id);
+        $this->assertEqualsWithDelta(400_000, $payment->fresh()->paid_amount, 0.01);
+    }
+
+    public function test_the_service_rejects_a_foreign_party_even_without_the_request(): void {
+        $customerId = $this->makeCustomerId();
+        $invoice    = $this->salesInvoiceOf($customerId);
+        $payment    = $this->makePaymentEntry($invoice, 100, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+        $data       = $this->paymentPayload('receive', 'customer', $this->makeCustomerId(), $invoice->id);
+        $service    = app(PaymentEntryService::class);
+
+        foreach (['create' => fn () => $service->create($data), 'update' => fn () => $service->update($payment, $data)] as $name => $call) {
+            try {
+                $call();
+                $this->fail("{$name} harus ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('partyable', $exception->errors(), $name);
+            }
+        }
+
+        $this->assertSame(1, PaymentEntry::count());
+        $this->assertSame($customerId, $payment->fresh()->partyable_id);
+        $this->assertSame(1, DB::transactionLevel(), 'Penolakan tidak boleh meninggalkan transaksi terbuka (1 = transaksi RefreshDatabase).');
+    }
+
+    public function test_the_ownership_rule_does_not_apply_to_internal_transfer(): void {
+        $invoice = $this->salesInvoiceOf($this->makeCustomerId());
+        $input   = $this->paymentPayload('internal_transfer', 'customer', $this->makeCustomerId(), $invoice->id);
+        $errors  = function (array $data): array {
+            $request = PaymentEntryRequest::create('/paymentEntries', 'POST', $data);
+            $request->setContainer(app());
+
+            return Validator::make($request->all(), ['partyable' => $request->rules()['partyable']])->errors()->get('partyable');
+        };
+
+        // internal_transfer ditolak oleh aturannya sendiri (R-2), bukan oleh aturan pemilik invoice.
+        $this->assertSame([trans('finances/paymentEntry.errors.internal_transfer_party')], $errors($input));
+        $this->assertSame([$this->ownerMessage()], $errors([...$input, 'payment_type' => 'receive']), 'Kontrol: tipe receive diperiksa.');
+    }
+
+    public function test_the_ownership_error_is_translated(): void {
+        $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner', $this->ownerMessage('en'));
+        $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner', $this->ownerMessage('id'));
+        $this->assertNotSame($this->ownerMessage('en'), $this->ownerMessage('id'));
+    }
+
+    /**
+     * Query Builder meratakan nilai array pada `where` (aturan exists) dan pada binding UPDATE: `paymentable.id`
+     * berbentuk array tidak boleh dipakai untuk menyimpan invoice milik pihak lain.
+     */
+    public function test_an_array_invoice_id_cannot_bypass_the_ownership_rule(): void {
+        $customerId = $this->makeCustomerId();
+        $own        = $this->salesInvoiceOf($customerId);
+        $foreign    = $this->salesInvoiceOf($this->makeCustomerId());
+        $payment    = $this->makePaymentEntry($own, 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+        $data       = [...$this->paymentPayload('receive', 'customer', $customerId, $own->id, 250_000), 'paymentable' => ['id' => [$foreign->id]]];
+
+        $response = $this->http()->put('/paymentEntries/' . $payment->id, $data);
+
+        $this->assertSame($own->id, $payment->fresh()->paymentable_id, 'Invoice pada draft tidak boleh berpindah.');
+        $response->assertSessionHasErrors(['partyable' => $this->ownerMessage()]);
+
+        try {
+            app(PaymentEntryService::class)->update($payment, $data);
+            $this->fail('update harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('partyable', $exception->errors());
+        }
+        $this->assertSame($own->id, $payment->fresh()->paymentable_id);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // R-1: aturan pemilik invoice diperiksa lagi saat disetujui (keputusan pemilik produk 3 Desember 2026)
+    // ---------------------------------------------------------------------------------------------------------
+
+    private function approvalMessage(string $locale = 'en'): string {
+        return trans('finances/paymentEntry.errors.party_not_invoice_owner_approval', [], $locale);
+    }
+
+    private function assertNothingWasApplied(PaymentEntry $payment, SalesInvoice|PurchaseInvoice $invoice, string $code, int $level): void {
+        $fresh = $payment->fresh();
+        $this->assertContains(FormStatus::DRAFT, $fresh->status);
+        $this->assertSame($code, $fresh->code, 'Kode tidak boleh berganti.');
+        $this->assertSame(0, Journal::query()->count());
+        $this->assertSame(0, DB::table('general_ledgers')->count());
+        $this->assertEqualsWithDelta(0, (float) $invoice->fresh()->paid_amount, 0.01);
+        $this->assertEqualsWithDelta(0, (float) PaymentSchedule::where('payment_scheduleable_id', $invoice->id)->sum('paid_amount'), 0.01);
+        $this->assertSame($level, DB::transactionLevel(), 'Tidak ada transaksi menggantung.');
+    }
+
+    public function test_submitting_a_draft_whose_party_is_not_the_invoice_owner_is_rejected_without_side_effects(): void {
+        $invoice = $this->salesInvoiceOf($this->makeCustomerId());
+        // Draft lama: pihak tidak sama dengan pelanggan faktur.
+        $payment = $this->makePaymentEntry($invoice, 400_000, $this->receivable, $this->cash);
+        $code    = $payment->code;
+        $level   = DB::transactionLevel();
+
+        $response = $this->http()->put('/paymentEntries/' . $payment->id . '/submit');
+
+        $response->assertSessionHasErrors(['partyable' => $this->approvalMessage()]);
+        $this->assertNothingWasApplied($payment, $invoice, $code, $level);
+    }
+
+    public function test_approval_rejects_a_foreign_supplier_and_a_party_of_the_wrong_type(): void {
+        $supplierId = $this->makeSupplierId();
+        $purchase   = $this->purchaseInvoiceOf($supplierId);
+        $foreign    = $this->makePaymentEntry($purchase, 400_000, $this->cash, $this->payable);
+        $customerId = $this->makeCustomerId();
+        $sales      = $this->salesInvoiceOf($customerId);
+        $wrongType  = $this->makePaymentEntry($sales, 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId, 'partyable_type' => Supplier::class]);
+        $level      = DB::transactionLevel();
+
+        foreach ([[$foreign, $purchase], [$wrongType, $sales]] as [$payment, $invoice]) {
+            try {
+                app(PaymentEntryService::class)->onApproved($payment->fresh());
+                $this->fail('Persetujuan harus ditolak.');
+            } catch (ValidationException $exception) {
+                $this->assertSame([$this->approvalMessage()], $exception->errors()['partyable']);
+            }
+            $this->assertNothingWasApplied($payment, $invoice, $payment->code, $level);
+        }
+    }
+
+    public function test_approval_applies_a_payment_by_the_owner_and_for_an_invoice_without_an_owner(): void {
+        $customerId = $this->makeCustomerId();
+        $owned      = $this->makePaymentEntry($this->salesInvoiceOf($customerId), 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+        $ownerless  = $this->makePaymentEntry($this->salesInvoiceOf(null), 400_000, $this->receivable, $this->cash);
+
+        foreach ([$owned, $ownerless] as $payment) {
+            app(PaymentEntryService::class)->onApproved($payment->fresh());
+            $this->assertContains(FormStatus::PAID, $payment->fresh()->status);
+        }
+    }
+
+    public function test_an_applied_mismatched_payment_can_still_be_canceled_but_its_amendment_cannot_be_approved(): void {
+        $customerId = $this->makeCustomerId();
+        $invoice    = $this->salesInvoiceOf($customerId);
+        $payment    = $this->makePaymentEntry($invoice, 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+        app(PaymentEntryService::class)->onApproved($payment->fresh());
+        // Data lama: sudah disetujui sebelum aturan ada, pihaknya tidak cocok.
+        DB::table('payment_entries')->where('id', $payment->id)->update(['partyable_id' => $this->makeCustomerId()]);
+
+        app(PaymentEntryService::class)->cancel($payment->fresh());
+
+        $this->assertContains(FormStatus::CANCELED, $payment->fresh()->status);
+        $this->assertEqualsWithDelta(0, (float) $invoice->fresh()->paid_amount, 0.01);
+
+        $amended = $payment->fresh()->amend();
+        try {
+            app(PaymentEntryService::class)->submit($amended->fresh());
+            $this->fail('Revisi dengan pihak tidak cocok harus ditolak saat diajukan.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('partyable', $exception->errors());
+        }
+        $this->assertContains(FormStatus::DRAFT, $amended->fresh()->status);
+        $this->assertEqualsWithDelta(0, (float) $invoice->fresh()->paid_amount, 0.01);
+    }
+
+    public function test_the_approval_ownership_error_is_translated(): void {
+        $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner_approval', $this->approvalMessage('en'));
+        $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner_approval', $this->approvalMessage('id'));
+        $this->assertNotSame($this->approvalMessage('en'), $this->approvalMessage('id'));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // R-2: internal_transfer tidak membawa pihak maupun dokumen yang dibayar (keputusan pemilik produk 3 Desember 2026)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Isian persis yang dikirim form untuk internal_transfer: field pihak disembunyikan, `party_type` dan
+     * `payment_method` bernilai null.
+     *
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function transferPayload(array $extra = []): array {
+        return [
+            'date'           => now()->toDateString(),
+            'payment_type'   => 'internal_transfer',
+            'party_type'     => null,
+            'payment_method' => null,
+            'paid_amount'    => 1000,
+            ...$extra,
+        ];
+    }
+
+    private function transferMessage(string $locale = 'en'): string {
+        return trans('finances/paymentEntry.errors.internal_transfer_party', [], $locale);
+    }
+
+    private function assertCarriesNoParty(PaymentEntry $payment): void {
+        $row = (array) DB::table('payment_entries')->where('id', $payment->id)->first(['party_type', 'partyable_type', 'partyable_id', 'paymentable_type', 'paymentable_id']);
+        $this->assertSame(['party_type' => null, 'partyable_type' => null, 'partyable_id' => null, 'paymentable_type' => null, 'paymentable_id' => null], $row);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function emptyTransferValues(): array {
+        return [
+            'tanpa field'     => [[]],
+            'null'            => [['partyable' => null, 'paymentable' => null]],
+            'string kosong'   => [['party_type' => '', 'partyable' => '', 'paymentable' => '']],
+            'array kosong'    => [['partyable' => [], 'paymentable' => []]],
+            'objek id kosong' => [['partyable' => ['id' => null], 'paymentable' => ['id' => '']]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    #[DataProvider('emptyTransferValues')]
+    public function test_an_internal_transfer_without_party_is_saved_as_a_draft(array $values): void {
+        $response = $this->http()->post('/paymentEntries', $this->transferPayload($values));
+
+        $response->assertSessionHasNoErrors();
+        $payment = PaymentEntry::query()->firstOrFail();
+        $response->assertRedirect(route('paymentEntries.show', $payment));
+        $this->assertCarriesNoParty($payment);
+        $this->http()->get('/paymentEntries/' . $payment->id)->assertOk();
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function forbiddenTransferFields(): array {
+        return ['party_type' => ['party_type'], 'partyable' => ['partyable'], 'paymentable' => ['paymentable']];
+    }
+
+    #[DataProvider('forbiddenTransferFields')]
+    public function test_an_internal_transfer_rejects_a_filled_party_or_document_on_create_and_update(string $field): void {
+        $customerId = $this->makeCustomerId();
+        $invoice    = $this->salesInvoiceOf($customerId);
+        $payment    = $this->makePaymentEntry($invoice, 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId]);
+        $value      = ['party_type' => 'customer', 'partyable' => ['id' => $customerId], 'paymentable' => ['id' => $invoice->id]][$field];
+        $data       = $this->transferPayload([$field => $value]);
+
+        $this->http()->post('/paymentEntries', $data)->assertSessionHasErrors([$field => $this->transferMessage()]);
+        $this->http()->put('/paymentEntries/' . $payment->id, $data)->assertSessionHasErrors([$field => $this->transferMessage()]);
+
+        $service = app(PaymentEntryService::class);
+        foreach (['create' => fn () => $service->create($data), 'update' => fn () => $service->update($payment, $data)] as $name => $call) {
+            try {
+                $call();
+                $this->fail("{$name} harus ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertSame([$this->transferMessage()], $exception->errors()[$field] ?? null, $name);
+            }
+        }
+
+        $this->assertSame(1, PaymentEntry::count());
+        $this->assertSame('receive', $payment->fresh()->payment_type);
+        $this->assertSame($invoice->id, $payment->fresh()->paymentable_id);
+    }
+
+    public function test_changing_a_draft_to_an_internal_transfer_clears_the_party_and_document(): void {
+        $customerId = $this->makeCustomerId();
+        $payment    = $this->makePaymentEntry($this->salesInvoiceOf($customerId), 400_000, $this->receivable, $this->cash, ['partyable_id' => $customerId, 'party_type' => 'customer']);
+
+        $this->http()->put('/paymentEntries/' . $payment->id, $this->transferPayload())->assertSessionHasNoErrors();
+
+        $this->assertSame('internal_transfer', $payment->fresh()->payment_type);
+        $this->assertCarriesNoParty($payment);
+    }
+
+    public function test_the_cleared_leftover_notice_is_translated(): void {
+        $key = 'finances/paymentEntry.transfer_leftover_cleared';
+
+        $this->assertNotSame($key, trans($key, [], 'en'));
+        $this->assertNotSame($key, trans($key, [], 'id'));
+        $this->assertNotSame(trans($key, [], 'en'), trans($key, [], 'id'));
+    }
+
+    public function test_the_internal_transfer_error_is_translated(): void {
+        $this->assertNotSame('finances/paymentEntry.errors.internal_transfer_party', $this->transferMessage('en'));
+        $this->assertNotSame('finances/paymentEntry.errors.internal_transfer_party', $this->transferMessage('id'));
+        $this->assertNotSame($this->transferMessage('en'), $this->transferMessage('id'));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // R2-1: transfer internal belum dapat diajukan atau disetujui (keputusan pemilik produk 3 Desember 2026)
+    // ---------------------------------------------------------------------------------------------------------
+
+    private function unsupportedTransferMessage(string $locale = 'en'): string {
+        return trans('finances/paymentEntry.errors.internal_transfer_unsupported', [], $locale);
+    }
+
+    private function transferDraft(): PaymentEntry {
+        $this->http()->post('/paymentEntries', $this->transferPayload())->assertSessionHasNoErrors();
+
+        return PaymentEntry::query()->where('payment_type', 'internal_transfer')->firstOrFail();
+    }
+
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function transferDraftShapes(): array {
+        return ['draft baru tanpa dokumen' => [false], 'draft lama berisi pihak dan dokumen' => [true]];
+    }
+
+    private function transferOfShape(bool $legacy, ?SalesInvoice $invoice = null): PaymentEntry {
+        if (! $legacy) {
+            return $this->transferDraft();
+        }
+
+        $payment = $this->makePaymentEntry($invoice ?? $this->makeUnpaidSalesInvoice(1_000_000), 1000, $this->receivable, $this->cash);
+        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer']);
+
+        return $payment->fresh();
+    }
+
+    #[DataProvider('transferDraftShapes')]
+    public function test_submitting_an_internal_transfer_is_rejected_without_side_effects(bool $legacy): void {
+        $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
+        $payment = $this->transferOfShape($legacy, $invoice);
+        $code    = $payment->code;
+        $level   = DB::transactionLevel();
+        Event::fake([DocumentSubmitted::class]);
+
+        $this->http()->put('/paymentEntries/' . $payment->id . '/submit')
+            ->assertRedirect()
+            ->assertSessionHasErrors(['payment_type' => $this->unsupportedTransferMessage()]);
+
+        Event::assertNotDispatched(DocumentSubmitted::class);
+        $this->assertNothingWasApplied($payment, $invoice, $code, $level);
+    }
+
+    #[DataProvider('transferDraftShapes')]
+    public function test_applying_an_internal_transfer_is_rejected_with_a_readable_message(bool $legacy): void {
+        $payment = $this->transferOfShape($legacy);
+
+        try {
+            app(PaymentEntryService::class)->onApproved($payment->fresh());
+            $this->fail('Penerapan transfer internal harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([$this->unsupportedTransferMessage()], $exception->errors()['payment_type']);
+        }
+
+        $this->assertContains(FormStatus::DRAFT, $payment->fresh()->status);
+        $this->assertSame(0, Journal::query()->count());
+    }
+
+    public function test_an_internal_transfer_draft_can_still_be_deleted(): void {
+        $payment = $this->transferDraft();
+        $session = $this->sessionWithPermission();
+
+        $session['permissions'][PaymentEntry::class][0][0]['permissions']['delete'] = true;
+
+        $this->http()->withSession($session)->delete('/paymentEntries/' . $payment->id)->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSoftDeleted('payment_entries', ['id' => $payment->id]);
+    }
+
+    public function test_the_unsupported_transfer_error_is_translated(): void {
+        $this->assertStringContainsString('not supported yet', $this->unsupportedTransferMessage('en'));
+        $this->assertStringContainsString('antar rekening belum didukung', $this->unsupportedTransferMessage('id'));
     }
 
     /**
