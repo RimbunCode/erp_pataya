@@ -4,6 +4,7 @@ namespace App\Services\Finances\Accounting;
 
 use App\Enums\PostingDocumentType;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Purchase\Supplier;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Finances\Posting\Contexts\TaxComponentLine;
@@ -24,6 +25,9 @@ use Illuminate\Support\Facades\Log;
  * menjumlah baris yang tegas non-stok (`is_stock_item === false`); baris stok dan baris tanpa atribut stok (null,
  * mis. baris aset) tetap bersih (`is_stock_item` null diperlakukan stok; keputusan pemilik produk 22 November 2026). Flag `discount_split` dari `DiscountSplitResolver` (retur mengikuti invoice asal);
  * dipaksa false (dan dicatat) bila daftar baris dikosongkan builder. `stock_total` tidak berubah.
+ *
+ * Pihak (Finance Fase 4, Requirement 4.1): `party` dari kolom `supplier_id` (bukan relasi), bertipe FQCN `Supplier`; null bila
+ * kolom kosong (dokumen tanpa pemasok tetap valid, barisnya tanpa pihak).
  */
 final class PurchaseInvoicePostingContextFactory {
     public function __construct(
@@ -75,6 +79,7 @@ final class PurchaseInvoicePostingContextFactory {
             amounts: ['total' => $totalAmount, 'stock_total' => $totalStockGl, 'withholding' => $this->sum($withholding), ...$this->lines->discountTotals($lines, nonStockOnly: true)],
             flags: ['is_return' => $isReturn, 'discount_split' => $discountSplit, 'tax_split' => $taxSplitActive],
             lines: $lines,
+            party: $purchaseInvoice->supplier_id !== null ? ['type' => Supplier::class, 'id' => (string) $purchaseInvoice->supplier_id] : null,
             taxComponents: $components,
             controlForeign: $controlForeign,
         );

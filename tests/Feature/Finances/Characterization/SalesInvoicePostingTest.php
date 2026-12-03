@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Sales\Customer;
 use App\Services\Finances\SalesInvoiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFinanceFixtures;
@@ -71,10 +72,30 @@ class SalesInvoicePostingTest extends TestCase {
         $this->assertSame(now()->toDateString(), $this->ledgerOf($invoice)->first()->transaction_date->toDateString());
     }
 
-    public function test_invoice_posting_does_not_fill_partyable_on_ledger_rows(): void {
-        // F-18: buku besar pembantu per pihak tidak dapat diturunkan dari GL.
+    public function test_invoice_posting_fills_partyable_only_on_the_receivable_row(): void {
+        // F-18 diubah oleh Finance Fase 4 Task 5.1 (Requirement 4.1, keputusan pemilik produk 2 Desember 2026): baris
+        // piutang membawa pelanggan dokumen, baris lain tidak. Dokumen tanpa pelanggan tetap tanpa pihak.
+        $customerId = $this->makeCustomerId();
+        $invoice    = $this->approve($this->makeInvoice(['customer_id' => $customerId]));
+
+        $rows = $this->ledgerOf($invoice);
+        $this->assertCount(2, $rows);
+        $this->assertCount(1, $rows->where('account_id', $this->receivable->id), 'Harus ada tepat satu baris piutang.');
+        foreach ($rows as $row) {
+            if ($row->account_id === $this->receivable->id) {
+                $this->assertSame(Customer::class, $row->partyable_type);
+                $this->assertSame($customerId, $row->partyable_id);
+            } else {
+                $this->assertNull($row->partyable_type);
+                $this->assertNull($row->partyable_id);
+            }
+        }
+    }
+
+    public function test_invoice_without_customer_posts_rows_without_partyable(): void {
         $invoice = $this->approve($this->makeInvoice());
 
+        $this->assertCount(2, $this->ledgerOf($invoice));
         $this->assertTrue($this->ledgerOf($invoice)->every(fn ($row) => $row->partyable_type === null && $row->partyable_id === null));
     }
 

@@ -15,7 +15,10 @@ use RecursiveIteratorIterator;
  * - Allowlist final: `JournalService`, `JournalReversalService`, dan perintah backfill.
  * - Semua titik posting legacy sudah dialihkan ke `JournalService` (Task 6.1-6.7); daftar sementara penulis legacy
  *   dikosongkan seluruhnya dan dihapus pada Task 6.9.
- * - Satu-satunya update/delete massal baris GL adalah hook cancel `Submitable` (Requirement 4.5; dihapus Fase 2).
+ * - Update/delete massal baris GL yang diizinkan: hook cancel `Submitable` (Requirement 4.5; dihapus Fase 2), void jurnal
+ *   pelepasan aset di `SalesInvoiceService`, dan backfill pihak `PartyLineBackfillService` (lihat `ALLOWED_BULK_MUTATIONS`).
+ * - Untuk `PartyLineBackfillService`, kolom yang ditulis diperiksa satu per satu (`partyBackfillViolations`): hanya
+ *   `partyable_type`, `partyable_id`, dan `updated_at` (keputusan pemilik produk 3 Desember 2026).
  */
 class LedgerWriteAllowlistTest extends TestCase {
     /**
@@ -61,12 +64,38 @@ class LedgerWriteAllowlistTest extends TestCase {
      * Sales Invoice dibatalkan (T-7 F4, 26 November 2026). Keduanya memakai mekanisme void legacy yang sama dan dihapus
      * bersama saat pembalikan jurnal menggantikannya.
      *
+     * `PartyLineBackfillService` (Finance Fase 4, Task 5.3; keputusan pemilik produk 2 Desember 2026, K4): satu-satunya jalur
+     * yang mengisi `partyable_type`/`partyable_id` pada baris GL lama. Guard model menolak update pada baris ber-`journal_id`,
+     * sehingga UPDATE lewat query builder dengan `whereNull('partyable_type')` di dalam query. Hanya kolom pihak dan
+     * `updated_at` yang ditulis; `debit`/`credit` tidak pernah disentuh (dijaga `PartyLineBackfillTest`). Bukan pengecualian
+     * sementara: tidak ikut dihapus bersama mekanisme void legacy.
+     *
      * @var list<string>
      */
     private const ALLOWED_BULK_MUTATIONS = [
         'Services/Finances/SalesInvoiceService.php',
+        'Services/Finances/Settlement/PartyLineBackfillService.php',
         'Traits/Submitable.php',
     ];
+
+    /** Kolom yang boleh ditulis `PartyLineBackfillService` (K4; diperketat 3 Desember 2026). */
+    private const PARTY_BACKFILL_COLUMNS = ['partyable_type', 'partyable_id', 'updated_at'];
+
+    /** Metode tulis (huruf kecil) yang diperiksa pada `PartyLineBackfillService`. */
+    private const WRITING_METHODS = [
+        'update', 'updateorinsert', 'updateorcreate', 'updatefrom', 'upsert', 'increment', 'incrementeach', 'decrement', 'decrementeach',
+        'delete', 'forcedelete', 'truncate', 'insert', 'insertorignore', 'insertgetid', 'insertusing', 'create', 'forcecreate',
+        'save', 'savequietly', 'statement', 'unprepared', 'affectingstatement', 'raw',
+        // Akses PDO mentah (temuan review R-5). `query` tidak dimasukkan agar `Model::query()`/`DB::query()` tetap boleh;
+        // `PDO::query` hanya terjangkau lewat getter PDO di bawah.
+        'exec', 'prepare', 'getpdo', 'getreadpdo', 'getrawpdo', 'getrawreadpdo',
+    ];
+
+    /**
+     * Pernyataan SQL tulis di dalam literal string, di posisi mana pun (sesudah komentar, `;`, atau CTE). `for update`,
+     * `updated_at`, dan fungsi `truncate(...)` tidak cocok.
+     */
+    private const WRITE_SQL_PATTERN = '/\b(?:update\s+[^;]*?\bset\b|delete\s+[^;]*?\bfrom\b|insert\s+[^;]*?\binto\b|replace\s+into\b|(?:alter|drop|rename|create)\s+table\b|truncate\s+[`"\w])/is';
 
     /**
      * @return array<string, string> path relatif terhadap `app/` => isi berkas
@@ -116,10 +145,10 @@ class LedgerWriteAllowlistTest extends TestCase {
         $this->assertContains('Services/Finances/Ledger/JournalReversalService.php', $existing);
     }
 
-    public function test_only_the_submitable_cancel_hook_mutates_general_ledger_rows_in_bulk(): void {
+    public function test_only_allowed_code_mutates_general_ledger_rows_in_bulk(): void {
         $mutators = $this->filesMatching(self::BULK_MUTATION_PATTERN);
 
-        $this->assertSame(self::ALLOWED_BULK_MUTATIONS, $mutators, 'Update/delete massal GL di luar hook cancel Submitable: ' . implode(', ', array_diff($mutators, self::ALLOWED_BULK_MUTATIONS)));
+        $this->assertSame(self::ALLOWED_BULK_MUTATIONS, $mutators, 'Update/delete massal GL di luar allowlist (hook cancel Submitable, void aset SalesInvoiceService, backfill pihak): ' . implode(', ', array_diff($mutators, self::ALLOWED_BULK_MUTATIONS)));
     }
 
     /**
@@ -169,6 +198,204 @@ class LedgerWriteAllowlistTest extends TestCase {
             'account relation'     => ['$account->generalLedgerEntries()->where("a", 1)->update(["debit" => 1]);'],
             'journal lines delete' => ['$journal->lines()->delete();'],
         ];
+    }
+
+    /**
+     * Allowlist `ALLOWED_BULK_MUTATIONS` berlaku per berkas, jadi untuk `PartyLineBackfillService` diperketat per kolom
+     * (keputusan pemilik produk 3 Desember 2026): satu-satunya bentuk tulis yang boleh adalah `update([...])` dengan array
+     * literal berisi `partyable_type`, `partyable_id`, dan `updated_at`. Pemeriksaan memakai token PHP (komentar
+     * diabaikan) dan berlaku untuk SEMUA pemanggilan metode tulis di berkas itu, apa pun penerimanya, termasuk akses PDO
+     * mentah. Literal string yang berisi pernyataan SQL tulis juga ditolak (mis. `DB::select('UPDATE ...')`).
+     * Batas: pemeriksaan ini menangkap bentuk tulis yang wajar dan kelalaian, bukan penyamaran sengaja (SQL yang disambung
+     * dari potongan, `call_user_func`, `new \PDO`).
+     *
+     * @return list<string> daftar pelanggaran
+     */
+    private static function partyBackfillViolations(string $source): array {
+        $tokens = array_values(array_filter(
+            \PhpToken::tokenize($source),
+            fn (\PhpToken $token): bool => ! $token->is([T_WHITESPACE, T_COMMENT, T_DOC_COMMENT]),
+        ));
+
+        $violations = [];
+        foreach ($tokens as $index => $token) {
+            if (! $token->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
+                continue;
+            }
+
+            $name = $tokens[$index + 1] ?? null;
+            $open = $tokens[$index + 2] ?? null;
+            if ($name?->text === '{' || ($name?->is(T_VARIABLE) && $open?->text === '(')) {
+                $violations[] = "baris {$token->line}: pemanggilan metode dinamis";
+
+                continue;
+            }
+            if ($name === null || $open?->text !== '(' || ! \in_array(strtolower($name->text), self::WRITING_METHODS, true)) {
+                continue;
+            }
+            if (strtolower($name->text) !== 'update') {
+                $violations[] = "baris {$token->line}: metode {$name->text}() tidak diizinkan";
+
+                continue;
+            }
+
+            $problem = self::updateArgumentProblem($tokens, $index + 3);
+            if ($problem !== null) {
+                $violations[] = "baris {$token->line}: {$problem}";
+            }
+        }
+
+        foreach (self::stringLiterals($tokens) as [$line, $content]) {
+            if (preg_match(self::WRITE_SQL_PATTERN, $content) === 1) {
+                $violations[] = "baris {$line}: literal berisi pernyataan SQL tulis";
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Isi setiap literal string, termasuk yang berinterpolasi dan heredoc (variabel diganti `x`).
+     *
+     * @param  list<\PhpToken>  $tokens
+     * @return list<array{0: int, 1: string}> pasangan nomor baris dan isi
+     */
+    private static function stringLiterals(array $tokens): array {
+        $literals = [];
+        $open     = null; // literal berinterpolasi atau heredoc yang sedang dibaca
+        foreach ($tokens as $token) {
+            if ($token->text === '"' || $token->is([T_START_HEREDOC, T_END_HEREDOC])) {
+                if ($open === null) {
+                    $open = [$token->line, ''];
+                } else {
+                    $literals[] = $open;
+                    $open       = null;
+                }
+            } elseif ($open !== null) {
+                if ($token->is(T_ENCAPSED_AND_WHITESPACE)) {
+                    $open[1] .= $token->text;
+                } elseif ($token->is(T_VARIABLE)) {
+                    $open[1] .= 'x';
+                }
+            } elseif ($token->is(T_CONSTANT_ENCAPSED_STRING)) {
+                $literals[] = [$token->line, substr($token->text, 1, -1)];
+            }
+        }
+
+        return $literals;
+    }
+
+    /**
+     * @param  list<\PhpToken>  $tokens
+     * @param  int  $start  posisi token pertama argumen `update(`
+     */
+    private static function updateArgumentProblem(array $tokens, int $start): ?string {
+        if (($tokens[$start] ?? null)?->text !== '[') {
+            return 'argumen update() harus array literal';
+        }
+
+        $depth        = 1;
+        $elementStart = true;
+        for ($i = $start + 1, $count = \count($tokens); $i < $count; $i++) {
+            $text = $tokens[$i]->text;
+
+            if ($elementStart && $text !== ']') {
+                $column = trim($text, '\'"');
+                if (! $tokens[$i]->is(T_CONSTANT_ENCAPSED_STRING) || ($tokens[$i + 1] ?? null)?->is(T_DOUBLE_ARROW) !== true) {
+                    return 'setiap elemen update() harus berkunci nama kolom literal';
+                }
+                if (! \in_array($column, self::PARTY_BACKFILL_COLUMNS, true)) {
+                    return "kolom {$column} tidak boleh ditulis";
+                }
+                $elementStart = false;
+                $i++;
+
+                continue;
+            }
+
+            if (\in_array($text, ['[', '(', '{', '${'], true) || $tokens[$i]->is(T_CURLY_OPEN)) {
+                $depth++;
+            } elseif (\in_array($text, [']', ')', '}'], true)) {
+                $depth--;
+                if ($depth === 0) {
+                    return ($tokens[$i + 1] ?? null)?->text === ')' ? null : 'update() hanya boleh menerima satu array literal';
+                }
+            } elseif ($text === ',' && $depth === 1) {
+                $elementStart = true;
+            }
+        }
+
+        return 'array update() tidak lengkap';
+    }
+
+    public function test_the_party_backfill_service_only_updates_party_columns(): void {
+        $source = $this->sources()['Services/Finances/Settlement/PartyLineBackfillService.php'];
+
+        $this->assertStringContainsString('->update([', $source, 'Pemeriksaan ini harus menemukan UPDATE yang diperiksa.');
+        $this->assertSame([], self::partyBackfillViolations($source), 'PartyLineBackfillService hanya boleh menulis partyable_type, partyable_id, dan updated_at.');
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function forbiddenBackfillSnippets(): array {
+        $table = "DB::table('general_ledgers')->where('id', 1)";
+
+        return [
+            'debit'             => ["{$table}->update(['debit' => 0]);"],
+            'kredit disisipkan' => ["{$table}->update(['partyable_type' => \$type, 'credit' => 1]);"],
+            'variabel'          => ["{$table}->update(\$values);"],
+            'spread'            => ["{$table}->update([...\$values]);"],
+            'array digabung'    => ["{$table}->update(['updated_at' => \$now] + \$values);"],
+            'raw pada nilai'    => ["{$table}->update(['updated_at' => DB::raw('now(), debit = 0')]);"],
+            'builder variabel'  => ['$query->update(["debit" => 0]);'],
+            'increment'         => ["{$table}->increment('debit', 5);"],
+            'delete'            => ["{$table}->delete();"],
+            'upsert'            => ["DB::table('general_ledgers')->upsert(\$rows, ['id']);"],
+            'metode dinamis'    => ["{$table}->{\$method}(['debit' => 0]);"],
+            'statement'         => ["DB::statement('update general_ledgers set debit = 0');"],
+            // SQL mentah di luar jalur query builder (temuan review R-5).
+            'pdo exec'            => ["DB::getPdo()->exec('UPDATE general_ledgers SET debit = 0');"],
+            'pdo exec variabel'   => ['DB::getPdo()->exec($sql);'],
+            'pdo prepare'         => ['DB::connection()->getPdo()->prepare($sql)->execute();'],
+            'pdo baca variabel'   => ['DB::getReadPdo()->query($sql);'],
+            'pdo mentah'          => ['$connection->getRawPdo()->query($sql);'],
+            'exec pada variabel'  => ['$pdo->exec($sql);'],
+            'select berisi tulis' => ["DB::select('UPDATE general_ledgers SET debit = 0');"],
+            'selectOne delete'    => ['DB::selectOne("delete from general_ledgers where id = \'{$id}\'");'],
+            'banyak pernyataan'   => ["DB::select('select 1; update general_ledgers set debit = 0');"],
+            'interpolasi'         => ['DB::select("UPDATE {$table} SET debit = 0");'],
+            'cte'                 => ["DB::select('with x as (select 1) update general_ledgers join x set debit = 0');"],
+            'heredoc'             => ["DB::cursor(<<<SQL\n    UPDATE general_ledgers\n    SET debit = 0\n    SQL);"],
+            'insert di variabel'  => ["\$sql = 'INSERT INTO general_ledgers (id) VALUES (1)';\nDB::select(\$sql);"],
+            'delete berkomentar'  => ["DB::select('/* x */ delete from general_ledgers');"],
+            'replace'             => ["DB::select('replace into general_ledgers (id) values (1)');"],
+            'truncate'            => ["DB::select('truncate general_ledgers');"],
+            'alter'               => ["DB::select('alter table general_ledgers drop column debit');"],
+        ];
+    }
+
+    #[DataProvider('forbiddenBackfillSnippets')]
+    public function test_the_party_backfill_column_check_rejects_other_writes(string $snippet): void {
+        $this->assertNotSame([], self::partyBackfillViolations('<?php ' . $snippet), "Tidak ditolak: {$snippet}");
+    }
+
+    public function test_the_party_backfill_column_check_accepts_the_party_update_and_reads(): void {
+        $source = <<<'PHP'
+            <?php
+            // ->delete() pada komentar tidak dihitung.
+            DB::table('general_ledgers')->whereIn('id', $ids)->lockForUpdate()->get(['id', 'debit']);
+            DB::table('general_ledgers')->whereIn('id', $ids)->update(['partyable_type' => $group['type'], 'partyable_id' => f($group, 'id'), 'updated_at' => $now,]);
+            // Query baca yang sah, termasuk SQL mentah baca dan kata yang mirip kata tulis.
+            GeneralLedger::query()->select(['id', 'updated_at', 'deleted_at'])->get();
+            DB::query()->from('general_ledgers')->selectRaw('SUM(debit) as updated_total')->get();
+            DB::select('select id, updated_at from general_ledgers where deleted_at is null');
+            DB::select('select id from general_ledgers where id = ? for update', [$id]);
+            DB::select("select id from {$table} order by updated_at");
+            $label = 'deleted_rows';
+            PHP;
+
+        $this->assertSame([], self::partyBackfillViolations($source));
     }
 
     #[DataProvider('writeSnippets')]

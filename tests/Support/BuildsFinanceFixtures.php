@@ -24,11 +24,13 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use App\Services\Finances\Settlement\PartyLineBackfillLog;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -42,6 +44,7 @@ use Illuminate\Support\Str;
 trait BuildsFinanceFixtures {
     protected User $user;
     protected Branch $branch;
+    protected string $backfillLogDirectory = '';
 
     /** @var array<string, string> id akun kas/bank => id Metode Pembayaran yang dibuat `makePaymentEntry` (Task 14.1) */
     protected array $cashPaymentMethodIds = [];
@@ -80,6 +83,18 @@ trait BuildsFinanceFixtures {
         $this->user   = User::factory()->create();
         $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
         Auth::login($this->user);
+
+        $this->isolateBackfillLogDirectory();
+    }
+
+    /**
+     * Berkas log backfill pihak ditulis ke folder sementara per tes (aman untuk paratest), bukan ke `storage/logs`.
+     */
+    private function isolateBackfillLogDirectory(): void {
+        $directory                  = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'erp-backfill-log-' . Str::ulid();
+        $this->backfillLogDirectory = $directory;
+        $this->app->bind(PartyLineBackfillLog::class, fn () => new PartyLineBackfillLog($directory));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
     }
 
     protected function makeAccount(string $number, string $name, string $rootType = 'asset', ?string $balanceType = 'debit', ?string $accountType = null, float $balanceAmount = 0): Account {
@@ -264,6 +279,27 @@ trait BuildsFinanceFixtures {
     }
 
     /**
+     * Pelanggan minimal (baris mentah, tanpa event model) untuk fixture pihak; mengembalikan id-nya.
+     */
+    protected function makeCustomerId(): string {
+        $id = (string) Str::ulid();
+        DB::table('customers')->insert(['id' => $id, 'name' => 'Pelanggan ' . Str::random(4), 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
+    /**
+     * Pemasok minimal (baris mentah) untuk fixture pihak; mengembalikan id-nya. Accessor `Supplier::address` membaca
+     * `country->name`, jadi negara dibuat lebih dulu.
+     */
+    protected function makeSupplierId(): string {
+        $id = (string) Str::ulid();
+        DB::table('suppliers')->insert(['id' => $id, 'name' => 'Pemasok ' . Str::random(4), 'country_id' => Country::factory()->create()->code, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
+    /**
      * Payment Entry DRAFT atas faktur; `onApproved` dipanggil test. Akun mengikuti filter form: `receive` atas
      * Sales Invoice memakai `$paidFrom` = piutang dan `$paidTo` = kas/bank; `pay` atas Purchase Invoice memakai
      * `$paidFrom` = kas/bank dan `$paidTo` = utang. Jenis pembayaran dan pihak diturunkan dari jenis faktur.
@@ -272,13 +308,8 @@ trait BuildsFinanceFixtures {
      */
     protected function makePaymentEntry(SalesInvoice|PurchaseInvoice $invoice, float $amount, Account $paidFrom, Account $paidTo, array $extra = []): PaymentEntry {
         $isPurchase = $invoice instanceof PurchaseInvoice;
-        $partyId    = (string) Str::ulid();
-        $party      = ['id' => $partyId, 'name' => ($isPurchase ? 'Pemasok ' : 'Pelanggan ') . Str::random(4), 'created_at' => now(), 'updated_at' => now()];
-        if ($isPurchase) {
-            // Accessor `Supplier::address` membaca `country->name`; log audit saat PE dibuat memuatnya.
-            $party['country_id'] = Country::factory()->create()->code;
-        }
-        DB::table($isPurchase ? 'suppliers' : 'customers')->insert($party);
+        // Pihak acak, kecuali `partyable_id` diberikan lewat `$extra` (mis. pihak yang sama dengan pihak faktur).
+        $partyId = $extra['partyable_id'] ?? ($isPurchase ? $this->makeSupplierId() : $this->makeCustomerId());
 
         // Task 14.1: akun kas/bank Payment Entry datang dari Metode Pembayaran (master `cash_or_bank`, Requirement 7.4).
         // Uji yang memakai `EnablesEnginePosting` otomatis mendapat Metode Pembayaran untuk sisi kas ($paidTo pada

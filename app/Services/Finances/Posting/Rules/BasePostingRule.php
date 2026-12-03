@@ -24,9 +24,13 @@ abstract class BasePostingRule implements PostingRule {
 
     /**
      * Jurnal dua baris: debit `$debit` dan kredit `$credit` sebesar `$amount`; `$swap` menukar sisi (retur). Null bila
-     * jumlah nol.
+     * jumlah nol. `$debitParty`/`$creditParty` menempelkan pihak pada baris sisi itu (setelah `$swap`, pihak mengikuti
+     * SISI, bukan peran: isi menurut sisi hasil akhir).
+     *
+     * @param  array{type: string, id: string}|null  $debitParty
+     * @param  array{type: string, id: string}|null  $creditParty
      */
-    protected static function pair(string $purpose, AccountRole $debit, AccountRole $credit, float $amount, bool $swap = false): ?RoleJournalDraft {
+    protected static function pair(string $purpose, AccountRole $debit, AccountRole $credit, float $amount, bool $swap = false, ?array $debitParty = null, ?array $creditParty = null): ?RoleJournalDraft {
         if (self::isZero($amount)) {
             return null;
         }
@@ -36,8 +40,8 @@ abstract class BasePostingRule implements PostingRule {
         }
 
         return new RoleJournalDraft($purpose, [
-            RoleLine::debit($debit, $amount),
-            RoleLine::credit($credit, $amount),
+            RoleLine::debit($debit, $amount, party: $debitParty),
+            RoleLine::credit($credit, $amount, party: $creditParty),
         ]);
     }
 

@@ -3,9 +3,12 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Finances\Account;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Finances\AccountTypeLock;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class AccountRequest extends BaseFormRequest {
     /**
@@ -33,5 +36,19 @@ class AccountRequest extends BaseFormRequest {
             'tax_rate'          => ['nullable', 'numeric', 'between:0,100'],
             'is_disabled'       => ['boolean'],
         ];
+    }
+
+    /**
+     * Jenis akun yang sudah dipakai terkunci (Finance Fase 4, keputusan 3 Desember 2026, R-4). Diperiksa sesudah aturan
+     * field agar perubahan menjadi null juga tertangkap; request tanpa `account_type` tidak mengubah apa pun.
+     */
+    public function withValidator(Validator $validator): void {
+        $validator->after(function (Validator $validator): void {
+            $account = $this->route('account');
+
+            if ($account instanceof Account && $this->exists('account_type') && app(AccountTypeLock::class)->rejects($account, $this->input('account_type'))) {
+                $validator->errors()->add('account_type', __('finances/account.errors.account_type_locked'));
+            }
+        });
     }
 }

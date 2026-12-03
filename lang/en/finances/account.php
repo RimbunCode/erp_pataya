@@ -85,4 +85,7 @@ return [
         'total'                => 'Total',
         'balance_amount'       => 'Balance Amount',
     ],
+    'errors' => [
+        'account_type_locked' => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',
+    ],
 ];

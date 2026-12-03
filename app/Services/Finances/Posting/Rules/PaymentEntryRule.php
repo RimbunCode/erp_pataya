@@ -15,9 +15,13 @@ use LogicException;
  * - `pay`: debit lawan, kredit `cash_or_bank`.
  * - lawan: `sales_invoice` -> `receivable`, `purchase_invoice` -> `payable`.
  *
- * `internal_transfer` tidak didukung (T-4: jalur lama gagal di `onApproved`; butuh dua akun bank, di luar bentuk
- * `masterAccounts[role]`); rule gagal keras alih-alih menebak. Arah retur memakai tabel yang sama (T-3, menunggu
+ * `internal_transfer` tidak didukung (T-4: butuh dua akun bank, di luar bentuk `masterAccounts[role]`). Pengajuan dan
+ * persetujuannya sudah ditolak `PaymentEntryService` (keputusan 3 Desember 2026, R2-1); rule tetap gagal keras alih-alih
+ * menebak. Arah retur memakai tabel yang sama (T-3, menunggu
  * konfirmasi pemilik produk).
+ *
+ * Pihak (keputusan K1, 2 Desember 2026, di luar bunyi Requirement 4.1 semula): baris lawan (`receivable`/`payable`)
+ * membawa `$ctx->party` dari `payment_entries.partyable_*`; baris `cash_or_bank` tidak.
  */
 final class PaymentEntryRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {
@@ -34,8 +38,8 @@ final class PaymentEntryRule extends BasePostingRule {
         $amount = $ctx->amount('paid_amount');
 
         return match ($ctx->flag('payment_type')) {
-            'receive' => self::compact([self::pair('default', AccountRole::CashOrBank, $counterpart, $amount)]),
-            'pay'     => self::compact([self::pair('default', $counterpart, AccountRole::CashOrBank, $amount)]),
+            'receive' => self::compact([self::pair('default', AccountRole::CashOrBank, $counterpart, $amount, creditParty: $ctx->party)]),
+            'pay'     => self::compact([self::pair('default', $counterpart, AccountRole::CashOrBank, $amount, debitParty: $ctx->party)]),
             default   => throw new LogicException('Unsupported payment_type for payment entry posting: ' . json_encode($ctx->flag('payment_type'))),
         };
     }

@@ -21,6 +21,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryPostingContextFactory;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Posting\PostingGateway;
+use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -38,10 +39,7 @@ class PaymentEntryService implements SubmitableService {
         // Kurs dan jejak kurs dari FxEngine (tipe `transaction`, tanggal pembayaran; Finance Fase 4, Requirement 3.2/3.5).
         // Selalu menimpa kolom jejak dari input; mata uang dasar: kurs 1 dan jejak null. Kurs 0 (default tabel) dianggap kosong.
         $data                      = [...$data, ...app(DocumentExchangeRateResolver::class)->resolve($data['currency_code'], $data['date'] ?? null, $data['exchange_rate'] ?? null)];
-        $data['partyable_id']      = $data['partyable']['id'];
-        $data['partyable_type']    = $data['payment_type'] == 'pay' ? Supplier::class : Customer::class;
-        $data['paymentable_id']    = $data['paymentable']['id'];
-        $data['paymentable_type']  = $data['payment_type'] == 'pay' ? PurchaseInvoice::class : SalesInvoice::class;
+        $data                      = [...$data, ...$this->partyColumns($data)];
         $data['payment_method_id'] = $data['payment_method']['id'] ?? null;
         // Akun tidak diterima dari input (Q-P2-23, 2026-11-22): engine yang menentukan akun, kolom dokumen dikosongkan
         // pada create dan update draft sampai engine mencatatnya (Task 12.1).
@@ -49,10 +47,60 @@ class PaymentEntryService implements SubmitableService {
         $data['account_paid_from_id'] = null;
         $data['exchange_rate']        = $data['exchange_rate'] ?? 1;
 
+        if ($data['payment_type'] === 'internal_transfer') {
+            unset($data['partyable'], $data['paymentable']);
+        }
+
         return $data;
     }
 
+    /**
+     * Kolom pihak dan dokumen yang dibayar. `internal_transfer` tidak punya keduanya (keputusan 3 Desember 2026, R-2):
+     * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string|null>
+     */
+    private function partyColumns(array $data): array {
+        if ($data['payment_type'] === 'internal_transfer') {
+            return ['party_type' => null, 'partyable_id' => null, 'partyable_type' => null, 'paymentable_id' => null, 'paymentable_type' => null];
+        }
+
+        $isPay = $data['payment_type'] == 'pay';
+
+        return [
+            'partyable_id'     => $data['partyable']['id'],
+            'partyable_type'   => $isPay ? Supplier::class : Customer::class,
+            'paymentable_id'   => $data['paymentable']['id'],
+            'paymentable_type' => $isPay ? PurchaseInvoice::class : SalesInvoice::class,
+        ];
+    }
+
+    /**
+     * Jaring pengaman aturan `PaymentEntryRequest` (Finance Fase 4, keputusan 3 Desember 2026): pihak harus pemilik
+     * invoice yang dibayar, dan `internal_transfer` tidak membawa pihak maupun dokumen (R-2). Diperiksa sebelum
+     * penulisan apa pun.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertPartyRules(array $data): void {
+        if (($data['payment_type'] ?? null) === 'internal_transfer') {
+            $filled = array_filter(PaymentPartyOwnership::INTERNAL_TRANSFER_FIELDS, fn (string $field): bool => PaymentPartyOwnership::isFilled($data[$field] ?? null));
+            if ($filled !== []) {
+                throw ValidationException::withMessages(array_fill_keys($filled, __('finances/paymentEntry.errors.internal_transfer_party')));
+            }
+        }
+
+        if (app(PaymentPartyOwnership::class)->conflicts($data['payment_type'] ?? null, $data['paymentable']['id'] ?? null, $data['partyable']['id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'partyable' => __('finances/paymentEntry.errors.party_not_invoice_owner'),
+            ]);
+        }
+    }
+
     public function create(array $data): Model {
+        $this->assertPartyRules($data);
+
         DB::beginTransaction();
         $data['code'] = FormatingSeries::generate(PaymentEntry::class, $data, true);
         $paymentEntry = PaymentEntry::create($this->fillRelations($data));
@@ -73,6 +121,7 @@ class PaymentEntryService implements SubmitableService {
                 ]);
             }
 
+            $this->assertPartyRules($data);
             $locked->fillForUpdate($this->fillRelations($data));
 
             return $locked;
@@ -93,6 +142,9 @@ class PaymentEntryService implements SubmitableService {
                 ]);
             }
 
+            // Ditolak di sini juga agar pada skema persetujuan dokumen tidak menunggu persetujuan yang pasti gagal.
+            $this->assertCanBeApplied($locked);
+
             $paymentEntry->refresh();
             $paymentEntry->update([
                 'code' => FormatingSeries::generate(PaymentEntry::class, $paymentEntry),
@@ -106,7 +158,25 @@ class PaymentEntryService implements SubmitableService {
         });
     }
 
+    /**
+     * Transfer internal (pemindahan dana antar rekening) belum punya aturan jurnal (T-4), jadi tidak dapat diajukan
+     * maupun disetujui (keputusan pemilik produk 3 Desember 2026, R2-1). Draft tetap boleh disimpan dan dihapus;
+     * penolakan approver dan pembatalan tidak lewat sini.
+     *
+     * @throws ValidationException
+     */
+    private function assertCanBeApplied(Model $paymentEntry): void {
+        if ($paymentEntry->payment_type === 'internal_transfer') {
+            throw ValidationException::withMessages([
+                'payment_type' => __('finances/paymentEntry.errors.internal_transfer_unsupported'),
+            ]);
+        }
+    }
+
     public function onApproved(Model $paymentEntry): mixed {
+        // Sebelum dokumen yang dibayar disentuh: transfer internal tidak punya dokumen itu.
+        $this->assertCanBeApplied($paymentEntry);
+
         $result = DB::transaction(function () use ($paymentEntry) {
             // Urutan kunci: paymentable lebih dulu, lalu Payment Entry (sama dengan cancel).
             $paymentableClass = $paymentEntry->paymentable_type;
@@ -129,6 +199,14 @@ class PaymentEntryService implements SubmitableService {
             if ($locked->paymentable_type !== $paymentableClass || (string) $locked->paymentable_id !== (string) $paymentableId) {
                 throw ValidationException::withMessages([
                     'paymentable' => __('finances/paymentEntry.errors.paymentable_changed'),
+                ]);
+            }
+
+            // Pihak harus tetap pemilik invoice saat diterapkan (keputusan 3 Desember 2026, R-1): draft lama, hasil amend,
+            // atau invoice yang pemiliknya berubah. Keduanya sudah dikunci dan belum ada yang ditulis.
+            if (app(PaymentPartyOwnership::class)->conflictsWithInvoice($locked, $paymentable)) {
+                throw ValidationException::withMessages([
+                    'partyable' => __('finances/paymentEntry.errors.party_not_invoice_owner_approval'),
                 ]);
             }
 

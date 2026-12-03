@@ -85,4 +85,7 @@ return [
         'total'                => 'Total',
         'balance_amount'       => 'Jumlah Saldo',
     ],
+    'errors' => [
+        'account_type_locked' => 'Jenis akun tidak dapat diubah karena akun sudah punya baris buku besar atau sudah dipakai pada dokumen.',
+    ],
 ];

@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
@@ -63,6 +64,14 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
     private Role $role;
 
     private function createInstance(bool $advanced): void {
+        $this->createScheme($advanced);
+
+        $instance   = ApprovalInstance::makeInstance($this->payment);
+        $this->step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
+        $this->assertSame(FormStatus::PENDING->value, $this->step->status->value);
+    }
+
+    private function createScheme(bool $advanced): void {
         $schemeId = (string) str()->ulid();
         DB::table('approval_schemes')->insert([
             'id'            => $schemeId,
@@ -102,10 +111,6 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
                 ]);
             }
         }
-
-        $instance   = ApprovalInstance::makeInstance($this->payment);
-        $this->step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
-        $this->assertSame(FormStatus::PENDING->value, $this->step->status->value);
     }
 
     private function approve(): TestResponse {
@@ -141,6 +146,35 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $this->assertSame(1, Journal::query()->count());
     }
 
+    /**
+     * R-1 (keputusan pemilik produk 3 Desember 2026): pihak yang bukan pemilik invoice ditolak juga saat disetujui;
+     * keputusan approval digulung seluruhnya.
+     */
+    public function test_a_party_that_does_not_own_the_invoice_rolls_back_the_approval(): void {
+        $this->createInstance(false);
+        $ownerId = $this->makeCustomerId();
+        DB::table('sales_invoices')->where('id', $this->payment->paymentable_id)->update(['customer_id' => $ownerId]);
+        Event::fake([ApprovalDecided::class]);
+        $level = DB::transactionLevel();
+
+        $this->approve()->assertStatus(422)->assertJsonValidationErrors(['partyable' => trans('finances/paymentEntry.errors.party_not_invoice_owner_approval')]);
+
+        Event::assertNotDispatched(ApprovalDecided::class);
+        $this->assertSame($level, DB::transactionLevel(), 'Tidak ada transaksi menggantung.');
+        $this->assertSame(FormStatus::PENDING->value, $this->step->fresh()->status->value);
+        $this->assertSame(FormStatus::PENDING->value, $this->step->approvalInstance->fresh()->status->value);
+        $this->assertContains(FormStatus::NEED_APPROVAL, $this->payment->fresh()->status);
+        $this->assertSame(0, Journal::query()->count());
+        $this->assertEqualsWithDelta(0, (float) SalesInvoice::whereKey($this->payment->paymentable_id)->value('paid_amount'), 0.01);
+
+        // Pihak diperbaiki: approve ulang berhasil.
+        DB::table('payment_entries')->where('id', $this->payment->id)->update(['partyable_id' => $ownerId]);
+        $this->approve()->assertRedirect();
+
+        $this->assertContains(FormStatus::PAID, $this->payment->fresh()->status);
+        $this->assertSame(1, Journal::query()->count());
+    }
+
     public function test_parallel_approver_child_rows_return_to_pending_after_rollback(): void {
         $this->createInstance(true);
         Event::fake([ApprovalDecided::class]);
@@ -161,6 +195,108 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $this->assertSame(FormStatus::APPROVED->value, $this->step->fresh()->status->value);
         $this->assertSame(FormStatus::APPROVED->value, $this->step->approvalInstance->fresh()->status->value);
         $this->assertContains(FormStatus::PAID, $this->payment->fresh()->status);
+    }
+
+    // R2-1 (keputusan pemilik produk 3 Desember 2026): transfer internal belum dapat diajukan atau disetujui.
+
+    private function unsupportedTransferMessage(): string {
+        return trans('finances/paymentEntry.errors.internal_transfer_unsupported');
+    }
+
+    private function turnIntoTransfer(bool $legacy, FormStatus $status = FormStatus::NEED_APPROVAL): void {
+        $columns = ['payment_type' => 'internal_transfer', 'status' => json_encode([$status->value])];
+        if (! $legacy) {
+            $columns += ['party_type' => null, 'partyable_type' => null, 'partyable_id' => null, 'paymentable_type' => null, 'paymentable_id' => null];
+        }
+        DB::table('payment_entries')->where('id', $this->payment->id)->update($columns);
+        $this->payment = $this->payment->fresh();
+    }
+
+    private function asSubmitter(): static {
+        return $this->actingAs($this->user)
+            ->withSession([
+                'permissions'         => [PaymentEntry::class => [0 => [['model' => PaymentEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true, 'submit' => true, 'cancel' => true]]]]],
+                'permissions_version' => '0|0|0|0',
+                'currentBranch'       => null,
+            ])
+            ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class]);
+    }
+
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function waitingTransferShapes(): array {
+        return ['tanpa dokumen' => [false], 'data lama berisi pihak dan dokumen' => [true]];
+    }
+
+    public function test_submitting_an_internal_transfer_under_a_scheme_is_rejected_before_it_waits_for_approval(): void {
+        $this->createScheme(false);
+        $this->turnIntoTransfer(false, FormStatus::DRAFT);
+        $code  = $this->payment->code;
+        $level = DB::transactionLevel();
+
+        $this->asSubmitter()->putJson(route('paymentEntries.submit', $this->payment->id))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['payment_type' => $this->unsupportedTransferMessage()]);
+
+        $this->assertSame($level, DB::transactionLevel(), 'Tidak ada transaksi menggantung.');
+        $this->assertContains(FormStatus::DRAFT, $this->payment->fresh()->status);
+        $this->assertSame($code, $this->payment->fresh()->code);
+        $this->assertSame(0, ApprovalInstance::query()->count());
+        $this->assertSame(0, ApprovalInstanceStep::query()->count());
+        $this->assertSame(0, Journal::query()->count());
+    }
+
+    public function test_the_same_scheme_makes_a_receive_draft_wait_for_approval(): void {
+        // Pembanding tes di atas: skema memang berlaku pada submit.
+        $this->createScheme(false);
+        DB::table('payment_entries')->where('id', $this->payment->id)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+
+        $this->asSubmitter()->putJson(route('paymentEntries.submit', $this->payment->id))->assertRedirect();
+
+        $this->assertContains(FormStatus::NEED_APPROVAL, $this->payment->fresh()->status);
+        $this->assertSame(1, ApprovalInstance::query()->count());
+    }
+
+    #[DataProvider('waitingTransferShapes')]
+    public function test_approving_a_waiting_internal_transfer_is_rejected_and_rolled_back(bool $legacy): void {
+        $this->createInstance(false);
+        $this->turnIntoTransfer($legacy);
+        Event::fake([ApprovalDecided::class]);
+        $level = DB::transactionLevel();
+
+        $this->approve()->assertStatus(422)->assertJsonValidationErrors(['payment_type' => $this->unsupportedTransferMessage()]);
+
+        Event::assertNotDispatched(ApprovalDecided::class);
+        $this->assertSame($level, DB::transactionLevel(), 'Tidak ada transaksi menggantung.');
+        $this->assertSame(FormStatus::PENDING->value, $this->step->fresh()->status->value);
+        $this->assertNull($this->step->fresh()->acted_by_id);
+        $this->assertSame(FormStatus::PENDING->value, $this->step->approvalInstance->fresh()->status->value);
+        $this->assertContains(FormStatus::NEED_APPROVAL, $this->payment->fresh()->status);
+        $this->assertSame(0, Journal::query()->count());
+    }
+
+    #[DataProvider('waitingTransferShapes')]
+    public function test_a_waiting_internal_transfer_can_still_be_rejected(bool $legacy): void {
+        $this->createInstance(false);
+        $this->turnIntoTransfer($legacy);
+
+        $this->actingAs($this->user)
+            ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
+            ->postJson(route('approvalInstances.decision', $this->step->id), ['decision' => 'reject', 'notes' => 'Belum didukung'])
+            ->assertRedirect();
+
+        $this->assertContains(FormStatus::REJECTED, $this->payment->fresh()->status);
+    }
+
+    #[DataProvider('waitingTransferShapes')]
+    public function test_a_waiting_internal_transfer_can_still_be_canceled(bool $legacy): void {
+        $this->createInstance(false);
+        $this->turnIntoTransfer($legacy);
+
+        $this->asSubmitter()->putJson(route('paymentEntries.cancel', $this->payment->id))->assertRedirect();
+
+        $this->assertContains(FormStatus::CANCELED, $this->payment->fresh()->status);
     }
 
     public function test_cancel_locks_the_approval_instance_before_the_document_and_cancels_the_pending_step(): void {

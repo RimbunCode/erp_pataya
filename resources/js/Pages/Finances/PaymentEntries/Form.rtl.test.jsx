@@ -199,6 +199,110 @@ describe("PaymentEntries Form", () => {
     expect(() => render(<Form />)).not.toThrow();
   });
 
+  describe("isian sisa pada transfer internal (draft lama atau draft lokal)", () => {
+    it("draft internal_transfer yang masih berisi pihak/dokumen dibersihkan saat dimuat", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          payment_type: "internal_transfer",
+          party_type: "customer",
+          partyable: { id: "c1" },
+          paymentable: { id: "i1" },
+        },
+      });
+      render(<Form />);
+
+      expect(setData).toHaveBeenCalledTimes(1);
+      const updater = setData.mock.calls[0][0];
+      expect(
+        updater({ payment_type: "internal_transfer", notes: "x" }),
+      ).toEqual({
+        payment_type: "internal_transfer",
+        notes: "x",
+        party_type: null,
+        partyable: null,
+        paymentable: null,
+      });
+    });
+
+    it.each([
+      ["transfer internal bersih", { payment_type: "internal_transfer" }, {}],
+      [
+        "receive berisi pihak",
+        {
+          payment_type: "receive",
+          party_type: "customer",
+          partyable: { id: "c1" },
+          paymentable: { id: "i1" },
+        },
+        {},
+      ],
+      [
+        "dokumen yang sudah diajukan (hanya baca)",
+        { payment_type: "internal_transfer", partyable: { id: "c1" } },
+        { submitted_at: "2026-12-03" },
+      ],
+    ])("%s: tidak ada pembersihan", (_name, data, defaultData) => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({ setData, data, defaultData });
+      render(<Form />);
+
+      expect(setData).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("pemberitahuan pembersihan draft transfer internal lama", () => {
+    const notice = "finances.paymentEntry.transfer_leftover_cleared";
+    const leftover = {
+      payment_type: "internal_transfer",
+      party_type: "customer",
+      partyable: { id: "c1" },
+      paymentable: { id: "i1" },
+    };
+    const cleared = {
+      payment_type: "internal_transfer",
+      party_type: null,
+      partyable: null,
+      paymentable: null,
+    };
+
+    it.each([
+      ["sebelum dibersihkan", leftover],
+      ["sesudah dibersihkan, belum disimpan", cleared],
+    ])("draft tersimpan yang berisi sisa, %s: tampil", (_name, data) => {
+      formPageState = makeFormPageState({ data, defaultData: leftover });
+      render(<Form />);
+
+      expect(screen.getByText(notice)).toBeInTheDocument();
+    });
+
+    it.each([
+      ["draft transfer bersih (juga sesudah disimpan)", cleared, cleared],
+      ["mode create", { payment_type: "internal_transfer" }, {}],
+      [
+        "draft receive yang diganti pengguna menjadi transfer",
+        cleared,
+        { ...leftover, payment_type: "receive" },
+      ],
+      [
+        "draft lama yang diganti pengguna menjadi receive",
+        { payment_type: "receive" },
+        leftover,
+      ],
+      [
+        "dokumen yang sudah diajukan",
+        leftover,
+        { ...leftover, submitted_at: "2026-12-03" },
+      ],
+    ])("%s: tidak tampil", (_name, data, defaultData) => {
+      formPageState = makeFormPageState({ data, defaultData });
+      render(<Form />);
+
+      expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    });
+  });
+
   describe("memilih payment_type (Select asli)", () => {
     it("memilih 'Receive' mengisi party_type='customer' via setData functional updater", async () => {
       const user = userEvent.setup({ delay: null });
@@ -263,6 +367,56 @@ describe("PaymentEntries Form", () => {
       const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
       const result = updater({ payment_type: undefined, payment_method: null });
       expect(result.party_type).toBeNull();
+    });
+
+    it("memilih 'internal_transfer' juga membuang pihak dan dokumen sisa dari jenis sebelumnya", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      formPageState = makeFormPageState({ setData });
+      render(<Form />);
+
+      const trigger = document.querySelectorAll("[cmdk-root] input")[0];
+      await user.click(trigger);
+      await user.click(
+        await screen.findByText(
+          "finances.paymentEntry.columns.payment_type.options.internal_transfer",
+        ),
+      );
+
+      const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
+      const result = updater({
+        payment_type: "receive",
+        party_type: "customer",
+        partyable: { id: "c1" },
+        paymentable: { id: "i1" },
+      });
+      expect(result.payment_type).toBe("internal_transfer");
+      expect(result.party_type).toBeNull();
+      expect(result.partyable).toBeNull();
+      expect(result.paymentable).toBeNull();
+    });
+
+    it("memilih 'receive' atau 'pay' tidak menyentuh partyable dan paymentable", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      formPageState = makeFormPageState({ setData });
+      render(<Form />);
+
+      const trigger = document.querySelectorAll("[cmdk-root] input")[0];
+      await user.click(trigger);
+      await user.click(
+        await screen.findByText(
+          "finances.paymentEntry.columns.payment_type.options.pay",
+        ),
+      );
+
+      const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
+      const result = updater({
+        partyable: { id: "s1" },
+        paymentable: { id: "i1" },
+      });
+      expect(result.partyable).toEqual({ id: "s1" });
+      expect(result.paymentable).toEqual({ id: "i1" });
     });
 
     it("mengganti payment_type yang sudah berbeda dari sebelumnya mereset payment_method ke null", async () => {

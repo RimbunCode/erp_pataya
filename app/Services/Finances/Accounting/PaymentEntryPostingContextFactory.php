@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  *   (`account_paid_from_id`/`account_paid_to_id`) tidak dibaca (Requirement 7.4); lawan `receivable`/`payable`
  *   di-resolve dari profil. Metode pembayaran tanpa akun default tidak melempar di sini: resolver yang menolaknya
  *   karena engine selalu dipakai (Q-P2-23).
+ * - Pihak (keputusan K1, 2 Desember 2026): `party` dari kolom `partyable_type`/`partyable_id` entri ini (bukan relasi),
+ *   null bila salah satu kosong; rule menempelkannya pada baris lawan kas.
  * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule menolaknya (T-4). Arah
  *   retur (T-3) dan `internal_transfer` (T-4) tetap menunggu keputusan pemilik produk.
  */
@@ -51,6 +53,9 @@ final class PaymentEntryPostingContextFactory {
                 },
             ],
             masterAccounts: $cashAccountId !== null && $cashAccountId !== '' ? ['cash_or_bank' => (string) $cashAccountId] : [],
+            party: $paymentEntry->partyable_type !== null && $paymentEntry->partyable_id !== null
+                ? ['type' => (string) $paymentEntry->partyable_type, 'id' => (string) $paymentEntry->partyable_id]
+                : null,
         );
     }
 }
