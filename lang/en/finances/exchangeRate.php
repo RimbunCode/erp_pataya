@@ -60,6 +60,7 @@ return [
         'already_exists'       => 'A rate for this pair, type, and date already exists. Change its value with the Correct action in the rate list.',
         'no_rate'              => 'No :type rate from :from to :to found for :date. Add the rate in the Exchange Rates master.',
         'immutable_referenced' => 'This rate is already used by transactions and cannot be changed or deleted. Create a rate with another type or date.',
+        'not_found'            => 'The selected exchange rate was not found (it may have been deleted). Reload and try again.',
         'same_currency'        => 'The source and target currencies must be different.',
         'rate_not_positive'    => 'The rate must be greater than 0.',
         'rate_invalid_format'  => 'The rate must be a positive decimal number with at most 8 decimal places, using a dot as the decimal separator (15500.25, not 15500,25).',

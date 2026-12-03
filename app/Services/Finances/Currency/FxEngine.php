@@ -20,7 +20,7 @@ use Carbon\CarbonInterface;
  *   pembulatan kurs (mis. 15.800.000 IDR dengan kurs USD→IDR 15800 harus tepat 1000,00 USD). `FxConversion::$rate`
  *   menampilkan `1/rate` (8 digit) hanya sebagai penjelasan.
  */
-final class FxEngine {
+class FxEngine {
     public function __construct(
         private readonly ExchangeRateService $rates,
         private readonly SettingsService $settings,

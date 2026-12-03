@@ -6,6 +6,7 @@ use App\Enums\DefaultsDocumentType;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesRowTaxRequired;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
+use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
@@ -76,7 +77,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.price'                  => ['nullable', 'numeric', 'required_without:items.*.sales_order_item.id'],
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
-            'exchange_rate'                  => ['nullable', 'numeric'],
+            'exchange_rate'                  => ExchangeRateInputRules::make(),
             'external_note'                  => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),

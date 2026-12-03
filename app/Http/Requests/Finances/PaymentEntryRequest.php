@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Rules\ExistsExcludingTrashed;
@@ -34,7 +35,7 @@ class PaymentEntryRequest extends BaseFormRequest {
             'partyable.*'       => ['nullable'],
             'currency.code'     => ['nullable', 'exists:currencies,code'],
             'currency.*'        => ['nullable'],
-            'exchange_rate'     => ['nullable', 'numeric', 'min:0'],
+            'exchange_rate'     => ExchangeRateInputRules::make(allowZero: true),
             'paymentable'       => ['required_unless:payment_type,internal_transfer', 'array'],
             'paymentable.id'    => ['required_unless:payment_type,internal_transfer', $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices')],
             'notes'             => ['nullable', 'string'],
