@@ -116,7 +116,7 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
     - Catatan implementasi tindak lanjut review PR #344: jumlah asing dibulatkan ke presisi tersimpan (4 desimal) sebelum nilai dasar dihitung (`DocumentFxScaler::totals`), selisih pembulatan diserap baris pendapatan/beban terbesar; kurs dibaca ulang dengan `lockForShare` dan nilainya diambil dari baris berkunci; penjualan aset pada SI valas mengonversi hasil/diskon ke nilai dasar; masukan `exchange_rate` divalidasi (`ExchangeRateInputRules`: > 0, < 1e12, maksimum 8 desimal, tanpa notasi ilmiah; Payment Entry tetap mengizinkan 0 = kosong); `canDelete` memakai himpunan id kurs dirujuk per request (4 query).
     - Pemeriksaan toleransi tagihan di `SalesInvoiceRequest`/`PurchaseInvoiceRequest` memakai kurs ketikan; bila kurs kosong dan service mengambil kurs master, request menghitung dengan kurs 1. UI saat ini selalu mengirim kurs.
 
-- [x] 5. Pihak pada jurnal dan sub-ledger (5.1–5.4 selesai 3 Desember 2026; beberapa pilihan implementasi masih menunggu persetujuan, lihat design.md butir "Usulan implementasi, BELUM disetujui"; MySQL 8 dan browser belum diverifikasi)
+- [x] 5. Pihak pada jurnal dan sub-ledger (5.1–5.4 selesai 3 Desember 2026; pilihan implementasi a–g disetujui pemilik produk 3 Desember 2026; MySQL 8 dan browser belum diverifikasi)
   - **Keputusan pemilik produk 2 Desember 2026 (pemilik produk menyetujui semua rekomendasi K1-K9; mengikat Task 5 dan mengganti teks task sebelumnya):**
     - **K1:** Payment Entry ikut membawa party (di luar bunyi Requirement 4.1 semula): `PaymentEntryPostingContextFactory` mengisi `PostingContext::$party` dari `payment_entries.partyable_*`, `PaymentEntryRule` menempelkannya pada baris lawan kas (`receivable`/`payable`) saja; ubah `PaymentEntryPostingTest` (test yang mengunci `partyable` null).
     - **K2:** 5.2 hanya `balance` dan `statement`; `openItems` dipindahkan ke Task 6 (6.5); desain `payment_allocations` ditambah `allocated_at` dan `reversed_at` (nullable) sebelum 6.1. Jangan implementasikan `openItems` di Task 5.
@@ -218,6 +218,7 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
     - Catatan (3 Desember 2026): jalankan `finance:backfill-party-lines --dry-run` lebih dulu; tinjau akun dokumen yang dikeluarkan, Payment Entry tak cocok, baris berpihak setengah, dan baris tak teratribusi; sesudah jalan nyata simpan berkas log yang ditampilkan.
 
 - [ ] 10. Antarmuka
+  - Catatan (keputusan 3 Desember 2026: b): saldo dan statement per pihak saat ini hanya dalam mata uang dasar; bahas tampilan valas per pihak saat antarmuka ini dirancang.
   - [ ] 10.1 Form Payment Entry: pilih pihak → daftar invoice terbuka → input alokasi; ringkasan (dibayar/teralokasi/uang muka); kurs terpakai + override ber-izin; estimasi FX per alokasi; tetap menerima alur satu-invoice
     - _Requirements: 11.1–11.2_
   - [ ] 10.2 Detail Payment Entry (alokasi, jurnal, FX) dan detail invoice (alokasi pelunas); aksi alokasi uang muka/kredit
