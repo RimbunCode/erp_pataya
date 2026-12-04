@@ -153,10 +153,10 @@ final class AllocationBackfillService {
 
             $key = match ($assessment->status) {
                 ReturnCreditAssessment::MOVABLE, ReturnCreditAssessment::MOVED => 'moved',
-                ReturnCreditAssessment::BLOCKED    => 'blocked',
-                ReturnCreditAssessment::IMPOSSIBLE => 'impossible',
-                ReturnCreditAssessment::NOTHING    => 'nothing',
-                default                            => $assessment->reason === 'not_posted' ? 'not_posted' : null,
+                ReturnCreditAssessment::BLOCKED                                => 'blocked',
+                ReturnCreditAssessment::IMPOSSIBLE                             => 'impossible',
+                ReturnCreditAssessment::NOTHING                                => 'nothing',
+                default                                                        => $assessment->reason === 'not_posted' ? 'not_posted' : null,
             };
             if ($key === null) {
                 continue;
