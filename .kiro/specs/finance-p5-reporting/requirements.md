@@ -29,6 +29,20 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 - **Laba berjalan (current year earnings)**: Σ saldo akun `profit_and_loss` pada tahun fiskal berjalan yang belum ditutup; ditampilkan sebagai bagian ekuitas pada Neraca.
 - **Akun kontrol**: akun piutang/utang yang saldonya harus sama dengan sub-ledger.
 
+## Keputusan Pemilik Produk 4 Desember 2026
+
+Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetujui rekomendasi; produksi belum punya data.
+
+| ID | Keputusan | Kriteria yang disesuaikan |
+|---|---|---|
+| D-11 | Laporan dibuat versi dasar dengan susunan umum; penyesuaian format oleh akuntan menyusul. Pilihan standar acuan (SAK/PSAK atau IFRS) tidak diputuskan di sini | 4.6, 6.5 |
+| Q-P5-3 | Harga pokok penjualan tampil sebagai beban tersendiri di Laba Rugi, dengan Laba Kotor | 4.1 |
+| D-19 | Proyeksi saldo diperbarui dalam transaksi posting, dengan perintah hitung ulang | 3.2, 3.4 |
+| D-20 | Arus Kas metode tidak langsung saja; `cash_flow_category` diisi pengguna; akun tanpa kategori menjadi peringatan | 6.1, 6.4, 6.6 |
+| Q-P5-1 | Invoice tanpa termin jatuh tempo pada tanggal faktur | 7.2 |
+| Q-P5-2 (juga menjawab Q7) | Akses laporan mengikuti izin dan cabang pengguna (cabang utama dapat mengakses semua cabang); tidak meniru laporan eksternal | 11.2 |
+| Task `*` 2.5, 2.6, 3.3 | Dikerjakan (disetujui lewat arahan "lakukan test") | `tasks.md` |
+
 ## Requirements
 
 ### Requirement 1: View dasar baris jurnal dan landasan laporan
@@ -41,7 +55,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 2. THE baris jurnal legacy yang `legacy_unbalanced = true` SHALL tetap muncul di view (tanda khusus), karena angkanya adalah apa yang tercatat.
 3. THE baris GL yang belum memiliki `journal_id` (pra-backfill) SHALL tetap muncul (jurnal null) selama backfill belum selesai, agar laporan tidak kehilangan data; fase ini tidak memerlukan backfill selesai untuk mulai dirilis tetapi melaporkan jumlah baris tanpa jurnal sebagai peringatan.
 4. THE setiap laporan keuangan SHALL didaftarkan di `ReportCatalog` (atau definisi setara bila bentuknya statement), memakai `ReportFilter`, `ReportAccess`, dan mengikuti rute `/reports/*`.
-5. THE filter bersama SHALL mencakup: rentang tanggal atau periode fiskal, cabang (mengikuti pembatasan cabang pengguna), mata uang (tampilan), dan opsi sertakan/abaikan jurnal legacy tak seimbang.
+5. THE filter bersama SHALL mencakup: rentang tanggal atau periode fiskal, cabang (mengikuti pembatasan cabang pengguna), mata uang (tampilan), dan opsi sertakan/abaikan jurnal legacy tak seimbang. _(Usulan belum disetujui U-5-1: filter mata uang sementara hanya menerima mata uang dasar dan tidak mengubah baris yang dihitung.)_
 6. THE view dan seluruh query laporan SHALL dapat dijalankan di SQLite untuk test (view dibuat mengikuti pola migration `report_*_view` yang ada).
 
 ### Requirement 2: Trial Balance dan Buku Besar (GL detail)
@@ -64,8 +78,8 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL membuat tabel `account_balances` dengan `account_id`, `fiscal_period_id`, `branch_id` (nullable), `debit_total`, `credit_total` (`decimal(20,4)`), `last_journal_at`, timestamps; unik `(account_id, fiscal_period_id, branch_id)`.
-2. THE `AccountBalanceProjector` SHALL memperbarui proyeksi **dalam transaksi yang sama** dengan `JournalService::post()` (peningkatan debit/kredit per akun/periode/cabang dengan `lockForUpdate` pada baris proyeksi), sehingga proyeksi selalu konsisten dengan jurnal terposting.
+1. THE sistem SHALL membuat tabel `account_balances` dengan `account_id`, `fiscal_period_id` (nullable), `branch_id` (nullable), `debit_total`, `credit_total` (`decimal(20,4)`), `last_journal_at`, timestamps; unik `(account_id, fiscal_period_id, branch_id)`, tanpa baris ganda untuk kelompok bernilai `NULL` (cara: lihat catatan implementasi di `design.md`).
+2. THE `AccountBalanceProjector` SHALL memperbarui proyeksi **dalam transaksi yang sama** dengan `JournalService::post()` (D-19, diputuskan 4 Desember 2026), dengan peningkatan debit/kredit per akun/periode/cabang yang aman terhadap penulisan bersamaan, sehingga proyeksi selalu konsisten dengan jurnal terposting. (Cara penguncian: lihat catatan implementasi di `design.md`.)
 3. WHEN jurnal dibalik (Fase 1), THE pembalik sebagai jurnal baru SHALL menambah proyeksi sebagaimana jurnal lain; tidak ada pengurangan khusus.
 4. THE sistem SHALL menyediakan `finance:rebuild-balances {--from=} {--to=} {--dry-run}` yang menghitung ulang proyeksi dari baris jurnal aktif secara idempoten dan dalam potongan (chunk).
 5. WHEN hook `Submitable` men-soft-delete baris GL dokumen yang dibatalkan (perilaku legacy, F-04) dan menandai jurnal `voided`, THE sistem SHALL mengurangi proyeksi dengan nilai jurnal itu pada saat yang sama; pada mode `reversal` (D-13) tidak diperlukan.
@@ -79,11 +93,12 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 #### Acceptance Criteria
 
-1. THE Laba Rugi SHALL menyusun akun `report_type = profit_and_loss` menurut pohon COA: pendapatan, harga pokok, beban, lain-lain, dengan subtotal, laba kotor (bila akun HPP dapat diidentifikasi lewat `account_type = cost_of_goods_sold`), dan laba bersih.
+1. THE Laba Rugi SHALL menyusun akun `report_type = profit_and_loss` menurut pohon COA: pendapatan, harga pokok, beban, lain-lain, dengan subtotal, Laba Kotor, dan laba bersih. Harga pokok penjualan (`account_type = cost_of_goods_sold`, apa pun `root_type`-nya) SHALL tampil sebagai beban tersendiri di luar bagian pendapatan; Laba Kotor = pendapatan − harga pokok (Q-P5-3, diputuskan 4 Desember 2026).
 2. THE tanda dan penyajian SHALL mengikuti `balance_type` sebagai saldo bertanda: akun yang bersaldo berlawanan dengan sisi normalnya (mis. Retur Penjualan dan Potongan Penjualan di bawah Pendapatan) tampil bernilai negatif dan otomatis mengurangi induknya pada rollup; tidak ada flag akun kontra (kolom `accounts.is_contra` dihapus, Fase 2 Task 14.2).
 3. THE laporan SHALL mendukung rentang tanggal dan perbandingan dengan satu rentang pembanding (selisih dan persen), per cabang atau gabungan.
 4. THE laba bersih Laba Rugi untuk rentang tahun fiskal berjalan SHALL sama dengan laba berjalan yang dipakai Neraca (Requirement 5).
 5. THE laporan SHALL dapat diekspor CSV/PDF.
+6. THE laporan statement SHALL dibuat sebagai versi dasar dengan susunan umum, untuk disesuaikan kemudian oleh akuntan (D-11, diputuskan 4 Desember 2026).
 
 ### Requirement 5: Laporan Neraca
 
@@ -103,11 +118,12 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL menambah kolom `accounts.cash_flow_category` (nullable; nilai `operating`, `investing`, `financing`, `cash`, `non_cash_adjustment`, `none`) dan memuat UI untuk mengaturnya; akun `account_type` `cash`/`bank` default `cash` secara saran, tidak otomatis.
+1. THE sistem SHALL menambah kolom `accounts.cash_flow_category` (nullable; nilai `operating`, `investing`, `financing`, `cash`, `non_cash_adjustment`, `none`) dan memuat UI untuk mengaturnya; nilainya diisi pengguna (D-20, diputuskan 4 Desember 2026); akun `account_type` `cash`/`bank` default `cash` secara saran, tidak otomatis.
 2. THE Arus Kas SHALL menghitung: laba bersih periode + penyesuaian non-kas (akun `non_cash_adjustment`) + perubahan modal kerja (selisih saldo awal/akhir akun neraca berkategori `operating`) → kas dari operasi; perubahan akun `investing` → kas dari investasi; perubahan akun `financing` → kas dari pendanaan.
 3. THE hasil SHALL direkonsiliasi: total perubahan kas (operasi + investasi + pendanaan) = selisih saldo akun `cash` antara awal dan akhir periode; bila berbeda, laporan menampilkan "belum terklasifikasi" dengan daftar akun yang menyebabkannya.
 4. THE akun neraca yang tidak berkategori SHALL dilaporkan pada daftar peringatan, bukan diabaikan diam-diam.
-5. THE fase ini SHALL menandai laporan sebagai versi dasar yang bergantung pada klasifikasi akuntan dan standar acuan (D-11, Q6); penyesuaian format dilakukan setelahnya.
+5. THE fase ini SHALL menandai laporan sebagai versi dasar dengan susunan umum yang bergantung pada klasifikasi akun oleh pengguna (D-11, diputuskan 4 Desember 2026); penyesuaian format oleh akuntan dilakukan setelahnya (Q6 tetap terbuka).
+6. THE Arus Kas SHALL hanya memakai metode tidak langsung; metode langsung tidak dibuat (D-20, diputuskan 4 Desember 2026).
 
 ### Requirement 7: AR/AP Aging dan buku besar pihak
 
@@ -116,7 +132,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 #### Acceptance Criteria
 
 1. THE laporan Aging SHALL dibangun di atas `PartyLedgerService` (Fase 4) dengan tanggal as-of, mengelompokkan sisa tiap open item ke bucket berdasarkan jatuh tempo: `belum jatuh tempo`, `1–30`, `31–60`, `61–90`, `>90` (batas dapat dikonfigurasi lewat setting).
-2. THE jatuh tempo SHALL berasal dari `payment_schedules.due_date` (sisa `outstanding_amount` per termin); invoice tanpa termin memakai tanggal invoice plus kondisi default [TODO: konfirmasi aturan default jatuh tempo].
+2. THE jatuh tempo SHALL berasal dari `payment_schedules.due_date` (sisa `outstanding_amount` per termin); invoice tanpa termin jatuh tempo pada tanggal faktur (Q-P5-1, diputuskan 4 Desember 2026).
 3. THE laporan SHALL menampilkan per pihak dan total, mata uang asing dengan jumlah asli dan nilai dasar, uang muka/kredit terbuka sebagai kolom terpisah, dan tautan ke buku besar pihak.
 4. THE total Aging SHALL sama dengan saldo akun kontrol GL pada as-of yang sama; ketidaksamaan ditampilkan sebagai peringatan (rekonsiliasi Fase 4).
 5. THE buku besar pihak (statement) SHALL menampilkan baris jurnal pihak dengan saldo berjalan dan dapat diekspor.
@@ -158,7 +174,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 #### Acceptance Criteria
 
 1. THE halaman laporan baru: `Report/TrialBalance`, `Report/GeneralLedgerDetail`, `Report/IncomeStatement`, `Report/BalanceSheet`, `Report/CashFlow`, `Report/Aging` (piutang/utang), `Report/PartyStatement`, `Report/TaxSummary`, mengikuti pola halaman laporan yang ada (filter, ringkasan/KPI, tabel, ekspor, tombol laporkan masalah).
-2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna.
+2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna: akses mengikuti izin dan cabang pengguna, pengguna cabang utama dapat mengakses semua cabang, dan laporan tidak meniru laporan eksternal (Q-P5-2/Q7, diputuskan 4 Desember 2026). _(Usulan belum disetujui U-5-2: lihat tabel di bawah.)_
 3. THE statement (Laba Rugi, Neraca, Arus Kas) SHALL dirender sebagai tabel hierarkis (indentasi, subtotal, ekspansi/ciutkan) dan ekspor datar (kolom: kode, nama, level, jumlah, pembanding).
 4. THE entri menu laporan keuangan SHALL didaftarkan sesuai mekanisme Desk/menu project.
 5. THE kunci terjemahan di `lang/id` & `lang/en` (`report.finance.*`) dan `report_rows`; `LocaleKeysTest` hijau; komponen React baru memiliki `.rtl.test.jsx`.
@@ -175,11 +191,11 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 ## Pertanyaan yang Menunggu Konfirmasi
 
-| ID | Pertanyaan | Dampak |
-|---|---|---|
-| D-11 | Standar acuan (SAK/PSAK vs IFRS) dan format laporan keuangan yang dibutuhkan | Requirement 4–6 (struktur dan penamaan) |
-| D-19 | Proyeksi saldo diperbarui dalam transaksi posting (usulan) vs dibangun ulang berkala | Requirement 3.2 |
-| D-20 | Klasifikasi arus kas (`cash_flow_category`) per akun — siapa mengisi, dan apakah metode langsung juga diperlukan? | Requirement 6 |
-| Q-P5-1 | Aturan default jatuh tempo untuk invoice tanpa termin (tunai? 30 hari?) | Requirement 7.2 |
-| Q-P5-2 | Siapa pemakai laporan (hak akses cabang vs gabungan) dan apakah ada laporan eksternal yang saat ini dibuat manual dan harus direplikasi (Q7) | Requirement 11 |
-| Q-P5-3 | Apakah akun HPP (`cost_of_goods_sold`, yang di seeder berada di bawah root `income`) harus ditampilkan sebagai beban pada Laba Rugi? | Requirement 4.1 |
+D-11, D-19, D-20, Q-P5-1, Q-P5-2, dan Q-P5-3 sudah diputuskan pemilik produk 4 Desember 2026 (lihat "Keputusan Pemilik Produk"). Pilihan standar acuan (Q2, Q6) tetap terbuka dan menunggu akuntan.
+
+Usulan implementasi putaran 1 yang **belum disetujui** (perilaku yang tercantum diterapkan sementara):
+
+| ID | Pertanyaan | Diterapkan sementara | Dampak |
+|---|---|---|---|
+| U-5-1 | Apa arti filter "mata uang (tampilan)": laporan dikonversi, hanya menampilkan baris mata uang itu, atau menambah kolom jumlah asing? | Hanya mata uang dasar yang diterima; pilihan lain ditolak dengan galat validasi | Requirement 1.5 |
+| U-5-2 | Aturan cabang laporan saat cabang aktif pengguna kosong atau bukan miliknya, dan saat pengguna cabang utama sedang memilih cabang lain | Pengguna non-utama tanpa cabang aktif atau dengan cabang aktif yang bukan miliknya ditolak (403); cabang aktif non-utama membatasi laporan ke cabang itu, juga bagi pengguna cabang utama. Contoh dampak: pengguna tanpa afiliasi cabang dan tanpa cabang bawaan melihat semua data di daftar yang ada, tetapi ditolak di laporan keuangan (tidak ada pengecualian peran admin; admin bawaan seeder terhubung ke cabang utama sehingga tidak terkena) | Requirement 1.5, 11.2 |

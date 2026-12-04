@@ -7,7 +7,7 @@ Semua laporan keuangan dibaca dari **satu sumber**: baris jurnal aktif. Untuk ki
 - **Laporan datar** (Buku Besar, Rekap Pajak, daftar Aging): Row model di atas view DB, `ReportFilter`, `KpiBuilder`, `ReportDefinition` di `ReportCatalog` — pola persis laporan penjualan/invoice.
 - **Laporan statement/hierarkis** (Trial Balance, Laba Rugi, Neraca, Arus Kas): dirakit oleh `FinancialStatementBuilder` dari pohon COA + saldo; tidak lewat DataTable berpaginasi. Ekspor tetap memakai `ReportExporter` dengan baris yang sudah diratakan.
 
-> **[TODO: verifikasi Task 1.1]** Pastikan `ReportExporter::csv/pdf(ReportDefinition, filterSummary, kpi, Collection rows)` dapat menerima koleksi baris datar non-Eloquent (array/objek) agar statement dapat memakainya; jika tidak, tambahkan adaptor kecil `RowCollectionExport` tanpa mengubah laporan existing.
+> **Hasil verifikasi Task 1.1 (4 Desember 2026):** `ReportExporter::csv/pdf` membaca baris lewat `$row->{$field}`, sehingga koleksi objek biasa (mis. `StatementNode` yang sudah diratakan) dapat dipakai tanpa `RowCollectionExport`; baris berupa array tidak bisa. `ReportDefinition` tetap mewajibkan `rowModel` dan closure KPI. **Yang harus ditangani Task 4/5:** `ReportExporter::cell()` memformat teks bertitik yang tampak seperti angka sebagai angka (nomor akun `1251.1` menjadi `1251.10`).
 
 ## Architecture
 
@@ -75,21 +75,26 @@ database/migrations/…create_account_balances_table, …create_report_ledger_li
 
 ### `report_ledger_line_view`
 
-Join `general_ledgers gl` → `accounts a` → (left) `journals j` dengan filter `gl.deleted_at IS NULL AND (j.id IS NULL OR j.status IN ('posted','reversed'))`. Kolom sesuai Req. 1.1 ditambah `journal_missing` (bool) dan `legacy_unbalanced`. Pembuatan mengikuti pola migration view yang ada (`2026_10_15_1000xx_create_report_*_view`), termasuk penanganan SQLite untuk test. Indeks pendukung berasal dari tabel dasar (`(account_id, transaction_date)`, `(journal_id, line_no)` Fase 1).
+Join `general_ledgers gl` → `accounts a` → (left) `journals j` dengan filter `gl.deleted_at IS NULL AND (j.id IS NULL OR j.status IN ('posted','reversed'))`. Kolom sesuai Req. 1.1 ditambah `journal_missing` (bool), `legacy_unbalanced`, `journal_status`, `journal_posted_at`, `line_no`, dan `account_type`. `branch_id` berasal dari baris GL, `fiscal_period_id` dari jurnal; `source_type`/`source_id` dari jurnal, dan dari `referenceable_*` baris bila jurnal tidak ada. View tidak merujuk kolom yang baru ditambahkan `initPermissions()` (`is_example`, `parent_id/lft/rgt`), dan seperti `PartyLedgerService` tidak menyaring data contoh. Konsekuensi di SQLite (test): menghapus kolom `general_ledgers`/`journals`/`accounts` yang dirujuk view ditolak selama view ada, sehingga migration sesudahnya yang menghapus kolom itu harus menurunkan dan membuat ulang view (`JournalRelationsTest` dan `TaxSchemaTest` menurunkan view lebih dulu, sama dengan urutan rollback). Di MySQL perintah itu berhasil tetapi view menjadi tidak valid, jadi aturan yang sama berlaku. Pembuatan mengikuti pola migration view yang ada (`2026_10_15_1000xx_create_report_*_view`), termasuk penanganan SQLite untuk test. Indeks pendukung berasal dari tabel dasar (`(account_id, transaction_date)`, `(journal_id, line_no)` Fase 1).
 
 ### `AccountBalanceProjector`
 
 ```php
 final class AccountBalanceProjector {
     public function apply(Journal $journal): void;      // dipanggil dalam JournalService::post()
-    public function void(Journal $journal): void;       // legacy cancel: kurangi (hook Submitable)
-    public function rebuild(?Carbon $from, ?Carbon $to, bool $dryRun): RebuildReport;
+    public function void(Closure $journals, ?Closure $lines, Closure $mutate): void; // legacy cancel: kurangi lalu $mutate
+    public function rebuild(?CarbonInterface $from = null, ?CarbonInterface $to = null, bool $dryRun = false, int $chunk = 50): RebuildReport;
+    public function compare(array $accountIds, ?array $periodIds = null, bool $lock = false): array; // dipakai rebuild dan reconcile
 }
 ```
 
-`apply()`: untuk tiap baris jurnal, kelompokkan per `(account_id, fiscal_period_id, branch_id)` lalu `AccountBalance::lockForUpdate()` baris target; jika ada `increment`, jika tidak `create`. Dalam satu transaksi yang sama dengan posting (Req. 3.2). Pengunci terhadap baris proyeksi diurutkan menurut kunci agar bebas deadlock. Bila mesin DB mendukung (MySQL), `INSERT … ON DUPLICATE KEY UPDATE debit_total = debit_total + ?` menggantikan baca-lalu-tulis (pilihan optimasi di Task 2.2; semantik sama).
+`apply()`: baris jurnal dikelompokkan per `(account_id, fiscal_period_id, branch_id)` lalu ditambahkan dengan **satu upsert** per jurnal pada kunci `balance_key` (MySQL `ON DUPLICATE KEY UPDATE … values()`, SQLite `ON CONFLICT … excluded`), tanpa baca-lalu-tulis. Para penulis proyeksi diserialkan lewat kunci `FOR UPDATE` baris akun urut `id` (sudah dipegang `JournalService::post()`).
 
-`rebuild()`: `SELECT account_id, fiscal_period_id, branch_id, SUM(debit), SUM(credit) FROM report_ledger_line_view GROUP BY …` dan menimpa baris proyeksi dalam transaksi per potongan periode; idempoten. `--dry-run` membandingkan tanpa menulis.
+`void()`: dipanggil di dua titik pembatalan legacy (hook `Submitable` dan `SalesInvoiceService::voidAssetDisposalJournals`). Bentuknya menerima closure karena yang dibatalkan adalah himpunan jurnal/baris, bukan satu jurnal: kunci jurnal, lalu akun, baca terkunci baris yang akan keluar dari ledger, jalankan soft delete dan penandaan `voided`, lalu kurangkan; semuanya dalam satu transaksi.
+
+`rebuild()`: dikerjakan per potongan **akun** (bukan periode) dalam transaksi sendiri dengan akun terkunci, sehingga posting bersamaan menunggu. Agregasi view dibandingkan dengan proyeksi dan hanya kelompok yang berbeda atau bentuknya tidak wajar yang ditulis ulang; idempoten. `--from`/`--to` membatasi ke periode fiskal yang bersinggungan (kelompok tanpa periode selalu ikut). `--dry-run` membandingkan tanpa menulis.
+
+`finance:reconcile-balances` (harian 03.15 WIB) membandingkan seluruh akun dalam satu transaksi, menghitung baris tanpa periode dan tanpa jurnal, mencatat periode yang barisnya berada di luar batas harinya menurut zona perusahaan, menyimpan status (`BalanceProjectionStatus`, cache tanpa masa kedaluwarsa), dan keluar non-nol bila ada selisih. Status hijau tidak berlaku bila zona waktu perusahaan berubah, dan dihapus oleh `finance:backfill-journals`.
 
 Kelemahan yang diakui: titik panas (hot row) pada akun yang sering diposting (kas, piutang) di bawah beban tulis tinggi. Pada skala ERP ini dapat diterima; mitigasi cadangan (D-19): sakelar `finance_balance_projection=async` yang memproyeksikan lewat job kecil dan menandai laporan "proyeksi tertunda" (tidak diimplementasi kecuali terbukti perlu).
 
@@ -100,10 +105,15 @@ final class BalanceReader {
     public function trialBalance(DateRange $range, ?string $branchId, bool $includeLegacyUnbalanced = true): array; // rows per akun
     public function closingBalance(string $accountId, CarbonInterface $asOf, ?string $branchId): string;
     public function usesProjection(): bool;  // proyeksi konsisten (cache hasil rekonsiliasi terakhir)
+    public function projectionState(): string; // ok | failed | unknown | stale_timezone, untuk peringatan (Task 4)
 }
 ```
 
-Keputusan sumber: bila hasil `reconcile-balances` terakhir hijau (status disimpan di cache/setting) dan rentang jatuh pada batas periode fiskal → baca `account_balances` (jumlah per periode); untuk rentang yang memotong periode, mutasi sebagian periode dihitung dari view. Selain itu seluruhnya dari view. Hasil dari kedua jalur harus identik (P-3).
+Keputusan sumber: bila hasil `reconcile-balances` terakhir hijau dan jurnal legacy tak seimbang disertakan, periode yang utuh di dalam (atau seluruhnya sebelum) rentang dibaca dari `account_balances`; periode yang terpotong rentang, periode yang tidak selaras dengan zona waktu, dan kelompok tanpa periode dihitung dari view. Selain itu seluruhnya dari view. "Hari" adalah hari kalender zona perusahaan. Hasil dari kedua jalur harus identik (P-3). Jumlah dihitung dengan `BigDecimal` skala 4.
+
+### Filter bersama dan cabang
+
+`FinanceReportFilter` (dasar `TrialBalanceFilter` dan `LedgerFilter`): `date_from`, `date_to`, `fiscal_period_id` (menggantikan tanggal), `branch_id`, `currency` (U-5-1), `include_legacy`. `FinanceBranchScope::resolve()` menentukan cabang yang boleh dibaca, juga untuk query agregat non-DataTable (U-5-2).
 
 ### `FinancialStatementBuilder`
 
@@ -131,7 +141,7 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 
 ### Aging
 
-`AgingBuilder::build(asOf, partyType, branchId, buckets)`: ambil `PartyLedgerService::openItems`, petakan tiap item ke jatuh tempo (`payment_schedules.due_date` dengan sisa termin; fallback aturan default [TODO Q-P5-1]), bagi ke bucket menurut `asOf − dueDate`, agregasi per pihak, tambahkan kolom uang muka/kredit terbuka. Rekonsiliasi: total vs saldo akun kontrol (`BalanceReader::closingBalance`).
+`AgingBuilder::build(asOf, partyType, branchId, buckets)`: ambil `PartyLedgerService::openItems`, petakan tiap item ke jatuh tempo (`payment_schedules.due_date` dengan sisa termin; invoice tanpa termin jatuh tempo pada tanggal faktur, Q-P5-1), bagi ke bucket menurut `asOf − dueDate`, agregasi per pihak, tambahkan kolom uang muka/kredit terbuka. Rekonsiliasi: total vs saldo akun kontrol (`BalanceReader::closingBalance`).
 
 ### Rekap Pajak
 
@@ -149,9 +159,9 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 
 ### `account_balances`
 
-`id` ulid; `account_id` FK `accounts` `restrictOnDelete`; `fiscal_period_id` FK nullable `restrictOnDelete`; `branch_id` FK nullable `nullOnDelete`; `debit_total`, `credit_total` decimal(20,4) default 0; `last_journal_at` datetime nullable; timestamps; unik `(account_id, fiscal_period_id, branch_id)`; indeks `(fiscal_period_id)`.
+`id` ulid; `account_id` FK `accounts` `restrictOnDelete`; `fiscal_period_id` FK nullable `restrictOnDelete`; `branch_id` FK nullable `nullOnDelete`; `balance_key` string(100) unik; `debit_total`, `credit_total` decimal(20,4) default 0; `last_journal_at` datetime nullable; timestamps; unik `(account_id, fiscal_period_id, branch_id)`; indeks `(fiscal_period_id)`.
 
-> Catatan MySQL: unik pada kolom nullable (`fiscal_period_id`, `branch_id`) tidak mencegah duplikasi baris `NULL`; penjaga dilakukan di `AccountBalanceProjector` (kunci aplikasi + `lockForUpdate`), dan `rebuild` menormalisasi `NULL` ke kunci sintetis pada pembacaan.
+> Unik pada kolom nullable (`fiscal_period_id`, `branch_id`) tidak mencegah duplikasi baris `NULL` di MySQL maupun SQLite; karena itu `balance_key` (`akun|periode atau -|cabang atau -`) tidak-null dan unik menjadi kunci upsert. `branch_id` `nullOnDelete` dapat membuat kuncinya basi bila cabang dihapus permanen (cabang memakai soft delete); `finance:rebuild-balances` memperbaikinya.
 
 ### Perubahan lain
 
@@ -194,7 +204,7 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 ## Rollout
 
 1. Migration (`account_balances`, view, kolom kategori kas) — aditif.
-2. Rilis kode projector + `rebuild-balances` pertama (backfill proyeksi) → `reconcile-balances` hijau.
+2. Rilis kode projector, lalu **segera** jalankan `finance:rebuild-balances` (backfill proyeksi) dan `finance:reconcile-balances` sampai hijau. Sebelum itu pembaca saldo memakai view, dan pembatalan dokumen lama dapat membuat kelompok proyeksi bernilai negatif sampai rebuild dijalankan. Sesudah `finance:backfill-journals` ulangi keduanya.
 3. Rilis TB dan Buku Besar (hanya butuh Fase 1) → verifikasi terhadap baseline Fase 0.
 4. Rilis Laba Rugi/Neraca setelah akuntan menyetujui struktur (D-11) dan klasifikasi akun (Q-P5-3).
 5. Rilis Aging/Pihak setelah rekonsiliasi sub-ledger Fase 4 hijau; Rekap Pajak setelah cutover Fase 3.
@@ -212,6 +222,41 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 | View berat pada data besar | Pakai proyeksi untuk TB/LR/Neraca; indeks; paginasi Buku Besar |
 | Laporan menyimpulkan lebih dari data (arus kas) | Label "versi dasar", daftar akun belum terklasifikasi, review akuntan |
 
+## Catatan Implementasi Putaran 1 (pilihan teknis implementer, bukan keputusan pemilik produk)
+
+D-19 hanya memutuskan bahwa proyeksi diperbarui dalam transaksi posting dan ada perintah hitung ulang. Cara mewujudkannya berikut berbeda dari sketsa awal desain ini dan perlu ditinjau reviewer:
+
+1. Kolom `balance_key` (tidak-null, unik) sebagai kunci upsert, di samping unik tiga kolom.
+2. Satu upsert menggantikan `lockForUpdate` pada baris proyeksi lalu `increment`/`create`; serialisasi penulis lewat kunci baris akun.
+3. `rebuild()` dipotong per akun, bukan per periode.
+4. `void()` menerima closure (himpunan jurnal, baris, dan perubahan), bukan satu `Journal`.
+5. View memuat kolom tambahan `journal_status`, `journal_posted_at`, `line_no`, `account_type`, `journal_missing`, `legacy_unbalanced`.
+
+## Hasil Verifikasi Task 1 (4 Desember 2026)
+
+### Audit bagan akun (Task 1.2)
+
+Produksi belum punya data, jadi yang diaudit adalah `AccountSeeder` dan struktur. Pada hasil seeder setiap akun mewarisi `root_type`, `report_type`, dan `balance_type` induknya. Anomali berikut dilaporkan untuk akuntan; seeder tidak diubah (dikunci `AccountSeederClassificationAuditTest`):
+
+| Akun | Anomali | Dampak laporan |
+|---|---|---|
+| 4200/4210 HPP | Berada di bawah root `income` dengan saldo normal kredit | Builder memisahkan HPP lewat `account_type = cost_of_goods_sold` (Q-P5-3), bukan `root_type` |
+| 3110 Pembukaan Stock | `account_type = stock` di bawah Ekuitas | Penyaringan persediaan menurut `account_type` akan ikut mengambil akun ekuitas |
+| 3200 Laba, 2110 Hutang pada Bank | Grup tanpa akun daun | Selalu nol; Laba Berjalan tetap baris virtual |
+| 2230 Hutang Pajak | `account_type = payable` | Dapat dianggap akun kontrol utang usaha pada rekonsiliasi Aging |
+| 1120 Akumulasi Penyusutan | Di bawah induk bersaldo normal debit | Tampil negatif sebagai pengurang aset (sesuai Requirement 5.4) |
+| 1221 Bank Rupiah | Tanpa `currency_code` | Diperlakukan mata uang dasar |
+| 4300, 5300 "Lain-Lain" | Tidak ada `account_type` penanda | Bagian "lain-lain" harus dikenali dari posisi pohon |
+
+Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `report_type` dari induk, tetapi tidak `balance_type`, sehingga akun buatan pengguna dapat berbeda dari induknya.
+
+### Pembatasan cabang (Task 1.3)
+
+- `DataTableScope::applyBranchFilter` memakai cabang aktif di session (cabang utama berarti semua) dan hanya berlaku pada model yang memakai `HasBranch`; sebagian besar Row model laporan operasional tidak memakainya (hanya `StockBalanceRow` dan `StockMutationRow`).
+- Global scope `HasBranch` membatasi menurut afiliasi cabang pengguna; `LedgerLineRow` memakainya.
+- Query agregat non-DataTable (`BalanceReader`) tidak terkena keduanya, jadi cabang harus diberikan eksplisit dari `FinanceBranchScope::resolve()` (lewat filter).
+- Masalah lama di luar scope: `BranchController::switch` tidak memeriksa bahwa pengguna anggota cabang yang dipilih; `FinanceBranchScope` memeriksa ulang keanggotaan.
+
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, Q-P5-1…3 (lihat requirements).
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026 (lihat requirements). Masih menunggu: U-5-1 (arti filter mata uang) dan U-5-2 (aturan cabang pada kasus tepi). Standar acuan (Q2, Q6) menunggu akuntan.

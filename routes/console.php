@@ -56,6 +56,13 @@ Schedule::command('finance:reconcile-ledger')
     ->dailyAt('03:00')
     ->withoutOverlapping();
 
+// Finance Fase 5 (Requirement 3.6): rekonsiliasi proyeksi saldo harian; hasilnya menentukan apakah laporan boleh
+// memakai proyeksi. Kode keluar non-nol + log warning bila ada selisih.
+Schedule::command('finance:reconcile-balances')
+    ->timezone('Asia/Jakarta')
+    ->dailyAt('03:15')
+    ->withoutOverlapping();
+
 // Finance Fase 2 (Requirement 11.4; Q-P2-14, disetujui pemilik produk 2026-11-12): bersihkan posting_parity_logs yang
 // melewati retensi (config finance.posting.parity_retention_days, default 90 hari).
 Schedule::command('finance:prune-parity-logs')
