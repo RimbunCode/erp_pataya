@@ -21,11 +21,20 @@ class PaymentEntry extends Model {
         'paid_amount'      => 'float',
         'base_paid_amount' => 'float',
         'exchange_rate'    => 'float',
+        'allocation_lines' => 'array',
     ];
     protected $guarded = ['id'];
 
     public static function templateLink() {
         return ':code';
+    }
+
+    /**
+     * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (Finance Fase 4, Task 10;
+     * Requirement 3.5 dan 11.2). Diperiksa `PaymentEntryRequest`.
+     */
+    protected static function extraPermissions(): array {
+        return ['override_exchange_rate'];
     }
 
     protected static function loadRelationsOnShow() {
@@ -82,7 +91,10 @@ class PaymentEntry extends Model {
         'exchange_rate_type'   => ['ignore' => true],
         'exchange_rate_date'   => ['ignore' => true],
         'exchange_rate_source' => ['ignore' => true],
-        'base_paid_amount'     => [
+        // Isian form alokasi (Task 10): bukan kolom daftar.
+        'allocation_lines'              => ['ignore' => true],
+        'exchange_rate_override_reason' => ['ignore' => true],
+        'base_paid_amount'              => [
             'hidden' => true,
         ],
     ];

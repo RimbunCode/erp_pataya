@@ -1,6 +1,7 @@
 import Form from "./Form";
 import { FormPage } from "@/Pages/Core/FormPage";
 import PostedAccountsPanel from "@/Pages/Finances/Components/PostedAccountsPanel";
+import AllocationPanel from "@/Pages/Finances/Components/Settlement/AllocationPanel";
 
 export default function Show({ paymentEntry, defaultData }) {
   return (
@@ -14,6 +15,12 @@ export default function Show({ paymentEntry, defaultData }) {
     >
       <Form />
       <PostedAccountsPanel isNew={!paymentEntry} />
+      {paymentEntry && (
+        <AllocationPanel
+          documentType="paymentEntry"
+          documentId={paymentEntry.id}
+        />
+      )}
     </FormPage>
   );
 }

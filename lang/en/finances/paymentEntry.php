@@ -46,7 +46,9 @@ return [
             'customer' => 'Customer',
             'supplier' => 'Supplier',
         ],
-        'notes' => 'Notes',
+        'notes'                         => 'Notes',
+        'allocations'                   => 'Allocations',
+        'exchange_rate_override_reason' => 'Exchange Rate Override Reason',
     ],
     'errors' => [
         'update_not_draft'                 => 'A payment that has been submitted cannot be changed.',
@@ -59,5 +61,9 @@ return [
         'internal_transfer_party'          => 'A party and a paid document cannot be filled in for an internal transfer.',
         'internal_transfer_unsupported'    => 'Fund transfers between accounts are not supported yet, so an internal transfer cannot be submitted or approved. It can be kept as a draft.',
         'paymentable_changed'              => 'The paid document changed while the payment was being processed; reload the page and try again.',
+        'branch_forbidden'                 => 'You do not have access to the branch of this payment or document.',
+        'allocations_with_paymentable'     => 'Choose either one paid document or an allocation list, not both.',
+        'override_forbidden'               => 'You are not allowed to use an exchange rate that differs from the master rate on the payment date. Use the master rate or ask an authorized user.',
+        'override_reason_required'         => 'Enter the reason for overriding the exchange rate.',
     ],
 ];

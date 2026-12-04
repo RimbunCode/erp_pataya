@@ -11,6 +11,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -166,6 +167,7 @@ class PurchaseInvoiceController extends Controller {
             ->get();
 
         return Inertia::render('Finances/PurchaseInvoice/Show', [
+            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forInvoice($purchaseInvoice), 'allocationPanel'),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'purchaseInvoice' => function () use ($purchaseInvoice) {
                 $purchaseInvoice->loadRelations();

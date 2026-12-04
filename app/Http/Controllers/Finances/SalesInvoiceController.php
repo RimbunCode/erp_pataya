@@ -9,6 +9,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Utils;
@@ -183,6 +184,7 @@ class SalesInvoiceController extends Controller {
         $salesInvoice->showDetail();
 
         return Inertia::render('Finances/SalesInvoice/Show', [
+            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forInvoice($salesInvoice), 'allocationPanel'),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesInvoice'    => function () use ($salesInvoice) {
                 $salesInvoice->loadRelations();

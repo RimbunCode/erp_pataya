@@ -2,13 +2,21 @@
 
 namespace App\Http\Controllers\Finances;
 
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\PaymentEntryRequest;
+use App\Models\Finances\ExchangeRate;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Settlement\AllocationAccess;
+use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\FinancePermission;
+use App\Services\Finances\Settlement\PaymentRateOverride;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -58,6 +66,7 @@ class PaymentEntryController extends Controller {
 
                     case 'salesInvoice':
                         $salesInvoice = SalesInvoice::find($id);
+                        $this->assertInvoiceBranch($salesInvoice);
                         $paymentEntry = PaymentEntry::where('paymentable_type', SalesInvoice::class)
                             ->where('paymentable_id', $salesInvoice->id)
                             ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -78,7 +87,7 @@ class PaymentEntryController extends Controller {
                             'party_type'     => 'customer',
                             'partyable'      => $salesInvoice->customer,
                             'currency'       => $salesInvoice->currency,
-                            'exchange_rate'  => $salesInvoice->exchange_rate,
+                            'exchange_rate'  => $this->defaultRate($salesInvoice->exchange_rate),
                             'paid_amount'    => $amount,
                             'payment_method' => $paymentMethod,
                         ];
@@ -86,7 +95,8 @@ class PaymentEntryController extends Controller {
 
                     case 'purchaseInvoice':
                         $purchaseInvoice = PurchaseInvoice::find($id);
-                        $paymentEntry    = PaymentEntry::where('paymentable_type', PurchaseInvoice::class)
+                        $this->assertInvoiceBranch($purchaseInvoice);
+                        $paymentEntry = PaymentEntry::where('paymentable_type', PurchaseInvoice::class)
                             ->where('paymentable_id', $purchaseInvoice->id)
                             ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
                             ->where('created_by_id', $request->user()->id)
@@ -106,7 +116,7 @@ class PaymentEntryController extends Controller {
                             'party_type'     => 'supplier',
                             'partyable'      => $purchaseInvoice->supplier,
                             'currency'       => $purchaseInvoice->currency,
-                            'exchange_rate'  => $purchaseInvoice->exchange_rate,
+                            'exchange_rate'  => $this->defaultRate($purchaseInvoice->exchange_rate),
                             'paid_amount'    => $amount,
                             'payment_method' => $paymentMethod,
                         ];
@@ -119,7 +129,8 @@ class PaymentEntryController extends Controller {
         $this->setBreadcrumbs('finances.paymentEntry.new');
 
         return Inertia::render('Finances/PaymentEntries/Show', [
-            'defaultData' => $defaultData ?? null,
+            'defaultData'     => $defaultData ?? null,
+            'paymentSettings' => fn () => $this->paymentSettings(null),
         ]);
     }
 
@@ -144,10 +155,78 @@ class PaymentEntryController extends Controller {
         return Inertia::render('Finances/PaymentEntries/Show', [
             'paymentEntry' => function () use ($paymentEntry) {
                 $paymentEntry->loadRelations([], withTrashed: true);
+                $this->exposeAllocationLines($paymentEntry);
 
                 return $paymentEntry;
             },
+            'paymentSettings' => fn () => $this->paymentSettings($paymentEntry),
+            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forPayment($paymentEntry), 'allocationPanel'),
         ]);
+    }
+
+    /**
+     * Pengisian dari faktur hanya untuk faktur pada cabang yang boleh diakses (Finance Fase 4, Task 10, UI-1); faktur
+     * yang tidak ada dijawab sama.
+     */
+    private function assertInvoiceBranch(SalesInvoice|PurchaseInvoice|null $invoice): void {
+        abort_unless($invoice !== null && app(FinanceBranchAccess::class)->canAccess($invoice->branch_id), 403);
+    }
+
+    /**
+     * Selagi sakelar pelunasan nyala kurs tidak disalin dari faktur: server memakai kurs master tanggal pembayaran,
+     * dan nilai lain adalah override ber-izin (Requirement 3.5, 11.2).
+     */
+    private function defaultRate(mixed $invoiceRate): mixed {
+        return app(PaymentSettlementSwitch::class)->isEnabled() ? null : $invoiceRate;
+    }
+
+    /**
+     * Apa yang berlaku bagi pengguna pada form. Hanya untuk tampilan; setiap aksi diperiksa lagi di server.
+     *
+     * @return array{allocationEnabled: bool, canAllocate: bool, canPreview: bool, canOverrideRate: bool, canManageRates: bool}
+     */
+    private function paymentSettings(?PaymentEntry $paymentEntry): array {
+        $access = app(AllocationAccess::class);
+
+        return [
+            'allocationEnabled' => app(PaymentSettlementSwitch::class)->isEnabled(),
+            'canAllocate'       => $access->canViewAllocations(),
+            'canPreview'        => $access->canViewAllocations() && $access->canWorkOnPayments(['create', 'write']),
+            'canOverrideRate'   => FinancePermission::allows(PaymentEntry::class, PaymentRateOverride::PERMISSION, $paymentEntry),
+            'canManageRates'    => FinancePermission::onlyCreator(ExchangeRate::class, 'select') !== null,
+        ];
+    }
+
+    /**
+     * Baris alokasi tersimpan pada draft menjadi isian form `allocations`. Faktur yang tidak boleh dilihat pengguna tidak
+     * disertakan (menyimpan atau menyetujui draft itu juga ditolak service).
+     */
+    private function exposeAllocationLines(PaymentEntry $paymentEntry): void {
+        $lines = $paymentEntry->allocation_lines ?? [];
+        $paymentEntry->makeHidden('allocation_lines');
+        $status = (array) $paymentEntry->status;
+        if ($lines === [] || \in_array(FormStatus::PAID, $status, true) || \in_array(FormStatus::CANCELED, $status, true)
+            || ! app(PaymentSettlementSwitch::class)->isEnabled()) {
+            return;
+        }
+
+        $access = app(AllocationAccess::class);
+        $rows   = [];
+        foreach ($lines as $line) {
+            $class = $line['document_type'] ?? null;
+            if (! \in_array($class, [SalesInvoice::class, PurchaseInvoice::class], true) || ! $access->canSelectDocument($class, (string) $line['document_id'])) {
+                continue;
+            }
+            $invoice = $class::query()->find($line['document_id']);
+            $rows[]  = [
+                'id'             => (string) $line['document_id'],
+                'code'           => $invoice?->code,
+                'currency_code'  => $invoice?->currency_code,
+                'amount'         => $line['amount'],
+                'payment_amount' => $line['payment_amount'] ?? null,
+            ];
+        }
+        $paymentEntry->setAttribute('allocations', $rows);
     }
 
     /**

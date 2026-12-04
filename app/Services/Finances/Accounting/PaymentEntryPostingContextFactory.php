@@ -17,6 +17,7 @@ use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Posting\Contexts\AllocationLine;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
@@ -114,6 +115,11 @@ final class PaymentEntryPostingContextFactory {
             }
         }
 
+        // Draft tanpa `paymentable` dengan baris alokasi tersimpan (Task 10): pratinjau memakai baris itu.
+        if ($rows === [] && $this->isUnapplied($payment) && $payment->paymentable_type === null && ($payment->allocation_lines ?? []) !== []) {
+            $rows = array_values(app(PaymentAllocationService::class)->previewAllocations($payment, AllocationInput::fromStored($payment->allocation_lines)));
+        }
+
         $baseCurrency = (string) app(FxEngine::class)->baseCurrency();
         $minorUnit    = min(4, DocumentTaxSnapshot::minorUnitFor($baseCurrency === '' ? null : $baseCurrency));
         $documents    = $this->documents($rows);
@@ -167,6 +173,16 @@ final class PaymentEntryPostingContextFactory {
     }
 
     /**
+     * D-17: sisa pembayaran yang melunasi dokumen dibukukan sebagai selisih kecil, bukan uang muka (pembayaran tanpa
+     * alokasi selalu uang muka). Receh pembulatan (mata uang pembayaran) selalu selisih, walau
+     * `finance_payment_tolerance` 0 (Requirement 7.8). Dipakai jurnal dan estimasi antarmuka (Task 10).
+     */
+    public static function isSmallDifference(BigDecimal $unallocated, string $unallocatedBase): bool {
+        return $unallocated->isLessThanOrEqualTo(PaymentAllocationService::ROUNDING_TOLERANCE)
+            || Decimal::compare($unallocatedBase, app(PaymentSettlementSwitch::class)->tolerance()) <= 0;
+    }
+
+    /**
      * Bagian pembayaran yang tidak dialokasikan, dalam mata uang dasar pada kurs pembayaran.
      *
      * @param  array{type: string, id: string}|null  $party
@@ -193,10 +209,7 @@ final class PaymentEntryPostingContextFactory {
             return [[], null];
         }
 
-        // D-17: selisih kecil atas pembayaran yang melunasi dokumen; pembayaran tanpa alokasi selalu uang muka. Receh
-        // pembulatan (mata uang pembayaran) selalu selisih, walau `finance_payment_tolerance` 0 (Requirement 7.8).
-        if ($hasAllocations && ($amount->isLessThanOrEqualTo(PaymentAllocationService::ROUNDING_TOLERANCE)
-            || Decimal::compare($base, app(PaymentSettlementSwitch::class)->tolerance()) <= 0)) {
+        if ($hasAllocations && self::isSmallDifference($amount, $base)) {
             return [['difference_base' => $base], null];
         }
 

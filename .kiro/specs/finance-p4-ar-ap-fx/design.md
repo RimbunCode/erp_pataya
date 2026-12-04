@@ -146,7 +146,7 @@ final class PaymentAllocationService {
 }
 ```
 
-Kedua jalur alokasi hanya berlaku sebagai bagian persetujuan (Req. 5.7, 12.4): pemanggil menyerahkan langkah persetujuannya (`$approve`) yang dijalankan di transaksi yang sama sesudah alokasi diterapkan, dan wajib menjadikan Payment Entry `paid` (satu-satunya keadaan yang punya jalur pembalikan lewat `cancel`); bila tidak, `LogicException` menggulung seluruhnya. `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan dan dikurangi sebesar itu saat dibalik, sehingga `paid_amount` = Σ alokasi aktif `invoice` dan `advance_application` untuk data baru, dan `credited_amount` = Σ alokasi aktif `credit_note` pada faktur tujuan maupun retur sumbernya (Req. 5.6, 9.1b). Distribusi termin dan `PaymentApplied` dipindahkan dari `PaymentEntryService`. `onApproved` memakai `allocate()` dengan daftar kosong untuk pembayaran tanpa dokumen (uang muka murni); alokasi berbaris belum punya pemanggil produksi (form alokasi di Task 10).
+Kedua jalur alokasi hanya berlaku sebagai bagian persetujuan (Req. 5.7, 12.4): pemanggil menyerahkan langkah persetujuannya (`$approve`) yang dijalankan di transaksi yang sama sesudah alokasi diterapkan, dan wajib menjadikan Payment Entry `paid` (satu-satunya keadaan yang punya jalur pembalikan lewat `cancel`); bila tidak, `LogicException` menggulung seluruhnya. `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan dan dikurangi sebesar itu saat dibalik, sehingga `paid_amount` = Σ alokasi aktif `invoice` dan `advance_application` untuk data baru, dan `credited_amount` = Σ alokasi aktif `credit_note` pada faktur tujuan maupun retur sumbernya (Req. 5.6, 9.1b). Distribusi termin dan `PaymentApplied` dipindahkan dari `PaymentEntryService`. `onApproved` memakai `allocate()` dengan daftar kosong untuk pembayaran tanpa dokumen (uang muka murni); baris alokasi dari form (Task 10) disimpan pada draft dan diterapkan lewat jalur yang sama (lihat "Antarmuka (Task 10)").
 
 - **Kunci:** dokumen lebih dulu (urut jenis lalu id), baru Payment Entry dan baris alokasi; berlaku juga untuk pembatalan Payment Entry dan pembatalan invoice. Sisa dokumen = `amount − max(paid_amount, Σ alokasi aktif selain credit_note) − credited_amount`, tidak pernah negatif; `paid_amount` dan `credited_amount` dibaca dari baris terkunci, jumlah alokasi dibaca tanpa kunci (pembacaan berkunci atas rentang kosong memasang gap lock yang membuat persetujuan dokumen berbeda saling deadlock di MySQL). Sejak Task 8 nota kredit tidak dibaca dari tabel alokasi untuk menghitung sisa: nilainya ada di `credited_amount` baris terkunci, sehingga dua transaksi tidak dapat memakai sisa yang sama (menutup syarat M-2 tanpa gap lock). Tes konkurensi MySQL belum dijalankan. Pada pembatalan Payment Entry tanpa `paymentable`, daftar dokumen dibaca tanpa kunci, dokumen dikunci, lalu baris alokasi dibaca berkunci; bila muncul dokumen yang belum terkunci pembatalan ditolak (`allocations_changed`). Jadwal pembayaran dibaca berkunci karena snapshot transaksi dapat lebih tua daripada kunci dokumen. `reverseReturnCredits()` membaca berkunci `payment_allocations` menurut sumber walau retur itu tidak punya kredit (kasus yang paling umum), yaitu pembacaan berkunci atas rentang kosong dengan pola gap lock yang diperingatkan di atas; belum diuji di MySQL.
 - **Alur satu-`paymentable`:** menolak PE yang bukan draft/menunggu persetujuan atau sudah punya alokasi aktif; dokumen draft/menunggu persetujuan/ditolak/dibatalkan; arah salah (tagihan maupun pengembalian dana retur, R2); pihak yang bukan pemilik (aturan keputusan B; pihak kosong sudah diisi `onApproved` lebih dulu bila aman, K-2); mata uang berbeda dari invoice (K-1); jumlah tidak positif; jumlah di atas sisa (toleransi 0,005 seperti form; juga refund di atas nilai retur); dan dokumen tanpa sisa (K-1, K-5). Penolakan ini berlaku langsung tanpa sakelar (K-1). Alokasi = `min(paid_amount, sisa)`; kelebihan dalam toleransi tetap tak teralokasi pada PE. `UpdatePaymentableStatus` membandingkan total terbayar dengan `amount` pada 4 desimal (skala alokasi). `allocated_at` = hari perusahaan dari tanggal PE; `journal_id` diisi sesudah jurnal pembayaran diposting (Task 7).
@@ -403,6 +403,46 @@ Diberikan lewat pertanyaan langsung; mengikat. ID `U-6-x` adalah usulan semula y
 | Q-T9-3 | Retur terposting tanpa kredit aktif, termasuk yang sengaja dibalik, menghalangi aktivasi; Task 9 merancang jalan keluarnya | Tidak disampaikan bersama keputusan |
 | Uang muka lewat persetujuan | Selagi sakelar nyala, pembayaran tanpa dokumen yang diajukan atau disetujui menjadi uang muka murni | Tidak boleh ada galat mentah di posisi sakelar mana pun |
 
+## Antarmuka (Task 10; 5 Desember 2026)
+
+Keputusan pemilik produk 4 Desember 2026 yang mengikat: **UI-1** (batas cabang; cabang utama mengakses semua cabang) dan **UI-2** (tagihan terbuka dalam mata uang faktur beserta nilai dasar; total per pihak dalam mata uang dasar). Latar dan butir kriteria di `requirements.md`.
+
+### Endpoint
+
+Semua di bawah prefix `paymentAllocations`, ditangani `PaymentAllocationController`. Setiap id dari klien diperiksa izin dan cabangnya di server.
+
+| Rute | Guna | Izin | Cabang |
+|---|---|---|---|
+| `GET open-documents` | tagihan terbuka satu pihak | `PaymentAllocation` select; `PaymentEntry` create/write/submit; select jenis invoice | daftar disaring |
+| `GET open-documents/{type}/{document}` | faktur tujuan kredit retur | `PaymentAllocation` select dan read; submit jenis invoice retur; select | cabang retur; daftar disaring |
+| `POST preview` | kurs terpakai, estimasi selisih kurs, ringkasan (tidak menulis) | `PaymentAllocation` select; `PaymentEntry` create/write; select tiap faktur | tiap faktur |
+| `POST advance/{paymentEntry}` | pakai uang muka | `PaymentAllocation` read; `PaymentEntry` submit; read faktur tujuan | pembayaran dan tiap faktur |
+| `POST credit/{type}/{document}` | pakai kredit retur | `PaymentAllocation` read; submit jenis invoice retur; read faktur tujuan | retur dan tiap faktur |
+| `POST {paymentAllocation}/reverse` | balik pemakaian uang muka atau nota kredit | `PaymentAllocation` read; cancel pada `PaymentEntry` (uang muka) atau jenis invoice retur (nota kredit) | pemilik dan faktur tujuan |
+
+Selain itu: `PaymentEntryRequest`/`PaymentEntryService` memeriksa cabang pada simpan, ubah, ajukan, setujui (cabang penyetuju), dan batalkan; `paymentEntries.create` dengan acuan invoice menolak invoice di luar cabang; panel alokasi pada halaman detail (`allocationPanel`, deferred) memeriksa izin dan menyaring baris.
+
+### Komponen
+
+- `FinanceBranchAccess` (satu titik aturan cabang; model finance tidak memakai `HasBranch` karena global scope-nya ikut menyaring pembacaan berkunci di service), global scope `financeBranch` pada `PaymentAllocation` (service memakai `withoutGlobalScopes`).
+- `AllocationAccess`, `FinancePermission`, `OpenDocumentList` (paling banyak 200 baris), `PaymentSettlementPreview` (kalkulator yang sama dengan persetujuan; UI tidak menghitung selisih kurs), `PaymentRateOverride`, `AllocationPanel`.
+- Frontend: `resources/js/Pages/Finances/Components/Settlement/*` dan `PaymentEntries/PaymentAllocationSection.jsx`.
+
+### Usulan Task 10 (diterapkan sementara, BELUM disetujui pemilik produk)
+
+| ID | Usulan yang diterapkan | Alternatif |
+|---|---|---|
+| U-10-1 | Draft pembayaran tanpa dokumen menyimpan baris alokasinya di kolom baru `payment_entries.allocation_lines` (JSON); baris `payment_allocations` baru dibuat saat disetujui | Tabel baris draft tersendiri |
+| U-10-2 | Override kurs Payment Entry: izin tambahan `override_exchange_rate` dan kolom `exchange_rate_override_reason`; hanya berlaku selagi sakelar nyala; draft yang override-nya tidak berubah boleh disimpan ulang pengguna lain; selagi sakelar nyala kurs faktur tidak lagi disalin ke form (dipakai kurs master) | Berlaku juga selagi sakelar mati, dan/atau diperluas ke Sales/Purchase Invoice |
+| U-10-3 | Pemetaan izin aksi seperti tabel endpoint (`PaymentAllocation` hanya `select`/`read`, jadi aksi juga menuntut izin dokumen pemiliknya) | Menambah izin aksi pada `PaymentAllocation` (mengubah Requirement 12.3) |
+| U-10-4 | Tafsir UI-1: irisan cabang milik pengguna (`user_branch`) dan cabang yang dipilih (`currentBranch`); cabang utama = cabang perusahaan (`is_main_branch` tanpa `branchable`); dokumen tanpa cabang hanya terlihat tanpa pembatasan; pengguna tanpa cabang ditolak; berlaku pada kedua posisi sakelar, termasuk ajukan, setujui, dan batalkan; proses tanpa pengguna login tidak dibatasi. Akibat pada tes lama: fixture `BuildsFinanceFixtures` mengaitkan pengguna ke cabang utama, `PaymentEntrySubmitTest` mengaitkan penggunanya ke cabang pembayaran, dan `JournalVoucherFlowTest` (isolasi cabang) memakai cabang biasa | Hanya cabang milik pengguna, atau hanya cabang yang dipilih |
+| U-10-5 | Saldo buku besar pihak (`PartyLedgerService` tidak mengenal cabang) disembunyikan untuk pengguna yang dibatasi cabang atau berizin "hanya milik sendiri"; total tagihan terbuka tetap tampil dari daftar yang tersaring | Memberi `PartyLedgerService` saringan cabang |
+| U-10-6 | Daftar alokasi juga mensyaratkan cabang faktur tujuan boleh diakses (lebih ketat dari M-5) karena barisnya memuat nilai faktur itu | Hanya mengikuti cabang Payment Entry atau dokumen sumber |
+
+### Belum dicakup (perilaku lama, di luar Task 10)
+
+Daftar dan detail Payment Entry/Sales Invoice/Purchase Invoice serta pemilih invoice generik belum dibatasi cabang; `BranchController::switch` tidak memeriksa afiliasi; mengubah draft memindahkan `branch_id` ke cabang sesi; override kurs Sales/Purchase Invoice belum dibatasi; draft yang disimpan selagi sakelar mati tidak diperiksa ulang kursnya saat persetujuan; hapus draft dan `amend` tidak diperiksa cabang; nota kredit otomatis saat persetujuan retur tidak memeriksa cabang; pembalikan alokasi tidak mencatat pelakunya.
+
 ## Konfirmasi yang Masih Diperlukan
 
-D-16, D-17, D-18, Q-P4-1…4, Q-T8-1, Q-T9-1…3, dan U-8-1…7 sudah diputuskan; tidak ada yang menunggu. Jalan keluar retur tanpa kredit (Requirement 12.2(e)) dirancang di Task 9.
+D-16, D-17, D-18, Q-P4-1…4, Q-T8-1, Q-T9-1…3, dan U-8-1…7 sudah diputuskan. Menunggu konfirmasi: U-10-1…6 (lihat "Antarmuka (Task 10)"). Jalan keluar retur tanpa kredit (Requirement 12.2(e)) dirancang di Task 9.

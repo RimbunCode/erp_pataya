@@ -4,7 +4,9 @@ namespace App\Models\Finances;
 
 use App\Exceptions\Finances\ImmutableAllocationException;
 use App\Models\Model;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -134,6 +136,10 @@ class PaymentAllocation extends Model {
     }
 
     protected static function booted(): void {
+        // Setiap daftar alokasi, termasuk lookup dan DataTable generik, dibatasi per cabang (Finance Fase 4, Task 10;
+        // M-5 dan UI-1). Service yang membaca untuk menulis memakai `withoutGlobalScopes()`.
+        static::addGlobalScope('financeBranch', fn (Builder $query) => app(FinanceBranchAccess::class)->scopeAllocations($query));
+
         static::updating(function (self $allocation): void {
             $isReversal = $allocation->getOriginal('status') === self::STATUS_ACTIVE
                 && $allocation->getAttribute('status') === self::STATUS_REVERSED

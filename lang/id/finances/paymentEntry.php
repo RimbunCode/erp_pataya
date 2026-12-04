@@ -46,7 +46,9 @@ return [
             'customer' => 'Pelanggan',
             'supplier' => 'Pemasok',
         ],
-        'notes' => 'Catatan',
+        'notes'                         => 'Catatan',
+        'allocations'                   => 'Alokasi',
+        'exchange_rate_override_reason' => 'Alasan Mengganti Kurs',
     ],
     'errors' => [
         'update_not_draft'                 => 'Pembayaran yang sudah diajukan tidak dapat diubah.',
@@ -59,5 +61,9 @@ return [
         'internal_transfer_party'          => 'Transfer internal tidak boleh diisi pihak maupun dokumen yang dibayar.',
         'internal_transfer_unsupported'    => 'Pemindahan dana antar rekening belum didukung, jadi transfer internal belum dapat diajukan atau disetujui. Dokumen dapat disimpan sebagai draft.',
         'paymentable_changed'              => 'Dokumen yang dibayar telah berubah saat pembayaran diproses; muat ulang halaman dan coba lagi.',
+        'branch_forbidden'                 => 'Anda tidak punya akses ke cabang pembayaran atau dokumen ini.',
+        'allocations_with_paymentable'     => 'Pilih salah satu: satu dokumen yang dibayar atau daftar alokasi.',
+        'override_forbidden'               => 'Anda tidak berizin memakai kurs yang berbeda dari kurs master pada tanggal pembayaran. Pakai kurs master atau minta pengguna yang berwenang.',
+        'override_reason_required'         => 'Isi alasan mengganti kurs.',
     ],
 ];

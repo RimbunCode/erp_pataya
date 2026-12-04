@@ -81,7 +81,10 @@ trait BuildsFinanceFixtures {
         ]);
 
         $this->user   = User::factory()->create();
-        $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB', 'is_main_branch' => true]);
+        // Seperti pengguna yang di-seed: terafiliasi ke cabang utama, sehingga mengakses semua cabang. Batas cabang
+        // (Finance Fase 4, Task 10) menolak pengguna tanpa cabang.
+        $this->user->branches()->attach($this->branch->id);
         Auth::login($this->user);
 
         $this->isolateBackfillLogDirectory();
