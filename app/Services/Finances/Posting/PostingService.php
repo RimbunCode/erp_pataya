@@ -253,7 +253,8 @@ final class PostingService {
             // asing menghasilkan kunci yang sama persis dengan sebelumnya.
             $foreign = $line->foreign;
             $key     = $line->side . '|' . $account->getKey() . ($line->taxRuleVersionId !== null ? '|' . $line->taxRuleVersionId : '')
-                . ($foreign !== null ? '|fx:' . $foreign->currencyCode . ':' . $foreign->rate . ':' . ($foreign->exchangeRateId ?? '') : '');
+                . ($foreign !== null ? '|fx:' . $foreign->currencyCode . ':' . $foreign->rate . ':' . ($foreign->exchangeRateId ?? '') : '')
+                . ($line->groupKey !== null ? '|g:' . $line->groupKey : '');
 
             $groups[$key] ??= ['account' => (string) $account->getKey(), 'side' => $line->side, 'amount' => 0.0, 'description' => $line->description, 'roles' => [], 'taxRuleVersionId' => $line->taxRuleVersionId, 'party' => null, 'foreign' => $foreign === null ? null : ['currency' => $foreign->currencyCode, 'amount' => '0', 'rate' => $foreign->rate, 'exchangeRateId' => $foreign->exchangeRateId]];
             if ($foreign !== null) {

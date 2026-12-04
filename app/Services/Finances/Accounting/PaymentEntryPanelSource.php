@@ -12,12 +12,15 @@ use App\Services\Finances\Posting\AccountPanel\PanelSource;
 use App\Services\Finances\Posting\AccountPanel\RecordedColumns;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Sisi baca panel "Akun pencatatan" Payment Entry (Finance Fase 2, Task 12.4; Requirement 13.4). Milik domain Finances
  * (P-8), pasangan `PaymentEntryPostedAccountRecorder`. Arah mengikuti `payment_type`: `receive` mendebit
  * `cash_or_bank` (`account_paid_to_id`) dan mengkredit lawan (`account_paid_from_id`); `pay` kebalikannya. Lawan
- * mengikuti jenis dokumen yang dibayar (`receivable` untuk Sales Invoice, `payable` untuk Purchase Invoice).
+ * mengikuti jenis dokumen yang dibayar (`receivable` untuk Sales Invoice, `payable` untuk Purchase Invoice). Dengan
+ * sakelar jurnal pelunasan nyala, pratinjau draft yang persetujuannya akan ditolak (Finance Fase 4, Task 7) menampilkan
+ * pesan penolakannya.
  */
 final class PaymentEntryPanelSource implements PanelSource {
     public function __construct(private readonly PaymentEntryPostingContextFactory $factory) {}
@@ -34,7 +37,11 @@ final class PaymentEntryPanelSource implements PanelSource {
             throw new PanelPreviewUnavailableException(__('finances/postedAccounts.errors.payment_type_unsupported'));
         }
 
-        return $this->factory->forApproval($document);
+        try {
+            return $this->factory->forApproval($document);
+        } catch (ValidationException $e) {
+            throw new PanelPreviewUnavailableException((string) collect($e->errors())->flatten()->first());
+        }
     }
 
     public function previewIsEstimate(): bool {

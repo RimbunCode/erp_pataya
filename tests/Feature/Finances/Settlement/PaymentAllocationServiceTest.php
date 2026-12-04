@@ -135,6 +135,35 @@ class PaymentAllocationServiceTest extends TestCase {
         }
     }
 
+    /** Task 7: satu-satunya update tambahan adalah mengisi `journal_id` yang masih kosong pada alokasi aktif. */
+    public function test_the_journal_of_an_allocation_can_only_be_filled_once_while_it_is_active(): void {
+        $allocation = $this->allocationOfAPaidInvoice();
+        $journalId  = (string) $allocation->journal_id;
+        $other      = $this->allocationOfAPaidInvoice($journalId)->journal_id;
+        $rejected   = function (array $changes) use ($allocation): void {
+            $before = (array) DB::table('payment_allocations')->where('id', $allocation->id)->first();
+            try {
+                $allocation->fresh()->forceFill($changes)->save();
+                $this->fail('Perubahan harus ditolak: ' . json_encode($changes));
+            } catch (ImmutableAllocationException) {
+                $this->assertSame($before, (array) DB::table('payment_allocations')->where('id', $allocation->id)->first());
+            }
+        };
+        $unlink = fn () => DB::table('payment_allocations')->where('id', $allocation->id)->update(['journal_id' => null]);
+
+        $rejected(['journal_id' => $other]);
+        $rejected(['journal_id' => null]);
+
+        $unlink();
+        $rejected(['journal_id' => $journalId, 'allocated_amount' => '1']);
+        $allocation->fresh()->forceFill(['journal_id' => $journalId])->save();
+        $this->assertSame($journalId, $allocation->fresh()->journal_id);
+
+        $allocation->fresh()->forceFill(['status' => 'reversed', 'reversed_at' => '2026-12-04'])->save();
+        $unlink();
+        $rejected(['journal_id' => $journalId]);
+    }
+
     public function test_a_reversed_allocation_cannot_be_reactivated_and_no_allocation_can_be_deleted(): void {
         $allocation = $this->allocationOfAPaidInvoice();
         $allocation->forceFill(['status' => 'reversed', 'reversed_at' => '2026-12-04'])->save();
@@ -172,7 +201,7 @@ class PaymentAllocationServiceTest extends TestCase {
         $this->assertSame('active', $allocation->status);
         $this->assertSame('2026-11-20', DB::table('payment_allocations')->value('allocated_at'));
         $this->assertNull($allocation->reversed_at);
-        $this->assertNull($allocation->journal_id, 'Jurnal pelunasan baru ada di Task 7.');
+        $this->assertSame(DB::table('journals')->where('posting_key', PaymentEntry::class . ":{$payment->id}:default")->value('id'), $allocation->journal_id, 'Alokasi mencatat jurnal pembayarannya (Task 7).');
         $this->assertFalse($allocation->legacy);
         $this->assertSame(400_000.0, $invoice->fresh()->paid_amount);
         $this->assertContains(FormStatus::PARTIALLY_PAID, $invoice->fresh()->status);
@@ -1000,10 +1029,10 @@ class PaymentAllocationServiceTest extends TestCase {
         app(PaymentEntryService::class)->onApproved($payment->fresh());
     }
 
-    private function allocationOfAPaidInvoice(): PaymentAllocation {
+    private function allocationOfAPaidInvoice(?string $otherThanJournal = null): PaymentAllocation {
         $this->approve($this->receipt($this->salesInvoice(1000), 1000));
 
-        return PaymentAllocation::query()->sole();
+        return PaymentAllocation::query()->when($otherThanJournal !== null, fn ($query) => $query->where('journal_id', '!=', $otherThanJournal))->sole();
     }
 
     /**

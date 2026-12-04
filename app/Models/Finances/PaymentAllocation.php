@@ -14,8 +14,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Catatan pencocokan, bukan sumber uang; sumber uang tetap jurnal.
  *
  * Seluruh kolom dijaga dari mass assignment: hanya `PaymentAllocationService` yang menulis (`forceCreate`/`forceFill`)
- * setelah validasi. Alokasi tidak diubah atau dihapus (Requirement 5.7); satu-satunya perubahan yang diterima adalah
- * `active` menjadi `reversed` beserta `reversed_at`.
+ * setelah validasi. Alokasi tidak diubah atau dihapus (Requirement 5.7); perubahan yang diterima hanya `active` menjadi
+ * `reversed` beserta `reversed_at`, dan satu kali pengisian `journal_id` yang masih kosong pada alokasi aktif (jurnal
+ * baru ada sesudah alokasi disimpan; Task 7).
  *
  * `allocated_at`/`reversed_at` adalah hari kalender perusahaan (keputusan K2): alokasi aktif pada `asOf` bila
  * `allocated_at <= asOf` dan (`reversed_at` null atau `reversed_at > asOf`).
@@ -38,6 +39,9 @@ class PaymentAllocation extends Model {
 
     /** Kolom yang boleh berubah, dan hanya pada transisi `active` menjadi `reversed`. */
     private const REVERSAL_COLUMNS = ['status', 'reversed_at', 'updated_at'];
+
+    /** Kolom yang boleh berubah saat jurnal alokasi aktif dicatat, sekali, selagi `journal_id` masih kosong. */
+    private const JOURNAL_LINK_COLUMNS = ['journal_id', 'updated_at'];
 
     /** @var list<string> */
     protected $guarded = ['*'];
@@ -130,7 +134,12 @@ class PaymentAllocation extends Model {
                 && $allocation->getAttributes()['reversed_at'] !== null
                 && array_diff(array_keys($allocation->getDirty()), self::REVERSAL_COLUMNS) === [];
 
-            if (! $isReversal) {
+            $isJournalLink = $allocation->getOriginal('status') === self::STATUS_ACTIVE
+                && $allocation->getOriginal('journal_id') === null
+                && $allocation->getAttribute('journal_id') !== null
+                && array_diff(array_keys($allocation->getDirty()), self::JOURNAL_LINK_COLUMNS) === [];
+
+            if (! $isReversal && ! $isJournalLink) {
                 throw ImmutableAllocationException::update();
             }
         });

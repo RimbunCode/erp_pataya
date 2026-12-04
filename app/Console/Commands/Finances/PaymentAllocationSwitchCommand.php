@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Console\Commands\Finances;
+
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Jalur operator untuk sakelar jurnal pelunasan (Finance Fase 4, Requirement 12.1-12.2; Rollout langkah 4): melihat,
+ * menyalakan, mematikan, dan mengatur toleransi selisih kecil. Menyalakan ditolak selama syarat aktivasi belum terbukti.
+ */
+class PaymentAllocationSwitchCommand extends Command {
+    protected $signature = 'finance:payment-allocation
+        {action=status : status, enable, atau disable}
+        {--tolerance= : Toleransi selisih kecil dalam mata uang dasar (finance_payment_tolerance); 0 = tidak aktif}';
+    protected $description = 'Lihat atau ubah sakelar jurnal pelunasan (finance_payment_allocation_enabled) dan toleransinya';
+
+    public function handle(PaymentSettlementSwitch $switch): int {
+        $action = (string) $this->argument('action');
+        if (! \in_array($action, ['status', 'enable', 'disable'], true)) {
+            $this->error('Aksi tidak dikenal; gunakan status, enable, atau disable.');
+
+            return self::INVALID;
+        }
+
+        try {
+            if ($this->option('tolerance') !== null) {
+                $switch->setTolerance((string) $this->option('tolerance'));
+            }
+            match ($action) {
+                'enable'  => $switch->enable(),
+                'disable' => $switch->disable(),
+                default   => null,
+            };
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $messages) {
+                foreach ($messages as $message) {
+                    $this->error($message);
+                }
+            }
+
+            return self::FAILURE;
+        }
+
+        $this->info('finance_payment_allocation_enabled: ' . ($switch->isEnabled() ? 'true' : 'false'));
+        $this->info('finance_payment_tolerance: ' . $switch->tolerance());
+
+        return self::SUCCESS;
+    }
+}

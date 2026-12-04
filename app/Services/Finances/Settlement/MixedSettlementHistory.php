@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services\Finances\Settlement;
+
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
+use App\Services\Finances\Currency\FxEngine;
+use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * Riwayat campuran invoice mata uang asing (Finance Fase 4, Requirement 7.10; keputusan pemilik produk 4 Desember 2026):
+ * ada alokasi aktif yang tidak terhubung ke jurnal pelunasan (`purpose` `settlement`) milik pembayarannya sendiri,
+ * mis. dibuat selagi sakelar mati, sebelum Task 7, atau tanpa `journal_id`. Jurnal pelunasan tidak dapat dihitung benar
+ * di atas riwayat seperti itu.
+ *
+ * Satu-satunya pemeriksaan: dipakai persetujuan (`PaymentAllocationService`) untuk satu invoice, dan WAJIB dipakai
+ * `SettlementReadiness::blockers()` (Task 9) untuk semua invoice, termasuk yang sudah lunas (keputusan 4 Desember 2026:
+ * Q-T7-1). Read-only; invoice mata uang dasar tidak pernah masuk.
+ *
+ * Pembayaran lama tanpa baris alokasi (sebelum backfill, Task 9) TIDAK terlihat di sini: hasil kosong tidak membuktikan
+ * apa pun sebelum backfill selesai. Readiness karena itu wajib menghalangi aktivasi selama masih ada pembayaran seperti
+ * itu, sebelum hasil pemeriksaan ini dipakai (keputusan 4 Desember 2026, `tasks.md` Task 9).
+ */
+final class MixedSettlementHistory {
+    private const DOCUMENTS = [SalesInvoice::class, PurchaseInvoice::class];
+
+    /** Jumlah alokasi per kelompok pada pemeriksaan semua invoice. */
+    private const BATCH = 500;
+
+    public function __construct(private readonly FxEngine $fx, private readonly int $batch = self::BATCH) {}
+
+    /**
+     * Invoice mata uang asing yang riwayatnya campuran, termasuk yang sudah lunas, urut alokasi campuran tertuanya per
+     * jenis dokumen. Tanpa `$document`, alokasi dibaca per kelompok sehingga yang ditahan di memori hanya hasilnya.
+     *
+     * Pembacaan berkunci hanya mengunci baris `payment_allocations` invoice itu (urutan kunci: dokumen, Payment Entry,
+     * alokasi; dua yang pertama sudah dipegang pemanggil). Invoice, pembayaran, dan jurnal pembayaran lain tidak dikunci.
+     *
+     * @param  Model|null  $document  batasi ke satu Sales/Purchase Invoice; null = semuanya
+     * @param  string|null  $exceptPaymentId  Payment Entry yang sedang diposting: alokasinya tidak dihitung
+     * @param  bool  $locked  pembacaan alokasi berkunci (terkini); hanya di dalam transaksi persetujuan, wajib ber-`$document`
+     * @return Collection<int, array{type: class-string<Model>, id: string, code: string|null, payments: list<string>}>
+     *                                                                                                                  `payments` = kode (atau id) pembayaran yang alokasinya tidak berjurnal pelunasan
+     *
+     * @throws InvalidArgumentException bila `$locked` tanpa `$document`
+     */
+    public function invoices(?Model $document = null, ?string $exceptPaymentId = null, bool $locked = false): Collection {
+        if ($locked && $document === null) {
+            throw new InvalidArgumentException('A locked settlement history check needs a document.');
+        }
+
+        $baseCurrency = (string) $this->fx->baseCurrency();
+        $found        = new Collection;
+        if ($baseCurrency === '') {
+            return $found;
+        }
+        // Kolom mata uang kosong berarti mata uang dasar.
+        $domestic = ['', $baseCurrency];
+
+        foreach ($document === null ? self::DOCUMENTS : [$document::class] as $type) {
+            $invoices = [];
+            if ($document === null) {
+                $this->allocations($type, $exceptPaymentId)
+                    ->join((new $type)->getTable() . ' as d', 'd.id', '=', 'a.allocatable_id')
+                    // `NOT IN` juga membuang NULL.
+                    ->whereNotIn('d.currency_code', $domestic)
+                    ->addSelect('d.code as document_code')
+                    ->chunkById($this->batch, function (Collection $rows) use (&$invoices): void {
+                        $this->collectUnlinked($invoices, $rows, locked: false);
+                    }, 'a.id', 'id');
+            } elseif (! \in_array((string) $document->getAttribute('currency_code'), $domestic, true)) {
+                // Mata uang dan kode dari model pemanggil (baris terkunci), tanpa join yang ikut terkunci.
+                $rows = $this->allocations($type, $exceptPaymentId)
+                    ->where('a.allocatable_id', $document->getKey())
+                    ->when($locked, fn (Builder $query) => $query->lockForUpdate())
+                    ->get()
+                    // Diurutkan di PHP: `ORDER BY id` dapat membuat MySQL memindai (dan mengunci) lewat primary key.
+                    ->sortBy('id')
+                    ->each(fn (object $row) => $row->document_code = $document->getAttribute('code'));
+                $this->collectUnlinked($invoices, $rows, $locked);
+            }
+
+            foreach ($invoices as $id => $invoice) {
+                $found->push(['type' => $type, 'id' => (string) $id, 'code' => $invoice['code'], 'payments' => array_values(array_unique($invoice['payments']))]);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Alokasi aktif atas satu jenis dokumen.
+     *
+     * @param  class-string<Model>  $type
+     */
+    private function allocations(string $type, ?string $exceptPaymentId): Builder {
+        return DB::table('payment_allocations as a')
+            ->where('a.allocatable_type', (new $type)->getMorphClass())
+            ->where('a.status', PaymentAllocation::STATUS_ACTIVE)
+            ->when($exceptPaymentId !== null, fn (Builder $query) => $query->where('a.payment_entry_id', '!=', $exceptPaymentId))
+            ->select(['a.id', 'a.allocatable_id', 'a.payment_entry_id', 'a.journal_id']);
+    }
+
+    /**
+     * Menambahkan alokasi yang tidak berjurnal pelunasan ke `$invoices`.
+     *
+     * @param  array<string, array{code: string|null, payments: list<string>}>  $invoices  kunci = id invoice
+     * @param  Collection<int, object>  $rows
+     */
+    private function collectUnlinked(array &$invoices, Collection $rows, bool $locked): void {
+        $keys        = $this->postingKeys($rows->pluck('journal_id')->filter()->unique()->values()->all(), $locked);
+        $paymentType = (new PaymentEntry)->getMorphClass();
+        // Kunci persis: sekaligus membuktikan jurnalnya milik pembayaran alokasi itu sendiri.
+        $unlinked = $rows->filter(fn (object $row): bool => $row->journal_id === null
+            || ($keys[$row->journal_id] ?? null) !== "{$paymentType}:{$row->payment_entry_id}:" . PaymentSettlementRule::PURPOSE);
+        if ($unlinked->isEmpty()) {
+            return;
+        }
+
+        $codes = DB::table((new PaymentEntry)->getTable())->whereIn('id', $unlinked->pluck('payment_entry_id')->unique()->values()->all())->pluck('code', 'id');
+        foreach ($unlinked as $row) {
+            $invoices[$row->allocatable_id] ??= ['code' => $row->document_code, 'payments' => []];
+            $invoices[$row->allocatable_id]['payments'][] = (string) ($codes[$row->payment_entry_id] ?? $row->payment_entry_id);
+        }
+    }
+
+    /**
+     * `posting_key` per id jurnal, dibaca tanpa kunci. `posting_key` tidak pernah berubah, jadi jurnal yang terlihat
+     * selalu cukup. Pengecualian pada pembacaan berkunci: alokasi yang lebih baru daripada snapshot transaksi dapat
+     * menunjuk jurnal yang belum terlihat; hanya baris jurnal itu yang dibaca berkunci lewat primary key, supaya
+     * alokasi yang sah tidak terbaca campuran.
+     *
+     * @param  list<string>  $journalIds
+     * @return array<string, string|null>
+     */
+    private function postingKeys(array $journalIds, bool $locked): array {
+        if ($journalIds === []) {
+            return [];
+        }
+
+        $keys   = DB::table('journals')->whereIn('id', $journalIds)->pluck('posting_key', 'id')->all();
+        $unseen = array_values(array_diff($journalIds, array_keys($keys)));
+        if ($locked && $unseen !== []) {
+            $keys += DB::table('journals')->whereIn('id', $unseen)->lockForUpdate()->pluck('posting_key', 'id')->all();
+        }
+
+        return $keys;
+    }
+}

@@ -12,6 +12,8 @@ use App\Models\Inventory\Category;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\Posting\PostingRoleRequirements;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use App\Services\Finances\Settlement\SettlementReadiness;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -200,6 +202,38 @@ class PostingProfileControllerTest extends TestCase {
             ]));
 
         $profile = $this->service->createDraft('Profil dengan pajak', '2026-01-01', null, [...$roles, 'tax_output' => $this->other->id, 'tax_input' => $this->other->id]);
+        $this->actingWith(['select', 'read'])->get(route('postingProfiles.show', $profile))
+            ->assertInertia(fn ($page) => $page->where('unmapped', []));
+    }
+
+    /** Finance Fase 4, Requirement 7.8: peran pelunasan dituntut hanya selama sakelar jurnal pelunasan nyala. */
+    public function test_show_warns_about_unmapped_settlement_roles_only_with_the_switch_on(): void {
+        $roles = [];
+        foreach (PostingDocumentType::cases() as $type) {
+            foreach (PostingRoleRequirements::for($type) as $role) {
+                $roles[$role->value] = $this->other->id;
+            }
+        }
+        $profile = $this->service->createDraft('Profil tanpa pelunasan', '2026-01-01', null, $roles);
+        $this->app->bind(SettlementReadiness::class, fn () => new class implements SettlementReadiness
+        {
+            public function blockers(): array {
+                return [];
+            }
+        });
+        $expected = ['customer_advance', 'supplier_advance', 'fx_gain', 'fx_loss', 'payment_difference'];
+
+        // `payment_difference` dituntut walau toleransi 0 (kelebihan receh), dan tetap begitu bila toleransi diisi.
+        foreach ([null, '1'] as $tolerance) {
+            app(PaymentSettlementSwitch::class)->enable();
+            if ($tolerance !== null) {
+                app(PaymentSettlementSwitch::class)->setTolerance($tolerance);
+            }
+            $this->actingWith(['select', 'read'])->get(route('postingProfiles.show', $profile))
+                ->assertInertia(fn ($page) => $page->where('unmapped', [['document_type' => 'payment_entry', 'roles' => $expected]]));
+        }
+
+        app(PaymentSettlementSwitch::class)->disable();
         $this->actingWith(['select', 'read'])->get(route('postingProfiles.show', $profile))
             ->assertInertia(fn ($page) => $page->where('unmapped', []));
     }

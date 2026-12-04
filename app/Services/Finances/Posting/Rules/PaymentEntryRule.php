@@ -22,6 +22,9 @@ use LogicException;
  *
  * Pihak (keputusan K1, 2 Desember 2026, di luar bunyi Requirement 4.1 semula): baris lawan (`receivable`/`payable`)
  * membawa `$ctx->party` dari `payment_entries.partyable_*`; baris `cash_or_bank` tidak.
+ *
+ * Konteks berbendera `settlement` (sakelar `finance_payment_allocation_enabled` nyala; Finance Fase 4, Requirement 7.1,
+ * 12.1) diteruskan ke `PaymentSettlementRule`; tanpa bendera, perilaku Fase 2 di atas tidak berubah.
  */
 final class PaymentEntryRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {
@@ -29,6 +32,10 @@ final class PaymentEntryRule extends BasePostingRule {
     }
 
     public function build(PostingContext $ctx): array {
+        if ($ctx->flag('settlement', false)) {
+            return (new PaymentSettlementRule)->build($ctx);
+        }
+
         $counterpart = match ($ctx->flag('paymentable_kind')) {
             'sales_invoice'    => AccountRole::Receivable,
             'purchase_invoice' => AccountRole::Payable,

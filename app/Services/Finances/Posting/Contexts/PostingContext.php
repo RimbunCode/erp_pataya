@@ -27,6 +27,9 @@ final readonly class PostingContext {
      *                                              mata uang dasar. Null = dokumen mata uang dasar (bentuk lama).
      * @param  array{type: string, id: string}|null  $guardDocument  dokumen yang statusnya diperiksa guard cancel (default
      *                                                               sumber); mis. disposal aset memakai Sales Invoice
+     * @param  list<AllocationLine>  $allocations  alokasi pembayaran untuk jurnal pelunasan (Finance Fase 4, Requirement 7.1;
+     *                                             hanya Payment Entry berbendera `settlement`); pada konteks itu
+     *                                             `controlForeign` adalah jumlah asing uang muka
      */
     public function __construct(
         public PostingDocumentType $documentType,
@@ -44,6 +47,7 @@ final readonly class PostingContext {
         public array $ruleDocumentTypes = [],
         public array $taxComponents = [],
         public ?ForeignAmount $controlForeign = null,
+        public array $allocations = [],
     ) {}
 
     /**

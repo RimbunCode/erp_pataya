@@ -14,9 +14,11 @@ use Illuminate\Support\Facades\DB;
  *
  * Isi (gabungan, semua lewat `DB::table` tanpa global scope, jadi akun soft-deleted, nonaktif, dan data contoh ikut):
  *
- * 1. akun peran `receivable` dan `payable` pada peta akun (`posting_profile_accounts`) dan aturan bersyarat
- *    (`posting_profile_rules`) dari SEMUA versi Posting Profile yang pernah berlaku (`active` dan `retired`; `draft`
- *    belum pernah dipakai posting, jadi tidak ikut), apa pun jenis akunnya;
+ * 1. akun peran `receivable`, `payable`, `customer_advance`, dan `supplier_advance` pada peta akun
+ *    (`posting_profile_accounts`) dan aturan bersyarat (`posting_profile_rules`) dari SEMUA versi Posting Profile yang
+ *    pernah berlaku (`active` dan `retired`; `draft` belum pernah dipakai posting, jadi tidak ikut), apa pun jenis
+ *    akunnya. Akun uang muka ikut sejak Task 7 (keputusan pemilik produk 4 Desember 2026: uang muka menjadi sumber
+ *    `openItems`, Requirement 7.9), sehingga saldo pihak sudah neto terhadap uang mukanya;
  * 2. akun yang tercatat pada dokumen: `sales_invoices.debit_account_id`, `purchase_invoices.credit_account_id`, dan pada
  *    `payment_entries` HANYA kolom sisi pihak menurut `payment_type`: `receive` = `account_paid_from_id`, `pay` =
  *    `account_paid_to_id` (arah mengikuti `PaymentEntryPostedAccountRecorder`; kolom sisi kas/bank dan `internal_transfer`
@@ -108,10 +110,10 @@ final class ControlAccountSet {
     }
 
     /**
-     * @return Collection<int, string> id akun peran `receivable`/`payable` dari profil aktif dan pensiun
+     * @return Collection<int, string> id akun peran piutang, utang, dan uang muka dari profil aktif dan pensiun
      */
     private function profileAccountIds(): Collection {
-        $roles    = [AccountRole::Receivable->value, AccountRole::Payable->value];
+        $roles    = [AccountRole::Receivable->value, AccountRole::Payable->value, AccountRole::CustomerAdvance->value, AccountRole::SupplierAdvance->value];
         $statuses = [PostingProfile::STATUS_ACTIVE, PostingProfile::STATUS_RETIRED];
 
         $fromProfileAccounts = DB::table('posting_profile_accounts as a')
