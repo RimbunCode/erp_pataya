@@ -5,9 +5,10 @@ namespace App\Services\Finances\Settlement;
 use App\Enums\FormStatus;
 
 /**
- * Status pembayaran dokumen dari total terbayarnya (Finance Fase 4, Requirement 5.5; keputusan pemilik produk
- * 4 Desember 2026, K-5): dibandingkan pada skala alokasi (4 desimal). Satu aturan untuk penerapan
- * (`UpdatePaymentableStatus`) dan pembalikan alokasi (`PaymentAllocationService::reverse`).
+ * Status pembayaran dokumen dari total yang sudah diselesaikan, yaitu terbayar ditambah nota kredit
+ * (`paid_amount + credited_amount`; Finance Fase 4, Requirement 5.5 dan 6; keputusan pemilik produk 4 Desember 2026, K-5
+ * dan R1): dibandingkan pada skala alokasi (4 desimal). Satu aturan untuk penerapan (`UpdatePaymentableStatus`),
+ * nota kredit, dan pembalikan alokasi (`PaymentAllocationService`).
  */
 final class PaymentStatusResolver {
     private const SCALE = 4;

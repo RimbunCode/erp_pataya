@@ -105,6 +105,37 @@ final class PartyLedgerService {
     }
 
     /**
+     * Saldo (debit - kredit) baris aktif satu dokumen sumber pada akun-akun tertentu; akun bersaldo nol tidak
+     * dikembalikan. Dipakai membaca uang muka sebuah Payment Entry yang masih tertinggal di buku besar (Finance Fase 4,
+     * Requirement 5.8).
+     *
+     * @param  list<string>  $accountIds
+     * @return array<string, string> id akun => saldo, 4 desimal
+     */
+    public function documentBalancesByAccount(Model $document, array $accountIds): array {
+        if ($accountIds === []) {
+            return [];
+        }
+
+        $rows = $this->base($accountIds)
+            ->where('gl.referenceable_type', $document->getMorphClass())
+            ->where('gl.referenceable_id', $document->getKey())
+            ->groupBy('gl.account_id')
+            ->selectRaw('gl.account_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+            ->get();
+
+        $balances = [];
+        foreach ($rows as $row) {
+            $net = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit));
+            if (! $net->isZero()) {
+                $balances[(string) $row->account_id] = (string) $net;
+            }
+        }
+
+        return $balances;
+    }
+
+    /**
      * Mutasi satu pihak dari awal hari `$from` sampai akhir hari `$to`, berurutan menurut tanggal transaksi lalu jurnal,
      * nomor baris, dan id baris (urutan stabil), dengan saldo awal (semua baris sebelum `$from`) dan saldo berjalan.
      * `closing` selalu `opening` ditambah mutasi baris yang dikembalikan.
@@ -149,8 +180,10 @@ final class PartyLedgerService {
      * dokumen di kedua ujungnya (invoice dan Payment Entry) ada di sub-ledger pihak itu pada `$asOf` (keputusan pemilik
      * produk 4 Desember 2026, K-3).
      *
-     * - `invoice`: Sales/Purchase Invoice dengan `amount - alokasi aktif > 0`.
-     * - `credit`: dokumen retur dengan `amount - alokasi aktif > 0` (kredit terbuka).
+     * - `invoice`: Sales/Purchase Invoice dengan `amount - alokasi aktif > 0`; nota kredit yang diterima ikut
+     *   mengurangi.
+     * - `credit`: dokumen retur dengan `amount - alokasi aktif > 0` (kredit terbuka): dikurangi pengembalian dananya
+     *   dan nota kredit yang bersumber darinya.
      * - `advance`: Payment Entry dengan `paid_amount - Σ payment_amount` alokasi aktif > 0 (uang muka). Pembayaran
      *   bertanggal mundur tetap uang muka sampai jurnal invoicenya berlaku. Sisa yang tidak tertinggal di akun kontrol
      *   (selisih kecil `payment_difference`, D-17) tidak ditampilkan.
@@ -169,12 +202,11 @@ final class PartyLedgerService {
      * sudah tidak ada di sub-ledger; alokasinya (`reversed_at` tetap hari pembatalan) ikut tidak dihitung.
      *
      * Batasan K-3: alokasi pembayaran yang tidak punya baris akun kontrol aktif berpihak ini tidak mengurangi invoice,
-     * sama seperti `balance()`. Contohnya pembayaran yang diterapkan tanpa jurnal, pembayaran lama tanpa pihak sebelum
-     * baris pihak di-backfill, dan kredit retur tanpa Payment Entry (`credit_note`, Task 8, yang harus diberi
-     * pemeriksaan sumbernya sendiri di sini). Pengisian pihak otomatis (K-2) sengaja tidak mencakup pengembalian dana
-     * retur, dan invoice tanpa pemilik dapat dibayar tanpa pihak. Pada pengembalian dana tanpa pihak, kredit retur tampil
-     * terbuka penuh walau uangnya sudah dikembalikan: cocok dengan `balance()` karena baris pembayarannya masuk saldo
-     * "tanpa pihak", tetapi tidak mencerminkan keadaan sebenarnya.
+     * sama seperti `balance()`. Contohnya pembayaran yang diterapkan tanpa jurnal dan pembayaran lama tanpa pihak
+     * sebelum baris pihak di-backfill. Nota kredit tidak punya Payment Entry; ia dihitung bila dokumen di ujung satunya
+     * (retur sumbernya, atau faktur yang menerima) ada di sub-ledger pihak itu. Invoice tanpa pemilik dapat dibayar
+     * tanpa pihak: pada pengembalian dana seperti itu kredit retur tampil terbuka penuh walau uangnya sudah
+     * dikembalikan, cocok dengan `balance()` karena baris pembayarannya masuk saldo "tanpa pihak".
      *
      * Seperti `balance()`, melewati scope cabang dan izin model: pemanggil HTTP/laporan wajib memeriksanya sendiri.
      *
@@ -209,10 +241,18 @@ final class PartyLedgerService {
             }
 
             $allocations = $this->allocationsAt($day, fn (Builder $query) => $query->where('allocatable_type', $type), 'allocatable_id', $ids);
+            // Nota kredit yang bersumber dari retur di daftar ini mengurangi kredit terbukanya.
+            $credits = $this->allocationsAt($day, fn (Builder $query) => $query->where('source_type', $type), 'source_id', $ids);
 
             foreach ($this->documentRows($invoice->getTable(), $ids) as $document) {
-                // Hanya alokasi yang pembayarannya tercatat di sub-ledger pihak ini (K-3), simetris dengan uang muka.
-                $rows        = array_filter($allocations[$document->id] ?? [], fn (object $row): bool => isset($nets[$paymentType][$row->payment_entry_id]));
+                // Hanya alokasi yang ujung satunya tercatat di sub-ledger pihak ini (K-3): pembayarannya, simetris dengan
+                // uang muka, atau retur sumber nota kreditnya.
+                $rows = [
+                    ...array_filter($allocations[$document->id] ?? [], fn (object $row): bool => $row->payment_entry_id !== null
+                        ? isset($nets[$paymentType][$row->payment_entry_id])
+                        : isset($nets[$row->source_type][$row->source_id])),
+                    ...array_filter($credits[$document->id] ?? [], fn (object $row): bool => isset($nets[$row->allocatable_type][$row->allocatable_id])),
+                ];
                 $amount      = $this->amount($document->amount);
                 $allocated   = $this->total($rows, 'allocated_amount');
                 $outstanding = $amount->minus($allocated);
@@ -347,7 +387,7 @@ final class PartyLedgerService {
                 ->where(fn (Builder $active) => $active->whereNull('reversed_at')->orWhere('reversed_at', '>', $day));
             $filter($query);
 
-            foreach ($query->get(['payment_entry_id', 'allocatable_type', 'allocatable_id', 'allocated_amount', 'payment_amount', 'base_at_invoice_rate']) as $row) {
+            foreach ($query->get(['payment_entry_id', 'allocatable_type', 'allocatable_id', 'source_type', 'source_id', 'allocated_amount', 'payment_amount', 'base_at_invoice_rate']) as $row) {
                 $grouped[$row->{$key}][] = $row;
             }
         }

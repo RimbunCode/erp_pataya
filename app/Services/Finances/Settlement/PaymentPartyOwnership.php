@@ -20,14 +20,15 @@ use Illuminate\Support\Facades\DB;
  * Aturan pendamping (R-2): `internal_transfer` sama sekali tidak boleh membawa pihak maupun dokumen yang dibayar
  * (`INTERNAL_TRANSFER_FIELDS`).
  *
- * Jenis invoice pada input diturunkan dari `payment_type` persis seperti `PaymentEntryService::fillRelations` menyimpannya
- * (`pay` = Purchase Invoice, selain itu Sales Invoice). Tidak ada yang dibandingkan (jadi tidak ditolak) untuk
- * `internal_transfer`, invoice yang tidak ditemukan pada jenis itu, dan invoice tanpa pemilik (kolom pihak kosong).
+ * Jenis invoice pada input ditentukan `party_type` (`invoiceClass`), persis seperti `PaymentEntryService` menyimpannya:
+ * pada pengembalian dana retur arah uang terbalik, jadi `payment_type` tidak dapat dipakai (keputusan pemilik produk
+ * 4 Desember 2026, R2). Tidak ada yang dibandingkan (jadi tidak ditolak) untuk `internal_transfer`, invoice yang tidak
+ * ditemukan pada jenis itu, dan invoice tanpa pemilik (kolom pihak kosong).
  *
  * Pihak yang tidak diisi diambil dari pemilik invoice (keputusan pemilik produk 4 Desember 2026, K-2): saat disimpan
  * (`ownerFor`, dari input) dan saat disetujui (`ownerForEntry`, draft lama). Hanya diisi bila jenis pihaknya serasi
- * dengan `payment_type` (`receive` = Customer dari Sales Invoice, `pay` = Supplier dari Purchase Invoice); pengembalian
- * dana retur, yang arahnya terbalik (T-3, belum diputuskan), tidak diisi.
+ * dan arah uangnya benar (`paymentTypeFor`): faktur penjualan `receive` dan retur penjualan `pay` ke Customer; faktur
+ * pembelian `pay` dan retur pembelian `receive` ke Supplier.
  */
 final class PaymentPartyOwnership {
     /** Field input yang tidak boleh diisi pada `internal_transfer`. */
@@ -42,11 +43,53 @@ final class PaymentPartyOwnership {
     ];
 
     /**
+     * Arah uang yang benar untuk sebuah invoice: penjualan diterima dan pembelian dibayar; retur kebalikannya.
+     * Null bila kelasnya bukan invoice yang dikenal.
+     */
+    public static function paymentTypeFor(string $invoiceClass, bool $isReturn): ?string {
+        $rule = self::INVOICES[$invoiceClass] ?? null;
+        if ($rule === null) {
+            return null;
+        }
+
+        return ! $isReturn ? $rule['payment_type'] : ($rule['payment_type'] === 'receive' ? 'pay' : 'receive');
+    }
+
+    /** Kelas pihak (Customer/Supplier) untuk sebuah kelas invoice. */
+    public static function partyClassFor(string $invoiceClass): string {
+        return self::INVOICES[$invoiceClass]['party'];
+    }
+
+    /**
+     * Jenis invoice yang ditunjuk input. `party_type` yang menentukan. Tanpa `party_type`: jenis menurut `payment_type`,
+     * kecuali id-nya ternyata retur pada jenis satunya (pengembalian dana). Argumen berasal dari input pengguna.
+     *
+     * @return class-string<Model>
+     */
+    public function invoiceClass(mixed $paymentType, mixed $invoiceId, mixed $partyType): string {
+        foreach (self::INVOICES as $class => $rule) {
+            if ($rule['party_type'] === $partyType) {
+                return $class;
+            }
+        }
+
+        [$default, $other] = $paymentType === 'pay' ? [PurchaseInvoice::class, SalesInvoice::class] : [SalesInvoice::class, PurchaseInvoice::class];
+
+        if (\is_string($invoiceId) && $invoiceId !== ''
+            && ! DB::table(self::INVOICES[$default]['table'])->where('id', $invoiceId)->exists()
+            && DB::table(self::INVOICES[$other]['table'])->where('id', $invoiceId)->whereNotNull('return_against_id')->exists()) {
+            return $other;
+        }
+
+        return $default;
+    }
+
+    /**
      * True bila `$partyId` BUKAN pemilik invoice `$invoiceId`. Argumen berasal dari input pengguna, jadi tipenya bebas:
      * id yang terisi tetapi bukan string (mis. array, yang oleh Query Builder diratakan pada aturan exists dan UPDATE)
      * tidak dapat dipastikan pemiliknya, jadi dianggap tidak cocok.
      */
-    public function conflicts(mixed $paymentType, mixed $invoiceId, mixed $partyId): bool {
+    public function conflicts(mixed $paymentType, mixed $invoiceId, mixed $partyId, mixed $partyType = null): bool {
         if ($paymentType === 'internal_transfer' || \in_array($invoiceId, [null, ''], true) || \in_array($partyId, [null, ''], true)) {
             return false;
         }
@@ -55,7 +98,7 @@ final class PaymentPartyOwnership {
             return true;
         }
 
-        $invoice = self::INVOICES[$paymentType === 'pay' ? PurchaseInvoice::class : SalesInvoice::class];
+        $invoice = self::INVOICES[$this->invoiceClass($paymentType, $invoiceId, $partyType)];
         $owner   = DB::table($invoice['table'])->where('id', $invoiceId)->value($invoice['owner']);
 
         return $owner !== null && $partyId !== (string) $owner;
@@ -92,18 +135,24 @@ final class PaymentPartyOwnership {
 
     /**
      * Pihak untuk input yang tidak mengisinya (K-2). Argumen berasal dari input pengguna, jadi tipenya bebas. Null (tidak
-     * diisi) bila bukan `receive`/`pay`, invoice tidak ditemukan pada jenis menurut `payment_type`, invoice tanpa pemilik,
-     * atau `party_type` yang dikirim tidak serasi dengan jenis itu.
+     * diisi) bila bukan `receive`/`pay`, invoice tidak ditemukan pada jenisnya, invoice tanpa pemilik, arah uangnya tidak
+     * cocok dengan invoice (atau returnya), atau `party_type` yang dikirim tidak serasi dengan jenis itu.
      *
      * @return array{party_type: string, partyable_type: class-string, partyable_id: string}|null
      */
     public function ownerFor(mixed $paymentType, mixed $invoiceId, mixed $partyType): ?array {
-        $rule = $this->ruleForPaymentType($paymentType, $partyType);
-        if ($rule === null || ! \is_string($invoiceId) || $invoiceId === '') {
+        if (! \in_array($paymentType, ['receive', 'pay'], true) || ! \is_string($invoiceId) || $invoiceId === '') {
             return null;
         }
 
-        return $this->party($rule, DB::table($rule['table'])->where('id', $invoiceId)->value($rule['owner']));
+        $class   = $this->invoiceClass($paymentType, $invoiceId, $partyType);
+        $rule    = self::INVOICES[$class];
+        $invoice = DB::table($rule['table'])->where('id', $invoiceId)->first([$rule['owner'] . ' as owner_id', 'return_against_id']);
+        if ($invoice === null || ! $this->serves($class, $paymentType, $partyType, $invoice->return_against_id !== null)) {
+            return null;
+        }
+
+        return $this->party($rule, $invoice->owner_id);
     }
 
     /**
@@ -113,25 +162,18 @@ final class PaymentPartyOwnership {
      * @return array{party_type: string, partyable_type: class-string, partyable_id: string}|null
      */
     public function ownerForEntry(PaymentEntry $entry, Model $invoice): ?array {
-        $rule = $this->ruleForPaymentType($entry->payment_type, $entry->party_type);
-        if ($rule === null || self::isFilled($entry->partyable_id) || (self::INVOICES[$invoice::class] ?? null) !== $rule) {
+        $rule = self::INVOICES[$invoice::class] ?? null;
+        if ($rule === null || self::isFilled($entry->partyable_id)
+            || ! $this->serves($invoice::class, $entry->payment_type, $entry->party_type, $invoice->getAttribute('return_against_id') !== null)) {
             return null;
         }
 
         return $this->party($rule, $invoice->getAttribute($rule['owner']));
     }
 
-    /**
-     * @return array{table: string, owner: string, party: class-string, party_type: string, payment_type: string}|null
-     */
-    private function ruleForPaymentType(mixed $paymentType, mixed $partyType): ?array {
-        foreach (self::INVOICES as $rule) {
-            if ($rule['payment_type'] === $paymentType) {
-                return \in_array($partyType, [null, '', $rule['party_type']], true) ? $rule : null;
-            }
-        }
-
-        return null;
+    private function serves(string $invoiceClass, mixed $paymentType, mixed $partyType, bool $isReturn): bool {
+        return $paymentType === self::paymentTypeFor($invoiceClass, $isReturn)
+            && \in_array($partyType, [null, '', self::INVOICES[$invoiceClass]['party_type']], true);
     }
 
     /**

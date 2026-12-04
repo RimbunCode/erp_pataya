@@ -56,12 +56,17 @@ class PaymentSchedule extends Model {
             'show'     => true,
             'linkable' => true,
         ],
+        'credited_amount' => [
+            'type'     => 'currency',
+            'hidden'   => true,
+            'linkable' => true,
+        ],
         'status' => [
             'type'       => 'string',
             'order'      => 4,
             'show'       => true,
             'valueTrans' => 'status',
-            'dependsOn'  => ['outstanding_amount', 'paid_amount'],
+            'dependsOn'  => ['outstanding_amount', 'paid_amount', 'credited_amount'],
             // Accessor turunan (bukan kolom DB) -- default groupable `status` tak berlaku.
             'groupable' => false,
         ],
@@ -80,6 +85,7 @@ class PaymentSchedule extends Model {
         'payment_amount'     => 'float',
         'paid_amount'        => 'float',
         'outstanding_amount' => 'float',
+        'credited_amount'    => 'float',
         'discount'           => 'float',
     ];
     protected $guarded = ['id'];
@@ -89,7 +95,7 @@ class PaymentSchedule extends Model {
             get: function () {
                 if ($this->outstanding_amount <= 0) {
                     return FormStatus::COMPLETED;
-                } elseif ($this->paid_amount > 0) {
+                } elseif ($this->paid_amount > 0 || $this->credited_amount > 0) {
                     return FormStatus::PARTIALLY_PAID;
                 } else {
                     return FormStatus::TO_BILL;

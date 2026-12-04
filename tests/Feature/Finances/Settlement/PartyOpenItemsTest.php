@@ -40,7 +40,7 @@ use Tests\TestCase;
  * persetujuan sungguhan. Selama mata uang dasar dan data lengkap, jumlah `outstanding_base` harus sama dengan saldo pihak.
  */
 class PartyOpenItemsTest extends TestCase {
-    use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
+    use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, EnablesPaymentSettlement, RefreshDatabase;
 
     private Account $cash;
     private Account $receivable;
@@ -135,6 +135,7 @@ class PartyOpenItemsTest extends TestCase {
 
     /** K-3: pembayaran tanpa jurnal tidak mengurangi open item, karena saldo ledger juga tidak memuatnya. */
     public function test_an_allocation_of_a_payment_without_a_journal_is_not_counted(): void {
+        $this->enableSettlement();
         $invoice = $this->salesInvoice(1000, '2026-11-01');
         $payment = $this->unlinkedPayment('receive', 600, '2026-11-10');
 
@@ -158,6 +159,7 @@ class PartyOpenItemsTest extends TestCase {
     }
 
     public function test_the_unallocated_part_of_a_payment_is_an_open_advance(): void {
+        $this->enableSettlement();
         $invoice = $this->salesInvoice(1000, '2026-11-01');
         $payment = $this->unlinkedPayment('receive', 1500, '2026-11-10');
         $this->book($payment, $this->receivable, -1500, $this->customer(), '2026-11-10');

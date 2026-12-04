@@ -67,24 +67,31 @@ export default function Form() {
         );
       },
     },
-    {
-      name: "outstanding_amount",
-      titleTrans: "finances.paymentSchedule.columns.outstanding_amount",
-      required: true,
+    // Jumlah, dibayar, nota kredit, dan sisa ditampilkan bersama: retur dapat
+    // mengisi sebagian jadwal tanpa pembayaran.
+    ...[
+      "payment_amount",
+      "paid_amount",
+      "credited_amount",
+      "outstanding_amount",
+    ].map((name) => ({
+      name,
+      titleTrans: `finances.paymentSchedule.columns.${name}`,
+      required: name === "outstanding_amount",
       readOnly: true,
       width: 1,
-      cell({ dataRow, data, attributes }) {
+      cell({ dataRow, data: value, attributes }) {
         return (
           <NumberInput
             disabled={!dataRow.invoice_portion}
             decimalScale={2}
             currencyCode={data?.currency?.code}
-            value={data}
+            value={value}
             {...attributes}
           />
         );
       },
-    },
+    })),
     {
       name: "payment_method",
       titleTrans: "finances.paymentSchedule.columns.payment_method",
@@ -404,6 +411,7 @@ export default function Form() {
                     "payment_schedules.due_date",
                     "payment_schedules.payment_amount",
                     "payment_schedules.paid_amount",
+                    "payment_schedules.credited_amount",
                     "payment_schedules.outstanding_amount",
                   ]}
                   with={[

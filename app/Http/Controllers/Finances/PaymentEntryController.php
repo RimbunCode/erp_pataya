@@ -68,9 +68,8 @@ class PaymentEntryController extends Controller {
                         }
                         $salesInvoice->loadRelations();
                         ['amount' => $amount, 'paymentMethod' => $paymentMethod] = PaymentSchedule::getDetailPayment($salesInvoice->paymentSchedules);
-                        if ($salesInvoice->return_against_id === null) {
-                            $amount = max(0.0, min((float) $amount, (float) $salesInvoice->outstanding_amount));
-                        }
+                        // Pada retur, sisa tagihan = kredit yang masih terbuka untuk dikembalikan.
+                        $amount = max(0.0, min((float) $amount, (float) $salesInvoice->outstanding_amount));
 
                         $defaultData = [
                             'date'           => now(),
@@ -97,9 +96,8 @@ class PaymentEntryController extends Controller {
                         }
                         $purchaseInvoice->loadRelations();
                         ['amount' => $amount, 'paymentMethod' => $paymentMethod] = PaymentSchedule::getDetailPayment($purchaseInvoice->paymentSchedules);
-                        if ($purchaseInvoice->return_against_id === null) {
-                            $amount = max(0.0, min((float) $amount, (float) $purchaseInvoice->outstanding_amount));
-                        }
+                        // Pada retur, sisa tagihan = kredit yang masih terbuka untuk dikembalikan.
+                        $amount = max(0.0, min((float) $amount, (float) $purchaseInvoice->outstanding_amount));
 
                         $defaultData = [
                             'date'           => now(),

@@ -48,6 +48,7 @@ class PaymentEntryReferenceScheduleLookupTest extends TestCase {
                 'payment_schedules.due_date',
                 'payment_schedules.payment_amount',
                 'payment_schedules.paid_amount',
+                'payment_schedules.credited_amount',
                 'payment_schedules.outstanding_amount',
             ],
         ], ['X-Requested-With' => 'XMLHttpRequest']);
@@ -66,6 +67,7 @@ class PaymentEntryReferenceScheduleLookupTest extends TestCase {
             'invoice_portion' => 100,
             'payment_amount'  => 1000000,
             'paid_amount'     => 400000,
+            'credited_amount' => 100000,
             'due_date'        => '2026-11-30 00:00:00',
             'for_internal'    => false,
         ]);
@@ -73,9 +75,10 @@ class PaymentEntryReferenceScheduleLookupTest extends TestCase {
         $schedules = $this->lookupInvoice($invoice)['payment_schedules'] ?? [];
 
         $this->assertCount(1, $schedules);
-        $this->assertEquals(600000, $schedules[0]['outstanding_amount']);
+        $this->assertEquals(500000, $schedules[0]['outstanding_amount']);
         $this->assertEquals(1000000, $schedules[0]['payment_amount']);
         $this->assertEquals(400000, $schedules[0]['paid_amount']);
+        $this->assertEquals(100000, $schedules[0]['credited_amount']);
         $this->assertNotEmpty($schedules[0]['due_date']);
     }
 }

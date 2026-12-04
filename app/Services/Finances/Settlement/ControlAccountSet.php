@@ -61,6 +61,15 @@ final class ControlAccountSet {
     }
 
     /**
+     * Akun satu peran pada profil aktif dan pensiun (peta akun dan aturan bersyarat).
+     *
+     * @return list<string>
+     */
+    public function profileAccountIdsFor(AccountRole ...$roles): array {
+        return $this->profileAccountIds(array_map(fn (AccountRole $role): string => $role->value, $roles))->all();
+    }
+
+    /**
      * @return array{ids: list<string>, excluded: list<array{account_id: string, account_number: string|null, account_name: string|null, account_type: string|null, sources: list<string>}>}
      */
     private function resolve(): array {
@@ -68,7 +77,7 @@ final class ControlAccountSet {
             return $this->memo;
         }
 
-        $fromProfiles = $this->profileAccountIds();
+        $fromProfiles = $this->profileAccountIds([AccountRole::Receivable->value, AccountRole::Payable->value, AccountRole::CustomerAdvance->value, AccountRole::SupplierAdvance->value]);
 
         /** @var array<string, list<string>> $sources id akun dokumen => asal kolom */
         $sources = [];
@@ -110,10 +119,10 @@ final class ControlAccountSet {
     }
 
     /**
-     * @return Collection<int, string> id akun peran piutang, utang, dan uang muka dari profil aktif dan pensiun
+     * @param  list<string>  $roles
+     * @return Collection<int, string> id akun peran-peran itu dari profil aktif dan pensiun
      */
-    private function profileAccountIds(): Collection {
-        $roles    = [AccountRole::Receivable->value, AccountRole::Payable->value, AccountRole::CustomerAdvance->value, AccountRole::SupplierAdvance->value];
+    private function profileAccountIds(array $roles): Collection {
         $statuses = [PostingProfile::STATUS_ACTIVE, PostingProfile::STATUS_RETIRED];
 
         $fromProfileAccounts = DB::table('posting_profile_accounts as a')

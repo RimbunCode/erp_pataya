@@ -32,8 +32,6 @@ use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
-use App\Services\Finances\Settlement\PaymentSettlementSwitch;
-use App\Services\Finances\Settlement\SettlementReadiness;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -44,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  * Dipakai bersama `BuildsFinanceFixtures`, `CreatesExchangeRates`, dan `EnablesEnginePosting`.
  */
 trait BuildsSettlementScenarios {
+    use EnablesPaymentSettlement;
+
     protected Account $cash;
     protected Account $receivable;
     protected Account $payable;
@@ -104,17 +104,6 @@ trait BuildsSettlementScenarios {
         ]));
     }
 
-    /** Menyalakan sakelar dengan syarat aktivasi yang dinyatakan terpenuhi (pemeriksa asli baru ada di Task 9). */
-    protected function enableSettlement(): void {
-        $this->app->bind(SettlementReadiness::class, fn () => new class implements SettlementReadiness
-        {
-            public function blockers(): array {
-                return [];
-            }
-        });
-        app(PaymentSettlementSwitch::class)->enable();
-    }
-
     /** Sales Invoice satu baris tanpa pajak yang disetujui dan diposting sungguhan pada kurs `$rate`. */
     protected function bookedSalesInvoice(float $amount, ?string $rate = '15500', ?string $currency = 'USD'): SalesInvoice {
         $invoice = $this->makeSalesInvoice($this->receivable, $this->sales, [
@@ -151,6 +140,86 @@ trait BuildsSettlementScenarios {
         app(PurchaseInvoiceService::class)->onApproved($invoice->fresh());
 
         return $this->asUnpaid($invoice, $amount);
+    }
+
+    /**
+     * Retur penjualan atas `$original` sebesar `$amount`, disetujui dan diposting sungguhan. Kurs default sama dengan
+     * invoice asal. Satu jadwal pembayaran dibuat seperti yang dilakukan `submit`.
+     */
+    protected function bookedSalesReturn(SalesInvoice $original, float $amount, ?string $rate = null): SalesInvoice {
+        $return = $this->draftSalesReturn($original, $amount, $rate);
+
+        app(SalesInvoiceService::class)->onApproved($return);
+
+        return $return->fresh();
+    }
+
+    /** Retur penjualan siap disetujui (status submitted). */
+    protected function draftSalesReturn(SalesInvoice $original, float $amount, ?string $rate = null): SalesInvoice {
+        $originalItem = $original->items()->firstOrFail();
+        $return       = $this->makeSalesInvoice($this->receivable, $this->sales, [
+            'customer_id'       => $original->customer_id,
+            'amount'            => $amount,
+            'return_against_id' => $original->id,
+            ...$this->currencyAttributes($original->currency_code, $rate ?? $original->exchange_rate),
+        ], [
+            'quantity'               => $amount / (float) $originalItem->price,
+            'price'                  => $originalItem->price,
+            'tax_rate'               => 0,
+            'return_against_item_id' => $originalItem->id,
+        ]);
+        $this->makeSchedule($return, $amount);
+
+        return $return->fresh();
+    }
+
+    /** Retur pembelian atas `$original` sebesar `$amount`, disetujui dan diposting sungguhan. */
+    protected function bookedPurchaseReturn(PurchaseInvoice $original, float $amount, ?string $rate = null): PurchaseInvoice {
+        $return = $this->draftPurchaseReturn($original, $amount, $rate);
+
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+
+        return $return->fresh();
+    }
+
+    /** Retur pembelian siap disetujui (status submitted). */
+    protected function draftPurchaseReturn(PurchaseInvoice $original, float $amount, ?string $rate = null): PurchaseInvoice {
+        $originalItem = $original->items()->firstOrFail();
+        $return       = PurchaseInvoice::create([
+            'date'                    => now()->subDays(2),
+            'amount'                  => $amount,
+            'expanse_head_account_id' => $this->expenseHead->id,
+            'credit_account_id'       => $this->payable->id,
+            'purchase_order_id'       => $this->purchaseOrder->id,
+            'branch_id'               => $this->branch->id,
+            'supplier_id'             => $original->supplier_id,
+            'return_against_id'       => $original->id,
+            'status'                  => [FormStatus::SUBMITTED],
+            ...$this->currencyAttributes($original->currency_code, $rate ?? $original->exchange_rate),
+        ]);
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id'    => $return->id,
+            'item_id'                => $originalItem->item_id,
+            'quantity'               => $amount / (float) $originalItem->rate,
+            'rate'                   => $originalItem->rate,
+            'tax_rate'               => 0,
+            'return_against_item_id' => $originalItem->id,
+        ]);
+        $this->makeSchedule($return, $amount);
+
+        return $return->fresh();
+    }
+
+    protected function makeSchedule(SalesInvoice|PurchaseInvoice $invoice, float $amount, int $dueInDays = 30, ?float $portion = null): PaymentSchedule {
+        return PaymentSchedule::create([
+            'payment_scheduleable_type' => $invoice::class,
+            'payment_scheduleable_id'   => $invoice->id,
+            'invoice_portion'           => $portion ?? 100,
+            'payment_amount'            => $amount,
+            'paid_amount'               => 0,
+            'for_internal'              => false,
+            'due_date'                  => now()->addDays($dueInDays),
+        ]);
     }
 
     /**

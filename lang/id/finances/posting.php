@@ -17,6 +17,7 @@ return [
     ],
 
     'layers' => [
+        'pinned'               => 'akun saldo yang dipindahkan',
         'master'               => 'akun master',
         'rules'                => 'aturan akun bersyarat',
         'profile'              => 'akun default profil',

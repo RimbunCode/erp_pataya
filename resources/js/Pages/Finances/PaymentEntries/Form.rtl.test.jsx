@@ -109,9 +109,16 @@ vi.mock("@/Pages/Purchase/Suppliers/SupplierLinkModel", () => ({
 vi.mock("../PaymentMethods/PaymentMethodLinkModel", () => ({
   default: makeLinkModelStub("payment-method-link"),
 }));
-vi.mock("@/Components/LinkModel", () => ({
-  default: makeLinkModelStub("paymentable-link"),
-}));
+const paymentablePropsSpy = vi.fn();
+vi.mock("@/Components/LinkModel", () => {
+  const Stub = makeLinkModelStub("paymentable-link");
+  return {
+    default: (props) => {
+      paymentablePropsSpy(props);
+      return <Stub {...props} />;
+    },
+  };
+});
 
 vi.mock("@/Components/DatetimePicker", () => ({
   default: ({ value, onValueChange, name }) => (
@@ -442,6 +449,81 @@ describe("PaymentEntries Form", () => {
         payment_method: { id: 1 },
       });
       expect(result.payment_method).toBeNull();
+    });
+  });
+
+  describe("rincian jadwal faktur yang dibayar", () => {
+    // Retur mengisi sebagian faktur tanpa uang, jadi nilai nota kredit ikut
+    // ditampilkan agar jumlah, dibayar, kredit, dan sisa konsisten.
+    const amountColumns = [
+      "payment_amount",
+      "paid_amount",
+      "credited_amount",
+      "outstanding_amount",
+    ];
+
+    const renderSchedules = () => {
+      formPageState = makeFormPageState({
+        data: {
+          payment_type: "receive",
+          party_type: "customer",
+          currency: { code: "idr" },
+          paymentable: {
+            id: "i1",
+            payment_schedules: [
+              {
+                id: "s1",
+                payment_amount: 1000,
+                paid_amount: 200,
+                credited_amount: 300,
+                outstanding_amount: 500,
+              },
+            ],
+          },
+        },
+      });
+      render(<Form />);
+
+      return formTablePropsSpy.mock.calls.at(-1)[0].columns;
+    };
+
+    it("pencarian faktur meminta nilai nota kredit tiap jadwal", () => {
+      renderSchedules();
+
+      expect(paymentablePropsSpy.mock.calls.at(-1)[0].fields).toEqual(
+        expect.arrayContaining(
+          amountColumns.map((name) => `payment_schedules.${name}`),
+        ),
+      );
+    });
+
+    it("tabel jadwal memuat jumlah, dibayar, nota kredit, dan sisa secara hanya baca", () => {
+      const columns = renderSchedules().filter((column) =>
+        amountColumns.includes(column.name),
+      );
+
+      expect(columns.map((column) => column.name)).toEqual(amountColumns);
+      columns.forEach((column) => {
+        expect(column.readOnly).toBe(true);
+        expect(column.titleTrans).toBe(
+          `finances.paymentSchedule.columns.${column.name}`,
+        );
+      });
+    });
+
+    it("sel nota kredit menampilkan nilainya dalam mata uang dokumen", () => {
+      const column = renderSchedules().find(
+        (item) => item.name === "credited_amount",
+      );
+      const { container } = rtlRender(
+        column.cell({ data: 300, dataRow: {}, attributes: {} }),
+      );
+
+      expect(container.querySelector("input")).toHaveValue("300");
+      expect(container.querySelector("input")).toHaveAttribute(
+        "data-currency",
+        "idr",
+      );
     });
   });
 

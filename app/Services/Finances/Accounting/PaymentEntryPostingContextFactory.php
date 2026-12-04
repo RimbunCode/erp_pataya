@@ -37,8 +37,8 @@ use Illuminate\Support\Facades\DB;
  *   karena engine selalu dipakai (Q-P2-23).
  * - Pihak (keputusan K1, 2 Desember 2026): `party` dari kolom `partyable_type`/`partyable_id` entri ini (bukan relasi),
  *   null bila salah satu kosong; rule menempelkannya pada baris akun kontrol.
- * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule Fase 2 menolaknya (T-4). Arah
- *   retur (T-3) dan `internal_transfer` (T-4) tetap menunggu keputusan pemilik produk.
+ * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule Fase 2 menolaknya (T-4).
+ *   `internal_transfer` (T-4) tetap menunggu keputusan pemilik produk.
  *
  * Sakelar `finance_payment_allocation_enabled` mati (default): konteks Fase 2 apa adanya, jumlah = `paid_amount` entri ini
  * (bukan kumulatif; hotfix F-10) tanpa konversi mata uang (F-11).

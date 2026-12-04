@@ -79,14 +79,15 @@ class PaymentEntryRequest extends BaseFormRequest {
      * @param  Closure(string): mixed  $fail
      */
     private function failWhenPartyIsNotInvoiceOwner(Closure $fail): void {
-        if (app(PaymentPartyOwnership::class)->conflicts($this->input('payment_type'), $this->input('paymentable.id'), $this->input('partyable.id'))) {
+        if (app(PaymentPartyOwnership::class)->conflicts($this->input('payment_type'), $this->input('paymentable.id'), $this->input('partyable.id'), $this->input('party_type'))) {
             $fail(__('finances/paymentEntry.errors.party_not_invoice_owner'));
         }
     }
 
     /**
-     * Pembayaran tidak boleh melebihi sisa tagihan paymentable. Dilewati untuk `internal_transfer` (tanpa paymentable)
-     * dan dokumen retur, yang jalurnya belum dicakup hotfix ini.
+     * Pembayaran tidak boleh melebihi sisa paymentable. Pada retur sisanya adalah kredit yang masih terbuka (nilai retur
+     * dikurangi pengembalian dana dan nota kredit yang sudah dipakai). Dilewati untuk `internal_transfer` (tanpa
+     * paymentable). Diperiksa lagi saat persetujuan (`PaymentAllocationService`).
      *
      * @param  Closure(string): mixed  $fail
      */
@@ -98,7 +99,7 @@ class PaymentEntryRequest extends BaseFormRequest {
 
         $class       = $this->input('party_type') === 'supplier' ? PurchaseInvoice::class : SalesInvoice::class;
         $paymentable = $class::query()->find($paymentableId);
-        if ($paymentable === null || $paymentable->return_against_id !== null) {
+        if ($paymentable === null) {
             return;
         }
 

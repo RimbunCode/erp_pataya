@@ -24,6 +24,7 @@ return [
         'payment_method'             => 'Metode Pembayaran',
         'payment_method.placeholder' => 'Pilih metode pembayaran',
         'outstanding_amount'         => 'Jumlah Belum Dibayar',
+        'credited_amount'            => 'Jumlah Nota Kredit',
         'invoice_portion'            => 'Porsi Faktur',
         'currency_code'              => 'Mata Uang',
         'exchange_rate'              => 'Nilai Tukar',

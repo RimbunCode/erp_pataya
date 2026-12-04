@@ -32,6 +32,7 @@ class PurchaseInvoice extends Model {
         'amount'                           => 'float',
         'amount_base_currency'             => 'float',
         'paid_amount'                      => 'float',
+        'credited_amount'                  => 'float',
         'paid_amount_base_currency'        => 'float',
         'outstanding_amount'               => 'float',
         'outstanding_amount_base_currency' => 'float',
@@ -143,6 +144,9 @@ class PurchaseInvoice extends Model {
         ],
         'paid_amount_base_currency' => [
             'hidden' => true,
+        ],
+        'credited_amount' => [
+            'type' => 'currency',
         ],
         'supplier_name' => [
             'ignore' => true,
@@ -301,7 +305,7 @@ class PurchaseInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown'];
+        return ['tax_breakdown', 'credited_amount'];
     }
 
     /**

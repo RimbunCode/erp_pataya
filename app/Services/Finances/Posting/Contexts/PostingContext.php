@@ -30,6 +30,8 @@ final readonly class PostingContext {
      * @param  list<AllocationLine>  $allocations  alokasi pembayaran untuk jurnal pelunasan (Finance Fase 4, Requirement 7.1;
      *                                             hanya Payment Entry berbendera `settlement`); pada konteks itu
      *                                             `controlForeign` adalah jumlah asing uang muka
+     * @param  array<string, string>  $pinnedAccounts  peta peran => `accounts.id` yang saldonya sedang dipindahkan di buku
+     *                                                 besar (reklasifikasi uang muka); mendahului akun master dan profil
      */
     public function __construct(
         public PostingDocumentType $documentType,
@@ -48,6 +50,7 @@ final readonly class PostingContext {
         public array $taxComponents = [],
         public ?ForeignAmount $controlForeign = null,
         public array $allocations = [],
+        public array $pinnedAccounts = [],
     ) {}
 
     /**

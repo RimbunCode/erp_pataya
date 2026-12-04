@@ -109,6 +109,7 @@ return [
             'months_after_invoice_month' => 'Months after invoice month',
         ],
         'outstanding_amount'            => 'Outstanding Amount',
+        'credited_amount'               => 'Credit Note Amount',
         'income_account'                => 'Income Account',
         'debit_account'                 => 'Debit To',
         'is_return'                     => 'Is Return (Credit Note) ',

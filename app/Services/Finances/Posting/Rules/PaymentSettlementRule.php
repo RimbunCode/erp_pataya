@@ -24,8 +24,9 @@ use LogicException;
  *   sehingga baris berkolom asing tetap = jumlah asing x kurs (Requirement 3.4).
  * - Selisih kurs: Σ untung dikredit pada `fx_gain`, Σ rugi didebit pada `fx_loss`; keduanya tidak saling dihapuskan.
  *
- * Peran lawan mengikuti dokumen yang dilunasi dan sisi mengikuti `payment_type`, sama dengan tabel Fase 2 (arah retur
- * T-3 tetap menunggu keputusan, Task 8). Seimbang karena `realizedFx` tiap alokasi adalah selisih eksak kedua nilai.
+ * Peran lawan mengikuti dokumen yang dilunasi dan sisi mengikuti `payment_type`, sama dengan tabel Fase 2. Pada
+ * pengembalian dana retur arahnya terbalik, jadi jurnalnya membalik akun kontrol retur (keputusan pemilik produk
+ * 4 Desember 2026, R2). Seimbang karena `realizedFx` tiap alokasi adalah selisih eksak kedua nilai.
  */
 final class PaymentSettlementRule extends BasePostingRule {
     public const PURPOSE = 'settlement';

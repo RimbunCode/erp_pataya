@@ -17,14 +17,15 @@ use LogicException;
  *
  * `internal_transfer` tidak didukung (T-4: butuh dua akun bank, di luar bentuk `masterAccounts[role]`). Pengajuan dan
  * persetujuannya sudah ditolak `PaymentEntryService` (keputusan 3 Desember 2026, R2-1); rule tetap gagal keras alih-alih
- * menebak. Arah retur memakai tabel yang sama (T-3, menunggu
- * konfirmasi pemilik produk).
+ * menebak. Pengembalian dana retur memakai tabel yang sama: lawan mengikuti jenis dokumen dan sisi mengikuti arah uang
+ * (keputusan pemilik produk 4 Desember 2026, R2).
  *
  * Pihak (keputusan K1, 2 Desember 2026, di luar bunyi Requirement 4.1 semula): baris lawan (`receivable`/`payable`)
  * membawa `$ctx->party` dari `payment_entries.partyable_*`; baris `cash_or_bank` tidak.
  *
  * Konteks berbendera `settlement` (sakelar `finance_payment_allocation_enabled` nyala; Finance Fase 4, Requirement 7.1,
- * 12.1) diteruskan ke `PaymentSettlementRule`; tanpa bendera, perilaku Fase 2 di atas tidak berubah.
+ * 12.1) diteruskan ke `PaymentSettlementRule`; konteks berbendera `reclass` (pemakaian uang muka dan selisih kurs nota
+ * kredit, Requirement 5.8 dan 6.3) ke `AllocationReclassRule`; tanpa bendera, perilaku Fase 2 di atas tidak berubah.
  */
 final class PaymentEntryRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {
@@ -32,6 +33,10 @@ final class PaymentEntryRule extends BasePostingRule {
     }
 
     public function build(PostingContext $ctx): array {
+        if ($ctx->flag('reclass') !== null) {
+            return (new AllocationReclassRule)->build($ctx);
+        }
+
         if ($ctx->flag('settlement', false)) {
             return (new PaymentSettlementRule)->build($ctx);
         }

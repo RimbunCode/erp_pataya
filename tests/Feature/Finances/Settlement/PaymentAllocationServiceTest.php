@@ -47,7 +47,7 @@ use Tests\TestCase;
  * sebelum pembayaran lain diterapkan tidak boleh menghasilkan alokasi berlebih.
  */
 class PaymentAllocationServiceTest extends TestCase {
-    use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
+    use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, EnablesPaymentSettlement, RefreshDatabase;
 
     private Account $cash;
     private Account $receivable;
@@ -496,7 +496,8 @@ class PaymentAllocationServiceTest extends TestCase {
     }
 
     public function test_a_foreign_invoice_paid_in_base_currency_needs_the_payment_amount(): void {
-        $invoice = $this->salesInvoice(1000, attributes: ['currency_code' => 'USD', 'exchange_rate' => 15500]);
+        // Dibayar sebagian: fixture ini tidak punya jurnal, sedangkan pelunasan terakhir faktur valas dicocokkan ke buku besar.
+        $invoice = $this->salesInvoice(2000, attributes: ['currency_code' => 'USD', 'exchange_rate' => 15500]);
         $payment = $this->unlinkedReceipt(15_750_000);
 
         $this->assertRejected(fn () => $this->allocate($payment, [AllocationInput::for($invoice, '1000')]), 'allocations.0.payment_amount');
@@ -1020,8 +1021,10 @@ class PaymentAllocationServiceTest extends TestCase {
         return $this->makePaymentEntry($invoice, $amount, $this->cash, $this->payable, ['partyable_id' => $this->supplierId]);
     }
 
-    /** Penerimaan tanpa `paymentable`: pemakai `allocate()`. */
+    /** Penerimaan tanpa `paymentable`: pemakai `allocate()`, yang hanya berlaku saat sakelar pelunasan nyala (D2). */
     private function unlinkedReceipt(float $amount): PaymentEntry {
+        $this->enableSettlement();
+
         return $this->receipt($this->salesInvoice(1), $amount, ['paymentable_type' => null, 'paymentable_id' => null])->fresh();
     }
 

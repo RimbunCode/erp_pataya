@@ -9,11 +9,7 @@ use App\Models\Core\ApprovalInstance;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\PaymentEntry;
-use App\Models\Finances\PurchaseInvoice;
-use App\Models\Finances\SalesInvoice;
 use App\Models\Model;
-use App\Models\Purchase\Supplier;
-use App\Models\Sales\Customer;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
@@ -52,8 +48,9 @@ class PaymentEntryService implements SubmitableService {
 
     /**
      * Kolom pihak dan dokumen yang dibayar. `internal_transfer` tidak punya keduanya (keputusan 3 Desember 2026, R-2):
-     * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal. Pihak yang tidak diisi diambil
-     * dari pemilik invoice (keputusan 4 Desember 2026, K-2); invoice tanpa pemilik tetap tanpa pihak.
+     * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal. Jenis pihak dan jenis dokumen
+     * mengikuti `party_type`, bukan arah uang: pada pengembalian dana retur keduanya berlawanan (keputusan 4 Desember
+     * 2026, R2). Pihak yang tidak diisi diambil dari pemilik invoice (K-2); invoice tanpa pemilik tetap tanpa pihak.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, string|null>
@@ -63,19 +60,20 @@ class PaymentEntryService implements SubmitableService {
             return ['party_type' => null, 'partyable_id' => null, 'partyable_type' => null, 'paymentable_id' => null, 'paymentable_type' => null];
         }
 
-        $isPay   = $data['payment_type'] == 'pay';
-        $columns = [
+        $ownership    = app(PaymentPartyOwnership::class);
+        $invoiceClass = $ownership->invoiceClass($data['payment_type'], $data['paymentable']['id'], $data['party_type'] ?? null);
+        $columns      = [
             'partyable_id'     => $data['partyable']['id'] ?? null,
-            'partyable_type'   => $isPay ? Supplier::class : Customer::class,
+            'partyable_type'   => PaymentPartyOwnership::partyClassFor($invoiceClass),
             'paymentable_id'   => $data['paymentable']['id'],
-            'paymentable_type' => $isPay ? PurchaseInvoice::class : SalesInvoice::class,
+            'paymentable_type' => $invoiceClass,
         ];
 
         if (PaymentPartyOwnership::isFilled($columns['partyable_id'])) {
             return $columns;
         }
 
-        $owner = app(PaymentPartyOwnership::class)->ownerFor($data['payment_type'], $columns['paymentable_id'], $data['party_type'] ?? null);
+        $owner = $ownership->ownerFor($data['payment_type'], $columns['paymentable_id'], $data['party_type'] ?? null);
 
         return [...$columns, ...($owner ?? ['partyable_id' => null, 'partyable_type' => null])];
     }
@@ -95,7 +93,7 @@ class PaymentEntryService implements SubmitableService {
             }
         }
 
-        if (app(PaymentPartyOwnership::class)->conflicts($data['payment_type'] ?? null, $data['paymentable']['id'] ?? null, $data['partyable']['id'] ?? null)) {
+        if (app(PaymentPartyOwnership::class)->conflicts($data['payment_type'] ?? null, $data['paymentable']['id'] ?? null, $data['partyable']['id'] ?? null, $data['party_type'] ?? null)) {
             throw ValidationException::withMessages([
                 'partyable' => __('finances/paymentEntry.errors.party_not_invoice_owner'),
             ]);
@@ -180,6 +178,9 @@ class PaymentEntryService implements SubmitableService {
     public function onApproved(Model $paymentEntry): mixed {
         // Sebelum dokumen yang dibayar disentuh: transfer internal tidak punya dokumen itu.
         $this->assertCanBeApplied($paymentEntry);
+        if ($paymentEntry->paymentable_type === null || $paymentEntry->paymentable_id === null) {
+            return $this->approveAsAdvance($paymentEntry);
+        }
 
         $result = DB::transaction(function () use ($paymentEntry) {
             // Urutan kunci: paymentable lebih dulu, lalu Payment Entry (sama dengan cancel).
@@ -200,11 +201,7 @@ class PaymentEntryService implements SubmitableService {
             // Paymentable yang dikunci di atas dibaca dari model yang dioper (bisa basi). Bila `update` draft yang
             // bersamaan sempat mengganti paymentable sebelum kunci PE didapat, batalkan transaksi: menerapkan
             // pembayaran ke dokumen lama sementara PE menunjuk dokumen baru tidak dapat dibalik oleh cancel.
-            if ($locked->paymentable_type !== $paymentableClass || (string) $locked->paymentable_id !== (string) $paymentableId) {
-                throw ValidationException::withMessages([
-                    'paymentable' => __('finances/paymentEntry.errors.paymentable_changed'),
-                ]);
-            }
+            $this->assertPaymentableUnchanged($locked, $paymentableClass, $paymentableId);
 
             // Draft lama tanpa pihak mengambilnya dari pemilik invoice (keputusan 4 Desember 2026, K-2), sebelum diperiksa
             // dan diposting, sehingga baris jurnalnya membawa pihak. Tergulung bersama transaksi bila persetujuan ditolak.
@@ -225,15 +222,7 @@ class PaymentEntryService implements SubmitableService {
             // `PaymentApplied` seperti sebelumnya. Pembayaran melebihi sisa, dokumen yang bukan tagihan, arah yang salah,
             // dan pasangan mata uang yang tidak didukung ditolak di sini sebelum apa pun ditulis (Requirement 5.3).
             // Jurnal: rule Fase 2, atau `payment_settlement` bila sakelar nyala (Requirement 7.1, 12.1).
-            app(PaymentAllocationService::class)->allocatePaymentable($locked, function (PaymentEntry $payment, bool $settlement) use ($locked): void {
-                $locked->update([
-                    'status' => [
-                        FormStatus::PAID,
-                    ],
-                ]);
-
-                app(PaymentEntryLedgerPoster::class)->post($locked, $settlement);
-            });
+            app(PaymentAllocationService::class)->allocatePaymentable($locked, fn (PaymentEntry $payment, bool $settlement) => $this->markPaidAndPost($locked, $settlement));
 
             return $locked;
         });
@@ -241,6 +230,54 @@ class PaymentEntryService implements SubmitableService {
         $paymentEntry->refresh();
 
         return $result;
+    }
+
+    /**
+     * Pembayaran tanpa dokumen disetujui sebagai uang muka murni: alokasi eksplisit tanpa baris dan jurnal uang muka
+     * (keputusan pemilik produk 4 Desember 2026). Selagi sakelar pelunasan mati ditolak `allocate()` (D2). Sama dengan
+     * alur berdokumen, Payment Entry yang tidak lagi draft atau menunggu persetujuan tidak diterapkan ulang.
+     *
+     * @throws ValidationException sakelar mati, pihak uang muka kosong atau tidak serasi, akun tidak ter-resolve, atau
+     *                             dokumennya berubah selagi disetujui
+     */
+    private function approveAsAdvance(Model $paymentEntry): mixed {
+        $result = DB::transaction(function () use ($paymentEntry) {
+            $locked = PaymentEntry::whereKey($paymentEntry->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->isApplicable($locked)) {
+                return $locked;
+            }
+            $this->assertPaymentableUnchanged($locked, $paymentEntry->paymentable_type, $paymentEntry->paymentable_id);
+
+            app(PaymentAllocationService::class)->allocate($locked, [], fn (PaymentEntry $payment, bool $settlement) => $this->markPaidAndPost($locked, $settlement));
+
+            return $locked;
+        });
+
+        $paymentEntry->refresh();
+
+        return $result;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function assertPaymentableUnchanged(PaymentEntry $locked, ?string $type, mixed $id): void {
+        if ($locked->paymentable_type !== $type || (string) $locked->paymentable_id !== (string) $id) {
+            throw ValidationException::withMessages([
+                'paymentable' => __('finances/paymentEntry.errors.paymentable_changed'),
+            ]);
+        }
+    }
+
+    /** Langkah persetujuan yang diserahkan ke `PaymentAllocationService`: Payment Entry menjadi `paid`, lalu dijurnal. */
+    private function markPaidAndPost(PaymentEntry $paymentEntry, bool $settlement): void {
+        $paymentEntry->update([
+            'status' => [
+                FormStatus::PAID,
+            ],
+        ]);
+
+        app(PaymentEntryLedgerPoster::class)->post($paymentEntry, $settlement);
     }
 
     private function isApplicable(PaymentEntry $paymentEntry): bool {
