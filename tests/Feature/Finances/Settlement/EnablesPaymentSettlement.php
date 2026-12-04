@@ -6,11 +6,15 @@ use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Services\Finances\Settlement\SettlementReadiness;
 
 trait EnablesPaymentSettlement {
-    /** Menyalakan sakelar dengan syarat aktivasi yang dinyatakan terpenuhi (pemeriksa asli baru ada di Task 9). */
+    /** Menyalakan sakelar dengan syarat aktivasi yang dinyatakan terpenuhi (pemeriksa asli diuji `SettlementReadinessTest`). */
     protected function enableSettlement(): void {
         $this->app->bind(SettlementReadiness::class, fn () => new class implements SettlementReadiness
         {
             public function blockers(): array {
+                return [];
+            }
+
+            public function notices(): array {
                 return [];
             }
         });

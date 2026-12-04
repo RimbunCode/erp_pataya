@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances\Settlement;
 
 use App\Enums\PostingDocumentType;
+use App\Models\Core\CoreSetting;
 use App\Models\Core\Log;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\PostingProfile;
@@ -38,10 +39,18 @@ class PaymentSettlementSwitchTest extends TestCase {
         return app(PaymentSettlementSwitch::class);
     }
 
+    private function withoutBaseCurrency(): void {
+        CoreSetting::current()->forceFill(['default_currency_id' => null])->save();
+    }
+
     private function proveReadiness(): void {
         $this->app->bind(SettlementReadiness::class, fn () => new class implements SettlementReadiness
         {
             public function blockers(): array {
+                return [];
+            }
+
+            public function notices(): array {
                 return [];
             }
         });
@@ -56,7 +65,9 @@ class PaymentSettlementSwitchTest extends TestCase {
         $this->assertSame('0.0000', $setting->payment_tolerance);
     }
 
-    public function test_enabling_is_rejected_while_reconciliation_and_backfill_are_not_proven(): void {
+    /** Syarat yang tidak dapat dibuktikan menolak aktivasi; syarat berbasis data diuji `SettlementReadinessTest`. */
+    public function test_enabling_is_rejected_while_the_requirements_are_not_proven(): void {
+        $this->withoutBaseCurrency();
         foreach ([
             fn () => $this->switch()->enable(),
             fn () => app(SettingsService::class)->updateInternal(FinanceSetting::class, ['payment_allocation_enabled' => true]),
@@ -65,10 +76,7 @@ class PaymentSettlementSwitchTest extends TestCase {
                 $attempt();
                 $this->fail('Aktivasi tanpa bukti harus ditolak.');
             } catch (ValidationException $e) {
-                $this->assertSame(
-                    [__('finances/paymentAllocation.activation.reconciliation_unverified'), __('finances/paymentAllocation.activation.backfill_unverified')],
-                    $e->errors()['payment_allocation_enabled'],
-                );
+                $this->assertContains(__('finances/paymentAllocation.activation.base_currency_missing'), $e->errors()['payment_allocation_enabled']);
             }
             $this->assertFalse($this->switch()->isEnabled());
         }
@@ -86,6 +94,10 @@ class PaymentSettlementSwitchTest extends TestCase {
         {
             public function blockers(): array {
                 return ['tidak terbukti'];
+            }
+
+            public function notices(): array {
+                return [];
             }
         });
         $this->switch()->setTolerance('1.5');
@@ -158,8 +170,9 @@ class PaymentSettlementSwitchTest extends TestCase {
         $this->assertSame(0, Artisan::call('finance:payment-allocation'));
         $this->assertStringContainsString('finance_payment_allocation_enabled: false', Artisan::output());
 
+        $this->withoutBaseCurrency();
         $this->assertSame(1, Artisan::call('finance:payment-allocation', ['action' => 'enable']));
-        $this->assertStringContainsString(__('finances/paymentAllocation.activation.backfill_unverified'), Artisan::output());
+        $this->assertStringContainsString(__('finances/paymentAllocation.activation.base_currency_missing'), Artisan::output());
         $this->assertFalse($this->switch()->isEnabled());
 
         $this->proveReadiness();
