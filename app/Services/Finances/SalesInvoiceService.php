@@ -41,6 +41,7 @@ use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
@@ -712,6 +713,10 @@ class SalesInvoiceService implements SubmitableService {
             $this->lockAssets($assetLines);
 
             $this->assertNoApprovedAssetDelivery($salesInvoice, $assetLines);
+
+            // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
+            // Diletakkan tepat sebelum update agar urutan kunci (aset, lalu faktur) tidak berubah.
+            app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 
             $salesInvoice->update([
                 'status' => FormStatus::CANCELED,

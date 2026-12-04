@@ -3,6 +3,9 @@
 namespace Tests\Unit\Listeners\Finances\Payment;
 
 use App\Enums\FormStatus;
+use App\Events\Finances\PaymentApplied;
+use App\Listeners\Finances\Payment\UpdatePaymentableStatus;
+use App\Models\Finances\SalesInvoice;
 use App\Utils;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +90,32 @@ class UpdatePaymentableStatusTest extends TestCase {
 
         $this->assertEquals(1200, $result['paid_amount']);
         $this->assertContains(FormStatus::PAID->value, $result['status']);
+    }
+
+    /** K-5: batas dibandingkan pada 4 desimal. Menjalankan listener sungguhan, bukan simulasi di bawah. */
+    public function test_a_shortfall_that_rounds_away_at_four_decimals_is_paid(): void {
+        $this->assertSame([FormStatus::PAID], $this->statusFromListener(999.99995, 1000));
+    }
+
+    public function test_a_shortfall_of_one_ten_thousandth_is_partially_paid(): void {
+        $this->assertSame([FormStatus::PARTIALLY_PAID], $this->statusFromListener(999.9999, 1000));
+    }
+
+    /**
+     * @return array<int, FormStatus>
+     */
+    private function statusFromListener(float $newPaidAmount, float $amount): array {
+        $invoice = new class extends SalesInvoice
+        {
+            public function save(array $options = []): bool {
+                return true;
+            }
+        };
+        $invoice->forceFill(['amount' => $amount, 'status' => [FormStatus::UNPAID]]);
+
+        (new UpdatePaymentableStatus)->handle(new PaymentApplied($invoice, $newPaidAmount));
+
+        return array_values((array) $invoice->status);
     }
 
     /**

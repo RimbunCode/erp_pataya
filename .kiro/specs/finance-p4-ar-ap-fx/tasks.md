@@ -2,7 +2,7 @@
 
 ## Overview
 
-Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa perubahan perilaku), jejak kurs dokumen (4), pihak pada baris jurnal + `PartyLedgerService` (5), alokasi + calculator (6), rule `payment_settlement` + sakelar (7), retur/uang muka (8), rekonsiliasi + backfill (9), UI (10), checkpoint (11). **Sakelar `finance_payment_allocation_enabled` default `false`**: merge tidak mengubah perilaku sampai ada keputusan. Lint/Pint sekali di akhir.
+Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa perubahan perilaku), jejak kurs dokumen (4), pihak pada baris jurnal + `PartyLedgerService` (5), alokasi + calculator (6), rule `payment_settlement` + sakelar (7), retur/uang muka (8), rekonsiliasi + backfill (9), UI (10), checkpoint (11). **Sakelar `finance_payment_allocation_enabled` default `false`**: merge tidak mengubah perilaku sampai ada keputusan, kecuali yang diputuskan berlaku langsung pada Task 6 (4 Desember 2026, pemilik produk menyetujui): empat penolakan K-1 (beserta K-5) dan pengisian pihak otomatis K-2, karena produksi belum punya data dan perilaku lama menghasilkan data salah. Lint/Pint sekali di akhir.
 
 **Prasyarat**: Fase 1–2 selesai (Payment Entry, Sales Invoice, Purchase Invoice mode `on` stabil); D-16/D-17/D-18 dijawab sebelum Task 7; Q-P4-1…4 terjawab. Branch baru dari `origin/feat/finance-engine` terbaru (BR-6, PRD Bagian 10).
 
@@ -165,41 +165,62 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
     - Akun terpakai yang `account_type`-nya kosong atau salah tidak dapat lagi diperbaiki lewat form (akibat R-4). Bila itu akun piutang/utang, ia tetap di luar himpunan akun kontrol dari kolom dokumen (A) kecuali dipetakan di Posting Profile. **Sengaja dibiarkan terbuka** (keputusan 3 Desember 2026, pemilik produk menyetujui): tidak ada jalur koreksi sekarang karena produksi belum punya data; dibuat bila benar-benar dibutuhkan.
     - Aturan jurnal pemindahan dana antar rekening (T-4, `finance-p2-posting-engine/design.md`) belum diputuskan; sementara submit dan persetujuannya ditolak (R2-1).
     - Update Sales/Purchase Invoice tampaknya tidak dijaga status draft (temuan review P-1, perilaku lama, belum divalidasi lewat tes HTTP). Bila benar, pelanggan/pemasok invoice yang sudah diposting dapat diubah, sedangkan backfill membaca nilai saat ini.
-    - Pasangan `party_type`/`payment_type` yang tidak serasi (alur retur lama mengirim `party_type` pelanggan dengan `payment_type` `pay`) tidak diubah; menunggu keputusan arah retur (T-3).
+    - Pasangan `party_type`/`payment_type` yang tidak serasi (alur retur lama mengirim `party_type` pelanggan dengan `payment_type` `pay`) tidak diubah dan tidak diisi pihak otomatis (K-2); diputuskan bersama arah retur di Task 8 (K-4, 4 Desember 2026).
     - Penyimpanan jangka panjang berkas log backfill (`storage/logs/finance`) dan siapa yang meninjaunya.
   - **Pertanyaan terbuka untuk fase berikutnya (dari K6, diputuskan di luar Fase 4):** apakah Journal Voucher manual dilarang memakai akun kontrol (atau wajib memilih pihak), dan apakah invoice tanpa customer/supplier ditolak saat posting. Fase 4 hanya melaporkan baris tanpa pihak sebagai saldo terpisah; kedua pembatasan itu dan perilakunya menunggu keputusan pemilik produk.
 
-- [ ] 6. Payment Allocation
-  - [ ] 6.1 Migration `create_payment_allocations_table` (termasuk kolom `allocated_at` tanggal efektif alokasi dan `reversed_at` nullable); model `PaymentAllocation` (izin, guard immutability pada alokasi aktif)
+- [x] 6. Payment Allocation
+  - **Keputusan (4 Desember 2026, pemilik produk menyetujui lewat pertanyaan langsung; rinci di `design.md`, "Keputusan Task 6", dan `requirements.md`):**
+    - **K-1:** penolakan bayar di atas sisa (termasuk refund di atas nilai retur), mata uang berbeda pada alur satu-dokumen, invoice draft/menunggu persetujuan/ditolak/batal, dan pembatalan invoice beralokasi aktif berlaku langsung tanpa sakelar. Alasan: produksi belum punya data dan perilaku lama menghasilkan data salah.
+    - **K-2 (mengubah keputusan B):** pihak yang tidak diisi diambil dari pemilik invoice saat disimpan dan saat disetujui. Alasan: baris ledger harus membawa pihak.
+    - **K-3:** `openItems` hanya menghitung alokasi yang pembayarannya tercatat di sub-ledger pada `asOf`.
+    - **K-4:** alokasi eksplisit ketat soal pihak; arah retur dan `payment_entry_id` nullable di Task 8; uang muka dan selisih pembulatan di Task 7; filter cabang daftar alokasi di Task 10.
+    - **K-5:** dokumen tanpa sisa ditolak walau dalam toleransi 0,005; status lunas dibandingkan pada 4 desimal.
+  - [x] 6.1 Migration `create_payment_allocations_table` (termasuk kolom `allocated_at` tanggal efektif alokasi dan `reversed_at` nullable); model `PaymentAllocation` (izin, guard immutability pada alokasi aktif)
     - _Requirements: 5.1, 5.7_
     - Keputusan K2 (2 Desember 2026, pemilik produk menyetujui): kolom `allocated_at` dan `reversed_at` wajib ada agar `openItems(asOf)` lampau dapat dihitung; `reverse()` (6.3) mengisi `reversed_at` saat alokasi ditandai `reversed`.
-  - [ ] 6.2 `SettlementCalculator` murni + unit test tabel kasus
+    - Catatan implementasi (4 Desember 2026): `database/migrations/2026_12_04_100001_create_payment_allocations_table.php` (nama indeks pendek, `is_example`/`have_transactions` eksplisit, FK `restrictOnDelete`), `app/Models/Finances/PaymentAllocation.php` (izin `select`/`read`, lookup wajib izin `select`, `$guarded = ['*']`, hanya `active` menjadi `reversed`, tidak dapat dihapus), `app/Exceptions/Finances/ImmutableAllocationException.php`, `lang/{id,en}/finances/paymentAllocation.php`. Migration diuji pada SQLite saja; belum dijalankan pada MySQL.
+  - [x] 6.2 `SettlementCalculator` murni + unit test tabel kasus
     - **P-2** realized FX untuk receive/pay, untung/rugi, kombinasi mata uang; tiga mata uang ditolak
     - _Requirements: 7.4–7.5, 7.7_
-  - [ ] 6.3 `PaymentAllocationService::allocate()` (lock, validasi, hitung, simpan, jalankan distribusi termin + `PaymentApplied` per alokasi — kode existing dipindah, bukan ditulis ulang); `reverse()`
+    - Catatan implementasi (4 Desember 2026): `app/Services/Finances/Settlement/SettlementCalculator.php` dan `SettlementAmounts.php` (murni, `BigDecimal`), `app/Exceptions/Finances/UnsupportedCurrencyCombinationException.php`; tes `tests/Unit/Finances/Settlement/SettlementCalculatorTest.php` (tabel kasus, minor unit 0/2/4, P-2 berseed 300 kasus, kombinasi dan masukan tidak sah).
+  - [x] 6.3 `PaymentAllocationService::allocate()` (lock, validasi, hitung, simpan, jalankan distribusi termin + `PaymentApplied` per alokasi — kode existing dipindah, bukan ditulis ulang); `reverse()`
     - _Requirements: 5.2–5.7_
-    - Catatan (3 Desember 2026, keputusan B): aturan "pihak = pemilik invoice" untuk alur satu-`paymentable` sudah ada di `PaymentPartyOwnership`; validasi alokasi (Requirement 5.3) memakai aturan yang sama per baris alokasi dan memutuskan perlakuan invoice tanpa pemilik. Backfill alokasi (9.1) akan bertemu Payment Entry lama yang pihaknya tidak cocok (dilaporkan `finance:backfill-party-lines`).
-  - [ ]* 6.4 Write tests alokasi
+    - Catatan (3 Desember 2026, keputusan B): aturan "pihak = pemilik invoice" untuk alur satu-`paymentable` sudah ada di `PaymentPartyOwnership`; validasi alokasi (Requirement 5.3) memakai aturan yang sama per baris alokasi dan memutuskan perlakuan invoice tanpa pemilik (diputuskan K-4: alokasi eksplisit menolak; sejak K-2 pihak kosong pada alur satu-dokumen diisi dari pemilik invoice). Backfill alokasi (9.1) akan bertemu Payment Entry lama yang pihaknya tidak cocok (dilaporkan `finance:backfill-party-lines`).
+    - Catatan implementasi (4 Desember 2026): `app/Services/Finances/Settlement/PaymentAllocationService.php` + `AllocationInput.php` + `app/Exceptions/Finances/InvalidAllocationException.php` (perilaku di `design.md`). `PaymentEntryService::onApproved` memanggil `allocatePaymentable()`; `cancel` memanggil `lockDocuments()` dan `reverse()`; distribusi termin, `PaymentApplied`, dan logika pembalikan dipindahkan dari service itu. `PaymentPartyOwnership::isProvenOwner()` untuk alokasi eksplisit. `SalesInvoiceService::cancel` dan `PurchaseInvoiceService::cancel` menolak faktur beralokasi aktif (K-1). Posting jurnal pembayaran tidak berubah. `allocate()` belum punya pemanggil produksi (Task 10).
+    - Perbaikan sesudah review (4 Desember 2026): `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan, dokumen tanpa sisa ditolak, dan status lunas dibandingkan pada 4 desimal (M-1); pembatalan Payment Entry mengunci dokumen sebelum baris alokasi, dengan pemeriksaan ulang dan jadwal dibaca berkunci (M-3); `allocate()` dan `allocatePaymentable()` wajib menerima langkah persetujuan yang menjadikan Payment Entry `paid` (M-4); tes arsitektur `PaymentAllocationWriteAllowlistTest` (M-6); galat `exceeds_payment` pada invoice valas yang dibayar mata uang dasar ditempel ke `payment_amount` (M-7).
+    - Perbaikan sesudah review kedua (4 Desember 2026): status sesudah pembatalan alokasi dibandingkan pada 4 desimal lewat `PaymentStatusResolver`, dipakai juga oleh `UpdatePaymentableStatus` (K-5); pembatalan pembayaran lama tanpa baris tetap seperti dulu.
+    - Pelaksanaan K-2 (4 Desember 2026): `PaymentPartyOwnership::ownerFor()`/`ownerForEntry()`, `PaymentEntryRequest::prepareForValidation`, `PaymentEntryService::partyColumns` dan `onApproved`. Form React tidak diubah (pihak sudah diisi dari invoice yang dipilih). Pengembalian dana retur tidak diisi (lihat Task 8).
+  - [x]* 6.4 Write tests alokasi
     - **P-4** sisa dokumen; alokasi berlebih/pihak beda/arah salah/status tak valid ditolak; konkurensi dua pembayaran paralel; alur satu-`paymentable` lama menghasilkan satu alokasi; `PaymentEntrySubmitTest` tetap hijau
     - **Validates: Requirements 5.2–5.6**
-  - [ ] 6.5 `PartyLedgerService::openItems(party, asOf)` (dipindahkan dari Task 5.2): invoice dengan `amount − Σ alokasi aktif per asOf > 0` (`allocated_at ≤ asOf` dan `reversed_at` null atau `> asOf`), digabung dengan uang muka tak teralokasi dan kredit terbuka, bersumber `payment_allocations`; definisi saldo dan himpunan akun kontrol memakai titik kode yang sama dengan Task 5.2; uji `asOf` lampau (alokasi yang kemudian dibalik) dan konsistensi dengan saldo pihak
+    - Keputusan (4 Desember 2026, pemilik produk menyetujui lewat instruksi "kerjakan seluruh fase secara bertahap, dan juga lakukan test dan review"): task opsional ini dikerjakan.
+    - Catatan implementasi: `tests/Feature/Finances/Settlement/PaymentAllocationServiceTest.php` (skema/F-12/izin/immutability, alur satu-`paymentable`, P-4, dua pembayaran atas invoice sama, pemeriksaan ulang dari baris terkunci, status/arah/mata uang, alokasi eksplisit termasuk masukan array/negatif/nol/presisi berlebih, pembatalan, penolakan, amend, hapus, pembatalan invoice); `PaymentEntryApprovalRollbackTest` memastikan alokasi tergulung bila posting gagal; `PaymentEntryScheduleAllocationTest` disesuaikan (K-1) dan ditambah tes penolakan; `PaymentEntrySubmitTest` tetap hijau. Konkurensi diuji berurutan dengan model basi karena SQLite tidak punya kunci baris; belum diuji paralel sungguhan di MySQL.
+    - Tes keputusan 4 Desember 2026: refund di atas nilai retur ditolak (K-1, `PaymentAllocationServiceTest`); pengisian pihak lewat HTTP, service, dan persetujuan draft lama, termasuk yang sengaja tidak diisi (K-2, `PaymentEntryHttpTest`); tanggal lampau sesudah pembatalan dan pembayaran tanpa jurnal (K-3, `PartyOpenItemsTest`).
+  - [x] 6.5 `PartyLedgerService::openItems(party, asOf)` (dipindahkan dari Task 5.2): invoice dengan `amount − Σ alokasi aktif per asOf > 0` (`allocated_at ≤ asOf` dan `reversed_at` null atau `> asOf`), digabung dengan uang muka tak teralokasi dan kredit terbuka, bersumber `payment_allocations`; definisi saldo dan himpunan akun kontrol memakai titik kode yang sama dengan Task 5.2; uji `asOf` lampau (alokasi yang kemudian dibalik) dan konsistensi dengan saldo pihak
     - _Requirements: 5.9, 9.1_
     - Keputusan K2 (2 Desember 2026, pemilik produk menyetujui): `openItems` dikerjakan di sini karena bergantung pada tabel alokasi dan tanggal efektifnya.
+    - Catatan implementasi (4 Desember 2026): `PartyLedgerService::openItems()` (bentuk hasil dan batas konsistensinya di `design.md`); tes `tests/Feature/Finances/Settlement/PartyOpenItemsTest.php` (parsial, `asOf` lampau, alokasi dibalik kemudian, uang muka, pembayaran bertanggal mundur, pemasok, retur, data sebelum backfill, baris yang tidak boleh muncul, jalur service sungguhan). Belum ada pemanggil HTTP/laporan.
+    - Keputusan (4 Desember 2026, pemilik produk menyetujui): K-3, alokasi dihitung hanya bila invoice dan Payment Entry-nya bersaldo di sub-ledger pada `asOf` (batasan di `design.md`). Kredit retur tanpa Payment Entry ditangani di Task 8, akun uang muka di Task 7.
 
 - [ ] 7. Jurnal pelunasan dan realized FX (butuh D-16/D-17)
   - [ ] 7.1 Tambah peran `customer_advance`, `supplier_advance`, `payment_difference` ke `AccountRole`; label terjemahan; perluas `finance:init-posting-profile`
     - _Requirements: 7.8_
   - [ ] 7.2 `PaymentEntryPostingContextFactory` (alokasi + FX) dan `PaymentSettlementRule` (receive/pay, banyak alokasi, uang muka, `fx_gain`/`fx_loss`, toleransi)
-    - _Requirements: 7.1–7.4, 7.6_
+    - _Requirements: 7.1–7.4, 7.6, 7.9_
+    - Keputusan K-4 (4 Desember 2026, pemilik produk menyetujui): akun uang muka (`customer_advance`/`supplier_advance`) ikut menjadi sumber `PartyLedgerService::openItems` (beserta saldo pihak yang harus tetap cocok), dan pelunasan valas terakhir sebuah invoice menyerap selisih pembulatan dengan memakai sisa saldo dasar.
   - [ ] 7.3 Sakelar `finance_payment_allocation_enabled` (default `false`) di gateway Payment: `false` → rule Fase 2; `true` → `payment_settlement`; aktivasi ditolak bila rekonsiliasi/backfill belum hijau
     - _Requirements: 12.1–12.2_
   - [ ]* 7.4 Write golden tests G1–G6 dan property test
-    - **P-1** seimbang acak; **P-2**; **P-3** parsial dua kali memposting jumlahnya sendiri; **P-9** sakelar `false` identik Fase 2; posting key idempoten (**P-6**)
+    - **P-1** seimbang acak; **P-2**; **P-3** parsial dua kali memposting jumlahnya sendiri; **P-9** sakelar `false` identik Fase 2 (kecuali K-1, K-2, K-5); posting key idempoten (**P-6**)
     - **Validates: Requirements 7.1–7.7, 12.1, 12.5**
 
 - [ ] 8. Retur dan uang muka
   - [ ] 8.1 `autoAllocateCreditNote()` saat retur disetujui (hook pada service invoice, sesudah posting) dan alokasi kredit terbuka ke invoice lain
     - _Requirements: 6.1–6.4_
+    - Keputusan K-4 (4 Desember 2026, pemilik produk menyetujui): (a) `payment_allocations.payment_entry_id` menjadi nullable dan ditambah `source_type`/`source_id` untuk alokasi bersumber dokumen retur; `openItems` harus memeriksa dokumen sumber itu di sub-ledger, karena filter K-3 berbasis `payment_entry_id` akan membuang baris tanpa Payment Entry. (b) Arah pembayaran retur (T-3) diputuskan di task ini.
+    - Temuan untuk keputusan arah retur (4 Desember 2026, masalah lama): menyimpan pengembalian dana retur dari nilai awal form (retur penjualan, `pay`, pihak customer) menghasilkan `partyable_type = Supplier` dan `paymentable_type = PurchaseInvoice` dengan id pelanggan dan id retur, sehingga tidak dapat disetujui (retur pembelian sebaliknya). Pengisian pihak otomatis (K-2) juga sengaja tidak mengisi arah terbalik ini.
+    - **Syarat wajib (temuan review Task 6, M-2, 4 Desember 2026):** `PaymentAllocationService::remaining()` membaca jumlah alokasi `credit_note` tanpa kunci, dan alokasi itu tidak menaikkan `paid_amount`. Sebelum `credit_note` pertama dapat ditulis, jumlah itu harus dibaca di bawah kunci (atau setiap penulisan `credit_note` harus mengubah baris dokumen yang dikunci sehingga terbaca terkini) tanpa memasang gap lock yang membuat dokumen berbeda saling deadlock; sertakan tes konkurensi di MySQL. Pembalikannya juga harus lewat `reverse()` dengan urutan kunci dokumen dulu.
   - [ ] 8.2 `applyAdvance()` + jurnal reklasifikasi `advance_application`
     - _Requirements: 5.8_
   - [ ]* 8.3 Write tests retur & uang muka (retur menyerap sebagian; sisa menjadi kredit terbuka; alokasi uang muka; selisih kurs pada retur)
@@ -208,6 +229,7 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
 - [ ] 9. Rekonsiliasi dan backfill
   - [ ] 9.1 `finance:backfill-allocations {--dry-run}` (idempoten; `legacy = true`; tanpa restatement; laporan inkonsistensi)
     - _Requirements: 10.1–10.3_
+    - Catatan (temuan review Task 6, 4 Desember 2026): pembatalan mengurangi dokumen persis sebesar baris alokasinya, jadi baris backfill harus sama dengan jumlah yang dulu ditambahkan ke `paid_amount` (selisih dilaporkan, tidak dipaksa). Penulis baru harus ditambahkan ke allowlist `PaymentAllocationWriteAllowlistTest`.
   - [ ] 9.2 `finance:reconcile-subledger {--as-of=}` (a–d; sisi sub-ledger pada (a) = Σ saldo pihak + saldo "tanpa pihak", definisi saldo K7 yang sama dengan Task 5.2) + jadwal harian di `routes/console.php`
     - _Requirements: 9.1–9.3_
     - Catatan (3 Desember 2026): rekonsiliasi memakai `ControlAccountSet` (akun dokumen hanya berjenis `receivable`/`payable`, keputusan A). Bila rekonsiliasi diekspos lewat halaman/laporan, `PartyLedgerService` WAJIB diberi pemeriksaan izin dan filter cabang (ia memakai `DB::table` sehingga melewati scope cabang).
@@ -218,6 +240,8 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
     - Catatan (3 Desember 2026): jalankan `finance:backfill-party-lines --dry-run` lebih dulu; tinjau akun dokumen yang dikeluarkan, Payment Entry tak cocok, baris berpihak setengah, dan baris tak teratribusi; sesudah jalan nyata simpan berkas log yang ditampilkan.
 
 - [ ] 10. Antarmuka
+  - Keputusan M-5 (4 Desember 2026, pemilik produk menyetujui): daftar alokasi dibatasi per cabang mengikuti cabang Payment Entry (Requirement 11.3).
+  - **Pertanyaan terbuka (temuan review Task 6, 4 Desember 2026, belum diputuskan dan belum diimplementasikan):** pengisian pihak otomatis (K-2) membaca invoice tanpa scope cabang; apakah izin per cabang atas `paymentable` perlu ditegakkan.
   - Catatan (keputusan 3 Desember 2026: b): saldo dan statement per pihak saat ini hanya dalam mata uang dasar; bahas tampilan valas per pihak saat antarmuka ini dirancang.
   - [ ] 10.1 Form Payment Entry: pilih pihak → daftar invoice terbuka → input alokasi; ringkasan (dibayar/teralokasi/uang muka); kurs terpakai + override ber-izin; estimasi FX per alokasi; tetap menerima alur satu-invoice
     - _Requirements: 11.1–11.2_

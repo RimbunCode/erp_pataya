@@ -5,7 +5,6 @@ namespace App\Services\Finances;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
-use App\Events\Finances\PaymentApplied;
 use App\Exceptions\Finances\DuplicatePostingException;
 use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Core\ApprovalInstance;
@@ -21,9 +20,9 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryPostingContextFactory;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Posting\PostingGateway;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Traits\HasDefaultDelete;
-use App\Utils;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -56,7 +55,8 @@ class PaymentEntryService implements SubmitableService {
 
     /**
      * Kolom pihak dan dokumen yang dibayar. `internal_transfer` tidak punya keduanya (keputusan 3 Desember 2026, R-2):
-     * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal.
+     * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal. Pihak yang tidak diisi diambil
+     * dari pemilik invoice (keputusan 4 Desember 2026, K-2); invoice tanpa pemilik tetap tanpa pihak.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, string|null>
@@ -66,14 +66,21 @@ class PaymentEntryService implements SubmitableService {
             return ['party_type' => null, 'partyable_id' => null, 'partyable_type' => null, 'paymentable_id' => null, 'paymentable_type' => null];
         }
 
-        $isPay = $data['payment_type'] == 'pay';
-
-        return [
-            'partyable_id'     => $data['partyable']['id'],
+        $isPay   = $data['payment_type'] == 'pay';
+        $columns = [
+            'partyable_id'     => $data['partyable']['id'] ?? null,
             'partyable_type'   => $isPay ? Supplier::class : Customer::class,
             'paymentable_id'   => $data['paymentable']['id'],
             'paymentable_type' => $isPay ? PurchaseInvoice::class : SalesInvoice::class,
         ];
+
+        if (PaymentPartyOwnership::isFilled($columns['partyable_id'])) {
+            return $columns;
+        }
+
+        $owner = app(PaymentPartyOwnership::class)->ownerFor($data['payment_type'], $columns['paymentable_id'], $data['party_type'] ?? null);
+
+        return [...$columns, ...($owner ?? ['partyable_id' => null, 'partyable_type' => null])];
     }
 
     /**
@@ -202,6 +209,13 @@ class PaymentEntryService implements SubmitableService {
                 ]);
             }
 
+            // Draft lama tanpa pihak mengambilnya dari pemilik invoice (keputusan 4 Desember 2026, K-2), sebelum diperiksa
+            // dan diposting, sehingga baris jurnalnya membawa pihak. Tergulung bersama transaksi bila persetujuan ditolak.
+            $owner = app(PaymentPartyOwnership::class)->ownerForEntry($locked, $paymentable);
+            if ($owner !== null) {
+                $locked->update($owner);
+            }
+
             // Pihak harus tetap pemilik invoice saat diterapkan (keputusan 3 Desember 2026, R-1): draft lama, hasil amend,
             // atau invoice yang pemiliknya berubah. Keduanya sudah dikunci dan belum ada yang ditulis.
             if (app(PaymentPartyOwnership::class)->conflictsWithInvoice($locked, $paymentable)) {
@@ -210,17 +224,18 @@ class PaymentEntryService implements SubmitableService {
                 ]);
             }
 
-            $newPaidAmount = (float) $paymentable->paid_amount + (float) $locked->paid_amount;
-            $this->allocateToSchedules($paymentable, $newPaidAmount);
-            event(new PaymentApplied($paymentable, $newPaidAmount));
+            // Alur satu-`paymentable` (Finance Fase 4, Requirement 5.4): satu alokasi otomatis, lalu distribusi termin dan
+            // `PaymentApplied` seperti sebelumnya. Pembayaran melebihi sisa, dokumen yang bukan tagihan, arah yang salah,
+            // dan pasangan mata uang yang tidak didukung ditolak di sini sebelum apa pun ditulis (Requirement 5.3).
+            app(PaymentAllocationService::class)->allocatePaymentable($locked, function () use ($locked): void {
+                $locked->update([
+                    'status' => [
+                        FormStatus::PAID,
+                    ],
+                ]);
 
-            $locked->update([
-                'status' => [
-                    FormStatus::PAID,
-                ],
-            ]);
-
-            $this->postLedger($locked);
+                $this->postLedger($locked);
+            });
 
             return $locked;
         });
@@ -263,24 +278,6 @@ class PaymentEntryService implements SubmitableService {
         }
     }
 
-    /**
-     * Mengalokasikan total terbayar ke jadwal pembayaran secara berurutan (jatuh tempo, lalu id): setiap jadwal
-     * menerima paling banyak `payment_amount`-nya. Dihitung dari total, bukan dari delta, sehingga dipakai sama
-     * untuk approve dan pembatalan dan tidak me-reset jadwal yang sudah lunas. Kelebihan tidak dialokasikan.
-     */
-    private function allocateToSchedules(Model $paymentable, float $totalPaid): void {
-        $remaining = max(0.0, $totalPaid);
-
-        $schedules = $paymentable->paymentSchedules()->reorder()->orderBy('due_date')->orderBy('id')->get();
-        foreach ($schedules as $schedule) {
-            $allocated = min((float) $schedule->payment_amount, $remaining);
-            if (abs($allocated - (float) $schedule->paid_amount) > 1e-6) {
-                $schedule->update(['paid_amount' => $allocated]);
-            }
-            $remaining -= $allocated;
-        }
-    }
-
     public function onRejected(Model $paymentEntry): mixed {
         DB::beginTransaction();
         $paymentEntry->update([
@@ -297,11 +294,10 @@ class PaymentEntryService implements SubmitableService {
     public function cancel(Model $paymentEntry): mixed {
         $result = DB::transaction(function () use ($paymentEntry) {
             ApprovalInstance::lockForDocument($paymentEntry);
-            // Urutan kunci sama dengan onApproved: paymentable dulu, lalu Payment Entry. withTrashed: paymentable
-            // yang di-soft-delete tetap dikunci dan dibalik.
-            $paymentable = $paymentEntry->paymentable_type
-                ? $paymentEntry->paymentable_type::withTrashed()->where('id', $paymentEntry->paymentable_id)->lockForUpdate()->first()
-                : null;
+            // Urutan kunci sama dengan onApproved: dokumen yang tersentuh dulu (`paymentable` atau dokumen pada alokasi,
+            // termasuk yang soft-deleted), lalu Payment Entry.
+            $allocationService = app(PaymentAllocationService::class);
+            $documents         = $allocationService->lockDocuments($paymentEntry);
 
             $locked = PaymentEntry::whereKey($paymentEntry->getKey())->lockForUpdate()->firstOrFail();
 
@@ -309,9 +305,9 @@ class PaymentEntryService implements SubmitableService {
                 return $locked;
             }
 
-            if (\in_array(FormStatus::PAID, (array) $locked->status, true)) {
-                $this->reversePayment($locked, $paymentable);
-            }
+            // Membalik total terbayar, jadwal, dan status dokumen serta menandai alokasi `reversed` (Requirement 5.5).
+            // Payment Entry yang tidak pernah diterapkan tidak mengubah apa pun. GL di-soft-delete hook `Submitable`.
+            $allocationService->reverse($locked, documents: $documents);
 
             $locked->update([
                 'status' => [
@@ -325,43 +321,6 @@ class PaymentEntryService implements SubmitableService {
         $paymentEntry->refresh();
 
         return $result;
-    }
-
-    /**
-     * Membalik penerapan Payment Entry pada paymentable: total terbayar, status pembayaran, dan jadwal.
-     * GL di-soft-delete oleh hook `Submitable` saat status berubah ke canceled (F-04 bagian GL, tidak diubah).
-     */
-    private function reversePayment(PaymentEntry $paymentEntry, ?Model $paymentable): void {
-        if ($paymentable === null) {
-            throw ValidationException::withMessages([
-                'status' => __('finances/paymentEntry.errors.cancel_paymentable_missing'),
-            ]);
-        }
-
-        $newPaid = (float) $paymentable->paid_amount - (float) $paymentEntry->paid_amount;
-        if ($newPaid < -0.005) {
-            throw ValidationException::withMessages([
-                'status' => __('finances/paymentEntry.errors.cancel_exceeds_paid'),
-            ]);
-        }
-        $newPaid = $newPaid < 0.005 ? 0.0 : $newPaid;
-
-        $this->allocateToSchedules($paymentable, $newPaid);
-
-        $target = match (true) {
-            $newPaid <= 0.005                                => FormStatus::UNPAID,
-            $newPaid + 0.005 >= (float) $paymentable->amount => FormStatus::PAID,
-            default                                          => FormStatus::PARTIALLY_PAID,
-        };
-
-        $paymentable->paid_amount = $newPaid;
-        $paymentable->status      = Utils::replaceStatus(
-            (array) $paymentable->status,
-            [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID],
-            $target,
-            forceInsert: true,
-        );
-        $paymentable->save();
     }
 
     public function amend(Model $model): mixed {

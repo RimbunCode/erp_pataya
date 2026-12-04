@@ -23,17 +23,22 @@ use Illuminate\Support\Facades\DB;
  * Jenis invoice pada input diturunkan dari `payment_type` persis seperti `PaymentEntryService::fillRelations` menyimpannya
  * (`pay` = Purchase Invoice, selain itu Sales Invoice). Tidak ada yang dibandingkan (jadi tidak ditolak) untuk
  * `internal_transfer`, invoice yang tidak ditemukan pada jenis itu, dan invoice tanpa pemilik (kolom pihak kosong).
+ *
+ * Pihak yang tidak diisi diambil dari pemilik invoice (keputusan pemilik produk 4 Desember 2026, K-2): saat disimpan
+ * (`ownerFor`, dari input) dan saat disetujui (`ownerForEntry`, draft lama). Hanya diisi bila jenis pihaknya serasi
+ * dengan `payment_type` (`receive` = Customer dari Sales Invoice, `pay` = Supplier dari Purchase Invoice); pengembalian
+ * dana retur, yang arahnya terbalik (T-3, belum diputuskan), tidak diisi.
  */
 final class PaymentPartyOwnership {
     /** Field input yang tidak boleh diisi pada `internal_transfer`. */
     public const INTERNAL_TRANSFER_FIELDS = ['party_type', 'partyable', 'paymentable'];
 
     /**
-     * @var array<class-string, array{table: string, owner: string, party: class-string}>
+     * @var array<class-string, array{table: string, owner: string, party: class-string, party_type: string, payment_type: string}>
      */
     private const INVOICES = [
-        SalesInvoice::class    => ['table' => 'sales_invoices', 'owner' => 'customer_id', 'party' => Customer::class],
-        PurchaseInvoice::class => ['table' => 'purchase_invoices', 'owner' => 'supplier_id', 'party' => Supplier::class],
+        SalesInvoice::class    => ['table' => 'sales_invoices', 'owner' => 'customer_id', 'party' => Customer::class, 'party_type' => 'customer', 'payment_type' => 'receive'],
+        PurchaseInvoice::class => ['table' => 'purchase_invoices', 'owner' => 'supplier_id', 'party' => Supplier::class, 'party_type' => 'supplier', 'payment_type' => 'pay'],
     ];
 
     /**
@@ -69,6 +74,74 @@ final class PaymentPartyOwnership {
         $owner = $invoice->getAttribute($rule['owner']);
 
         return $owner !== null && ((string) $entry->partyable_id !== (string) $owner || $entry->partyable_type !== $rule['party']);
+    }
+
+    /**
+     * Bentuk ketat aturan yang sama untuk alokasi eksplisit (Requirement 5.3): benar hanya bila dokumennya invoice yang
+     * dikenal, pemiliknya terisi, Payment Entry membawa pihak, dan keduanya cocok. Tidak ada kelonggaran untuk data lama.
+     */
+    public function isProvenOwner(PaymentEntry $entry, Model $invoice): bool {
+        $rule = self::INVOICES[$invoice::class] ?? null;
+
+        return $rule !== null
+            && $invoice->getAttribute($rule['owner']) !== null
+            && ! \in_array($entry->partyable_id, [null, ''], true)
+            && $entry->payment_type !== 'internal_transfer'
+            && ! $this->conflictsWithInvoice($entry, $invoice);
+    }
+
+    /**
+     * Pihak untuk input yang tidak mengisinya (K-2). Argumen berasal dari input pengguna, jadi tipenya bebas. Null (tidak
+     * diisi) bila bukan `receive`/`pay`, invoice tidak ditemukan pada jenis menurut `payment_type`, invoice tanpa pemilik,
+     * atau `party_type` yang dikirim tidak serasi dengan jenis itu.
+     *
+     * @return array{party_type: string, partyable_type: class-string, partyable_id: string}|null
+     */
+    public function ownerFor(mixed $paymentType, mixed $invoiceId, mixed $partyType): ?array {
+        $rule = $this->ruleForPaymentType($paymentType, $partyType);
+        if ($rule === null || ! \is_string($invoiceId) || $invoiceId === '') {
+            return null;
+        }
+
+        return $this->party($rule, DB::table($rule['table'])->where('id', $invoiceId)->value($rule['owner']));
+    }
+
+    /**
+     * Pihak untuk Payment Entry tersimpan yang belum berpihak, dari invoice yang sudah dimuat (dipakai `onApproved`
+     * sesudah keduanya dikunci). Null bila sudah berpihak atau tidak aman diisi (aturan yang sama dengan `ownerFor`).
+     *
+     * @return array{party_type: string, partyable_type: class-string, partyable_id: string}|null
+     */
+    public function ownerForEntry(PaymentEntry $entry, Model $invoice): ?array {
+        $rule = $this->ruleForPaymentType($entry->payment_type, $entry->party_type);
+        if ($rule === null || self::isFilled($entry->partyable_id) || (self::INVOICES[$invoice::class] ?? null) !== $rule) {
+            return null;
+        }
+
+        return $this->party($rule, $invoice->getAttribute($rule['owner']));
+    }
+
+    /**
+     * @return array{table: string, owner: string, party: class-string, party_type: string, payment_type: string}|null
+     */
+    private function ruleForPaymentType(mixed $paymentType, mixed $partyType): ?array {
+        foreach (self::INVOICES as $rule) {
+            if ($rule['payment_type'] === $paymentType) {
+                return \in_array($partyType, [null, '', $rule['party_type']], true) ? $rule : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{party: class-string, party_type: string}  $rule
+     * @return array{party_type: string, partyable_type: class-string, partyable_id: string}|null
+     */
+    private function party(array $rule, mixed $ownerId): ?array {
+        return self::isFilled($ownerId)
+            ? ['party_type' => $rule['party_type'], 'partyable_type' => $rule['party'], 'partyable_id' => (string) $ownerId]
+            : null;
     }
 
     /**

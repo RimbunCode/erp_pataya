@@ -65,12 +65,13 @@ app/Services/Finances/Currency/
 └── Exceptions/NoExchangeRateException.php
 app/Services/Finances/Settlement/
 ├── PaymentAllocationService.php     allocate / reverse / applyAdvance / autoAllocateCreditNote
-├── PartyLedgerService.php           balance / statement (Task 5); openItems ditambah di Task 6
+├── PartyLedgerService.php           balance / statement (Task 5); openItems (Task 6)
 ├── ControlAccountSet.php            himpunan akun kontrol (satu titik kode; dipakai PartyLedgerService dan backfill party)
-└── SettlementCalculator.php         murni: hitung base & realized FX per alokasi
+└── SettlementCalculator.php         murni: hitung base & realized FX per alokasi (DTO SettlementAmounts)
+app/Services/Finances/Settlement/AllocationInput.php          satu baris permintaan alokasi
 app/Services/Finances/Settlement/PartyLineBackfillService.php   satu-satunya jalur tulis backfill partyable_* pada general_ledgers
 app/Services/Finances/Settlement/PartyLineBackfillLog.php       berkas catatan baris yang diubah backfill (keputusan D)
-app/Services/Finances/Settlement/PaymentPartyOwnership.php      aturan pihak Payment Entry = pemilik invoice (keputusan B, R-1, R-2)
+app/Services/Finances/Settlement/PaymentPartyOwnership.php      aturan pihak Payment Entry = pemilik invoice dan pengisian pihak (keputusan B, R-1, R-2, K-2)
 app/Services/Finances/AccountTypeLock.php                        kunci account_type akun yang sudah dipakai (keputusan R-4)
 app/Services/Finances/Accounting/PaymentEntryPostingContextFactory.php   (diperluas dari Fase 2)
 app/Services/Finances/Posting/Rules/PaymentSettlementRule.php
@@ -110,7 +111,7 @@ Aturan pencarian: tanggal tepat → kurs ≤ tanggal terdekat dalam `finance_fx_
 
 Input per alokasi: `allocated_invoice_amount` (mata uang invoice), `invoice_rate`, `payment_amount`, `payment_rate`, mata uang invoice/pembayaran/dasar, arah (`receive`/`pay`), `minorUnit`. Output: `base_at_invoice_rate`, `base_at_payment_rate`, `realized_fx` bertanda.
 
-Kasus yang didukung (tiga mata uang berbeda ditolak):
+Kasus yang didukung (tiga mata uang berbeda ditolak). Kurs sisi mata uang dasar selalu disimpan 1; bila mata uang invoice dan pembayaran sama, `payment_amount` wajib sama dengan `allocated`; `base_at_*` dibulatkan HALF_UP ke minor unit dasar (maksimum 4) dan `realized_fx` adalah selisih keduanya sesudah dibulatkan:
 
 | Invoice | Pembayaran | `base_at_invoice` | `base_at_payment` |
 |---|---|---|---|
@@ -123,17 +124,27 @@ Kasus yang didukung (tiga mata uang berbeda ditolak):
 
 ### `PaymentAllocationService`
 
+Diimplementasikan di Task 6 (4 Desember 2026):
+
 ```php
 final class PaymentAllocationService {
+    public function allocatePaymentable(PaymentEntry $payment, Closure $approve): Collection; // alur satu-paymentable (Req. 5.4)
     /** @param list<AllocationInput> $inputs */
-    public function allocate(PaymentEntry $payment, array $inputs): Collection; // transaksi, lock dokumen
-    public function reverse(PaymentEntry $payment): void;                        // saat cancel
-    public function applyAdvance(PaymentEntry $advance, Model $document, float $amount): PaymentAllocation;
-    public function autoAllocateCreditNote(Model $returnInvoice): void;          // saat retur disetujui
+    public function allocate(PaymentEntry $payment, array $inputs, Closure $approve): Collection; // PE tanpa paymentable (Req. 5.2)
+    public function reverse(PaymentEntry $payment, ?CarbonInterface $effectiveDate = null, ?array $documents = null): void; // saat cancel; $documents = hasil lockDocuments()
+    public function lockDocuments(PaymentEntry $payment): array;                  // dokumen dikunci sebelum PE
+    public function assertDocumentNotAllocated(Model $document): void;            // dipakai cancel invoice (K-1)
+    // Task 8, belum ada: applyAdvance(), autoAllocateCreditNote()
 }
 ```
 
-`allocate()`: (1) `lockForUpdate` payment & dokumen (urut id); (2) validasi (Req. 5.3: sisa, pihak, status, arah, tiga mata uang); (3) hitung via `SettlementCalculator`; (4) simpan `payment_allocations`; (5) untuk tiap alokasi jalankan distribusi termin & `PaymentApplied` (kode existing dipindah ke metode privat yang menerima jumlah alokasi); (6) kembalikan koleksi untuk `PostingContext`. Alur satu-`paymentable` lama memanggil `allocate()` dengan satu input otomatis.
+Kedua jalur alokasi hanya berlaku sebagai bagian persetujuan (Req. 5.7, 12.4): pemanggil menyerahkan langkah persetujuannya (`$approve`) yang dijalankan di transaksi yang sama sesudah alokasi diterapkan, dan wajib menjadikan Payment Entry `paid` (satu-satunya keadaan yang punya jalur pembalikan lewat `cancel`); bila tidak, `LogicException` menggulung seluruhnya. `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan dan dikurangi sebesar itu saat dibalik, sehingga `paid_amount` = Σ alokasi aktif untuk data baru (Req. 5.6, 9.1b). Distribusi termin dan `PaymentApplied` dipindahkan dari `PaymentEntryService`. `allocate()` belum punya pemanggil produksi (form alokasi di Task 10).
+
+- **Kunci:** dokumen lebih dulu (urut jenis lalu id), baru Payment Entry dan baris alokasi; berlaku juga untuk pembatalan Payment Entry dan pembatalan invoice. Sisa dokumen = `amount − max(paid_amount, Σ alokasi aktif selain credit_note) − Σ credit_note`, tidak pernah negatif; `paid_amount` dibaca dari baris terkunci, jumlah alokasi dibaca tanpa kunci (pembacaan berkunci atas rentang kosong memasang gap lock yang membuat persetujuan dokumen berbeda saling deadlock di MySQL). Argumen itu hanya berlaku selama tiap alokasi juga menaikkan `paid_amount`; untuk `credit_note` lihat syarat wajib di Task 8. Pada pembatalan Payment Entry tanpa `paymentable`, daftar dokumen dibaca tanpa kunci, dokumen dikunci, lalu baris alokasi dibaca berkunci; bila muncul dokumen yang belum terkunci pembatalan ditolak (`allocations_changed`). Jadwal pembayaran dibaca berkunci karena snapshot transaksi dapat lebih tua daripada kunci dokumen.
+- **Alur satu-`paymentable`:** menolak PE yang bukan draft/menunggu persetujuan atau sudah punya alokasi aktif; dokumen draft/menunggu persetujuan/ditolak/dibatalkan; arah salah (kecuali dokumen retur, T-3); pihak yang bukan pemilik (aturan keputusan B; pihak kosong sudah diisi `onApproved` lebih dulu bila aman, K-2); mata uang berbeda dari invoice (K-1); jumlah tidak positif; jumlah di atas sisa (toleransi 0,005 seperti form; juga refund di atas nilai retur); dan dokumen tanpa sisa (K-1, K-5). Penolakan ini berlaku langsung tanpa sakelar (K-1). Alokasi = `min(paid_amount, sisa)`; kelebihan dalam toleransi tetap tak teralokasi pada PE. `UpdatePaymentableStatus` membandingkan total terbayar dengan `amount` pada 4 desimal (skala alokasi). `allocated_at` = hari perusahaan dari tanggal PE; `journal_id` masih kosong (jurnal pelunasan di Task 7).
+- **Alokasi eksplisit:** seluruh baris divalidasi sebelum ada yang ditulis; jumlah > 0, maksimum 4 desimal, tanpa notasi ilmiah; dokumen tidak ganda; pihak wajib terbukti sama; dokumen retur ditolak; Σ `payment_amount` (termasuk alokasi yang sudah ada) ≤ `paid_amount`; invoice valas yang dibayar mata uang dasar wajib mengisi `payment_amount`.
+- **Pembalikan:** `reverse()` mengurangi tiap dokumen persis sebesar Σ alokasi aktifnya dan menandainya `reversed` dengan `reversed_at` = hari pembatalan. Status dokumen sesudahnya memakai `PaymentStatusResolver` (4 desimal, K-5), aturan yang sama dengan `UpdatePaymentableStatus`. Payment Entry lama berstatus `paid` tanpa baris alokasi (sebelum backfill) dibalik dari `paid_amount`-nya. Payment Entry yang tidak pernah diterapkan tidak mengubah apa pun.
+- **Immutability (Req. 5.7):** model `PaymentAllocation` menolak mass assignment (`$guarded = ['*']`), penghapusan, dan update apa pun selain `active` → `reversed` beserta `reversed_at`. Hanya `PaymentAllocationService` yang menulis tabelnya (tes arsitektur `PaymentAllocationWriteAllowlistTest`). Payment Entry dan invoice sengaja tidak punya relasi `hasMany`/`morphMany` ke model ini agar `amend()` tidak menyalin alokasi.
 
 ### Konteks dan rule `payment_settlement`
 
@@ -170,6 +181,8 @@ Sumber: `general_ledgers` pada akun kontrol (`ControlAccountSet`) dengan `partya
 - **Pilihan implementasi Task 5.2/5.3 yang disetujui (3 Desember 2026, pemilik produk menyetujui a–g; disengaja):** (a) `balance`/`statement`/`balanceUnassigned` memakai seluruh himpunan akun kontrol untuk semua jenis pihak (butir "Himpunan akun penuh" di atas), agar P-5 berlaku. (b) Saldo dan statement hanya dalam mata uang dasar; tampilan valas per pihak dibahas di Task 10. (c) Posting Profile berstatus draft tidak masuk himpunan akun kontrol karena belum berlaku. (d) Baris yang hanya salah satu kolom pihaknya terisi dihitung "tanpa pihak" dan tidak diisi backfill, agar data meragukan tidak tertimpa. (e) Backfill ikut memperbarui `updated_at` agar perubahan terlacak. (f) Berkas log backfill tidak dihapus otomatis; disimpan sampai hasil pengisian di produksi diperiksa. (g) `internal_transfer` lama yang menunggu persetujuan tidak dipindahkan otomatis; ia ditolak saat disetujui.
 - **`openItems(party, asOf)` dipindahkan ke Task 6 (K2):** = invoice dengan `amount − Σ alokasi aktif per asOf > 0` (alokasi aktif pada `asOf` = `allocated_at ≤ asOf` dan (`reversed_at` null atau `reversed_at > asOf`)), digabung dengan uang muka tak teralokasi dan kredit terbuka. Task 5 tidak mengimplementasikannya (tidak ada `payment_allocations` dan tidak ada implementasi sementara berbasis `paid_amount`).
 
+**`openItems(party, asOf)` (Task 6.5, diimplementasikan 4 Desember 2026):** dokumen yang ditinjau = Sales Invoice, Purchase Invoice, dan Payment Entry yang pada `asOf` bersaldo tidak nol pada baris akun kontrol pihak itu (titik kode K5/K7 yang sama), sehingga draft, dokumen batal, dan yang belum diposting tidak muncul. Baris dikembalikan sebagai `kind` = `invoice` / `credit` (retur) / `advance` (Payment Entry), dengan `amount`, `allocated`, `outstanding` dalam mata uang dokumen dan `outstanding_base` bertanda (debit − kredit). Invoice/retur: `outstanding_base` = saldo jurnal dokumen dikurangi bagian teralokasi pada kurs invoice. Uang muka: sisa `paid_amount − Σ payment_amount` alokasi aktif, dikali kurs pembayaran. **Alokasi yang dihitung (K-3, 4 Desember 2026):** hanya yang invoice DAN Payment Entry-nya sama-sama bersaldo di sub-ledger pihak itu pada `asOf`, sehingga tanggal lampau sesudah pembatalan D-13 cocok dengan `balance()` walau `reversed_at` tetap hari pembatalan. Σ `outstanding_base` = `balance()` atas ketiga jenis dokumen itu bila seluruhnya mata uang dasar dan alokasi sudah di-backfill (Task 9). Batasan: pembayaran tanpa jurnal berpihak (diterapkan tanpa posting, atau pembayaran lama tanpa pihak sebelum baris pihaknya di-backfill) tidak mengurangi invoice; kredit retur tanpa Payment Entry (Task 8) wajib diberi pemeriksaan dokumen sumbernya sendiri karena `payment_entry_id`-nya kosong. K-2 tidak menjamin semua pembayaran baru berpihak: invoice tanpa pemilik dapat dibayar tanpa pihak (lewat service), dan pengembalian dana retur sengaja tidak diisi. Pada pengembalian dana tanpa pihak, kredit retur tampil terbuka penuh walau uangnya sudah dikembalikan; angkanya cocok dengan `balance()` karena baris pembayarannya masuk saldo "tanpa pihak", tetapi tidak mencerminkan keadaan sebenarnya. Sebelum backfill, invoice yang dibayar lewat alur lama tampil terbuka penuh berdampingan dengan pembayarannya sebagai uang muka. Seperti `balance()`, belum memeriksa izin dan cabang (syarat saat diekspos).
+
 Query memakai indeks `gl_party_account_date_index` pada `(partyable_type, partyable_id, account_id, transaction_date)` (ditambah di Fase 4).
 
 ### Pengecualian jalur tulis: backfill `partyable_*` (K4)
@@ -185,6 +198,8 @@ Guard `GeneralLedger` (`updating`, `app/Models/Finances/GeneralLedger.php`) meno
 **Berkas log backfill (keputusan D, 3 Desember 2026, pemilik produk menyetujui):** `PartyLineBackfillLog` menulis JSON Lines ke `storage/logs/finance/backfill-party-lines-<waktu>-<ulid>.jsonl`: satu objek `{id, partyable_type, partyable_id, chunk}` per baris yang diubah, dan `{committed_chunk}` sesudah transaksi jendela disimpan. Tidak ada data lain. Urutan: catatan ditulis dan `fsync` di dalam transaksi SEBELUM UPDATE; bila gagal ditulis, transaksi digulung. Jadi tidak ada baris berubah yang tidak tercatat, sedangkan catatan bisa berlebih (transaksi gagal sesudah dicatat; kelompok itu tidak bertanda `committed_chunk`, dan penanda juga bisa hilang bila proses mati tepat sesudah disimpan). Cara membatalkan aman untuk catatan berlebih: `UPDATE general_ledgers SET partyable_type = NULL, partyable_id = NULL WHERE id = ? AND partyable_type = ? AND partyable_id = ?` (lewat query builder, bukan model). Berkas dibuat hanya bila ada baris yang diubah; `--dry-run` tidak menulis berkas. Alasan: satu-satunya jalur yang menulis ulang baris jurnal yang sudah diposting harus dapat dibatalkan. Berkas harus disimpan sampai hasil backfill diterima akuntan.
 
 **Pihak Payment Entry = pemilik invoice (keputusan B, 3 Desember 2026, pemilik produk menyetujui):** `PaymentPartyOwnership` dipakai `PaymentEntryRequest` (galat pada field `partyable`) dan `PaymentEntryService::create`/`update` (jaring pengaman, sebelum penulisan apa pun). Jenis invoice diturunkan dari `payment_type` seperti saat disimpan (`pay` = Purchase Invoice, selain itu Sales Invoice). `internal_transfer` (diatur R-2 di bawah), invoice yang tidak ditemukan pada jenis itu, dan invoice tanpa pemilik (kolom kosong) tidak ditolak oleh aturan pemilik; id invoice atau id pihak yang terisi tetapi bukan string (mis. array, yang oleh Query Builder diratakan pada aturan exists dan pada binding UPDATE) ditolak; ini rincian implementasi dari syarat keputusan B bahwa aturan tidak dapat dilewati lewat input pengguna, bukan keputusan tersendiri. Pasangan `party_type`/`payment_type` yang tidak konsisten (T-3) lolos aturan ini karena invoice tidak ditemukan pada jenis turunannya, tetapi tidak dapat disetujui: `onApproved` memakai `firstOrFail` pada jenis tersimpan. Alasan: sejak K1 nilai pihak ditulis ke buku besar, sehingga salah pilih pihak membuat sub-ledger dua pihak salah.
+
+**Pengisian pihak otomatis (keputusan K-2, 4 Desember 2026, pemilik produk menyetujui; mengubah B):** Payment Entry `receive`/`pay` yang tidak mengisi pihak mengambilnya dari pemilik invoice (`party_type`, `partyable_type`, `partyable_id`). Titiknya: `PaymentEntryRequest::prepareForValidation` (sebelum aturan wajib dan `exists` dijalankan), `PaymentEntryService::partyColumns` (create/update tanpa request), dan `PaymentEntryService::onApproved` untuk draft lama (sesudah dokumen dan PE dikunci, sebelum pemeriksaan pemilik, alokasi, dan jurnal; tergulung bila persetujuan ditolak). Aturannya satu titik di `PaymentPartyOwnership` (`ownerFor`, `ownerForEntry`). Tidak diisi: `internal_transfer`; invoice tidak ditemukan pada jenis menurut `payment_type`; invoice tanpa pemilik (form/HTTP tetap mewajibkan pihak, draft lamanya tetap dapat disetujui tanpa pihak); `party_type` yang dikirim tidak serasi dengan `payment_type`; dan draft pengembalian dana retur (arah terbalik, mis. retur penjualan dengan `pay`), yang pasangan pihaknya diputuskan bersama arah retur di Task 8. Form React tidak diubah: pihak sudah diisi dari invoice yang dipilih dan isiannya hanya baca, sehingga validasi bawaan browser tidak menahan kiriman kosong. **Masalah lama yang ditemukan (belum diperbaiki, Task 8):** menyimpan pengembalian dana retur dari nilai awal form (retur penjualan, `pay`, `party_type` customer) menghasilkan `partyable_type = Supplier` dan `paymentable_type = PurchaseInvoice` dengan id pelanggan dan id retur penjualan, karena `partyColumns` menurunkan kedua jenis dari `payment_type`; draft itu tidak dapat disetujui.
 
 **Pemeriksaan saat persetujuan (keputusan R-1, 3 Desember 2026, pemilik produk menyetujui):** `submit` dan `amend` tidak menerima input pihak, jadi satu-satunya titik yang menutup draft lama, hasil amend, dan invoice yang pemiliknya berubah adalah `PaymentEntryService::onApproved`. Pemeriksaan (`PaymentPartyOwnership::conflictsWithInvoice`, membandingkan id dan jenis pihak entri tersimpan dengan pemilik model invoice) berjalan di dalam transaksi, sesudah dokumen yang dibayar lalu Payment Entry dikunci, sesudah penjaga status dan `paymentable_changed`, dan sebelum termin, `PaymentApplied`, status, atau jurnal ditulis. Gagal = `ValidationException` pada `partyable` (`errors.party_not_invoice_owner_approval`). Tanpa skema persetujuan, `onApproved` berjalan di dalam transaksi submit sehingga submit digulung dan dokumen tetap draft; dengan skema, submit berhasil menjadi menunggu persetujuan dan tindakan setuju yang terakhir digulung (instance persetujuan tidak berubah). `cancel` tidak memanggil `onApproved`, jadi dokumen lama yang sudah disetujui tetap dapat dibatalkan; `amend` atasnya menghasilkan draft yang ditolak saat disetujui sampai pihaknya diperbaiki.
 
@@ -223,7 +238,7 @@ Guard `GeneralLedger` (`updating`, `app/Models/Finances/GeneralLedger.php`) meno
 | `journal_id` | FK nullable → `journals` |
 | timestamps | |
 
-Indeks `(allocatable_type, allocatable_id, status)` dan `(payment_entry_id)`. Kolom `allocated_at` dan `reversed_at` ada sejak migration Task 6.1 agar `PartyLedgerService::openItems(party, asOf)` dengan `asOf` lampau dapat direkonstruksi (K2); tanpa keduanya alokasi yang kemudian dibalik tidak dapat dibedakan menurut tanggal.
+Indeks `payment_allocations_allocatable_status_index` `(allocatable_type, allocatable_id, status)`, `payment_allocations_payment_entry_index` `(payment_entry_id, status)`, dan `is_example`; kolom `is_example`/`have_transactions` dideklarasikan eksplisit (F-12). Migration `2026_12_04_100001_create_payment_allocations_table.php`. Kolom `allocated_at` dan `reversed_at` ada sejak migration Task 6.1 agar `PartyLedgerService::openItems(party, asOf)` dengan `asOf` lampau dapat direkonstruksi (K2); tanpa keduanya alokasi yang kemudian dibalik tidak dapat dibedakan menurut tanggal.
 
 ### Kolom tambahan
 
@@ -239,7 +254,7 @@ Indeks `(allocatable_type, allocatable_id, status)` dan `(payment_entry_id)`. Ko
 - **P-6 Idempotensi:** posting ulang pembayaran yang sama tidak menggandakan jurnal (posting key) dan backfill alokasi aman dijalankan ulang.
 - **P-7 Tidak ada restatement:** backfill tidak mengubah jurnal/angka historis.
 - **P-8 Kurs dapat ditelusuri:** setiap jurnal/ dokumen mata uang asing memiliki jejak kurs; kurs yang dirujuk tak dapat diubah.
-- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2.
+- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2, kecuali perubahan yang diputuskan berlaku langsung: empat penolakan K-1 (beserta K-5) dan pengisian pihak otomatis K-2 (4 Desember 2026, pemilik produk menyetujui).
 
 ## Error Handling
 
@@ -264,7 +279,7 @@ Indeks `(allocatable_type, allocatable_id, status)` dan `(payment_entry_id)`. Ko
 
 ## Rollout
 
-1. Migration aditif + `FxEngine`/kurs (tidak ada perubahan perilaku). Akuntan mengisi kurs historis penting (opsional).
+1. Migration aditif + `FxEngine`/kurs (tidak ada perubahan perilaku). Task 6 mengubah perilaku saat merge: penolakan K-1 dan pengisian pihak K-2 berlaku langsung. Akuntan mengisi kurs historis penting (opsional).
 2. Jalankan `finance:backfill-allocations` dan `finance:backfill-party-lines` (dry-run → nyata) lalu `finance:reconcile-subledger` hijau.
 3. Aktifkan jejak kurs pada dokumen baru; party pada baris receivable/payable (invoice dan Payment Entry) aktif otomatis lewat rule (Fase 2/3; Payment Entry sejak keputusan K1, 2 Desember 2026).
 4. Aktifkan `finance_payment_allocation_enabled` di staging → uji → produksi atas persetujuan; mode kembali `false` bila perlu.
@@ -294,6 +309,22 @@ Indeks `(allocatable_type, allocatable_id, status)` dan `(payment_entry_id)`. Ko
 | Update massal lain disisipkan di service yang dikecualikan | DITUTUP (E, 3 Desember 2026): tes arsitektur per kolom |
 | Migration indeks pada `general_ledgers` berjalan otomatis saat deploy | Diterima (F, 3 Desember 2026): lihat Rollout |
 | Posting baru dan backfill berbeda perilaku pada grup baris dengan akun sama | Party tidak masuk kunci grup; grup yang memuat `receivable`/`payable` membawa party seluruhnya, sama dengan backfill berbasis akun (K3) |
+
+## Keputusan Task 6 (4 Desember 2026, pemilik produk menyetujui)
+
+Diberikan lewat pertanyaan langsung; mengikat. ID `U-6-x` adalah usulan semula yang kini diputuskan. Dampak penolakan K-1 pada pemakaian biasa kecil: alur "bayar faktur ini" menyalin mata uang dan kurs faktur (isian mata uang pada form hanya baca) dan membatasi `paid_amount` awal sebesar sisa tagihan (retur tidak dibatasi), sehingga penolakan hanya kena bila jumlah diubah manual, input tidak lewat form, atau draft lama disetujui.
+
+| ID | Keputusan | Alasan singkat |
+|---|---|---|
+| K-1 (U-6-1, U-6-3, U-6-4, U-6-8) | Empat penolakan berlaku langsung, tanpa sakelar: bayar di atas sisa (termasuk refund di atas nilai retur), mata uang pembayaran berbeda dari invoice pada alur satu-dokumen, invoice draft/menunggu persetujuan/ditolak/batal, pembatalan invoice beralokasi aktif. Pengecualian dari "merge tidak mengubah perilaku", Requirement 12.1/12.5, dan P-9 | Produksi belum punya data; perilaku lama menghasilkan data salah |
+| K-2 (mengubah B) | Pihak kosong diisi otomatis dari pemilik invoice saat disimpan dan saat disetujui (lihat "Pengisian pihak otomatis") | Baris ledger harus membawa pihak |
+| K-3 (U-6-2) | `openItems` hanya menghitung alokasi yang Payment Entry-nya tercatat di sub-ledger pada `asOf`; `reversed_at` tetap hari pembatalan | Tanggal lampau harus cocok dengan `balance()` |
+| K-4 (U-6-5) | Alokasi eksplisit menolak invoice tanpa pemilik dan Payment Entry tanpa pihak | Alokasi eksplisit tidak punya data lama yang perlu dilonggarkan |
+| K-4 (U-6-6) | Arah pembayaran retur diputuskan di Task 8; sementara alur satu-dokumen tidak memeriksa arah pada retur dan alokasi eksplisit menolak retur | Bergantung pada T-3 |
+| K-4 (U-6-7) | Task 8: `payment_allocations.payment_entry_id` menjadi nullable, ditambah `source_type`/`source_id`. Belum diubah | Kredit retur tanpa Payment Entry (Requirement 6.2) butuh dokumen sumber |
+| K-4 (U-6-9) | Task 7: akun uang muka ikut menjadi sumber `openItems`; pelunasan valas terakhir menyerap selisih pembulatan (memakai sisa saldo dasar) | Sub-ledger tetap cocok dan saldo dasar invoice lunas menjadi nol |
+| K-4 (M-5) | Task 10: daftar alokasi dibatasi per cabang mengikuti cabang Payment Entry | Alokasi tidak punya cabang sendiri |
+| K-5 | Dokumen tanpa sisa ditolak walau dalam toleransi 0,005; `UpdatePaymentableStatus` membandingkan pada 4 desimal | Tidak mencatat pembayaran atas tagihan lunas; status mengikuti ketelitian alokasi |
 
 ## Konfirmasi yang Masih Diperlukan
 
