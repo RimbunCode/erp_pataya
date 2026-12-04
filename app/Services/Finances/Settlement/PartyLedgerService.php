@@ -3,11 +3,18 @@
 namespace App\Services\Finances\Settlement;
 
 use App\Enums\JournalStatus;
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Currency\Decimal;
+use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
 use Generator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
@@ -16,8 +23,8 @@ use InvalidArgumentException;
 
 /**
  * Sub-ledger piutang/utang per pihak yang bersumber dari baris jurnal akun kontrol (Finance Fase 4, Requirement 4.3-4.5;
- * keputusan pemilik produk 2 Desember 2026, K5-K7). Read-only: hanya `SELECT`. `openItems` BUKAN bagian kelas ini sampai
- * Task 6.5 (K2).
+ * keputusan pemilik produk 2 Desember 2026, K5-K7). Read-only: hanya `SELECT`. `openItems` (Requirement 5.9, Task 6.5)
+ * memakai himpunan baris yang sama, digabung dengan `payment_allocations`.
  *
  * Definisi saldo (K7, sama dengan yang dipakai Task 9 dan tes P-5): `DB::table('general_ledgers')` TANPA scope
  * `exclude_example_data`, hanya baris aktif (`deleted_at IS NULL`), digabung ke `journals` berstatus `posted`/`reversed`
@@ -44,6 +51,7 @@ final class PartyLedgerService {
     public function __construct(
         private readonly ControlAccountSet $controlAccounts,
         private readonly FiscalPeriodService $periods,
+        private readonly FxEngine $fx,
     ) {}
 
     /**
@@ -115,6 +123,208 @@ final class PartyLedgerService {
         $end   = $this->endOf($toDay);
 
         return DB::transaction(fn (): array => $this->readStatement($type, $id, $start, $end, $accountIds));
+    }
+
+    /**
+     * Open item satu pihak pada akhir hari `$asOf` (Requirement 5.9; K2). Dokumen yang ditinjau adalah Sales Invoice,
+     * Purchase Invoice, dan Payment Entry yang pada `$asOf` punya saldo tidak nol pada baris akun kontrol pihak itu
+     * (definisi saldo K7), sehingga draft, dokumen batal, dan dokumen yang belum diposting tidak muncul. Alokasi aktif
+     * pada `$asOf`: `allocated_at <= asOf` dan (`reversed_at` null atau `reversed_at > asOf`), dan hanya dihitung bila
+     * dokumen di kedua ujungnya (invoice dan Payment Entry) ada di sub-ledger pihak itu pada `$asOf` (keputusan pemilik
+     * produk 4 Desember 2026, K-3).
+     *
+     * - `invoice`: Sales/Purchase Invoice dengan `amount - alokasi aktif > 0`.
+     * - `credit`: dokumen retur dengan `amount - alokasi aktif > 0` (kredit terbuka).
+     * - `advance`: Payment Entry dengan `paid_amount - Σ payment_amount` alokasi aktif > 0 (uang muka). Pembayaran
+     *   bertanggal mundur tetap uang muka sampai jurnal invoicenya berlaku.
+     *
+     * `amount`, `allocated`, dan `outstanding` dalam mata uang dokumen (tidak bertanda). `outstanding_base` bertanda
+     * seperti saldo (debit - kredit) dalam mata uang dasar: untuk invoice/retur saldo jurnalnya dikurangi bagian yang
+     * sudah dialokasikan pada kurs invoice; untuk uang muka sisa pembayaran dikali kurs pembayaran. Selama seluruhnya
+     * mata uang dasar, tiap alokasi sudah di-backfill, dan jurnal belum dihapus, Σ `outstanding_base` = `balance()` atas
+     * baris dari ketiga jenis dokumen itu. Sebelum backfill alokasi (Task 9), invoice yang dibayar lewat alur lama
+     * tampil terbuka penuh berdampingan dengan pembayarannya sebagai uang muka.
+     *
+     * Pembatalan lama men-soft-delete baris GL (D-13), jadi untuk `$asOf` sebelum pembatalan, dokumen yang dibatalkan
+     * sudah tidak ada di sub-ledger; alokasinya (`reversed_at` tetap hari pembatalan) ikut tidak dihitung.
+     *
+     * Batasan K-3: alokasi pembayaran yang tidak punya baris akun kontrol aktif berpihak ini tidak mengurangi invoice,
+     * sama seperti `balance()`. Contohnya pembayaran yang diterapkan tanpa jurnal, pembayaran lama tanpa pihak sebelum
+     * baris pihak di-backfill, dan kredit retur tanpa Payment Entry (`credit_note`, Task 8, yang harus diberi
+     * pemeriksaan sumbernya sendiri di sini). Pengisian pihak otomatis (K-2) sengaja tidak mencakup pengembalian dana
+     * retur, dan invoice tanpa pemilik dapat dibayar tanpa pihak. Pada pengembalian dana tanpa pihak, kredit retur tampil
+     * terbuka penuh walau uangnya sudah dikembalikan: cocok dengan `balance()` karena baris pembayarannya masuk saldo
+     * "tanpa pihak", tetapi tidak mencerminkan keadaan sebenarnya.
+     *
+     * Seperti `balance()`, melewati scope cabang dan izin model: pemanggil HTTP/laporan wajib memeriksanya sendiri.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return list<array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}> urut tanggal, kode, id
+     */
+    public function openItems(Model|array $party, CarbonInterface|string $asOf): array {
+        [$type, $id] = $this->partyKey($party);
+        $day         = $this->businessDay($asOf);
+
+        // Satu transaksi: pada REPEATABLE READ jurnal, dokumen, dan alokasi dibaca dari snapshot yang sama.
+        return DB::transaction(fn (): array => $this->readOpenItems($type, $id, $day));
+    }
+
+    /**
+     * @return list<array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}>
+     */
+    private function readOpenItems(string $partyType, string $partyId, string $day): array {
+        $nets = $this->documentNets($partyType, $partyId, $this->endOf($day));
+        if ($nets === []) {
+            return [];
+        }
+
+        $paymentType = (new PaymentEntry)->getMorphClass();
+        $items       = [];
+
+        foreach ([new SalesInvoice, new PurchaseInvoice] as $invoice) {
+            $type = $invoice->getMorphClass();
+            $ids  = array_keys($nets[$type] ?? []);
+            if ($ids === []) {
+                continue;
+            }
+
+            $allocations = $this->allocationsAt($day, fn (Builder $query) => $query->where('allocatable_type', $type), 'allocatable_id', $ids);
+
+            foreach ($this->documentRows($invoice->getTable(), $ids) as $document) {
+                // Hanya alokasi yang pembayarannya tercatat di sub-ledger pihak ini (K-3), simetris dengan uang muka.
+                $rows        = array_filter($allocations[$document->id] ?? [], fn (object $row): bool => isset($nets[$paymentType][$row->payment_entry_id]));
+                $amount      = $this->amount($document->amount);
+                $allocated   = $this->total($rows, 'allocated_amount');
+                $outstanding = $amount->minus($allocated);
+                if (! $outstanding->isPositive()) {
+                    continue;
+                }
+
+                $isReturn = $document->return_against_id !== null;
+                // Arah pelunasan: alokasi mengurangi piutang (debit) pada Sales Invoice dan utang (kredit) pada Purchase
+                // Invoice; pada retur arahnya terbalik.
+                $sign = ($invoice instanceof SalesInvoice) === $isReturn ? -1 : 1;
+                $base = $nets[$type][$document->id]->minus($this->total($rows, 'base_at_invoice_rate')->multipliedBy($sign));
+
+                $items[] = $this->openItem($isReturn ? 'credit' : 'invoice', $type, $document, $amount, $allocated, $outstanding, $base);
+            }
+        }
+
+        $paymentIds = array_keys($nets[$paymentType] ?? []);
+        if ($paymentIds !== []) {
+            $allocations  = $this->allocationsAt($day, fn (Builder $query) => $query->where('kind', '!=', PaymentAllocation::KIND_CREDIT_NOTE), 'payment_entry_id', $paymentIds);
+            $baseCurrency = $this->fx->baseCurrency();
+
+            foreach ($this->documentRows((new PaymentEntry)->getTable(), $paymentIds) as $payment) {
+                $rows        = array_filter($allocations[$payment->id] ?? [], fn (object $row): bool => isset($nets[$row->allocatable_type][$row->allocatable_id]));
+                $amount      = $this->amount($payment->paid_amount);
+                $allocated   = $this->total($rows, 'payment_amount');
+                $outstanding = $amount->minus($allocated);
+                if (! $outstanding->isPositive()) {
+                    continue;
+                }
+
+                $isBase = \in_array($payment->currency_code, [null, '', $baseCurrency], true);
+                $rate   = $isBase ? BigDecimal::one() : BigDecimal::of(Decimal::normalize($payment->exchange_rate ?? 0));
+                $base   = $outstanding->multipliedBy($rate)->toScale(self::SCALE, RoundingMode::HalfUp);
+
+                // Penerimaan adalah kredit pada akun piutang; pengeluaran adalah debit pada akun utang.
+                $items[] = $this->openItem('advance', $paymentType, $payment, $amount, $allocated, $outstanding, $payment->payment_type === 'receive' ? $base->negated() : $base);
+            }
+        }
+
+        usort($items, fn (array $a, array $b): int => [$a['date'], (string) $a['code'], $a['document_id']] <=> [$b['date'], (string) $b['code'], $b['document_id']]);
+
+        return $items;
+    }
+
+    /**
+     * Saldo akun kontrol per dokumen sumber milik pihak sampai `$end` (eksklusif); saldo nol tidak dikembalikan.
+     *
+     * @return array<string, array<string, BigDecimal>> jenis dokumen => id dokumen => saldo
+     */
+    private function documentNets(string $partyType, string $partyId, string $end): array {
+        $totals = $this->base(null)
+            ->where('gl.partyable_type', $partyType)
+            ->where('gl.partyable_id', $partyId)
+            ->where('gl.transaction_date', '<', $end)
+            ->whereIn('gl.referenceable_type', [(new SalesInvoice)->getMorphClass(), (new PurchaseInvoice)->getMorphClass(), (new PaymentEntry)->getMorphClass()])
+            ->groupBy('gl.referenceable_type', 'gl.referenceable_id')
+            ->selectRaw('gl.referenceable_type, gl.referenceable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+            ->get();
+
+        $nets = [];
+        foreach ($totals as $row) {
+            $net = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit));
+            if (! $net->isZero()) {
+                $nets[$row->referenceable_type][$row->referenceable_id] = $net;
+            }
+        }
+
+        return $nets;
+    }
+
+    /**
+     * Baris dokumen apa adanya (`DB::table`, termasuk contoh dan soft-deleted: keaktifan ditentukan baris jurnalnya).
+     *
+     * @param  list<int|string>  $ids
+     * @return Generator<int, object>
+     */
+    private function documentRows(string $table, array $ids): Generator {
+        foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
+            foreach (DB::table($table)->whereIn('id', $batch)->get() as $row) {
+                yield $row;
+            }
+        }
+    }
+
+    /**
+     * Alokasi yang aktif pada hari `$day`, dikelompokkan menurut kolom `$key`.
+     *
+     * @param  Closure(Builder): mixed  $filter
+     * @param  list<int|string>  $ids
+     * @return array<string, list<object>>
+     */
+    private function allocationsAt(string $day, Closure $filter, string $key, array $ids): array {
+        $grouped = [];
+        foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
+            $query = DB::table('payment_allocations')
+                ->whereIn($key, $batch)
+                ->where('allocated_at', '<=', $day)
+                ->where(fn (Builder $active) => $active->whereNull('reversed_at')->orWhere('reversed_at', '>', $day));
+            $filter($query);
+
+            foreach ($query->get(['payment_entry_id', 'allocatable_type', 'allocatable_id', 'allocated_amount', 'payment_amount', 'base_at_invoice_rate']) as $row) {
+                $grouped[$row->{$key}][] = $row;
+            }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @param  array<int, object>  $rows
+     */
+    private function total(array $rows, string $column): BigDecimal {
+        return array_reduce($rows, fn (BigDecimal $total, object $row): BigDecimal => $total->plus($this->amount($row->{$column})), BigDecimal::zero());
+    }
+
+    /**
+     * @return array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}
+     */
+    private function openItem(string $kind, string $type, object $document, BigDecimal $amount, BigDecimal $allocated, BigDecimal $outstanding, BigDecimal $base): array {
+        return [
+            'kind'             => $kind,
+            'document_type'    => $type,
+            'document_id'      => (string) $document->id,
+            'code'             => $document->code ?? null,
+            'date'             => $this->periods->businessDay(CarbonImmutable::parse($document->date, (string) config('app.timezone'))),
+            'currency_code'    => $document->currency_code,
+            'amount'           => (string) $amount->toScale(self::SCALE),
+            'allocated'        => (string) $allocated->toScale(self::SCALE),
+            'outstanding'      => (string) $outstanding->toScale(self::SCALE),
+            'outstanding_base' => (string) $base->toScale(self::SCALE),
+        ];
     }
 
     /**

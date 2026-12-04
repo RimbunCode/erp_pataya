@@ -4,12 +4,14 @@ namespace Tests\Feature\Finances;
 
 use App\Enums\FormStatus;
 use App\Models\Finances\Account;
+use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\PaymentEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
@@ -86,13 +88,32 @@ class PaymentEntryScheduleAllocationTest extends TestCase {
         $this->assertEqualsWithDelta(200_000, $paid[1], 0.01);
     }
 
+    /**
+     * Pembayaran melebihi sisa faktur kini ditolak (Finance Fase 4, Requirement 5.3), jadi kelebihan atas jadwal hanya
+     * dapat terjadi bila jadwalnya lebih kecil daripada faktur.
+     */
     public function test_overpayment_is_not_allocated_beyond_schedule_amount(): void {
+        $invoice = $this->makeUnpaidSalesInvoice(1_000_000, [80]);
+
+        $this->pay($invoice, 900_000);
+
+        $this->assertEqualsWithDelta(800_000, $this->schedulePaidAmounts($invoice)[0], 0.01);
+        $this->assertEqualsWithDelta(900_000, $invoice->fresh()->paid_amount, 0.01, 'paid_amount faktur tetap bertambah penuh.');
+    }
+
+    public function test_a_payment_above_the_invoice_outstanding_is_rejected(): void {
         $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
 
-        $this->pay($invoice, 1_200_000);
+        try {
+            $this->pay($invoice, 1_200_000);
+            $this->fail('Pembayaran melebihi sisa faktur seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('paid_amount', $exception->errors());
+        }
 
-        $this->assertEqualsWithDelta(1_000_000, $this->schedulePaidAmounts($invoice)[0], 0.01);
-        $this->assertEqualsWithDelta(1_200_000, $invoice->fresh()->paid_amount, 0.01, 'paid_amount faktur tetap bertambah penuh.');
+        $this->assertEqualsWithDelta(0, $this->schedulePaidAmounts($invoice)[0], 0.01);
+        $this->assertEqualsWithDelta(0, $invoice->fresh()->paid_amount, 0.01);
+        $this->assertSame(0, GeneralLedger::count());
     }
 
     public function test_allocation_changes_only_paid_amount_of_schedule(): void {

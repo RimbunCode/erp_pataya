@@ -20,6 +20,22 @@ class PaymentEntryRequest extends BaseFormRequest {
     }
 
     /**
+     * Pihak yang tidak dikirim diambil dari pemilik invoice yang dibayar sebelum aturan dijalankan (keputusan pemilik
+     * produk 4 Desember 2026, K-2). Yang tidak dapat diisi (mis. invoice tanpa pemilik) tetap terkena aturan wajib isi.
+     */
+    protected function prepareForValidation(): void {
+        $party = $this->input('partyable');
+        if (($party !== null && $party !== '' && ! \is_array($party)) || PaymentPartyOwnership::isFilled(data_get($party, 'id'))) {
+            return;
+        }
+
+        $owner = app(PaymentPartyOwnership::class)->ownerFor($this->input('payment_type'), $this->input('paymentable.id'), $this->input('party_type'));
+        if ($owner !== null) {
+            $this->merge(['party_type' => $owner['party_type'], 'partyable' => ['id' => $owner['partyable_id']]]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>

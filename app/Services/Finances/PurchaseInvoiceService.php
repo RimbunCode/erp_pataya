@@ -36,6 +36,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
@@ -1011,9 +1012,15 @@ class PurchaseInvoiceService implements SubmitableService {
     }
 
     public function cancel(Model $purchaseInvoice): mixed {
-        $purchaseInvoice->update([
-            'status' => FormStatus::CANCELED,
-        ]);
+        DB::transaction(function () use ($purchaseInvoice): void {
+            // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
+            // Pemeriksaan mengunci baris faktur sampai status baru tersimpan.
+            app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
+
+            $purchaseInvoice->update([
+                'status' => FormStatus::CANCELED,
+            ]);
+        });
 
         return $purchaseInvoice;
     }

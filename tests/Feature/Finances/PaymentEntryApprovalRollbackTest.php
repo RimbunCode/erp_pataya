@@ -134,6 +134,8 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $this->assertSame(FormStatus::PENDING->value, $this->step->approvalInstance->fresh()->status->value);
         $this->assertContains(FormStatus::NEED_APPROVAL, $this->payment->fresh()->status);
         $this->assertSame(0, Journal::query()->count());
+        // Alokasi ditulis sebelum posting, jadi harus ikut tergulung (Finance Fase 4, Requirement 12.4).
+        $this->assertSame(0, DB::table('payment_allocations')->count());
 
         // Profil dilengkapi: approve ulang berhasil.
         Account::whereKey($this->receivable->id)->update(['is_group' => false]);
@@ -144,6 +146,7 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $this->assertSame(FormStatus::APPROVED->value, $this->step->approvalInstance->fresh()->status->value);
         $this->assertContains(FormStatus::PAID, $this->payment->fresh()->status);
         $this->assertSame(1, Journal::query()->count());
+        $this->assertSame(1, DB::table('payment_allocations')->where('status', 'active')->count());
     }
 
     /**

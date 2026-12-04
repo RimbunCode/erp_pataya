@@ -14,6 +14,7 @@ use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
+use App\Models\Sales\Customer;
 use App\Services\Finances\PaymentEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -549,6 +550,164 @@ class PaymentEntryHttpTest extends TestCase {
         $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner_approval', $this->approvalMessage('en'));
         $this->assertNotSame('finances/paymentEntry.errors.party_not_invoice_owner_approval', $this->approvalMessage('id'));
         $this->assertNotSame($this->approvalMessage('en'), $this->approvalMessage('id'));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // K-2: pihak yang tidak diisi diambil dari pemilik invoice (keputusan pemilik produk 4 Desember 2026)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function paymentDirections(): array {
+        return ['receive' => ['receive'], 'pay' => ['pay']];
+    }
+
+    /**
+     * @return array{0: SalesInvoice|PurchaseInvoice, 1: array{party_type: string, partyable_type: string, partyable_id: string}}
+     */
+    private function ownedInvoice(string $paymentType): array {
+        if ($paymentType === 'pay') {
+            $ownerId = $this->makeSupplierId();
+
+            return [$this->purchaseInvoiceOf($ownerId), ['party_type' => 'supplier', 'partyable_type' => Supplier::class, 'partyable_id' => $ownerId]];
+        }
+
+        $ownerId = $this->makeCustomerId();
+
+        return [$this->salesInvoiceOf($ownerId), ['party_type' => 'customer', 'partyable_type' => Customer::class, 'partyable_id' => $ownerId]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function partylessPayload(string $paymentType, string $invoiceId, array $extra = []): array {
+        return ['date' => now()->toDateString(), 'payment_type' => $paymentType, 'paid_amount' => 1000, 'paymentable' => ['id' => $invoiceId], ...$extra];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private function storedParty(string $paymentId): array {
+        return (array) DB::table('payment_entries')->where('id', $paymentId)->first(['party_type', 'partyable_type', 'partyable_id']);
+    }
+
+    private const NO_PARTY = ['party_type' => null, 'partyable_type' => null, 'partyable_id' => null];
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function partylessDraft(SalesInvoice|PurchaseInvoice $invoice, array $extra = []): PaymentEntry {
+        [$from, $to] = $invoice instanceof PurchaseInvoice ? [$this->cash, $this->payable] : [$this->receivable, $this->cash];
+
+        return $this->makePaymentEntry($invoice, 400_000, $from, $to, ['partyable_id' => null, 'partyable_type' => null, ...$extra]);
+    }
+
+    #[DataProvider('paymentDirections')]
+    public function test_store_without_a_party_takes_the_invoice_owner(string $paymentType): void {
+        [$invoice, $party] = $this->ownedInvoice($paymentType);
+
+        foreach ([[], ['party_type' => null, 'partyable' => null], ['party_type' => $party['party_type'], 'partyable' => ['id' => null]]] as $extra) {
+            $this->http()->post('/paymentEntries', $this->partylessPayload($paymentType, $invoice->id, $extra))->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(3, PaymentEntry::count());
+        foreach (PaymentEntry::query()->pluck('id') as $id) {
+            $this->assertEquals($party, $this->storedParty($id));
+        }
+    }
+
+    public function test_update_without_a_party_takes_the_owner_of_the_new_invoice(): void {
+        [$first, $firstParty] = $this->ownedInvoice('receive');
+        [$second, $party]     = $this->ownedInvoice('receive');
+        $payment              = $this->makePaymentEntry($first, 1000, $this->receivable, $this->cash, ['partyable_id' => $firstParty['partyable_id']]);
+
+        $this->http()->put('/paymentEntries/' . $payment->id, $this->partylessPayload('receive', $second->id))->assertSessionHasNoErrors();
+
+        $this->assertEquals($party, $this->storedParty($payment->id));
+    }
+
+    #[DataProvider('paymentDirections')]
+    public function test_the_service_fills_the_owner_on_create_and_update_without_the_request(string $paymentType): void {
+        [$invoice, $party] = $this->ownedInvoice($paymentType);
+        $service           = app(PaymentEntryService::class);
+
+        $payment = $service->create($this->partylessPayload($paymentType, $invoice->id));
+        $this->assertEquals($party, $this->storedParty($payment->id));
+
+        DB::table('payment_entries')->where('id', $payment->id)->update(self::NO_PARTY);
+        $service->update($payment, $this->partylessPayload($paymentType, $invoice->id));
+
+        $this->assertEquals($party, $this->storedParty($payment->id));
+    }
+
+    public function test_an_invoice_without_an_owner_is_not_filled(): void {
+        $invoice = $this->salesInvoiceOf(null);
+
+        // Lewat HTTP pihak tetap wajib diisi pengguna seperti sebelumnya.
+        $this->http()->post('/paymentEntries', $this->partylessPayload('receive', $invoice->id))->assertSessionHasErrors(['party_type', 'partyable']);
+        $this->assertSame(0, PaymentEntry::count());
+
+        $payment = app(PaymentEntryService::class)->create($this->partylessPayload('receive', $invoice->id));
+        $this->assertNull($this->storedParty($payment->id)['partyable_id']);
+
+        $draft = $this->partylessDraft($this->salesInvoiceOf(null));
+        app(PaymentEntryService::class)->onApproved($draft->fresh());
+        $this->assertContains(FormStatus::PAID, $draft->fresh()->status);
+        $this->assertNull($this->storedParty($draft->id)['partyable_id']);
+    }
+
+    public function test_a_party_type_that_does_not_fit_the_payment_type_is_not_filled(): void {
+        [$sales] = $this->ownedInvoice('receive');
+        $return  = $this->salesInvoiceOf($this->makeCustomerId());
+        DB::table('sales_invoices')->where('id', $return->id)->update(['return_against_id' => $sales->id]);
+
+        $this->http()->post('/paymentEntries', $this->partylessPayload('receive', $sales->id, ['party_type' => 'supplier']))->assertSessionHasErrors('partyable');
+        // Pengembalian dana retur penjualan: `pay` dengan pihak `customer` (arah retur, T-3) tidak diisi otomatis.
+        $this->http()->post('/paymentEntries', $this->partylessPayload('pay', $return->id, ['party_type' => 'customer']))->assertSessionHasErrors('partyable');
+
+        $this->assertSame(0, PaymentEntry::count());
+    }
+
+    #[DataProvider('paymentDirections')]
+    public function test_approving_an_old_draft_without_a_party_fills_the_owner_before_posting(string $paymentType): void {
+        [$invoice, $party] = $this->ownedInvoice($paymentType);
+        $payment           = $this->partylessDraft($invoice);
+
+        app(PaymentEntryService::class)->onApproved($payment->fresh());
+
+        $this->assertContains(FormStatus::PAID, $payment->fresh()->status);
+        $this->assertEquals($party, $this->storedParty($payment->id));
+        $control = $paymentType === 'pay' ? $this->payable : $this->receivable;
+        $line    = DB::table('general_ledgers')->where('referenceable_id', $payment->id)->where('account_id', $control->id)->first(['partyable_type', 'partyable_id']);
+        $this->assertSame([$party['partyable_type'], $party['partyable_id']], [$line->partyable_type, $line->partyable_id]);
+    }
+
+    public function test_approving_a_partyless_refund_of_a_return_leaves_the_party_empty(): void {
+        [$original] = $this->ownedInvoice('receive');
+        $return     = $this->salesInvoiceOf($this->makeCustomerId());
+        DB::table('sales_invoices')->where('id', $return->id)->update(['return_against_id' => $original->id]);
+        $payment = $this->partylessDraft($return->fresh(), ['payment_type' => 'pay']);
+
+        app(PaymentEntryService::class)->onApproved($payment->fresh());
+
+        $this->assertContains(FormStatus::PAID, $payment->fresh()->status);
+        $this->assertSame(self::NO_PARTY, $this->storedParty($payment->id));
+    }
+
+    public function test_a_rejected_approval_does_not_keep_the_filled_party(): void {
+        [$invoice] = $this->ownedInvoice('receive');
+        $payment   = $this->partylessDraft($invoice, ['paid_amount' => 2_000_000]);
+
+        try {
+            app(PaymentEntryService::class)->onApproved($payment->fresh());
+            $this->fail('Persetujuan harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('paid_amount', $exception->errors());
+        }
+
+        $this->assertSame(self::NO_PARTY, $this->storedParty($payment->id));
     }
 
     // ---------------------------------------------------------------------------------------------------------
