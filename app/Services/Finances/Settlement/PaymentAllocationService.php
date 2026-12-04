@@ -23,9 +23,11 @@ use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Utils;
 use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -54,6 +56,9 @@ use LogicException;
  *   faktur lain milik pihak yang sama. Alokasinya tanpa Payment Entry (`source_type`/`source_id` = retur).
  * - `applyAdvance()`: uang muka Payment Entry yang sudah `paid` dipakai melunasi faktur, dengan jurnal reklasifikasi.
  * `reverseAllocation()` (kedua posisi sakelar) membatalkan satu alokasi dari jalur itu.
+ *
+ * Pemindahan data lama (Task 9, `finance:backfill-allocations`; kedua posisi sakelar): `backfillLegacyPayments()`,
+ * `backfillPaymentJournal()`, `backfillReturnCredit()`; `assessReturnCredit()` dipakai juga rekonsiliasi dan readiness.
  *
  * `allocateCredit()`, `applyAdvance()`, dan `reverseAllocation()` belum punya pemanggil HTTP (UI di Task 10). Seperti
  * method lain di sini, ketiganya TIDAK memeriksa izin maupun cabang: pemanggil wajib memeriksa izin pengguna dan bahwa
@@ -382,6 +387,455 @@ final class PaymentAllocationService {
 
             return $amount->isPositive() ? $this->applyCredit($locked, $original, $amount, 'return_against') : null;
         });
+    }
+
+    /**
+     * Pembayaran lama yang belum dipindahkan (Requirement 10.1, 12.2c): Payment Entry `paid`/`approved` yang menunjuk
+     * dokumen tetapi tidak punya satu pun baris alokasi. Uang muka tanpa dokumen tidak termasuk (keputusan
+     * 4 Desember 2026, R3). Dibaca tanpa global scope: data contoh, semua cabang, dan baris terhapus ikut. Read-only.
+     *
+     * @return Builder atas `payment_entries as p`
+     */
+    public function legacyPaymentsQuery(): Builder {
+        return DB::table('payment_entries as p')
+            ->whereNotNull('p.paymentable_type')
+            ->whereNotNull('p.paymentable_id')
+            ->where(fn (Builder $applied) => $applied
+                ->whereJsonContains('p.status', FormStatus::PAID->value)
+                ->orWhereJsonContains('p.status', FormStatus::APPROVED->value))
+            ->whereJsonDoesntContain('p.status', FormStatus::CANCELED->value)
+            ->whereNotExists(fn (Builder $rows) => $rows->select(DB::raw('1'))
+                ->from('payment_allocations as pa')
+                ->whereColumn('pa.payment_entry_id', 'p.id'));
+    }
+
+    /**
+     * Memindahkan seluruh pembayaran lama satu dokumen menjadi alokasi `invoice` bertanda `legacy` (Requirement
+     * 10.1-10.3). Satu transaksi per dokumen: dokumen dikunci, lalu Payment Entry urut id. Tidak mengubah total
+     * terbayar, status, jadwal, atau jurnal apa pun (tanpa restatement): jumlah alokasi sama dengan `paid_amount`
+     * Payment Entry, yaitu jumlah yang dulu ditambahkan ke dokumen. Aman diulang: pembayaran yang sudah punya baris
+     * tidak terbaca lagi.
+     *
+     * Dinilai per dokumen, bukan per pembayaran: bila jumlah alokasi sesudahnya akan melebihi `paid_amount` dokumen,
+     * tidak ada cara menentukan pembayaran mana yang benar, sehingga semuanya dibiarkan dan dilaporkan.
+     *
+     * @param  bool  $dryRun  true: hanya menilai; tidak mengunci dan tidak menulis
+     * @return array{document_code: string|null, paid: string|null, total: string|null, warnings: list<string>, payments: list<array{id: string, code: string|null, amount: string, problem: string|null, warnings: list<string>}>}
+     *                                                                                                                                                                                                                              `problem` terisi = tidak dipindahkan
+     */
+    public function backfillLegacyPayments(string $type, string $id, bool $dryRun = false): array {
+        if ($dryRun) {
+            return $this->processLegacyPayments($type, $id, write: false);
+        }
+
+        return DB::transaction(fn (): array => $this->processLegacyPayments($type, $id, write: true));
+    }
+
+    /**
+     * Mengisi `journal_id` alokasi `invoice` aktif sebuah Payment Entry `paid` yang masih kosong (mis. dibuat sebelum
+     * jurnalnya ditautkan) dengan jurnal pembayaran itu sendiri (Requirement 5.7). Hanya bila jurnalnya tepat satu.
+     *
+     * @return string `linked`, `journal_missing`, `journal_ambiguous`, atau `skipped` (tidak ada lagi yang perlu diisi)
+     */
+    public function backfillPaymentJournal(string $paymentId, bool $dryRun = false): string {
+        $process = function () use ($paymentId, $dryRun): string {
+            $payment = PaymentEntry::query()->withoutGlobalScopes()->whereKey($paymentId)->first();
+            if ($payment === null) {
+                return 'skipped';
+            }
+            if (! $dryRun) {
+                $this->lockDocuments($payment);
+                $payment = PaymentEntry::query()->withoutGlobalScopes()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
+            }
+            $status = (array) $payment->status;
+            if (! \in_array(FormStatus::PAID, $status, true) || \in_array(FormStatus::CANCELED, $status, true)
+                || ! $this->activeAllocations($payment)->where('kind', PaymentAllocation::KIND_INVOICE)->whereNull('journal_id')->exists()) {
+                return 'skipped';
+            }
+
+            $journals = $this->ownJournals($paymentId);
+            if ($journals->count() !== 1) {
+                return $journals->isEmpty() ? 'journal_missing' : 'journal_ambiguous';
+            }
+            if (! $dryRun) {
+                $this->attachJournal($payment, (string) $journals->first()->id);
+            }
+
+            return 'linked';
+        };
+
+        return $dryRun ? $process() : DB::transaction($process);
+    }
+
+    /**
+     * Menilai sebuah retur terposting tanpa nota kredit aktif tanpa menulis atau mengunci apa pun (Requirement 9.1(e),
+     * 10.5, 12.2(e)).
+     *
+     * @param  BigDecimal|null  $planned  nota kredit yang direncanakan ke faktur asal yang sama pada dry-run ini
+     * @param  bool  $restoreReversed  nilai juga retur yang nota kreditnya pernah dibalik (keputusan 4 Desember 2026, J1)
+     * @param  bool  $assumeLegacyMigrated  dry-run backfill: anggap pembayaran lama yang dapat dipindahkan sudah dipindahkan
+     */
+    public function assessReturnCredit(Model $return, ?BigDecimal $planned = null, bool $restoreReversed = false, bool $assumeLegacyMigrated = false): ReturnCreditAssessment {
+        $originalId = $return->getAttribute('return_against_id');
+        $original   = $originalId === null || ! isset(self::DOCUMENT_DIRECTIONS[$return::class])
+            ? null
+            : $this->unscoped($return::class)->whereKey($originalId)->first();
+
+        return $this->assessCredit($return, $original, $planned ?? BigDecimal::zero(), $restoreReversed, $assumeLegacyMigrated);
+    }
+
+    /**
+     * Memindahkan satu retur yang disetujui sebelum sakelar nyala menjadi nota kredit ke faktur asalnya (Requirement
+     * 10.5; keputusan 4 Desember 2026, R1), dengan aturan, jumlah, dan jurnal selisih kurs yang sama dengan nota kredit
+     * otomatis. Berlaku pada kedua posisi sakelar. Tanggal alokasi dan jurnalnya sama dengan nota kredit otomatis: yang
+     * paling akhir di antara hari ini dan tanggal faktur asal, sehingga tanggal lampau tidak berubah.
+     *
+     * Retur yang nota kreditnya pernah dibalik dilewati (U-8-5), kecuali operator memintanya (`$restoreReversed`;
+     * keputusan 4 Desember 2026, J1). Hanya `finance:backfill-allocations` yang memanggil method ini.
+     *
+     * @return ReturnCreditAssessment `moved` bila nota kreditnya ditulis; selain itu alasan tidak dipindahkan
+     */
+    public function backfillReturnCredit(Model $return, bool $restoreReversed = false): ReturnCreditAssessment {
+        $originalId = $return->getAttribute('return_against_id');
+        if (! isset(self::DOCUMENT_DIRECTIONS[$return::class]) || $originalId === null) {
+            return new ReturnCreditAssessment(ReturnCreditAssessment::NOT_APPLICABLE, 'not_return');
+        }
+
+        try {
+            return DB::transaction(function () use ($return, $originalId, $restoreReversed): ReturnCreditAssessment {
+                $type       = $return::class;
+                $references = [[$type, (string) $return->getKey()], [$type, (string) $originalId]];
+                sort($references);
+                $documents = [];
+                foreach ($references as [$documentType, $documentId]) {
+                    $documents[$documentId] = $this->unscoped($documentType)->whereKey($documentId)->lockForUpdate()->first();
+                }
+                $locked   = $documents[(string) $return->getKey()];
+                $original = $documents[(string) $originalId];
+                if ($locked === null) {
+                    return new ReturnCreditAssessment(ReturnCreditAssessment::NOT_APPLICABLE, 'not_return');
+                }
+
+                $assessment = $this->assessCredit($locked, $original, BigDecimal::zero(), $restoreReversed, false);
+                if ($assessment->status !== ReturnCreditAssessment::MOVABLE) {
+                    return $assessment;
+                }
+                $this->applyCredit($locked, $original, BigDecimal::of($assessment->amount), 'return_against');
+
+                return new ReturnCreditAssessment(ReturnCreditAssessment::MOVED, amount: $assessment->amount);
+            });
+        } catch (ValidationException $e) {
+            return $this->rejectedAssessment($e);
+        }
+    }
+
+    private function assessCredit(Model $return, ?Model $original, BigDecimal $planned, bool $restoreReversed, bool $assumeLegacyMigrated): ReturnCreditAssessment {
+        $skip  = fn (string $reason): ReturnCreditAssessment => new ReturnCreditAssessment(ReturnCreditAssessment::NOT_APPLICABLE, $reason);
+        $block = fn (string $reason): ReturnCreditAssessment => new ReturnCreditAssessment(ReturnCreditAssessment::BLOCKED, $reason);
+        $never = fn (string $reason): ReturnCreditAssessment => new ReturnCreditAssessment(ReturnCreditAssessment::IMPOSSIBLE, $reason);
+
+        if (! isset(self::DOCUMENT_DIRECTIONS[$return::class])) {
+            return $skip('not_return');
+        }
+        if (! $this->isPostedReturn($return)) {
+            return $skip('not_posted');
+        }
+        $credits = fn (): Builder => DB::table('payment_allocations')
+            ->where('source_type', $return->getMorphClass())
+            ->where('source_id', $return->getKey())
+            ->where('kind', PaymentAllocation::KIND_CREDIT_NOTE);
+        if ($credits()->where('status', PaymentAllocation::STATUS_ACTIVE)->exists()) {
+            return $skip('already_credited');
+        }
+        if ($original === null) {
+            return $block('original_missing');
+        }
+        if (! $this->isPayable($original) || $original->getAttribute('return_against_id') !== null) {
+            return $block('original_not_payable');
+        }
+
+        $open = $this->remaining($original)->minus($planned);
+        if (! $open->isPositive()) {
+            return new ReturnCreditAssessment(ReturnCreditAssessment::NOTHING);
+        }
+
+        // Pembayaran lama yang belum dipindahkan tidak terlihat oleh pemeriksaan riwayat maupun pengembalian dana.
+        $plannedRefund = BigDecimal::zero();
+        foreach ([$original, $return] as $document) {
+            $pending = $this->legacyPaymentsQuery()->where('p.paymentable_type', $document->getMorphClass())->where('p.paymentable_id', $document->getKey())->exists();
+            if (! $pending) {
+                continue;
+            }
+            if (! $assumeLegacyMigrated) {
+                return $block('legacy_payments_pending');
+            }
+            $plan = $this->backfillLegacyPayments($document::class, (string) $document->getKey(), dryRun: true);
+            if (collect($plan['payments'])->contains(fn (array $payment): bool => $payment['problem'] !== null)) {
+                return $block('legacy_payments_pending');
+            }
+            $currencies = $this->documentCurrencies($document, $document);
+            if ($currencies['base'] !== '' && $currencies['invoice'] !== $currencies['base']) {
+                return new ReturnCreditAssessment(ReturnCreditAssessment::BLOCKED, 'rejected', message: __('finances/paymentAllocation.errors.settlement_history_mixed', [
+                    'payments' => implode(', ', array_map(fn (array $payment): string => (string) ($payment['code'] ?? $payment['id']), $plan['payments'])),
+                ]));
+            }
+            if ($document === $return) {
+                $plannedRefund = $this->sum(collect($plan['payments'])->pluck('amount'));
+            }
+        }
+
+        $column      = $original instanceof SalesInvoice ? 'customer_id' : 'supplier_id';
+        $returnOwner = (string) $return->getAttribute($column);
+        $owner       = (string) $original->getAttribute($column);
+        if ($returnOwner !== '' && $owner !== '' && $returnOwner !== $owner) {
+            return $never('party_differs');
+        }
+        if (! $this->hasSameCurrency($return, $original)) {
+            return $never('currency_differs');
+        }
+        if (! $this->hasSameOwner($return, $original)) {
+            return $block('party_missing');
+        }
+
+        $credit = $this->remaining($return)->minus($plannedRefund);
+        if (! $credit->isPositive()) {
+            $refunded = $this->sum(DB::table('payment_allocations as a')
+                ->join('payment_entries as p', 'p.id', '=', 'a.payment_entry_id')
+                ->where('a.allocatable_type', $return->getMorphClass())
+                ->where('a.allocatable_id', $return->getKey())
+                ->where('a.status', PaymentAllocation::STATUS_ACTIVE)
+                ->where('a.kind', PaymentAllocation::KIND_INVOICE)
+                ->whereNull('p.deleted_at')
+                ->whereJsonDoesntContain('p.status', FormStatus::CANCELED->value)
+                ->pluck('a.allocated_amount'))->plus($plannedRefund);
+
+            // "Tidak mungkin" hanya bila pengembalian dananya terbukti dari alokasi yang masih berlaku.
+            return $refunded->plus(self::ROUNDING_TOLERANCE)->isGreaterThanOrEqualTo($this->decimal($return->getAttribute('amount')))
+                ? $never('fully_refunded')
+                : $block('no_open_credit');
+        }
+
+        if (! $restoreReversed && $credits()->where('allocatable_id', $original->getKey())->exists()) {
+            return $block('reversed');
+        }
+
+        $amount = $open->isLessThan($credit) ? $open : $credit;
+        try {
+            $currencies = $this->documentCurrencies($original, $return);
+            $this->assertHistoryNotMixed(null, $original, $currencies, 'return_against', locking: false);
+            $this->assertHistoryNotMixed(null, $return, $currencies, 'return_against', locking: false);
+            $realized = BigDecimal::of($this->creditAmounts($return, $original, $amount, $currencies, 'return_against', locking: false)->realizedFx);
+            if (! $realized->isZero()) {
+                app(AllocationReclassPoster::class)->assertCreditNoteAccount(
+                    $realized->isPositive() ? AccountRole::FxGain : AccountRole::FxLoss,
+                    $return,
+                    $this->latestDate(CarbonImmutable::now(), $original->getAttribute('date')),
+                );
+            }
+        } catch (ValidationException $e) {
+            return $this->rejectedAssessment($e);
+        }
+
+        return new ReturnCreditAssessment(ReturnCreditAssessment::MOVABLE, amount: (string) $amount->toScale(self::SCALE));
+    }
+
+    private function rejectedAssessment(ValidationException $e): ReturnCreditAssessment {
+        return new ReturnCreditAssessment(ReturnCreditAssessment::BLOCKED, 'rejected', message: implode(' ', array_merge(...array_values($e->errors()))));
+    }
+
+    /**
+     * Model dokumen tanpa saringan data contoh dan cabang: perintah konsol bekerja atas seluruh data. Dokumen terhapus
+     * tetap tersaring kecuali pemanggil memakai `withTrashed()`.
+     *
+     * @param  class-string<Model>  $type
+     */
+    private function unscoped(string $type): EloquentBuilder {
+        return $type::query()->withoutGlobalScope('exclude_example_data')->withoutGlobalScope('branch');
+    }
+
+    /**
+     * Jurnal posting milik sebuah Payment Entry yang masih berlaku (bukan pembalik, bukan reklasifikasi uang muka).
+     *
+     * @return Collection<int, object{id: string, transaction_date: string}>
+     */
+    private function ownJournals(string $paymentId): Collection {
+        return DB::table('journals')
+            ->where('source_type', (new PaymentEntry)->getMorphClass())
+            ->where('source_id', $paymentId)
+            ->where('status', JournalStatus::Posted->value)
+            ->whereNull('reverses_journal_id')
+            ->where(fn (Builder $key) => $key->whereNull('posting_key')->orWhere('posting_key', 'not like', '%:' . PaymentAllocation::KIND_ADVANCE_APPLICATION . ':%'))
+            ->orderBy('id')
+            ->get(['id', 'transaction_date']);
+    }
+
+    /**
+     * Isi `backfillLegacyPayments()`.
+     *
+     * @return array{document_code: string|null, paid: string|null, total: string|null, warnings: list<string>, payments: list<array{id: string, code: string|null, amount: string, problem: string|null, warnings: list<string>}>}
+     */
+    private function processLegacyPayments(string $type, string $id, bool $write): array {
+        $document = null;
+        if (isset(self::DOCUMENT_DIRECTIONS[$type])) {
+            $query    = $type::query()->withoutGlobalScopes()->whereKey($id);
+            $document = ($write ? $query->lockForUpdate() : $query)->first();
+        }
+
+        $candidates = $this->legacyPaymentsQuery()->where('p.paymentable_type', $type)->where('p.paymentable_id', $id)->orderBy('p.id')->pluck('p.id')->all();
+        $query      = PaymentEntry::query()->withoutGlobalScopes()->whereKey($candidates)->orderBy('id');
+        $payments   = ($write ? $query->lockForUpdate() : $query)->get();
+        if ($write) {
+            // Dibaca ulang sesudah kunci: pembatalan atau backfill lain dapat mendahului.
+            $still    = $this->legacyPaymentsQuery()->whereIn('p.id', $candidates)->pluck('p.id')->flip();
+            $payments = $payments->filter(fn (PaymentEntry $payment): bool => $still->has($payment->getKey()));
+        }
+
+        $result = ['document_code' => $document?->getAttribute('code'), 'paid' => null, 'total' => null, 'warnings' => [], 'payments' => []];
+        if ($payments->isEmpty()) {
+            return $result;
+        }
+
+        $exceeds = false;
+        if ($document !== null) {
+            $existing = $this->sum(DB::table('payment_allocations')
+                ->where('allocatable_type', $type)
+                ->where('allocatable_id', $id)
+                ->where('status', PaymentAllocation::STATUS_ACTIVE)
+                ->where('kind', '!=', PaymentAllocation::KIND_CREDIT_NOTE)
+                ->pluck('allocated_amount'));
+            $total = $payments->reduce(function (BigDecimal $sum, PaymentEntry $payment): BigDecimal {
+                $amount = $this->decimal($payment->paid_amount);
+
+                return $amount->isPositive() ? $sum->plus($amount) : $sum;
+            }, $existing);
+            $paid               = $this->decimal($document->getAttribute('paid_amount'));
+            $exceeds            = $total->isGreaterThan($paid);
+            $result['warnings'] = $this->legacyDocumentWarnings($document, $paid, $total);
+            $result['paid']     = (string) $paid->toScale(self::SCALE);
+            $result['total']    = (string) $total->toScale(self::SCALE);
+        }
+
+        foreach ($payments as $payment) {
+            $amount     = $this->decimal($payment->paid_amount);
+            $currencies = $document === null ? null : $this->currencies($payment, $document);
+            $problem    = match (true) {
+                ! isset(self::DOCUMENT_DIRECTIONS[$type])         => 'document_type',
+                $document === null                                => 'document_missing',
+                $payment->deleted_at !== null                     => 'payment_deleted',
+                ! $amount->isPositive()                           => 'amount_not_positive',
+                $currencies['invoice'] !== $currencies['payment'] => 'currency_differs',
+                $exceeds                                          => 'exceeds_paid',
+                default                                           => null,
+            };
+            $warnings = $problem === null ? $this->writeLegacyAllocation($payment, $document, $currencies, $amount, $write) : [];
+
+            $result['payments'][] = [
+                'id'       => (string) $payment->getKey(),
+                'code'     => $payment->code,
+                'amount'   => (string) $amount->toScale(self::SCALE),
+                'problem'  => $problem,
+                'warnings' => $warnings,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Ketidakkonsistenan dokumen yang dilaporkan tetapi tidak diperbaiki (Requirement 10.3; tanpa restatement).
+     *
+     * @param  BigDecimal  $total  jumlah alokasi sesudah pemindahan
+     * @return list<string>
+     */
+    private function legacyDocumentWarnings(Model $document, BigDecimal $paid, BigDecimal $total): array {
+        $warnings = [];
+        if ($paid->isGreaterThan($total)) {
+            $warnings[] = 'paid_unexplained';
+        }
+
+        $schedules = DB::table('payment_schedules')
+            ->where('payment_scheduleable_type', $document->getMorphClass())
+            ->where('payment_scheduleable_id', $document->getKey())
+            ->whereNull('deleted_at')
+            ->get(['payment_amount', 'paid_amount']);
+        if ($schedules->isNotEmpty()) {
+            $capacity = $this->sum($schedules->pluck('payment_amount'));
+            $expected = $paid->isGreaterThan($capacity) ? $capacity : $paid;
+            if ($this->sum($schedules->pluck('paid_amount'))->minus($expected)->abs()->isGreaterThan(self::ROUNDING_TOLERANCE)) {
+                $warnings[] = 'schedule_mismatch';
+            }
+        }
+
+        if ($paid->plus($this->decimal($document->getAttribute('credited_amount')))->minus($this->decimal($document->getAttribute('amount')))->isGreaterThan(self::ROUNDING_TOLERANCE)) {
+            $warnings[] = 'over_document';
+        }
+        if ($document->getAttribute('deleted_at') !== null) {
+            $warnings[] = 'document_deleted';
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Satu alokasi historis (Requirement 10.2): `legacy`, tanpa selisih kurs, kurs dari kedua dokumen bila ada (kosong:
+     * nilai dasar = jumlah apa adanya, seperti jurnal lamanya). `journal_id` = jurnal pembayaran itu sendiri bila tepat
+     * satu; tanggal efektifnya mengikuti jurnal itu (K2), selain itu tanggal pembayaran.
+     *
+     * @param  array{invoice: string, payment: string, base: string}  $currencies
+     * @return list<string> peringatan
+     */
+    private function writeLegacyAllocation(PaymentEntry $payment, Model $document, array $currencies, BigDecimal $amount, bool $write): array {
+        $warnings = [];
+        $rateOf   = function (string $currency, mixed $rate) use ($currencies, &$warnings): ?string {
+            if ($currency === $currencies['base']) {
+                return '1';
+            }
+            $rounded = Decimal::roundHalfUp(Decimal::normalize($rate ?? 0), 8);
+            if (Decimal::compare($rounded, '0') <= 0) {
+                $warnings[] = 'rate_missing';
+
+                return null;
+            }
+
+            return $rounded;
+        };
+        $invoiceRate = $rateOf($currencies['invoice'], $document->getAttribute('exchange_rate'));
+        $paymentRate = $rateOf($currencies['payment'], $payment->exchange_rate);
+
+        $journals = $this->ownJournals((string) $payment->getKey());
+        $journal  = $journals->count() === 1 ? $journals->first() : null;
+        if ($journal === null) {
+            $warnings[] = $journals->isEmpty() ? 'journal_missing' : 'journal_ambiguous';
+        }
+        if ($this->ownership->conflictsWithInvoice($payment, $document)) {
+            $warnings[] = 'party_differs';
+        }
+
+        if ($write) {
+            $minorUnit = $this->minorUnit($currencies['base']);
+            $atRate    = fn (?string $rate): string => (string) $amount->multipliedBy($rate ?? '1')->toScale($minorUnit, RoundingMode::HalfUp)->toScale(self::SCALE);
+
+            PaymentAllocation::query()->forceCreate([
+                'payment_entry_id'     => $payment->getKey(),
+                'allocatable_type'     => $document->getMorphClass(),
+                'allocatable_id'       => $document->getKey(),
+                'kind'                 => PaymentAllocation::KIND_INVOICE,
+                'allocated_amount'     => (string) $amount->toScale(self::SCALE),
+                'payment_amount'       => (string) $amount->toScale(self::SCALE),
+                'invoice_rate'         => $invoiceRate,
+                'payment_rate'         => $paymentRate,
+                'base_at_invoice_rate' => $atRate($invoiceRate),
+                'base_at_payment_rate' => $atRate($paymentRate),
+                'realized_fx'          => '0',
+                'status'               => PaymentAllocation::STATUS_ACTIVE,
+                'allocated_at'         => $this->periods->businessDay(CarbonImmutable::parse($journal?->transaction_date ?? $payment->date ?? CarbonImmutable::now())),
+                'legacy'               => true,
+                'journal_id'           => $journal?->id,
+                'is_example'           => (bool) $payment->getAttribute('is_example'),
+            ]);
+        }
+
+        return array_values(array_unique($warnings));
     }
 
     /**
@@ -1301,10 +1755,11 @@ final class PaymentAllocationService {
      * @param  array{invoice: string, payment: string, base: string}  $currencies
      * @param  bool  $returnBooked  false sebelum retur disetujui: jurnalnya belum ada, sehingga kredit yang menghabiskan
      *                              retur belum dapat dihitung pembulatannya dan kedua sisinya memakai `jumlah x kurs`
+     * @param  bool  $locking  false hanya untuk penilaian tanpa menulis: riwayat alokasi tidak dibaca ulang dengan kunci
      *
      * @throws InvalidAllocationException
      */
-    private function creditAmounts(Model $return, Model $target, BigDecimal $amount, array $currencies, string $field, bool $returnBooked = true): SettlementAmounts {
+    private function creditAmounts(Model $return, Model $target, BigDecimal $amount, array $currencies, string $field, bool $returnBooked = true, bool $locking = true): SettlementAmounts {
         $direction = self::DOCUMENT_DIRECTIONS[$target::class];
         $isForeign = $currencies['base'] !== '' && $currencies['invoice'] !== $currencies['base'];
         // Pada nota kredit "kurs pembayaran" adalah kurs retur.
@@ -1327,8 +1782,8 @@ final class PaymentAllocationService {
             $amounts      = $this->withBases(
                 $amounts,
                 $direction,
-                $usesUpTarget ? $this->remainingBase($target, $currencies, $amount, $atInvoice, $field) : $atInvoice,
-                $usesUpReturn && $returnBooked ? $this->remainingBase($return, $currencies, $amount, $atReturn, $field) : $atReturn,
+                $usesUpTarget ? $this->remainingBase($target, $currencies, $amount, $atInvoice, $field, $locking) : $atInvoice,
+                $usesUpReturn && $returnBooked ? $this->remainingBase($return, $currencies, $amount, $atReturn, $field, $locking) : $atReturn,
             );
         }
 

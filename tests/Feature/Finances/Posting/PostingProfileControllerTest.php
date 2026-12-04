@@ -220,6 +220,10 @@ class PostingProfileControllerTest extends TestCase {
             public function blockers(): array {
                 return [];
             }
+
+            public function notices(): array {
+                return [];
+            }
         });
         $expected = ['customer_advance', 'supplier_advance', 'fx_gain', 'fx_loss', 'payment_difference'];
 

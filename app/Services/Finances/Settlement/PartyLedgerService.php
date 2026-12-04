@@ -3,6 +3,7 @@
 namespace App\Services\Finances\Settlement;
 
 use App\Enums\JournalStatus;
+use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
@@ -87,6 +88,117 @@ final class PartyLedgerService {
             ->where('gl.transaction_date', '<', $this->endExclusive($asOf));
 
         return $this->net($query);
+    }
+
+    /**
+     * Saldo sub-ledger tiap akun kontrol pada akhir hari `$asOf` (definisi K7): jumlah seluruh pihak dan baris "tanpa
+     * pihak". Dipakai rekonsiliasi (Requirement 9.1a).
+     *
+     * @return array<string, string> id akun => saldo debit - kredit, 4 desimal
+     */
+    public function subledgerTotalsByAccount(CarbonInterface|string $asOf): array {
+        return $this->totalsByAccount($this->base(null)->where('gl.transaction_date', '<', $this->endExclusive($asOf)));
+    }
+
+    /**
+     * Saldo buku besar tiap akun kontrol pada akhir hari `$asOf`: seluruh baris aktif, TANPA syarat jurnal. Selisihnya
+     * dengan `subledgerTotalsByAccount()` adalah baris yang tidak terlihat sub-ledger (mis. milik jurnal `voided` yang
+     * barisnya masih aktif).
+     *
+     * @return array<string, string> id akun => saldo debit - kredit, 4 desimal
+     */
+    public function ledgerTotalsByAccount(CarbonInterface|string $asOf): array {
+        return $this->totalsByAccount(
+            DB::table('general_ledgers as gl')
+                ->whereNull('gl.deleted_at')
+                ->whereIn('gl.account_id', $this->controlAccounts->ids())
+                ->where('gl.transaction_date', '<', $this->endExclusive($asOf)),
+        );
+    }
+
+    /**
+     * Pihak yang punya baris akun kontrol sampai akhir hari `$asOf`, urut jenis lalu id, dibaca per kelompok.
+     *
+     * @return iterable<array{type: string, id: string}>
+     */
+    public function partiesWithEntries(CarbonInterface|string $asOf, int $chunk = 500): iterable {
+        $end    = $this->endExclusive($asOf);
+        $cursor = null;
+        do {
+            $parties = $this->base(null)
+                ->whereNotNull('gl.partyable_type')
+                ->whereNotNull('gl.partyable_id')
+                ->where('gl.transaction_date', '<', $end)
+                ->when($cursor !== null, fn (Builder $query) => $query->where(fn (Builder $after) => $after
+                    ->where('gl.partyable_type', '>', $cursor['type'])
+                    ->orWhere(fn (Builder $same) => $same->where('gl.partyable_type', $cursor['type'])->where('gl.partyable_id', '>', $cursor['id']))))
+                ->select(['gl.partyable_type', 'gl.partyable_id'])
+                ->distinct()
+                ->orderBy('gl.partyable_type')
+                ->orderBy('gl.partyable_id')
+                ->limit($chunk)
+                ->get();
+
+            foreach ($parties as $row) {
+                $cursor = ['type' => (string) $row->partyable_type, 'id' => (string) $row->partyable_id];
+                yield $cursor;
+            }
+        } while ($parties->count() === $chunk);
+    }
+
+    /**
+     * Bagian saldo tiap pihak yang berasal dari jurnal di luar sub-ledger (mis. Journal Voucher berpihak), yang tidak
+     * pernah menjadi open item (keputusan pemilik produk 4 Desember 2026, U-9-2). Sengaja ketat agar selisih sungguhan
+     * tidak ikut dikecualikan: sumber jurnalnya bukan Sales Invoice, Purchase Invoice, atau Payment Entry (retur
+     * termasuk jenis invoice) DAN barisnya merujuk sumber jurnal itu sendiri; jurnal tanpa sumber: merujuk jurnalnya.
+     *
+     * @return array<string, array<string, string>> jenis pihak => id pihak => saldo debit - kredit, 4 desimal
+     */
+    public function balancesOutsideSubledger(CarbonInterface|string $asOf): array {
+        $journal = (new Journal)->getMorphClass();
+
+        $rows = $this->base(null)
+            ->whereNotNull('gl.partyable_type')
+            ->whereNotNull('gl.partyable_id')
+            ->where('gl.transaction_date', '<', $this->endExclusive($asOf))
+            ->where(fn (Builder $outside) => $outside
+                ->where(fn (Builder $manual) => $manual
+                    ->whereNull('j.source_type')
+                    ->where('gl.referenceable_type', $journal)
+                    ->whereColumn('gl.referenceable_id', 'j.id'))
+                ->orWhere(fn (Builder $other) => $other
+                    ->whereNotIn('j.source_type', $this->documentTypes())
+                    ->whereColumn('gl.referenceable_type', 'j.source_type')
+                    ->whereColumn('gl.referenceable_id', 'j.source_id')))
+            ->groupBy('gl.partyable_type', 'gl.partyable_id')
+            ->selectRaw('gl.partyable_type, gl.partyable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+            ->get();
+
+        $balances = [];
+        foreach ($rows as $row) {
+            $balances[$row->partyable_type][$row->partyable_id] = (string) $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->toScale(self::SCALE);
+        }
+
+        return $balances;
+    }
+
+    /**
+     * @return list<string> jenis dokumen yang dapat menjadi open item
+     */
+    private function documentTypes(): array {
+        return [(new SalesInvoice)->getMorphClass(), (new PurchaseInvoice)->getMorphClass(), (new PaymentEntry)->getMorphClass()];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function totalsByAccount(Builder $query): array {
+        $totals = [];
+        foreach ($query->groupBy('gl.account_id')->selectRaw('gl.account_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')->get() as $row) {
+            $totals[(string) $row->account_id] = (string) $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->toScale(self::SCALE);
+        }
+
+        return $totals;
     }
 
     /**
@@ -341,7 +453,7 @@ final class PartyLedgerService {
             ->where('gl.partyable_type', $partyType)
             ->where('gl.partyable_id', $partyId)
             ->where('gl.transaction_date', '<', $end)
-            ->whereIn('gl.referenceable_type', [(new SalesInvoice)->getMorphClass(), (new PurchaseInvoice)->getMorphClass(), (new PaymentEntry)->getMorphClass()])
+            ->whereIn('gl.referenceable_type', $this->documentTypes())
             ->groupBy('gl.referenceable_type', 'gl.referenceable_id')
             ->selectRaw('gl.referenceable_type, gl.referenceable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
             ->get();
