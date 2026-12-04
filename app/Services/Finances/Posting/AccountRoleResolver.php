@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * Mengubah peran akun menjadi akun nyata (Finance Fase 2, Requirement 3). Urutan lapis tetap:
  *
+ * 0. akun yang dipatok konteks (`pinnedAccounts[role]`; Finance Fase 4, Requirement 5.8): akun tempat saldo yang sedang
+ *    dipindahkan benar-benar tercatat di buku besar, walau pemetaan profil sudah berubah;
  * 1. akun master yang dibawa `PostingContext` (`masterAccounts[role]`);
  * 2. aturan akun bersyarat pada profil `active` yang berlaku pada tanggal transaksi (`AccountRuleMatcher`);
  * 3. akun default peran pada profil itu;
@@ -64,6 +66,12 @@ final class AccountRoleResolver {
         $enum      = $role instanceof AccountRole ? $role : AccountRole::tryFrom($roleValue);
         $day       = $this->businessDay($ctx);
         $layers    = [];
+
+        // Lapis 0: akun yang saldonya sedang dipindahkan, dibaca dari buku besar oleh pemilik dokumen.
+        $pinnedId = $ctx->pinnedAccounts[$roleValue] ?? null;
+        if ($pinnedId !== null && $pinnedId !== '') {
+            return $this->validated($pinnedId, 'pinned', $roleValue, $ctx, $day);
+        }
 
         // Lapis 1: akun master dari konteks (konfigurasi master, bukan input transaksi).
         $masterId = $ctx->masterAccounts[$roleValue] ?? null;

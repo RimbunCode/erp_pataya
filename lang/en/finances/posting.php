@@ -17,6 +17,7 @@ return [
     ],
 
     'layers' => [
+        'pinned'               => 'account holding the moved balance',
         'master'               => 'master account',
         'rules'                => 'conditional account rule',
         'profile'              => 'profile default account',

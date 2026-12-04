@@ -169,13 +169,14 @@ class PaymentEntryHttpTest extends TestCase {
         $this->assertTrue($this->paidAmountPasses([...$input, 'payment_type' => 'internal_transfer']), 'internal_transfer tidak terkena batas atas.');
     }
 
-    public function test_upper_limit_does_not_apply_to_return_documents(): void {
+    public function test_upper_limit_on_a_return_document_is_its_open_credit(): void {
         $invoice = $this->makeUnpaidSalesInvoice(1_000);
         $return  = $this->makeUnpaidSalesInvoice(1_000);
         SalesInvoice::whereKey($return->id)->update(['return_against_id' => $invoice->id]);
+        $input = ['payment_type' => 'pay', 'party_type' => 'customer', 'paymentable' => ['id' => $return->id]];
 
-        $this->assertTrue($this->paidAmountPasses(['payment_type' => 'pay', 'party_type' => 'customer', 'paid_amount' => 5_000, 'paymentable' => ['id' => $return->id]]));
-        $this->assertFalse($this->paidAmountPasses(['payment_type' => 'receive', 'party_type' => 'customer', 'paid_amount' => 5_000, 'paymentable' => ['id' => $invoice->id]]), 'Kontrol: dokumen non-retur tetap dibatasi.');
+        $this->assertTrue($this->paidAmountPasses([...$input, 'paid_amount' => 1_000]), 'Pengembalian dana sebesar kredit terbuka diterima.');
+        $this->assertFalse($this->paidAmountPasses([...$input, 'paid_amount' => 1_001]), 'Di atas kredit terbuka ditolak saat disimpan.');
     }
 
     public function test_update_of_a_draft_payment_entry_succeeds_over_http(): void {
@@ -664,8 +665,8 @@ class PaymentEntryHttpTest extends TestCase {
         DB::table('sales_invoices')->where('id', $return->id)->update(['return_against_id' => $sales->id]);
 
         $this->http()->post('/paymentEntries', $this->partylessPayload('receive', $sales->id, ['party_type' => 'supplier']))->assertSessionHasErrors('partyable');
-        // Pengembalian dana retur penjualan: `pay` dengan pihak `customer` (arah retur, T-3) tidak diisi otomatis.
-        $this->http()->post('/paymentEntries', $this->partylessPayload('pay', $return->id, ['party_type' => 'customer']))->assertSessionHasErrors('partyable');
+        // Arah yang terbalik untuk dokumennya tidak diisi otomatis: `receive` atas retur penjualan.
+        $this->http()->post('/paymentEntries', $this->partylessPayload('receive', $return->id, ['party_type' => 'customer']))->assertSessionHasErrors('partyable');
 
         $this->assertSame(0, PaymentEntry::count());
     }
@@ -684,16 +685,18 @@ class PaymentEntryHttpTest extends TestCase {
         $this->assertSame([$party['partyable_type'], $party['partyable_id']], [$line->partyable_type, $line->partyable_id]);
     }
 
-    public function test_approving_a_partyless_refund_of_a_return_leaves_the_party_empty(): void {
+    /** Keputusan pemilik produk 4 Desember 2026 (R2): arah retur sudah diputuskan, jadi pihaknya ikut diisi (K-2). */
+    public function test_approving_a_partyless_refund_of_a_return_fills_the_owner(): void {
         [$original] = $this->ownedInvoice('receive');
-        $return     = $this->salesInvoiceOf($this->makeCustomerId());
+        $customerId = $this->makeCustomerId();
+        $return     = $this->salesInvoiceOf($customerId);
         DB::table('sales_invoices')->where('id', $return->id)->update(['return_against_id' => $original->id]);
         $payment = $this->partylessDraft($return->fresh(), ['payment_type' => 'pay']);
 
         app(PaymentEntryService::class)->onApproved($payment->fresh());
 
         $this->assertContains(FormStatus::PAID, $payment->fresh()->status);
-        $this->assertSame(self::NO_PARTY, $this->storedParty($payment->id));
+        $this->assertEquals(['party_type' => 'customer', 'partyable_type' => Customer::class, 'partyable_id' => $customerId], $this->storedParty($payment->id));
     }
 
     public function test_a_rejected_approval_does_not_keep_the_filled_party(): void {

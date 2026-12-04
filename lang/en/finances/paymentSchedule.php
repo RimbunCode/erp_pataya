@@ -24,6 +24,7 @@ return [
         'payment_method'             => 'Payment Method',
         'payment_method.placeholder' => 'Select a payment method',
         'outstanding_amount'         => 'Outstanding Amount',
+        'credited_amount'            => 'Credit Note Amount',
         'invoice_portion'            => 'Invoice Portion',
         'currency_code'              => 'Currency',
         'exchange_rate'              => 'Exchange Rate',

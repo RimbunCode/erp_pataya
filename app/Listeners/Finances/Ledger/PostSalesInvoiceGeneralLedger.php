@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Finances\Posting\PostingGateway;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Sales\Accounting\SalesInvoicePostingContextFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,7 +23,7 @@ class PostSalesInvoiceGeneralLedger implements ShouldQueue {
     public array $backoff = [10, 30, 60];
 
     public function handle(SalesInvoiceGeneralLedgerPostingRequested $event): void {
-        DB::transaction(function () use ($event) {
+        $posted = DB::transaction(function () use ($event): bool {
             $salesInvoice = $event->salesInvoice;
 
             // Gateway Posting Engine (Finance Fase 2, Task 8.2; closure legacy dihapus Task 14.1): akun datang dari peran
@@ -35,7 +36,7 @@ class PostSalesInvoiceGeneralLedger implements ShouldQueue {
 
             // Q-P2-12: jangan menimpa `skipped` (dokumen dibatalkan sebelum job berjalan) menjadi `posted`.
             if ($outcome->isSkipped()) {
-                return;
+                return false;
             }
 
             GlPostingStatus::where('referenceable_type', $salesInvoice::class)
@@ -44,7 +45,18 @@ class PostSalesInvoiceGeneralLedger implements ShouldQueue {
                     'status'    => FormStatus::POSTED->value,
                     'posted_at' => now(),
                 ]);
+
+            return true;
         });
+
+        // Posting masuk antrean: nota kredit retur baru dapat dibuat sesudah jurnalnya ada (Finance Fase 4,
+        // Requirement 6.1). Pada posting langsung dokumennya belum berstatus `returned`, jadi service invoice yang
+        // membuatnya. Sengaja di luar transaksi posting: persetujuan retur sudah tersimpan, sehingga kredit yang ditolak
+        // tidak boleh ikut membuang jurnalnya. Job tetap gagal dan terlihat pada status posting; mengulangnya aman karena
+        // posting idempoten.
+        if ($posted && $event->isReturn) {
+            app(PaymentAllocationService::class)->autoAllocateCreditNote($event->salesInvoice->fresh());
+        }
     }
 
     public function failed(SalesInvoiceGeneralLedgerPostingRequested $event, Throwable $e): void {

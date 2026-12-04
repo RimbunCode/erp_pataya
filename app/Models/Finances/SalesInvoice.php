@@ -28,6 +28,7 @@ class SalesInvoice extends Model {
         'amount'                           => 'float',
         'amount_base_currency'             => 'float',
         'paid_amount'                      => 'float',
+        'credited_amount'                  => 'float',
         'paid_amount_base_currency'        => 'float',
         'outstanding_amount'               => 'float',
         'outstanding_amount_base_currency' => 'float',
@@ -161,6 +162,9 @@ class SalesInvoice extends Model {
             'type' => 'currency',
         ],
         'outstanding_amount' => [
+            'type' => 'currency',
+        ],
+        'credited_amount' => [
             'type' => 'currency',
         ],
         'discount_amount' => [
@@ -339,7 +343,7 @@ class SalesInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown'];
+        return ['tax_breakdown', 'credited_amount'];
     }
 
     /**

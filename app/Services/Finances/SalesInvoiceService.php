@@ -386,6 +386,10 @@ class SalesInvoiceService implements SubmitableService {
             app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, CarbonImmutable::parse($salesInvoice->date));
             app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingReceivable, (float) $items->sum('withholding_amount'), $approvedAt);
 
+            // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
+            // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
+            app(PaymentAllocationService::class)->assertReturnCreditNotRefused($salesInvoice);
+
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
@@ -482,6 +486,14 @@ class SalesInvoiceService implements SubmitableService {
                     $status = $returnAgainst->status;
                 }
                 event(new SalesInvoiceReturnStatusChanged($returnAgainst, $status));
+
+                // Sakelar pelunasan nyala: retur mengurangi sisa faktur asal (Finance Fase 4, Requirement 6.1; keputusan
+                // pemilik produk 4 Desember 2026, R1). Sesudah status retur di atas, sehingga status pembayaran faktur asal
+                // mengikuti uang dan kreditnya. Bila posting GL masuk antrean, listener posting yang melakukannya.
+                if (app(PaymentAllocationService::class)->autoAllocateCreditNote($salesInvoice->fresh()) !== null) {
+                    $returnAgainst->refresh();
+                    $salesInvoice->refresh();
+                }
             }
 
             DB::commit();
@@ -716,6 +728,8 @@ class SalesInvoiceService implements SubmitableService {
 
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Diletakkan tepat sebelum update agar urutan kunci (aset, lalu faktur) tidak berubah.
+            // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
+            app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 
             $salesInvoice->update([

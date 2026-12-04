@@ -104,7 +104,7 @@ class UnresolvedAccountRoleException extends RuntimeException {
     /**
      * Sebuah lapis menghasilkan akun yang tidak dapat dipakai (hilang, terhapus, group, nonaktif).
      *
-     * @param  string  $layer  lapis penyebab (`master`/`rules`/`profile`/`legacy`)
+     * @param  string  $layer  lapis penyebab (`pinned`/`master`/`rules`/`profile`/`legacy`)
      * @param  string  $problem  kunci `finances/posting.account_problems.*` (`not_found`/`deleted`/`group`/`disabled`)
      */
     public static function invalidAccount(string $role, string $documentType, string $variant, string $date, string $layer, string $accountLabel, string $problem): self {

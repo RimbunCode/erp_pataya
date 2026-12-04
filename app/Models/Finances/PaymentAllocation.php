@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Alokasi pembayaran (Finance Fase 4, Requirement 5.1): sebagian pembayaran yang dipakai melunasi satu dokumen.
  * Catatan pencocokan, bukan sumber uang; sumber uang tetap jurnal.
  *
+ * Nota kredit tidak punya Payment Entry (`payment_entry_id` kosong); dokumen returnya pada `source_type`/`source_id`
+ * (Requirement 6.2, K-4).
+ *
  * Seluruh kolom dijaga dari mass assignment: hanya `PaymentAllocationService` yang menulis (`forceCreate`/`forceFill`)
  * setelah validasi. Alokasi tidak diubah atau dihapus (Requirement 5.7); perubahan yang diterima hanya `active` menjadi
  * `reversed` beserta `reversed_at`, dan satu kali pengisian `journal_id` yang masih kosong pada alokasi aktif (jurnal
@@ -86,6 +89,9 @@ class PaymentAllocation extends Model {
         'allocatable' => [
             'order' => 1,
             'show'  => true,
+        ],
+        'source' => [
+            'order' => 9,
         ],
         'kind' => [
             'order'      => 2,
@@ -175,6 +181,11 @@ class PaymentAllocation extends Model {
 
     public function allocatable(): MorphTo {
         return $this->morphTo('allocatable');
+    }
+
+    /** Dokumen retur sumber nota kredit; kosong pada alokasi yang punya Payment Entry. */
+    public function source(): MorphTo {
+        return $this->morphTo('source');
     }
 
     public function journal(): BelongsTo {

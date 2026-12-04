@@ -6,9 +6,13 @@ use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Services\Finances\Accounting\AllocationReclassPoster;
+use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +20,12 @@ use InvalidArgumentException;
 
 /**
  * Riwayat campuran invoice mata uang asing (Finance Fase 4, Requirement 7.10; keputusan pemilik produk 4 Desember 2026):
- * ada alokasi aktif yang tidak terhubung ke jurnal pelunasan (`purpose` `settlement`) milik pembayarannya sendiri,
- * mis. dibuat selagi sakelar mati, sebelum Task 7, atau tanpa `journal_id`. Jurnal pelunasan tidak dapat dihitung benar
- * di atas riwayat seperti itu.
+ * ada alokasi aktif yang tidak terhubung ke jurnalnya sendiri, mis. dibuat selagi sakelar mati, sebelum Task 7, atau
+ * tanpa `journal_id`. Jurnal pelunasan tidak dapat dihitung benar di atas riwayat seperti itu. Jurnal yang sah per
+ * jenis alokasi:
+ * - `invoice`: jurnal pelunasan (`purpose` `settlement`) pembayarannya;
+ * - `advance_application`: jurnal reklasifikasi alokasi itu, bersumber pembayarannya;
+ * - `credit_note`: jurnal selisih kurs alokasi itu, bersumber returnya; tanpa selisih kurs memang tidak berjurnal.
  *
  * Satu-satunya pemeriksaan: dipakai persetujuan (`PaymentAllocationService`) untuk satu invoice, dan WAJIB dipakai
  * `SettlementReadiness::blockers()` (Task 9) untuk semua invoice, termasuk yang sudah lunas (keputusan 4 Desember 2026:
@@ -47,7 +54,7 @@ final class MixedSettlementHistory {
      * @param  string|null  $exceptPaymentId  Payment Entry yang sedang diposting: alokasinya tidak dihitung
      * @param  bool  $locked  pembacaan alokasi berkunci (terkini); hanya di dalam transaksi persetujuan, wajib ber-`$document`
      * @return Collection<int, array{type: class-string<Model>, id: string, code: string|null, payments: list<string>}>
-     *                                                                                                                  `payments` = kode (atau id) pembayaran yang alokasinya tidak berjurnal pelunasan
+     *                                                                                                                  `payments` = kode (atau id) pembayaran (atau retur) yang alokasinya tidak berjurnal
      *
      * @throws InvalidArgumentException bila `$locked` tanpa `$document`
      */
@@ -104,31 +111,77 @@ final class MixedSettlementHistory {
         return DB::table('payment_allocations as a')
             ->where('a.allocatable_type', (new $type)->getMorphClass())
             ->where('a.status', PaymentAllocation::STATUS_ACTIVE)
-            ->when($exceptPaymentId !== null, fn (Builder $query) => $query->where('a.payment_entry_id', '!=', $exceptPaymentId))
-            ->select(['a.id', 'a.allocatable_id', 'a.payment_entry_id', 'a.journal_id']);
+            // Nota kredit tidak punya Payment Entry, jadi `!=` saja akan membuangnya.
+            ->when($exceptPaymentId !== null, fn (Builder $query) => $query->where(fn (Builder $other) => $other
+                ->whereNull('a.payment_entry_id')
+                ->orWhere('a.payment_entry_id', '!=', $exceptPaymentId)))
+            ->select(['a.id', 'a.allocatable_id', 'a.payment_entry_id', 'a.journal_id', 'a.kind', 'a.source_type', 'a.source_id', 'a.realized_fx']);
     }
 
     /**
-     * Menambahkan alokasi yang tidak berjurnal pelunasan ke `$invoices`.
+     * Menambahkan alokasi yang tidak berjurnal sebagaimana mestinya ke `$invoices`.
      *
      * @param  array<string, array{code: string|null, payments: list<string>}>  $invoices  kunci = id invoice
      * @param  Collection<int, object>  $rows
      */
     private function collectUnlinked(array &$invoices, Collection $rows, bool $locked): void {
-        $keys        = $this->postingKeys($rows->pluck('journal_id')->filter()->unique()->values()->all(), $locked);
-        $paymentType = (new PaymentEntry)->getMorphClass();
-        // Kunci persis: sekaligus membuktikan jurnalnya milik pembayaran alokasi itu sendiri.
-        $unlinked = $rows->filter(fn (object $row): bool => $row->journal_id === null
-            || ($keys[$row->journal_id] ?? null) !== "{$paymentType}:{$row->payment_entry_id}:" . PaymentSettlementRule::PURPOSE);
+        $keys     = $this->postingKeys($rows->pluck('journal_id')->filter()->unique()->values()->all(), $locked);
+        $unlinked = $rows->filter(fn (object $row): bool => ! $this->isLinked($row, $keys));
         if ($unlinked->isEmpty()) {
             return;
         }
 
-        $codes = DB::table((new PaymentEntry)->getTable())->whereIn('id', $unlinked->pluck('payment_entry_id')->unique()->values()->all())->pluck('code', 'id');
+        $codes = $this->originCodes($unlinked);
         foreach ($unlinked as $row) {
+            [$type, $id] = $this->origin($row);
             $invoices[$row->allocatable_id] ??= ['code' => $row->document_code, 'payments' => []];
-            $invoices[$row->allocatable_id]['payments'][] = (string) ($codes[$row->payment_entry_id] ?? $row->payment_entry_id);
+            $invoices[$row->allocatable_id]['payments'][] = (string) ($codes[$type][$id] ?? $id);
         }
+    }
+
+    /**
+     * Kunci persis: sekaligus membuktikan jurnalnya milik alokasi dan sumbernya sendiri.
+     *
+     * @param  array<string, string|null>  $keys  id jurnal => `posting_key`
+     */
+    private function isLinked(object $row, array $keys): bool {
+        $isCredit = $row->kind === PaymentAllocation::KIND_CREDIT_NOTE;
+        if ($row->journal_id === null) {
+            // Nota kredit tanpa selisih kurs memang tidak berjurnal (Requirement 6.3).
+            return $isCredit && BigDecimal::of(Decimal::normalize($row->realized_fx ?? 0))->isZero();
+        }
+
+        [$type, $id] = $this->origin($row);
+        $expected    = $row->kind === PaymentAllocation::KIND_INVOICE
+            ? "{$type}:{$id}:" . PaymentSettlementRule::PURPOSE
+            : AllocationReclassPoster::postingKey($type, $id, $row->kind, $row->id);
+
+        return ($keys[$row->journal_id] ?? null) === $expected;
+    }
+
+    /**
+     * @return array{0: string, 1: string} jenis dan id sumber alokasi: Payment Entry, atau retur pada nota kredit
+     */
+    private function origin(object $row): array {
+        return $row->payment_entry_id !== null
+            ? [(new PaymentEntry)->getMorphClass(), (string) $row->payment_entry_id]
+            : [(string) $row->source_type, (string) $row->source_id];
+    }
+
+    /**
+     * @param  Collection<int, object>  $rows
+     * @return array<string, array<string, string>> jenis sumber => id => kode dokumen
+     */
+    private function originCodes(Collection $rows): array {
+        $codes = [];
+        foreach ($rows->map(fn (object $row): array => $this->origin($row))->groupBy(0) as $type => $origins) {
+            $model = Relation::getMorphedModel($type) ?? $type;
+            if (class_exists($model)) {
+                $codes[$type] = DB::table((new $model)->getTable())->whereIn('id', $origins->pluck(1)->unique()->values()->all())->pluck('code', 'id')->all();
+            }
+        }
+
+        return $codes;
     }
 
     /**

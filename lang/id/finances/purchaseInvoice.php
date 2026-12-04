@@ -98,6 +98,7 @@ return [
             'months_after_invoice_month' => 'Bulan setelah bulan faktur',
         ],
         'outstanding_amount'           => 'Jumlah Belum Dibayar',
+        'credited_amount'              => 'Jumlah Nota Kredit',
         'return_against'               => 'Retur Terhadap Purchase Invoice',
         'is_return'                    => 'Apakah Retur (Nota Debit)',
         'expense_head_account'         => 'Akun Kepala Biaya',
