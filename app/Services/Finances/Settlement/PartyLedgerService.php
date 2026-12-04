@@ -10,6 +10,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -89,6 +90,21 @@ final class PartyLedgerService {
     }
 
     /**
+     * Saldo baris akun kontrol (definisi K7) milik satu dokumen sumber, sepanjang waktu dan tanpa saringan pihak. Untuk
+     * invoice ini nilai dasar yang dibukukan, karena baris pelunasannya merujuk Payment Entry; dipakai penyerapan
+     * pembulatan pelunasan terakhir (Requirement 7.9).
+     *
+     * @return string saldo debit - kredit, 4 desimal
+     */
+    public function documentBalance(Model $document): string {
+        return $this->net(
+            $this->base(null)
+                ->where('gl.referenceable_type', $document->getMorphClass())
+                ->where('gl.referenceable_id', $document->getKey()),
+        );
+    }
+
+    /**
      * Mutasi satu pihak dari awal hari `$from` sampai akhir hari `$to`, berurutan menurut tanggal transaksi lalu jurnal,
      * nomor baris, dan id baris (urutan stabil), dengan saldo awal (semua baris sebelum `$from`) dan saldo berjalan.
      * `closing` selalu `opening` ditambah mutasi baris yang dikembalikan.
@@ -136,14 +152,18 @@ final class PartyLedgerService {
      * - `invoice`: Sales/Purchase Invoice dengan `amount - alokasi aktif > 0`.
      * - `credit`: dokumen retur dengan `amount - alokasi aktif > 0` (kredit terbuka).
      * - `advance`: Payment Entry dengan `paid_amount - Σ payment_amount` alokasi aktif > 0 (uang muka). Pembayaran
-     *   bertanggal mundur tetap uang muka sampai jurnal invoicenya berlaku.
+     *   bertanggal mundur tetap uang muka sampai jurnal invoicenya berlaku. Sisa yang tidak tertinggal di akun kontrol
+     *   (selisih kecil `payment_difference`, D-17) tidak ditampilkan.
      *
      * `amount`, `allocated`, dan `outstanding` dalam mata uang dokumen (tidak bertanda). `outstanding_base` bertanda
-     * seperti saldo (debit - kredit) dalam mata uang dasar: untuk invoice/retur saldo jurnalnya dikurangi bagian yang
-     * sudah dialokasikan pada kurs invoice; untuk uang muka sisa pembayaran dikali kurs pembayaran. Selama seluruhnya
-     * mata uang dasar, tiap alokasi sudah di-backfill, dan jurnal belum dihapus, Σ `outstanding_base` = `balance()` atas
-     * baris dari ketiga jenis dokumen itu. Sebelum backfill alokasi (Task 9), invoice yang dibayar lewat alur lama
-     * tampil terbuka penuh berdampingan dengan pembayarannya sebagai uang muka.
+     * seperti saldo (debit - kredit) dalam mata uang dasar. Untuk invoice/retur: saldo jurnalnya dikurangi bagian yang
+     * sudah dialokasikan pada kurs invoice. Untuk uang muka (keputusan pemilik produk 4 Desember 2026, Requirement 5.9):
+     * - pembayaran berjurnal pelunasan: diturunkan dari buku besar, yaitu saldo baris akun kontrolnya (termasuk akun
+     *   uang muka) tanpa bagian yang dipakai melunasi dokumen;
+     * - selain itu (jurnal Fase 2 atau data lama): sisa pembayaran dikali kurs pembayaran.
+     * Selama seluruhnya mata uang dasar, tiap alokasi sudah di-backfill, dan jurnal belum dihapus, Σ `outstanding_base` =
+     * `balance()` atas baris dari ketiga jenis dokumen itu. Sebelum backfill alokasi (Task 9), invoice yang dibayar lewat
+     * alur lama tampil terbuka penuh berdampingan dengan pembayarannya sebagai uang muka.
      *
      * Pembatalan lama men-soft-delete baris GL (D-13), jadi untuk `$asOf` sebelum pembatalan, dokumen yang dibatalkan
      * sudah tidak ada di sub-ledger; alokasinya (`reversed_at` tetap hari pembatalan) ikut tidak dihitung.
@@ -213,6 +233,7 @@ final class PartyLedgerService {
         $paymentIds = array_keys($nets[$paymentType] ?? []);
         if ($paymentIds !== []) {
             $allocations  = $this->allocationsAt($day, fn (Builder $query) => $query->where('kind', '!=', PaymentAllocation::KIND_CREDIT_NOTE), 'payment_entry_id', $paymentIds);
+            $journaled    = $this->settlementJournaled($paymentIds);
             $baseCurrency = $this->fx->baseCurrency();
 
             foreach ($this->documentRows((new PaymentEntry)->getTable(), $paymentIds) as $payment) {
@@ -224,18 +245,50 @@ final class PartyLedgerService {
                     continue;
                 }
 
-                $isBase = \in_array($payment->currency_code, [null, '', $baseCurrency], true);
-                $rate   = $isBase ? BigDecimal::one() : BigDecimal::of(Decimal::normalize($payment->exchange_rate ?? 0));
-                $base   = $outstanding->multipliedBy($rate)->toScale(self::SCALE, RoundingMode::HalfUp);
+                if (isset($journaled[$payment->id])) {
+                    // Penerimaan mengkredit akun kontrol dan pengeluaran mendebitnya; bagian yang melunasi dokumen (pada
+                    // kurs invoice) dikeluarkan, sisanya uang muka menurut buku besar. Nol = sisanya tidak tertinggal di
+                    // akun kontrol (selisih kecil `payment_difference`).
+                    $settled = $this->total($rows, 'base_at_invoice_rate');
+                    $net     = $nets[$paymentType][$payment->id];
+                    $base    = $payment->payment_type === 'receive' ? $net->plus($settled) : $net->minus($settled);
+                    if ($base->isZero()) {
+                        continue;
+                    }
+                } else {
+                    $isBase = \in_array($payment->currency_code, [null, '', $baseCurrency], true);
+                    $rate   = $isBase ? BigDecimal::one() : BigDecimal::of(Decimal::normalize($payment->exchange_rate ?? 0));
+                    $base   = $outstanding->multipliedBy($rate)->toScale(self::SCALE, RoundingMode::HalfUp);
+                    // Penerimaan adalah kredit pada akun piutang; pengeluaran adalah debit pada akun utang.
+                    $base = $payment->payment_type === 'receive' ? $base->negated() : $base;
+                }
 
-                // Penerimaan adalah kredit pada akun piutang; pengeluaran adalah debit pada akun utang.
-                $items[] = $this->openItem('advance', $paymentType, $payment, $amount, $allocated, $outstanding, $payment->payment_type === 'receive' ? $base->negated() : $base);
+                $items[] = $this->openItem('advance', $paymentType, $payment, $amount, $allocated, $outstanding, $base);
             }
         }
 
         usort($items, fn (array $a, array $b): int => [$a['date'], (string) $a['code'], $a['document_id']] <=> [$b['date'], (string) $b['code'], $b['document_id']]);
 
         return $items;
+    }
+
+    /**
+     * Payment Entry yang berjurnal pelunasan (`purpose` `settlement`).
+     *
+     * @param  list<int|string>  $paymentIds
+     * @return array<string, true> id Payment Entry => true
+     */
+    private function settlementJournaled(array $paymentIds): array {
+        $morph = (new PaymentEntry)->getMorphClass();
+        $found = [];
+        foreach (array_chunk($paymentIds, self::STATEMENT_BATCH) as $batch) {
+            $keys = array_map(fn (int|string $id): string => "{$morph}:{$id}:" . PaymentSettlementRule::PURPOSE, $batch);
+            foreach (DB::table('journals')->whereIn('posting_key', $keys)->pluck('source_id') as $id) {
+                $found[(string) $id] = true;
+            }
+        }
+
+        return $found;
     }
 
     /**

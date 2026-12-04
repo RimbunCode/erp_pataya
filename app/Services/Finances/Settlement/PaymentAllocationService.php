@@ -55,6 +55,12 @@ use LogicException;
  * Pembatalan memakai urutan yang sama (dokumen dulu, baru baris alokasi): daftar dokumen dibaca tanpa kunci, lalu
  * diperiksa ulang dengan pembacaan berkunci. Karena pembacaan tanpa kunci itu memulai snapshot, data yang dipakai
  * menulis sesudahnya (baris alokasi, jadwal) selalu dibaca berkunci.
+ *
+ * Sakelar `finance_payment_allocation_enabled` (Finance Fase 4, Requirement 12.1) dibaca sekali per persetujuan dan
+ * diteruskan ke `$approve`, sehingga alokasi yang disimpan dan jurnalnya memakai nilai yang sama. Sakelar nyala
+ * menambah dua hal pada alokasi invoice mata uang asing: riwayat campuran ditolak (`assertHistoryNotMixed`,
+ * Requirement 7.10), dan pelunasan terakhir memakai sisa nilai dasar invoice di buku besar (`absorbRounding`,
+ * Requirement 7.9).
  */
 final class PaymentAllocationService {
     /** Skala kolom jumlah (`decimal(20,4)`). */
@@ -63,8 +69,11 @@ final class PaymentAllocationService {
     /** Nilai terbesar yang muat di `decimal(20,4)` adalah di bawah ini. */
     private const AMOUNT_LIMIT = '10000000000000000';
 
-    /** Toleransi pembulatan alur satu-dokumen, sama dengan `PaymentEntryRequest`. */
-    private const PAYMENTABLE_TOLERANCE = '0.005';
+    /**
+     * Toleransi pembulatan dalam mata uang pembayaran, sama dengan `PaymentEntryRequest`: batas kelebihan alur
+     * satu-dokumen, dan (sakelar nyala) sisa tak teralokasi yang dibukukan sebagai selisih, bukan uang muka.
+     */
+    public const ROUNDING_TOLERANCE = '0.005';
 
     /** Dokumen yang dapat dialokasikan => arah pembayaran (`payment_type`) yang sah (Requirement 5.3). */
     private const DOCUMENT_DIRECTIONS = [
@@ -87,7 +96,8 @@ final class PaymentAllocationService {
      * dokumen. Pembayaran yang melebihi sisa dokumen ditolak (Requirement 5.3), dengan toleransi pembulatan 0,005
      * seperti pada form; alokasi paling banyak sebesar sisa, dan dokumen tanpa sisa selalu ditolak.
      *
-     * @param  Closure(PaymentEntry): mixed  $approve  langkah persetujuan; wajib menjadikan Payment Entry `paid`
+     * @param  Closure(PaymentEntry, bool): mixed  $approve  langkah persetujuan; wajib menjadikan Payment Entry `paid`.
+     *                                                       Argumen kedua = sakelar jurnal pelunasan nyala
      * @return Collection<int, PaymentAllocation>
      *
      * @throws InvalidAllocationException
@@ -111,39 +121,12 @@ final class PaymentAllocationService {
                 $this->reject('status', 'already_allocated');
             }
 
-            $this->assertDocumentPayable($document, 'paymentable');
-            // Retur diselesaikan lewat Payment Entry berarah terbalik (alur lama, arah retur masih pertanyaan terbuka T-3),
-            // jadi arah hanya diperiksa pada dokumen biasa.
-            if ($document->getAttribute('return_against_id') === null && self::DOCUMENT_DIRECTIONS[$type] !== $locked->payment_type) {
-                $this->reject('paymentable', 'direction');
-            }
-            if ($this->ownership->conflictsWithInvoice($locked, $document)) {
-                throw InvalidAllocationException::withMessages(['partyable' => __('finances/paymentEntry.errors.party_not_invoice_owner_approval')]);
-            }
-
-            $currencies = $this->currencies($locked, $document);
-            if ($currencies['invoice'] !== $currencies['payment']) {
-                // Satu isian jumlah tidak cukup: jumlah dalam mata uang invoice tidak dapat diturunkan (Task 10).
-                $key = $currencies['payment'] === $currencies['base'] ? 'invoice_amount_unknown' : 'unsupported_currencies';
-                $this->reject('currency', $key);
-            }
-
-            $paid = $this->decimal($locked->paid_amount);
-            if (! $paid->isPositive()) {
-                $this->reject('paid_amount', 'amount_not_positive');
-            }
-
-            $remaining = $this->remaining($document);
-            if (! $remaining->isPositive() || $paid->isGreaterThan($remaining->plus(self::PAYMENTABLE_TOLERANCE))) {
-                throw InvalidAllocationException::withMessages(['paid_amount' => __('finances/paymentEntry.errors.paid_amount_exceeds_outstanding')]);
-            }
-
-            $allocated  = $paid->isGreaterThan($remaining) ? $remaining : $paid;
-            $amounts    = $this->settle($locked, $document, $currencies, $allocated, $allocated, 'currency');
-            $allocation = $this->persist($locked, $document, $allocated, $allocated, $amounts);
+            $settlement            = app(PaymentSettlementSwitch::class)->isEnabled();
+            [$allocated, $amounts] = $this->planPaymentable($locked, $document, $settlement);
+            $allocation            = $this->persist($locked, $document, $allocated, $allocated, $amounts);
 
             $this->applyToDocument($document, $allocated);
-            $this->completeApproval($locked, $approve);
+            $this->completeApproval($locked, $settlement, $approve);
 
             return new Collection([$allocation]);
         });
@@ -158,7 +141,7 @@ final class PaymentAllocationService {
      * retur ditolak (retur memakai alokasi `credit_note`, Task 8).
      *
      * @param  list<AllocationInput>  $inputs
-     * @param  Closure(PaymentEntry): mixed  $approve  langkah persetujuan; wajib menjadikan Payment Entry `paid`
+     * @param  Closure(PaymentEntry, bool): mixed  $approve  langkah persetujuan; sama dengan `allocatePaymentable()`
      * @return Collection<int, PaymentAllocation>
      *
      * @throws InvalidAllocationException kunci galat `allocations.{indeks}.{field}` atau field Payment Entry
@@ -179,8 +162,9 @@ final class PaymentAllocationService {
                 $this->reject('paymentable', 'has_paymentable');
             }
 
-            $total = $this->sum($this->activeAllocations($locked)->pluck('payment_amount'));
-            $plan  = [];
+            $settlement = app(PaymentSettlementSwitch::class)->isEnabled();
+            $total      = $this->sum($this->activeAllocations($locked)->pluck('payment_amount'));
+            $plan       = [];
             foreach ($requests as $index => $request) {
                 $field    = "allocations.{$index}";
                 $document = $documents[$index];
@@ -210,7 +194,8 @@ final class PaymentAllocationService {
                     $this->reject("{$field}.payment_amount", 'payment_amount_required');
                 }
 
-                if ($amount->isGreaterThan($this->remaining($document))) {
+                $remaining = $this->remaining($document);
+                if ($amount->isGreaterThan($remaining)) {
                     $this->reject("{$field}.amount", 'exceeds_remaining');
                 }
                 $total = $total->plus($paymentAmount);
@@ -219,7 +204,14 @@ final class PaymentAllocationService {
                     $this->reject($currencies['invoice'] === $currencies['payment'] ? "{$field}.amount" : "{$field}.payment_amount", 'exceeds_payment');
                 }
 
-                $plan[] = [$document, $amount, $paymentAmount, $this->settle($locked, $document, $currencies, $amount, $paymentAmount, "{$field}.amount")];
+                if ($settlement) {
+                    $this->assertHistoryNotMixed($locked, $document, $currencies, "{$field}.document");
+                }
+                $amounts = $this->settle($locked, $document, $currencies, $amount, $paymentAmount, "{$field}.amount");
+                if ($settlement && $amount->isEqualTo($remaining)) {
+                    $amounts = $this->absorbRounding($locked, $document, $currencies, $amount, $amounts, "{$field}.amount");
+                }
+                $plan[] = [$document, $amount, $paymentAmount, $amounts];
             }
 
             $allocations = new Collection;
@@ -228,10 +220,208 @@ final class PaymentAllocationService {
                 $this->applyToDocument($document, $amount);
             }
 
-            $this->completeApproval($locked, $approve);
+            $this->completeApproval($locked, $settlement, $approve);
 
             return $allocations;
         });
+    }
+
+    /**
+     * Alokasi yang akan terbentuk bila Payment Entry draft ber-`paymentable` disetujui dengan sakelar nyala, untuk
+     * pratinjau jurnal. Pemeriksaannya sama dengan `allocatePaymentable()`; tidak menulis dan tidak mengunci apa pun.
+     *
+     * @return list<object{allocatable_type: string, allocatable_id: string, allocated_amount: string, payment_amount: string, invoice_rate: string, base_at_invoice_rate: string, base_at_payment_rate: string, realized_fx: string}>
+     *
+     * @throws InvalidAllocationException
+     */
+    public function previewPaymentable(PaymentEntry $payment): array {
+        $type = (string) $payment->paymentable_type;
+        if (! isset(self::DOCUMENT_DIRECTIONS[$type])) {
+            $this->reject('paymentable', 'document_invalid');
+        }
+
+        $document = $type::query()->find($payment->paymentable_id);
+        if ($document === null) {
+            $this->reject('paymentable', 'document_not_found');
+        }
+        $this->assertPaymentApplicable($payment);
+        [$allocated, $amounts] = $this->planPaymentable($payment, $document, settlement: true, locking: false);
+
+        return [(object) [
+            'allocatable_type'     => $document->getMorphClass(),
+            'allocatable_id'       => (string) $document->getKey(),
+            'allocated_amount'     => (string) $allocated->toScale(self::SCALE),
+            'payment_amount'       => (string) $allocated->toScale(self::SCALE),
+            'invoice_rate'         => $amounts->invoiceRate,
+            'base_at_invoice_rate' => $amounts->baseAtInvoiceRate,
+            'base_at_payment_rate' => $amounts->baseAtPaymentRate,
+            'realized_fx'          => $amounts->realizedFx,
+        ]];
+    }
+
+    /**
+     * Mencatat jurnal pelunasan pada alokasi aktif Payment Entry yang belum berjurnal (Requirement 5.1, `journal_id`).
+     * Satu-satunya perubahan alokasi aktif yang diterima model; dipanggil di dalam transaksi persetujuan.
+     *
+     * @throws LogicException bila jurnalnya bukan jurnal Payment Entry ini
+     */
+    public function attachJournal(PaymentEntry $payment, string $journalId): void {
+        DB::transaction(function () use ($payment, $journalId): void {
+            $journal = DB::table('journals')->where('id', $journalId)->first(['source_type', 'source_id']);
+            if ($journal === null || $journal->source_type !== $payment->getMorphClass() || (string) $journal->source_id !== (string) $payment->getKey()) {
+                throw new LogicException("Journal {$journalId} does not belong to payment entry {$payment->getKey()}.");
+            }
+
+            PaymentAllocation::query()->withoutGlobalScopes()
+                ->where('payment_entry_id', $payment->getKey())
+                ->where('status', PaymentAllocation::STATUS_ACTIVE)
+                ->whereNull('journal_id')
+                ->get()
+                ->each(fn (PaymentAllocation $allocation) => $allocation->forceFill(['journal_id' => $journalId])->save());
+        });
+    }
+
+    /**
+     * Pemeriksaan dan nilai satu alokasi alur satu-`paymentable`.
+     *
+     * @param  bool  $locking  false hanya untuk pratinjau: riwayat alokasi tidak dibaca ulang dengan kunci
+     * @return array{0: BigDecimal, 1: SettlementAmounts} jumlah yang dialokasikan dan nilainya
+     *
+     * @throws InvalidAllocationException
+     */
+    private function planPaymentable(PaymentEntry $payment, Model $document, bool $settlement, bool $locking = true): array {
+        $this->assertDocumentPayable($document, 'paymentable');
+        // Retur diselesaikan lewat Payment Entry berarah terbalik (alur lama, arah retur masih pertanyaan terbuka T-3),
+        // jadi arah hanya diperiksa pada dokumen biasa.
+        if ($document->getAttribute('return_against_id') === null && self::DOCUMENT_DIRECTIONS[$document::class] !== $payment->payment_type) {
+            $this->reject('paymentable', 'direction');
+        }
+        if ($this->ownership->conflictsWithInvoice($payment, $document)) {
+            throw InvalidAllocationException::withMessages(['partyable' => __('finances/paymentEntry.errors.party_not_invoice_owner_approval')]);
+        }
+
+        $currencies = $this->currencies($payment, $document);
+        if ($currencies['invoice'] !== $currencies['payment']) {
+            // Satu isian jumlah tidak cukup: jumlah dalam mata uang invoice tidak dapat diturunkan (Task 10).
+            $key = $currencies['payment'] === $currencies['base'] ? 'invoice_amount_unknown' : 'unsupported_currencies';
+            $this->reject('currency', $key);
+        }
+
+        $paid = $this->decimal($payment->paid_amount);
+        if (! $paid->isPositive()) {
+            $this->reject('paid_amount', 'amount_not_positive');
+        }
+
+        $remaining = $this->remaining($document);
+        if (! $remaining->isPositive() || $paid->isGreaterThan($remaining->plus(self::ROUNDING_TOLERANCE))) {
+            throw InvalidAllocationException::withMessages(['paid_amount' => __('finances/paymentEntry.errors.paid_amount_exceeds_outstanding')]);
+        }
+
+        if ($settlement) {
+            $this->assertHistoryNotMixed($payment, $document, $currencies, 'paymentable', $locking);
+        }
+
+        $allocated = $paid->isGreaterThan($remaining) ? $remaining : $paid;
+        $amounts   = $this->settle($payment, $document, $currencies, $allocated, $allocated, 'currency');
+        if ($settlement && $allocated->isEqualTo($remaining)) {
+            $amounts = $this->absorbRounding($payment, $document, $currencies, $allocated, $amounts, 'currency', $locking);
+        }
+
+        return [$allocated, $amounts];
+    }
+
+    /**
+     * Jurnal pelunasan atas invoice mata uang asing yang riwayatnya campuran ditolak (keputusan pemilik produk
+     * 4 Desember 2026, Requirement 7.10), parsial maupun terakhir. Jalan keluarnya: pembayaran lama dibatalkan lalu
+     * dicatat ulang.
+     *
+     * Dibaca tanpa kunci (lihat catatan konkurensi kelas); diulang berkunci hanya bila jumlah alokasi yang terlihat
+     * tidak sama dengan total terbayar dokumen yang terkunci. Pembayaran lama tanpa baris alokasi membuat keduanya
+     * selalu berbeda sampai backfill (Task 9).
+     *
+     * @param  array{invoice: string, payment: string, base: string}  $currencies
+     *
+     * @throws InvalidAllocationException
+     */
+    private function assertHistoryNotMixed(PaymentEntry $payment, Model $document, array $currencies, string $field, bool $locking = true): void {
+        if ($currencies['base'] === '' || $currencies['invoice'] === $currencies['base']) {
+            return;
+        }
+
+        $history = app(MixedSettlementHistory::class);
+        $mixed   = $history->invoices($document, (string) $payment->getKey());
+        if ($mixed->isEmpty() && $locking
+            && ! $this->sum($this->priorAllocations($document, locked: false)->pluck('allocated_amount'))->isEqualTo($this->decimal($document->getAttribute('paid_amount')))) {
+            $mixed = $history->invoices($document, (string) $payment->getKey(), locked: true);
+        }
+
+        if ($mixed->isNotEmpty()) {
+            $this->reject($field, 'settlement_history_mixed', ['payments' => implode(', ', $mixed->first()['payments'])]);
+        }
+    }
+
+    /**
+     * Pelunasan terakhir invoice mata uang asing (keputusan pemilik produk 4 Desember 2026, Requirement 7.9): nilai pada
+     * kurs invoice bukan `jumlah x kurs` yang dibulatkan, melainkan sisa nilai dasar invoice di buku besar sesudah
+     * dikurangi nilai dasar alokasi sebelumnya, sehingga piutang/utang invoice habis persis dan selisih pembulatan masuk
+     * selisih kurs terealisasi. Invoice mata uang dasar tidak berubah.
+     *
+     * Gagal tertutup: riwayat alokasi harus sama dengan total terbayar, dan selisih terhadap `jumlah x kurs` paling
+     * banyak satu minor unit per pembulatan yang mungkin (jumlah alokasi sebelumnya + 3). Di luar itu buku besar invoice
+     * tidak cocok (mis. belum diposting atau data lama) dan persetujuan ditolak, bukan dijurnal sebagai selisih kurs.
+     *
+     * Riwayat dibaca tanpa kunci (lihat catatan konkurensi kelas) dan hanya diulang berkunci bila tidak cocok.
+     *
+     * @param  array{invoice: string, payment: string, base: string}  $currencies
+     *
+     * @throws InvalidAllocationException
+     */
+    private function absorbRounding(PaymentEntry $payment, Model $document, array $currencies, BigDecimal $allocated, SettlementAmounts $amounts, string $field, bool $locking = true): SettlementAmounts {
+        if ($currencies['base'] === '' || $currencies['invoice'] === $currencies['base']) {
+            return $amounts;
+        }
+
+        $total    = $this->decimal($document->getAttribute('amount'));
+        $complete = fn (Collection $rows): bool => $this->sum($rows->pluck('allocated_amount'))->plus($allocated)->isEqualTo($total);
+        $prior    = $this->priorAllocations($document, locked: false);
+        if (! $complete($prior) && $locking) {
+            $prior = $this->priorAllocations($document, locked: true);
+        }
+        if (! $complete($prior)) {
+            $this->reject($field, 'settlement_history_incomplete');
+        }
+
+        // Piutang bersaldo debit dan utang bersaldo kredit; pada retur arahnya terbalik.
+        $isReturn      = $document->getAttribute('return_against_id') !== null;
+        $sign          = ($document instanceof SalesInvoice) === $isReturn ? -1 : 1;
+        $booked        = BigDecimal::of(app(PartyLedgerService::class)->documentBalance($document))->multipliedBy($sign);
+        $remainingBase = $booked->minus($this->sum($prior->pluck('base_at_invoice_rate')));
+        $bound         = BigDecimal::ofUnscaledValue(1, $this->minorUnit($currencies['base']))->multipliedBy($prior->count() + 3);
+        if (! $booked->isPositive() || $remainingBase->minus($amounts->baseAtInvoiceRate)->abs()->isGreaterThan($bound)) {
+            $this->reject($field, 'invoice_base_mismatch');
+        }
+
+        $difference = BigDecimal::of($amounts->baseAtPaymentRate)->minus($remainingBase);
+
+        return new SettlementAmounts(
+            invoiceRate: $amounts->invoiceRate,
+            paymentRate: $amounts->paymentRate,
+            baseAtInvoiceRate: (string) $remainingBase->toScale(self::SCALE),
+            baseAtPaymentRate: $amounts->baseAtPaymentRate,
+            realizedFx: (string) ($payment->payment_type === SettlementCalculator::RECEIVE ? $difference : $difference->negated())->toScale(self::SCALE),
+        );
+    }
+
+    /**
+     * @return Collection<int, object>
+     */
+    private function priorAllocations(Model $document, bool $locked): Collection {
+        return DB::table('payment_allocations')
+            ->where('allocatable_type', $document->getMorphClass())
+            ->where('allocatable_id', $document->getKey())
+            ->where('status', PaymentAllocation::STATUS_ACTIVE)
+            ->when($locked, fn (Builder $query) => $query->lockForUpdate())
+            ->get(['allocated_amount', 'base_at_invoice_rate']);
     }
 
     /**
@@ -492,11 +682,15 @@ final class PaymentAllocationService {
                 (string) $paymentAmount,
                 $invoiceRate,
                 $paymentRate,
-                min(self::SCALE, DocumentTaxSnapshot::minorUnitFor($currencies['base'] === '' ? null : $currencies['base'])),
+                $this->minorUnit($currencies['base']),
             );
         } catch (UnsupportedCurrencyCombinationException) {
             $this->reject($field, 'unsupported_currencies');
         }
+    }
+
+    private function minorUnit(string $baseCurrency): int {
+        return min(self::SCALE, DocumentTaxSnapshot::minorUnitFor($baseCurrency === '' ? null : $baseCurrency));
     }
 
     /** Kurs mata uang asing wajib terisi (> 0); default kolom `payment_entries.exchange_rate` adalah 0. */
@@ -540,10 +734,10 @@ final class PaymentAllocationService {
     /**
      * Menjalankan langkah persetujuan, lalu memastikan alokasi tidak tersimpan pada Payment Entry yang tidak `paid`.
      *
-     * @param  Closure(PaymentEntry): mixed  $approve
+     * @param  Closure(PaymentEntry, bool): mixed  $approve
      */
-    private function completeApproval(PaymentEntry $payment, Closure $approve): void {
-        $approve($payment);
+    private function completeApproval(PaymentEntry $payment, bool $settlement, Closure $approve): void {
+        $approve($payment, $settlement);
 
         if (! \in_array(FormStatus::PAID, (array) $this->lockPayment($payment)->status, true)) {
             throw new LogicException("Payment allocations require payment entry {$payment->getKey()} to be paid by the approval step.");
@@ -630,9 +824,11 @@ final class PaymentAllocationService {
     }
 
     /**
+     * @param  array<string, string>  $replace
+     *
      * @throws InvalidAllocationException
      */
-    private function reject(string $field, string $error): never {
-        throw InvalidAllocationException::withMessages([$field => __("finances/paymentAllocation.errors.{$error}")]);
+    private function reject(string $field, string $error, array $replace = []): never {
+        throw InvalidAllocationException::withMessages([$field => __("finances/paymentAllocation.errors.{$error}", $replace)]);
     }
 }

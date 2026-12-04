@@ -3,6 +3,7 @@
 namespace App\Services\Finances\Posting;
 
 use App\Enums\AccountRole;
+use App\Enums\PostingDocumentType;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\PostingProfile;
@@ -39,11 +40,12 @@ final class PostingProfileInitializer {
      *     ambiguous: array<string, list<string>>,
      *     missing: array<string, string>,
      *     master: list<string>,
-     *     tax: array{accounts: list<string>, unmapped_roles: list<string>}
+     *     tax: array{accounts: list<string>, unmapped_roles: list<string>},
+     *     settlement: array{unmapped_roles: list<string>}
      * }
      */
     public function analyze(): array {
-        $report = ['resolved' => [], 'ambiguous' => [], 'missing' => [], 'master' => [], 'tax' => $this->analyzeTax()];
+        $report = ['resolved' => [], 'ambiguous' => [], 'missing' => [], 'master' => [], 'tax' => $this->analyzeTax(), 'settlement' => $this->analyzeSettlement()];
 
         foreach (AccountRole::cases() as $role) {
             $pair = $role->legacyPair();
@@ -102,6 +104,24 @@ final class PostingProfileInitializer {
             'unmapped_roles' => array_values(array_map(
                 static fn (AccountRole $role): string => $role->value,
                 array_filter($roles, static fn (AccountRole $role): bool => ! \in_array($role->value, $mapped, true)),
+            )),
+        ];
+    }
+
+    /**
+     * Peran jurnal pelunasan (Finance Fase 4, Requirement 7.8) yang belum dipetakan pada profil `active` yang berlaku
+     * hari ini, read-only. Akun COA tidak diusulkan maupun ditebak: akuntan memilih dan memetakannya.
+     *
+     * @return array{unmapped_roles: list<string>}
+     */
+    private function analyzeSettlement(): array {
+        $roles  = PostingRoleRequirements::settlementRolesFor(PostingDocumentType::PaymentEntry);
+        $mapped = $this->mappedRolesOfLatestProfile();
+
+        return [
+            'unmapped_roles' => array_values(array_filter(
+                array_map(static fn (AccountRole $role): string => $role->value, $roles),
+                static fn (string $role): bool => ! \in_array($role, $mapped, true),
             )),
         ];
     }

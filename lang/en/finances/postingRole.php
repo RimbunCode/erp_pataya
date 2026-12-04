@@ -28,5 +28,8 @@ return [
         'discount'                      => 'Discount',
         'fx_gain'                       => 'FX Gain',
         'fx_loss'                       => 'FX Loss',
+        'customer_advance'              => 'Customer Advance',
+        'supplier_advance'              => 'Supplier Advance',
+        'payment_difference'            => 'Payment Difference',
     ],
 ];

@@ -51,14 +51,28 @@ final class PostingRoleRequirements {
     }
 
     /**
+     * Peran jurnal pelunasan (Finance Fase 4, Requirement 7.8), dituntut hanya selama sakelar
+     * `finance_payment_allocation_enabled` nyala karena rule Fase 2 tidak membacanya. `payment_difference`
+     * dibutuhkan walau `finance_payment_tolerance` 0, untuk kelebihan receh. Kosong untuk jenis dokumen lain.
+     *
+     * @return list<AccountRole>
+     */
+    public static function settlementRolesFor(PostingDocumentType $type): array {
+        return $type === PostingDocumentType::PaymentEntry
+            ? [AccountRole::CustomerAdvance, AccountRole::SupplierAdvance, AccountRole::FxGain, AccountRole::FxLoss, AccountRole::PaymentDifference]
+            : [];
+    }
+
+    /**
      * Peran wajib yang belum dipetakan pada akun default profil, untuk semua jenis dokumen (engine selalu aktif;
      * mode off/shadow dihapus 2026-11-22, Q-P2-23).
      *
      * @param  list<string>  $taxSplitTypes  nilai jenis dokumen yang `finance_tax_split_from`-nya sudah terisi; untuknya
      *                                       peran pajak (`taxSplitRolesFor`) ikut diwajibkan
+     * @param  bool  $settlement  sakelar jurnal pelunasan nyala: peran `settlementRolesFor` ikut diwajibkan
      * @return list<array{document_type: string, roles: list<string>}>
      */
-    public static function unmapped(PostingProfile $profile, array $taxSplitTypes = []): array {
+    public static function unmapped(PostingProfile $profile, array $taxSplitTypes = [], bool $settlement = false): array {
         $mapped = $profile->accounts()->pluck('role')->all();
         $result = [];
 
@@ -66,6 +80,9 @@ final class PostingRoleRequirements {
             $required = self::for($type);
             if (\in_array($type->value, $taxSplitTypes, true)) {
                 $required = [...$required, ...self::taxSplitRolesFor($type)];
+            }
+            if ($settlement) {
+                $required = [...$required, ...self::settlementRolesFor($type)];
             }
 
             $missing = array_values(array_map(

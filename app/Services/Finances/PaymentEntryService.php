@@ -5,8 +5,6 @@ namespace App\Services\Finances;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
-use App\Exceptions\Finances\DuplicatePostingException;
-use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\FormatingSeries;
@@ -17,9 +15,8 @@ use App\Models\Model;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Core\Setting\SettingsService;
-use App\Services\Finances\Accounting\PaymentEntryPostingContextFactory;
+use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
-use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Traits\HasDefaultDelete;
@@ -227,14 +224,15 @@ class PaymentEntryService implements SubmitableService {
             // Alur satu-`paymentable` (Finance Fase 4, Requirement 5.4): satu alokasi otomatis, lalu distribusi termin dan
             // `PaymentApplied` seperti sebelumnya. Pembayaran melebihi sisa, dokumen yang bukan tagihan, arah yang salah,
             // dan pasangan mata uang yang tidak didukung ditolak di sini sebelum apa pun ditulis (Requirement 5.3).
-            app(PaymentAllocationService::class)->allocatePaymentable($locked, function () use ($locked): void {
+            // Jurnal: rule Fase 2, atau `payment_settlement` bila sakelar nyala (Requirement 7.1, 12.1).
+            app(PaymentAllocationService::class)->allocatePaymentable($locked, function (PaymentEntry $payment, bool $settlement) use ($locked): void {
                 $locked->update([
                     'status' => [
                         FormStatus::PAID,
                     ],
                 ]);
 
-                $this->postLedger($locked);
+                app(PaymentEntryLedgerPoster::class)->post($locked, $settlement);
             });
 
             return $locked;
@@ -249,33 +247,6 @@ class PaymentEntryService implements SubmitableService {
         $status = (array) $paymentEntry->status;
 
         return \in_array(FormStatus::DRAFT, $status, true) || \in_array(FormStatus::NEED_APPROVAL, $status, true);
-    }
-
-    /**
-     * Jurnal pembayaran: debit akun penerima, kredit akun pembayar, sebesar jumlah Payment Entry ini. Akun datang dari
-     * metode pembayaran (master) dan peran profil lewat engine. Nilai tidak dikonversi ke mata uang dasar (F-11, Fase 4).
-     */
-    private function postLedger(PaymentEntry $paymentEntry): void {
-        // Gateway Posting Engine (Finance Fase 2, Task 7.2; closure legacy dihapus Task 14.1). `UnresolvedAccountRoleException` dan sejenisnya
-        // menggulung seluruh approve.
-        try {
-            $outcome = app(PostingGateway::class)->postDeferred(
-                app(PaymentEntryPostingContextFactory::class)->forGuard($paymentEntry),
-                fn () => app(PaymentEntryPostingContextFactory::class)->forApproval($paymentEntry),
-            );
-        } catch (UnresolvedAccountRoleException $e) {
-            // Requirement 13.7: galat validasi (bukan 500) yang menggulung transaksi approve.
-            throw $e->toValidationException();
-        }
-
-        // Penerapan pembayaran (jadwal, `PaymentApplied`) sudah berjalan dalam transaksi yang sama sebelum posting,
-        // jadi jurnal yang ternyata sudah ada adalah inkonsistensi yang menggulung seluruh approve, bukan keadaan yang
-        // dilewati; guard status (`isApplicable`) mencegah approve ganda (Q-P2-12b).
-        if ($outcome->isAlreadyPosted()) {
-            $existing = $outcome->journals[0];
-
-            throw new DuplicatePostingException((string) $existing->getKey(), (string) $existing->posting_key);
-        }
     }
 
     public function onRejected(Model $paymentEntry): mixed {

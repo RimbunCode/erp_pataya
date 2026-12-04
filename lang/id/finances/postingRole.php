@@ -28,5 +28,8 @@ return [
         'discount'                      => 'Diskon',
         'fx_gain'                       => 'Untung Selisih Kurs',
         'fx_loss'                       => 'Rugi Selisih Kurs',
+        'customer_advance'              => 'Uang Muka Pelanggan',
+        'supplier_advance'              => 'Uang Muka Pemasok',
+        'payment_difference'            => 'Selisih Pembayaran',
     ],
 ];

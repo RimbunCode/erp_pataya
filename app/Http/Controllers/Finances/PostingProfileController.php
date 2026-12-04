@@ -16,6 +16,7 @@ use App\Models\Inventory\Category;
 use App\Services\Finances\Accounting\TaxSplitResolver;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\Posting\PostingRoleRequirements;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,11 +95,22 @@ class PostingProfileController extends Controller {
         return Inertia::render('Finances/PostingProfiles/Form', [
             ...$this->catalog(),
             'profile'     => $this->profilePayload($postingProfile),
-            'unmapped'    => $postingProfile->status === PostingProfile::STATUS_RETIRED ? [] : PostingRoleRequirements::unmapped($postingProfile, app(TaxSplitResolver::class)->documentTypesWithCutover()),
+            'unmapped'    => $postingProfile->status === PostingProfile::STATUS_RETIRED ? [] : $this->unmappedRoles($postingProfile),
             'canWrite'    => $this->hasPermission('write'),
             'canActivate' => $this->hasPermission('activate'),
             'defaultFrom' => ($postingProfile->effective_to ?? $postingProfile->effective_from)->addDay()->toDateString(),
         ]);
+    }
+
+    /**
+     * @return list<array{document_type: string, roles: list<string>}>
+     */
+    private function unmappedRoles(PostingProfile $profile): array {
+        return PostingRoleRequirements::unmapped(
+            $profile,
+            app(TaxSplitResolver::class)->documentTypesWithCutover(),
+            app(PaymentSettlementSwitch::class)->isEnabled(),
+        );
     }
 
     public function save(PostingProfileRequest $request, PostingProfileService $profiles): RedirectResponse {

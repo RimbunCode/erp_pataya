@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands\Finances;
 
+use App\Enums\AccountRole;
+use App\Enums\PostingDocumentType;
 use App\Models\Finances\PostingProfile;
 use App\Services\Finances\Posting\PostingProfileInitializer;
+use App\Services\Finances\Posting\PostingRoleRequirements;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
@@ -49,7 +52,7 @@ class InitPostingProfileCommand extends Command {
     }
 
     /**
-     * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>, missing: array<string, string>, master: list<string>, tax: array{accounts: list<string>, unmapped_roles: list<string>}}  $report
+     * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>, missing: array<string, string>, master: list<string>, tax: array{accounts: list<string>, unmapped_roles: list<string>}, settlement: array{unmapped_roles: list<string>}}  $report
      */
     private function renderReport(array $report): void {
         $this->info('Peran ter-resolve (tepat satu akun cocok): ' . \count($report['resolved']));
@@ -82,10 +85,14 @@ class InitPostingProfileCommand extends Command {
         }
 
         $this->newLine();
-        // Peran pajak dilaporkan di bagian pajak di bawah; tidak diulang di sini.
+        // Peran pajak dan pelunasan dilaporkan di bagiannya sendiri di bawah; tidak diulang di sini.
+        $settlement = array_map(
+            static fn (AccountRole $role): string => $role->value,
+            PostingRoleRequirements::settlementRolesFor(PostingDocumentType::PaymentEntry),
+        );
         $master = array_values(array_filter(
             $report['master'],
-            static fn (string $role): bool => ! str_starts_with($role, 'tax_') && ! str_starts_with($role, 'withholding_'),
+            static fn (string $role): bool => ! str_starts_with($role, 'tax_') && ! str_starts_with($role, 'withholding_') && ! \in_array($role, $settlement, true),
         ));
         $this->line('Peran akun master / tanpa padanan legacy (diisi dari master atau dilengkapi manual): ' . \count($master));
         if ($master !== []) {
@@ -93,6 +100,22 @@ class InitPostingProfileCommand extends Command {
         }
 
         $this->renderTaxReport($report['tax']);
+        $this->renderSettlementReport($report['settlement']);
+    }
+
+    /**
+     * Peran jurnal pelunasan (Finance Fase 4, Requirement 7.8): hanya dilaporkan, tidak ditebak dan tidak dipetakan
+     * perintah ini.
+     *
+     * @param  array{unmapped_roles: list<string>}  $settlement
+     */
+    private function renderSettlementReport(array $settlement): void {
+        $this->newLine();
+        $this->warn('Peran pelunasan belum dipetakan pada profil aktif yang berlaku (draft tidak dihitung): ' . \count($settlement['unmapped_roles']));
+        if ($settlement['unmapped_roles'] !== []) {
+            $this->line('  ' . OutputFormatter::escape(implode(', ', $settlement['unmapped_roles'])));
+            $this->line('  Akun tidak diusulkan; petakan manual sebelum `finance_payment_allocation_enabled` dinyalakan.');
+        }
     }
 
     /**

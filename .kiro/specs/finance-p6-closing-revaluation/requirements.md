@@ -15,6 +15,8 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 **Prasyarat:** Fase 1 (periode, reversal), Fase 4 (kurs, party ledger, selisih kurs terealisasi), Fase 5 (TB, Neraca, rekonsiliasi proyeksi dan sub-ledger). Keputusan **D-21**, **D-22**, **D-23**, dan **D-24** terjawab sebelum Task 3 (siklus status) dan Task 6 (penutupan tahun).
 
+**Prasyarat dari Fase 4 (keputusan 4 Desember 2026, pemilik produk menyetujui: U-7-8):** baris kas/bank pada jurnal pelunasan valas (`payment_settlement`, dan jurnal pembayaran Fase 2) belum mengisi `foreign_*`, karena spek Fase 4 hanya mewajibkannya pada baris piutang/utang. Hal ini SHALL dibahas dan diputuskan lagi sebelum revaluasi akun kas/bank valas (Requirement 4.2b) dikerjakan, termasuk perlakuan baris yang sudah terlanjur dijurnal tanpa jumlah asing.
+
 **Di luar scope:**
 - Konsolidasi, minoritas, eliminasi antar-entitas.
 - Revaluasi aset non-moneter (persediaan, aset tetap) dan impairment; hanya pos **moneter** mata uang asing.

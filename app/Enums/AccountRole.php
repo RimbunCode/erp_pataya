@@ -34,6 +34,9 @@ enum AccountRole: string {
     case Discount                   = 'discount';
     case FxGain                     = 'fx_gain';
     case FxLoss                     = 'fx_loss';
+    case CustomerAdvance            = 'customer_advance';
+    case SupplierAdvance            = 'supplier_advance';
+    case PaymentDifference          = 'payment_difference';
 
     /**
      * Pasangan legacy `[root_type, account_type]`, atau null bila peran tidak punya padanan. Sumber pasangan ini
@@ -59,7 +62,8 @@ enum AccountRole: string {
      * - `Expense` memetakan ke akun SRNB demi parity: `expanse_head_account_id` Purchase Invoice diisi controller
      *   dengan akun SRNB, sehingga dua jurnal Purchase Invoice saling melawan melalui SRNB (design.md, T-9).
      * - Peran aset tetap dan `CashOrBank` adalah akun master (`AssetCategoryAccount`, `PaymentMethod`), bukan
-     *   pencarian `account_type`; peran pajak/pembulatan/kurs belum dipakai kode Fase 1 (Q-P2-2, Fase 3 dan 4).
+     *   pencarian `account_type`; peran pajak/pembulatan/kurs belum dipakai kode Fase 1 (Q-P2-2, Fase 3 dan 4). Peran uang
+     *   muka dan selisih pembayaran (Fase 4, Requirement 7.8) tidak punya padanan legacy: akun COA tidak ditebak.
      *
      * @return array{0: string, 1: string}|null
      */

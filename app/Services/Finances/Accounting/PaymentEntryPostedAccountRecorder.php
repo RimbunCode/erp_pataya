@@ -12,8 +12,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Menulis balik akun yang dipakai engine ke Payment Entry (Requirement 13.2, Task 12.1): `account_paid_to_id` dan
  * `account_paid_from_id` mengikuti arah `payment_type` (sama dengan `PaymentEntryRule`). `receive`: ke = `cash_or_bank`,
- * dari = `receivable`; `pay`: dari = `cash_or_bank`, ke = `payable`. Tulis senyap lewat query builder (tanpa event
- * model dan audit log), dibatasi ke dokumen ini.
+ * dari = `receivable`; `pay`: dari = `cash_or_bank`, ke = `payable`. Jurnal pelunasan tanpa alokasi tidak menyentuh
+ * piutang/utang: lawannya akun uang muka (`customer_advance`/`supplier_advance`, Finance Fase 4). Tulis senyap lewat
+ * query builder (tanpa event model dan audit log), dibatasi ke dokumen ini.
  */
 final class PaymentEntryPostedAccountRecorder implements PostedAccountRecorder {
     public function documentType(): PostingDocumentType {
@@ -30,6 +31,13 @@ final class PaymentEntryPostedAccountRecorder implements PostedAccountRecorder {
             'purchase_invoice' => AccountRole::Payable->value,
             default            => null,
         };
+        if ($ctx->flag('settlement', false) && $ctx->allocations === []) {
+            $counterpartRole = match ($ctx->flag('payment_type')) {
+                'receive' => AccountRole::CustomerAdvance->value,
+                'pay'     => AccountRole::SupplierAdvance->value,
+                default   => null,
+            };
+        }
         $counterpart = $counterpartRole === null ? null : $notes->accountFor($counterpartRole);
 
         $columns = match ($ctx->flag('payment_type')) {

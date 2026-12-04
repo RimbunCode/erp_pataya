@@ -2,30 +2,63 @@
 
 namespace App\Services\Finances\Accounting;
 
+use App\Enums\AccountRole;
+use App\Enums\FormStatus;
 use App\Enums\PostingDocumentType;
+use App\Exceptions\Finances\InvalidAllocationException;
+use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\Supplier;
+use App\Models\Sales\Customer;
+use App\Services\Finances\Currency\Decimal;
+use App\Services\Finances\Currency\FxEngine;
+use App\Services\Finances\Ledger\ForeignAmount;
+use App\Services\Finances\Posting\Contexts\AllocationLine;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Settlement\PaymentAllocationService;
+use App\Services\Finances\Settlement\PaymentPartyOwnership;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use App\Services\Finances\Tax\DocumentTaxSnapshot;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Pabrik `PostingContext` Payment Entry (Finance Fase 2, Task 7.2). Milik domain Finances (engine tidak mengenal model
- * dokumen, P-8).
+ * Pabrik `PostingContext` Payment Entry (Finance Fase 2, Task 7.2; diperluas Fase 4, Task 7.2). Milik domain Finances
+ * (engine tidak mengenal model dokumen, P-8).
  *
- * - Jumlah = `paid_amount` entri ini (bukan kumulatif; hotfix F-10 sudah merge, Q-P2-3): nilai sama dengan jalur lama,
- *   tanpa konversi mata uang (F-11, Fase 4).
+ * Selalu:
  * - Tanggal = tanggal Payment Entry atau `now()`, `branchId` null, `sourceType` FQCN: sama dengan `postPair` lama.
  * - Akun master hanya `cash_or_bank` dari `default_account_id` Metode Pembayaran entri ini. Kolom akun dokumen
  *   (`account_paid_from_id`/`account_paid_to_id`) tidak dibaca (Requirement 7.4); lawan `receivable`/`payable`
  *   di-resolve dari profil. Metode pembayaran tanpa akun default tidak melempar di sini: resolver yang menolaknya
  *   karena engine selalu dipakai (Q-P2-23).
  * - Pihak (keputusan K1, 2 Desember 2026): `party` dari kolom `partyable_type`/`partyable_id` entri ini (bukan relasi),
- *   null bila salah satu kosong; rule menempelkannya pada baris lawan kas.
- * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule menolaknya (T-4). Arah
+ *   null bila salah satu kosong; rule menempelkannya pada baris akun kontrol.
+ * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule Fase 2 menolaknya (T-4). Arah
  *   retur (T-3) dan `internal_transfer` (T-4) tetap menunggu keputusan pemilik produk.
+ *
+ * Sakelar `finance_payment_allocation_enabled` mati (default): konteks Fase 2 apa adanya, jumlah = `paid_amount` entri ini
+ * (bukan kumulatif; hotfix F-10) tanpa konversi mata uang (F-11).
+ *
+ * Sakelar nyala (Requirement 7): ditambah bendera `settlement`, `allocations` dari baris alokasi aktif pembayaran INI
+ * (Requirement 7.1; pratinjau draft memakai alokasi yang akan terbentuk), dan bagian tak teralokasi:
+ * `amounts['advance_base']` (uang muka; kolom asing pada `controlForeign`) atau `amounts['difference_base']` bila ada
+ * alokasi dan sisanya receh (paling banyak 0,005 dalam mata uang pembayaran) atau nilainya tidak melebihi
+ * `finance_payment_tolerance`.
  */
 final class PaymentEntryPostingContextFactory {
+    /** Dokumen yang dilunasi => [`paymentable_kind`, peran akun kontrol]. */
+    private const DOCUMENTS = [
+        SalesInvoice::class    => ['sales_invoice', AccountRole::Receivable],
+        PurchaseInvoice::class => ['purchase_invoice', AccountRole::Payable],
+    ];
+
+    /** Arah pembayaran => jenis pihak pemilik uang muka. */
+    private const ADVANCE_PARTIES = ['receive' => Customer::class, 'pay' => Supplier::class];
+
     /**
      * Konteks minimal tanpa query untuk guard cancel dan pembacaan mode; konteks lengkap (`forApproval`, membaca Metode
      * Pembayaran) hanya dibangun bila mode bukan `off` (Requirement 6.2).
@@ -34,28 +67,202 @@ final class PaymentEntryPostingContextFactory {
         return new PostingContext(PostingDocumentType::PaymentEntry, $paymentEntry->getMorphClass(), (string) $paymentEntry->getKey(), Carbon::instance($paymentEntry->date ?? now()), null, []);
     }
 
-    public function forApproval(PaymentEntry $paymentEntry): PostingContext {
+    /**
+     * @param  bool|null  $settlement  nilai sakelar yang sudah dibaca pemanggil; null = baca sekarang (pratinjau)
+     *
+     * @throws InvalidAllocationException (sakelar nyala) alokasi pratinjau tidak sah, kurs kosong, atau uang muka tanpa
+     *                                    pihak yang serasi
+     */
+    public function forApproval(PaymentEntry $paymentEntry, ?bool $settlement = null): PostingContext {
         $cashAccountId = $paymentEntry->paymentMethod?->default_account_id;
-
-        return new PostingContext(
-            documentType: PostingDocumentType::PaymentEntry,
-            sourceType: $paymentEntry->getMorphClass(),
-            sourceId: (string) $paymentEntry->getKey(),
-            transactionDate: Carbon::instance($paymentEntry->date ?? now()),
-            branchId: null,
-            amounts: ['paid_amount' => (float) $paymentEntry->paid_amount],
-            flags: [
+        $context       = [
+            'documentType'    => PostingDocumentType::PaymentEntry,
+            'sourceType'      => $paymentEntry->getMorphClass(),
+            'sourceId'        => (string) $paymentEntry->getKey(),
+            'transactionDate' => Carbon::instance($paymentEntry->date ?? now()),
+            'branchId'        => null,
+            'amounts'         => ['paid_amount' => (float) $paymentEntry->paid_amount],
+            'flags'           => [
                 'payment_type'     => $paymentEntry->payment_type,
-                'paymentable_kind' => match ($paymentEntry->paymentable_type) {
-                    SalesInvoice::class    => 'sales_invoice',
-                    PurchaseInvoice::class => 'purchase_invoice',
-                    default                => null,
-                },
+                'paymentable_kind' => self::DOCUMENTS[$paymentEntry->paymentable_type][0] ?? null,
             ],
-            masterAccounts: $cashAccountId !== null && $cashAccountId !== '' ? ['cash_or_bank' => (string) $cashAccountId] : [],
-            party: $paymentEntry->partyable_type !== null && $paymentEntry->partyable_id !== null
-                ? ['type' => (string) $paymentEntry->partyable_type, 'id' => (string) $paymentEntry->partyable_id]
-                : null,
-        );
+            'masterAccounts' => $cashAccountId !== null && $cashAccountId !== '' ? ['cash_or_bank' => (string) $cashAccountId] : [],
+            'party'          => $this->party($paymentEntry->partyable_type, $paymentEntry->partyable_id),
+        ];
+
+        $settlement ??= app(PaymentSettlementSwitch::class)->isEnabled();
+        if (! $settlement || ! isset(self::ADVANCE_PARTIES[$paymentEntry->payment_type])) {
+            return new PostingContext(...$context);
+        }
+
+        return new PostingContext(...$this->settlementContext($paymentEntry, $context));
+    }
+
+    /**
+     * @param  array<string, mixed>  $context  argumen konteks Fase 2
+     * @return array<string, mixed>
+     */
+    private function settlementContext(PaymentEntry $payment, array $context): array {
+        $rows = $this->allocationRows($payment);
+        // Draft belum punya alokasi: pratinjau memakai alokasi dan pihak yang akan terbentuk saat disetujui (K-2).
+        if ($rows === [] && $this->isUnapplied($payment) && $payment->paymentable_type !== null) {
+            $rows = app(PaymentAllocationService::class)->previewPaymentable($payment);
+            if ($context['party'] === null) {
+                $document         = $payment->paymentable_type::query()->find($payment->paymentable_id);
+                $owner            = $document === null ? null : app(PaymentPartyOwnership::class)->ownerForEntry($payment, $document);
+                $context['party'] = $this->party($owner['partyable_type'] ?? null, $owner['partyable_id'] ?? null);
+            }
+        }
+
+        $baseCurrency = (string) app(FxEngine::class)->baseCurrency();
+        $minorUnit    = min(4, DocumentTaxSnapshot::minorUnitFor($baseCurrency === '' ? null : $baseCurrency));
+        $documents    = $this->documents($rows);
+        $lines        = [];
+        $kinds        = [];
+        $allocated    = BigDecimal::zero();
+
+        foreach ($rows as $row) {
+            [$kind, $role] = self::DOCUMENTS[$row->allocatable_type];
+            $document      = $documents[$row->allocatable_type][$row->allocatable_id] ?? null;
+            $currency      = (string) ($document->currency_code ?? '');
+            $baseAtInvoice = $this->decimal($row->base_at_invoice_rate);
+            $adjustment    = BigDecimal::zero();
+            $foreign       = null;
+            $kinds[$kind]  = true;
+            $allocated     = $allocated->plus($this->decimal($row->payment_amount));
+
+            if ($baseCurrency !== '' && $currency !== '' && $currency !== $baseCurrency) {
+                $amount     = (string) $this->decimal($row->allocated_amount);
+                $rate       = Decimal::normalize($row->invoice_rate);
+                $adjustment = $baseAtInvoice->minus(Decimal::roundHalfUp(Decimal::multiply($amount, $rate), $minorUnit));
+                $foreign    = new ForeignAmount($currency, $amount, $rate, $document->exchange_rate_id === null ? null : (string) $document->exchange_rate_id);
+            }
+
+            $lines[] = new AllocationLine(
+                documentType: (string) $row->allocatable_type,
+                documentId: (string) $row->allocatable_id,
+                controlRole: $role,
+                baseAtInvoice: (string) $baseAtInvoice,
+                baseAtPayment: (string) $this->decimal($row->base_at_payment_rate),
+                realizedFx: (string) $this->decimal($row->realized_fx),
+                roundingAdjustment: (string) $adjustment,
+                foreign: $foreign,
+                party: $context['party'],
+                reference: $document?->code,
+            );
+        }
+
+        [$amounts, $advanceForeign] = $this->unallocated($payment, $allocated, $lines !== [], $context['party'], $baseCurrency, $minorUnit);
+
+        $context['amounts']        = [...$context['amounts'], ...$amounts];
+        $context['flags']          = [...$context['flags'], 'settlement' => true];
+        $context['allocations']    = $lines;
+        $context['controlForeign'] = $advanceForeign;
+        // Pembayaran tanpa `paymentable` (alokasi eksplisit): jenis lawan untuk pencatatan akun diambil dari alokasinya.
+        if ($context['flags']['paymentable_kind'] === null && \count($kinds) === 1) {
+            $context['flags']['paymentable_kind'] = array_key_first($kinds);
+        }
+
+        return $context;
+    }
+
+    /**
+     * Bagian pembayaran yang tidak dialokasikan, dalam mata uang dasar pada kurs pembayaran.
+     *
+     * @param  array{type: string, id: string}|null  $party
+     * @return array{0: array<string, string>, 1: ForeignAmount|null}
+     */
+    private function unallocated(PaymentEntry $payment, BigDecimal $allocated, bool $hasAllocations, ?array $party, string $baseCurrency, int $minorUnit): array {
+        $amount = $this->decimal($payment->paid_amount)->minus($allocated);
+        if (! $amount->isPositive()) {
+            return [[], null];
+        }
+
+        $currency  = (string) $payment->currency_code;
+        $isForeign = $baseCurrency !== '' && $currency !== '' && $currency !== $baseCurrency;
+        $rate      = '1';
+        if ($isForeign) {
+            $rate = Decimal::roundHalfUp(Decimal::normalize($payment->exchange_rate ?? 0), 8);
+            if (Decimal::compare($rate, '0') <= 0) {
+                throw InvalidAllocationException::withMessages(['exchange_rate' => __('finances/paymentAllocation.errors.exchange_rate_missing')]);
+            }
+        }
+
+        $base = Decimal::roundHalfUp(Decimal::multiply((string) $amount, $rate), $minorUnit);
+        if (Decimal::compare($base, '0') <= 0) {
+            return [[], null];
+        }
+
+        // D-17: selisih kecil atas pembayaran yang melunasi dokumen; pembayaran tanpa alokasi selalu uang muka. Receh
+        // pembulatan (mata uang pembayaran) selalu selisih, walau `finance_payment_tolerance` 0 (Requirement 7.8).
+        if ($hasAllocations && ($amount->isLessThanOrEqualTo(PaymentAllocationService::ROUNDING_TOLERANCE)
+            || Decimal::compare($base, app(PaymentSettlementSwitch::class)->tolerance()) <= 0)) {
+            return [['difference_base' => $base], null];
+        }
+
+        // Baris akun kontrol harus berpihak, dan akun uang muka hanya untuk arah yang serasi (pelanggan membayar di muka,
+        // atau perusahaan membayar pemasok di muka).
+        if ($party === null) {
+            throw InvalidAllocationException::withMessages(['partyable' => __('finances/paymentAllocation.errors.advance_party_required')]);
+        }
+        if ($party['type'] !== self::ADVANCE_PARTIES[$payment->payment_type]) {
+            throw InvalidAllocationException::withMessages(['paid_amount' => __('finances/paymentAllocation.errors.advance_party_direction')]);
+        }
+
+        $foreign = $isForeign
+            ? new ForeignAmount($currency, (string) $amount, $rate, $payment->exchange_rate_id === null ? null : (string) $payment->exchange_rate_id)
+            : null;
+
+        return [['advance_base' => $base], $foreign];
+    }
+
+    /**
+     * Alokasi `invoice` aktif milik pembayaran ini. Alokasi uang muka dan nota kredit (Task 8) punya jurnalnya sendiri.
+     *
+     * @return list<object>
+     */
+    private function allocationRows(PaymentEntry $payment): array {
+        return DB::table('payment_allocations')
+            ->where('payment_entry_id', $payment->getKey())
+            ->where('status', PaymentAllocation::STATUS_ACTIVE)
+            ->where('kind', PaymentAllocation::KIND_INVOICE)
+            ->orderBy('allocatable_type')
+            ->orderBy('allocatable_id')
+            ->get(['allocatable_type', 'allocatable_id', 'allocated_amount', 'payment_amount', 'invoice_rate', 'base_at_invoice_rate', 'base_at_payment_rate', 'realized_fx'])
+            ->all();
+    }
+
+    /**
+     * @param  list<object>  $rows
+     * @return array<string, array<string, object>> jenis => id => baris dokumen (termasuk soft-deleted dan data contoh)
+     */
+    private function documents(array $rows): array {
+        $documents = [];
+        foreach (collect($rows)->groupBy('allocatable_type') as $type => $group) {
+            $documents[$type] = DB::table((new $type)->getTable())
+                ->whereIn('id', $group->pluck('allocatable_id')->all())
+                ->get(['id', 'code', 'currency_code', 'exchange_rate_id'])
+                ->keyBy('id')
+                ->all();
+        }
+
+        return $documents;
+    }
+
+    private function isUnapplied(PaymentEntry $payment): bool {
+        $status = (array) $payment->status;
+
+        return \in_array(FormStatus::DRAFT, $status, true) || \in_array(FormStatus::NEED_APPROVAL, $status, true);
+    }
+
+    /**
+     * @return array{type: string, id: string}|null
+     */
+    private function party(?string $type, mixed $id): ?array {
+        return $type !== null && $id !== null ? ['type' => $type, 'id' => (string) $id] : null;
+    }
+
+    private function decimal(float|int|string|null $value): BigDecimal {
+        return BigDecimal::of(Decimal::roundHalfUp(Decimal::normalize($value ?? 0), 4));
     }
 }

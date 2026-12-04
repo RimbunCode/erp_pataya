@@ -4,8 +4,10 @@ namespace App\Models\Finances;
 
 use App\Enums\PostingDocumentType;
 use App\Models\Core\ModuleSetting;
+use App\Services\Finances\Currency\Decimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class FinanceSetting extends ModuleSetting {
     use HasFactory;
@@ -32,12 +34,36 @@ class FinanceSetting extends ModuleSetting {
      */
     public const TAX_SPLIT_DOCUMENT_TYPES = ['sales_invoice', 'purchase_invoice'];
 
+    /** Batas atas `finance_payment_tolerance` dalam mata uang dasar (Finance Fase 4, Requirement 7.8). */
+    public const PAYMENT_TOLERANCE_MAX = '1000';
+
     public string $translateKey = 'finances.setting';
 
     // Dedicated module so role profiles in AdministratorSeeder cannot
     // implicitly open this page to non-admin roles (Requirement 9.4).
     // Access is granted explicitly in ModuleSettingPermissionSeeder.
     protected static ?string $permissionModule = 'Setting';
+
+    /**
+     * Batas toleransi dijaga di model agar setiap penulisan lewat model terkena (perintah operator,
+     * `updateInternal()`, kode lain), keputusan pemilik produk 4 Desember 2026.
+     */
+    protected static function booted(): void {
+        parent::booted();
+
+        static::saving(function (self $setting): void {
+            if (! $setting->isDirty('payment_tolerance')) {
+                return;
+            }
+
+            $value = $setting->getAttributes()['payment_tolerance'] ?? null;
+            if (! is_numeric($value) || Decimal::compare(Decimal::normalize($value), '0') < 0 || Decimal::compare(Decimal::normalize($value), self::PAYMENT_TOLERANCE_MAX) > 0) {
+                throw ValidationException::withMessages([
+                    'payment_tolerance' => __('finances/paymentAllocation.errors.tolerance_out_of_range', ['max' => self::PAYMENT_TOLERANCE_MAX]),
+                ]);
+            }
+        });
+    }
 
     protected function casts(): array {
         return [
@@ -52,6 +78,8 @@ class FinanceSetting extends ModuleSetting {
             'tax_engine_calc_enabled'        => 'boolean',
             'fx_max_age_days'                => 'integer',
             'fx_allow_inverse'               => 'boolean',
+            'payment_allocation_enabled'     => 'boolean',
+            'payment_tolerance'              => 'decimal:4',
         ];
     }
 
@@ -91,6 +119,9 @@ class FinanceSetting extends ModuleSetting {
             // Finance Fase 4, Requirement 2.1-2.2 (`finance_fx_max_age_days`, `finance_fx_allow_inverse`).
             'fx_max_age_days'  => 7,
             'fx_allow_inverse' => true,
+            // Finance Fase 4, Requirement 7.8 dan 12.1 (`finance_payment_allocation_enabled`, `finance_payment_tolerance`).
+            'payment_allocation_enabled' => false,
+            'payment_tolerance'          => 0,
         ];
     }
 
@@ -132,6 +163,11 @@ class FinanceSetting extends ModuleSetting {
             'tax_split_from.*'        => ['nullable', 'date_format:Y-m-d'],
             'company_is_pkp'          => ['required', 'boolean'],
             'tax_engine_calc_enabled' => ['required', 'boolean'],
+            // Jurnal pelunasan (Fase 4): ditulis hanya lewat `PaymentSettlementSwitch`; menyalakan sakelar diperiksa
+            // `SettingsService::updateInternal()` terhadap `SettlementReadiness` (Requirement 12.2).
+            'payment_allocation_enabled' => ['required', 'boolean'],
+            // Batas atas (dan pesannya) dijaga model, lihat `booted()`.
+            'payment_tolerance' => ['required', 'numeric', 'min:0', 'decimal:0,4'],
         ];
     }
 }

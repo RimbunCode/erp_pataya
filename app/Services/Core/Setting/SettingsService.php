@@ -9,6 +9,7 @@ use App\Models\Core\Currency;
 use App\Models\Core\ModuleSetting as ModuleSettingModel;
 use App\Models\Finances\FinanceSetting;
 use App\Services\Finances\Posting\DiscountSplit\DiscountSplitMappingValidator;
+use App\Services\Finances\Settlement\SettlementReadiness;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -127,6 +128,9 @@ class SettingsService {
 
             $locked->recordLogs();
             $locked->fill($validated);
+            if ($locked instanceof FinanceSetting) {
+                $this->assertSettlementActivationAllowed($locked);
+            }
             $locked->save();
             $this->memo[$modelClass] = $locked->refresh();
 
@@ -171,6 +175,21 @@ class SettingsService {
             }
 
             app(DiscountSplitMappingValidator::class)->assertMapped($documentType, $from);
+        }
+    }
+
+    /**
+     * Finance Fase 4, Requirement 12.2: sakelar jurnal pelunasan hanya boleh berubah menjadi nyala bila seluruh syarat
+     * `SettlementReadiness` terbukti. Mematikan dan menyimpan ulang nilai yang sama tidak diperiksa.
+     */
+    private function assertSettlementActivationAllowed(FinanceSetting $setting): void {
+        if (! $setting->payment_allocation_enabled || ! $setting->isDirty('payment_allocation_enabled')) {
+            return;
+        }
+
+        $blockers = app(SettlementReadiness::class)->blockers();
+        if ($blockers !== []) {
+            throw ValidationException::withMessages(['payment_allocation_enabled' => $blockers]);
         }
     }
 
