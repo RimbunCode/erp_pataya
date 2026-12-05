@@ -126,6 +126,13 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - Task 1.4 (ukur `general_ledgers` di staging) manual dan belum dikerjakan; karena itu induk Task 1 belum dicentang.
 - Sesudah deploy: jalankan `finance:rebuild-balances` lalu `finance:reconcile-balances` (lihat Rollout di design).
 
+### Putaran perbaikan 1 (5 Desember 2026)
+
+- Keamanan: `LedgerLineRow` dan `AccountBalance` mewajibkan izin `select` `GeneralLedger` pada endpoint lookup generik (`LedgerModelLookupPermissionTest`).
+- `AccountBalanceProjector::void()`: semua jurnal lalu semua akun dikunci di awal secara urut; diulang bila himpunannya bertambah.
+- `FinanceBranchScope`: tanpa pengguna login ditolak.
+- Keputusan pemilik produk 5 Desember 2026 (U-5-1, U-5-2, cara teknis) dicatat di requirements, design, dan decision log.
+
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 
 - Migration: `2026_12_04_100010_create_account_balances_table`, `2026_12_04_100011_create_report_ledger_line_view`.

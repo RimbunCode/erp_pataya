@@ -2,6 +2,7 @@
 
 namespace App\Models\Report;
 
+use App\Models\Finances\GeneralLedger;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\HasBranch;
@@ -99,6 +100,20 @@ class LedgerLineRow extends Model {
 
     public static function initPermissions() {
         // Sengaja kosong: view tidak boleh diberi kolom runtime, dan laporan memakai izin modul sumber.
+    }
+
+    /** Lookup generik (`ModelController`) wajib memeriksa izin: baris ini adalah isi buku besar. */
+    public static function lookupRequiresSelectPermission(): bool {
+        return true;
+    }
+
+    /**
+     * Tanpa entri izin sendiri, jadi mengikuti izin `select` `GeneralLedger`.
+     *
+     * @return class-string
+     */
+    public static function lookupPermissionModel(): string {
+        return GeneralLedger::class;
     }
 
     public function canDelete() {

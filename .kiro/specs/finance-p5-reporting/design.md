@@ -77,6 +77,8 @@ database/migrations/…create_account_balances_table, …create_report_ledger_li
 
 Join `general_ledgers gl` → `accounts a` → (left) `journals j` dengan filter `gl.deleted_at IS NULL AND (j.id IS NULL OR j.status IN ('posted','reversed'))`. Kolom sesuai Req. 1.1 ditambah `journal_missing` (bool), `legacy_unbalanced`, `journal_status`, `journal_posted_at`, `line_no`, dan `account_type`. `branch_id` berasal dari baris GL, `fiscal_period_id` dari jurnal; `source_type`/`source_id` dari jurnal, dan dari `referenceable_*` baris bila jurnal tidak ada. View tidak merujuk kolom yang baru ditambahkan `initPermissions()` (`is_example`, `parent_id/lft/rgt`), dan seperti `PartyLedgerService` tidak menyaring data contoh. Konsekuensi di SQLite (test): menghapus kolom `general_ledgers`/`journals`/`accounts` yang dirujuk view ditolak selama view ada, sehingga migration sesudahnya yang menghapus kolom itu harus menurunkan dan membuat ulang view (`JournalRelationsTest` dan `TaxSchemaTest` menurunkan view lebih dulu, sama dengan urutan rollback). Di MySQL perintah itu berhasil tetapi view menjadi tidak valid, jadi aturan yang sama berlaku. Pembuatan mengikuti pola migration view yang ada (`2026_10_15_1000xx_create_report_*_view`), termasuk penanganan SQLite untuk test. Indeks pendukung berasal dari tabel dasar (`(account_id, transaction_date)`, `(journal_id, line_no)` Fase 1).
 
+**Aturan untuk migration sesudahnya.** Kolom yang dirujuk view: `general_ledgers` (`id`, `journal_id`, `line_no`, `transaction_date`, `branch_id`, `account_id`, `debit`, `credit`, `partyable_type`, `partyable_id`, `referenceable_type`, `referenceable_id`, `tax_rule_version_id`, `foreign_currency_code`, `foreign_debit`, `foreign_credit`, `exchange_rate`, `description`, `deleted_at`), `journals` (`id`, `code`, `status`, `posted_at`, `fiscal_period_id`, `source_type`, `source_id`, `legacy_unbalanced`), dan `accounts` (`id`, `account_number`, `account_name`, `root_type`, `report_type`, `balance_type`, `account_type`). Migration yang menghapus, mengganti nama, atau mengubah tipe salah satunya harus menurunkan view lebih dulu lalu membuatnya ulang (termasuk di `down()`). Diperiksa 5 Desember 2026: basis terbaru sampai Task 9 tidak membawa migration baru, dan migration Task 10 (`2026_12_04_100010_add_allocation_inputs_to_payment_entries_table`) hanya mengubah `payment_entries`.
+
 ### `AccountBalanceProjector`
 
 ```php
@@ -91,6 +93,8 @@ final class AccountBalanceProjector {
 `apply()`: baris jurnal dikelompokkan per `(account_id, fiscal_period_id, branch_id)` lalu ditambahkan dengan **satu upsert** per jurnal pada kunci `balance_key` (MySQL `ON DUPLICATE KEY UPDATE … values()`, SQLite `ON CONFLICT … excluded`), tanpa baca-lalu-tulis. Para penulis proyeksi diserialkan lewat kunci `FOR UPDATE` baris akun urut `id` (sudah dipegang `JournalService::post()`).
 
 `void()`: dipanggil di dua titik pembatalan legacy (hook `Submitable` dan `SalesInvoiceService::voidAssetDisposalJournals`). Bentuknya menerima closure karena yang dibatalkan adalah himpunan jurnal/baris, bukan satu jurnal: kunci jurnal, lalu akun, baca terkunci baris yang akan keluar dari ledger, jalankan soft delete dan penandaan `voided`, lalu kurangkan; semuanya dalam satu transaksi.
+
+Urutan kunci `void()` (sama dengan reversal lalu posting): pembacaan awal tanpa kunci menentukan himpunan, lalu **semua** jurnal yang terlibat (yang di-void dan jurnal pemilik baris yang ikut keluar) dikunci sekali urut `id`, kemudian **semua** akun sekali urut `id`, baru current read. Bila current read menemukan jurnal atau akun baru (posting bersamaan), yang baru dikunci dan dibaca ulang sampai tetap, paling banyak 5 putaran; bila tidak kunjung tetap, pembatalan gagal tanpa perubahan. Kunci susulan tidak mengikuti urutan global karena kunci yang sudah dipegang tidak dapat dilepas; sisa risikonya deadlock yang dideteksi database. Di SQLite (test) `FOR UPDATE` diabaikan, jadi test hanya membuktikan urutan dan isi pernyataan pengunci, pengulangan, dan kegagalan tanpa perubahan; pemblokiran antar-transaksi dan ketiadaan deadlock belum terbukti.
 
 `rebuild()`: dikerjakan per potongan **akun** (bukan periode) dalam transaksi sendiri dengan akun terkunci, sehingga posting bersamaan menunggu. Agregasi view dibandingkan dengan proyeksi dan hanya kelompok yang berbeda atau bentuknya tidak wajar yang ditulis ulang; idempoten. `--from`/`--to` membatasi ke periode fiskal yang bersinggungan (kelompok tanpa periode selalu ikut). `--dry-run` membandingkan tanpa menulis.
 
@@ -113,7 +117,13 @@ Keputusan sumber: bila hasil `reconcile-balances` terakhir hijau dan jurnal lega
 
 ### Filter bersama dan cabang
 
-`FinanceReportFilter` (dasar `TrialBalanceFilter` dan `LedgerFilter`): `date_from`, `date_to`, `fiscal_period_id` (menggantikan tanggal), `branch_id`, `currency` (U-5-1), `include_legacy`. `FinanceBranchScope::resolve()` menentukan cabang yang boleh dibaca, juga untuk query agregat non-DataTable (U-5-2).
+`FinanceReportFilter` (dasar `TrialBalanceFilter` dan `LedgerFilter`): `date_from`, `date_to`, `fiscal_period_id` (menggantikan tanggal), `branch_id`, `currency` (hanya mata uang dasar, U-5-1), `include_legacy`. `FinanceBranchScope::resolve()` menentukan cabang yang boleh dibaca, juga untuk query agregat non-DataTable (U-5-2).
+
+**Tanpa pengguna login `resolve()` selalu menolak (403)**, sehingga membuat filter di antrean, jadwal, atau CLI gagal tertutup (pilihan implementasi 5 Desember 2026). Pekerjaan latar pada Task 4+ harus menentukan cabang saat dibuat (dalam konteks pengguna) lalu memberikannya langsung ke `BalanceReader`, atau menjalankan filter sebagai pengguna pemintanya beserta cabang aktifnya. `BalanceReader` sendiri tidak membatasi cabang.
+
+### Akses lewat endpoint lookup generik
+
+Model dasar membawa `LinkModel`, sehingga `LedgerLineRow` dan `AccountBalance` dapat dipilih lewat `POST /model`, `/model/select-data`, dan `/model/datatable` yang tidak memeriksa izin. Keduanya mewajibkan izin `select` `GeneralLedger` (`lookupRequiresSelectPermission()` dan `lookupPermissionModel()`; `LedgerModelLookupPermissionTest`). Preview template filter menolak keduanya karena tidak terdaftar di registry `Permission`. **Setiap model baru di atas data keuangan harus menambahkan penjaga yang sama.**
 
 ### `FinancialStatementBuilder`
 
@@ -222,9 +232,9 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 | View berat pada data besar | Pakai proyeksi untuk TB/LR/Neraca; indeks; paginasi Buku Besar |
 | Laporan menyimpulkan lebih dari data (arus kas) | Label "versi dasar", daftar akun belum terklasifikasi, review akuntan |
 
-## Catatan Implementasi Putaran 1 (pilihan teknis implementer, bukan keputusan pemilik produk)
+## Catatan Implementasi Putaran 1 (disetujui pemilik produk 5 Desember 2026)
 
-D-19 hanya memutuskan bahwa proyeksi diperbarui dalam transaksi posting dan ada perintah hitung ulang. Cara mewujudkannya berikut berbeda dari sketsa awal desain ini dan perlu ditinjau reviewer:
+D-19 (4 Desember 2026) memutuskan bahwa proyeksi diperbarui dalam transaksi posting dan ada perintah hitung ulang. Cara mewujudkannya berikut berbeda dari sketsa awal desain ini dan disetujui pemilik produk pada 5 Desember 2026 (alasan: pilihan yang paling hati-hati dan lebih tahan kesalahan):
 
 1. Kolom `balance_key` (tidak-null, unik) sebagai kunci upsert, di samping unik tiga kolom.
 2. Satu upsert menggantikan `lockForUpdate` pada baris proyeksi lalu `increment`/`create`; serialisasi penulis lewat kunci baris akun.
@@ -259,4 +269,4 @@ Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `re
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026 (lihat requirements). Masih menunggu: U-5-1 (arti filter mata uang) dan U-5-2 (aturan cabang pada kasus tepi). Standar acuan (Q2, Q6) menunggu akuntan.
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1, U-5-2, dan cara teknis putaran 1 diputuskan 5 Desember 2026 (lihat requirements). Standar acuan (Q2, Q6) menunggu akuntan.

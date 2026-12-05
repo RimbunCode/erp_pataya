@@ -8,6 +8,7 @@ use App\Models\Finances\Account;
 use App\Models\Finances\AccountBalance;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
+use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
@@ -20,12 +21,15 @@ use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use ReflectionMethod;
 use RuntimeException;
 use Tests\Support\AssertsAccountBalances;
@@ -224,6 +228,125 @@ class AccountBalanceProjectorTest extends TestCase {
         $this->assertProjectionMatchesLedger();
     }
 
+    /**
+     * SQLite mengabaikan `FOR UPDATE`, jadi yang dapat dibuktikan di sini hanya URUTAN dan isi pernyataan pengunci:
+     * semua jurnal (termasuk jurnal pemilik baris yang bukan jurnal yang di-void) lebih dulu, lalu semua akun sekali.
+     */
+    public function test_a_cancel_locks_every_involved_journal_before_the_accounts(): void {
+        $voided = $this->postEntry(100);
+        $owner  = $this->postEntry(7, debit: $this->expense, credit: $this->tax);
+
+        $locks = $this->recordLocks(fn () => $this->voidWithExtraLines(fn () => [$voided->id], $voided, $owner));
+
+        $this->assertSame(['journals', 'accounts'], array_column($locks, 'table'));
+        $this->assertEqualsCanonicalizing([$voided->id, $owner->id], $locks[0]['ids']);
+        $this->assertEqualsCanonicalizing([$this->cash->id, $this->revenue->id, $this->expense->id, $this->tax->id], $locks[1]['ids']);
+        $this->assertProjectionMatchesLedger();
+    }
+
+    public function test_a_cancel_repeats_locking_when_the_set_grows_before_the_current_read(): void {
+        $first = $this->postEntry(100);
+        $late  = $this->postEntry(7, debit: $this->expense, credit: $this->tax);
+        $calls = 0;
+
+        // Panggilan pertama (pembacaan awal) belum melihat jurnal kedua; pembacaan berikutnya melihatnya.
+        $locks = $this->recordLocks(fn () => $this->voidJournals(function () use (&$calls, $first, $late): array {
+            return $calls++ === 0 ? [$first->id] : [$first->id, $late->id];
+        }, [$first->id, $late->id]));
+
+        $this->assertSame(['journals', 'accounts', 'journals', 'accounts'], array_column($locks, 'table'));
+        $this->assertSame([$late->id], $locks[2]['ids']);
+        $this->assertEqualsCanonicalizing([$this->expense->id, $this->tax->id], $locks[3]['ids']);
+        $this->assertSame(2, Journal::query()->where('status', 'voided')->count());
+        $this->assertProjectionMatchesLedger();
+    }
+
+    /** Himpunan yang tetap tepat pada pembacaan ulang terakhir yang diizinkan tidak boleh menggagalkan pembatalan. */
+    public function test_a_cancel_whose_set_settles_on_the_last_pass_succeeds(): void {
+        $ids = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $ids[] = $this->postEntry($i)->id;
+        }
+        $calls = 0;
+
+        $this->voidJournals(function () use (&$calls, $ids): array {
+            return array_slice($ids, 0, min(++$calls, count($ids)));
+        }, $ids);
+
+        $this->assertSame(6, Journal::query()->where('status', 'voided')->count());
+        $this->assertProjectionMatchesLedger();
+    }
+
+    public function test_a_cancel_whose_set_never_settles_changes_nothing(): void {
+        $ids = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $ids[] = $this->postEntry($i)->id;
+        }
+        $before = $this->dumpBalances();
+        $calls  = 0;
+
+        try {
+            $this->voidJournals(function () use (&$calls, $ids): array {
+                return array_slice($ids, 0, ++$calls);
+            }, $ids);
+            $this->fail('Pembatalan harus gagal bila himpunan yang dikunci terus berubah.');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame(0, Journal::query()->where('status', 'voided')->count());
+        $this->assertSame($before, $this->dumpBalances());
+        $this->assertProjectionMatchesLedger();
+    }
+
+    /**
+     * @param  Closure(): list<string>  $journalIds  dipanggil tiap kali projector membaca himpunan jurnal
+     * @param  list<string>  $mutated  jurnal yang benar-benar dibatalkan
+     */
+    private function voidJournals(Closure $journalIds, array $mutated): void {
+        app(AccountBalanceProjector::class)->void(
+            fn () => Journal::query()->whereIn('id', $journalIds()),
+            null,
+            function () use ($mutated): void {
+                DB::table('general_ledgers')->whereIn('journal_id', $mutated)->update(['deleted_at' => now()]);
+                DB::table('journals')->whereIn('id', $mutated)->update(['status' => 'voided']);
+            },
+        );
+    }
+
+    /** Membatalkan `$voided`, sekaligus men-soft-delete baris jurnal `$owner` yang jurnalnya tidak di-void. */
+    private function voidWithExtraLines(Closure $journalIds, Journal $voided, Journal $owner): void {
+        app(AccountBalanceProjector::class)->void(
+            fn () => Journal::query()->whereIn('id', $journalIds()),
+            fn () => GeneralLedger::query()->where('journal_id', $owner->id),
+            function () use ($voided, $owner): void {
+                DB::table('general_ledgers')->whereIn('journal_id', [$voided->id, $owner->id])->update(['deleted_at' => now()]);
+                DB::table('journals')->where('id', $voided->id)->update(['status' => 'voided']);
+            },
+        );
+    }
+
+    /**
+     * Pernyataan pengunci projector (`select "id" ... where "id" in (...) order by "id"`) menurut urutan jalannya.
+     *
+     * @return list<array{table: string, ids: list<string>}>
+     */
+    private function recordLocks(Closure $run): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $run();
+        $log = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $locks = [];
+        foreach ($log as $query) {
+            if (preg_match('/^select "id" from "(journals|accounts)" where "id" in \([?, ]+\) order by "id" asc$/', $query['query'], $matches) === 1) {
+                $locks[] = ['table' => $matches[1], 'ids' => array_values($query['bindings'])];
+            }
+        }
+
+        return $locks;
+    }
+
     public function test_canceling_a_document_without_ledger_does_not_touch_the_projection(): void {
         $this->postEntry(10);
         $before = $this->dumpBalances();
@@ -251,40 +374,45 @@ class AccountBalanceProjectorTest extends TestCase {
     }
 
     /**
-     * P-3: urutan acak (seed tetap) posting, reversal, dan void legacy.
+     * P-3: urutan acak (seed tetap) posting, reversal, dan void legacy. Pengacaknya sendiri, bukan `mt_rand` global,
+     * supaya urutan skenario tidak bergantung pada pemakai lain keadaan global itu (mis. factory) atau test sebelumnya.
      */
     public function test_projection_equals_the_ledger_for_random_activity(): void {
-        mt_srand(20261204);
-        $accounts = [$this->cash, $this->revenue, $this->tax, $this->expense];
-        $branches = [null, $this->branch->id];
-        $dates    = ['2026-01-15 08:00:00', '2026-11-30 17:30:00', '2026-12-31 23:00:00', '2025-06-01 00:00:00', '2027-02-02 12:00:00'];
-        $entries  = [];
-        $journals = [];
+        $random    = new Randomizer(new Mt19937(20261204));
+        $pick      = fn (array $items) => $items[$random->pickArrayKeys($items, 1)[0]];
+        $accounts  = [$this->cash, $this->revenue, $this->tax, $this->expense];
+        $branches  = [null, $this->branch->id];
+        $dates     = ['2026-01-15 08:00:00', '2026-11-30 17:30:00', '2026-12-31 23:00:00', '2025-06-01 00:00:00', '2027-02-02 12:00:00'];
+        $entries   = [];
+        $journals  = [];
+        $reversals = $cancels = 0;
 
         for ($step = 0; $step < 120; $step++) {
-            $roll = mt_rand(0, 99);
+            $roll = $random->getInt(0, 99);
             if ($roll < 70 || $journals === []) {
-                if ($entries === [] || mt_rand(0, 3) === 0) {
+                if ($entries === [] || $random->getInt(0, 3) === 0) {
                     $entries[] = $this->makeStockEntry();
                 }
-                $pair       = array_rand($accounts, 2);
-                $journals[] = $this->postEntry(
-                    number_format(mt_rand(1, 5_000_000) / 100, 2, '.', ''),
-                    $dates[mt_rand(0, \count($dates) - 1)],
-                    $branches[mt_rand(0, 1)],
-                    $entries[array_rand($entries)],
-                    $accounts[$pair[0]],
-                    $accounts[$pair[1]],
+                [$debit, $credit] = $random->pickArrayKeys($accounts, 2);
+                $journals[]       = $this->postEntry(
+                    number_format($random->getInt(1, 5_000_000) / 100, 2, '.', ''),
+                    $pick($dates),
+                    $pick($branches),
+                    $pick($entries),
+                    $accounts[$debit],
+                    $accounts[$credit],
                 );
             } elseif ($roll < 85) {
-                $candidate = Journal::query()->withoutGlobalScopes()->find($journals[array_rand($journals)]->id);
+                $candidate = Journal::query()->withoutGlobalScopes()->find($pick($journals)->id);
                 if (app(JournalReversalService::class)->canReverse($candidate)) {
-                    $journals[] = app(JournalReversalService::class)->reverse($candidate, CarbonImmutable::parse($dates[mt_rand(0, \count($dates) - 1)]));
+                    $journals[] = app(JournalReversalService::class)->reverse($candidate, CarbonImmutable::parse($pick($dates)));
+                    $reversals++;
                 }
             } elseif ($entries !== []) {
-                $index = array_rand($entries);
+                $index = $random->pickArrayKeys($entries, 1)[0];
                 $this->cancel($entries[$index]);
                 unset($entries[$index]);
+                $cancels++;
             }
 
             if ($step % 20 === 19) {
@@ -293,8 +421,10 @@ class AccountBalanceProjectorTest extends TestCase {
         }
 
         $this->assertProjectionMatchesLedger();
+        // Dihitung per kejadian: jurnal yang dibalik dapat ikut menjadi `voided` bila dokumennya lalu dibatalkan.
+        $this->assertGreaterThan(0, $reversals, 'Skenario harus memuat reversal.');
+        $this->assertGreaterThan(0, $cancels, 'Skenario harus memuat pembatalan.');
         $this->assertGreaterThan(0, DB::table('journals')->where('status', 'voided')->count(), 'Skenario harus memuat void.');
-        $this->assertGreaterThan(0, DB::table('journals')->where('status', 'reversed')->count(), 'Skenario harus memuat reversal.');
         $this->artisan('finance:reconcile-balances')->assertSuccessful();
     }
 

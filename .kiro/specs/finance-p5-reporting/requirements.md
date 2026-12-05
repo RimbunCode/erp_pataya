@@ -43,6 +43,16 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 | Q-P5-2 (juga menjawab Q7) | Akses laporan mengikuti izin dan cabang pengguna (cabang utama dapat mengakses semua cabang); tidak meniru laporan eksternal | 11.2 |
 | Task `*` 2.5, 2.6, 3.3 | Dikerjakan (disetujui lewat arahan "lakukan test") | `tasks.md` |
 
+## Keputusan Pemilik Produk 5 Desember 2026
+
+Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling hati-hati dan lebih tahan kesalahan.
+
+| ID | Keputusan | Kriteria yang disesuaikan |
+|---|---|---|
+| U-5-1 | Untuk sementara laporan hanya memakai mata uang dasar; pilihan mata uang lain ditolak | 1.5 |
+| U-5-2 | Laporan keuangan dibatasi ke cabang yang dipilih; cabang utama dapat mengakses semua; akun tanpa cabang ditolak | 1.5, 11.2 |
+| Cara teknis putaran 1 | Perbedaan terhadap rancangan awal disetujui: kunci `balance_key`, satu upsert dengan penulis diserialkan lewat kunci baris akun, hitung ulang per akun, bentuk `void()`, dan kolom tambahan view | 3.1, 3.2, 3.4 |
+
 ## Requirements
 
 ### Requirement 1: View dasar baris jurnal dan landasan laporan
@@ -55,7 +65,7 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 2. THE baris jurnal legacy yang `legacy_unbalanced = true` SHALL tetap muncul di view (tanda khusus), karena angkanya adalah apa yang tercatat.
 3. THE baris GL yang belum memiliki `journal_id` (pra-backfill) SHALL tetap muncul (jurnal null) selama backfill belum selesai, agar laporan tidak kehilangan data; fase ini tidak memerlukan backfill selesai untuk mulai dirilis tetapi melaporkan jumlah baris tanpa jurnal sebagai peringatan.
 4. THE setiap laporan keuangan SHALL didaftarkan di `ReportCatalog` (atau definisi setara bila bentuknya statement), memakai `ReportFilter`, `ReportAccess`, dan mengikuti rute `/reports/*`.
-5. THE filter bersama SHALL mencakup: rentang tanggal atau periode fiskal, cabang (mengikuti pembatasan cabang pengguna), mata uang (tampilan), dan opsi sertakan/abaikan jurnal legacy tak seimbang. _(Usulan belum disetujui U-5-1: filter mata uang sementara hanya menerima mata uang dasar dan tidak mengubah baris yang dihitung.)_
+5. THE filter bersama SHALL mencakup: rentang tanggal atau periode fiskal, cabang (mengikuti Requirement 11.2), mata uang (tampilan), dan opsi sertakan/abaikan jurnal legacy tak seimbang. Untuk sementara filter mata uang SHALL hanya menerima mata uang dasar, tidak mengubah baris yang dihitung, dan menolak pilihan lain dengan galat validasi (U-5-1, diputuskan 5 Desember 2026).
 6. THE view dan seluruh query laporan SHALL dapat dijalankan di SQLite untuk test (view dibuat mengikuti pola migration `report_*_view` yang ada).
 
 ### Requirement 2: Trial Balance dan Buku Besar (GL detail)
@@ -78,8 +88,8 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL membuat tabel `account_balances` dengan `account_id`, `fiscal_period_id` (nullable), `branch_id` (nullable), `debit_total`, `credit_total` (`decimal(20,4)`), `last_journal_at`, timestamps; unik `(account_id, fiscal_period_id, branch_id)`, tanpa baris ganda untuk kelompok bernilai `NULL` (cara: lihat catatan implementasi di `design.md`).
-2. THE `AccountBalanceProjector` SHALL memperbarui proyeksi **dalam transaksi yang sama** dengan `JournalService::post()` (D-19, diputuskan 4 Desember 2026), dengan peningkatan debit/kredit per akun/periode/cabang yang aman terhadap penulisan bersamaan, sehingga proyeksi selalu konsisten dengan jurnal terposting. (Cara penguncian: lihat catatan implementasi di `design.md`.)
+1. THE sistem SHALL membuat tabel `account_balances` dengan `account_id`, `fiscal_period_id` (nullable), `branch_id` (nullable), `debit_total`, `credit_total` (`decimal(20,4)`), `last_journal_at`, timestamps; unik `(account_id, fiscal_period_id, branch_id)` ditambah `balance_key` unik tidak-null agar kelompok bernilai `NULL` tidak terduplikasi (disetujui 5 Desember 2026).
+2. THE `AccountBalanceProjector` SHALL memperbarui proyeksi **dalam transaksi yang sama** dengan `JournalService::post()` (D-19, diputuskan 4 Desember 2026): peningkatan debit/kredit per akun/periode/cabang lewat satu upsert, dengan para penulis proyeksi diserialkan lewat kunci baris akun (disetujui 5 Desember 2026), sehingga proyeksi selalu konsisten dengan jurnal terposting.
 3. WHEN jurnal dibalik (Fase 1), THE pembalik sebagai jurnal baru SHALL menambah proyeksi sebagaimana jurnal lain; tidak ada pengurangan khusus.
 4. THE sistem SHALL menyediakan `finance:rebuild-balances {--from=} {--to=} {--dry-run}` yang menghitung ulang proyeksi dari baris jurnal aktif secara idempoten dan dalam potongan (chunk).
 5. WHEN hook `Submitable` men-soft-delete baris GL dokumen yang dibatalkan (perilaku legacy, F-04) dan menandai jurnal `voided`, THE sistem SHALL mengurangi proyeksi dengan nilai jurnal itu pada saat yang sama; pada mode `reversal` (D-13) tidak diperlukan.
@@ -174,7 +184,7 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 #### Acceptance Criteria
 
 1. THE halaman laporan baru: `Report/TrialBalance`, `Report/GeneralLedgerDetail`, `Report/IncomeStatement`, `Report/BalanceSheet`, `Report/CashFlow`, `Report/Aging` (piutang/utang), `Report/PartyStatement`, `Report/TaxSummary`, mengikuti pola halaman laporan yang ada (filter, ringkasan/KPI, tabel, ekspor, tombol laporkan masalah).
-2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna: akses mengikuti izin dan cabang pengguna, pengguna cabang utama dapat mengakses semua cabang, dan laporan tidak meniru laporan eksternal (Q-P5-2/Q7, diputuskan 4 Desember 2026). _(Usulan belum disetujui U-5-2: lihat tabel di bawah.)_
+2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna: akses mengikuti izin dan cabang pengguna, pengguna cabang utama dapat mengakses semua cabang, dan laporan tidak meniru laporan eksternal (Q-P5-2/Q7, diputuskan 4 Desember 2026). Laporan keuangan SHALL dibatasi ke cabang yang dipilih (cabang aktif): cabang aktif utama bebas memilih semua atau salah satu cabang; cabang aktif lain membatasi laporan ke cabang itu, juga bagi pengguna cabang utama; akun tanpa cabang SHALL ditolak (403), begitu pula cabang aktif yang bukan milik pengguna non-utama. Tidak ada pengecualian peran (U-5-2, diputuskan 5 Desember 2026). Data buku besar dan proyeksi saldo SHALL tidak terbaca lewat endpoint lookup generik tanpa izin `select` `GeneralLedger`.
 3. THE statement (Laba Rugi, Neraca, Arus Kas) SHALL dirender sebagai tabel hierarkis (indentasi, subtotal, ekspansi/ciutkan) dan ekspor datar (kolom: kode, nama, level, jumlah, pembanding).
 4. THE entri menu laporan keuangan SHALL didaftarkan sesuai mekanisme Desk/menu project.
 5. THE kunci terjemahan di `lang/id` & `lang/en` (`report.finance.*`) dan `report_rows`; `LocaleKeysTest` hijau; komponen React baru memiliki `.rtl.test.jsx`.
@@ -191,11 +201,4 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 
 ## Pertanyaan yang Menunggu Konfirmasi
 
-D-11, D-19, D-20, Q-P5-1, Q-P5-2, dan Q-P5-3 sudah diputuskan pemilik produk 4 Desember 2026 (lihat "Keputusan Pemilik Produk"). Pilihan standar acuan (Q2, Q6) tetap terbuka dan menunggu akuntan.
-
-Usulan implementasi putaran 1 yang **belum disetujui** (perilaku yang tercantum diterapkan sementara):
-
-| ID | Pertanyaan | Diterapkan sementara | Dampak |
-|---|---|---|---|
-| U-5-1 | Apa arti filter "mata uang (tampilan)": laporan dikonversi, hanya menampilkan baris mata uang itu, atau menambah kolom jumlah asing? | Hanya mata uang dasar yang diterima; pilihan lain ditolak dengan galat validasi | Requirement 1.5 |
-| U-5-2 | Aturan cabang laporan saat cabang aktif pengguna kosong atau bukan miliknya, dan saat pengguna cabang utama sedang memilih cabang lain | Pengguna non-utama tanpa cabang aktif atau dengan cabang aktif yang bukan miliknya ditolak (403); cabang aktif non-utama membatasi laporan ke cabang itu, juga bagi pengguna cabang utama. Contoh dampak: pengguna tanpa afiliasi cabang dan tanpa cabang bawaan melihat semua data di daftar yang ada, tetapi ditolak di laporan keuangan (tidak ada pengecualian peran admin; admin bawaan seeder terhubung ke cabang utama sehingga tidak terkena) | Requirement 1.5, 11.2 |
+D-11, D-19, D-20, Q-P5-1, Q-P5-2, dan Q-P5-3 diputuskan pemilik produk 4 Desember 2026; U-5-1, U-5-2, dan cara teknis putaran 1 diputuskan 5 Desember 2026 (lihat kedua bagian "Keputusan Pemilik Produk"). Tidak ada pertanyaan implementasi putaran 1 yang masih terbuka. Pilihan standar acuan (Q2, Q6) tetap terbuka dan menunggu akuntan.

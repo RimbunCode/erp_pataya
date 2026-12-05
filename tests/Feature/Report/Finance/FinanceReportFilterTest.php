@@ -138,10 +138,16 @@ class FinanceReportFilterTest extends TestCase {
         $this->assertNull(app(FinanceBranchScope::class)->resolve(null));
     }
 
-    public function test_without_a_user_the_requested_branch_is_used(): void {
+    /**
+     * Antrean dan jadwal tidak punya pengguna login: filter laporan tidak boleh diam-diam membaca semua cabang.
+     */
+    public function test_without_a_logged_in_user_the_scope_is_closed(): void {
         Auth::logout();
 
-        $this->assertSame($this->south->id, app(FinanceBranchScope::class)->resolve($this->south->id));
+        $this->assertForbidden(fn () => app(FinanceBranchScope::class)->resolve(null));
+        $this->assertForbidden(fn () => app(FinanceBranchScope::class)->resolve($this->south->id));
+        $this->assertForbidden(fn () => TrialBalanceFilter::fromValues([]));
+        $this->assertForbidden(fn () => LedgerFilter::fromValues([]));
     }
 
     public function test_trial_balance_keeps_history_while_the_ledger_is_limited_to_the_range(): void {

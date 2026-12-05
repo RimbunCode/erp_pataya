@@ -24,6 +24,8 @@ use App\Services\Report\Finance\DateRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
 
@@ -70,8 +72,9 @@ class BalanceReaderTest extends TestCase {
     }
 
     private function seedJournals(): void {
-        mt_srand(5);
-        $dates = [
+        // Pengacak sendiri agar datanya tidak bergantung pada keadaan `mt_rand` global.
+        $random = new Randomizer(new Mt19937(5));
+        $dates  = [
             '2024-05-05 03:00:00', // tanpa periode
             '2025-03-10 02:00:00',
             '2025-12-31 16:59:59', // 23.59 WIB: masih 2025-12
@@ -84,7 +87,7 @@ class BalanceReaderTest extends TestCase {
         ];
         foreach ($dates as $date) {
             foreach ([null, $this->branch->id, $this->otherBranch->id] as $branchId) {
-                $this->postEntry(mt_rand(1, 900_000) / 100, $date, $branchId, mt_rand(0, 2), mt_rand(0, 1));
+                $this->postEntry($random->getInt(1, 900_000) / 100, $date, $branchId, $random->getInt(0, 2), $random->getInt(0, 1));
             }
         }
         app(FiscalPeriodService::class)->generateYear(2027);

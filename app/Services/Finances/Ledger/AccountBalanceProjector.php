@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Satu-satunya penulis `account_balances` (Finance Fase 5, Task 2.2-2.4, Requirement 3). Proyeksi selalu berubah dalam
@@ -27,6 +28,9 @@ use Illuminate\Support\Str;
 final class AccountBalanceProjector {
     private const TABLE = 'account_balances';
     private const VIEW  = 'report_ledger_line_view';
+
+    /** Batas pengulangan penguncian pembatalan bila himpunannya terus bertambah. */
+    private const MAX_LOCK_PASSES = 5;
 
     /**
      * Menambahkan baris jurnal yang baru diposting. Dipanggil `JournalService::post()` di dalam transaksinya, sesudah
@@ -202,23 +206,12 @@ final class AccountBalanceProjector {
      * @return array<string, AccountBalanceBucket>
      */
     private function lockWithdrawnLines(Closure $journals, ?Closure $lines): array {
-        // Pembacaan awal tanpa kunci hanya untuk mengetahui apa yang harus dikunci.
-        $journalIds = $journals()->pluck('id')->sort()->values()->all();
-        $accountIds = $this->activeLines($journalIds, $lines, lock: false)->pluck('account_id')->unique()->all();
-        if ($journalIds === [] && $accountIds === []) {
+        $rows = $this->lockInvolved($journals, $lines);
+        if ($rows->isEmpty()) {
             return [];
         }
 
-        if ($journalIds !== []) {
-            Journal::query()->withoutGlobalScopes()->whereIn('id', $journalIds)->orderBy('id')->lockForUpdate()->pluck('id');
-        }
-        $this->lockAccounts($accountIds);
-
-        // Pembacaan terkunci (current read): himpunan yang sama dengan yang diubah update massal sesudah ini.
-        $journalIds = $journals()->lockForUpdate()->pluck('id')->all();
-        $rows       = $this->activeLines($journalIds, $lines, lock: true);
-        $this->lockAccounts(array_values(array_diff($rows->pluck('account_id')->unique()->all(), $accountIds)));
-
+        // Sudah terkunci; dibaca terkunci lagi agar statusnya adalah yang terbaru (current read).
         $owners = Journal::query()->withoutGlobalScopes()
             ->whereIn('id', $rows->pluck('journal_id')->filter()->unique()->values()->all())
             ->lockForUpdate()
@@ -245,6 +238,49 @@ final class AccountBalanceProjector {
     }
 
     /**
+     * Mengunci semua yang terlibat dalam pembatalan lalu mengembalikan barisnya dari pembacaan terkunci (current read),
+     * yaitu himpunan yang sama dengan yang diubah update massal sesudahnya.
+     *
+     * Urutan kunci sama dengan reversal lalu posting: SEMUA jurnal (yang di-void dan pemilik baris yang ikut keluar)
+     * urut `id`, baru SEMUA akun urut `id`. Pembacaan awal tanpa kunci hanya untuk mengetahui himpunannya. Bila current
+     * read menemukan jurnal atau akun baru (posting bersamaan), yang baru dikunci lalu dibaca ulang sampai tetap;
+     * kunci susulan itu tidak dapat mengikuti urutan global (kunci yang sudah dipegang tidak bisa dilepas), sehingga
+     * sisa risikonya deadlock yang dideteksi database dan menggulung pembatalan. Himpunan yang tidak kunjung tetap
+     * menggagalkan pembatalan.
+     *
+     * @return Collection<int, object>
+     */
+    private function lockInvolved(Closure $journals, ?Closure $lines): Collection {
+        $journalIds = $journals()->pluck('id')->all();
+        $rows       = $this->activeLines($journalIds, $lines, lock: false);
+        if ($journalIds === [] && $rows->isEmpty()) {
+            return $rows;
+        }
+
+        $lockedJournals = $lockedAccounts = [];
+        $newJournals    = array_values(array_unique([...$journalIds, ...$rows->pluck('journal_id')->filter()->all()]));
+        $newAccounts    = $rows->pluck('account_id')->unique()->values()->all();
+        for ($pass = 0; $pass <= self::MAX_LOCK_PASSES; $pass++) {
+            $this->lockJournals($newJournals);
+            $this->lockAccounts($newAccounts);
+            $lockedJournals = [...$lockedJournals, ...$newJournals];
+            $lockedAccounts = [...$lockedAccounts, ...$newAccounts];
+
+            $journalIds = $journals()->lockForUpdate()->pluck('id')->all();
+            $rows       = $this->activeLines($journalIds, $lines, lock: true);
+
+            // Diperiksa sesudah tiap pembacaan terkunci, termasuk yang terakhir diizinkan.
+            $newJournals = array_values(array_diff(array_unique([...$journalIds, ...$rows->pluck('journal_id')->filter()->all()]), $lockedJournals));
+            $newAccounts = array_values(array_diff($rows->pluck('account_id')->unique()->all(), $lockedAccounts));
+            if ($newJournals === [] && $newAccounts === []) {
+                return $rows;
+            }
+        }
+
+        throw new RuntimeException('Pembatalan tidak dapat mengunci buku besar karena terus berubah; ulangi pembatalan.');
+    }
+
+    /**
      * Baris GL aktif milik jurnal yang di-void, digabung dengan baris menurut kriteria pemanggil.
      *
      * @param  list<string>  $journalIds
@@ -264,6 +300,18 @@ final class AccountBalanceProjector {
         }
 
         return $rows->unique('id')->values();
+    }
+
+    /**
+     * @param  list<string>  $journalIds
+     */
+    private function lockJournals(array $journalIds): void {
+        if ($journalIds === []) {
+            return;
+        }
+
+        sort($journalIds);
+        DB::table('journals')->whereIn('id', $journalIds)->orderBy('id')->lockForUpdate()->pluck('id');
     }
 
     /**

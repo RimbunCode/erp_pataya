@@ -21,6 +21,21 @@ class AccountBalance extends Model {
         'last_journal_at' => 'datetime',
     ];
 
+    /**
+     * `LinkModel` pada model dasar membuat model ini tetap dapat dipilih endpoint lookup generik (`ModelController`)
+     * walau tanpa `DataTable`; saldo hanya boleh dibaca pemegang izin buku besar.
+     */
+    public static function lookupRequiresSelectPermission(): bool {
+        return true;
+    }
+
+    /**
+     * @return class-string
+     */
+    public static function lookupPermissionModel(): string {
+        return GeneralLedger::class;
+    }
+
     public function account() {
         return $this->belongsTo(Account::class, 'account_id');
     }
