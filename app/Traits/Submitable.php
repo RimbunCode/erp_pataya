@@ -20,6 +20,7 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Models\User\User;
 use App\Services\Core\Approval\ApprovalService;
+use App\Services\Finances\Ledger\AccountBalanceProjector;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\QueryException;
@@ -99,18 +100,20 @@ trait Submitable {
             }
             if (\in_array(FormStatus::CANCELED, $model->status) && $model->isDirty('status')) {
                 $model->canceled_at = now();
-                GeneralLedger::where('referenceable_type', get_class($model))->where('referenceable_id', $model->id)->update([
-                    'deleted_at' => now(),
-                ]);
-                // Finance Fase 1 (Requirement 8.6): jurnal sumber yang barisnya baru di-soft-delete di atas ditandai
+                $ledgerLines        = fn () => GeneralLedger::where('referenceable_type', get_class($model))->where('referenceable_id', $model->id);
+                // Finance Fase 1 (Requirement 8.6): jurnal sumber yang barisnya di-soft-delete di bawah ditandai
                 // `voided` (status saja), supaya tidak ada jurnal aktif dengan seluruh baris terhapus. Berlaku untuk
                 // jurnal `posted` maupun `reversed` (jurnal asal dan jurnal pembaliknya berbagi sumber yang sama).
-                // Pengecualian legacy ini dihapus pada Fase 2 (digantikan reversal).
-                Journal::query()->withoutGlobalScopes()
+                // Pembatalan menghapus jurnal (D-13).
+                $sourceJournals = fn () => Journal::query()->withoutGlobalScopes()
                     ->where('source_type', get_class($model))
                     ->where('source_id', $model->id)
-                    ->whereIn('status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
-                    ->update(['status' => JournalStatus::Voided->value]);
+                    ->whereIn('status', [JournalStatus::Posted->value, JournalStatus::Reversed->value]);
+                // Finance Fase 5 (Requirement 3.5): proyeksi saldo dikurangi dalam transaksi yang sama.
+                app(AccountBalanceProjector::class)->void($sourceJournals, $ledgerLines, function () use ($model, $sourceJournals): void {
+                    GeneralLedger::where('referenceable_type', get_class($model))->where('referenceable_id', $model->id)->update(['deleted_at' => now()]);
+                    $sourceJournals()->update(['status' => JournalStatus::Voided->value]);
+                });
                 StockLedgerEntry::where('referenceable_type', get_class($model))->where('referenceable_id', $model->id)->update([
                     'deleted_at' => now(),
                 ]);

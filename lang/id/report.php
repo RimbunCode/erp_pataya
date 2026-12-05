@@ -24,6 +24,18 @@ return [
         'pic'          => 'PIC',
         'asset'        => 'Aset',
         'service_type' => 'Jenis servis',
+
+        // Laporan keuangan (Finance Fase 5).
+        'fiscal_period'     => 'Periode fiskal',
+        'branch'            => 'Cabang',
+        'currency'          => 'Mata uang',
+        'legacy_unbalanced' => 'Jurnal legacy tak seimbang',
+        'excluded'          => 'Tidak disertakan',
+        'account_id'        => 'Akun',
+        'party_type'        => 'Jenis pihak',
+        'party_id'          => 'Pihak',
+        'source_type'       => 'Jenis dokumen sumber',
+        'source_id'         => 'Dokumen sumber',
     ],
 
     'transaction_type' => [

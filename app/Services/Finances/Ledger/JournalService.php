@@ -33,8 +33,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Urutan penting (lihat `design.md`): validasi struktur dan keseimbangan tanpa DB, lalu transaksi: kunci akun
  * (urutan `id` menaik, anti-deadlock; kompatibel dengan pemanggil yang sudah mengunci akun yang sama), periode
- * fiskal, pengecekan akun, nomor jurnal (kunci baris series), jurnal, lalu baris per baris. Kunci series
- * (`FormatingSeries::generate`) diambil SETELAH kunci akun agar urutan kunci konsisten untuk semua posting.
+ * fiskal, pengecekan akun, nomor jurnal (kunci baris series), jurnal, baris per baris, lalu proyeksi saldo. Kunci
+ * series (`FormatingSeries::generate`) diambil SETELAH kunci akun agar urutan kunci konsisten untuk semua posting.
+ * Proyeksi (`AccountBalanceProjector`, Finance Fase 5) diperbarui terakhir, di bawah kunci akun yang sama.
  */
 final class JournalService {
     private const DEFAULT_MINOR_UNIT = Iso4217::DEFAULT_MINOR_UNIT;
@@ -42,6 +43,7 @@ final class JournalService {
     public function __construct(
         private readonly FiscalPeriodService $periods,
         private readonly SettingsService $settings,
+        private readonly AccountBalanceProjector $balances,
     ) {}
 
     /**
@@ -94,6 +96,7 @@ final class JournalService {
             $lines   = $this->insertLines($draft, $normalized, $journal);
 
             $journal->setRelation('lines', new Collection($lines));
+            $this->balances->apply($journal);
 
             return $journal;
         });

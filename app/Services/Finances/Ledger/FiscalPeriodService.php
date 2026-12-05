@@ -48,6 +48,18 @@ final class FiscalPeriodService {
     }
 
     /**
+     * Awal sebuah hari kalender (`Y-m-d`) zona perusahaan sebagai instan zona penyimpanan, `Y-m-d H:i:s`; batas yang
+     * dipakai menyaring `transaction_date`. `$addDays` = 1 menghasilkan batas atas eksklusif hari itu.
+     */
+    public function storageDayStart(string $day, int $addDays = 0, ?string $timezone = null): string {
+        return CarbonImmutable::parse($day, $timezone ?? $this->companyTimezone())
+            ->addDays($addDays)
+            ->startOfDay()
+            ->setTimezone((string) config('app.timezone'))
+            ->format('Y-m-d H:i:s');
+    }
+
+    /**
      * Periode yang mencakup tanggal itu, atau null bila tidak ada periode terdefinisi.
      *
      * Dengan `$lockForShare` baris periode dibaca ulang dengan kunci bersama (record lock lewat primary key) agar

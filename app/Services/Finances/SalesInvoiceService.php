@@ -40,6 +40,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
@@ -906,8 +907,15 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        GeneralLedger::query()->whereIn('journal_id', $journalIds)->update(['deleted_at' => now()]);
-        Journal::query()->withoutGlobalScopes()->whereIn('id', $journalIds)->update(['status' => JournalStatus::Voided->value]);
+        // Finance Fase 5 (Requirement 3.5): proyeksi saldo dikurangi dalam transaksi yang sama.
+        app(AccountBalanceProjector::class)->void(
+            fn () => Journal::query()->withoutGlobalScopes()->whereIn('id', $journalIds)->whereIn('status', [JournalStatus::Posted->value, JournalStatus::Reversed->value]),
+            null,
+            function () use ($journalIds): void {
+                GeneralLedger::query()->whereIn('journal_id', $journalIds)->update(['deleted_at' => now()]);
+                Journal::query()->withoutGlobalScopes()->whereIn('id', $journalIds)->update(['status' => JournalStatus::Voided->value]);
+            },
+        );
     }
 
     /**
