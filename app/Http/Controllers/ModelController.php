@@ -26,7 +26,6 @@ use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
 use App\Services\Report\ReportAccess;
 use App\Utils;
-use Error;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,33 +50,33 @@ class ModelController extends Controller {
     private array $safeColumnsCache     = [];
     private array $relatedModelMapCache = [];
 
-    private function filterOperator(Builder|JoinClause $query, $key, $operatorFilter, $value, $boolean = 'and', bool $valueIsColumn = false) {
+    /**
+     * Satu operator pada kondisi `joins.on`. `$value` selalu nilai ber-binding, kecuali operator `column` yang nama
+     * kolomnya sudah divalidasi `LookupJoinGate` (hanya string).
+     */
+    private function filterOperator(Builder|JoinClause $query, $key, $operatorFilter, $value, $boolean = 'and') {
         preg_match('/^([^\[\]]+)/', $operatorFilter, $matches);
         $operatorFilter = $matches[1] ?? '';
-        if ($valueIsColumn && \in_array($key, ['column', 'in', 'notIn', 'between', 'notBetween'])) {
-            new Error("Invalid operator {$operatorFilter} for column {$key}");
-        }
-        $function = $valueIsColumn ? 'whereColumn' : 'where';
         switch ($operatorFilter) {
             case 'or':
             case 'and':
-                $query->where(function ($builder) use ($key, $value, $operatorFilter, $valueIsColumn) {
+                $query->where(function ($builder) use ($key, $value, $operatorFilter) {
                     foreach ($value as $operator => $val) {
-                        $this->filterOperator($builder, $key, $operator, $val, $operatorFilter, valueIsColumn: $valueIsColumn);
+                        $this->filterOperator($builder, $key, $operator, $val, $operatorFilter);
                     }
                 }, boolean: $boolean);
                 break;
             case '>':
-                $query->$function($key, '>', $value, $boolean);
+                $query->where($key, '>', $value, $boolean);
                 break;
             case '>=':
-                $query->$function($key, '>=', $value, $boolean);
+                $query->where($key, '>=', $value, $boolean);
                 break;
             case '<':
-                $query->$function($key, '<', $value, $boolean);
+                $query->where($key, '<', $value, $boolean);
                 break;
             case '<=':
-                $query->$function($key, '<=', $value, $boolean);
+                $query->where($key, '<=', $value, $boolean);
                 break;
             case 'in':
                 $query->whereIn($key, $value, $boolean);
@@ -93,10 +92,10 @@ class ModelController extends Controller {
                 $query->whereRaw("not json_overlaps($key, ?)", [json_encode($value)], $boolean);
                 break;
             case 'like':
-                $query->$function($key, 'like', "%{$value}%", $boolean);
+                $query->where($key, 'like', "%{$value}%", $boolean);
                 break;
             case 'notLike':
-                $query->$function($key, 'not like', "%{$value}%", $boolean);
+                $query->where($key, 'not like', "%{$value}%", $boolean);
                 break;
             case 'between':
                 $query->whereBetween($key, $value, $boolean);
@@ -105,25 +104,17 @@ class ModelController extends Controller {
                 $query->whereNotBetween($key, $value, $boolean);
                 break;
             case 'column':
-                if (\is_array($value)) {
-                    $query->where(function ($query) use ($key, $value) {
-                        foreach ($value as $operator => $val) {
-                            $this->filterOperator($query, $key, $operator, $val, 'and', valueIsColumn: true);
-                        }
-                    }, boolean: $boolean);
-                } else {
-                    $query->whereColumn($key, '=', $value, $boolean);
-                }
+                $query->whereColumn($key, '=', (string) $value, $boolean);
                 break;
             case '!=':
             case 'notEqual':
             case 'not':
-                $query->$function($key, '!=', $value, $boolean);
+                $query->where($key, '!=', $value, $boolean);
                 break;
             case '==':
             case 'equal':
             default:
-                $query->$function($key, '=', $value, $boolean);
+                $query->where($key, '=', $value, $boolean);
         }
     }
 
@@ -1030,7 +1021,7 @@ class ModelController extends Controller {
             $payload['defaultGroups'] = \array_values(\array_filter(
                 \array_map(
                     fn (ResolvedGroupLevel $level) => $level->toGroup(),
-                    GroupLevelResolver::resolveDefaults([], $model::getDefaultGroups(), $dataTableColumns, $modelInstance, $table),
+                    GroupLevelResolver::resolveDefaults([], \method_exists($model, 'getDefaultGroups') ? $model::getDefaultGroups() : [], $dataTableColumns, $modelInstance, $table),
                 ),
                 fn (array $group) => isset($safe[$group['column']]),
             ));

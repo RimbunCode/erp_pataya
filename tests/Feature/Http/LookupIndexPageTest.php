@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Http;
 
+use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\Core\SavedFilter;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\StockEntry;
 use App\Models\Model as AppModel;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\FilterColumnResolver;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -44,6 +46,9 @@ class LookupIndexPageTest extends TestCase {
 
         $this->setUpFinanceFixtures([Country::class, StockEntry::class]);
         $this->withoutVite();
+        // SEC-5: tanpa cabang yang sah listing kosong dan relasi tak pernah dimuat, sehingga tes ini lolos kosong.
+        $this->user->branches()->attach(Branch::create(['name' => 'Head Office', 'code' => 'HQ', 'is_main_branch' => true])->id);
+        BranchScopeCache::forget();
 
         $account = $this->makeAccount('1101', 'Kas');
         GeneralLedger::create([

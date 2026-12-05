@@ -33,6 +33,8 @@ class StockBalanceReportTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        // SEC-5: listing cabang gagal-tertutup; pengguna cabang utama melihat semua cabang.
+        $this->user->branches()->attach(Branch::create(['name' => 'Kantor Pusat', 'code' => 'PUSAT', 'is_main_branch' => true])->id);
         $this->withCookie('lang', 'id');
     }
 

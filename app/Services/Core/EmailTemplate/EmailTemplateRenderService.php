@@ -3,7 +3,7 @@
 namespace App\Services\Core\EmailTemplate;
 
 use App\Models\Core\EmailTemplate;
-use App\Services\Core\Lookup\LookupRelations;
+use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +17,7 @@ use Throwable;
  *
  * Merge-tag DIRENDER dengan whitelist substitution (bukan Blade::render()):
  * hanya token berpola `{{ $doc->a->b->c }}`/`{{ $docInfo->x }}`/`{{ $company->x }}`
- * yang disubstitusi via data_get() + escape HTML. Body template ditulis oleh
+ * yang disubstitusi via LookupValue::read() + escape HTML. Body template ditulis oleh
  * user berpermission write EmailTemplate, tapi tidak pernah dieksekusi sebagai
  * kode PHP — mencegah Server-Side Template Injection meski penulis template
  * tepercaya (defense in depth untuk kasus akun tersebut dibajak, atau scope
@@ -96,26 +96,7 @@ class EmailTemplateRenderService {
     }
 
     /**
-     * `data_get()` bertahap dengan daftar-izin pada model: membaca atribut yang tak dikenal membuat Eloquent memanggil
-     * method bernama sama, jadi tiap segmen wajib atribut, relasi yang sudah dimuat, atau relasi yang dideklarasikan.
-     * Atribut `$hidden` (password, token) tidak pernah keluar.
-     *
-     * @param  list<string>  $segments
-     */
-    protected function readValue(mixed $value, array $segments): mixed {
-        foreach ($segments as $segment) {
-            if ($value instanceof Model && (\in_array($segment, $value->getHidden(), true)
-                || ! ($value->relationLoaded($segment) || $value->hasAttribute($segment) || LookupRelations::isDeclared($value::class, $segment)))) {
-                return null;
-            }
-            $value = data_get($value, $segment);
-        }
-
-        return $value;
-    }
-
-    /**
-     * Substitusi setiap token whitelist dengan nilai data via readValue()
+     * Substitusi setiap token whitelist dengan nilai data via LookupValue::read()
      * (tidak pernah mengeksekusi kode). Token yang tidak cocok pola
      * whitelist, atau path-nya tidak ditemukan, dibiarkan kosong tanpa
      * menggagalkan render token lain.
@@ -127,7 +108,7 @@ class EmailTemplateRenderService {
             $segments = array_values(array_filter(explode('->', $accessorChain), fn (string $segment) => $segment !== ''));
 
             try {
-                $value = $this->readValue($data[$root] ?? null, $segments);
+                $value = LookupValue::read($data[$root] ?? null, $segments);
             } catch (Throwable) {
                 return '';
             }

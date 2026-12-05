@@ -30,8 +30,11 @@
 | AP-1 | Laporan audit Fase 0 (`finance-audit-report.md`) disetujui; Task 6.5 selesai di staging | 0 | DECIDED (disetujui 2026-11-03) | 2026-11-03 |
 | SEC-1 | Izin dan cabang untuk buku besar dan baris laporan di endpoint lookup | Keamanan | DECIDED | 2026-12-05 |
 | SEC-2 | Daftar-izin relasi, kolom, dan `joins` untuk nama dari request atau isi buatan pengguna | Keamanan | DECIDED | 2026-12-05 |
-| SEC-3 | Baris GL tanpa cabang tetap terlihat; pengisian `branch_id` jadi tugas lanjutan | Keamanan | DECIDED (sementara) | 2026-12-05 |
+| SEC-3 | Baris GL tanpa cabang tetap terlihat bagi pengguna dengan cabang aktif yang sah (SEC-5); pengisian `branch_id` jadi tugas lanjutan | Keamanan | DECIDED (sementara) | 2026-12-05 |
 | SEC-4 | Kebocoran data keuangan lewat dropdown dan `id` menjadi tugas terpisah | Keamanan | DECIDED (ditunda) | 2026-12-05 |
+| SEC-5 | Pindah cabang hanya ke cabang milik pengguna; listing cabang gagal-tertutup | Keamanan | DECIDED | 2026-12-05 |
+| SEC-6 | `select-data` pada model baris tanpa trait `DataTable` diperbaiki | Bug | DECIDED | 2026-12-05 |
+| SEC-7 | Kode mati `Utils::findRelationsTo()` dihapus | Keamanan | DECIDED | 2026-12-05 |
 
 ## Persetujuan Laporan Audit
 
@@ -180,9 +183,22 @@ Perbaikan di branch `fix/lookup-permission-ledger`. Semua butir diputuskan pemil
 | ID | Keputusan | Alasan singkat | Status |
 |---|---|---|---|
 | SEC-1 | General Ledger dan model baris laporan wajib memeriksa izin modul sumber di endpoint lookup; GL dibatasi cabang aktif (daftar, detail, lookup, quick list). `model.datatable` wajib `select` penuh untuk data keuangan dan sumber laporan, serta mengabaikan `with`. | Baris buku besar bisa dibaca tanpa izin, lintas cabang. | DECIDED (pembatasan tambahan disetujui) |
-| SEC-2 | Nama relasi dari request (`select`, `with`) hanya boleh relasi yang dideklarasikan model; nama kolom dari request atau widget hanya kolom model yang tidak `$hidden`; `joins` hanya ke tabel yang berelasi, tanpa alias dan tanpa memilih kolom, tidak ke tabel kredensial atau keuangan. Termasuk: relasi pada template cetak dan token email, kolom chart dan number card, `token`/`refresh_token` `UserProvider` disembunyikan (`$hidden`), dan relasi `Item::variants` dideklarasikan untuk form Aset. Relasi yang tidak dideklarasikan kini tidak dimuat. | Nama method dari request dan isi template dipanggil bebas (tabel bisa dikosongkan); `joins` dan token email bisa membaca hash password. | DECIDED (diperbaiki sekarang) |
-| SEC-3 | Baris GL tanpa `branch_id` tetap terlihat oleh cabang mana pun untuk sekarang. Pengisian `branch_id` pada GL (saat posting dan data lama) menjadi tugas lanjutan. | Proses posting di basis ini tidak mengisi `branch_id`; menyembunyikannya mengosongkan halaman buku besar bagi cabang. | DECIDED (sementara) |
+| SEC-2 | Nama relasi dari request (`select`, `with`) hanya boleh relasi yang dideklarasikan model; nama kolom dari request atau widget hanya kolom model yang tidak `$hidden`; `joins` hanya ke tabel yang berelasi, tanpa alias dan tanpa memilih kolom, tidak ke tabel kredensial atau keuangan. Termasuk: relasi pada template cetak dan token email, kolom chart dan number card, `token`/`refresh_token` `UserProvider` disembunyikan (`$hidden`), dan relasi `Item::variants` dideklarasikan untuk form Aset. Relasi yang tidak dideklarasikan kini tidak dimuat. Diperketat 2026-12-05 sesudah review independen: operator `column` pada `joins` hanya menerima satu nama kolom (bentuk array ditolak), dan `recipient_path` templat email dibaca dengan pemeriksaan yang sama dengan token email (hasilnya harus teks). | Nama method dari request dan isi template dipanggil bebas (tabel bisa dikosongkan); `joins`, token email, dan `recipient_path` bisa membaca hash password. | DECIDED (diperbaiki sekarang) |
+| SEC-3 | Baris GL tanpa `branch_id` tetap terlihat oleh cabang mana pun untuk sekarang, asalkan pengguna punya cabang aktif yang sah (diperketat SEC-5: tanpa cabang aktif miliknya, pengguna bukan cabang utama tidak melihat baris apa pun, termasuk baris tanpa cabang). Pengisian `branch_id` pada GL (saat posting dan data lama) menjadi tugas lanjutan. | Proses posting di basis ini tidak mengisi `branch_id`; menyembunyikannya mengosongkan halaman buku besar bagi cabang. | DECIDED (sementara) |
 | SEC-4 | Kebocoran data keuangan lewat dropdown dan pengambilan record dengan `id` pada `POST /model` ditangani sebagai tugas terpisah. | Jalur itu dipakai form lintas modul. | DECIDED (ditunda ke tugas terpisah) |
+| SEC-5 | `branch.switch` hanya mengizinkan cabang milik pengguna (pivot `user_branch`); pengguna cabang utama (terafiliasi ke cabang `is_main_branch`) boleh ke semua cabang perusahaan, tidak ke alamat pelanggan/pemasok. Pembatasan cabang listing (`DataTableScope::constrainToActiveBranch`: DataTable, `select-data`, laporan, buku besar, lookup data keuangan) gagal-tertutup: pengguna login yang bukan pengguna cabang utama tanpa cabang aktif miliknya tidak mendapat baris apa pun, termasuk baris GL tanpa cabang. `default_branch_id` tidak dihitung sebagai kepemilikan karena bisa diubah sendiri lewat profil. Tanpa pengguna (console, queue, scheduler, seeder) tidak berubah. Pengguna hasil migrasi legacy yang belum punya baris `user_branch` terdampak sampai cabangnya diisi. | Pengguna bisa pindah ke cabang mana pun lewat URL, dan sesi tanpa cabang sah menampilkan data semua cabang. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-6 | Macro listing tidak lagi memanggil method milik trait `DataTable` pada model baris (mis. `PurchaseRequestItem`); dipakai nilai bawaan (urut `created_at` terbaru, tanpa grup bawaan, tanpa kolom pencarian bawaan). | `select-data` dan impor item dari dokumen gagal 500. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-7 | `Utils::findRelationsTo()` dihapus. | Tidak punya pemanggil dan memanggil semua method publik tanpa parameter sebuah model, termasuk yang merusak data. | DECIDED (disetujui pemilik produk) |
+
+### Tugas lanjutan "kebocoran data lewat dropdown/id" (bagian SEC-4, belum diperbaiki)
+
+Temuan review independen 2026-12-05 yang sengaja belum dikerjakan:
+
+- `POST /model` dengan `id` mengembalikan semua kolom record, termasuk mis. `token` pada `PurchaseOrderBatchSubmission`.
+- `model.datatable` untuk model non-keuangan tidak memeriksa izin.
+- `filterTemplates.preview` tidak memeriksa izin `select` model sasaran.
+- Route per-record General Ledger selain `show` tidak memakai filter cabang.
+- Chart dan number card menghitung agregat General Ledger lintas cabang, dan card yang dibagikan tidak mensyaratkan izin `select`.
 
 ## Penyimpangan dan Usulan Perubahan Spec
 

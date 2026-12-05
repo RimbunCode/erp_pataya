@@ -4,7 +4,6 @@ namespace App\Services\Core\Lookup;
 
 use App\Services\Report\ReportCatalog;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\File;
 
 /**
  * Model dan tabel yang dianggap data keuangan atau laporan: semua model di `Models/Finances` dan `Models/Report`,
@@ -18,10 +17,9 @@ final class FinancialData {
      */
     public static function models(): array {
         $models = [];
-        foreach (self::FOLDERS as $folder) {
-            foreach (File::allFiles(app_path("Models/{$folder}")) as $file) {
-                $class = "App\\Models\\{$folder}\\" . \str_replace(['/', '\\'], '\\', \substr($file->getRelativePathname(), 0, -4));
-                if (\is_subclass_of($class, Model::class) && ! (new \ReflectionClass($class))->isAbstract()) {
+        foreach (\array_keys(LookupModels::all()) as $class) {
+            foreach (self::FOLDERS as $folder) {
+                if (\str_starts_with($class, "App\\Models\\{$folder}\\")) {
                     $models[] = $class;
                 }
             }
@@ -44,6 +42,8 @@ final class FinancialData {
      * @return list<string> nama tabel dan view, huruf kecil
      */
     public static function tables(): array {
-        return \array_map(fn (string $model) => \strtolower((new $model)->getTable()), self::models());
+        $known = LookupModels::all();
+
+        return \array_map(fn (string $model) => \strtolower($known[$model] ?? (new $model)->getTable()), self::models());
     }
 }

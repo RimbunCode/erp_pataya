@@ -8,6 +8,7 @@ use App\Models\Core\Desk;
 use App\Models\Finances\Account;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\StockEntry;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,6 +47,13 @@ class LookupLedgerAccessTest extends TestCase {
         $this->ownRow        = $this->makeRow($against, $this->branch->id, 111);
         $this->otherRow      = $this->makeRow($against, $this->otherBranch->id, 222);
         $this->unassignedRow = $this->makeRow($against, null, 333);
+        $this->joinBranch($this->branch);
+    }
+
+    /** SEC-5: cabang aktif hanya sah bila terdaftar di `user_branch`. */
+    private function joinBranch(Branch $branch): void {
+        $this->user->branches()->attach($branch->id);
+        BranchScopeCache::forget();
     }
 
     private function makeRow(Account $against, ?string $branchId, float $debit): GeneralLedger {
@@ -175,6 +183,8 @@ class LookupLedgerAccessTest extends TestCase {
      */
     #[DataProvider('listCalls')]
     public function test_main_branch_sees_every_row(string $route, array $payload, string $path): void {
+        $this->joinBranch($this->mainBranch);
+
         $response = $this->withLedgerSelect($this->mainBranch->id)->postJson(route($route), $payload)->assertOk();
 
         $this->assertEqualsCanonicalizing(
@@ -208,6 +218,9 @@ class LookupLedgerAccessTest extends TestCase {
         $this->withLedgerSelect()->get(route('generalLedgers.show', $this->otherRow))->assertNotFound();
         $this->withLedgerSelect()->get(route('generalLedgers.show', $this->ownRow))->assertOk();
         $this->withLedgerSelect()->get(route('generalLedgers.show', $this->unassignedRow))->assertOk();
+        // Memilih cabang utama lewat sesi saja tidak cukup: pengguna harus terafiliasi.
+        $this->withLedgerSelect($this->mainBranch->id)->get(route('generalLedgers.show', $this->otherRow))->assertNotFound();
+        $this->joinBranch($this->mainBranch);
         $this->withLedgerSelect($this->mainBranch->id)->get(route('generalLedgers.show', $this->otherRow))->assertOk();
     }
 

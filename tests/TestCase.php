@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\Scopes\DataTableScope;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\DataTableConfigCache;
+use App\Services\Core\Lookup\LookupModels;
 use App\Services\Core\SchemaColumnCache;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,9 @@ abstract class TestCase extends BaseTestCase {
         // Memo flat() DataTableConfigCache, statis per proses: tanpa reset, konfigurasi
         // kolom dari test lain (skema/konfigurasi model berbeda) bisa nyangkut.
         DataTableConfigCache::forgetMemo();
+
+        // Daftar model lookup diingat statis per proses.
+        LookupModels::forgetMemo();
 
         // View laporan (modul-laporan) membaca tabel sumber. Di SQLite, ALTER TABLE yang
         // dipakai initPermissions() untuk menambah kolom runtime gagal bila view memakai

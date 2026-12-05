@@ -3,7 +3,6 @@
 namespace App\Services\Core\Lookup;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\File;
 
 /**
  * Pemeriksaan parameter `joins` pada route `model`. `joins` memakai nama tabel mentah sehingga melewati izin dan scope
@@ -66,11 +65,7 @@ final class LookupJoinGate {
             }
         }
 
-        foreach (File::allFiles(app_path('Models')) as $file) {
-            $candidate = 'App\\Models\\' . \str_replace(['/', '\\'], '\\', \substr($file->getRelativePathname(), 0, -4));
-            if (! \is_subclass_of($candidate, Model::class) || (new \ReflectionClass($candidate))->isAbstract() || (new $candidate)->getTable() !== $table) {
-                continue;
-            }
+        foreach (LookupModels::forTable($table) as $candidate) {
             foreach (LookupRelations::declared($candidate) as $relation) {
                 if ($relation['related'] === $model) {
                     return $candidate;
@@ -102,14 +97,20 @@ final class LookupJoinGate {
         }
     }
 
-    /** @param  array<string, class-string<Model>>  $models */
+    /**
+     * `column` hanya menerima satu nama kolom (string). Bentuk array di bawahnya diteruskan ke `whereColumn` dengan
+     * nilai daun yang ikut jadi nama kolom, jadi ditolak seluruhnya.
+     *
+     * @param  array<string, class-string<Model>>  $models
+     */
     private static function operators(array $models, array $operators): void {
         foreach ($operators as $operator => $value) {
             $operator = self::withoutIndex((string) $operator);
-            if (\in_array($operator, ['or', 'and', 'column'], true) && \is_array($value)) {
-                self::operators($models, $value);
-            } elseif ($operator === 'column') {
+            if ($operator === 'column') {
                 self::column($models, $value);
+            } elseif (\in_array($operator, ['or', 'and'], true)) {
+                self::require(\is_array($value));
+                self::operators($models, $value);
             }
         }
     }

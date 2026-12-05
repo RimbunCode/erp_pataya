@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Enums\DeskType;
+use App\Models\Core\Branch;
 use App\Models\Core\Chart;
 use App\Models\Core\Country;
 use App\Models\Core\Currency;
@@ -16,6 +17,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Models\User\UserProvider;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\ChartService;
 use App\Services\Core\NumberCardService;
 use App\Services\Core\PermissionChecker;
@@ -205,6 +207,44 @@ class LookupColumnAccessTest extends TestCase {
     }
 
     /**
+     * Operator `column` bersarang diteruskan ke `whereColumn`, jadi nilai `users.password` di daun mana pun menjadikan
+     * muncul-tidaknya baris sebagai penebak hash. Array di bawah `column` ditolak seluruhnya.
+     *
+     * @return array<string, array{0: \Closure(string): array<string, mixed>}>
+     */
+    public static function nestedColumnOracles(): array {
+        $compare = ['column' => ['>' => 'users.password']];
+
+        return [
+            'operator column berbentuk array'  => [fn (string $id) => ['saved_filters.id' => $id, 'saved_filters.name' => $compare]],
+            'dibungkus or di tingkat operator' => [fn (string $id) => ['saved_filters.id' => $id, 'saved_filters.name' => ['or' => $compare]]],
+            'dibungkus and di dalam column'    => [fn (string $id) => ['saved_filters.id' => $id, 'saved_filters.name' => ['column' => ['and' => ['<' => 'users.password']]]]],
+            'dibungkus or di tingkat kondisi'  => [fn (string $id) => ['or' => ['saved_filters.id' => $id, 'saved_filters.name' => $compare]]],
+            'column di dalam column'           => [fn (string $id) => ['saved_filters.name' => ['column' => ['column' => ['>=' => 'users.password']]]]],
+            'daftar nilai di bawah column'     => [fn (string $id) => ['saved_filters.name' => ['column' => ['in' => ['users.password']]]]],
+        ];
+    }
+
+    #[DataProvider('nestedColumnOracles')]
+    public function test_join_column_operator_cannot_compare_the_password_column(\Closure $on): void {
+        $filter = SavedFilter::create(['user_id' => $this->user->id, 'model' => User::class, 'name' => 'zzz', 'filter' => ['root' => ['k' => 'and', 'c' => []]]]);
+
+        $this->assertNoQueryMentions('"users"."password"', fn () => $this->actingWith()->postJson(route('model'), [
+            'model' => User::class, 'joins' => ['saved_filters' => ['on' => $on($filter->id)]],
+        ])->assertStatus(422));
+    }
+
+    /** Filter, saved filter, chart, number card, dan pratinjau memakai FilterEvaluator: acuan kolom `$hidden` dibuang. */
+    public function test_column_comparison_filters_cannot_reference_hidden_columns(): void {
+        foreach (['password', 'remember_token', 'created_by.password', 'created_by.remember_token'] as $ref) {
+            $this->assertNoQueryMentions(\str_contains($ref, 'password') ? 'password' : 'remember_token', fn () => $this->actingWith()->postJson(route('model.selectData'), [
+                'model'   => User::class,
+                'filters' => ['root' => ['k' => 'and', 'c' => ['a' => ['k' => 'name', 'o' => '>', 'v' => ['kind' => 'column', 'ref' => $ref]]]]],
+            ])->assertOk());
+        }
+    }
+
+    /**
      * Payload yang dikirim `Pages/Services/WorkOrders/Form.jsx` (item alternatif), termasuk `filters` `raw(...)`.
      */
     public function test_work_order_alternative_item_dropdown_works(): void {
@@ -253,6 +293,9 @@ class LookupColumnAccessTest extends TestCase {
     }
 
     public function test_filter_template_preview_respects_the_ledger_permission(): void {
+        // SEC-5: tanpa cabang yang sah tidak ada baris sama sekali; di sini yang diuji izinnya.
+        $this->user->branches()->attach(Branch::create(['name' => 'Head Office', 'code' => 'HQ', 'is_main_branch' => true])->id);
+        BranchScopeCache::forget();
         $account = $this->makeAccount('1101', 'Kas');
         GeneralLedger::create([
             'referenceable_type' => StockEntry::class, 'referenceable_id' => (string) Str::ulid(),
