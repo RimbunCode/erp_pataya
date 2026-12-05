@@ -17,6 +17,7 @@ use App\Services\Finances\Accounting\PaymentEntryPanelSource;
 use App\Services\Finances\Accounting\PurchaseInvoicePanelSource;
 use App\Services\Finances\Posting\AccountPanel\PanelSourceRegistry;
 use App\Services\Finances\Posting\PostedAccountRecorderRegistry;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\SettlementReadiness;
 use App\Services\Finances\Settlement\VerifiedSettlementReadiness;
 use App\Services\Finances\Tax\TaxRuleResolver;
@@ -37,6 +38,7 @@ class AppServiceProvider extends ServiceProvider {
         // Scoped: the per-request memo in SettingsService (Requirement 3.1)
         // only works when every resolve within one request/job shares it.
         $this->app->scoped(SettingsService::class);
+        $this->app->scoped(FinanceBranchAccess::class);
         // Scoped: cache (tax, tanggal) Tax Engine berlaku satu request/job (Finance Fase 3, Requirement 3.3).
         $this->app->scoped(TaxRuleResolver::class);
         // Syarat aktivasi sakelar jurnal pelunasan (Finance Fase 4, Requirement 12.2): rekonsiliasi sub-ledger, backfill,

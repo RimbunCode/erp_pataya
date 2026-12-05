@@ -25,4 +25,17 @@ final readonly class AllocationInput {
     public static function for(Model $document, mixed $amount, mixed $paymentAmount = null): self {
         return new self($document->getMorphClass(), $document->getKey(), $amount, $paymentAmount);
     }
+
+    /**
+     * Baris yang disimpan pada draft Payment Entry (`allocation_lines`, Task 10), berurutan.
+     *
+     * @param  array<array<string, mixed>>|null  $lines
+     * @return list<self>
+     */
+    public static function fromStored(?array $lines): array {
+        return array_values(array_map(
+            fn (array $line): self => new self($line['document_type'] ?? null, $line['document_id'] ?? null, $line['amount'] ?? null, $line['payment_amount'] ?? null),
+            $lines ?? [],
+        ));
+    }
 }

@@ -1,0 +1,178 @@
+import { useState } from "react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
+
+import FormInput from "@/Components/FormInput";
+import Link from "@/Components/Link";
+import NumberInput from "@/Components/NumberInput";
+import { Alert, AlertContent, AlertDescription } from "@/Components/ui/alert";
+import { Button } from "@/Components/ui/button";
+import { Checkbox } from "@/Components/ui/checkbox";
+import { Textarea } from "@/Components/ui/textarea";
+
+import { trimRate } from "./settlement";
+
+const LABEL = "finances.paymentAllocation.ui.rate";
+
+// Jejak kurs yang tersimpan atau dari pratinjau: nilai, tipe, tanggal, sumber.
+export function RateTrail({ rate, reason }) {
+  const { t } = useLaravelReactI18n();
+  if (!rate?.exchange_rate_source) return null;
+  const items = [
+    ["value", trimRate(rate.exchange_rate)],
+    ["type", rate.exchange_rate_type],
+    ["date", String(rate.exchange_rate_date ?? "").slice(0, 10)],
+    ["source", rate.exchange_rate_source],
+    ["reason", reason],
+  ].filter(([, value]) => value);
+
+  return (
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-3 text-sm text-muted-foreground">
+      {items.map(([key, value]) => (
+        <div key={key} className="contents">
+          <dt>{t(`${LABEL}.${key}`)}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Kurs pembayaran selagi sakelar pelunasan nyala (Finance Fase 4, Requirement
+ * 11.2): kurs terpakai beserta jejaknya, penjelasan bila kurs tidak ada, dan
+ * override ber-izin dengan alasan. Tanpa override isian kurs dikosongkan dan
+ * server memakai kurs master tanggal pembayaran.
+ * @param {object} props
+ * @param {object} props.data isian form
+ * @param {(key: string|((previous: object) => object), value?: unknown) => void} props.setData
+ * @param {object|null} props.rate bagian `rate` dari pratinjau
+ * @param {{canOverrideRate?: boolean, canManageRates?: boolean}} props.settings
+ * @returns {JSX.Element}
+ */
+export default function PaymentRateField({ data, setData, rate, settings }) {
+  const { t } = useLaravelReactI18n();
+  const [chosen, setChosen] = useState(null);
+  // Draft tersimpan berkurs ketikan tanpa alasan (mis. dibuat selagi sakelar
+  // mati, atau hasil revisi) harus disimpan ulang pengguna berizin, jadi isian
+  // alasannya langsung terbuka. Sumbernya dari data tersimpan, bukan pratinjau,
+  // agar isian tidak berganti selagi diketik.
+  const override =
+    chosen ??
+    (Boolean(data.exchange_rate_override_reason) ||
+      (Boolean(settings.canOverrideRate) &&
+        data.exchange_rate_source === "manual_input"));
+  const differs = !override && rate?.exchange_rate_source === "manual_input";
+
+  const toggle = (checked) => {
+    setChosen(checked);
+    setData((previous) => ({
+      ...previous,
+      exchange_rate: checked
+        ? (previous.exchange_rate ?? rate?.exchange_rate ?? null)
+        : null,
+      exchange_rate_override_reason: checked
+        ? previous.exchange_rate_override_reason
+        : null,
+    }));
+  };
+
+  return (
+    <div className="space-y-2">
+      <FormInput
+        name="exchange_rate"
+        label={t("finances.paymentEntry.columns.exchange_rate")}
+      >
+        {override ? (
+          <NumberInput
+            aria-label={t("finances.paymentEntry.columns.exchange_rate")}
+            className="text-left"
+            decimalScale={8}
+            maxLength={20}
+            value={data.exchange_rate ?? undefined}
+            onValueChange={(value) => setData("exchange_rate", value)}
+          />
+        ) : (
+          <NumberInput
+            aria-label={t("finances.paymentEntry.columns.exchange_rate")}
+            className="text-left"
+            decimalScale={8}
+            maxLength={20}
+            readOnly
+            value={rate?.exchange_rate ? Number(rate.exchange_rate) : undefined}
+          />
+        )}
+      </FormInput>
+      <RateTrail rate={rate} />
+      {rate?.error && (
+        <Alert variant="warning" appearance="light" size="sm">
+          <AlertContent>
+            <AlertDescription>
+              <p>{rate.error}</p>
+              {settings.canManageRates ? (
+                <Link
+                  href={window.route("exchangeRates.index")}
+                  className="text-blue-800 hover:underline dark:text-blue-200"
+                >
+                  {t(`${LABEL}.manage`)}
+                </Link>
+              ) : (
+                <p>{t(`${LABEL}.ask_admin`)}</p>
+              )}
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      )}
+      {differs && (
+        <Alert variant="warning" appearance="light" size="sm">
+          <AlertContent>
+            <AlertDescription>
+              <p>{t(`${LABEL}.differs`)}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => toggle(false)}
+              >
+                {t(`${LABEL}.use_master`)}
+              </Button>
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      )}
+      {settings.canOverrideRate ? (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={override}
+            onCheckedChange={(checked) => toggle(checked === true)}
+          />
+          {t(`${LABEL}.override`)}
+        </label>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t(`${LABEL}.override_not_allowed`)}
+        </p>
+      )}
+      {override && (
+        <FormInput
+          name="exchange_rate_override_reason"
+          required
+          label={t(
+            "finances.paymentEntry.columns.exchange_rate_override_reason",
+          )}
+        >
+          <Textarea
+            aria-label={t(
+              "finances.paymentEntry.columns.exchange_rate_override_reason",
+            )}
+            rows={2}
+            maxLength={500}
+            value={data.exchange_rate_override_reason ?? ""}
+            onChange={(event) =>
+              setData("exchange_rate_override_reason", event.target.value)
+            }
+          />
+        </FormInput>
+      )}
+    </div>
+  );
+}

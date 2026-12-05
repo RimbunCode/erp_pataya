@@ -46,6 +46,7 @@ use App\Http\Controllers\Finances\FiscalPeriodController;
 use App\Http\Controllers\Finances\GeneralLedgerController;
 use App\Http\Controllers\Finances\JournalController;
 use App\Http\Controllers\Finances\JournalVoucherController;
+use App\Http\Controllers\Finances\PaymentAllocationController;
 use App\Http\Controllers\Finances\PaymentEntryController;
 use App\Http\Controllers\Finances\PaymentMethodController;
 use App\Http\Controllers\Finances\PaymentTermTemplateController;
@@ -512,6 +513,16 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::resourceDetail('journalVoucher', JournalVoucherController::class, isSubmmitable: true);
     // Payment Entries
     Route::resourceDetail('paymentEntry', PaymentEntryController::class, isSubmmitable: true);
+    // Alokasi pembayaran (Finance Fase 4, Requirement 11; Task 10). Izin PaymentAllocation select/read ditambah izin
+    // dokumen pemiliknya dan batas cabang, diperiksa controller.
+    Route::controller(PaymentAllocationController::class)->prefix('paymentAllocations')->name('paymentAllocations.')->group(function () {
+        Route::get('/open-documents', 'openDocuments')->name('openDocuments');
+        Route::get('/open-documents/{type}/{document}', 'openCreditTargets')->whereIn('type', ['salesInvoice', 'purchaseInvoice'])->name('openCreditTargets');
+        Route::post('/preview', 'preview')->name('preview');
+        Route::post('/advance/{paymentEntry}', 'applyAdvance')->name('applyAdvance');
+        Route::post('/credit/{type}/{document}', 'allocateCredit')->whereIn('type', ['salesInvoice', 'purchaseInvoice'])->name('allocateCredit');
+        Route::post('/{paymentAllocation}/reverse', 'reverse')->name('reverse');
+    });
     // Purchase Invoices
     Route::resourceDetail('purchaseInvoice', PurchaseInvoiceController::class, isSubmmitable: true);
     // Sales Invoices

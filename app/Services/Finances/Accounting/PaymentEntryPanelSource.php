@@ -11,6 +11,7 @@ use App\Services\Finances\Posting\AccountPanel\PanelPreviewUnavailableException;
 use App\Services\Finances\Posting\AccountPanel\PanelSource;
 use App\Services\Finances\Posting\AccountPanel\RecordedColumns;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -33,7 +34,9 @@ final class PaymentEntryPanelSource implements PanelSource {
         /** @var PaymentEntry $document */
         // Engine menolak jenis ini (T-4: `internal_transfer`, atau dokumen yang dibayar bukan Sales/Purchase Invoice).
         // Itu penolakan yang dapat diduga, bukan galat: tampilkan pesannya tanpa `report()` pada tiap muat halaman.
-        if (! in_array($document->payment_type, ['receive', 'pay'], true) || ! in_array($document->paymentable_type, [SalesInvoice::class, PurchaseInvoice::class], true)) {
+        // Tanpa dokumen (uang muka dan/atau baris alokasi) hanya dapat dijurnal selagi sakelar pelunasan nyala (D2).
+        $isUnlinked = $document->paymentable_type === null && app(PaymentSettlementSwitch::class)->isEnabled();
+        if (! in_array($document->payment_type, ['receive', 'pay'], true) || (! $isUnlinked && ! in_array($document->paymentable_type, [SalesInvoice::class, PurchaseInvoice::class], true))) {
             throw new PanelPreviewUnavailableException(__('finances/postedAccounts.errors.payment_type_unsupported'));
         }
 

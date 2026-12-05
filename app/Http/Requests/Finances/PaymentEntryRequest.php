@@ -3,13 +3,19 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Finances\Rules\AllocationRowRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
+use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
+use App\Services\Finances\Settlement\PaymentRateOverride;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Validator;
 
 class PaymentEntryRequest extends BaseFormRequest {
     /**
@@ -28,6 +34,10 @@ class PaymentEntryRequest extends BaseFormRequest {
         if (($party !== null && $party !== '' && ! \is_array($party)) || PaymentPartyOwnership::isFilled(data_get($party, 'id'))) {
             return;
         }
+        // Pemilik faktur cabang lain tidak boleh terisi (dan terbaca) lewat pengisian otomatis (Task 10, UI-1).
+        if (! $this->canAccessPaymentable()) {
+            return;
+        }
 
         $owner = app(PaymentPartyOwnership::class)->ownerFor($this->input('payment_type'), $this->input('paymentable.id'), $this->input('party_type'));
         if ($owner !== null) {
@@ -44,23 +54,123 @@ class PaymentEntryRequest extends BaseFormRequest {
         // `internal_transfer` tidak boleh membawa pihak maupun dokumen yang dibayar (keputusan 3 Desember 2026, R-2).
         // Field itu `nullable` agar nilai null dari form diterima.
         $noTransferValue = fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenInternalTransferCarries($value, $fail);
+        // Selagi sakelar pelunasan nyala, `receive`/`pay` boleh tanpa dokumen: uang muka dan/atau baris alokasi
+        // (Requirement 5.2, 11.1; Task 10). Selagi mati dokumen tetap wajib (D2).
+        $settlement       = app(PaymentSettlementSwitch::class)->isEnabled();
+        $documentRequired = $settlement ? [] : ['required_unless:payment_type,internal_transfer'];
+        $allocationClass  = $this->input('payment_type') === 'pay' ? PurchaseInvoice::class : SalesInvoice::class;
 
         return [
             'date'              => ['required', 'date'],
             'paid_amount'       => ['required', 'numeric', 'gt:0', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
             'payment_type'      => ['required', 'string', 'in:receive,pay,internal_transfer'],
             'payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
-            'party_type'        => ['nullable', 'required_unless:payment_type,internal_transfer', 'string', 'in:customer,supplier', $noTransferValue],
+            'party_type'        => ['nullable', 'required_unless:payment_type,internal_transfer', 'string', 'in:customer,supplier', $noTransferValue, fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAdvancePartyDoesNotMatch($settlement, $value, $fail)],
             'partyable'         => ['nullable', 'required_unless:payment_type,internal_transfer', 'array', $noTransferValue, fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenPartyIsNotInvoiceOwner($fail)],
             'partyable.id'      => ['nullable', 'required_unless:payment_type,internal_transfer', $this->party_type == 'supplier' ? new ExistsExcludingTrashed('suppliers') : new ExistsExcludingTrashed('customers')],
             'partyable.*'       => ['nullable'],
             'currency.code'     => ['nullable', 'exists:currencies,code'],
             'currency.*'        => ['nullable'],
             'exchange_rate'     => ExchangeRateInputRules::make(allowZero: true),
-            'paymentable'       => ['nullable', 'required_unless:payment_type,internal_transfer', 'array', $noTransferValue],
-            'paymentable.id'    => ['nullable', 'required_unless:payment_type,internal_transfer', $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices')],
-            'notes'             => ['nullable', 'string'],
+            'paymentable'       => ['nullable', ...$documentRequired, 'array', $noTransferValue],
+            'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices'), function (string $attribute, mixed $value, Closure $fail): void {
+                if (! $this->canAccessPaymentable()) {
+                    $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
+                }
+            }],
+            'notes' => ['nullable', 'string'],
+            // Baris alokasi draft tanpa dokumen (Task 10). Hanya id dan jumlah; aturan alokasi diperiksa service.
+            ...AllocationRowRules::make(
+                ['nullable', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAllocationsNotAllowed($settlement, $value, $fail)],
+                [function (string $attribute, mixed $value, Closure $fail) use ($allocationClass): void {
+                    if (! app(FinanceBranchAccess::class)->canAccessDocument($allocationClass, $value)) {
+                        $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
+                    }
+                }],
+            ),
+            'exchange_rate_override_reason' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * Kurs yang berbeda dari master (atau tanpa master) memerlukan izin `override_exchange_rate` dan alasan
+     * (Requirement 3.5, 11.2; Task 10). Hanya selagi sakelar pelunasan nyala: selagi mati perilaku lama dipertahankan.
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(): array {
+        return [fn (Validator $validator) => $this->checkRateOverride($validator)];
+    }
+
+    private function checkRateOverride(Validator $validator): void {
+        if ($validator->errors()->hasAny(['payment_type', 'date', 'currency.code', 'exchange_rate', 'exchange_rate_override_reason'])
+            || ! \in_array($this->input('payment_type'), ['receive', 'pay'], true)
+            || ! app(PaymentSettlementSwitch::class)->isEnabled()) {
+            return;
+        }
+
+        $existing = $this->route('paymentEntry');
+        $problem  = app(PaymentRateOverride::class)->check(
+            $existing instanceof PaymentEntry ? $existing : null,
+            $this->input('currency.code'),
+            $this->input('date'),
+            $this->input('exchange_rate'),
+            $this->input('exchange_rate_override_reason'),
+            [
+                'payment_type'     => $this->input('payment_type'),
+                'party_type'       => $this->input('party_type'),
+                'partyable_id'     => $this->input('partyable.id'),
+                'paymentable_id'   => $this->input('paymentable.id'),
+                'allocation_lines' => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
+            ],
+        );
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], $problem[1]);
+        }
+    }
+
+    private function canAccessPaymentable(): bool {
+        $id = $this->input('paymentable.id');
+        if ($this->input('payment_type') === 'internal_transfer' || ! PaymentPartyOwnership::isFilled($id)) {
+            return true;
+        }
+
+        $access = app(FinanceBranchAccess::class);
+
+        return $access->allowedBranchIds() === null
+            || (\is_string($id) && $access->canAccessDocument(app(PaymentPartyOwnership::class)->invoiceClass($this->input('payment_type'), $id, $this->input('party_type')), $id));
+    }
+
+    /**
+     * @param  Closure(string): mixed  $fail
+     */
+    private function failWhenAllocationsNotAllowed(bool $settlement, mixed $value, Closure $fail): void {
+        if (! PaymentPartyOwnership::isFilled($value)) {
+            return;
+        }
+
+        $problem = match (true) {
+            ! $settlement                                                   => 'finances/paymentAllocation.errors.settlement_off',
+            $this->input('payment_type') === 'internal_transfer'            => 'finances/paymentEntry.errors.internal_transfer_party',
+            PaymentPartyOwnership::isFilled($this->input('paymentable.id')) => 'finances/paymentEntry.errors.allocations_with_paymentable',
+            default                                                         => null,
+        };
+        if ($problem !== null) {
+            $fail(__($problem));
+        }
+    }
+
+    /**
+     * Pembayaran tanpa dokumen adalah uang muka dan/atau alokasi: pihaknya harus serasi dengan arah uang (Requirement
+     * 7.8). Diperiksa saat disimpan agar tidak baru gagal saat disetujui.
+     *
+     * @param  Closure(string): mixed  $fail
+     */
+    private function failWhenAdvancePartyDoesNotMatch(bool $settlement, mixed $partyType, Closure $fail): void {
+        $expected = ['receive' => 'customer', 'pay' => 'supplier'][(string) $this->input('payment_type')] ?? null;
+        if ($settlement && $expected !== null && $partyType !== $expected && ! PaymentPartyOwnership::isFilled($this->input('paymentable.id'))) {
+            $fail(__('finances/paymentAllocation.errors.advance_party_direction'));
+        }
     }
 
     /**
@@ -79,7 +189,7 @@ class PaymentEntryRequest extends BaseFormRequest {
      * @param  Closure(string): mixed  $fail
      */
     private function failWhenPartyIsNotInvoiceOwner(Closure $fail): void {
-        if (app(PaymentPartyOwnership::class)->conflicts($this->input('payment_type'), $this->input('paymentable.id'), $this->input('partyable.id'), $this->input('party_type'))) {
+        if ($this->canAccessPaymentable() && app(PaymentPartyOwnership::class)->conflicts($this->input('payment_type'), $this->input('paymentable.id'), $this->input('partyable.id'), $this->input('party_type'))) {
             $fail(__('finances/paymentEntry.errors.party_not_invoice_owner'));
         }
     }
@@ -93,7 +203,7 @@ class PaymentEntryRequest extends BaseFormRequest {
      */
     private function failWhenOverOutstanding(float $amount, Closure $fail): void {
         $paymentableId = $this->input('paymentable.id');
-        if ($this->input('payment_type') === 'internal_transfer' || ! \is_string($paymentableId) || $paymentableId === '') {
+        if ($this->input('payment_type') === 'internal_transfer' || ! \is_string($paymentableId) || $paymentableId === '' || ! $this->canAccessPaymentable()) {
             return;
         }
 

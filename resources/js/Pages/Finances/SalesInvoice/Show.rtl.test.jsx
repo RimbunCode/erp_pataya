@@ -100,6 +100,17 @@ vi.mock("@/Pages/Finances/Components/TaxBreakdownPanel", () => ({
   ),
 }));
 
+// AllocationPanel butuh konteks FormPage dan Inertia; diuji terpisah di AllocationPanel.rtl.test.jsx.
+vi.mock("@/Pages/Finances/Components/Settlement/AllocationPanel", () => ({
+  default: ({ documentType, documentId }) => (
+    <div
+      data-testid="allocation-panel"
+      data-type={documentType}
+      data-id={String(documentId)}
+    />
+  ),
+}));
+
 import Show from "./Show";
 
 function baseSalesInvoice(overrides = {}) {
@@ -116,6 +127,18 @@ function baseSalesInvoice(overrides = {}) {
 describe("Show (SalesInvoice)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("memasang panel alokasi hanya pada invoice yang sudah diajukan", () => {
+    const { unmount } = render(<Show salesInvoice={null} defaultData={{}} />);
+    expect(screen.queryByTestId("allocation-panel")).not.toBeInTheDocument();
+    unmount();
+
+    render(<Show salesInvoice={baseSalesInvoice()} defaultData={{}} />);
+    expect(screen.getByTestId("allocation-panel")).toHaveAttribute(
+      "data-type",
+      "salesInvoice",
+    );
   });
 
   // --- Compose FormPage + Form dasar ----------------------------------------

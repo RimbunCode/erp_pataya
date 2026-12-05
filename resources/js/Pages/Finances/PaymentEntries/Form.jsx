@@ -2,12 +2,24 @@ import {
   FormPageContent,
   FormPageContentTitle,
   useFormPage,
+  useFormPageMeta,
 } from "@/Pages/Core/FormPage";
 import React, { useCallback, useEffect } from "react";
 
 import { Alert, AlertContent, AlertDescription } from "@/Components/ui/alert";
 import { Button } from "@/Components/ui/button";
 import NumberInput from "@/Components/NumberInput";
+import PaymentAllocationSection from "./PaymentAllocationSection";
+import PaymentRateField, {
+  RateTrail,
+} from "@/Pages/Finances/Components/Settlement/PaymentRateField";
+import PaymentSummary from "@/Pages/Finances/Components/Settlement/PaymentSummary";
+import {
+  previewPayload,
+  requestLines,
+  splitAllocationErrors,
+} from "@/Pages/Finances/Components/Settlement/settlement";
+import { usePaymentPreview } from "@/Pages/Finances/Components/Settlement/useSettlementRequests";
 import CurrencyLinkModel from "@/Pages/Core/CurrencyLinkModel";
 import CustomerLinkModel from "@/Pages/Sales/Customers/CustomerLinkModel";
 import DatetimePicker from "@/Components/DatetimePicker";
@@ -39,6 +51,29 @@ export default function Form() {
   const { t } = useLaravelReactI18n();
   const pageProps = usePage().props;
   const { default_currency_id } = pageProps.preferences;
+  const formErrors = useFormPageMeta()?.errors ?? {};
+  // Selagi sakelar pelunasan nyala (Finance Fase 4, Task 10): dokumen opsional,
+  // kurs dari master, dan alokasi banyak faktur. Selagi mati form tetap seperti
+  // semula. Server yang memutuskan; ini hanya tampilan.
+  const settings = pageProps.paymentSettings ?? {};
+  const isSettlement =
+    Boolean(settings.allocationEnabled) &&
+    ["receive", "pay"].includes(data?.payment_type);
+  const isDraft = !defaultData?.submitted_at;
+  const isUnlinked = isSettlement && !data?.paymentable;
+  const preview = usePaymentPreview(
+    isSettlement && isDraft && settings.canPreview
+      ? previewPayload(data)
+      : null,
+  );
+  // Isian alokasi dan kurs ketikan tidak berlaku lagi bila konteksnya berubah.
+  // Selagi sakelar mati tidak ada yang ditambahkan ke data.
+  const resetAllocations = settings.allocationEnabled
+    ? { allocations: [] }
+    : {};
+  const resetRate = settings.allocationEnabled
+    ? { exchange_rate: null, exchange_rate_override_reason: null }
+    : {};
   // Akun pencatatan ditentukan engine saat posting (Finance Fase 2, Task 12.3,
   // Q-P2-23), jadi form tidak meminta, mengisi default, maupun memuat akun.
   const paymentEntryScheduleColumns = [
@@ -238,6 +273,24 @@ export default function Form() {
     },
     [selectPayment, defaultData?.submitted_at],
   );
+  const selectParty = (val) => {
+    if (!isUnlinked) {
+      setData("partyable", val);
+      return;
+    }
+    setData((prev) => ({ ...prev, partyable: val, ...resetAllocations }));
+  };
+  const isForeign =
+    ["receive", "pay"].includes(data?.payment_type) &&
+    Boolean(data?.currency?.code) &&
+    data.currency.code !== default_currency_id;
+  // Galat kurs tampil di isian kursnya; galat per baris di tabel alokasi.
+  const previewErrors = { ...(preview.data?.errors ?? {}) };
+  if (isForeign) delete previewErrors.exchange_rate;
+  const summaryErrors = splitAllocationErrors(
+    previewErrors,
+    isUnlinked ? requestLines(data.allocations).map((line) => line.id) : [],
+  ).general;
   return (
     <>
       <FormPageContent value="detail">
@@ -264,7 +317,14 @@ export default function Form() {
             <DatetimePicker
               type="datetime"
               value={data?.date}
-              onValueChange={(val) => setData("date", val)}
+              onValueChange={(val) =>
+                setData((prev) => ({
+                  ...prev,
+                  date: val,
+                  // Tanpa override, kurs mengikuti master pada tanggal baru.
+                  ...(prev.exchange_rate_override_reason ? {} : resetRate),
+                }))
+              }
             />
           </FormInput>
           <FormInput
@@ -294,6 +354,7 @@ export default function Form() {
                     : {}),
                   payment_method:
                     prev.payment_type != val ? null : prev.payment_method,
+                  ...resetAllocations,
                 }));
               }}
             />
@@ -342,7 +403,16 @@ export default function Form() {
                   options={["customer", "supplier"]}
                   value={data.party_type}
                   onValueChange={(val) => {
-                    setData("party_type", val);
+                    if (!isUnlinked) {
+                      setData("party_type", val);
+                      return;
+                    }
+                    setData((prev) => ({
+                      ...prev,
+                      party_type: val,
+                      partyable: null,
+                      ...resetAllocations,
+                    }));
                   }}
                 />
               </FormInput>
@@ -350,8 +420,10 @@ export default function Form() {
                 <FormInput
                   name="partyable"
                   required={true}
-                  disabled={!data.party_type || !data.paymentable}
-                  readOnly
+                  disabled={
+                    !data.party_type || (!isSettlement && !data.paymentable)
+                  }
+                  readOnly={!isUnlinked}
                   label={t(
                     "finances.paymentEntry.columns.party_type.options." +
                       data.party_type,
@@ -360,12 +432,12 @@ export default function Form() {
                   {data.party_type === "customer" ? (
                     <CustomerLinkModel
                       value={data.partyable}
-                      onValueChange={(val) => setData("partyable", val)}
+                      onValueChange={selectParty}
                     />
                   ) : (
                     <SupplierLinkModel
                       value={data.partyable}
-                      onValueChange={(val) => setData("partyable", val)}
+                      onValueChange={selectParty}
                     />
                   )}
                 </FormInput>
@@ -373,10 +445,16 @@ export default function Form() {
             </div>
             <div>
               <FormInput
-                required={true}
+                required={!isSettlement}
                 label={t("finances.paymentEntry.columns.paymentable")}
                 name="reference_to"
                 className="col-start-1"
+                error={formErrors.paymentable ?? formErrors["paymentable.id"]}
+                description={
+                  isSettlement
+                    ? t("finances.paymentAllocation.ui.document_optional")
+                    : undefined
+                }
               >
                 <LinkModel
                   disabled={!data.party_type}
@@ -426,6 +504,11 @@ export default function Form() {
                   ]}
                   onValueChange={(val) => {
                     setData((prev) => {
+                      // Melepas dokumen: pihak dan mata uang dipertahankan untuk
+                      // uang muka atau alokasi.
+                      if (!val && settings.allocationEnabled) {
+                        return { ...prev, paymentable: null };
+                      }
                       const paymentSchedules = val?.payment_schedules ?? [];
                       const amount = getAmountPayment(paymentSchedules ?? []);
                       const paymentMethod =
@@ -438,6 +521,8 @@ export default function Form() {
                         partyable: val?.[prev.party_type] ?? null,
                         paid_amount: amount,
                         payment_method: paymentMethod,
+                        ...resetRate,
+                        ...resetAllocations,
                       };
                     });
                   }}
@@ -459,13 +544,23 @@ export default function Form() {
           </div>
         </FormPageContent>
       )}
+      {isUnlinked && (
+        <PaymentAllocationSection
+          data={data}
+          setData={setData}
+          settings={settings}
+          preview={preview}
+          isDraft={isDraft}
+        />
+      )}
       <FormPageContent title={t("finances.paymentEntry.amount")} value="detail">
         <div className="grid md:grid-cols-2  gap-x-3 gap-y-4">
           {data?.payment_type && data?.payment_type !== "internal_transfer" && (
             <>
               <FormInput
-                readOnly
-                disabled={!data.paymentable}
+                name="currency"
+                readOnly={!isUnlinked}
+                disabled={!isSettlement && !data.paymentable}
                 label={t("finances.paymentEntry.columns.currency")}
                 className="col-start-1"
               >
@@ -475,13 +570,31 @@ export default function Form() {
                   )}
                   value={data.currency}
                   onValueChange={(val) => {
-                    setData("currency", val);
+                    if (!isUnlinked) {
+                      setData("currency", val);
+                      return;
+                    }
+                    setData((prev) => ({
+                      ...prev,
+                      currency: val,
+                      ...resetRate,
+                      ...resetAllocations,
+                    }));
                   }}
                 />
               </FormInput>
-              {data?.currency?.code &&
-                data.currency.code !== default_currency_id && (
+              {isForeign && isSettlement && isDraft && (
+                <PaymentRateField
+                  data={data}
+                  setData={setData}
+                  rate={preview.data?.rate ?? null}
+                  settings={settings}
+                />
+              )}
+              {isForeign && !(isSettlement && isDraft) && (
+                <div className="space-y-2">
                   <FormInput
+                    name="exchange_rate"
                     readOnly
                     disabled={!data.paymentable}
                     label={t("finances.paymentEntry.columns.exchange_rate")}
@@ -492,7 +605,12 @@ export default function Form() {
                       onValueChange={(val) => setData("exchange_rate", val)}
                     />
                   </FormInput>
-                )}
+                  <RateTrail
+                    rate={data}
+                    reason={data.exchange_rate_override_reason}
+                  />
+                </div>
+              )}
             </>
           )}
           <FormInput
@@ -509,6 +627,18 @@ export default function Form() {
               onValueChange={(val) => setData("paid_amount", val)}
             />
           </FormInput>
+          {isSettlement && isDraft && settings.canPreview && (
+            <div className="md:col-span-2">
+              <PaymentSummary
+                summary={preview.data?.summary ?? null}
+                errors={summaryErrors}
+                currency={data.currency?.code ?? default_currency_id}
+                baseCurrency={default_currency_id}
+                loading={preview.loading}
+                failed={preview.failed}
+              />
+            </div>
+          )}
         </div>
       </FormPageContent>
       <FormPageContent

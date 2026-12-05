@@ -17,6 +17,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import PriceControlWarnings from "@/Pages/Finances/Components/PriceControlWarnings";
 import PostedAccountsPanel from "@/Pages/Finances/Components/PostedAccountsPanel";
+import AllocationPanel from "@/Pages/Finances/Components/Settlement/AllocationPanel";
 import TaxBreakdownPanel from "@/Pages/Finances/Components/TaxBreakdownPanel";
 
 export default function Show({ purchaseInvoice, defaultData, fixedAssets }) {
@@ -114,6 +115,12 @@ export default function Show({ purchaseInvoice, defaultData, fixedAssets }) {
     >
       <Form />
       <PostedAccountsPanel isNew={!purchaseInvoice} />
+      {purchaseInvoice?.submitted_at && (
+        <AllocationPanel
+          documentType="purchaseInvoice"
+          documentId={purchaseInvoice.id}
+        />
+      )}
       <TaxBreakdownPanel isNew={!purchaseInvoice} />
       {purchaseInvoice?.submitted_at && <RelationPanels />}
     </FormPage>
