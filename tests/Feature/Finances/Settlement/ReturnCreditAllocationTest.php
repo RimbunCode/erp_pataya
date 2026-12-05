@@ -423,6 +423,9 @@ class ReturnCreditAllocationTest extends TestCase {
         $this->assertSame(SalesInvoice::class . ":{$return->id}:credit_note:{$allocation->id}", $journal->posting_key);
         $this->assertSame([SalesInvoice::class, $return->id], [$journal->source_type, $journal->source_id]);
         $this->assertJournalLines([[$this->receivable, 30_000, 0], [$this->fxGain, 0, 30_000]], $journal);
+        // Dasar peringatan laporan per cabang (Fase 5, 6 Desember 2026): fakturnya milik cabang, jurnal alokasinya tidak.
+        $this->assertSame([$this->branch->id, null], [$original->fresh()->branch_id, $journal->branch_id]);
+        $this->assertSame(0, DB::table('general_ledgers')->where('journal_id', $journal->id)->whereNotNull('branch_id')->count());
 
         $this->assertSame([['invoice', $original->id, '700.0000', '10850000.0000']], $this->summary($this->customerOpenItems()));
         $this->assertSame('10850000.0000', $this->customerBalance());

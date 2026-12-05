@@ -83,7 +83,7 @@ final class FinanceReportExport {
     public function cashFlow(CashFlowFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
         $kpi = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
 
-        return $this->statement($this->cashFlow->build($filter, $permissions), $filter, $format, $definition, 'cash_flow', $kpi, 'report.finance.cash_flow.basic_version');
+        return $this->statement($this->cashFlow->build($filter, $permissions), $filter, $format, $definition, 'cash_flow', $kpi, 'report.finance.cash_flow.basic_version', basicVersionInCsv: true);
     }
 
     /**
@@ -92,8 +92,9 @@ final class FinanceReportExport {
      * @param  array<string, mixed>  $report  keluaran `build()` Laba Rugi, Neraca, atau Arus Kas
      * @param  list<string>  $kpiKeys
      * @param  string  $basicVersion  kunci keterangan "versi dasar" pada PDF
+     * @param  bool  $basicVersionInCsv  keterangan itu juga ditulis pada CSV, beserta peringatan laporan per cabang
      */
-    private function statement(array $report, FinanceReportFilter $filter, string $format, ReportDefinition $definition, string $name, array $kpiKeys, string $basicVersion = 'report.finance.statement.basic_version'): Response {
+    private function statement(array $report, FinanceReportFilter $filter, string $format, ReportDefinition $definition, string $name, array $kpiKeys, string $basicVersion = 'report.finance.statement.basic_version', bool $basicVersionInCsv = false): Response {
         $kpi = [];
         foreach ($kpiKeys as $key) {
             $value = $report['statement']->total($key);
@@ -116,7 +117,12 @@ final class FinanceReportExport {
         ]);
 
         if ($format === 'csv') {
-            return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows), $definition, 'csv');
+            // Hanya CSV yang sudah punya baris keterangan; susunan CSV lain tidak berubah.
+            $csvNotes = $basicVersionInCsv
+                ? [__($basicVersion), ...array_column(array_filter($report['notices'], fn (array $notice) => $notice['key'] === FinanceReportNotices::BRANCH_INCOMPLETE), 'message')]
+                : [];
+
+            return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows, $csvNotes), $definition, 'csv');
         }
 
         $notes = [__($basicVersion), ...$this->notes($report['notices'], $report['checks'])];

@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
 final class CashFlowReport {
     public const KEY = 'cash_flow';
 
+    /** Jumlah nomor akun yang ditulis pada banner dan keterangan pemeriksaan di halaman; ekspor memuat semuanya. */
+    public const BANNER_ACCOUNT_LIMIT = 20;
+
     /** Peringatan yang diselesaikan di bagan akun, sehingga diberi tautan ke sana. */
     private const ACCOUNT_NOTICES = ['cash_flow_no_cash_account', 'cash_flow_uncategorized', 'cash_flow_cash_suggested', 'cash_flow_category_ignored'];
 
@@ -26,17 +29,21 @@ final class CashFlowReport {
     ) {}
 
     /**
+     * @param  int|null  $accountLimit  batas daftar akun belum berkategori dan akun penyebab selisih; null = semua
      * @return array{statement: FinancialStatement, columns: array{current: string, comparative: string|null}, checks: list<array<string, mixed>>, notices: list<array<string, mixed>>}
      */
-    public function build(CashFlowFilter $filter, PermissionChecker $permissions): array {
+    public function build(CashFlowFilter $filter, PermissionChecker $permissions, ?int $accountLimit = null): array {
+        $changes = []; // masukan pemeriksaan perubahan kas, dicatat ke log sesudah transaksi
         // Satu transaksi agar kedua kolom, pembandingnya, dan catatan berasal dari keadaan yang sama (MySQL REPEATABLE READ).
-        return DB::transaction(function () use ($filter, $permissions): array {
+        $report = DB::transaction(function () use ($filter, $permissions, $accountLimit, &$changes): array {
             $ranges   = array_values(array_filter([$filter->range(), $filter->comparison()]));
             $balances = array_map(fn (DateRange $range) => $this->balances->trialBalance($range, $filter->branchId(), $filter->includeLegacyUnbalanced()), $ranges);
 
-            $statement = $this->builder->cashFlow($balances);
+            $singleBranch = $filter->branchId() !== null;
+            $statement    = $this->builder->cashFlow($balances, $singleBranch);
 
             $changes = [];
+            $details = [];
             $profits = [];
             foreach ($ranges as $column => $range) {
                 $label     = ComparativePeriodFilter::periodLabel($range);
@@ -46,6 +53,13 @@ final class CashFlowReport {
                     'actual'    => $statement->total('activities', $column),
                     'accounts'  => $statement->unclassifiedAccounts[$column],
                     'imbalance' => $statement->total('imbalance', $column),
+
+                    'uncategorizedOnly' => $statement->uncategorizedOnly[$column],
+                ];
+                $details[] = [
+                    'label'    => $label,
+                    'expected' => $statement->total('unclassified', $column),
+                    'actual'   => $statement->total('unclassified_detail', $column),
                 ];
                 $profits[] = [
                     'label'    => $label,
@@ -61,15 +75,19 @@ final class CashFlowReport {
                     'comparative' => $filter->comparison() === null ? null : ComparativePeriodFilter::periodLabel($filter->comparison()),
                 ],
                 'checks' => [
-                    ...$this->checker->cashChange($changes, $statement->hasCashAccount),
+                    ...$this->checker->cashChange($changes, $statement->hasCashAccount, $singleBranch, $accountLimit),
+                    ...$this->checker->unclassifiedDetail($details),
                     ...$this->checker->cashFlowEarnings($profits),
                 ],
                 'notices' => [
                     ...$this->notices->for($filter, $permissions, $filter->comparison()),
-                    ...$this->accountLinks($this->notices->statement($statement, self::KEY), $permissions),
+                    ...$this->accountLinks($this->notices->statement($statement, self::KEY, $accountLimit), $permissions),
                 ],
             ];
         });
+        $this->checker->logCashChange($changes);
+
+        return $report;
     }
 
     /**

@@ -32,7 +32,7 @@ class CashFlowReportController extends Controller {
 
         [$values, $filter] = $this->resolveFinanceFilter($request, $filterStore, CashFlowReport::KEY, CashFlowFilter::KEYS, CashFlowFilter::fromValues(...));
 
-        $result = $report->build($filter, PermissionChecker::forUser($request));
+        $result = $report->build($filter, PermissionChecker::forUser($request), CashFlowReport::BANNER_ACCOUNT_LIMIT);
         $kpi    = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
 
         // "Belum terklasifikasi" hanya menjadi KPI bila memang ada selisih.

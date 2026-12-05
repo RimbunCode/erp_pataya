@@ -43,13 +43,14 @@ final class ReportExporter {
      * @param  array<string, string>  $filterSummary
      * @param  array<string, int|float|ExportValue>  $kpi
      * @param  iterable<object>  $rows
+     * @param  list<string>  $notes  keterangan di bawah baris filter
      */
-    public function csvFile(ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows): string {
+    public function csvFile(ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows, array $notes = []): string {
         $path = TemporaryExportFile::create();
         $out  = fopen($path, 'w');
 
         try {
-            $this->writeCsv($out, $definition, $filterSummary, $kpi, $rows);
+            $this->writeCsv($out, $definition, $filterSummary, $kpi, $rows, $notes);
         } catch (\Throwable $e) {
             fclose($out);
             unlink($path);
@@ -99,14 +100,18 @@ final class ReportExporter {
      * @param  array<string, string>  $filterSummary
      * @param  array<string, int|float|ExportValue>  $kpi
      * @param  iterable<object>  $rows
+     * @param  list<string>  $notes
      */
-    private function writeCsv($out, ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows): void {
+    private function writeCsv($out, ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows, array $notes = []): void {
         // BOM supaya Excel membaca UTF-8 dengan benar.
         fwrite($out, "\xEF\xBB\xBF");
 
         fputcsv($out, [$definition->title]);
         fputcsv($out, [__('report.export.generated_at'), now()->format('d-m-Y H:i')]);
         fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
+        foreach ($notes as $note) {
+            fputcsv($out, [$note]);
+        }
         fputcsv($out, []);
 
         // Baris KPI di atas header tabel (Req 7.6).

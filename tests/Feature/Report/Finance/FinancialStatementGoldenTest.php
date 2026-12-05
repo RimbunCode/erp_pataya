@@ -198,7 +198,7 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame([
             'operating' => '7700.0000', 'investing' => '4400.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
         ], $this->kpi($props['kpi']));
-        $this->assertSame(['cf_cash_change' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
+        $this->assertSame(['cf_cash_change' => 'ok', 'cf_unclassified_detail' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
         // Laba bersih sama dengan Laba Rugi, dan saldo kas sama dengan Neraca.
         $this->assertSame($this->kpi($this->incomeStatement(self::FIRST_QUARTER)['kpi'])['net_profit'], '15800.0000');
         $sheet = $this->amounts($this->balanceSheet(['as_of' => '2026-03-31']));

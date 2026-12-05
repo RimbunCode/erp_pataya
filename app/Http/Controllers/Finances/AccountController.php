@@ -123,8 +123,8 @@ class AccountController extends Controller {
     }
 
     /**
-     * Mengubah kategori arus kas saja, juga pada akun yang sudah punya transaksi (Finance Fase 5, Task 6.1). Kolom
-     * lain tetap terkunci seperti semula.
+     * Mengubah kategori arus kas saja, juga pada akun yang sudah punya transaksi (Finance Fase 5, Task 6.1). Lewat jalur
+     * ini kolom lain tidak berubah; penguncian pada `update()` tidak diubah (di server hanya `account_type`).
      */
     public function updateCashFlowCategory(AccountCashFlowCategoryRequest $request, Account $account) {
         $category = $request->validated('cash_flow_category');

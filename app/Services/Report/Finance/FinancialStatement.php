@@ -16,6 +16,8 @@ final class FinancialStatement {
      * @param  list<list<string>>  $unclassifiedAccounts  Neraca dan Arus Kas: per kolom, nomor akun bernilai yang belum
      *                                                    terklasifikasi
      * @param  bool  $hasCashAccount  Arus Kas: ada akun berkategori kas, sehingga perubahan kas dapat dibandingkan
+     * @param  list<bool>  $uncategorizedOnly  Arus Kas: per kolom, satu-satunya penyebab selisih adalah akun yang belum
+     *                                         berkategori
      */
     public function __construct(
         public readonly array $lines,
@@ -24,6 +26,7 @@ final class FinancialStatement {
         public readonly bool $treeInconsistent,
         public readonly array $unclassifiedAccounts = [],
         public readonly bool $hasCashAccount = true,
+        public readonly array $uncategorizedOnly = [],
     ) {}
 
     public function total(string $key, int $column = 0): ?BigDecimal {

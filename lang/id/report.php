@@ -240,7 +240,7 @@ return [
         ],
         'cash_flow' => [
             'title'         => 'Arus Kas',
-            'basic_version' => 'Versi dasar metode tidak langsung dengan susunan umum. Angkanya bergantung pada kategori arus kas yang diisi pengguna di bagan akun; format akan disesuaikan oleh akuntan. Angka positif menambah kas. Aktivitas menampilkan perubahan bersih saldo akun, bukan penerimaan dan pengeluaran bruto.',
+            'basic_version' => 'Versi dasar metode tidak langsung dengan susunan umum. Angkanya bergantung pada kategori arus kas yang diisi pengguna di bagan akun; format akan disesuaikan oleh akuntan. Angka positif menambah kas. Aktivitas menampilkan perubahan bersih saldo akun, bukan penerimaan dan pengeluaran bruto. Penjualan aset belum dipisah: laba atau rugi pelepasan aset masih berada di aktivitas operasi, dan angka aktivitas investasi bukan uang yang diterima dari penjualan aset.',
             'kpi'           => [
                 'operating'    => 'Kas dari Aktivitas Operasi',
                 'investing'    => 'Kas dari Aktivitas Investasi',
@@ -297,11 +297,12 @@ return [
                 'difference'         => 'Selisih (Aset - Liabilitas - Ekuitas)',
             ],
             'virtual' => [
-                'cf_net_profit'     => 'Laba (Rugi) Bersih Periode',
-                'cf_imbalance'      => 'Jurnal tidak seimbang (selisih debit-kredit)',
-                'current_earnings'  => 'Laba Berjalan',
-                'retained_earnings' => 'Laba Ditahan Belum Ditutup',
-                'unsplit_earnings'  => 'Laba Belum Ditutup (tidak dapat dipisah per tahun)',
+                'cf_net_profit'       => 'Laba (Rugi) Bersih Periode',
+                'cf_imbalance'        => 'Jurnal tidak seimbang (selisih debit-kredit)',
+                'cf_imbalance_branch' => 'Jurnal tidak seimbang (selisih debit-kredit), termasuk kemungkinan jurnal lintas cabang',
+                'current_earnings'    => 'Laba Berjalan',
+                'retained_earnings'   => 'Laba Ditahan Belum Ditutup',
+                'unsplit_earnings'    => 'Laba Belum Ditutup (tidak dapat dipisah per tahun)',
             ],
             'period' => [
                 'between' => ':from s.d. :to',
@@ -345,11 +346,16 @@ return [
                 'failed' => ':column: selisih :difference.',
             ],
             'cf_cash_change' => [
-                'name'            => 'Jumlah tiga aktivitas sama dengan perubahan saldo akun kas',
-                'failed'          => ':column: selisih :difference belum terklasifikasi.',
-                'no_cash_account' => 'Belum ada akun berkategori Kas dan setara kas.',
-                'accounts'        => 'Akun penyebab: :accounts.',
-                'imbalance'       => 'Ada jurnal tidak seimbang pada rentang ini, selisih debit-kredit :imbalance (periksa dengan perintah finance:audit-gl).',
+                'name'             => 'Jumlah tiga aktivitas sama dengan perubahan saldo akun kas',
+                'failed'           => ':column: selisih :difference belum terklasifikasi.',
+                'no_cash_account'  => 'Belum ada akun berkategori Kas dan setara kas.',
+                'accounts'         => 'Akun penyebab: :accounts.',
+                'imbalance'        => 'Ada jurnal tidak seimbang pada rentang ini, selisih debit-kredit :imbalance (periksa dengan perintah finance:audit-gl).',
+                'imbalance_branch' => 'Ada selisih debit-kredit :imbalance pada rentang dan cabang ini. Penyebabnya jurnal tidak seimbang, atau jurnal lintas cabang yang barisnya tercatat pada cabang berbeda (periksa dengan perintah finance:audit-gl; bila semua jurnal seimbang, periksa cabang pada baris jurnalnya).',
+            ],
+            'cf_unclassified_detail' => [
+                'name'   => 'Rincian belum terklasifikasi sama dengan totalnya',
+                'failed' => ':column: jumlah akun penyebab dan selisih jurnal berbeda :difference dari total belum terklasifikasi. Rincian yang ditampilkan tidak lengkap; minta tim IT memeriksanya.',
             ],
             'cf_net_profit' => [
                 'name'   => 'Laba bersih pada Arus Kas sama dengan jumlah langsung baris jurnal akun laba rugi',
@@ -357,9 +363,11 @@ return [
             ],
         ],
         'notice' => [
-            'posting_lag'      => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
-            'posting_lag_link' => 'Buka monitoring posting',
-            'accounts_link'    => 'Atur kategori di bagan akun',
+            'posting_lag'       => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
+            'posting_lag_link'  => 'Buka monitoring posting',
+            'accounts_link'     => 'Atur kategori di bagan akun',
+            'branch_incomplete' => 'Laporan per cabang belum lengkap: jurnal otomatis dari faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, dan reklasifikasi alokasi belum membawa penanda cabang, sehingga tidak termasuk di sini. Laporan gabungan (semua cabang) lengkap.',
+            'more_accounts'     => ':accounts, dan :count lainnya',
 
             'posting_lag_undetermined' => 'Ada posting jurnal yang belum masuk buku besar dan cabangnya tidak dapat ditentukan. Angka laporan mungkin belum lengkap.',
             'projection'               => [

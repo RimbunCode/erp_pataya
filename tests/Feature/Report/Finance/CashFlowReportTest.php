@@ -11,10 +11,16 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Report\LedgerLineRow;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Report\Finance\FinanceConsistencyChecker;
+use App\Services\Report\Finance\FinancialStatementBuilder;
 use Brick\Math\BigDecimal;
+use Closure;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\View;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -111,7 +117,7 @@ class CashFlowReportTest extends TestCase {
         );
         $this->assertArrayNotHasKey('total:cf_unclassified', $rows);
         $this->assertNotContains('unclassified', array_column($props['kpi'], 'key'));
-        $this->assertSame(['cf_cash_change' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
+        $this->assertSame(['cf_cash_change' => 'ok', 'cf_unclassified_detail' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
         // Tiap akun neraca yang bergerak tampil pada kelompoknya dan dapat ditelusuri ke Buku Besar.
         $parents = array_column($props['rows'], 'parentId', 'id');
         $this->assertSame(
@@ -148,10 +154,202 @@ class CashFlowReportTest extends TestCase {
         $check = collect($props['checks'])->firstWhere('key', 'cf_cash_change');
         $this->assertSame('failed', $check['status']);
         $this->assertStringContainsString('finance:audit-gl', $check['detail']);
+        $this->assertSame(__('report.finance.statement.virtual.cf_imbalance'), collect($props['rows'])->firstWhere('id', 'virtual:cf_imbalance')['label']);
+        $this->assertStringNotContainsString('lintas cabang', $check['detail']);
+        $this->assertSame('ok', collect($props['checks'])->firstWhere('key', 'cf_unclassified_detail')['status']);
 
         $without = $this->cashFlow(self::QUARTER + ['include_legacy' => '0']);
         $this->assertArrayNotHasKey('total:cf_unclassified', $this->byId($without));
         $this->assertSame('ok', collect($without['checks'])->firstWhere('key', 'cf_cash_change')['status']);
+    }
+
+    /**
+     * Rincian "belum terklasifikasi" yang tidak berjumlah sama dengan totalnya (di sini: saldo akhir akun kas tidak
+     * sejalan dengan mutasinya) membuat pemeriksaannya gagal dan tercatat di log.
+     */
+    public function test_a_breakdown_that_does_not_add_up_to_the_unclassified_total_fails_and_is_logged(): void {
+        $balance   = fn (string $debit, string $credit, string $closing) => ['opening_balance' => '0', 'debit' => $debit, 'credit' => $credit, 'closing_balance' => $closing];
+        $statement = app(FinancialStatementBuilder::class)->cashFlow([[
+            $this->accountId('1100') => $balance('100', '0', '130'),
+            $this->accountId('4100') => $balance('0', '100', '-100'),
+        ]]);
+        $logged = $this->recordLogs();
+
+        [$check] = app(FinanceConsistencyChecker::class)->unclassifiedDetail([[
+            'label'    => 'Q1',
+            'expected' => $statement->total('unclassified'),
+            'actual'   => $statement->total('unclassified_detail'),
+        ]]);
+
+        $this->assertSame(['cf_unclassified_detail', 'failed', '30.0000', '0.0000'], [$check['key'], $check['status'], $check['expected'], $check['actual']]);
+        $this->assertSame(['warning'], $logged('cf_unclassified_detail'));
+    }
+
+    public function test_a_failed_breakdown_check_can_be_reported(): void {
+        config(['report.issue_role' => 'IT']);
+        Role::create(['name' => 'IT', 'description' => 'Tim IT', 'is_disabled' => false]);
+        FormatingSeries::ensureExists(Ticket::class, 'Ticket', '#@[yy]/@[iiii]');
+        Notification::fake();
+
+        $this->withCredentials();
+        $this->actingWithAccess()->postJson(route('reports.issues.store'), [
+            'report' => 'cash_flow', 'kpi_rows' => 3, 'table_rows' => 3, 'check' => 'cf_unclassified_detail', 'url' => 'https://erp.test/reports/cash-flow',
+        ])->assertCreated();
+    }
+
+    /** Keadaan awal sesudah deploy: satu-satunya penyebab akun belum berkategori. Layar tetap gagal, log cukup sekali. */
+    public function test_a_failure_caused_only_by_uncategorized_accounts_is_logged_once_a_day_without_a_warning(): void {
+        $this->seedEntries();
+        DB::table('accounts')->update(['cash_flow_category' => null]);
+        $logged = $this->recordLogs();
+
+        foreach ([1, 2] as $visit) {
+            $check = collect($this->cashFlow()['checks'])->firstWhere('key', 'cf_cash_change');
+            $this->assertSame('failed', $check['status'], "kunjungan {$visit}");
+        }
+        $this->assertSame(['info'], $logged('cf_cash_change'));
+
+        $this->travel(2)->days();
+        $this->cashFlow();
+        $this->assertSame(['info', 'info'], $logged('cf_cash_change'));
+    }
+
+    /** Catatan log dan penanda sekali sehari tidak ikut di dalam transaksi pembacaan laporan. */
+    public function test_the_cash_check_is_logged_and_marked_after_the_report_transaction(): void {
+        $this->seedEntries();
+        $this->setAccount('1200', ['cash_flow_category' => null]);
+        $outside = DB::transactionLevel();
+        $levels  = [];
+        Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$levels): void {
+            if (str_contains($event->key, 'cf-uncategorized-logged')) {
+                $levels[] = ['marker', DB::transactionLevel()];
+            }
+        });
+        Event::listen(MessageLogged::class, function (MessageLogged $message) use (&$levels): void {
+            if (($message->context['check'] ?? null) === 'cf_cash_change') {
+                $levels[] = [$message->level, DB::transactionLevel()];
+            }
+        });
+
+        $this->cashFlow();
+        $this->setAccount('1500', ['cash_flow_category' => 'none']);
+        $this->cashFlow();
+
+        $this->assertSame([['marker', $outside], ['info', $outside], ['warning', $outside]], $levels);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function otherCauses(): array {
+        return [
+            'kategori none'               => [['cash_flow_category' => 'none']],
+            'jenis laporan tidak dikenal' => [['report_type' => 'lain', 'cash_flow_category' => null]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    #[DataProvider('otherCauses')]
+    public function test_a_failure_with_any_other_cause_is_still_a_warning_every_time(array $values): void {
+        $this->seedEntries();
+        $this->setAccount('1200', ['cash_flow_category' => null]);
+        $this->setAccount('1500', $values);
+        $logged = $this->recordLogs();
+
+        $this->cashFlow();
+        $this->cashFlow();
+
+        $this->assertSame(['warning', 'warning'], $logged('cf_cash_change'));
+    }
+
+    /** Kolom laporan hanya akun belum berkategori, kolom pembanding memuat jurnal tidak seimbang: tetap peringatan. */
+    public function test_an_unbalanced_journal_in_the_comparison_column_is_still_a_warning(): void {
+        $this->seedEntries();
+        $journal = $this->postEntry('1100', '4100', 100, '2025-12-10 05:00:00');
+        DB::table('journals')->where('id', $journal->id)->update(['legacy_unbalanced' => true]);
+        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('account_id', $this->accountId('1100'))->update(['debit' => 130]);
+        $this->setAccount('1200', ['cash_flow_category' => null]);
+        $logged = $this->recordLogs();
+
+        $this->actingWithAccess()->reportProps('reports.cashFlow', self::QUARTER + ['compare_from' => '2025-12-01', 'compare_to' => '2025-12-31']);
+
+        $this->assertSame(['warning'], $logged('cf_cash_change'));
+    }
+
+    /**
+     * Jurnal yang barisnya berada pada cabang berbeda (data di luar mesin posting) seimbang secara gabungan tetapi tidak
+     * per cabang, sehingga label laporan per cabang menyebut kemungkinan itu.
+     */
+    public function test_a_branch_report_mentions_cross_branch_journals_for_an_imbalance(): void {
+        $this->seedEntries($this->north->id);
+        $journal = $this->postEntry('1100', '4100', 70, '2026-03-10 05:00:00', $this->north->id);
+        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('account_id', $this->accountId('1100'))->update(['branch_id' => $this->south->id]);
+
+        $north = $this->cashFlow(self::QUARTER + ['branch_id' => $this->north->id]);
+        $row   = collect($north['rows'])->firstWhere('id', 'virtual:cf_imbalance');
+
+        $this->assertSame('-70.0000', $row['amount']);
+        $this->assertSame(__('report.finance.statement.virtual.cf_imbalance_branch'), $row['label']);
+        $this->assertStringContainsString('lintas cabang', $row['label']);
+        $this->assertStringContainsString('lintas cabang', collect($north['checks'])->firstWhere('key', 'cf_cash_change')['detail']);
+        $this->assertSame('ok', collect($north['checks'])->firstWhere('key', 'cf_unclassified_detail')['status']);
+        $this->assertArrayNotHasKey('virtual:cf_imbalance', $this->byId($this->cashFlow(self::QUARTER + ['branch_id' => ''])));
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function uncategorizedCounts(): array {
+        return ['tepat batas' => [20], 'melewati batas' => [25]];
+    }
+
+    #[DataProvider('uncategorizedCounts')]
+    public function test_the_page_shortens_long_lists_of_accounts_but_the_export_does_not(int $count): void {
+        $numbers = array_map(fn (int $i) => (string) (1600 + $i), range(1, $count));
+        foreach ($numbers as $number) {
+            $this->account($number, "Akun {$number}", '1000', 'asset', 'debit');
+            $this->postEntry($number, '4100', 1, '2026-02-01 05:00:00');
+        }
+        $message = fn (string $accounts) => __('report.finance.notice.statement.cash_flow_uncategorized', ['accounts' => $accounts]);
+        $causes  = fn (string $accounts) => __('report.finance.check.cf_cash_change.accounts', ['accounts' => $accounts]);
+
+        $props  = $this->cashFlow();
+        $shown  = array_column($props['notices'], 'message', 'key')['cash_flow_uncategorized'];
+        $detail = collect($props['checks'])->firstWhere('key', 'cf_cash_change')['detail'];
+
+        $expected = implode(', ', \array_slice($numbers, 0, 20));
+        if ($count > 20) {
+            $expected = __('report.finance.notice.more_accounts', ['accounts' => $expected, 'count' => $count - 20]);
+            $this->assertStringContainsString('dan 5 lainnya', $expected);
+        }
+        $this->assertSame($message($expected), $shown);
+        $this->assertStringContainsString($causes($expected), $detail);
+
+        $data = null;
+        View::composer('reports.export', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'cash_flow', 'format' => 'pdf'] + self::QUARTER + ['compare_from' => '', 'compare_to' => '']))->assertOk();
+
+        $this->assertContains($message(implode(', ', $numbers)), $data['notes']);
+        $this->assertStringContainsString($causes(implode(', ', $numbers)), implode("\n", $data['notes']));
+    }
+
+    /**
+     * Mencatat pesan log; hasilnya fungsi yang memberi level tiap catatan satu pemeriksaan.
+     *
+     * @return Closure(string): list<string>
+     */
+    private function recordLogs(): Closure {
+        $messages = new \ArrayObject;
+        Event::listen(MessageLogged::class, fn (MessageLogged $message) => $messages->append($message));
+
+        return fn (string $check): array => array_values(array_map(
+            fn (MessageLogged $message) => $message->level,
+            array_filter($messages->getArrayCopy(), fn (MessageLogged $message) => ($message->context['check'] ?? null) === $check),
+        ));
     }
 
     public function test_classification_problems_are_reported_and_a_category_on_a_profit_account_is_ignored(): void {
@@ -235,6 +433,7 @@ class CashFlowReportTest extends TestCase {
             $this->assertSame($rows['result:cf_activities'], (string) BigDecimal::of($rows['total:cf_operating'])->plus($rows['total:cf_investing'])->plus($rows['total:cf_financing']));
             $this->assertSame($rows['total:cf_cash_closing'], (string) BigDecimal::of($rows['total:cf_cash_opening'])->plus($rows['result:cf_cash_change']));
             $this->assertSame('ok', collect($props['checks'])->firstWhere('key', 'cf_net_profit')['status']);
+            $this->assertSame('ok', collect($props['checks'])->firstWhere('key', 'cf_unclassified_detail')['status'], "putaran {$round}: rincian");
             if ($round === 0) {
                 $this->assertTrue($causes->isZero());
             }
@@ -384,6 +583,8 @@ class CashFlowReportTest extends TestCase {
         $byName = $rows->keyBy(1);
         $this->assertSame(['1450.00', '1000.00'], [$byName[__('report.finance.statement.result.cf_cash_change')][3], $byName[__('report.finance.statement.result.cf_cash_change')][4]]);
         $this->assertStringContainsString(__('report.finance.cash_flow.title'), $csv);
+        $this->assertContains([__('report.finance.cash_flow.basic_version')], $this->csvRows($csv));
+        $this->assertStringContainsString('Penjualan aset belum dipisah', __('report.finance.cash_flow.basic_version'));
 
         $data = null;
         View::composer('reports.export', function ($view) use (&$data) {

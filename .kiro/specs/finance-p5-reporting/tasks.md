@@ -78,6 +78,8 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 6.2–6.3_
   - [-]* 6.3 Write tests **P-9** pada dataset golden; akun tak berkategori muncul sebagai peringatan _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
     - **Validates: Requirements 6.2–6.4**
+  - [ ] 6.4 Tugas lanjutan: tetapkan bersama akuntan susunan penjualan aset pada Arus Kas (laba/rugi pelepasan dikeluarkan dari operasi, hasil penjualan masuk investasi; U-5-25 dan Q6), lalu sesuaikan laporan dan keterangan versi dasarnya
+    - _Requirements: 6.2, 6.5_
 
 - [ ] 7. AR/AP Aging dan Buku Besar Pihak (rilis 4 — setelah rekonsiliasi sub-ledger Fase 4)
   - [ ] 7.1 `AgingBuilder` (bucket dikonfigurasi, jatuh tempo dari termin, valas, uang muka/kredit terbuka) dan `AgingFilter`
@@ -117,6 +119,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
+  - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5
   - Exit criteria: P-1…P-10 hijau; rekonsiliasi `account_balances` nol selisih di staging; TB cocok dengan baseline (selisih terklasifikasi); laporan ditinjau akuntan; keputusan D-11/D-19/D-20 terdokumentasi
   - Ensure all tests pass, ask the user if questions arise.
 
@@ -198,7 +201,7 @@ Berkas yang berubah: `AccountSeeder`, `Export/ExportText`, `Finance/{BalanceShee
 
 - Task `*` 6.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Angka golden Arus Kas (`FinancialStatementGoldenTest`) dihitung manual dan **belum ditinjau akuntan**; karena itu 6.3 dan induk Task 6 belum dicentang.
 - Entri menu Arus Kas ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
-- U-5-18 sampai U-5-25 (requirements) usulan, **belum disetujui**.
+- U-5-18 sampai U-5-25 (requirements) diputuskan pemilik produk 5 Desember 2026 (lihat putaran perbaikan 4).
 - Rollout butir 6 (design): rilis ke pengguna tetap menunggu klasifikasi akun oleh akuntan. Sesudah deploy: `migrate`, `db:seed` (menu), lalu isi kategori di bagan akun; selama belum diisi seluruh perubahan tampil sebagai belum terklasifikasi.
 - Verifikasi browser belum dilakukan.
 
@@ -210,6 +213,22 @@ Berkas yang berubah:
 - Diubah: `FinancialStatementBuilder`, `FinancialStatement`, `FinanceConsistencyChecker`, `FinanceFilterFields`, `FinanceReportExport`, `IncomeStatementFilter`, `IncomeStatementReport`, `ReportCatalog`, `DeskSeeder`, `lang/{id,en}/report.php`.
 - Frontend: `Pages/Report/CashFlow.jsx`, `Pages/Finances/Accounts/CashFlowCategoryField.jsx` (baru, masing-masing dengan `.rtl.test.jsx`); `Pages/Finances/Accounts/Form.jsx` beserta test-nya, `Pages/Report/Components/FinancialStatementPage.jsx`.
 - Test: `Finances/AccountCashFlowCategoryTest`, `Report/Finance/CashFlowReportTest` (baru); `FinancialStatementGoldenTest`, `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 13 menjadi 14), `ReportArrayFilterTest`.
+
+### Putaran perbaikan 4: temuan review Task 6 dan keputusan 5 Desember 2026 (6 Desember 2026)
+
+- U-5-18 sampai U-5-24 disetujui; U-5-25 dipertahankan sebagai versi dasar dengan keterangan penjualan aset belum dipisah di halaman, PDF, dan CSV; syarat jurnal penutup untuk Arus Kas (Fase 6, Requirement 6.10) disetujui. Tugas lanjutan: Task 6.4.
+- Temuan review: pemeriksaan `cf_unclassified_detail`; log sekali sehari bila penyebabnya hanya akun belum berkategori; label selisih pada laporan per cabang menyebut jurnal lintas cabang; kalimat U-5-19 diperbaiki; banner akun belum berkategori dibatasi 20.
+- Ditemukan, tidak dikerjakan: (a) masalah lama, `PUT /accounts/{account}` pada akun bertransaksi hanya mengunci `account_type` di server; (b) keterbatasan, pabrik konteks posting otomatis (faktur penjualan dan pembelian, pembayaran, nota pengiriman, penerimaan barang, stock entry, aset, reklasifikasi alokasi) mengirim `branchId` null demi kesamaan dengan jalur lama (design Fase 2), sehingga jurnalnya tidak masuk laporan per cabang mana pun (ditindaklanjuti di putaran penutup di bawah).
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceReportExport,FinanceReportNotices,FinancialStatement,FinancialStatementBuilder}`, `ReportExporter`, `CashFlowReportController`, `AccountController` (komentar), `lang/{id,en}/report.php`, `Report/Finance/{CashFlowReportTest,FinancialStatementGoldenTest}`, spek Fase 6, decision log.
+
+### Putaran penutup 4: keputusan 6 Desember 2026
+
+- G1: peringatan laporan per cabang pada kelima laporan keuangan (halaman, PDF, CSV Arus Kas), sesudah diverifikasi lewat test. Pembayaran ternyata juga tanpa cabang; kata "pembayaran" pada teks disetujui pemilik produk 6 Desember 2026.
+- G1b: pengisian cabang pada jurnal otomatis dicatat sebagai tugas khusus (Task 12, design Rollout 8).
+- G2: "Akun penyebab" di halaman dibatasi 20. Minor review: log dan penanda sekali sehari dijalankan sesudah transaksi laporan.
+- Berkas: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceReportExport,FinanceReportNotices}`, `lang/{id,en}/report.php`, `Report/Finance/{AutomaticJournalBranchTest,BranchReportNoticeTest}` (baru), `CashFlowReportTest`, `ReturnCreditAllocationTest`, spek, decision log.
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

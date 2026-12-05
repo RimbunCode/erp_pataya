@@ -5,6 +5,7 @@ namespace App\Services\Report\Finance;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
 use App\Services\Report\Export\ExportAmount;
 use Brick\Math\BigDecimal;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -20,14 +21,18 @@ final class FinanceConsistencyChecker {
     public const BS_EARNINGS = 'bs_current_earnings';
     public const PL_EARNINGS = 'pl_earnings';
     public const CF_CHANGE   = 'cf_cash_change';
+    public const CF_DETAIL   = 'cf_unclassified_detail';
     public const CF_EARNINGS = 'cf_net_profit';
 
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_EARNINGS];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
     public const SKIPPED = 'skipped';
+
+    /** Penanda bahwa selisih Arus Kas akibat akun belum berkategori sudah dicatat hari ini. */
+    private const UNCATEGORIZED_LOGGED = 'finance-report:cf-uncategorized-logged';
 
     /**
      * Neraca Saldo: total debit = total kredit, untuk mutasi dan saldo akhir (P-1).
@@ -126,42 +131,77 @@ final class FinanceConsistencyChecker {
      * Arus Kas: jumlah ketiga aktivitas = perubahan saldo akun kas (Requirement 6.3 dan 9.2), harus persis sama. Bila
      * tidak ada selisih tetapi juga tidak ada akun berkategori kas, tidak ada yang dapat dibandingkan.
      *
-     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, accounts: list<string>, imbalance: BigDecimal}>  $columns
-     *                                                                                                                                        `expected` perubahan saldo kas, `actual` jumlah aktivitas, `accounts` akun belum terklasifikasi yang
-     *                                                                                                                                        bermutasi, `imbalance` selisih debit-kredit rentang itu
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, accounts: list<string>, imbalance: BigDecimal, uncategorizedOnly: bool}>  $columns
+     *                                                                                                                                                                 `expected` perubahan saldo kas, `actual` jumlah aktivitas, `accounts` akun belum terklasifikasi yang
+     *                                                                                                                                                                 bermutasi, `imbalance` selisih debit-kredit rentang itu, `uncategorizedOnly` penyebabnya hanya akun belum
+     *                                                                                                                                                                 berkategori
+     * @param  bool  $singleBranch  laporan satu cabang: jurnal lintas cabang juga dapat menimbulkan selisih debit-kredit
+     * @param  int|null  $accountLimit  batas nomor akun penyebab yang ditulis pada keterangan; null = semua
      * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
      */
-    public function cashChange(array $columns, bool $hasCashAccount): array {
-        $key = self::CF_CHANGE;
-        foreach ($columns as $column) {
-            ['label' => $label, 'expected' => $expected, 'actual' => $actual] = $column;
+    public function cashChange(array $columns, bool $hasCashAccount, bool $singleBranch = false, ?int $accountLimit = null): array {
+        $key    = self::CF_CHANGE;
+        $failed = $this->failedCashColumns($columns);
 
-            $difference = $expected->minus($actual);
-            if ($difference->isZero()) {
-                continue;
-            }
-
-            Log::warning('Laporan keuangan: pemeriksaan konsistensi gagal', ['check' => $key, 'column' => $label, 'expected' => (string) $expected, 'actual' => (string) $actual]);
-
-            $detail = [__("report.finance.check.{$key}.failed", ['column' => $label, 'difference' => (new ExportAmount((string) $difference))->forExport(false)])];
-            if (! $hasCashAccount) {
-                $detail[] = __("report.finance.check.{$key}.no_cash_account");
-            }
-            if ($column['accounts'] !== []) {
-                $detail[] = __("report.finance.check.{$key}.accounts", ['accounts' => implode(', ', $column['accounts'])]);
-            }
-            if (! $column['imbalance']->isZero()) {
-                $detail[] = __("report.finance.check.{$key}.imbalance", ['imbalance' => (new ExportAmount((string) $column['imbalance']))->forExport(false)]);
-            }
-
-            return [$this->result($key, self::FAILED, (string) $expected, (string) $actual, implode(' ', $detail))];
+        if ($failed === []) {
+            return $hasCashAccount
+                ? [$this->result($key, self::OK, (string) $columns[0]['expected'], (string) $columns[0]['actual'], null)]
+                : [$this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.no_cash_account"))];
         }
 
+        $column                                                           = $failed[0];
+        ['label' => $label, 'expected' => $expected, 'actual' => $actual] = $column;
+
+        $detail = [__("report.finance.check.{$key}.failed", ['column' => $label, 'difference' => (new ExportAmount((string) $expected->minus($actual)))->forExport(false)])];
         if (! $hasCashAccount) {
-            return [$this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.no_cash_account"))];
+            $detail[] = __("report.finance.check.{$key}.no_cash_account");
+        }
+        if ($column['accounts'] !== []) {
+            $detail[] = __("report.finance.check.{$key}.accounts", ['accounts' => FinanceReportNotices::accountList($column['accounts'], $accountLimit)]);
+        }
+        if (! $column['imbalance']->isZero()) {
+            $detail[] = __("report.finance.check.{$key}." . ($singleBranch ? 'imbalance_branch' : 'imbalance'), ['imbalance' => (new ExportAmount((string) $column['imbalance']))->forExport(false)]);
         }
 
-        return [$this->result($key, self::OK, (string) $columns[0]['expected'], (string) $columns[0]['actual'], null)];
+        return [$this->result($key, self::FAILED, (string) $expected, (string) $actual, implode(' ', $detail))];
+    }
+
+    /**
+     * Arus Kas: jumlah akun penyebab ditambah selisih jurnal tidak seimbang = total "belum terklasifikasi", sehingga
+     * rincian yang ditampilkan memang menjelaskan seluruh selisih.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  `expected` total belum
+     *                                                                                         terklasifikasi, `actual` jumlah rinciannya
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function unclassifiedDetail(array $columns): array {
+        return [$this->columnCheck(self::CF_DETAIL, $columns)];
+    }
+
+    /**
+     * Mencatat kegagalan `cashChange()`; dipanggil sesudah transaksi pembacaan laporan selesai, agar penanda di cache
+     * tidak ikut di dalamnya. Sesudah deploy semua akun belum berkategori, sehingga pemeriksaan itu gagal pada tiap
+     * pembukaan laporan: keadaan itu cukup dicatat sekali sehari sebagai informasi; penyebab lain tetap peringatan
+     * setiap kali.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, uncategorizedOnly: bool}>  $columns
+     *                                                                                                                  sama dengan masukan `cashChange()`
+     */
+    public function logCashChange(array $columns): void {
+        $failed = $this->failedCashColumns($columns);
+        if ($failed === []) {
+            return;
+        }
+
+        $unexpected = array_values(array_filter($failed, fn (array $column) => ! $column['uncategorizedOnly']));
+        $column     = $unexpected[0] ?? $failed[0];
+        $context    = ['check' => self::CF_CHANGE, 'column' => $column['label'], 'expected' => (string) $column['expected'], 'actual' => (string) $column['actual']];
+
+        if ($unexpected !== []) {
+            Log::warning('Laporan keuangan: pemeriksaan konsistensi gagal', $context);
+        } elseif (Cache::add(self::UNCATEGORIZED_LOGGED, true, now()->addDay())) {
+            Log::info('Laporan keuangan: Arus Kas belum cocok karena masih ada akun tanpa kategori arus kas (dicatat sekali sehari)', $context);
+        }
     }
 
     /**
@@ -173,6 +213,18 @@ final class FinanceConsistencyChecker {
      */
     public function cashFlowEarnings(array $columns): array {
         return [$this->columnCheck(self::CF_EARNINGS, $columns)];
+    }
+
+    /**
+     * Kolom yang jumlah aktivitasnya tidak sama dengan perubahan saldo kas.
+     *
+     * @template T of array{expected: BigDecimal, actual: BigDecimal}
+     *
+     * @param  list<T>  $columns
+     * @return list<T>
+     */
+    private function failedCashColumns(array $columns): array {
+        return array_values(array_filter($columns, fn (array $column) => ! $column['expected']->isEqualTo($column['actual'])));
     }
 
     /**

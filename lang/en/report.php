@@ -240,7 +240,7 @@ return [
         ],
         'cash_flow' => [
             'title'         => 'Cash Flow',
-            'basic_version' => 'Basic indirect-method version with a general layout. The figures depend on the cash flow category users set in the chart of accounts; the format will be adjusted by an accountant. A positive figure adds cash. Activities show the net change of account balances, not gross receipts and payments.',
+            'basic_version' => 'Basic indirect-method version with a general layout. The figures depend on the cash flow category users set in the chart of accounts; the format will be adjusted by an accountant. A positive figure adds cash. Activities show the net change of account balances, not gross receipts and payments. Asset sales are not separated yet: the gain or loss on disposal still sits in operating activities, and the investing figures are not the cash received from selling assets.',
             'kpi'           => [
                 'operating'    => 'Cash from Operating Activities',
                 'investing'    => 'Cash from Investing Activities',
@@ -297,11 +297,12 @@ return [
                 'difference'         => 'Difference (Assets - Liabilities - Equity)',
             ],
             'virtual' => [
-                'cf_net_profit'     => 'Net Profit (Loss) for the Period',
-                'cf_imbalance'      => 'Unbalanced journals (debit-credit difference)',
-                'current_earnings'  => 'Current Year Earnings',
-                'retained_earnings' => 'Unclosed Retained Earnings',
-                'unsplit_earnings'  => 'Unclosed Earnings (cannot be split by year)',
+                'cf_net_profit'       => 'Net Profit (Loss) for the Period',
+                'cf_imbalance'        => 'Unbalanced journals (debit-credit difference)',
+                'cf_imbalance_branch' => 'Unbalanced journals (debit-credit difference), possibly including journals across branches',
+                'current_earnings'    => 'Current Year Earnings',
+                'retained_earnings'   => 'Unclosed Retained Earnings',
+                'unsplit_earnings'    => 'Unclosed Earnings (cannot be split by year)',
             ],
             'period' => [
                 'between' => ':from to :to',
@@ -345,11 +346,16 @@ return [
                 'failed' => ':column: difference :difference.',
             ],
             'cf_cash_change' => [
-                'name'            => 'The three activities add up to the change in cash account balances',
-                'failed'          => ':column: difference :difference is unclassified.',
-                'no_cash_account' => 'No account is categorized as Cash and cash equivalents yet.',
-                'accounts'        => 'Accounts causing it: :accounts.',
-                'imbalance'       => 'There are unbalanced journals in this range, debit-credit difference :imbalance (check with the finance:audit-gl command).',
+                'name'             => 'The three activities add up to the change in cash account balances',
+                'failed'           => ':column: difference :difference is unclassified.',
+                'no_cash_account'  => 'No account is categorized as Cash and cash equivalents yet.',
+                'accounts'         => 'Accounts causing it: :accounts.',
+                'imbalance'        => 'There are unbalanced journals in this range, debit-credit difference :imbalance (check with the finance:audit-gl command).',
+                'imbalance_branch' => 'There is a debit-credit difference of :imbalance in this range and branch. It comes from unbalanced journals, or from journals across branches whose lines are recorded on different branches (check with the finance:audit-gl command; if every journal balances, check the branch on the journal lines).',
+            ],
+            'cf_unclassified_detail' => [
+                'name'   => 'The unclassified breakdown adds up to its total',
+                'failed' => ':column: the causing accounts plus the journal difference differ from the unclassified total by :difference. The breakdown shown is incomplete; ask the IT team to check it.',
             ],
             'cf_net_profit' => [
                 'name'   => 'Net profit on the Cash Flow equals the direct sum of profit and loss journal lines',
@@ -357,9 +363,11 @@ return [
             ],
         ],
         'notice' => [
-            'posting_lag'      => ':total journal postings have not reached the ledger (:pending pending, :failed failed). The figures are incomplete.',
-            'posting_lag_link' => 'Open posting monitor',
-            'accounts_link'    => 'Set categories in the chart of accounts',
+            'posting_lag'       => ':total journal postings have not reached the ledger (:pending pending, :failed failed). The figures are incomplete.',
+            'posting_lag_link'  => 'Open posting monitor',
+            'accounts_link'     => 'Set categories in the chart of accounts',
+            'branch_incomplete' => 'This branch report is incomplete: automatic journals from invoices, payments, goods delivery and receipt, stock, assets, and allocation reclassifications do not carry a branch yet, so they are not included here. The combined report (all branches) is complete.',
+            'more_accounts'     => ':accounts, and :count more',
 
             'posting_lag_undetermined' => 'Some journal postings have not reached the ledger and their branch cannot be determined. The figures may be incomplete.',
             'projection'               => [
