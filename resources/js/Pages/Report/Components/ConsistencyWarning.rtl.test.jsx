@@ -9,7 +9,7 @@ vi.mock("axios", () => ({
 }));
 
 const baseProps = {
-  reportName: "Mutasi Stock",
+  reportKey: "stock_mutation",
   kpiRows: 3,
   tableRows: 5,
   filter: {},

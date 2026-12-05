@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Feature\Report\Finance;
+
+use App\Enums\Permission;
+use App\Models\Core\MenuItem;
+use App\Models\Finances\GeneralLedger;
+use App\Models\Finances\Journal;
+use App\Services\Core\Desk\MenuItemUrlResolver;
+use App\Services\Core\PermissionChecker;
+use Database\Seeders\DeskSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * Finance Fase 5 (Requirement 11.4): entri menu Neraca Saldo dan Buku Besar pada grup Laporan, tampil hanya dengan izin
+ * yang sama dengan laporannya; seeder idempoten.
+ */
+class FinanceReportMenuTest extends TestCase {
+    use RefreshDatabase;
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function items(): array {
+        return [
+            'neraca saldo' => ['reports.trialBalance', 'Trial Balance'],
+            'buku besar'   => ['reports.generalLedger', 'General Ledger Report'],
+        ];
+    }
+
+    #[DataProvider('items')]
+    public function test_seeder_registers_the_report_in_the_reports_group(string $routeName, string $label): void {
+        (new DeskSeeder)->run();
+        (new DeskSeeder)->run();
+
+        $items = MenuItem::where('route_name', $routeName)->get();
+        $this->assertCount(1, $items);
+
+        $item = $items->first();
+        $this->assertSame($label, $item->label);
+        $this->assertSame('_group.laporan', $item->parent?->route_name);
+        $this->assertSame(['core'], $item->desks()->pluck('domain')->map(fn ($domain): string => $domain->value)->all());
+        $this->assertSame(route($routeName), app(MenuItemUrlResolver::class)->resolve($item));
+
+        $this->assertTrue($this->checker(GeneralLedger::class)->satisfies($item->visibility_permission));
+        $this->assertFalse($this->checker(Journal::class)->satisfies($item->visibility_permission));
+    }
+
+    private function checker(string $model): PermissionChecker {
+        return new PermissionChecker([
+            $model => [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => [Permission::Select->value => true]]]],
+        ]);
+    }
+}

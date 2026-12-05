@@ -160,12 +160,12 @@ class ReportExportRecountTest extends TestCase {
     }
 
     #[Test]
-    public function katalog_mencakup_sembilan_laporan(): void {
+    public function katalog_mencakup_sembilan_laporan_operasional_dan_laporan_keuangan(): void {
         $keys = array_keys(app(ReportCatalog::class)->all());
 
-        $this->assertCount(9, $keys);
+        $this->assertCount(11, $keys);
         $this->assertSame(
-            ['stock_balance', 'stock_mutation', 'sales', 'purchase', 'sales_invoice', 'purchase_invoice', 'work_order_monitoring', 'sparepart_usage', 'team_activity'],
+            ['stock_balance', 'stock_mutation', 'sales', 'purchase', 'sales_invoice', 'purchase_invoice', 'work_order_monitoring', 'sparepart_usage', 'team_activity', 'trial_balance', 'general_ledger'],
             $keys,
         );
     }

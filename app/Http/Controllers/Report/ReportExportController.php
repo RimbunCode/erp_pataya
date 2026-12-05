@@ -44,6 +44,10 @@ class ReportExportController extends Controller {
         $values = $filterStore->resolve($request, $definition->key, $definition->filterKeys);
         $filter = ($definition->makeFilter)($values);
 
+        if ($definition->download !== null) {
+            return ($definition->download)($filter, $format, $definition);
+        }
+
         $kpi       = ($definition->kpi)($filter);
         $kpiValues = [];
         foreach ($definition->kpiLabels as $key => $label) {

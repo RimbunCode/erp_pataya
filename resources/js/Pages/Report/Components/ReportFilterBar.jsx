@@ -22,11 +22,16 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
     return null;
   }
 
+  // `clears`: isian lain yang tidak lagi berlaku saat isian ini diubah (mis. periode vs tanggal).
   function change(key, value) {
+    const cleared = fields.find((field) => field.key === key)?.clears ?? [];
     const next = {};
     for (const field of fields) {
-      next[field.key] = field.key === key ? value : (values[field.key] ?? "");
+      next[field.key] = cleared.includes(field.key)
+        ? ""
+        : (values[field.key] ?? "");
     }
+    next[key] = value;
 
     router.get(window.location.pathname, next, {
       preserveState: true,

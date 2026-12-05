@@ -339,9 +339,10 @@ class DeskSeeder extends Seeder {
         $this->menuItem('Manage Users', 'Users2', 'users.*', User::class, [Domain::User], 1, group: 'Users');
         $this->menuItem('Roles', 'Users2', 'roles.*', Role::class, [Domain::User], 2, group: 'Users');
 
-        // Laporan (spec modul-laporan, Req 17): grup "Laporan" berisi sembilan laporan. Visibilitas
-        // mengikuti izin modul sumber masing-masing (Req 6.3), jadi grup tidak tampil bila pengguna
-        // tidak berizin atas satu pun laporan di dalamnya.
+        // Laporan (spec modul-laporan, Req 17): grup "Laporan" berisi sembilan laporan operasional dan
+        // laporan keuangan (Finance Fase 5, Requirement 11.4). Visibilitas mengikuti izin modul sumber
+        // masing-masing (Req 6.3), jadi grup tidak tampil bila pengguna tidak berizin atas satu pun
+        // laporan di dalamnya.
         $this->menuItem('Stock Balance', 'Gauge', 'reports.stockBalance', null, [Domain::Core], 1, group: 'Laporan', visibilityPermission: [
             'any' => [[StockLedgerEntry::class, Permission::Select]],
         ]);
@@ -368,6 +369,12 @@ class DeskSeeder extends Seeder {
         ]);
         $this->menuItem('Team Member Report', 'Gauge', 'reports.teamActivity', null, [Domain::Core], 9, group: 'Laporan', visibilityPermission: [
             'any' => [[AssetService::class, Permission::Select]],
+        ]);
+        $this->menuItem('Trial Balance', 'Gauge', 'reports.trialBalance', null, [Domain::Core], 10, group: 'Laporan', visibilityPermission: [
+            'any' => [[GeneralLedger::class, Permission::Select]],
+        ]);
+        $this->menuItem('General Ledger Report', 'Gauge', 'reports.generalLedger', null, [Domain::Core], 11, group: 'Laporan', visibilityPermission: [
+            'any' => [[GeneralLedger::class, Permission::Select]],
         ]);
 
         // Tickets — primary Helpdesk (section tunggal, tidak butuh folder)

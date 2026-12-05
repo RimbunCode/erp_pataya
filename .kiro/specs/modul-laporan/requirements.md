@@ -162,6 +162,12 @@ bisa memperoleh angka yang benar saat itu juga.
    dari perhitungan ulang.
 8. IF pengguna TIDAK memiliki izin administratif THEN sistem SHALL TIDAK
    menampilkan tombol hitung ulang akurat.
+9. WHEN laporan masalah dikirim THEN sistem SHALL mengenali laporannya lewat
+   kunci katalog laporan dan mensyaratkan izin baca pada modul sumber laporan itu
+   (sama dengan halaman laporannya); tanpa izin ditolak (403). Ditambahkan 5
+   Desember 2026 lewat review Finance Fase 5; pemilik produk menyatakan tidak
+   punya preferensi dan yang diterapkan adalah rekomendasi implementer. Lihat
+   `finance-p5-reporting/requirements.md` Requirement 11.6.
 
 ---
 
