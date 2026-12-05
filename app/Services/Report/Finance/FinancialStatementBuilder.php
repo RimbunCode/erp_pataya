@@ -8,13 +8,14 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Merakit laporan hierarkis dari pohon akun dan saldo `BalanceReader` (Finance Fase 5, Task 4.1: bagian Neraca Saldo).
+ * Merakit laporan hierarkis dari pohon akun dan saldo `BalanceReader` (Finance Fase 5): Neraca Saldo (Task 4.1), Laba
+ * Rugi (Task 5.1), dan Neraca (Task 5.2). Laporan terakhir memotong pohon per bagian lewat `SectionTree`.
  *
- * Rollup menjumlahkan saldo mentah (debit - kredit) akun itu sendiri dan seluruh turunannya, baru kemudian disajikan
- * menurut `balance_type` tiap baris; dengan begitu anak yang saldo normalnya berbeda dari induknya (mis. akun kontra)
- * otomatis mengurangi induk. Pohon disusun dari `parent_id`; `lft`/`rgt` diturunkan darinya dan hanya diperiksa
- * kesesuaiannya. Akun yang sudah dihapus (soft delete) ikut selama dirinya atau turunannya punya nilai, karena baris
- * jurnalnya masih ada di buku besar.
+ * Pada Neraca Saldo, rollup menjumlahkan saldo mentah (debit - kredit) akun itu sendiri dan seluruh turunannya, baru
+ * kemudian disajikan menurut `balance_type` tiap baris; dengan begitu anak yang saldo normalnya berbeda dari induknya
+ * (mis. akun kontra) otomatis mengurangi induk. Pohon disusun dari `parent_id`; `lft`/`rgt` diturunkan darinya dan
+ * hanya diperiksa kesesuaiannya. Akun yang sudah dihapus (soft delete) ikut selama dirinya atau turunannya punya nilai,
+ * karena baris jurnalnya masih ada di buku besar.
  */
 final class FinancialStatementBuilder {
     private const AMOUNTS = ['opening', 'debit', 'credit', 'closing'];
@@ -110,6 +111,314 @@ final class FinancialStatementBuilder {
             accountsWithoutBalanceType: $this->withoutBalanceType($accounts, $balances),
             treeInconsistent: $this->treeInconsistent($accounts),
         );
+    }
+
+    /**
+     * Laba Rugi (Task 5.1, Requirement 4): mutasi akun `profit_and_loss` dalam rentang, per bagian, dengan Laba Kotor
+     * dan Laba Bersih. Seluruh jumlah dihitung dari saldo mentah (debit - kredit), baru disajikan menurut sisi bagiannya;
+     * karena itu akun HPP bersaldo normal kredit tetap mengurangi laba.
+     *
+     * @param  list<array<string, array<string, string>>>  $columns  keluaran `BalanceReader::trialBalance` untuk rentang
+     *                                                               laporan, lalu rentang pembanding bila ada
+     */
+    public function incomeStatement(array $columns, bool $onlyActive = false): FinancialStatement {
+        $accounts = $this->statementAccounts();
+        $sections = array_map(fn (stdClass $account) => StatementSection::profitAndLoss($account->report_type, $account->root_type, $account->account_type), $accounts);
+
+        // Bernilai = punya mutasi pada salah satu kolom.
+        $moved = [];
+        foreach ($columns as $column => $balances) {
+            foreach ($balances as $id => $balance) {
+                $debit  = AccountBalanceBucket::amount($balance['debit']);
+                $credit = AccountBalanceBucket::amount($balance['credit']);
+                if ($debit->isZero() && $credit->isZero()) {
+                    continue;
+                }
+                $moved[$id] ??= $this->zeros(\count($columns));
+                $moved[$id][$column] = $debit->minus($credit);
+            }
+        }
+
+        $values = array_filter($moved, fn (string $id) => ($sections[$id] ?? null) !== null, ARRAY_FILTER_USE_KEY);
+        $tree   = new SectionTree($accounts, $sections, $values, $onlyActive, \count($columns));
+        $raw    = $this->sectionSums($sections, $values, [StatementSection::REVENUE, StatementSection::COGS, StatementSection::EXPENSE, StatementSection::PL_UNCLASSIFIED], \count($columns));
+
+        $totals = [
+            'revenue'      => $this->presentColumns($raw[StatementSection::REVENUE], StatementSection::REVENUE),
+            'cogs'         => $this->presentColumns($raw[StatementSection::COGS], StatementSection::COGS),
+            'expense'      => $this->presentColumns($raw[StatementSection::EXPENSE], StatementSection::EXPENSE),
+            'unclassified' => $this->presentColumns($raw[StatementSection::PL_UNCLASSIFIED], StatementSection::PL_UNCLASSIFIED),
+        ];
+        $totals['gross_profit'] = $this->combine($totals['revenue'], $totals['cogs'], subtract: true);
+        $totals['net_profit']   = $this->combine($this->combine($totals['gross_profit'], $totals['expense'], subtract: true), $totals['unclassified']);
+
+        $lines = [];
+        $this->appendSection($lines, $tree, StatementSection::REVENUE, $totals['revenue']);
+        $this->appendSection($lines, $tree, StatementSection::COGS, $totals['cogs']);
+        $lines[] = $this->resultLine('gross_profit', $totals['gross_profit']);
+        $this->appendSection($lines, $tree, StatementSection::EXPENSE, $totals['expense']);
+        if ($tree->section(StatementSection::PL_UNCLASSIFIED) !== []) {
+            $this->appendSection($lines, $tree, StatementSection::PL_UNCLASSIFIED, $totals['unclassified']);
+        }
+        $lines[] = $this->resultLine('net_profit', $totals['net_profit']);
+
+        // Akun laba rugi yang bermutasi, ditambah akun pendapatan/beban yang tercatat di luar Laba Rugi.
+        $relevant = array_filter($moved, fn (string $id) => isset($accounts[$id]) && ($sections[$id] !== null
+            || StatementSection::expectedReportType($accounts[$id]->root_type) === StatementSection::REPORT_PROFIT_LOSS
+            || ! StatementSection::isKnownReportType($accounts[$id]->report_type)), ARRAY_FILTER_USE_KEY);
+        $warnings = $this->classificationWarnings($accounts, array_keys($relevant));
+        foreach (array_keys($values) as $id) {
+            $account = $accounts[$id];
+            if ($sections[$id] === StatementSection::COGS && $account->balance_type === AccountBalanceSign::CREDIT) {
+                $warnings['cogs_credit_normal'][] = (string) $account->account_number;
+            }
+            if (($account->account_type ?? '') === '') {
+                $warnings['missing_account_type'][] = (string) $account->account_number;
+            }
+        }
+        $hasCogsAccount = false;
+        foreach ($accounts as $id => $account) {
+            $hasCogsAccount = $hasCogsAccount || ($sections[$id] === StatementSection::COGS && $account->deleted_at === null);
+        }
+        if (! $hasCogsAccount && $values !== []) {
+            $warnings['no_cogs_account'] = [];
+        }
+
+        return new FinancialStatement($lines, $totals, $warnings, $this->treeInconsistent($accounts));
+    }
+
+    /**
+     * Neraca per tanggal (Task 5.2, Requirement 5). Akun neraca memakai saldo akhir. Akun laba rugi tidak ditampilkan
+     * satu per satu: saldonya sebelum awal tahun fiskal menjadi Laba Ditahan Belum Ditutup dan mutasi sejak awal tahun
+     * fiskal sampai tanggal laporan menjadi Laba Berjalan. Status tahun fiskal tidak diperhatikan: selama belum ada
+     * jurnal penutup saldonya masih di akun laba rugi, dan sesudah ada jurnal penutup jumlahnya menjadi nol sendiri.
+     *
+     * @param  list<array{balances: array<string, array<string, string>>, split: bool}>  $columns  kolom laporan lalu
+     *                                                                                             pembanding; `balances` dibaca dari awal tahun fiskal (`split` benar) sampai tanggalnya, atau tanpa batas awal bila
+     *                                                                                             tidak ada tahun fiskal yang mencakup tanggal itu (laba tidak dapat dipisah)
+     * @param  int  $minorUnit  digit satuan terkecil mata uang dasar; selisih di bawahnya ditampilkan nol (U-5-16)
+     */
+    public function balanceSheet(array $columns, int $minorUnit, bool $onlyActive = false): FinancialStatement {
+        $accounts = $this->statementAccounts();
+        $sections = array_map(fn (stdClass $account) => StatementSection::balanceSheet($account->report_type, $account->root_type), $accounts);
+        $count    = \count($columns);
+
+        $values   = [];
+        $earnings = ['current' => [], 'retained' => [], 'unsplit' => []];
+        $touched  = [];
+        foreach ($columns as $column => ['balances' => $balances, 'split' => $split]) {
+            $current  = AccountBalanceBucket::amount(null);
+            $retained = AccountBalanceBucket::amount(null);
+            foreach ($balances as $id => $balance) {
+                if (! isset($accounts[$id])) {
+                    continue;
+                }
+                $closing = AccountBalanceBucket::amount($balance['closing_balance']);
+                if ($sections[$id] === null) {
+                    $retained     = $retained->plus(AccountBalanceBucket::amount($balance['opening_balance']));
+                    $current      = $current->plus(AccountBalanceBucket::amount($balance['debit'])->minus(AccountBalanceBucket::amount($balance['credit'])));
+                    $touched[$id] = true;
+                } elseif (! $closing->isZero()) {
+                    $values[$id] ??= $this->zeros($count);
+                    $values[$id][$column] = $closing;
+                    $touched[$id]         = true;
+                }
+            }
+            // Laba disajikan kredit - debit.
+            $earnings['current'][$column]  = $split ? $current->negated() : null;
+            $earnings['retained'][$column] = $split ? $retained->negated() : null;
+            $earnings['unsplit'][$column]  = $split ? null : $retained->plus($current)->negated();
+        }
+
+        $tree = new SectionTree($accounts, $sections, $values, $onlyActive, $count);
+        $raw  = $this->sectionSums($sections, $values, [StatementSection::ASSET, StatementSection::LIABILITY, StatementSection::EQUITY, StatementSection::BS_UNCLASSIFIED], $count);
+
+        $totals = [
+            'assets'            => $this->presentColumns($raw[StatementSection::ASSET], StatementSection::ASSET),
+            'liabilities'       => $this->presentColumns($raw[StatementSection::LIABILITY], StatementSection::LIABILITY),
+            'equity_accounts'   => $this->presentColumns($raw[StatementSection::EQUITY], StatementSection::EQUITY),
+            'unclassified'      => $this->presentColumns($raw[StatementSection::BS_UNCLASSIFIED], StatementSection::BS_UNCLASSIFIED),
+            'current_earnings'  => $earnings['current'],
+            'retained_earnings' => $earnings['retained'],
+            'unsplit_earnings'  => $earnings['unsplit'],
+        ];
+        $totals['equity'] = $totals['equity_accounts'];
+        $virtual          = [];
+        foreach (['retained_earnings', 'current_earnings', 'unsplit_earnings'] as $key) {
+            if (array_filter($totals[$key], fn (?BigDecimal $amount) => $amount !== null) === []) {
+                continue;
+            }
+            $virtual[] = StatementLine::make("virtual:{$key}", StatementLine::VIRTUAL, __("report.finance.statement.virtual.{$key}"), $totals[$key], 'section:' . StatementSection::EQUITY, 1);
+            foreach ($totals[$key] as $column => $amount) {
+                if ($amount !== null) {
+                    $totals['equity'][$column] = $totals['equity'][$column]->plus($amount);
+                }
+            }
+        }
+        $totals['liabilities_equity'] = $this->combine($totals['liabilities'], $totals['equity']);
+        // Selaras dengan pemeriksaan keseimbangan: selisih yang dianggap sama tidak ditampilkan sebagai selisih.
+        $tolerance            = FinanceConsistencyChecker::tolerance($minorUnit);
+        $totals['difference'] = array_map(
+            fn (BigDecimal $difference) => $difference->abs()->isLessThan($tolerance) ? AccountBalanceBucket::amount(null) : $difference,
+            $this->combine($totals['assets'], $totals['liabilities_equity'], subtract: true),
+        );
+
+        $lines = [];
+        $this->appendSection($lines, $tree, StatementSection::ASSET, $totals['assets']);
+        $this->appendSection($lines, $tree, StatementSection::LIABILITY, $totals['liabilities']);
+        $this->appendSection($lines, $tree, StatementSection::EQUITY, $totals['equity'], $virtual);
+        $lines[] = $this->resultLine('liabilities_equity', $totals['liabilities_equity']);
+        // Tidak ikut dijumlahkan ke sisi mana pun: tampil apa adanya dan menjadi bagian dari selisih.
+        if ($tree->section(StatementSection::BS_UNCLASSIFIED) !== []) {
+            $this->appendSection($lines, $tree, StatementSection::BS_UNCLASSIFIED, $totals['unclassified']);
+        }
+        $lines[] = $this->resultLine('difference', $totals['difference']);
+
+        $unclassified = array_fill(0, $count, []);
+        foreach ($accounts as $id => $account) {
+            if ($sections[$id] !== StatementSection::BS_UNCLASSIFIED) {
+                continue;
+            }
+            foreach ($values[$id] ?? [] as $column => $amount) {
+                if (! $amount->isZero()) {
+                    $unclassified[$column][] = (string) $account->account_number;
+                }
+            }
+        }
+
+        return new FinancialStatement($lines, $totals, $this->classificationWarnings($accounts, array_keys($touched)), $this->treeInconsistent($accounts), $unclassified);
+    }
+
+    /**
+     * @return array<string, stdClass> id => akun, termasuk yang sudah dihapus, urut tampil
+     */
+    private function statementAccounts(): array {
+        return DB::table('accounts')
+            ->orderBy('lft')
+            ->orderBy('account_number')
+            ->get(['id', 'parent_id', 'lft', 'rgt', 'account_number', 'account_name', 'balance_type', 'root_type', 'report_type', 'account_type', 'deleted_at'])
+            ->keyBy('id')
+            ->all();
+    }
+
+    /**
+     * Masalah klasifikasi pada akun yang punya nilai di laporan; tidak ada yang diubah diam-diam.
+     *
+     * @param  array<string, stdClass>  $accounts
+     * @param  list<string>  $ids
+     * @return array<string, list<string>>
+     */
+    private function classificationWarnings(array $accounts, array $ids): array {
+        $wanted   = array_flip($ids);
+        $warnings = [];
+        foreach ($accounts as $id => $account) {
+            if (! isset($wanted[$id])) {
+                continue;
+            }
+            $number = (string) $account->account_number;
+            $parent = $account->parent_id === null ? null : ($accounts[$account->parent_id] ?? null);
+
+            if (! StatementSection::isKnownReportType($account->report_type)) {
+                $warnings['unknown_report_type'][] = $number;
+            } elseif (StatementSection::expectedReportType($account->root_type) !== $account->report_type
+                || ($parent !== null && ($parent->root_type !== $account->root_type || $parent->report_type !== $account->report_type))) {
+                $warnings['classification_mismatch'][] = $number;
+            }
+            if ($account->account_type === StatementSection::COGS_ACCOUNT_TYPE && $account->report_type !== StatementSection::REPORT_PROFIT_LOSS) {
+                $warnings['cogs_outside_profit_loss'][] = $number;
+            }
+            if (! \in_array($account->balance_type, [AccountBalanceSign::DEBIT, AccountBalanceSign::CREDIT], true)) {
+                $warnings['missing_balance_type'][] = $number;
+            }
+            if ($account->deleted_at !== null) {
+                $warnings['deleted_account'][] = $number;
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Jumlah saldo mentah per bagian, dihitung dari saldo per akun (bukan dari baris pohon).
+     *
+     * @param  array<string, string|null>  $sections
+     * @param  array<string, list<BigDecimal>>  $values
+     * @param  list<string>  $wanted
+     * @return array<string, list<BigDecimal>>
+     */
+    private function sectionSums(array $sections, array $values, array $wanted, int $columns): array {
+        $sums = array_fill_keys($wanted, $this->zeros($columns));
+        foreach ($values as $id => $amounts) {
+            $section = $sections[$id];
+            foreach ($amounts as $column => $amount) {
+                $sums[$section][$column] = $sums[$section][$column]->plus($amount);
+            }
+        }
+
+        return $sums;
+    }
+
+    /**
+     * Baris judul bagian, akun-akunnya, baris virtual bila ada, lalu totalnya.
+     *
+     * @param  list<StatementLine>  $lines
+     * @param  list<BigDecimal>  $total
+     * @param  list<StatementLine>  $extra
+     */
+    private function appendSection(array &$lines, SectionTree $tree, string $section, array $total, array $extra = []): void {
+        $nodes    = $tree->section($section);
+        $headerId = "section:{$section}";
+        $lines[]  = StatementLine::make($headerId, StatementLine::SECTION, __("report.finance.statement.section.{$section}"), hasChildren: $nodes !== [] || $extra !== []);
+
+        $append = function (array $node, string $parentId, int $level) use (&$append, &$lines, $section): void {
+            $account = $node['account'];
+            $id      = (string) $account->id;
+            $lines[] = StatementLine::make($id, StatementLine::ACCOUNT, (string) $account->account_name, $this->presentColumns($node['total'], $section), $parentId, $level, (string) $account->account_number, $id, $node['children'] !== []);
+            // Bagian akun induk itu sendiri, agar baris di bawahnya berjumlah sama dengan induk dan cocok dengan Buku Besar.
+            if ($node['own'] !== null) {
+                $lines[] = StatementLine::make("own:{$id}", StatementLine::OWN, __('report.finance.trial_balance.own_row', ['name' => $account->account_name]), $this->presentColumns($node['own'], $section), $id, $level + 1, (string) $account->account_number, $id);
+            }
+            foreach ($node['children'] as $child) {
+                $append($child, $id, $level + 1);
+            }
+        };
+        foreach ($nodes as $node) {
+            $append($node, $headerId, 1);
+        }
+
+        array_push($lines, ...$extra);
+        $lines[] = StatementLine::make("total:{$section}", StatementLine::TOTAL, __("report.finance.statement.total.{$section}"), $total);
+    }
+
+    /**
+     * @param  list<BigDecimal>  $amounts
+     */
+    private function resultLine(string $key, array $amounts): StatementLine {
+        return StatementLine::make("result:{$key}", StatementLine::RESULT, __("report.finance.statement.result.{$key}"), $amounts);
+    }
+
+    /**
+     * @param  list<BigDecimal>  $raw  saldo mentah debit - kredit
+     * @return list<BigDecimal>
+     */
+    private function presentColumns(array $raw, string $section): array {
+        return array_map(fn (BigDecimal $amount) => AccountBalanceSign::present($amount, StatementSection::side($section)), $raw);
+    }
+
+    /**
+     * @param  list<BigDecimal>  $left
+     * @param  list<BigDecimal>  $right
+     * @return list<BigDecimal>
+     */
+    private function combine(array $left, array $right, bool $subtract = false): array {
+        return array_map(fn (BigDecimal $a, BigDecimal $b) => $subtract ? $a->minus($b) : $a->plus($b), $left, $right);
+    }
+
+    /**
+     * @return list<BigDecimal>
+     */
+    private function zeros(int $columns): array {
+        return array_fill(0, $columns, AccountBalanceBucket::amount(null));
     }
 
     /**

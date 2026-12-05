@@ -23,13 +23,17 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
   }
 
   // `clears`: isian lain yang tidak lagi berlaku saat isian ini diubah (mis. periode vs tanggal).
+  // `default`: nilai bawaan yang sedang dipakai server; hanya ditampilkan, tidak dikirim, supaya tidak tersimpan.
+  // `keeps`: pasangan rentang yang masih bawaan ikut dikirim seperti terlihat saat isian ini diubah.
   function change(key, value) {
-    const cleared = fields.find((field) => field.key === key)?.clears ?? [];
+    const changed = fields.find((field) => field.key === key);
+    const cleared = changed?.clears ?? [];
+    const kept = changed?.keeps ?? [];
     const next = {};
     for (const field of fields) {
-      next[field.key] = cleared.includes(field.key)
-        ? ""
-        : (values[field.key] ?? "");
+      const stored =
+        values[field.key] || (kept.includes(field.key) && field.default) || "";
+      next[field.key] = cleared.includes(field.key) ? "" : stored;
     }
     next[key] = value;
 
@@ -53,7 +57,7 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
               <Input
                 id={id}
                 type="date"
-                value={current}
+                value={current || (field.default ?? "")}
                 onChange={(event) => change(field.key, event.target.value)}
               />
             </div>

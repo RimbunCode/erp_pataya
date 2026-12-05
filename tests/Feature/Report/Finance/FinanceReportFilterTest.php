@@ -163,13 +163,28 @@ class FinanceReportFilterTest extends TestCase {
         $this->assertSame(2, $ledger->count());
     }
 
-    public function test_a_fiscal_period_replaces_the_dates(): void {
+    public function test_a_fiscal_period_sets_the_range(): void {
         $period = FiscalPeriod::query()->where('name', '2026-02')->firstOrFail();
 
-        $filter = TrialBalanceFilter::fromValues(['fiscal_period_id' => $period->id, 'date_from' => '2020-01-01']);
+        $filter = TrialBalanceFilter::fromValues(['fiscal_period_id' => $period->id, 'date_from' => '', 'date_to' => null]);
 
         $this->assertSame(['2026-02-01', '2026-02-28'], [$filter->range()->from, $filter->range()->to]);
         $this->assertSame('2026-02', $filter->toSummary()[__('report.filter.fiscal_period')]);
+    }
+
+    public function test_a_fiscal_period_cannot_be_combined_with_a_date(): void {
+        $period = (string) FiscalPeriod::query()->where('name', '2026-02')->firstOrFail()->id;
+
+        foreach (['date_from', 'date_to'] as $key) {
+            foreach ([TrialBalanceFilter::class, LedgerFilter::class] as $filter) {
+                try {
+                    $filter::fromValues(['fiscal_period_id' => $period, $key => '2026-02-10']);
+                    $this->fail("Harus ditolak: {$filter} {$key}");
+                } catch (ValidationException $e) {
+                    $this->assertSame([__('report.filter.period_with_dates')], $e->errors()[$key]);
+                }
+            }
+        }
     }
 
     public function test_invalid_values_are_rejected(): void {

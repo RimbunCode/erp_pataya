@@ -61,13 +61,13 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 10.3_
 
 - [ ] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)
-  - [ ] 5.1 `FinancialStatementBuilder`: Laba Rugi (bagian pendapatan/HPP/beban/lain-lain, laba kotor/bersih, kontra, pembanding)
+  - [x] 5.1 `FinancialStatementBuilder`: Laba Rugi (bagian pendapatan/HPP/beban/lain-lain, laba kotor/bersih, kontra, pembanding)
     - _Requirements: 4.1–4.3_
-  - [ ] 5.2 Neraca (as-of, Laba Berjalan virtual, Laba Ditahan Belum Ditutup, cek keseimbangan, pembanding)
+  - [x] 5.2 Neraca (as-of, Laba Berjalan virtual, Laba Ditahan Belum Ditutup, cek keseimbangan, pembanding)
     - _Requirements: 5.1–5.5_
-  - [ ] 5.3 Controller, halaman, rute, ekspor; konsistensi (Neraca seimbang, LR=Laba Berjalan)
+  - [x] 5.3 Controller, halaman, rute, ekspor; konsistensi (Neraca seimbang, LR=Laba Berjalan)
     - _Requirements: 4.5, 5.5, 9.2, 11.1_
-  - [ ]* 5.4 Write tests unit/feature
+  - [-]* 5.4 Write tests unit/feature _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
     - **P-2** Neraca seimbang; **P-5** LR = Laba Berjalan; akun kontra; golden dataset lengkap ditinjau akuntan
     - **Validates: Requirements 4.1–4.4, 5.1–5.4**
 
@@ -97,6 +97,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [ ] 9.1 Seed ≥1 juta baris jurnal di MySQL staging; ukur TB/Buku Besar/Neraca; optimasi indeks/query; catat hasil vs target Req. 12.1–12.3
     - _Requirements: 12.1–12.3_
     - Yang wajib diukur (catatan putaran 2): Buku Besar menjumlahkan seluruh populasi filter pada **setiap halaman** (ringkasan per akun, saldo awal, pemeriksaan terhadap Neraca Saldo, dan mutasi sebelum baris pertama halaman); bila melewati target, simpan ringkasannya antar halaman atau hitung dari proyeksi
+    - Yang wajib diukur (putaran 3): pembanding `LedgerEarnings::net` (Laba Rugi dan Neraca) menjumlahkan langsung dari view tanpa proyeksi. Bila rentang tanpa awal (Laba Rugi tanpa tahun fiskal yang mencakup hari ini, atau hanya tanggal akhir), seluruh riwayat akun laba rugi dipindai pada setiap permintaan, per kolom
 
 - [ ] 10. Pensiun `balance_amount` sebagai sumber
   - [ ] 10.1 Hapus mutasi langsung `balance_amount` di `StockEntryService` (~572–639); `AccountBalanceProjector` memperbarui cermin dalam transaksi posting
@@ -111,7 +112,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.1, 11.3, 11.5_
   - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
-    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo dan Buku Besar. Laporan lain belum, jadi task ini belum dicentang
+    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca. Laporan lain belum, jadi task ini belum dicentang
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -166,6 +167,32 @@ Berkas yang berubah:
 - Verifikasi browser belum dilakukan.
 
 Berkas yang berubah: `ReportFilterStore`, `ResolvesFinanceReport`, `ReportIssueController`, `FinancialStatementBuilder`, `StatementNode`, `TrialBalanceReportController`, `ReportExporter`, `Export/TemporaryExportFile` (baru), `DeskSeeder`, `lang/{id,en}/report.php`, `Pages/Report/TrialBalance.jsx`, `Pages/Report/Components/{ReportLayout,ConsistencyWarning,FinanceBanners}.jsx` beserta test-nya, `ReportArrayFilterTest`, `FinanceReportMenuTest`, `TemporaryExportFileTest` (baru), `ReportIssueControllerTest`, `TrialBalanceReportTest`, `ReportLayout.rtl.test.jsx` (baru), `GeneralLedgerDetail.rtl.test.jsx`.
+
+### Putaran 3: Task 5.1-5.4 (5 Desember 2026)
+
+- Task `*` 5.4 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Dataset golden dibuat di `FinancialStatementGoldenTest` dengan angka hitungan manual dan **belum ditinjau akuntan**; karena itu 5.4 dan induk Task 5 belum dicentang.
+- Entri menu Laba Rugi dan Neraca ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
+- U-5-10 sampai U-5-17 (requirements) disetujui pemilik produk 5 Desember 2026 (putaran perbaikan 3).
+- Rollout butir 4 (design): rilis ke pengguna tetap menunggu akuntan menyetujui struktur dan klasifikasi akun.
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah:
+
+- Laporan (baru): `app/Services/Report/Finance/{StatementSection,SectionTree,StatementLine,FinancialStatement,IncomeStatementFilter,BalanceSheetFilter,IncomeStatementReport,BalanceSheetReport,LedgerEarnings,ReportFiscalYear}`.
+- Controller (baru): `IncomeStatementReportController`, `BalanceSheetReportController`, `Concerns/RendersFinancialStatement`.
+- Diubah: `FinancialStatementBuilder`, `FinanceConsistencyChecker`, `FinanceReportNotices`, `FinanceReportExport`, `FinanceReportFilter`, `FinanceFilterFields`, `ReportCatalog`, `Export/ExportText`, `DeskSeeder`, `routes/web.php`, `lang/{id,en}/report.php`.
+- Frontend (baru): `Pages/Report/{IncomeStatement,BalanceSheet}.jsx`, `Pages/Report/Components/FinancialStatementPage.jsx`, masing-masing dengan `.rtl.test.jsx`.
+- Test: `tests/Feature/Report/Finance/{FinancialStatementGoldenTest,FinancialStatementReportTest}` (baru); `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 11 menjadi 13), `ReportArrayFilterTest` (dua laporan baru), `tests/Support/BuildsLedgerReports` (diubah).
+
+### Putaran perbaikan 3: temuan review Task 5 dan keputusan 5 Desember 2026
+
+- U-5-10 sampai U-5-17 disetujui, dengan tambahan pada U-5-11, U-5-12 (saldo normal HPP bagan akun bawaan menjadi debit untuk pemasangan baru), U-5-14, dan U-5-16 (lihat requirements).
+- Temuan review: nama pemeriksaan `pl_earnings`; teks `unknown_report_type` per laporan; periode fiskal bersama `as_of` ditolak; isian tanggal menampilkan rentang bawaan; indentasi PDF; syarat jurnal penutup disalin ke Fase 6 (Requirement 6.10).
+- Catatan kecil: biaya `LedgerEarnings::net` dicatat pada Task 9.1; test 403 pengguna tanpa cabang pada rute baru.
+- Sesudah review perbaikan (tidak ada temuan Critical/Important), pemilik produk memutuskan 5 Desember 2026: periode fiskal bersama `date_from`/`date_to` ditolak pada Neraca Saldo, Buku Besar, dan Laba Rugi (Requirement 1.5); pesan U-5-14 ditambah permintaan pemeriksaan jurnal bila selisih tersisa (Requirement 5.3). Berkas: `FinanceReportFilter`, `ReportExportController`, `lang/{id,en}/report.php`, `FinanceReportFilterTest`, `FinancialStatementReportTest`.
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah: `AccountSeeder`, `Export/ExportText`, `Finance/{BalanceSheetFilter,IncomeStatementFilter,FinanceFilterFields,FinancialStatement,FinancialStatementBuilder,FinanceConsistencyChecker,FinanceReportNotices,BalanceSheetReport,IncomeStatementReport,FinanceReportExport}`, `{IncomeStatement,BalanceSheet}ReportController`, `lang/{id,en}/report.php`, `Pages/Report/Components/ReportFilterBar.jsx` beserta test-nya, `AccountSeederClassificationAuditTest`, `Report/Finance/{FinancialStatementGoldenTest,FinancialStatementReportTest,TrialBalanceReportTest}`, spek Fase 6.
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

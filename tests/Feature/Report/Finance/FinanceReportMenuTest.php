@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Finance Fase 5 (Requirement 11.4): entri menu Neraca Saldo dan Buku Besar pada grup Laporan, tampil hanya dengan izin
+ * Finance Fase 5 (Requirement 11.4): entri menu Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca pada grup Laporan, tampil hanya dengan izin
  * yang sama dengan laporannya; seeder idempoten.
  */
 class FinanceReportMenuTest extends TestCase {
@@ -27,6 +27,8 @@ class FinanceReportMenuTest extends TestCase {
         return [
             'neraca saldo' => ['reports.trialBalance', 'Trial Balance'],
             'buku besar'   => ['reports.generalLedger', 'General Ledger Report'],
+            'laba rugi'    => ['reports.incomeStatement', 'Income Statement'],
+            'neraca'       => ['reports.balanceSheet', 'Balance Sheet'],
         ];
     }
 

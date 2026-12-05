@@ -164,6 +164,8 @@ final class YearEndClosingService {
 
 **Pelaporan (Fase 5):** parameter `excludeClosing` (default true) pada `LedgerLineRow` scope dipakai Laba Rugi, mutasi TB, dan KPI laba; Neraca memakai `excludeClosing=false`. Setelah penutupan, "Laba Ditahan Belum Ditutup" tahun itu menjadi nol secara alami karena P&L tahun tersebut sudah ternolkan oleh jurnal penutup yang disertakan pada Neraca.
 
+**Risiko yang wajib ditutup (Requirement 6.10, dari review Fase 5, 5 Desember 2026):** `LedgerEarnings` dan isi Laba Rugi Fase 5 membaca baris yang sama (`report_ledger_line_view` / `BalanceReader`). Bila pengecualian `is_closing` hanya dipasang di satu tempat bersama, atau tidak dipasang, laba tahun tertutup terbaca nol dan `pl_earnings` tetap lulus. Pembanding harus mengecualikan `is_closing` sendiri (atau ada pemeriksaan yang gagal saat baris penutup masuk Laba Rugi), dibuktikan dengan test yang sengaja melepas pengecualian pada isi laporan.
+
 ### Kebijakan tanggal pembukuan (D-21)
 
 Fase ini hanya menyiapkan *titik ekstensi*: pabrik konteks posting (Fase 2) mendapat metode `bookingDate()` yang default-nya mengembalikan perilaku sekarang (`now()` saat approve). Bila D-21 = tanggal dokumen, implementasi `bookingDate()` per dokumen diganti ke `date` dokumen dan `assertCanPost` menolak approve untuk tanggal pada periode tertutup. Tanpa keputusan, tidak ada perubahan perilaku.
