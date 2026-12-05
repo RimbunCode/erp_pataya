@@ -15,10 +15,13 @@ use App\Models\Model;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Settlement\AllocationAccess;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
+use App\Services\Finances\Settlement\PaymentRateOverride;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +29,7 @@ use Illuminate\Validation\ValidationException;
 class PaymentEntryService implements SubmitableService {
     use HasDefaultDelete;
 
-    private function fillRelations(array $data) {
+    private function fillRelations(array $data, ?PaymentEntry $existing = null) {
         $data['default_account_id'] = $data['default_account']['id'] ?? null;
         $defaultCurrency            = app(SettingsService::class)->get(CoreSetting::class)->default_currency_id;
         $data['currency_code']      = $data['currency']['code'] ?? $defaultCurrency;
@@ -47,6 +50,9 @@ class PaymentEntryService implements SubmitableService {
         $data['exchange_rate_override_reason'] = $data['exchange_rate_source'] === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
         $data['allocation_lines']              = $this->allocationLines($data);
         unset($data['allocations']);
+        // Pelaku kurs ketikan ditentukan server; nilai dari input selalu ditimpa (keputusan 5 Desember 2026, P1). Dinilai
+        // sesudah pihak, dokumen, dan baris alokasi terbentuk karena persetujuan melekat pada transaksinya (N-1).
+        $data['exchange_rate_override_by_id'] = app(PaymentRateOverride::class)->recordedActor($existing, $data);
 
         if ($data['payment_type'] === 'internal_transfer') {
             unset($data['partyable'], $data['paymentable']);
@@ -104,26 +110,50 @@ class PaymentEntryService implements SubmitableService {
 
     /**
      * Batas cabang (Finance Fase 4, Task 10; keputusan pemilik produk 4 Desember 2026, UI-1): cabang Payment Entry dan
-     * seluruh dokumen yang dibayar atau dialokasikan harus boleh diakses pengguna yang bertindak.
+     * seluruh dokumen yang dibayar atau dialokasikan harus boleh diakses pengguna yang bertindak. Galat cabang
+     * pembayaran selalu pada `payment_type`, isian yang tampil untuk semua jenis pembayaran.
      *
-     * @param  list<array{0: string, 1: mixed}>  $branches  [field galat, id cabang Payment Entry]
+     * @param  list<mixed>  $paymentBranches  id cabang Payment Entry
      * @param  list<array{0: string, 1: class-string, 2: mixed}>  $documents  [field galat, jenis, id]
      *
      * @throws ValidationException
      */
-    private function assertBranchAccess(array $branches, array $documents): void {
+    private function assertBranchAccess(array $paymentBranches, array $documents): void {
         $access = app(FinanceBranchAccess::class);
-        $fail   = fn (string $field) => throw ValidationException::withMessages([$field => __('finances/paymentEntry.errors.branch_forbidden')]);
 
-        foreach ($branches as [$field, $branchId]) {
+        foreach ($paymentBranches as $branchId) {
             if (! $access->canAccess($branchId)) {
-                $fail($field);
+                throw ValidationException::withMessages(['payment_type' => __('finances/paymentEntry.errors.branch_forbidden')]);
             }
         }
         foreach ($documents as [$field, $class, $id]) {
             if (! $access->canAccessDocument($class, $id)) {
-                $fail($field);
+                throw ValidationException::withMessages([$field => __('finances/paymentEntry.errors.document_branch_forbidden')]);
             }
+        }
+    }
+
+    /**
+     * Menyimpan draft menulis ulang baris alokasinya dari isian form. Bila penyunting tidak dapat melihat salah satu
+     * baris tersimpan (sakelar pelunasan mati, tanpa izin, atau faktur di luar jangkauannya), penyimpanan ditolak agar
+     * barisnya tidak hilang diam-diam (Finance Fase 4, Task 10).
+     *
+     * @throws ValidationException
+     */
+    private function assertStoredLinesVisible(Model $paymentEntry): void {
+        $lines = $paymentEntry->allocation_lines ?? [];
+        if ($lines === []) {
+            return;
+        }
+
+        $access  = app(AllocationAccess::class);
+        $problem = match (true) {
+            ! app(PaymentSettlementSwitch::class)->isEnabled()                                     => 'allocation_lines_switch_off',
+            collect($lines)->contains(fn (array $line): bool => ! $access->canSeeDraftLine($line)) => 'allocation_lines_hidden',
+            default                                                                                => null,
+        };
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['allocations' => __("finances/paymentEntry.errors.{$problem}")]);
         }
     }
 
@@ -145,7 +175,7 @@ class PaymentEntryService implements SubmitableService {
     }
 
     private function assertStoredBranchAccess(Model $paymentEntry, string $field = 'status'): void {
-        $this->assertBranchAccess([[$field, $paymentEntry->branch_id]], $this->storedDocuments($paymentEntry, $field));
+        $this->assertBranchAccess([$paymentEntry->branch_id], $this->storedDocuments($paymentEntry, $field));
     }
 
     /**
@@ -230,7 +260,7 @@ class PaymentEntryService implements SubmitableService {
     }
 
     public function create(array $data): Model {
-        $this->assertBranchAccess([['paymentable', $data['branch_id'] ?? null]], $this->inputDocuments($data));
+        $this->assertBranchAccess([$data['branch_id'] ?? null], $this->inputDocuments($data));
         $this->assertPartyRules($data);
 
         return DB::transaction(function () use ($data): Model {
@@ -253,13 +283,12 @@ class PaymentEntryService implements SubmitableService {
             }
 
             // Cabang tersimpan dan yang diminta: pembayaran yang menunjuk cabang lain tidak boleh diubah maupun dialihkan.
+            $this->assertBranchAccess([$locked->branch_id, \array_key_exists('branch_id', $data) ? $data['branch_id'] : $locked->branch_id], []);
+            $this->assertStoredLinesVisible($locked);
             $this->assertStoredBranchAccess($locked);
-            $this->assertBranchAccess(
-                [['paymentable', \array_key_exists('branch_id', $data) ? $data['branch_id'] : $locked->branch_id]],
-                $this->inputDocuments($data),
-            );
+            $this->assertBranchAccess([], $this->inputDocuments($data));
             $this->assertPartyRules($data);
-            $locked->fillForUpdate($this->fillRelations($data));
+            $locked->fillForUpdate($this->fillRelations($data, $locked));
 
             return $locked;
         });
@@ -282,6 +311,9 @@ class PaymentEntryService implements SubmitableService {
             // Ditolak di sini juga agar pada skema persetujuan dokumen tidak menunggu persetujuan yang pasti gagal.
             $this->assertCanBeApplied($locked);
             $this->assertStoredBranchAccess($locked);
+            if (app(PaymentSettlementSwitch::class)->isEnabled()) {
+                app(PaymentRateOverride::class)->assertRecorded($locked);
+            }
 
             $paymentEntry->refresh();
             $paymentEntry->update([
@@ -420,8 +452,15 @@ class PaymentEntryService implements SubmitableService {
         }
     }
 
-    /** Langkah persetujuan yang diserahkan ke `PaymentAllocationService`: Payment Entry menjadi `paid`, lalu dijurnal. */
+    /**
+     * Langkah persetujuan yang diserahkan ke `PaymentAllocationService`: Payment Entry menjadi `paid`, lalu dijurnal.
+     * Semua jalur persetujuan lewat sini; `$settlement` adalah posisi sakelar yang sama dengan yang dipakai posting.
+     * Selagi nyala, kurs ketikan tanpa pelaku berizin menggulung seluruh persetujuan (keputusan 5 Desember 2026, P1).
+     */
     private function markPaidAndPost(PaymentEntry $paymentEntry, bool $settlement): void {
+        if ($settlement) {
+            app(PaymentRateOverride::class)->assertRecorded($paymentEntry);
+        }
         $paymentEntry->update([
             'status' => [
                 FormStatus::PAID,
@@ -464,7 +503,7 @@ class PaymentEntryService implements SubmitableService {
                 return $locked;
             }
             // Pembatalan membalik pelunasan: cabang pembayaran dan setiap dokumen yang tersentuh harus boleh diakses.
-            $this->assertBranchAccess([['status', $locked->branch_id]], [
+            $this->assertBranchAccess([$locked->branch_id], [
                 ...$this->storedDocuments($locked, 'status'),
                 ...array_map(fn (Model $document): array => ['status', $document::class, (string) $document->getKey()], array_values(array_filter($documents))),
             ]);

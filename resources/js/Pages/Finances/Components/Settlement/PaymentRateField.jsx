@@ -52,7 +52,15 @@ export function RateTrail({ rate, reason }) {
 export default function PaymentRateField({ data, setData, rate, settings }) {
   const { t } = useLaravelReactI18n();
   const [chosen, setChosen] = useState(null);
-  const override = chosen ?? Boolean(data.exchange_rate_override_reason);
+  // Draft tersimpan berkurs ketikan tanpa alasan (mis. dibuat selagi sakelar
+  // mati, atau hasil revisi) harus disimpan ulang pengguna berizin, jadi isian
+  // alasannya langsung terbuka. Sumbernya dari data tersimpan, bukan pratinjau,
+  // agar isian tidak berganti selagi diketik.
+  const override =
+    chosen ??
+    (Boolean(data.exchange_rate_override_reason) ||
+      (Boolean(settings.canOverrideRate) &&
+        data.exchange_rate_source === "manual_input"));
   const differs = !override && rate?.exchange_rate_source === "manual_input";
 
   const toggle = (checked) => {

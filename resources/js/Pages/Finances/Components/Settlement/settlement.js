@@ -16,9 +16,30 @@ const isBlank = (value) =>
   value === "" ||
   Number.isNaN(Number(value));
 
-// Angka untuk dikirim: paling banyak 4 desimal, atau null bila kosong.
+const DECIMAL = /^(-?)(\d*)(?:\.(\d*))?$/;
+
+/**
+ * Jumlah uang untuk disimpan dan dikirim: string desimal paling banyak 4 angka
+ * di belakang koma (dibulatkan half-up), atau null bila kosong. String diolah
+ * sebagai angka bulat berskala sehingga tidak ada digit yang hilang lewat float.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
 export function toRequestAmount(value) {
-  return isBlank(value) ? null : Number(Number(value).toFixed(4));
+  if (isBlank(value)) return null;
+  const text =
+    typeof value === "number" ? value.toFixed(4) : String(value).trim();
+  const match = DECIMAL.exec(text);
+  if (!match || !/\d/.test(text)) return null;
+  const [, sign, integer, fraction = ""] = match;
+  const digits = `${fraction}00000`;
+  let scaled = BigInt(`${integer || "0"}${digits.slice(0, 4)}`);
+  if (digits[4] >= "5") scaled += BigInt(1);
+  const padded = scaled.toString().padStart(5, "0");
+  const decimals = padded.slice(-4).replace(/0+$/, "");
+  const prefix = scaled === BigInt(0) ? "" : sign;
+
+  return `${prefix}${padded.slice(0, -4)}${decimals ? `.${decimals}` : ""}`;
 }
 
 /**
@@ -54,12 +75,12 @@ export function setAllocationLine(lines, document, patch) {
 // Baris yang punya jumlah, dalam bentuk yang diterima server.
 export function requestLines(lines) {
   return (lines ?? [])
-    .filter((line) => Number(line.amount) > 0)
     .map((line) => ({
       id: line.id,
       amount: toRequestAmount(line.amount),
       payment_amount: toRequestAmount(line.payment_amount),
-    }));
+    }))
+    .filter((line) => Number(line.amount) > 0);
 }
 
 /**

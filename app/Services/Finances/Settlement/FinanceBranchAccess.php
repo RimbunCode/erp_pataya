@@ -8,19 +8,23 @@ use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use WeakMap;
 
 /**
  * Batas cabang pelunasan (Finance Fase 4, Task 10; keputusan pemilik produk 4 Desember 2026, UI-1): pengguna hanya
  * melihat, membayar, dan mengalokasikan faktur dari cabang yang boleh ia akses; cabang utama mengakses semua cabang.
  *
- * Model finance tidak memakai trait `HasBranch` (global scope-nya akan ikut menyaring pembacaan berkunci di service),
- * jadi batas ini diterapkan eksplisit. Dua mekanisme yang sudah ada berbeda arti: `HasBranch`/`UserHasBranchAccess`
- * melihat cabang MILIK pengguna (`user_branch`), sedangkan `DataTableScope::applyBranchFilter` melihat cabang yang
- * sedang DIPILIH (`currentBranch`). Yang dipakai irisan keduanya (paling ketat):
+ * Batas ini diterapkan eksplisit: global scope `HasBranch` (ikut terbawa lewat `Submitable`) hanya menyaring menurut
+ * cabang yang dipilih di sesi, sedangkan `UserHasBranchAccess` melihat cabang MILIK pengguna (`user_branch`).
+ * Yang dipakai irisan keduanya (paling ketat):
  *
- * - cabang terpilih kosong atau cabang utama: pengguna cabang utama mengakses semua, pengguna lain hanya cabang miliknya;
+ * - belum memilih cabang (`currentBranch` kosong): cabang bawaan pengguna dipakai sebagai cabang terpilih, hanya bila
+ *   miliknya; tanpa itu pengguna cabang utama mengakses semua dan pengguna lain ditolak (keputusan pemilik produk
+ *   5 Desember 2026, P2);
+ * - cabang terpilih cabang utama: pengguna cabang utama mengakses semua, pengguna lain hanya cabang miliknya;
  * - cabang terpilih bukan cabang utama: hanya cabang itu, dan hanya bila miliknya atau ia pengguna cabang utama.
  *
  * Pilihan cabang di sesi saja tidak dipercaya (`BranchController::switch` menerima id apa pun). Cabang utama = cabang
@@ -29,30 +33,80 @@ use Illuminate\Support\Facades\DB;
  */
 final class FinanceBranchAccess {
     /**
+     * Hasil per request, lalu per pengguna, cabang terpilih, dan cabang bawaan. Layanan ini `scoped`, sehingga job
+     * antrean juga mulai dari kosong.
+     *
+     * @var WeakMap<Request, array<string, array{0: ?string, 1: list<string>|null}>>
+     */
+    private WeakMap $resolved;
+
+    public function __construct() {
+        $this->resolved = new WeakMap;
+    }
+
+    /**
      * @return list<string>|null null = semua cabang; array kosong = tidak ada cabang
      */
     public function allowedBranchIds(): ?array {
-        $user = Auth::user();
+        return $this->current()[1];
+    }
+
+    /**
+     * Cabang yang berlaku bagi pengguna: yang dipilih, atau bila belum memilih cabang bawaannya yang memang miliknya
+     * (P2). Dipakai sebagai cabang Payment Entry baru.
+     */
+    public function effectiveBranchId(): ?string {
+        return $this->current()[0];
+    }
+
+    /**
+     * @return array{0: ?string, 1: list<string>|null} cabang yang berlaku, lalu cabang yang boleh diakses
+     */
+    private function current(): array {
+        $selected = session('currentBranch');
+        $selected = \is_string($selected) && $selected !== '' ? $selected : null;
+        $user     = Auth::user();
         if ($user === null) {
-            return null;
+            return [$selected, null];
+        }
+        $default = $user->getAttribute('default_branch_id');
+        $default = \is_string($default) && $default !== '' ? $default : null;
+
+        $request = request();
+        $known   = $this->resolved[$request] ?? [];
+        $key     = "{$user->getAuthIdentifier()}|{$selected}|{$default}";
+        if (! \array_key_exists($key, $known)) {
+            $known[$key]              = $this->resolve((string) $user->getAuthIdentifier(), $selected, $default);
+            $this->resolved[$request] = $known;
         }
 
+        return $known[$key];
+    }
+
+    /**
+     * @return array{0: ?string, 1: list<string>|null}
+     */
+    private function resolve(string $userId, ?string $selected, ?string $default): array {
         $owned = DB::table('user_branch')
             ->join('branches', 'branches.id', '=', 'user_branch.branch_id')
-            ->where('user_branch.user_id', $user->getAuthIdentifier())
+            ->where('user_branch.user_id', $userId)
             ->whereNull('branches.deleted_at')
             ->get(['branches.id', 'branches.is_main_branch', 'branches.branchable_type']);
 
         $isMainUser = $owned->contains(fn (object $branch): bool => (bool) $branch->is_main_branch && $branch->branchable_type === null);
         $ownedIds   = $owned->pluck('id')->map(fn (mixed $id): string => (string) $id)->values()->all();
-        $selected   = session('currentBranch');
-        $selected   = \is_string($selected) && $selected !== '' ? $selected : null;
 
-        if ($selected === null || $this->isMainBranch($selected)) {
-            return $isMainUser ? null : $ownedIds;
+        if ($selected === null) {
+            if ($default === null || ! \in_array($default, $ownedIds, true)) {
+                return [null, $isMainUser ? null : []];
+            }
+            $selected = $default;
+        }
+        if ($this->isMainBranch($selected)) {
+            return [$selected, $isMainUser ? null : $ownedIds];
         }
 
-        return $isMainUser || \in_array($selected, $ownedIds, true) ? [$selected] : [];
+        return [$selected, $isMainUser || \in_array($selected, $ownedIds, true) ? [$selected] : []];
     }
 
     public function canAccess(mixed $branchId): bool {

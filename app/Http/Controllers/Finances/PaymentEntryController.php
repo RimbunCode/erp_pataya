@@ -138,8 +138,9 @@ class PaymentEntryController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(PaymentEntryRequest $request) {
-        $data              = $request->validated();
-        $data['branch_id'] = $request->session()->get('currentBranch');
+        $data = $request->validated();
+        // Cabang yang dipilih, atau cabang bawaan pengguna bila belum memilih (keputusan 5 Desember 2026, P2).
+        $data['branch_id'] = app(FinanceBranchAccess::class)->effectiveBranchId();
         $paymentEntry      = $this->service->create($data);
 
         return redirect()->route('paymentEntries.show', $paymentEntry)->with('id', $paymentEntry->id);
@@ -160,7 +161,7 @@ class PaymentEntryController extends Controller {
                 return $paymentEntry;
             },
             'paymentSettings' => fn () => $this->paymentSettings($paymentEntry),
-            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forPayment($paymentEntry), 'allocationPanel'),
+            ...app(AllocationPanel::class)->pageProps($paymentEntry),
         ]);
     }
 
@@ -213,11 +214,10 @@ class PaymentEntryController extends Controller {
         $access = app(AllocationAccess::class);
         $rows   = [];
         foreach ($lines as $line) {
-            $class = $line['document_type'] ?? null;
-            if (! \in_array($class, [SalesInvoice::class, PurchaseInvoice::class], true) || ! $access->canSelectDocument($class, (string) $line['document_id'])) {
+            if (! $access->canSeeDraftLine($line)) {
                 continue;
             }
-            $invoice = $class::query()->find($line['document_id']);
+            $invoice = $line['document_type']::query()->find($line['document_id']);
             $rows[]  = [
                 'id'             => (string) $line['document_id'],
                 'code'           => $invoice?->code,

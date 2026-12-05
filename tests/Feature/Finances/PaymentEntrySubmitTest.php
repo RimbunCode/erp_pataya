@@ -87,8 +87,10 @@ class PaymentEntrySubmitTest extends TestCase {
         Auth::login($this->makeUser());
 
         $branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
-        // Batas cabang (Finance Fase 4, Task 10): penyetuju harus terafiliasi ke cabang pembayaran.
+        // Batas cabang (Finance Fase 4, Task 10): penyetuju harus terafiliasi ke cabang pembayaran, dan tanpa cabang
+        // terpilih cabang bawaannya yang dipakai (keputusan 5 Desember 2026, P2).
         Auth::user()->branches()->attach($branch->id);
+        Auth::user()->forceFill(['default_branch_id' => $branch->id])->saveQuietly();
 
         $paidFromId = $this->makeAccountId('Kas', 'asset', 'cash');
         $paidToId   = $this->makeAccountId('Piutang Dagang', 'asset', 'receivable');

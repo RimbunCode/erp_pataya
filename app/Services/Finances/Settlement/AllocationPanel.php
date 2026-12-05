@@ -12,6 +12,7 @@ use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Inertia\Inertia;
 
 /**
  * Isi panel alokasi pada halaman detail Payment Entry dan invoice (Finance Fase 4, Requirement 11.3; Task 10): alokasi,
@@ -35,13 +36,61 @@ final class AllocationPanel {
         private readonly FxEngine $fx,
     ) {}
 
+    /**
+     * Props halaman detail. Panel hanya didaftarkan (deferred) bila berlaku: pengguna boleh melihat alokasi dan cabang
+     * dokumennya, serta sakelar pelunasan nyala atau dokumennya sudah punya alokasi. Keduanya closure, sehingga
+     * pemeriksaan relevansi tidak berjalan pada partial reload prop lain.
+     *
+     * @return array<string, mixed>
+     */
+    public function pageProps(PaymentEntry|SalesInvoice|PurchaseInvoice $document): array {
+        $relevant   = null;
+        $isRelevant = function () use ($document, &$relevant): bool {
+            return $relevant ??= $this->isRelevant($document);
+        };
+
+        return [
+            'allocationPanelVisible' => $isRelevant,
+            'allocationPanel'        => fn () => $isRelevant() ? Inertia::defer(
+                fn (): array => $document instanceof PaymentEntry ? $this->forPayment($document) : $this->forInvoice($document),
+                'allocationPanel',
+            ) : null,
+        ];
+    }
+
+    private function isRelevant(PaymentEntry|SalesInvoice|PurchaseInvoice $document): bool {
+        if (! $this->access->canViewAllocations() || ! $this->branches->canAccess($document->getAttribute('branch_id'))) {
+            return false;
+        }
+        if (app(PaymentSettlementSwitch::class)->isEnabled()) {
+            return true;
+        }
+        $query = PaymentAllocation::query()->withoutGlobalScopes();
+        $this->constraint($document)($query);
+
+        return $query->exists();
+    }
+
+    /** Baris alokasi milik sebuah dokumen: pembayarannya, atau faktur sebagai tujuan maupun sumber. */
+    private function constraint(PaymentEntry|SalesInvoice|PurchaseInvoice $document): \Closure {
+        $id = (string) $document->getKey();
+        if ($document instanceof PaymentEntry) {
+            return fn (Builder $query) => $query->where('payment_entry_id', $id);
+        }
+        $type = $document->getMorphClass();
+
+        return fn (Builder $query) => $query->where(fn (Builder $ends) => $ends
+            ->where(fn (Builder $target) => $target->where('allocatable_type', $type)->where('allocatable_id', $id))
+            ->orWhere(fn (Builder $source) => $source->where('source_type', $type)->where('source_id', $id)));
+    }
+
     /** @return array<string, mixed> */
     public function forPayment(PaymentEntry $payment): array {
         if (! $this->access->canViewAllocations() || ! $this->branches->canAccess($payment->branch_id)) {
             return ['forbidden' => true];
         }
 
-        $panel = $this->panel(fn (Builder $query) => $query->where('payment_entry_id', $payment->getKey()));
+        $panel = $this->panel($this->constraint($payment));
 
         $available        = $this->access->canApplyAdvance($payment) ? $this->allocations->availableAdvance($payment) : null;
         $panel['advance'] = $available === null ? null : [
@@ -61,11 +110,7 @@ final class AllocationPanel {
             return ['forbidden' => true];
         }
 
-        $type  = $invoice->getMorphClass();
-        $id    = (string) $invoice->getKey();
-        $panel = $this->panel(fn (Builder $query) => $query->where(fn (Builder $ends) => $ends
-            ->where(fn (Builder $target) => $target->where('allocatable_type', $type)->where('allocatable_id', $id))
-            ->orWhere(fn (Builder $source) => $source->where('source_type', $type)->where('source_id', $id))));
+        $panel = $this->panel($this->constraint($invoice));
 
         $available       = $this->access->canAllocateCredit($invoice) ? $this->allocations->availableCredit($invoice) : null;
         $panel['credit'] = $available === null ? null : [
@@ -125,7 +170,11 @@ final class AllocationPanel {
                 'payment_rate'          => $row->payment_rate === null ? null : (string) $row->payment_rate,
                 'realized_fx'           => (string) $row->realized_fx,
                 'journal'               => $journal === null ? null : ['id' => (string) $journal->getKey(), 'code' => $journal->getAttribute('code')],
-                'can_reverse'           => $this->access->canReverse($row),
+                'can_reverse'           => $this->access->canReverse(
+                    $row,
+                    $row->kind === PaymentAllocation::KIND_CREDIT_NOTE ? ($documents[$row->source_type][$row->source_id] ?? null) : $payment,
+                    $target,
+                ),
             ];
         }
 

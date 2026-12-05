@@ -184,7 +184,7 @@ class SalesInvoiceController extends Controller {
         $salesInvoice->showDetail();
 
         return Inertia::render('Finances/SalesInvoice/Show', [
-            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forInvoice($salesInvoice), 'allocationPanel'),
+            ...app(AllocationPanel::class)->pageProps($salesInvoice),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesInvoice'    => function () use ($salesInvoice) {
                 $salesInvoice->loadRelations();

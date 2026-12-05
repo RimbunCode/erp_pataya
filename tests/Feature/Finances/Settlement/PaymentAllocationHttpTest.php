@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Finances\Settlement;
 
+use App\Enums\FormStatus;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalScheme;
 use App\Models\Core\Branch;
 use App\Models\Finances\ExchangeRate;
 use App\Models\Finances\Journal;
@@ -11,14 +14,21 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\Customer;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\OpenDocumentList;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentRateOverride;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
@@ -75,7 +85,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $all = $this->http()->getJson($this->openDocumentsUrl())->assertOk();
         $this->assertEqualsCanonicalizing([$mine->id, $other->id], array_column($all->json('documents'), 'id'));
 
-        $limited = $this->http(user: $this->branchUser($this->otherBranch))->getJson($this->openDocumentsUrl())->assertOk();
+        $limited = $this->http(user: $this->branchUserWithDefault($this->otherBranch))->getJson($this->openDocumentsUrl())->assertOk();
         $this->assertSame([$other->id], array_column($limited->json('documents'), 'id'));
         // Saldo buku besar mencakup semua cabang, jadi tidak diberikan.
         $limited->assertJsonPath('balance_base', null)->assertJsonPath('total_outstanding_base', '500.0000');
@@ -228,7 +238,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $session = ['currentBranch' => $this->otherBranch->id];
 
         $this->http(user: $outside, session: $session)->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
-            ->assertSessionHasErrors('allocations.0.id');
+            ->assertSessionHasErrors(['allocations.0.id' => trans('finances/paymentEntry.errors.document_branch_forbidden', [], 'en')]);
 
         $linked = $this->storePayload(700, []);
         unset($linked['partyable']);
@@ -245,20 +255,20 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http()->post('/paymentEntries', $this->storePayload(700, [['id' => $this->bookedSalesInvoice(700, null, null)->id, 'amount' => 700]]))->assertSessionHasNoErrors();
         $unlinked = PaymentEntry::query()->whereNull('paymentable_id')->firstOrFail();
 
-        Auth::login($this->branchUser($this->otherBranch));
+        Auth::login($this->branchUserWithDefault($this->otherBranch));
         foreach ([$linked, $unlinked] as $payment) {
             try {
                 app(PaymentEntryService::class)->onApproved($payment->fresh());
                 $this->fail('Persetujuan lintas cabang harus ditolak.');
             } catch (ValidationException $e) {
-                $this->assertContains(__('finances/paymentEntry.errors.branch_forbidden'), collect($e->errors())->flatten()->all());
+                $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
             }
         }
         $this->assertSame(0, PaymentAllocation::query()->withoutGlobalScopes()->count());
 
         Auth::login($this->user);
         $paid = $this->approve($linked);
-        Auth::login($this->branchUser($this->otherBranch));
+        Auth::login($this->branchUserWithDefault($this->otherBranch));
         $this->expectException(ValidationException::class);
         app(PaymentEntryService::class)->cancel($paid);
     }
@@ -270,6 +280,127 @@ class PaymentAllocationHttpTest extends TestCase {
 
         $this->http(user: $this->branchUser($this->otherBranch))->get("/paymentEntries/create/salesInvoice/{$invoice->id}")->assertForbidden();
         $this->http()->get("/paymentEntries/create/salesInvoice/{$invoice->id}")->assertOk();
+    }
+
+    public function test_a_payment_branch_error_is_reported_on_the_payment_type_field(): void {
+        $this->enableSettlement();
+        $outside  = $this->branchUser($this->otherBranch);
+        $session  = ['currentBranch' => $this->branch->id];
+        $transfer = ['date' => now()->toDateString(), 'payment_type' => 'internal_transfer', 'paid_amount' => 100];
+        $error    = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
+
+        $this->http(user: $outside, session: $session)->post('/paymentEntries', $transfer)->assertSessionHasErrors($error);
+        $this->assertSame(0, PaymentEntry::query()->count());
+
+        $this->http(session: $session)->post('/paymentEntries', $this->storePayload(100, []))->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}", $transfer)->assertSessionHasErrors($error);
+        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasErrors($error);
+
+        Auth::login($this->user);
+        session(['currentBranch' => null]);
+        $paid = $this->approve($this->receipt($this->bookedSalesInvoice(700, null, null), 700));
+        $this->http(user: $outside)->put("/paymentEntries/{$paid->id}/cancel")->assertSessionHasErrors($error);
+        $this->assertSame('receive', $draft->fresh()->payment_type);
+    }
+
+    public function test_saving_a_draft_never_drops_lines_the_editor_cannot_see(): void {
+        $this->enableSettlement();
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        $this->http()->post('/paymentEntries', $this->storePayload(1000, [['id' => $invoice->id, 'amount' => 700]]))->assertSessionHasNoErrors();
+        $draft  = PaymentEntry::query()->whereNull('paymentable_id')->sole();
+        $lines  = $draft->allocation_lines;
+        $edit   = [...$this->storePayload(1000, []), 'notes' => 'diubah'];
+        $hidden = ['allocations' => trans('finances/paymentEntry.errors.allocation_lines_hidden', [], 'en')];
+        $url    = "/paymentEntries/{$draft->id}";
+
+        $this->http($this->permissionsWithout(SalesInvoice::class, 'select'))->put($url, $edit)->assertSessionHasErrors($hidden);
+        $this->http($this->permissionsWithout(PaymentAllocation::class, 'select'))->put($url, $edit)->assertSessionHasErrors($hidden);
+        $colleague = $this->branchUserWithDefault($this->branch);
+        $this->http(user: $colleague, onlyCreator: [SalesInvoice::class])->put($url, $edit)->assertSessionHasErrors($hidden);
+
+        app(PaymentSettlementSwitch::class)->disable();
+        $linked = [...$edit, 'paymentable' => ['id' => $this->bookedSalesInvoice(1000, null, null)->id]];
+        unset($linked['allocations']);
+        $this->http()->put($url, $linked)
+            ->assertSessionHasErrors(['allocations' => trans('finances/paymentEntry.errors.allocation_lines_switch_off', [], 'en')]);
+
+        $this->assertSame([$lines, null, null], [$draft->fresh()->allocation_lines, $draft->fresh()->notes, $draft->fresh()->paymentable_id]);
+
+        // Penyunting yang melihat barisnya boleh menghapusnya.
+        $this->enableSettlement();
+        $this->http()->put($url, $edit)->assertSessionHasNoErrors();
+        $this->assertSame([null, 'diubah'], [$draft->fresh()->allocation_lines, $draft->fresh()->notes]);
+    }
+
+    public function test_amending_does_not_copy_draft_lines_or_the_override_reason(): void {
+        $this->enableSettlement();
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        $this->http()->post('/paymentEntries', $this->storePayload(1000, [['id' => $invoice->id, 'amount' => 700]]))->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        DB::table('payment_entries')->where('id', $draft->id)->update([
+            'status'                        => json_encode(['canceled']),
+            'exchange_rate_override_reason' => 'Kurs bank',
+        ]);
+
+        Auth::login($this->user);
+        $copy = PaymentEntry::query()->findOrFail($draft->id)->amend()->fresh();
+
+        $this->assertNotSame($draft->id, $copy->id);
+        $this->assertSame([null, null], [$copy->allocation_lines, $copy->exchange_rate_override_reason]);
+        $this->assertNotNull($draft->fresh()->allocation_lines);
+    }
+
+    public function test_a_regular_branch_user_pays_one_invoice_with_the_switch_off(): void {
+        $this->shimJsonOverlaps();
+        $user    = $this->branchUser($this->otherBranch);
+        $session = ['currentBranch' => $this->otherBranch->id];
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $this->makeSchedule($invoice, 700);
+
+        $this->http(user: $user, session: $session)->get("/paymentEntries/create/salesInvoice/{$invoice->id}")->assertOk();
+        $payload = [...$this->storePayload(700, []), 'paymentable' => ['id' => $invoice->id]];
+        unset($payload['allocations']);
+        $this->http(user: $user, session: $session)->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        $this->assertSame($this->otherBranch->id, $draft->branch_id);
+
+        Auth::login($user);
+        session($session);
+        $paid = $this->approveAsSubmitted($draft);
+        $this->assertSame(700.0, $invoice->fresh()->paid_amount);
+
+        $this->http(user: $user, session: $session)->put("/paymentEntries/{$paid->id}/cancel")->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+    }
+
+    public function test_open_documents_are_limited_in_sql_and_the_total_covers_every_invoice(): void {
+        $this->enableSettlement();
+        $invoice = $this->bookedSalesInvoice(100, null, null);
+        $this->cloneInvoice($invoice, OpenDocumentList::LIMIT + 1);
+        $this->cloneInvoice($invoice, 1, ['currency_code' => 'USD', 'exchange_rate' => 15500, 'amount' => 100.5]);
+
+        $lists = [];
+        DB::listen(function ($query) use (&$lists): void {
+            if (str_starts_with($query->sql, 'select * from "sales_invoices"') && str_contains($query->sql, '"outstanding_amount"')) {
+                $lists[] = $query->sql;
+            }
+        });
+
+        // 202 faktur IDR 100 ditambah USD 100,5 pada kurs 15.500.
+        $this->http()->getJson($this->openDocumentsUrl())->assertOk()
+            ->assertJsonCount(OpenDocumentList::LIMIT, 'documents')
+            ->assertJsonPath('truncated', true)
+            ->assertJsonPath('total_outstanding_base', '1577950.0000');
+
+        $this->assertNotEmpty($lists);
+        foreach ($lists as $sql) {
+            $this->assertStringContainsString(' limit ', $sql);
+        }
+
+        // Satu faktur valas tanpa kurs: total tidak dapat dihitung.
+        $this->cloneInvoice($invoice, 1, ['currency_code' => 'USD', 'exchange_rate' => null]);
+        $this->http()->getJson($this->openDocumentsUrl())->assertOk()->assertJsonPath('total_outstanding_base', null);
     }
 
     // ---- Override kurs ---------------------------------------------------------------------------------------------
@@ -305,6 +436,313 @@ class PaymentAllocationHttpTest extends TestCase {
         $payment = PaymentEntry::query()->sole();
         $this->assertSame([15600.0, null], [$payment->exchange_rate, $payment->exchange_rate_override_reason]);
         $this->assertNotNull($payment->exchange_rate_id);
+    }
+
+    // ---- Jejak pelaku kurs ketikan (keputusan 5 Desember 2026, P1) -------------------------------------------------
+
+    public function test_a_manual_rate_saved_while_off_cannot_be_applied_once_the_switch_is_on(): void {
+        [$invoice, $payload] = $this->manualRatePayment();
+
+        // Selagi mati tidak ada pemeriksaan izin: pengguna tanpa izin menyimpan kurs 9.000.
+        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = $this->withCashMethod(PaymentEntry::query()->sole());
+        $this->assertSame(['manual_input', 9000.0], [$draft->exchange_rate_source, $draft->exchange_rate]);
+
+        $this->enableSettlement();
+        $error = ['exchange_rate' => trans('finances/paymentEntry.errors.override_unrecorded', [], 'en')];
+        $this->assertRateRefused($draft);
+        $this->http()->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasErrors($error);
+        $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+        $this->assertContains(FormStatus::DRAFT, $draft->fresh()->status);
+        $this->assertSame(0, Journal::query()->withoutGlobalScopes()->where('source_id', $draft->id)->count());
+
+        // Tanpa izin tidak dapat disimpan ulang; pengguna berizin menyimpannya, lalu persetujuan berjalan.
+        $this->http()->put("/paymentEntries/{$draft->id}", $payload)
+            ->assertSessionHasErrors(['exchange_rate' => trans('finances/paymentEntry.errors.override_forbidden', [], 'en')]);
+        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", $payload)->assertSessionHasNoErrors();
+        $this->assertSame($this->user->id, $draft->fresh()->exchange_rate_override_by_id);
+
+        Auth::login($this->user);
+        $this->approveAsSubmitted($draft);
+        $this->assertSame(100.0, $invoice->fresh()->paid_amount);
+    }
+
+    public function test_approval_with_the_switch_off_ignores_the_missing_rate_trail(): void {
+        [$invoice, $payload] = $this->manualRatePayment();
+        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+
+        Auth::login($this->user);
+        $this->approveAsSubmitted(PaymentEntry::query()->sole());
+
+        $this->assertSame(100.0, $invoice->fresh()->paid_amount);
+    }
+
+    public function test_a_payment_without_a_document_also_needs_the_recorded_rate(): void {
+        $this->enableSettlement();
+        $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+        $invoice = $this->bookedSalesInvoice(100, '15500');
+        Auth::login($this->user);
+        session(['currentBranch' => null]);
+
+        // Service dipanggil langsung tanpa izin sesi: tidak ada pelaku yang dicatat.
+        $draft = $this->withCashMethod(app(PaymentEntryService::class)->create([
+            ...$this->storePayload(100, [['id' => $invoice->id, 'amount' => 100]]),
+            'currency'                      => ['code' => 'USD'],
+            'exchange_rate'                 => 9000,
+            'exchange_rate_override_reason' => 'Kurs bank',
+            'branch_id'                     => $this->branch->id,
+            'exchange_rate_override_by_id'  => $this->user->id,
+        ]));
+
+        $this->assertNull($draft->fresh()->exchange_rate_override_by_id);
+        $this->assertRateRefused($draft);
+        $this->assertSame(0, PaymentAllocation::query()->withoutGlobalScopes()->count());
+    }
+
+    public function test_the_rate_actor_cannot_be_supplied_and_follows_each_save(): void {
+        [, $payload] = $this->manualRatePayment();
+        $this->enableSettlement();
+        $colleague = $this->branchUserWithDefault($this->branch);
+
+        $this->http($this->rateOverrider())->post('/paymentEntries', [...$payload, 'exchange_rate_override_by_id' => $colleague->id])->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        $this->assertSame($this->user->id, $draft->exchange_rate_override_by_id);
+
+        // Tanpa izin, override yang tidak berubah boleh disimpan ulang dan pelakunya tetap.
+        $this->http(user: $colleague)->put("/paymentEntries/{$draft->id}", [...$payload, 'notes' => 'diubah', 'exchange_rate_override_by_id' => $colleague->id])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$this->user->id, 'diubah'], [$draft->fresh()->exchange_rate_override_by_id, $draft->fresh()->notes]);
+
+        // Disimpan selagi sakelar mati: jejak dikosongkan.
+        app(PaymentSettlementSwitch::class)->disable();
+        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", $payload)->assertSessionHasNoErrors();
+        $this->assertNull($draft->fresh()->exchange_rate_override_by_id);
+
+        // Kurs master tidak membawa jejak.
+        $this->enableSettlement();
+        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", [...$payload, 'exchange_rate' => null])->assertSessionHasNoErrors();
+        $this->assertSame([15600.0, null, null], [$draft->fresh()->exchange_rate, $draft->fresh()->exchange_rate_override_by_id, $draft->fresh()->exchange_rate_override_reason]);
+    }
+
+    public function test_an_amended_payment_must_save_its_manual_rate_again(): void {
+        [, $payload] = $this->manualRatePayment();
+        $this->enableSettlement();
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = $this->withCashMethod(PaymentEntry::query()->sole());
+        DB::table('payment_entries')->where('id', $draft->id)->update(['status' => json_encode(['canceled'])]);
+
+        Auth::login($this->user);
+        $copy = PaymentEntry::query()->findOrFail($draft->id)->amend()->fresh();
+
+        $this->assertSame(['manual_input', 9000.0, null, null], [$copy->exchange_rate_source, $copy->exchange_rate, $copy->exchange_rate_override_by_id, $copy->exchange_rate_override_reason]);
+        $this->http()->put("/paymentEntries/{$copy->id}/submit")
+            ->assertSessionHasErrors(['exchange_rate' => trans('finances/paymentEntry.errors.override_unrecorded', [], 'en')]);
+        $this->http()->put("/paymentEntries/{$copy->id}", $payload)->assertSessionHasErrors('exchange_rate');
+        $this->assertContains(FormStatus::DRAFT, $copy->fresh()->status);
+    }
+
+    public function test_a_staged_approval_cannot_apply_a_manual_rate_without_its_trail(): void {
+        [$invoice, $payload] = $this->manualRatePayment();
+        $first               = $this->branchUser($this->branch);
+        $second              = $this->branchUser($this->branch);
+        $this->createApprovalScheme([$first, $second]);
+        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = $this->withCashMethod(PaymentEntry::query()->sole());
+
+        // Diajukan selagi mati, disetujui sesudah sakelar nyala.
+        $this->http()->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasNoErrors();
+        $this->assertContains(FormStatus::NEED_APPROVAL, $draft->fresh()->status);
+        $this->enableSettlement();
+        $steps = ApprovalInstance::query()->where('document_id', $draft->id)->sole()->steps()->orderBy('sequence')->get();
+
+        $this->http(user: $first)->post(route('approvalInstances.decision', $steps[0]), ['decision' => 'approve'])->assertSessionHasNoErrors();
+        $this->http(user: $second)->post(route('approvalInstances.decision', $steps[1]->fresh()), ['decision' => 'approve'])
+            ->assertSessionHasErrors(['exchange_rate' => trans('finances/paymentEntry.errors.override_unrecorded', [], 'en')]);
+
+        $this->assertSame(FormStatus::PENDING, $steps[1]->fresh()->status);
+        $this->assertContains(FormStatus::NEED_APPROVAL, $draft->fresh()->status);
+        $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+    }
+
+    public function test_submitting_into_an_approval_scheme_refuses_a_manual_rate_without_its_trail(): void {
+        [, $payload] = $this->manualRatePayment();
+        $this->createApprovalScheme([$this->branchUser($this->branch)]);
+        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        $this->enableSettlement();
+
+        $this->http()->put("/paymentEntries/{$draft->id}/submit")
+            ->assertSessionHasErrors(['exchange_rate' => trans('finances/paymentEntry.errors.override_unrecorded', [], 'en')]);
+
+        $this->assertContains(FormStatus::DRAFT, $draft->fresh()->status);
+        $this->assertSame(0, ApprovalInstance::query()->where('document_id', $draft->id)->count());
+    }
+
+    // ---- Cabang bawaan bila belum memilih (keputusan 5 Desember 2026, P2) -------------------------------------------
+
+    public function test_without_a_selected_branch_the_owned_default_branch_applies(): void {
+        $second = Branch::create(['name' => 'Cabang Dua', 'code' => 'C2']);
+        $user   = $this->branchUserWithDefault($this->otherBranch);
+        $user->branches()->attach($second->id);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+
+        Auth::login($user);
+        session(['currentBranch' => null]);
+        $access = app(FinanceBranchAccess::class);
+        $this->assertSame([$this->otherBranch->id, [$this->otherBranch->id]], [$access->effectiveBranchId(), $access->allowedBranchIds()]);
+
+        $payload = [...$this->storePayload(700, []), 'paymentable' => ['id' => $invoice->id]];
+        unset($payload['allocations']);
+        $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $this->assertSame($this->otherBranch->id, PaymentEntry::query()->sole()->branch_id);
+    }
+
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function unusableDefaults(): array {
+        return ['tanpa cabang bawaan' => [false], 'cabang bawaan bukan miliknya' => [true]];
+    }
+
+    #[DataProvider('unusableDefaults')]
+    public function test_without_a_usable_default_branch_a_regular_user_is_refused(bool $foreignDefault): void {
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $draft   = $this->receipt($invoice, 700, extra: ['branch_id' => $this->otherBranch->id]);
+        $user    = $this->branchUser($this->otherBranch);
+        $foreign = Branch::create(['name' => 'Cabang Asing', 'code' => 'CA']);
+        $user->forceFill(['default_branch_id' => $foreignDefault ? $foreign->id : null])->save();
+
+        Auth::login($user);
+        session(['currentBranch' => null]);
+        $this->assertSame([], app(FinanceBranchAccess::class)->allowedBranchIds());
+
+        $payload = [...$this->storePayload(700, []), 'paymentable' => ['id' => $invoice->id]];
+        unset($payload['allocations']);
+        $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
+        $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['paymentable.id']);
+        $submit = $this->http(user: $user)->put("/paymentEntries/{$draft->id}/submit");
+        // Cabang bawaan asing sudah masuk sesi lewat middleware, sehingga global scope cabang tidak menemukan drafnya.
+        $foreignDefault ? $submit->assertNotFound() : $submit->assertSessionHasErrors($error);
+        $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
+        $this->assertSame(1, PaymentEntry::query()->withoutGlobalScopes()->count());
+    }
+
+    public function test_a_main_branch_user_without_a_default_branch_stays_unrestricted(): void {
+        Auth::login($this->user);
+        session(['currentBranch' => null]);
+
+        $access = app(FinanceBranchAccess::class);
+        $this->assertSame([null, null], [$access->effectiveBranchId(), $access->allowedBranchIds()]);
+    }
+
+    public function test_a_payment_without_a_branch_is_left_to_unrestricted_users(): void {
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $draft   = $this->withCashMethod($this->receipt($invoice, 700));
+        DB::table('payment_entries')->where('id', $draft->id)->update(['branch_id' => null]);
+
+        Auth::login($this->branchUserWithDefault($this->otherBranch));
+        session(['currentBranch' => null]);
+        try {
+            app(PaymentEntryService::class)->onApproved($draft->fresh());
+            $this->fail('Pembayaran tanpa cabang hanya untuk pengguna tanpa batasan.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+        }
+
+        Auth::login($this->user);
+        $this->approve($draft);
+        $this->assertSame(700.0, $invoice->fresh()->paid_amount);
+    }
+
+    // ---- Persetujuan kurs gugur bila transaksinya diganti (keputusan 5 Desember 2026, N-1) --------------------------
+
+    public function test_changing_the_paid_invoice_needs_the_rate_to_be_approved_again(): void {
+        [$invoice, $payload] = $this->manualRatePayment();
+        $other               = $this->bookedSalesInvoice(100, '15500');
+        $this->enableSettlement();
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+
+        // Pihak yang terisi otomatis dari faktur yang sama bukan penggantian.
+        $same = $payload;
+        unset($same['partyable']);
+        $this->http()->put("/paymentEntries/{$draft->id}", $same)->assertSessionHasNoErrors();
+        $this->assertSame($this->user->id, $draft->fresh()->exchange_rate_override_by_id);
+
+        $moved = [...$payload, 'paymentable' => ['id' => $other->id]];
+        $this->http()->put("/paymentEntries/{$draft->id}", $moved)
+            ->assertSessionHasErrors(['exchange_rate' => trans('finances/paymentEntry.errors.override_forbidden', [], 'en')]);
+        $this->assertSame($invoice->id, $draft->fresh()->paymentable_id);
+
+        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", $moved)->assertSessionHasNoErrors();
+        $this->assertSame([$other->id, $this->user->id], [$draft->fresh()->paymentable_id, $draft->fresh()->exchange_rate_override_by_id]);
+    }
+
+    public function test_changing_the_allocated_invoices_needs_the_rate_to_be_approved_again(): void {
+        $this->enableSettlement();
+        $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+        $first   = $this->bookedSalesInvoice(100, '15500');
+        $second  = $this->bookedSalesInvoice(100, '15500');
+        $payload = fn (array $lines): array => [...$this->storePayload(100, $lines), 'currency' => ['code' => 'USD'], 'exchange_rate' => 9000, 'exchange_rate_override_reason' => 'Kurs bank'];
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload([['id' => $first->id, 'amount' => 60]]))->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+
+        // Jumlah pada faktur yang sama bukan penggantian faktur tujuan.
+        $this->http()->put("/paymentEntries/{$draft->id}", $payload([['id' => $first->id, 'amount' => 50]]))->assertSessionHasNoErrors();
+        $this->assertSame($this->user->id, $draft->fresh()->exchange_rate_override_by_id);
+
+        foreach ([[['id' => $second->id, 'amount' => 50]], [['id' => $first->id, 'amount' => 50], ['id' => $second->id, 'amount' => 10]], []] as $lines) {
+            $this->http()->put("/paymentEntries/{$draft->id}", $payload($lines))->assertSessionHasErrors('exchange_rate');
+        }
+        $this->assertSame([$first->id], array_column($draft->fresh()->allocation_lines, 'document_id'));
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: bool}>
+     */
+    public static function rateTransactionChanges(): array {
+        $line = fn (string ...$ids): array => array_map(fn (string $id): array => ['document_id' => $id], $ids);
+
+        return [
+            'tidak berubah'              => [[], true],
+            'urutan baris saja'          => [['allocation_lines' => $line('inv-b', 'inv-a')], true],
+            'jenis pembayaran'           => [['payment_type' => 'pay'], false],
+            'jenis pihak'                => [['party_type' => 'supplier'], false],
+            'pihak'                      => [['partyable_id' => 'party-2'], false],
+            'dokumen yang dibayar'       => [['paymentable_id' => 'inv-c'], false],
+            'faktur tujuan diganti'      => [['allocation_lines' => $line('inv-a', 'inv-c')], false],
+            'faktur tujuan dihapus'      => [['allocation_lines' => $line('inv-a')], false],
+            'daftar alokasi dikosongkan' => [['allocation_lines' => null], false],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     */
+    #[DataProvider('rateTransactionChanges')]
+    public function test_the_recorded_rate_actor_belongs_to_one_transaction(array $change, bool $kept): void {
+        $this->enableSettlement();
+        $transaction = [
+            'payment_type'     => 'receive',
+            'party_type'       => 'customer',
+            'partyable_id'     => 'party-1',
+            'paymentable_id'   => null,
+            'allocation_lines' => [['document_id' => 'inv-a'], ['document_id' => 'inv-b']],
+        ];
+        $rate = [
+            'currency_code'                 => 'USD',
+            'exchange_rate'                 => '9000',
+            'exchange_rate_date'            => '2026-12-05',
+            'exchange_rate_source'          => 'manual_input',
+            'exchange_rate_override_reason' => 'Kurs bank',
+        ];
+        $existing = (new PaymentEntry)->forceFill([...$transaction, ...$rate, 'exchange_rate_override_by_id' => 'actor-1']);
+        // Tanpa izin sesi: hanya pelaku tersimpan yang dapat dipertahankan.
+        Auth::login($this->user);
+
+        $actor = app(PaymentRateOverride::class)->recordedActor($existing, [...$transaction, ...$rate, ...$change]);
+
+        $this->assertSame($kept ? 'actor-1' : null, $actor);
     }
 
     // ---- Aksi alokasi ----------------------------------------------------------------------------------------------
@@ -372,7 +810,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(session: ['currentBranch' => $this->otherBranch->id])
             ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $mine->id, 'amount' => 100]]])->assertForbidden();
         DB::table('payment_entries')->where('id', $payment->id)->update(['branch_id' => $this->otherBranch->id]);
-        $this->http(user: $this->branchUser($this->otherBranch))
+        $this->http(user: $this->branchUserWithDefault($this->otherBranch))
             ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100], ['id' => $mine->id, 'amount' => 100]]])->assertForbidden();
         $this->assertSame(0, PaymentAllocation::query()->withoutGlobalScopes()->count());
     }
@@ -404,6 +842,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(user: $outside)->post("/paymentAllocations/credit/salesInvoice/{$return->id}", $body)->assertForbidden();
         // Retur boleh diakses, faktur tujuannya tidak.
         $this->moveToBranch($return, $this->otherBranch);
+        $outside = $this->branchUserWithDefault($this->otherBranch);
         $this->http(user: $outside)->post("/paymentAllocations/credit/salesInvoice/{$return->id}", $body)->assertForbidden();
         // Faktur biasa bukan sumber kredit.
         $this->http()->post("/paymentAllocations/credit/salesInvoice/{$target->id}", $body)->assertForbidden();
@@ -448,7 +887,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $total = PaymentAllocation::query()->withoutGlobalScopes()->count();
         $this->assertGreaterThan(0, $total);
 
-        Auth::login($this->branchUser($this->otherBranch));
+        Auth::login($this->branchUserWithDefault($this->otherBranch));
         $this->assertSame(0, PaymentAllocation::query()->count());
         Auth::login($this->user);
         $this->assertSame($total, PaymentAllocation::query()->count());
@@ -457,7 +896,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->moveToBranch($return, $this->otherBranch);
         $this->moveToBranch($target, $this->otherBranch);
         $credit = fn () => PaymentAllocation::query()->whereNull('payment_entry_id')->where('allocatable_id', $target->id)->count();
-        Auth::login($this->branchUser($this->otherBranch));
+        Auth::login($this->branchUserWithDefault($this->otherBranch));
         $this->assertSame(1, $credit());
     }
 
@@ -477,15 +916,120 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertSame($payment->id, $onInvoice['rows'][0]['payment']['id']);
         $this->assertNull($onInvoice['credit']);
 
-        $withoutAllocation = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', $this->permissionsWithout(PaymentAllocation::class, 'select'));
-        $this->assertSame(['forbidden' => true], $withoutAllocation);
+        $this->assertPanelRegistered("/paymentEntries/{$payment->id}", true);
+        $this->assertPanelRegistered("/salesInvoices/{$invoice->id}", true);
+        $this->assertPanelRegistered('/purchaseInvoices/' . $this->bookedPurchaseInvoice(100, null, null)->id, true);
+        $this->assertPanelRegistered("/paymentEntries/{$payment->id}", false, $this->permissionsWithout(PaymentAllocation::class, 'select'));
+        $this->assertPanelRegistered("/salesInvoices/{$invoice->id}", false, $this->permissionsWithout(PaymentAllocation::class, 'select'));
 
         $withoutJournal = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', $this->permissionsWithout(Journal::class, 'read'));
         $this->assertNull($withoutJournal['journals']);
         $this->assertNull($withoutJournal['rows'][0]['journal']);
 
-        $outside = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', user: $this->branchUser($this->otherBranch));
-        $this->assertSame(['forbidden' => true], $outside);
+        $this->assertPanelRegistered("/paymentEntries/{$payment->id}", false, user: $this->branchUser($this->otherBranch));
+    }
+
+    public function test_the_panel_is_registered_with_the_switch_off_only_when_rows_exist(): void {
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        $this->makeSchedule($invoice, 700);
+        $draft = $this->receipt($invoice, 700);
+
+        $this->assertPanelRegistered("/paymentEntries/{$draft->id}", false);
+        $this->assertPanelRegistered("/salesInvoices/{$invoice->id}", false);
+
+        $this->approve($draft);
+
+        $this->assertPanelRegistered("/paymentEntries/{$draft->id}", true);
+        $this->assertPanelRegistered("/salesInvoices/{$invoice->id}", true);
+    }
+
+    public function test_reloading_other_props_does_not_check_whether_the_panel_applies(): void {
+        $this->shimJsonOverlaps();
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        $payment = $this->receipt($invoice, 700);
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            $queries += str_contains($query->sql, '"payment_allocations"') ? 1 : 0;
+        });
+        $reload = fn (string $url, string $component, string $only) => $this->http()->get($url, [
+            'X-Inertia'                   => 'true',
+            'X-Inertia-Partial-Component' => "Finances/{$component}",
+            'X-Inertia-Partial-Data'      => $only,
+            'X-Requested-With'            => 'XMLHttpRequest',
+            'X-Inertia-Version'           => $this->inertiaVersion(),
+        ])->assertOk();
+
+        // Sakelar mati: relevansi panel perlu membaca `payment_allocations`.
+        $reload("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', 'paymentSettings');
+        $reload("/salesInvoices/{$invoice->id}", 'SalesInvoice/Show', 'taxRuleVersions');
+        $this->assertSame(0, $queries);
+
+        $reload("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', 'allocationPanelVisible')->assertJsonPath('props.allocationPanelVisible', false);
+        $this->assertSame(1, $queries);
+    }
+
+    public function test_the_allocation_panel_queries_do_not_grow_with_its_rows(): void {
+        $this->enableSettlement();
+        $payment  = $this->advance(1000);
+        $invoices = array_map(fn (): SalesInvoice => $this->bookedSalesInvoice(100, null, null), range(1, 3));
+        $apply    = fn (array $targets) => $this->http()->post("/paymentAllocations/advance/{$payment->id}", [
+            'allocations' => array_map(fn (SalesInvoice $invoice): array => ['id' => $invoice->id, 'amount' => 100], $targets),
+        ])->assertSessionHasNoErrors();
+
+        $queries  = 0;
+        $counting = false;
+        DB::listen(function () use (&$queries, &$counting): void {
+            $queries += $counting ? 1 : 0;
+        });
+        $measure = function () use (&$queries, &$counting, $payment): array {
+            $queries  = 0;
+            $counting = true;
+            $panel    = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show');
+            $counting = false;
+
+            return [\count($panel['rows']), $queries];
+        };
+
+        $apply([$invoices[0]]);
+        [$oneRow, $oneRowQueries] = $measure();
+        $apply([$invoices[1], $invoices[2]]);
+        [$threeRows, $threeRowQueries] = $measure();
+
+        $this->assertSame([1, 3], [$oneRow, $threeRows]);
+        $this->assertSame($oneRowQueries, $threeRowQueries);
+    }
+
+    public function test_branch_access_is_resolved_once_per_request_and_follows_the_user(): void {
+        $reads = 0;
+        DB::listen(function ($query) use (&$reads): void {
+            $reads += str_starts_with($query->sql, 'select') && str_contains($query->sql, '"user_branch"') ? 1 : 0;
+        });
+        $allowed = fn (): ?array => app(FinanceBranchAccess::class)->allowedBranchIds();
+        $other   = $this->branchUserWithDefault($this->otherBranch);
+        session(['currentBranch' => null]);
+
+        Auth::login($this->user);
+        $reads = 0;
+        $this->assertNull($allowed());
+        $this->assertNull($allowed());
+        $this->assertSame(1, $reads);
+
+        Auth::login($other);
+        $reads = 0;
+        $this->assertSame([$this->otherBranch->id], $allowed());
+        $this->assertSame([$this->otherBranch->id], $allowed());
+        $this->assertSame(1, $reads);
+
+        // Cabang terpilih lain: dihitung ulang.
+        $third = Branch::create(['name' => 'Cabang Tiga', 'code' => 'CT']);
+        session(['currentBranch' => $third->id]);
+        $this->assertSame([], $allowed());
+
+        // Request baru: keanggotaan dibaca lagi.
+        $other->branches()->attach($third->id);
+        $this->assertSame([], $allowed());
+        app()->instance('request', Request::create('/'));
+        $this->assertSame([$third->id], $allowed());
     }
 
     // ---- Bantuan ---------------------------------------------------------------------------------------------------
@@ -539,6 +1083,74 @@ class PaymentAllocationHttpTest extends TestCase {
             ->withSession(['permissions' => $rows, 'permissions_version' => '0|0|0|0', 'currentBranch' => null, ...$session])
             ->withCookie('lang', 'en')
             ->actingAs($user ?? $this->user);
+    }
+
+    /**
+     * Faktur USD 100 dan isian penerimaannya pada kurs ketikan 9.000 (master 15.600).
+     *
+     * @return array{0: SalesInvoice, 1: array<string, mixed>}
+     */
+    private function manualRatePayment(): array {
+        $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+        $invoice = $this->bookedSalesInvoice(100, '15500');
+        $payload = [
+            ...$this->storePayload(100, []),
+            'paymentable'                   => ['id' => $invoice->id],
+            'currency'                      => ['code' => 'USD'],
+            'exchange_rate'                 => 9000,
+            'exchange_rate_override_reason' => 'Kurs bank',
+        ];
+        unset($payload['allocations']);
+
+        return [$invoice, $payload];
+    }
+
+    /**
+     * @return array<class-string, array<string, bool>>
+     */
+    private function rateOverrider(): array {
+        return [PaymentEntry::class => [...self::FULL, PaymentRateOverride::PERMISSION => true]];
+    }
+
+    private function withCashMethod(PaymentEntry $payment): PaymentEntry {
+        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_method_id' => $this->makeCashPaymentMethod($this->cash)->id]);
+
+        return $payment->fresh();
+    }
+
+    private function assertRateRefused(PaymentEntry $payment): void {
+        Auth::login($this->user);
+        try {
+            $this->approve($payment);
+            $this->fail('Kurs ketikan tanpa jejak pelaku harus ditolak saat disetujui.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['exchange_rate' => [__('finances/paymentEntry.errors.override_unrecorded')]], $e->errors());
+        }
+    }
+
+    /**
+     * @param  list<User>  $approvers  satu langkah per approver, berurutan
+     */
+    private function createApprovalScheme(array $approvers): void {
+        $scheme = ApprovalScheme::create([
+            'name'          => 'Skema Payment Entry',
+            'permission_id' => Permission::query()->where('model', PaymentEntry::class)->value('id'),
+            'name_model'    => 'PaymentEntry',
+            'model'         => PaymentEntry::class,
+            'is_active'     => true,
+            'trigger_on'    => 'submit',
+        ]);
+        foreach ($approvers as $sequence => $approver) {
+            $scheme->steps()->create(['sequence' => $sequence, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $approver->id]);
+        }
+    }
+
+    /** Pengguna satu cabang yang cabang itu juga cabang bawaannya (dipakai bila belum memilih cabang, P2). */
+    private function branchUserWithDefault(Branch $branch): User {
+        $user = $this->branchUser($branch);
+        $user->forceFill(['default_branch_id' => $branch->id])->save();
+
+        return $user;
     }
 
     private function branchUser(Branch $branch): User {
@@ -631,6 +1243,38 @@ class PaymentAllocationHttpTest extends TestCase {
         ])->assertOk();
 
         return $response->json('props.allocationPanel');
+    }
+
+    /**
+     * Halaman penuh: panel yang tidak berlaku tidak boleh didaftarkan sebagai deferred prop (tanpa request sia-sia).
+     *
+     * @param  array<class-string, array<string, bool>>|null  $permissions
+     */
+    private function assertPanelRegistered(string $url, bool $expected, ?array $permissions = null, ?User $user = null): void {
+        $this->shimJsonOverlaps();
+        $response = $this->http($permissions, $user)->get($url, [
+            'X-Inertia'         => 'true',
+            'X-Requested-With'  => 'XMLHttpRequest',
+            'X-Inertia-Version' => $this->inertiaVersion(),
+        ])->assertOk();
+
+        $deferred = array_merge([], ...array_values($response->json('deferredProps') ?? []));
+        $this->assertSame([$expected, $expected], [$response->json('props.allocationPanelVisible'), \in_array('allocationPanel', $deferred, true)], $url);
+    }
+
+    /**
+     * Salinan mentah sebuah faktur (cukup untuk daftar tagihan terbuka; tanpa jurnal).
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function cloneInvoice(SalesInvoice $invoice, int $count, array $changes = []): void {
+        $generated = array_column(array_filter(Schema::getColumns('sales_invoices'), fn (array $column): bool => $column['generation'] !== null), 'name');
+        $row       = array_diff_key((array) DB::table('sales_invoices')->where('id', $invoice->id)->first(), array_flip($generated));
+        $rows      = array_map(fn (): array => [...$row, ...$changes, 'id' => strtolower((string) Str::ulid()), 'code' => 'SI-BULK-' . Str::random(12)], range(1, $count));
+
+        foreach (array_chunk($rows, 50) as $chunk) {
+            DB::table('sales_invoices')->insert($chunk);
+        }
     }
 
     private function inertiaVersion(): string {

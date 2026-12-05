@@ -87,11 +87,11 @@ vi.mock("@/Components/NumberInput", () => ({
       readOnly={readOnly}
       disabled={disabled}
       value={value ?? ""}
-      onChange={(event) =>
-        onValueChange?.(
-          event.target.value === "" ? undefined : Number(event.target.value),
-        )
-      }
+      onChange={(event) => {
+        // Tanda tangan asli: (float, { value: string mentah }).
+        const raw = event.target.value;
+        onValueChange?.(raw === "" ? null : Number(raw), { value: raw });
+      }}
     />
   ),
 }));
@@ -184,8 +184,8 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     expect(
       form.current.allocations.map((line) => [line.id, line.amount]),
     ).toEqual([
-      ["si-1", 300],
-      ["si-2", 700],
+      ["si-1", "300"],
+      ["si-2", "700"],
     ]);
     expect(axiosGet).toHaveBeenCalledWith("/paymentAllocations.openDocuments", {
       params: { payment_type: "receive", party_id: "cust-1", currency: "IDR" },
@@ -193,8 +193,8 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     await waitFor(
       () =>
         expect(lastPreviewPayload()?.allocations).toEqual([
-          { id: "si-1", amount: 300, payment_amount: null },
-          { id: "si-2", amount: 700, payment_amount: null },
+          { id: "si-1", amount: "300", payment_amount: null },
+          { id: "si-2", amount: "700", payment_amount: null },
         ]),
       { timeout: 3000 },
     );
@@ -286,6 +286,24 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     expect(form.current.exchange_rate_override_reason).toBeNull();
   });
 
+  it("draft berkurs ketikan membuka isian alasan bagi pengguna berizin", () => {
+    // Draft lama tanpa alasan harus disimpan ulang pengguna berizin, jadi isian
+    // alasannya tidak boleh tersembunyi.
+    form.initial = payment({
+      currency: { code: "USD" },
+      exchange_rate: 9000,
+      exchange_rate_source: "manual_input",
+    });
+    render(<Form />);
+
+    expect(
+      screen.getByRole("textbox", {
+        name: "finances.paymentEntry.columns.exchange_rate_override_reason",
+      }),
+    ).toBeInTheDocument();
+    expect(form.current.exchange_rate).toBe(9000);
+  });
+
   it("menjelaskan kurs yang tidak ditemukan dan menautkan ke halaman Kurs", async () => {
     form.initial = payment({ currency: { code: "EUR" } });
     pageProps.paymentSettings.canOverrideRate = false;
@@ -313,6 +331,17 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     expect(
       screen.queryByText("finances.paymentAllocation.ui.rate.override"),
     ).not.toBeInTheDocument();
+  });
+
+  it("menampilkan galat cabang pembayaran pada transfer internal", () => {
+    form.initial = payment({ payment_type: "internal_transfer" });
+    form.errors = { payment_type: "Cabang pembayaran tidak boleh diakses" };
+    render(<Form />);
+
+    expect(
+      screen.getByText("Cabang pembayaran tidak boleh diakses"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("paymentable-link")).not.toBeInTheDocument();
   });
 
   it("pihak dan mata uang dapat dipilih tanpa dokumen", () => {

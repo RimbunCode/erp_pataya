@@ -167,7 +167,7 @@ class PurchaseInvoiceController extends Controller {
             ->get();
 
         return Inertia::render('Finances/PurchaseInvoice/Show', [
-            'allocationPanel' => Inertia::defer(fn () => app(AllocationPanel::class)->forInvoice($purchaseInvoice), 'allocationPanel'),
+            ...app(AllocationPanel::class)->pageProps($purchaseInvoice),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'purchaseInvoice' => function () use ($purchaseInvoice) {
                 $purchaseInvoice->loadRelations();

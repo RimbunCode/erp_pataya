@@ -11,6 +11,7 @@ use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\Auth;
 final class OpenDocumentList {
     public const LIMIT  = 200;
     private const SCALE = 4;
+
+    /** Sisa sebuah faktur pada 4 desimal; CAST agar MySQL menghitungnya sebagai desimal, bukan double. */
+    private const OUTSTANDING = 'ROUND(CAST(amount AS DECIMAL(30, 4)) - CAST(COALESCE(paid_amount, 0) AS DECIMAL(30, 4)) - CAST(COALESCE(credited_amount, 0) AS DECIMAL(30, 4)), 4)';
 
     /** Status yang belum atau tidak lagi menjadi tagihan (sama dengan `PaymentAllocationService`). */
     private const UNPAYABLE_STATUSES = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED];
@@ -56,32 +60,22 @@ final class OpenDocumentList {
             ->where($isSales ? 'customer_id' : 'supplier_id', $partyId)
             ->whereNull('return_against_id')
             ->where('outstanding_amount', '>', 0)
-            ->when($onlyCreator, fn ($mine) => $mine->where('created_by_id', Auth::id()))
-            ->orderBy('date')
-            ->orderBy('id');
+            // `outstanding_amount` bertipe double: sisa semu di bawah ketelitian 4 desimal bukan tagihan.
+            ->whereRaw(self::OUTSTANDING . ' > 0')
+            ->when($onlyCreator, fn ($mine) => $mine->where('created_by_id', Auth::id()));
         foreach (self::UNPAYABLE_STATUSES as $status) {
             $query->whereJsonDoesntContain('status', $status->value);
         }
         $this->branches->scope($query);
 
         $payment   = $currency === null || $currency === '' ? $base : $currency;
-        $total     = BigDecimal::zero();
-        $complete  = true;
+        $invoices  = (clone $query)->orderBy('date')->orderBy('id')->limit(self::LIMIT + 1)->get();
         $documents = [];
-        foreach ($query->get() as $invoice) {
-            $outstanding = $this->outstanding($invoice);
-            if (! $outstanding->isPositive()) {
-                continue;
-            }
-
+        foreach ($invoices->take(self::LIMIT) as $invoice) {
+            $outstanding     = $this->outstanding($invoice);
             $invoiceCurrency = (string) $invoice->getAttribute('currency_code') ?: $base;
             $rate            = $this->rate($invoice, $invoiceCurrency, $base);
             $outstandingBase = $rate === null ? null : $outstanding->multipliedBy($rate)->toScale($minorUnit, RoundingMode::HalfUp);
-            if ($outstandingBase === null) {
-                $complete = false;
-            } else {
-                $total = $total->plus($outstandingBase);
-            }
 
             $same        = $invoiceCurrency === $payment;
             $documents[] = [
@@ -101,12 +95,37 @@ final class OpenDocumentList {
 
         return [
             'base_currency'          => $base,
-            'documents'              => \array_slice($documents, 0, self::LIMIT),
-            'total_outstanding_base' => $complete ? (string) $total->toScale(self::SCALE) : null,
+            'documents'              => $documents,
+            'total_outstanding_base' => $this->totalBase($query, $base, $minorUnit),
             // Saldo buku besar mencakup faktur orang lain, jadi tidak diberikan pada izin "hanya milik sendiri".
             'balance_base' => $onlyCreator ? null : $this->balance($invoiceClass, $partyId),
-            'truncated'    => \count($documents) > self::LIMIT,
+            'truncated'    => $invoices->count() > self::LIMIT,
         ];
+    }
+
+    /**
+     * Total sisa seluruh tagihan dalam mata uang dasar, dihitung database dengan rumus per baris yang sama dengan daftar:
+     * tiap faktur dibulatkan ke unit terkecil lalu dijumlahkan. Null bila ada faktur valas tanpa kurs.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function totalBase(Builder $query, ?string $base, int $minorUnit): ?string {
+        // Tanpa mata uang dasar tidak ada yang dikonversi.
+        $foreign  = $base === null ? '1 = 0' : "(currency_code IS NOT NULL AND currency_code <> '' AND currency_code <> ?)";
+        $rate     = 'CAST(exchange_rate AS DECIMAL(30, 8))';
+        $bindings = $base === null ? [] : [$base, $base];
+
+        $summary = (clone $query)->toBase()->selectRaw(
+            'SUM(ROUND(' . self::OUTSTANDING . " * CASE WHEN {$foreign} THEN {$rate} ELSE 1 END, {$minorUnit})) AS total, "
+            . "SUM(CASE WHEN {$foreign} AND (exchange_rate IS NULL OR {$rate} <= 0) THEN 1 ELSE 0 END) AS missing",
+            $bindings,
+        )->first();
+        if ((int) ($summary->missing ?? 0) > 0) {
+            return null;
+        }
+        $total = $summary->total ?? 0;
+
+        return (string) BigDecimal::of(\is_float($total) ? \sprintf('%.4F', $total) : (string) $total)->toScale(self::SCALE, RoundingMode::HalfUp);
     }
 
     private function outstanding(Model $invoice): BigDecimal {

@@ -31,10 +31,21 @@ class PaymentEntry extends Model {
 
     /**
      * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (Finance Fase 4, Task 10;
-     * Requirement 3.5 dan 11.2). Diperiksa `PaymentEntryRequest`.
+     * Requirement 3.5 dan 11.2). Diperiksa `PaymentEntryRequest`; pelakunya dicatat `PaymentEntryService` dan wajib ada
+     * saat diajukan maupun disetujui selagi sakelar pelunasan nyala (`PaymentRateOverride`).
      */
     protected static function extraPermissions(): array {
         return ['override_exchange_rate'];
+    }
+
+    /**
+     * Baris alokasi draft, alasan override kurs, dan pelakunya milik pembayaran asal; tidak boleh terbawa ke revisi
+     * hasil amend (Finance Fase 4, Task 10; keputusan 5 Desember 2026, P1).
+     *
+     * @return array<int, string>
+     */
+    protected function amendExcludedColumns(): array {
+        return ['allocation_lines', 'exchange_rate_override_reason', 'exchange_rate_override_by_id'];
     }
 
     protected static function loadRelationsOnShow() {
@@ -94,6 +105,7 @@ class PaymentEntry extends Model {
         // Isian form alokasi (Task 10): bukan kolom daftar.
         'allocation_lines'              => ['ignore' => true],
         'exchange_rate_override_reason' => ['ignore' => true],
+        'exchange_rate_override_by_id'  => ['ignore' => true],
         'base_paid_amount'              => [
             'hidden' => true,
         ],

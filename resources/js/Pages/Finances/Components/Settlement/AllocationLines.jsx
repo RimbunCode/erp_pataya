@@ -1,10 +1,11 @@
+import { useRef } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import Link from "@/Components/Link";
 import NumberInput from "@/Components/NumberInput";
 import { Button } from "@/Components/ui/button";
 
-import { SHOW_ROUTES, setAllocationLine } from "./settlement";
+import { SHOW_ROUTES, setAllocationLine, toRequestAmount } from "./settlement";
 import useAmountFormat from "./useAmountFormat";
 
 const LABEL = "finances.paymentAllocation.ui";
@@ -18,6 +19,36 @@ function Head({ children, className = "" }) {
     <th scope="col" className={`px-3 py-2 font-medium ${className}`}>
       {children}
     </th>
+  );
+}
+
+// Isian jumlah uang: yang disimpan string desimal dari ketikan, bukan float.
+// Saat ditinggalkan, NumberInput mengirim ulang nilainya lewat float (digit nilai
+// besar hilang), sehingga kiriman itu diabaikan.
+function AmountInput({ amount, onAmount, ...props }) {
+  const leaving = useRef(false);
+
+  return (
+    <NumberInput
+      className="text-left"
+      decimalScale={4}
+      allowNegativeValue={false}
+      maxLength={20}
+      {...props}
+      value={
+        amount === null || amount === undefined ? undefined : Number(amount)
+      }
+      onBlurCapture={() => {
+        leaving.current = true;
+      }}
+      onValueChange={(_float, values) => {
+        if (leaving.current) {
+          leaving.current = false;
+          return;
+        }
+        onAmount(toRequestAmount(values.value));
+      }}
+    />
   );
 }
 
@@ -119,15 +150,11 @@ export default function AllocationLines({
                 </Cell>
                 <Cell>
                   <div className="flex items-center gap-1">
-                    <NumberInput
+                    <AmountInput
                       aria-label={`${t(`${LABEL}.amount`)} ${document.code}`}
-                      className="text-left"
-                      decimalScale={4}
-                      allowNegativeValue={false}
-                      maxLength={20}
                       disabled={!document.supported}
-                      value={line?.amount ?? undefined}
-                      onValueChange={(value) => change({ amount: value })}
+                      amount={line?.amount}
+                      onAmount={(value) => change({ amount: value })}
                     />
                     <Button
                       type="button"
@@ -136,7 +163,9 @@ export default function AllocationLines({
                       disabled={!document.supported}
                       aria-label={`${t(`${LABEL}.fill`)} ${document.code}`}
                       onClick={() =>
-                        change({ amount: Number(document.outstanding) })
+                        change({
+                          amount: toRequestAmount(document.outstanding),
+                        })
                       }
                     >
                       {t(`${LABEL}.fill`)}
@@ -146,17 +175,11 @@ export default function AllocationLines({
                 {needsPaymentAmount && (
                   <Cell>
                     {document.requires_payment_amount && (
-                      <NumberInput
+                      <AmountInput
                         aria-label={`${t(`${LABEL}.payment_amount`)} ${document.code}`}
-                        className="text-left"
-                        decimalScale={4}
-                        allowNegativeValue={false}
-                        maxLength={20}
                         prefix={paymentCurrency ? `${paymentCurrency} ` : ""}
-                        value={line?.payment_amount ?? undefined}
-                        onValueChange={(value) =>
-                          change({ payment_amount: value })
-                        }
+                        amount={line?.payment_amount}
+                        onAmount={(value) => change({ payment_amount: value })}
                       />
                     )}
                   </Cell>

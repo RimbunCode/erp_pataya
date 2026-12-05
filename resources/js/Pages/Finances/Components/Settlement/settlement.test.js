@@ -13,10 +13,36 @@ const invoice = { id: "inv-1", code: "SI-1", currency_code: "IDR" };
 
 describe("toRequestAmount", () => {
   it("membulatkan ke 4 desimal dan mengosongkan isian kosong", () => {
-    expect(toRequestAmount(100.1 + 200.2)).toBe(300.3);
+    expect(toRequestAmount(100.1 + 200.2)).toBe("300.3");
     expect(toRequestAmount("")).toBeNull();
     expect(toRequestAmount(undefined)).toBeNull();
     expect(toRequestAmount(Number.NaN)).toBeNull();
+  });
+});
+
+describe("toRequestAmount dengan string desimal", () => {
+  it("mempertahankan setiap digit nilai besar", () => {
+    expect(toRequestAmount("1234567890123.4567")).toBe("1234567890123.4567");
+    expect(toRequestAmount("9999999999999999.9999")).toBe(
+      "9999999999999999.9999",
+    );
+  });
+
+  it("membulatkan half-up dan merapikan nol", () => {
+    expect(toRequestAmount("1.23455")).toBe("1.2346");
+    expect(toRequestAmount("1234567890123.99995")).toBe("1234567890124");
+    expect(toRequestAmount("007.5000")).toBe("7.5");
+    expect(toRequestAmount("600.0000")).toBe("600");
+    expect(toRequestAmount(".5")).toBe("0.5");
+    expect(toRequestAmount("0.00001")).toBe("0");
+    expect(toRequestAmount("abc")).toBeNull();
+  });
+
+  it("tidak mengirim baris yang menjadi nol sesudah dibulatkan", () => {
+    expect(requestLines([{ id: "a", amount: "0.00001" }])).toEqual([]);
+    expect(requestLines([{ id: "b", amount: "1234567890123.4567" }])).toEqual([
+      { id: "b", amount: "1234567890123.4567", payment_amount: null },
+    ]);
   });
 });
 
@@ -46,7 +72,7 @@ describe("requestLines", () => {
         { id: "b", amount: 0 },
         { id: "c", amount: null, payment_amount: 5 },
       ]),
-    ).toEqual([{ id: "a", amount: 10, payment_amount: null }]);
+    ).toEqual([{ id: "a", amount: "10", payment_amount: null }]);
   });
 });
 

@@ -75,7 +75,7 @@ class PaymentEntryRequest extends BaseFormRequest {
             'paymentable'       => ['nullable', ...$documentRequired, 'array', $noTransferValue],
             'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices'), function (string $attribute, mixed $value, Closure $fail): void {
                 if (! $this->canAccessPaymentable()) {
-                    $fail(__('finances/paymentEntry.errors.branch_forbidden'));
+                    $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
                 }
             }],
             'notes' => ['nullable', 'string'],
@@ -84,7 +84,7 @@ class PaymentEntryRequest extends BaseFormRequest {
                 ['nullable', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAllocationsNotAllowed($settlement, $value, $fail)],
                 [function (string $attribute, mixed $value, Closure $fail) use ($allocationClass): void {
                     if (! app(FinanceBranchAccess::class)->canAccessDocument($allocationClass, $value)) {
-                        $fail(__('finances/paymentEntry.errors.branch_forbidden'));
+                        $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
                     }
                 }],
             ),
@@ -116,6 +116,13 @@ class PaymentEntryRequest extends BaseFormRequest {
             $this->input('date'),
             $this->input('exchange_rate'),
             $this->input('exchange_rate_override_reason'),
+            [
+                'payment_type'     => $this->input('payment_type'),
+                'party_type'       => $this->input('party_type'),
+                'partyable_id'     => $this->input('partyable.id'),
+                'paymentable_id'   => $this->input('paymentable.id'),
+                'allocation_lines' => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
+            ],
         );
         if ($problem !== null) {
             $validator->errors()->add($problem[0], $problem[1]);

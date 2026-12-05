@@ -16,6 +16,7 @@ import PaymentRateField, {
 import PaymentSummary from "@/Pages/Finances/Components/Settlement/PaymentSummary";
 import {
   previewPayload,
+  requestLines,
   splitAllocationErrors,
 } from "@/Pages/Finances/Components/Settlement/settlement";
 import { usePaymentPreview } from "@/Pages/Finances/Components/Settlement/useSettlementRequests";
@@ -288,11 +289,7 @@ export default function Form() {
   if (isForeign) delete previewErrors.exchange_rate;
   const summaryErrors = splitAllocationErrors(
     previewErrors,
-    isUnlinked
-      ? (data.allocations ?? [])
-          .filter((line) => Number(line.amount) > 0)
-          .map((line) => line.id)
-      : [],
+    isUnlinked ? requestLines(data.allocations).map((line) => line.id) : [],
   ).general;
   return (
     <>

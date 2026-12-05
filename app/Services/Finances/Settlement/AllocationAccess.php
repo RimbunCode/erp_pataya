@@ -26,6 +26,20 @@ final class AllocationAccess {
     }
 
     /**
+     * Baris alokasi tersimpan pada draft boleh dilihat (dan karenanya ditulis ulang) pengguna ini: izin melihat alokasi
+     * serta izin dan cabang fakturnya. Posisi sakelar diperiksa pemanggil.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    public function canSeeDraftLine(array $line): bool {
+        $class = $line['document_type'] ?? null;
+
+        return \in_array($class, [SalesInvoice::class, PurchaseInvoice::class], true)
+            && $this->canViewAllocations()
+            && $this->canSelectDocument($class, (string) ($line['document_id'] ?? ''));
+    }
+
+    /**
      * Punya salah satu izin kerja pada Payment Entry.
      *
      * @param  list<string>  $actions
@@ -60,8 +74,13 @@ final class AllocationAccess {
             && $this->canAct($return::class, 'submit', $return);
     }
 
-    /** Alokasi `invoice` hanya dibalik lewat pembatalan pembayarannya (Requirement 5.7). */
-    public function canReverse(PaymentAllocation $allocation): bool {
+    /**
+     * Alokasi `invoice` hanya dibalik lewat pembatalan pembayarannya (Requirement 5.7).
+     *
+     * @param  Model|null  $owner  pemilik jurnalnya (Payment Entry atau retur) bila pemanggil sudah memuatnya
+     * @param  Model|null  $target  faktur tujuannya bila pemanggil sudah memuatnya
+     */
+    public function canReverse(PaymentAllocation $allocation, ?Model $owner = null, ?Model $target = null): bool {
         if ($allocation->status !== PaymentAllocation::STATUS_ACTIVE || $allocation->kind === PaymentAllocation::KIND_INVOICE) {
             return false;
         }
@@ -72,10 +91,12 @@ final class AllocationAccess {
         if (! \in_array($class, [PaymentEntry::class, SalesInvoice::class, PurchaseInvoice::class], true)) {
             return false;
         }
-        $owner = $class::query()->find($id);
+        $owner ??= $class::query()->find($id);
 
         return $owner !== null && $this->canAct($class, 'cancel', $owner)
-            && $this->branches->canAccessDocument((string) $allocation->allocatable_type, (string) $allocation->allocatable_id);
+            && ($target !== null
+                ? $this->branches->canAccess($target->getAttribute('branch_id'))
+                : $this->branches->canAccessDocument((string) $allocation->allocatable_type, (string) $allocation->allocatable_id));
     }
 
     /**

@@ -276,7 +276,11 @@ function PanelBody({ panel, documentType, documentId }) {
  */
 export default function AllocationPanel({ documentType, documentId }) {
   const { t } = useLaravelReactI18n();
-  const panel = usePage().props.allocationPanel;
+  const { allocationPanel: panel, allocationPanelVisible: visible } =
+    usePage().props;
+  // Server hanya mendaftarkan panel bila berlaku; tanpa itu tidak ada yang
+  // dirender (dan tidak ada request deferred).
+  if (!visible) return null;
 
   return (
     <FormPageContent

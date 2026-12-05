@@ -40,11 +40,11 @@ vi.mock("@/Components/NumberInput", () => ({
     <input
       aria-label={props["aria-label"]}
       value={value ?? ""}
-      onChange={(event) =>
-        onValueChange?.(
-          event.target.value === "" ? undefined : Number(event.target.value),
-        )
-      }
+      onChange={(event) => {
+        // Tanda tangan asli: (float, { value: string mentah }).
+        const raw = event.target.value;
+        onValueChange?.(raw === "" ? null : Number(raw), { value: raw });
+      }}
     />
   ),
 }));
@@ -104,6 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   pageProps = {
     preferences: { default_number_format: "#.###,##" },
+    allocationPanelVisible: true,
     allocationPanel: panel(),
   };
   window.route = (name, params) =>
@@ -174,7 +175,7 @@ describe("AllocationPanel", () => {
     });
     expect(routerPost).toHaveBeenCalledWith(
       '/paymentAllocations.applyAdvance/"pe-1"',
-      { allocations: [{ id: "si-2", amount: 500, payment_amount: null }] },
+      { allocations: [{ id: "si-2", amount: "500", payment_amount: null }] },
       expect.any(Object),
     );
     expect(screen.getByText("melebihi sisa uang muka")).toBeInTheDocument();
@@ -250,6 +251,13 @@ describe("AllocationPanel", () => {
     expect(
       screen.getByText("finances.paymentAllocation.ui.panel.hidden"),
     ).toBeInTheDocument();
+  });
+
+  it("tidak merender apa pun bila server tidak mendaftarkan panel", () => {
+    pageProps = { preferences: {}, allocationPanelVisible: false };
+    const { container } = renderPanel();
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("menjelaskan bila tidak berizin", () => {
