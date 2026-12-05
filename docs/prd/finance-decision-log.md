@@ -41,6 +41,8 @@
 | SEC-11 | Afiliasi cabang hanya disimpan dengan `manage_branches`; "cabang utama" hanya cabang perusahaan; afiliasi baru hanya ke cabang perusahaan | Keamanan | DECIDED | 2026-12-05 |
 | SEC-12 | Akun hanya lewat undangan: pendaftaran bebas ditutup; aktivasi hanya lewat tautan bertanda tangan dan berjangka di email undangan | Keamanan | DECIDED | 2026-12-06 |
 | SEC-13 | Peran saat membuat pengguna hanya disimpan dengan `manage_roles` | Keamanan | DECIDED | 2026-12-06 |
+| SEC-14 | Webhook deploy menolak semua permintaan bila token server kosong | Keamanan | DECIDED | 2026-12-06 |
+| SEC-15 | Pilihan alur undangan disetujui; login SSO untuk akun `pre_registered` ditinjau dulu | Keamanan | DECIDED | 2026-12-06 |
 
 ## Persetujuan Laporan Audit
 
@@ -202,6 +204,9 @@ Perbaikan di branch `fix/lookup-permission-ledger`. Semua butir diputuskan pemil
 | SEC-12 | (2026-12-06) Akun hanya lewat undangan. `GET/POST /register` dihapus beserta tautan daftar di halaman login. Akun undangan diaktifkan hanya lewat `invitation/{user}/{hash}`: URL bertanda tangan, berlaku 7 hari (`auth.invitation.expire_days`), mengikat id pengguna dan hash email, hanya untuk akun berstatus diundang yang belum punya kata sandi, sehingga tidak bisa dipakai dua kali. Aktivasi mengisi nama, nama pengguna, dan kata sandi, menandai email terverifikasi, dan membuat status aktif (seperti pendaftaran lama, tanpa syarat cabang; daftar tetap dibatasi SEC-5). Jalur lain ditutup dengan aturan yang sama: login Google tidak lagi membuat akun untuk email yang belum terdaftar; SSO legacy menolak akun berstatus diundang; lupa dan reset kata sandi mengecualikan akun diundang; halaman `/setup` tidak mengaktifkan akun undangan dan menolak perubahan untuk akun undangan tanpa kata sandi; admin yang menyimpan akun undangan tanpa kata sandi tidak mengubah statusnya (persetujuan akun `pre_registered` tetap seperti semula). Undangan bisa dikirim ulang dari halaman pengguna (`users.resendInvitation`, izin `create`); tautan lama tetap berlaku sampai kedaluwarsa, akun aktif, atau email diganti. | `POST /register` publik membuat akun aktif untuk email apa pun, dan siapa pun yang tahu email undangan bisa mengambil alih akun beserta peran dan cabangnya. Jalur lain di atas membuat atau mengaktifkan akun tanpa bukti undangan. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
 | SEC-13 | (2026-12-06) `UserController::store` menyimpan `roles` hanya dengan izin `manage_roles`, sama seperti `update`; tanpa izin itu `roles` diabaikan. | Pemegang izin buat pengguna bisa mengundang pengguna dengan peran apa pun. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
 
+| SEC-14 | (2026-12-06) `DeployWebhookController` menolak semua permintaan bila `services.deploy.webhook_token` kosong, dan membandingkan token dengan `hash_equals`. | Tanpa token server, permintaan tanpa header lolos (`null === null`) sehingga siapa pun bisa menulis changelog dan menandai tiket selesai. | DECIDED (disetujui pemilik produk) |
+| SEC-15 | (2026-12-06) Alur undangan: tautan berlaku 7 hari; aktivasi langsung aktif walau belum punya cabang (daftar tetap dibatasi SEC-5); akun diundang yang sudah punya kata sandi tidak memakai tautan dan disetujui admin lewat simpan pengguna; mengganti email akun diundang mematikan tautan lama dan dikirim ulang lewat tombol. Login SSO legacy untuk akun `pre_registered` dibiarkan sampai daftar akunnya ditinjau di staging (tugas lanjutan). Menutup bagian "menunggu konfirmasi" SEC-12. | Pilihan paling sederhana dengan akses tetap dibatasi cabang dan izin. | DECIDED (disetujui pemilik produk) |
+
 ### Prasyarat migrasi data lama (SEC-8)
 
 Diputuskan pemilik produk 2026-12-05: aturan pengisian cabang untuk pengguna hasil migrasi legacy diputuskan saat pemindahan data lama direncanakan, sesudah skema legacy diperiksa. Alasan: `UserMigrator` tidak memetakan kolom cabang apa pun dari `users` legacy (skema sumber belum diperiksa), dan cabang bawaan yang diisinya hanyalah cadangan ke cabang utama, sehingga tidak boleh dijadikan afiliasi. Sampai aturan itu ada, migrator hanya melaporkan penggunanya, perintah SEC-8 tidak mengisi mereka (cabang bawaannya cabang utama), dan mereka tidak melihat data di daftar sampai diisi manual. Tidak ada perubahan kode.
@@ -214,9 +219,9 @@ Diputuskan pemilik produk 2026-12-05: aturan pengisian cabang untuk pengguna has
 4. Jalankan `php artisan users:backfill-branches`.
 5. Isi manual pengguna di daftar "perlu diisi manual" (cabang bawaan kosong, cabang utama, pelanggan/pemasok, terhapus, atau nonaktif). Pengguna hasil migrasi legacy umumnya masuk daftar ini.
 
-### Pilihan implementer pada SEC-12 (menunggu konfirmasi pemilik produk)
+### Rincian alur undangan pada SEC-12 (disetujui pemilik produk 2026-12-06, lihat SEC-15)
 
-Yang disetujui pemilik produk 2026-12-06: akun hanya lewat undangan dengan tautan bertanda tangan berjangka (SEC-12) dan peran hanya dengan `manage_roles` (SEC-13). Rincian berikut dipilih saat implementasi dan belum dikonfirmasi:
+Selain keputusan pokok SEC-12 dan SEC-13, rincian berikut yang dipilih saat implementasi sudah disetujui; butir SSO legacy disetujui sebagai "ditinjau dulu", dan butir pengalihan browser yang sedang login adalah perilaku bawaan middleware `guest`:
 
 - Masa berlaku tautan 7 hari.
 - Aktivasi membuat status aktif tanpa syarat punya cabang (sama dengan pendaftaran lama; `/setup` dulu mensyaratkan cabang).
