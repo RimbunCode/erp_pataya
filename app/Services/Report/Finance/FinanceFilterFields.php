@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services\Report\Finance;
+
+use App\Enums\Permission;
+use App\Models\Core\Branch;
+use App\Models\Finances\FiscalPeriod;
+use App\Services\Core\PermissionChecker;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Isian bar filter laporan keuangan. Pilihan yang berasal dari data (pihak) dibatasi cabang efektif filter dan izin
+ * modul pemiliknya; pilihan cabang hanya ada bila pengguna memang bebas memilih (U-5-2).
+ */
+final class FinanceFilterFields {
+    public function __construct(
+        private readonly FinanceBranchScope $branches,
+        private readonly LedgerReferenceResolver $references,
+    ) {}
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function trialBalance(): array {
+        return [
+            ...$this->shared(),
+            $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
+        ];
+    }
+
+    /**
+     * @param  array<string, string|null>  $values  nilai filter tersimpan
+     * @return list<array<string, mixed>>
+     */
+    public function ledger(LedgerFilter $filter, array $values, PermissionChecker $permissions): array {
+        $fields = [...$this->shared(), $this->select('account_id', __('report.filter.account_id'), $this->accounts())];
+
+        $partyTypes = [];
+        foreach (LedgerReferenceResolver::PARTY_MODELS as $model) {
+            if ($this->references->allowed($permissions, $model, Permission::Select)) {
+                $partyTypes[$model] = $this->references->typeLabel($model);
+            }
+        }
+        if ($partyTypes !== []) {
+            $fields[] = $this->select('party_type', __('report.filter.party_type'), $this->options($partyTypes), ['party_id']);
+            $selected = $values['party_type'] ?? null;
+            if ($selected !== null && isset($partyTypes[$selected])) {
+                $fields[] = $this->select('party_id', __('report.filter.party_id'), $this->parties($selected, $filter->branchId()));
+            }
+        }
+
+        $types = [];
+        foreach (array_filter([...$this->sourceTypes($filter->branchId()), $filter->selected('source_type')]) as $type) {
+            $types[$type] = $this->references->typeLabel($type);
+        }
+        $fields[] = $this->select('source_type', __('report.filter.source_type'), $this->options($types), ['source_id']);
+
+        // Dokumen sumber dipilih lewat tautan pada baris; isian ini ada agar tetap terbawa dan dapat dikosongkan.
+        if ($filter->selected('source_id') !== null) {
+            $fields[] = $this->select('source_id', __('report.filter.source_id'), [['value' => $filter->selected('source_id'), 'label' => $filter->selected('source_id')]]);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function shared(): array {
+        $periods = FiscalPeriod::query()->orderByDesc('start_date')->get(['id', 'name'])
+            ->map(fn (FiscalPeriod $period) => ['value' => (string) $period->id, 'label' => (string) $period->name])->all();
+
+        $fields = [
+            $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $periods, ['date_from', 'date_to']),
+            ['key' => 'date_from', 'label' => __('report.filter.date_from'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
+            ['key' => 'date_to', 'label' => __('report.filter.date_to'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
+        ];
+
+        if ($this->branches->resolve(null) === null) {
+            $branches = Branch::query()->withoutGlobalScope('country')->select(['id', 'name'])->orderBy('name')->get()
+                ->map(fn (Branch $branch) => ['value' => (string) $branch->id, 'label' => (string) $branch->name])->all();
+            $fields[] = $this->select('branch_id', __('report.filter.branch'), $branches);
+        }
+
+        $fields[] = $this->select('include_legacy', __('report.filter.legacy_unbalanced'), [['value' => '0', 'label' => __('report.filter.excluded')]]);
+
+        return $fields;
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function accounts(): array {
+        return DB::table('accounts')->whereNull('deleted_at')->orderBy('account_number')->get(['id', 'account_number', 'account_name'])
+            ->map(fn ($account) => ['value' => (string) $account->id, 'label' => "{$account->account_number} - {$account->account_name}"])->all();
+    }
+
+    /**
+     * Jenis dokumen sumber jurnal; untuk laporan berbatas cabang hanya yang punya baris di cabang itu.
+     *
+     * @return list<string>
+     */
+    private function sourceTypes(?string $branchId): array {
+        return DB::table('journals')
+            ->whereNotNull('source_type')
+            ->when($branchId !== null, fn (Builder $query) => $query->whereExists(fn (Builder $line) => $line->selectRaw('1')
+                ->from('general_ledgers')
+                ->whereColumn('general_ledgers.journal_id', 'journals.id')
+                ->whereNull('general_ledgers.deleted_at')
+                ->where('general_ledgers.branch_id', $branchId)))
+            ->distinct()
+            ->orderBy('source_type')
+            ->pluck('source_type')
+            ->all();
+    }
+
+    /**
+     * Pihak yang muncul di buku besar pada cabang efektif.
+     *
+     * @param  class-string  $model  salah satu `LedgerReferenceResolver::PARTY_MODELS`
+     * @return list<array{value: string, label: string}>
+     */
+    private function parties(string $model, ?string $branchId): array {
+        $inLedger = DB::table('general_ledgers')
+            ->select('partyable_id')
+            ->whereNull('deleted_at')
+            ->where('partyable_type', $model)
+            ->when($branchId !== null, fn (Builder $query) => $query->where('branch_id', $branchId));
+
+        return $model::query()->whereIn('id', $inLedger)->orderBy('name')->get()
+            ->map(fn ($party) => ['value' => (string) $party->getKey(), 'label' => (string) $party->name])->values()->all();
+    }
+
+    /**
+     * @param  array<string, string>  $labels  nilai => label
+     * @return list<array{value: string, label: string}>
+     */
+    private function options(array $labels): array {
+        $options = [];
+        foreach ($labels as $value => $label) {
+            $options[] = ['value' => $value, 'label' => $label];
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param  list<array{value: string, label: string}>  $options
+     * @param  list<string>  $clears  isian yang dikosongkan saat isian ini berubah
+     * @return array<string, mixed>
+     */
+    private function select(string $key, string $label, array $options, array $clears = []): array {
+        return ['key' => $key, 'label' => $label, 'type' => 'select', 'options' => $options, 'clears' => $clears];
+    }
+}

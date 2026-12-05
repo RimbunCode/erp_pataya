@@ -48,13 +48,13 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - **Validates: Requirements 2.6, 1.5**
 
 - [ ] 4. Trial Balance dan Buku Besar (rilis 1)
-  - [ ] 4.1 `FinancialStatementBuilder` bagian TB (rollup `lft/rgt`, hanya-akun-bertransaksi) + `StatementNode`
+  - [x] 4.1 `FinancialStatementBuilder` bagian TB (rollup `lft/rgt`, hanya-akun-bertransaksi) + `StatementNode`
     - _Requirements: 2.1–2.3_
-  - [ ] 4.2 `TrialBalanceReportController`, `GeneralLedgerDetailReportController` (Row model `LedgerLineRow`, KPI, paginasi, saldo berjalan, filter pihak/sumber, tautan jurnal), entri `ReportCatalog`, rute `/reports/trial-balance` dan `/reports/general-ledger`, ekspor CSV/PDF
+  - [x] 4.2 `TrialBalanceReportController`, `GeneralLedgerDetailReportController` (Row model `LedgerLineRow`, KPI, paginasi, saldo berjalan, filter pihak/sumber, tautan jurnal), entri `ReportCatalog`, rute `/reports/trial-balance` dan `/reports/general-ledger`, ekspor CSV/PDF
     - _Requirements: 2.4–2.7, 11.1–11.2_
-  - [ ] 4.3 `FinanceConsistencyChecker` + `PostingLagIndicator` + banner (TB: debit=kredit; Buku Besar: saldo akhir=TB; lag)
+  - [x] 4.3 `FinanceConsistencyChecker` + `PostingLagIndicator` + banner (TB: debit=kredit; Buku Besar: saldo akhir=TB; lag)
     - _Requirements: 9.1–9.4_
-  - [ ]* 4.4 Write tests
+  - [x]* 4.4 Write tests
     - **P-1** TB seimbang; **P-4** Buku Besar = TB; ekspor; banner lag muncul saat ada `GlPostingStatus` pending/failed; kasus tabel kosong
     - **Validates: Requirements 2.1–2.7, 9.1–9.2**
   - [ ] 4.5 **(Manual, staging)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
@@ -132,6 +132,22 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - `AccountBalanceProjector::void()`: semua jurnal lalu semua akun dikunci di awal secara urut; diulang bila himpunannya bertambah.
 - `FinanceBranchScope`: tanpa pengguna login ditolak.
 - Keputusan pemilik produk 5 Desember 2026 (U-5-1, U-5-2, cara teknis) dicatat di requirements, design, dan decision log.
+
+### Putaran 2: Task 4.1-4.4 (5 Desember 2026)
+
+- Task `*` 4.4 dikerjakan (disetujui pemilik produk lewat arahan "lakukan test", 4 Desember 2026).
+- Task 4.5 (manual, staging) belum dikerjakan; karena itu induk Task 4 belum dicentang.
+- Usulan U-5-3 sampai U-5-9 (requirements) menunggu persetujuan pemilik produk.
+- Entri menu (Task 11.2) belum dibuat, jadi kedua laporan baru dibuka lewat alamat langsung. Halaman, test, dan terjemahannya sebagian dari Task 11.1/11.2 sudah ada, tetapi Task 11 belum dicentang.
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah:
+
+- Laporan (baru): `app/Services/Report/Finance/{AccountBalanceSign,StatementNode,TrialBalanceStatement,FinancialStatementBuilder,TrialBalanceReport,GeneralLedgerReport,LedgerReferenceResolver,FinanceFilterFields,FinanceConsistencyChecker,PostingLagIndicator,FinanceReportNotices,FinanceReportExport}`, `app/Services/Report/Export/{ExportValue,ExportText,ExportAmount,ExportFileResponse}`.
+- Controller: `TrialBalanceReportController`, `GeneralLedgerDetailReportController`, `Concerns/ResolvesFinanceReport` (baru); `ReportExportController`, `ReportRecountController`, `ReportIssueController` (diubah).
+- Diubah: `ReportCatalog`, `ReportDefinition`, `ReportExporter`, `ReportFilterStore`, `ReportIssueReporter`, `LedgerFilter`, `TrialBalanceFilter`, `routes/web.php`, `resources/views/reports/export.blade.php`, `lang/{id,en}/report.php`.
+- Frontend: `Pages/Report/{TrialBalance,GeneralLedgerDetail}.jsx`, `Pages/Report/Components/{FinanceBanners.jsx,formatAmount.js}` (baru); `KpiStrip.jsx`, `ReportFilterBar.jsx` (diubah); test `.rtl.test.jsx`/`.test.js` terkait.
+- Test: `tests/Feature/Report/Finance/{TrialBalanceReportTest,GeneralLedgerReportTest}`, `tests/Support/BuildsLedgerReports` (baru); `ReportExportRecountTest` (jumlah katalog 9 menjadi 11).
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

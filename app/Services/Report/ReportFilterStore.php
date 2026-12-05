@@ -16,6 +16,11 @@ use Illuminate\Http\Request;
 final class ReportFilterStore {
     private const SESSION_PREFIX = 'report_filters.';
 
+    /** Membuang filter tersimpan satu laporan. */
+    public function forget(Request $request, string $report): void {
+        $request->session()->forget(self::SESSION_PREFIX . $report);
+    }
+
     /**
      * @param  list<string>  $keys  kunci filter dasar laporan (nama parameter query)
      * @return array<string, string|null>

@@ -41,7 +41,7 @@ Disetujui pemilik produk. Alasan umum: pemilik produk bukan akuntan dan menyetuj
 | D-20 | Arus Kas metode tidak langsung saja; `cash_flow_category` diisi pengguna; akun tanpa kategori menjadi peringatan | 6.1, 6.4, 6.6 |
 | Q-P5-1 | Invoice tanpa termin jatuh tempo pada tanggal faktur | 7.2 |
 | Q-P5-2 (juga menjawab Q7) | Akses laporan mengikuti izin dan cabang pengguna (cabang utama dapat mengakses semua cabang); tidak meniru laporan eksternal | 11.2 |
-| Task `*` 2.5, 2.6, 3.3 | Dikerjakan (disetujui lewat arahan "lakukan test") | `tasks.md` |
+| Task `*` 2.5, 2.6, 3.3, 4.4 | Dikerjakan (disetujui lewat arahan "lakukan test") | `tasks.md` |
 
 ## Keputusan Pemilik Produk 5 Desember 2026
 
@@ -52,6 +52,20 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 | U-5-1 | Untuk sementara laporan hanya memakai mata uang dasar; pilihan mata uang lain ditolak | 1.5 |
 | U-5-2 | Laporan keuangan dibatasi ke cabang yang dipilih; cabang utama dapat mengakses semua; akun tanpa cabang ditolak | 1.5, 11.2 |
 | Cara teknis putaran 1 | Perbedaan terhadap rancangan awal disetujui: kunci `balance_key`, satu upsert dengan penulis diserialkan lewat kunci baris akun, hitung ulang per akun, bentuk `void()`, dan kolom tambahan view | 3.1, 3.2, 3.4 |
+
+## Usulan Putaran 2, Belum Disetujui
+
+Diterapkan sementara pada Task 4 (5 Desember 2026) dengan pilihan yang paling hati-hati. **Belum disetujui pemilik produk**; kriteria terkait ditandai "(usulan U-5-x)".
+
+| ID | Hal | Yang diterapkan sementara | Kriteria |
+|---|---|---|---|
+| U-5-3 | Izin Neraca Saldo dan Buku Besar | Hanya `select` `GeneralLedger` (sama dengan penjaga lookup); izin `Journal` saja tidak cukup; ekspor memakai izin yang sama, tanpa mewajibkan `export` | 11.2 |
+| U-5-4 | Bentuk halaman Buku Besar | Tabel sendiri per akun, bukan DataTable2: urutan tetap, 50 baris per halaman, tanpa urut kolom, pencarian, dan filter lanjutan; mode semua akun hanya memuat akun yang punya baris dalam rentang | 2.4, 11.1 |
+| U-5-5 | PDF Buku Besar yang besar | Ditolak bila lebih dari 2.000 baris; CSV tanpa batas | 2.7, 12.2 |
+| U-5-6 | Posting lag pada laporan berbatas cabang | Jumlah hanya untuk posting yang dokumennya pasti milik cabang itu; yang cabangnya tidak dapat ditentukan diperingatkan tanpa jumlah | 9.1 |
+| U-5-7 | Tautan dan nama dari modul lain | Tautan jurnal, nomor dan tautan dokumen sumber, nama dan pilihan pihak hanya dengan izin modul pemiliknya | 2.4 |
+| U-5-8 | Penyaring pihak atau dokumen sumber | Saldo awal dan berjalan hanya mencakup baris yang cocok; pemeriksaan "Buku Besar = Neraca Saldo" dilewati dengan keterangan | 2.4, 2.5, 9.2 |
+| U-5-9 | "Hanya akun bertransaksi" | Akun yang punya saldo awal atau mutasi; bawaan menampilkan semua akun | 2.3 |
 
 ## Requirements
 
@@ -76,11 +90,11 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 
 1. THE Trial Balance SHALL menampilkan per akun (daun dan agregat induk mengikuti pohon COA): saldo awal, mutasi debit, mutasi kredit, saldo akhir untuk rentang yang dipilih, dengan total debit = total kredit.
 2. THE saldo awal SHALL = Σ seluruh baris dengan `transaction_date` sebelum awal rentang (bukan hanya dalam tahun fiskal) sehingga laporan konsisten tanpa jurnal penutup.
-3. THE baris akun induk SHALL menjumlahkan turunannya (rollup `lft/rgt`); opsi tampilan "hanya akun bertransaksi".
-4. THE Buku Besar SHALL menampilkan baris jurnal per akun (atau semua akun) dengan saldo berjalan per akun, filter pihak/sumber/cabang, tautan ke jurnal dan dokumen sumber, serta total per akun; urutan `transaction_date` lalu `journal.code` lalu `line_no`.
+3. THE baris akun induk SHALL menjumlahkan turunannya (rollup `lft/rgt`); opsi tampilan "hanya akun bertransaksi" (usulan U-5-9).
+4. THE Buku Besar SHALL menampilkan baris jurnal per akun (atau semua akun) dengan saldo berjalan per akun, filter pihak/sumber/cabang, tautan ke jurnal dan dokumen sumber, serta total per akun; urutan `transaction_date` lalu `journal.code` lalu `line_no` (usulan U-5-4, U-5-7, U-5-8).
 5. THE saldo akhir terakhir pada Buku Besar sebuah akun SHALL sama dengan saldo akhir akun itu pada Trial Balance untuk rentang yang sama.
 6. THE laporan SHALL menggunakan `account_balances` bila tersedia dan konsisten (Requirement 8), selain itu agregasi langsung dari view; hasil keduanya identik.
-7. THE kedua laporan SHALL dapat diekspor CSV dan PDF memakai `ReportExporter`.
+7. THE kedua laporan SHALL dapat diekspor CSV dan PDF memakai `ReportExporter` (batas PDF Buku Besar: usulan U-5-5).
 
 ### Requirement 3: Proyeksi saldo `account_balances`
 
@@ -165,7 +179,7 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 
 #### Acceptance Criteria
 
-1. THE setiap laporan keuangan SHALL menampilkan banner bila terdapat `GlPostingStatus` `pending` atau `failed` yang `created_at`-nya ≤ batas akhir laporan, dengan jumlah dan tautan ke halaman monitoring (selaras D-1 opsi B).
+1. THE setiap laporan keuangan SHALL menampilkan banner bila terdapat `GlPostingStatus` `pending` atau `failed` yang `created_at`-nya ≤ batas akhir laporan, dengan jumlah dan tautan ke halaman monitoring (selaras D-1 opsi B; jumlah pada laporan berbatas cabang: usulan U-5-6).
 2. THE setiap laporan SHALL menjalankan pemeriksaan konsistensi sesuai bentuknya (TB: debit = kredit; Neraca: seimbang; Buku Besar: saldo akhir = TB; Aging: = akun kontrol; Arus Kas: = perubahan kas) memakai pola `ReportConsistencyChecker` dan menampilkan hasilnya.
 3. THE jumlah baris GL tanpa `journal_id` (pra-backfill) dan jurnal `legacy_unbalanced` dalam rentang SHALL ditampilkan sebagai catatan kualitas data.
 4. THE banner dan hasil konsistensi SHALL ikut dalam ekspor PDF.
@@ -184,7 +198,7 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 #### Acceptance Criteria
 
 1. THE halaman laporan baru: `Report/TrialBalance`, `Report/GeneralLedgerDetail`, `Report/IncomeStatement`, `Report/BalanceSheet`, `Report/CashFlow`, `Report/Aging` (piutang/utang), `Report/PartyStatement`, `Report/TaxSummary`, mengikuti pola halaman laporan yang ada (filter, ringkasan/KPI, tabel, ekspor, tombol laporkan masalah).
-2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna: akses mengikuti izin dan cabang pengguna, pengguna cabang utama dapat mengakses semua cabang, dan laporan tidak meniru laporan eksternal (Q-P5-2/Q7, diputuskan 4 Desember 2026). Laporan keuangan SHALL dibatasi ke cabang yang dipilih (cabang aktif): cabang aktif utama bebas memilih semua atau salah satu cabang; cabang aktif lain membatasi laporan ke cabang itu, juga bagi pengguna cabang utama; akun tanpa cabang SHALL ditolak (403), begitu pula cabang aktif yang bukan milik pengguna non-utama. Tidak ada pengecualian peran (U-5-2, diputuskan 5 Desember 2026). Data buku besar dan proyeksi saldo SHALL tidak terbaca lewat endpoint lookup generik tanpa izin `select` `GeneralLedger`.
+2. THE izin laporan SHALL dicek lewat `ReportAccess::canRead` pada modul sumber yang sesuai (`Journal`/`GeneralLedger` untuk TB/GL/LR/Neraca/Arus Kas/Pajak; `SalesInvoice`/`PurchaseInvoice` untuk Aging) dan menghormati pembatasan cabang pengguna: akses mengikuti izin dan cabang pengguna, pengguna cabang utama dapat mengakses semua cabang, dan laporan tidak meniru laporan eksternal (Q-P5-2/Q7, diputuskan 4 Desember 2026). Laporan keuangan SHALL dibatasi ke cabang yang dipilih (cabang aktif): cabang aktif utama bebas memilih semua atau salah satu cabang; cabang aktif lain membatasi laporan ke cabang itu, juga bagi pengguna cabang utama; akun tanpa cabang SHALL ditolak (403), begitu pula cabang aktif yang bukan milik pengguna non-utama. Tidak ada pengecualian peran (U-5-2, diputuskan 5 Desember 2026). Modul sumber Neraca Saldo dan Buku Besar: usulan U-5-3. Data buku besar dan proyeksi saldo SHALL tidak terbaca lewat endpoint lookup generik tanpa izin `select` `GeneralLedger`.
 3. THE statement (Laba Rugi, Neraca, Arus Kas) SHALL dirender sebagai tabel hierarkis (indentasi, subtotal, ekspansi/ciutkan) dan ekspor datar (kolom: kode, nama, level, jumlah, pembanding).
 4. THE entri menu laporan keuangan SHALL didaftarkan sesuai mekanisme Desk/menu project.
 5. THE kunci terjemahan di `lang/id` & `lang/en` (`report.finance.*`) dan `report_rows`; `LocaleKeysTest` hijau; komponen React baru memiliki `.rtl.test.jsx`.
@@ -201,4 +215,4 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 
 ## Pertanyaan yang Menunggu Konfirmasi
 
-D-11, D-19, D-20, Q-P5-1, Q-P5-2, dan Q-P5-3 diputuskan pemilik produk 4 Desember 2026; U-5-1, U-5-2, dan cara teknis putaran 1 diputuskan 5 Desember 2026 (lihat kedua bagian "Keputusan Pemilik Produk"). Tidak ada pertanyaan implementasi putaran 1 yang masih terbuka. Pilihan standar acuan (Q2, Q6) tetap terbuka dan menunggu akuntan.
+D-11, D-19, D-20, Q-P5-1, Q-P5-2, dan Q-P5-3 diputuskan pemilik produk 4 Desember 2026; U-5-1, U-5-2, dan cara teknis putaran 1 diputuskan 5 Desember 2026 (lihat kedua bagian "Keputusan Pemilik Produk"). Tidak ada pertanyaan implementasi putaran 1 yang masih terbuka; usulan putaran 2 (U-5-3 sampai U-5-9) menunggu persetujuan. Pilihan standar acuan (Q2, Q6) tetap terbuka dan menunggu akuntan.

@@ -44,6 +44,9 @@ class ReportRecountController extends Controller {
             abort(403);
         }
 
+        // Laporan dengan jalur export sendiri (keuangan) tidak punya hitung ulang: memuat seluruh barisnya terlalu berat.
+        abort_if($definition->download !== null, 404);
+
         $values = $filterStore->resolve($request, $definition->key, $definition->filterKeys);
         $filter = ($definition->makeFilter)($values);
 

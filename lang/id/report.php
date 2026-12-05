@@ -5,6 +5,10 @@ return [
         'subject'     => 'Laporan :report: KPI tidak cocok dengan tabel',
         'description' => "Filter aktif: :filter\nJumlah baris KPI: :kpi_rows\nJumlah baris tabel: :table_rows\nURL: :url",
         'no_filter'   => 'tidak ada',
+
+        // Pemeriksaan konsistensi laporan keuangan (Finance Fase 5).
+        'check_subject'     => 'Laporan :report: pemeriksaan konsistensi gagal',
+        'check_description' => "Pemeriksaan gagal: :check\nFilter aktif: :filter\nURL: :url",
     ],
 
     'notification' => [
@@ -36,6 +40,8 @@ return [
         'party_id'          => 'Pihak',
         'source_type'       => 'Jenis dokumen sumber',
         'source_id'         => 'Dokumen sumber',
+        'only_active'       => 'Tampilan akun',
+        'only_active_value' => 'Hanya akun bertransaksi',
     ],
 
     'transaction_type' => [
@@ -153,6 +159,109 @@ return [
 
     'team' => [
         'no_pic' => 'Tanpa PIC',
+    ],
+
+    'finance' => [
+        'total'        => 'Total',
+        'balance_type' => [
+            'debit'  => 'Debit',
+            'credit' => 'Kredit',
+        ],
+        'columns' => [
+            'account_number' => 'Nomor Akun',
+            'account_name'   => 'Nama Akun',
+            'level'          => 'Level',
+            'balance_type'   => 'Saldo Normal',
+            'opening'        => 'Saldo Awal',
+            'debit'          => 'Debit',
+            'credit'         => 'Kredit',
+            'closing'        => 'Saldo Akhir',
+            'date'           => 'Tanggal',
+            'journal_code'   => 'Jurnal',
+            'source'         => 'Dokumen Sumber',
+            'party'          => 'Pihak',
+            'description'    => 'Keterangan',
+            'balance'        => 'Saldo',
+        ],
+        'trial_balance' => [
+            'title' => 'Neraca Saldo',
+            'kpi'   => [
+                'opening_debit'  => 'Saldo Awal Sisi Debit',
+                'opening_credit' => 'Saldo Awal Sisi Kredit',
+                'debit'          => 'Mutasi Debit',
+                'credit'         => 'Mutasi Kredit',
+                'closing_debit'  => 'Saldo Akhir Sisi Debit',
+                'closing_credit' => 'Saldo Akhir Sisi Kredit',
+            ],
+        ],
+        'general_ledger' => [
+            'title' => 'Buku Besar',
+            'kpi'   => [
+                'total_line' => 'Jumlah Baris',
+                'debit'      => 'Total Debit',
+                'credit'     => 'Total Kredit',
+                'opening'    => 'Saldo Awal',
+                'closing'    => 'Saldo Akhir',
+            ],
+            'opening_row' => 'Saldo awal',
+            'total_row'   => 'Total akun',
+        ],
+        'check' => [
+            'status' => [
+                'ok'      => 'sesuai',
+                'failed'  => 'TIDAK SESUAI',
+                'skipped' => 'tidak diperiksa',
+            ],
+            'difference'  => 'seharusnya :expected, tercatat :actual',
+            'tb_movement' => [
+                'name' => 'Mutasi debit sama dengan mutasi kredit',
+            ],
+            'tb_closing' => [
+                'name' => 'Saldo akhir sisi debit sama dengan sisi kredit',
+            ],
+            'gl_closing' => [
+                'name'    => 'Saldo akhir Buku Besar sama dengan Neraca Saldo',
+                'skipped' => 'Penyaring pihak atau dokumen sumber aktif, sehingga tidak sebanding dengan Neraca Saldo.',
+                'failed'  => ':count akun berbeda, pertama akun :account.',
+            ],
+        ],
+        'notice' => [
+            'posting_lag'      => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
+            'posting_lag_link' => 'Buka monitoring posting',
+
+            'posting_lag_undetermined' => 'Ada posting jurnal yang belum masuk buku besar dan cabangnya tidak dapat ditentukan. Angka laporan mungkin belum lengkap.',
+            'projection'               => [
+                'failed'         => 'Rekonsiliasi saldo terakhir menemukan selisih. Angka dihitung langsung dari jurnal dan bisa lebih lambat.',
+                'unknown'        => 'Ringkasan saldo belum diverifikasi. Angka dihitung langsung dari jurnal dan bisa lebih lambat.',
+                'stale_timezone' => 'Zona waktu perusahaan berubah sejak rekonsiliasi saldo terakhir. Angka dihitung langsung dari jurnal dan bisa lebih lambat.',
+            ],
+            'missing_journal'   => ':count baris buku besar pada rentang ini belum punya jurnal.',
+            'legacy_unbalanced' => ':count jurnal lama yang tidak seimbang ada pada rentang ini.',
+            'legacy_excluded'   => 'Jurnal itu tidak disertakan dalam angka.',
+            'no_period'         => ':count baris jurnal pada rentang ini tidak masuk periode fiskal mana pun.',
+            'no_balance_type'   => 'Akun tanpa saldo normal disajikan sebagai debit: :accounts.',
+            'tree'              => 'Susunan pohon akun tidak rapi. Angka induk disusun menurut akun induk yang tercatat.',
+            'narrowed'          => 'Penyaring pihak atau dokumen sumber aktif: saldo awal dan saldo berjalan hanya mencakup baris yang cocok.',
+        ],
+        'export' => [
+            'pdf_too_large' => 'PDF Buku Besar dibatasi :limit baris. Persempit rentang atau akun, atau unduh CSV.',
+        ],
+        'page' => [
+            'checks'              => 'Pemeriksaan konsistensi',
+            'report_issue'        => 'Laporkan masalah ini',
+            'report_issue_done'   => 'Ticket :ticket berhasil dibuat dan diteruskan ke tim IT.',
+            'report_issue_failed' => 'Gagal membuat Ticket. Coba lagi.',
+            'expand_all'          => 'Buka semua',
+            'collapse_all'        => 'Ciutkan semua',
+            'toggle'              => 'Buka atau ciutkan :name',
+            'empty'               => 'Tidak ada data untuk filter ini.',
+            'total_account'       => 'Total akun (seluruh rentang)',
+            'opening'             => 'Saldo awal',
+            'carried'             => 'Saldo pindahan dari halaman sebelumnya',
+            'continues'           => 'Akun ini berlanjut ke halaman berikutnya.',
+            'filter_source'       => 'Saring dokumen ini',
+            'legacy'              => 'Jurnal lama tak seimbang',
+        ],
     ],
 
     'group' => 'Laporan',

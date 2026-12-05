@@ -3,6 +3,7 @@
 namespace App\Services\Report;
 
 use App\Models\Model;
+use App\Services\Report\Export\ExportValue;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Support\Collection;
@@ -18,32 +19,14 @@ use Illuminate\Support\Str;
 final class ReportExporter {
     /**
      * @param  array<string, string>  $filterSummary
-     * @param  array<string, int|float>  $kpi  label KPI => nilai
+     * @param  array<string, int|float|ExportValue>  $kpi  label KPI => nilai
      * @param  Collection<int, Model>  $rows
      */
     public function csv(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows): string {
         // Ditulis ke memori, bukan streamDownload: response streaming tidak mendukung withCookie()
         // yang dipakai LanguageMiddleware.
         $out = fopen('php://temp', 'w+');
-
-        // BOM supaya Excel membaca UTF-8 dengan benar.
-        fwrite($out, "\xEF\xBB\xBF");
-
-        fputcsv($out, [$definition->title]);
-        fputcsv($out, [__('report.export.generated_at'), now()->format('d-m-Y H:i')]);
-        fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
-        fputcsv($out, []);
-
-        // Baris KPI di atas header tabel (Req 7.6).
-        foreach ($kpi as $label => $value) {
-            fputcsv($out, [$label, $value]);
-        }
-        fputcsv($out, []);
-
-        fputcsv($out, array_values($definition->columns));
-        foreach ($rows as $row) {
-            fputcsv($out, $this->cells($definition, $row, csv: true));
-        }
+        $this->writeCsv($out, $definition, $filterSummary, $kpi, $rows);
 
         rewind($out);
         $content = stream_get_contents($out);
@@ -53,16 +36,43 @@ final class ReportExporter {
     }
 
     /**
+     * Sama dengan `csv()`, tetapi ditulis baris demi baris ke berkas sementara tanpa menahan isinya di memori; untuk
+     * laporan yang barisnya dibaca per potongan. Pemanggil bertanggung jawab menghapus berkasnya.
+     *
      * @param  array<string, string>  $filterSummary
-     * @param  array<string, int|float>  $kpi
-     * @param  Collection<int, Model>  $rows
+     * @param  array<string, int|float|ExportValue>  $kpi
+     * @param  iterable<object>  $rows
      */
-    public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows): string {
+    public function csvFile(ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows): string {
+        $path = tempnam(sys_get_temp_dir(), 'report');
+        $out  = fopen($path, 'w');
+
+        try {
+            $this->writeCsv($out, $definition, $filterSummary, $kpi, $rows);
+        } catch (\Throwable $e) {
+            fclose($out);
+            unlink($path);
+
+            throw $e;
+        }
+        fclose($out);
+
+        return $path;
+    }
+
+    /**
+     * @param  array<string, string>  $filterSummary
+     * @param  array<string, int|float|ExportValue>  $kpi  label KPI => nilai
+     * @param  Collection<int, Model>  $rows
+     * @param  list<string>  $notes  banner dan hasil pemeriksaan konsistensi laporan
+     */
+    public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows, array $notes = []): string {
         $html = view('reports.export', [
             'title'       => $definition->title,
             'generatedAt' => now()->format('d-m-Y H:i'),
             'filter'      => $this->filterText($filterSummary),
-            'kpi'         => collect($kpi)->map(fn ($value) => $this->number((float) $value))->all(),
+            'notes'       => $notes,
+            'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
             'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false))->all(),
         ])->render();
@@ -84,7 +94,34 @@ final class ReportExporter {
     }
 
     /**
-     * @param  Model  $row
+     * @param  resource  $out
+     * @param  array<string, string>  $filterSummary
+     * @param  array<string, int|float|ExportValue>  $kpi
+     * @param  iterable<object>  $rows
+     */
+    private function writeCsv($out, ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows): void {
+        // BOM supaya Excel membaca UTF-8 dengan benar.
+        fwrite($out, "\xEF\xBB\xBF");
+
+        fputcsv($out, [$definition->title]);
+        fputcsv($out, [__('report.export.generated_at'), now()->format('d-m-Y H:i')]);
+        fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
+        fputcsv($out, []);
+
+        // Baris KPI di atas header tabel (Req 7.6).
+        foreach ($kpi as $label => $value) {
+            fputcsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
+        }
+        fputcsv($out, []);
+
+        fputcsv($out, array_values($definition->columns));
+        foreach ($rows as $row) {
+            fputcsv($out, $this->cells($definition, $row, csv: true));
+        }
+    }
+
+    /**
+     * @param  object  $row
      * @return list<string>
      */
     private function cells(ReportDefinition $definition, $row, bool $csv): array {
@@ -97,6 +134,9 @@ final class ReportExporter {
     }
 
     private function cell(mixed $value, bool $csv): string {
+        if ($value instanceof ExportValue) {
+            return $value->forExport($csv);
+        }
         if ($value === null) {
             return '';
         }

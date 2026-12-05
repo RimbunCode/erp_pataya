@@ -12,12 +12,16 @@
         th { background: #eee; }
         .kpi td { border: none; padding: 2px 6px 2px 0; }
         .kpi .value { font-weight: bold; }
+        .note { font-weight: bold; }
     </style>
 </head>
 <body>
     <h1>{{ $title }}</h1>
     <p>{{ __('report.export.generated_at') }}: {{ $generatedAt }}</p>
     <p>{{ __('report.export.filter') }}: {{ $filter }}</p>
+    @foreach ($notes ?? [] as $note)
+        <p class="note">{{ $note }}</p>
+    @endforeach
 
     @if (count($kpi) > 0)
         <table class="kpi">

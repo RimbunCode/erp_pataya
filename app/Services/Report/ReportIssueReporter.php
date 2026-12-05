@@ -18,6 +18,7 @@ final class ReportIssueReporter {
 
     /**
      * @param  array<string, string>  $filterSummary
+     * @param  string|null  $failedCheck  salah satu `FinanceConsistencyChecker::KEYS` untuk laporan keuangan
      */
     public function report(
         string $reportName,
@@ -25,6 +26,7 @@ final class ReportIssueReporter {
         int $kpiRows,
         int $tableRows,
         string $url,
+        ?string $failedCheck = null,
     ): Ticket {
         $role = $this->issueRole();
 
@@ -33,7 +35,7 @@ final class ReportIssueReporter {
             'priority'  => 'high',
             'status'    => 'new',
             'progress'  => 0,
-            'subject'   => __('report.issue.subject', ['report' => $reportName]),
+            'subject'   => __($failedCheck === null ? 'report.issue.subject' : 'report.issue.check_subject', ['report' => $reportName]),
             'assign_to' => ['id' => $role->id, 'type' => 'role'],
         ]);
 
@@ -41,13 +43,12 @@ final class ReportIssueReporter {
         // `content` dirender sebagai HTML (Tickets/Show.jsx), sedangkan reportName,
         // filterSummary, dan url seluruhnya berasal dari request klien — escape tiap
         // nilai supaya markup yang diselipkan tersimpan sebagai teks, bukan markup.
+        $values = ['filter' => e($this->formatFilter($filterSummary)), 'url' => e($url)];
+
         $ticket->responses()->update([
-            'content' => __('report.issue.description', [
-                'filter'     => e($this->formatFilter($filterSummary)),
-                'kpi_rows'   => $kpiRows,
-                'table_rows' => $tableRows,
-                'url'        => e($url),
-            ]),
+            'content' => $failedCheck === null
+                ? __('report.issue.description', $values + ['kpi_rows' => $kpiRows, 'table_rows' => $tableRows])
+                : __('report.issue.check_description', $values + ['check' => __("report.finance.check.{$failedCheck}.name")]),
         ]);
 
         Notification::send($ticket->assignedUsers(), new ReportIssueNotification($ticket, $reportName));

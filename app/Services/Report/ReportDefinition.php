@@ -6,6 +6,7 @@ use App\Models\Model;
 use App\Models\Scopes\DataTableScope;
 use Closure;
 use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Definisi satu laporan untuk jalur export dan hitung ulang (spec modul-laporan, Req 5.6 dan 7).
@@ -24,6 +25,10 @@ final class ReportDefinition {
      * @param  Closure(Collection): array<string, int|float>  $recount
      * @param  array<string, string>  $kpiLabels  nama KPI => label
      * @param  array<string, string>  $columns  atribut baris => label kolom export
+     * @param  (Closure(ReportFilter, string, self): Response)|null  $download  jalur export sendiri (laporan keuangan:
+     *                                                                          baris bukan dari `rows()` atau dibaca per
+     *                                                                          potongan). Laporan seperti ini tidak punya
+     *                                                                          hitung ulang; konsistensinya diperiksa sendiri.
      */
     public function __construct(
         public readonly string $key,
@@ -36,6 +41,7 @@ final class ReportDefinition {
         public readonly Closure $recount,
         public readonly array $kpiLabels,
         public readonly array $columns,
+        public readonly ?Closure $download = null,
     ) {}
 
     /**

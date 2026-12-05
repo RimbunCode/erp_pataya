@@ -242,6 +242,19 @@ D-19 (4 Desember 2026) memutuskan bahwa proyeksi diperbarui dalam transaksi post
 4. `void()` menerima closure (himpunan jurnal, baris, dan perubahan), bukan satu `Journal`.
 5. View memuat kolom tambahan `journal_status`, `journal_posted_at`, `line_no`, `account_type`, `journal_missing`, `legacy_unbalanced`.
 
+## Catatan Implementasi Putaran 2: Neraca Saldo dan Buku Besar (5 Desember 2026)
+
+Butir yang menyangkut perilaku adalah usulan U-5-3 sampai U-5-9 di requirements (**belum disetujui**).
+
+- **Rute:** `/reports/trial-balance` (`reports.trialBalance`) dan `/reports/general-ledger` (`reports.generalLedger`); ekspor lewat `/reports/export/{trial_balance|general_ledger}/{csv|pdf}`. Izin `select` `GeneralLedger` (hanya-pembuat ditolak), cabang lewat `FinanceBranchScope` saat filter dibuat. Hitung ulang KPI (`/reports/recount`) tidak tersedia (404) untuk keduanya.
+- **Ekspor:** `ReportDefinition` mendapat `download` (jalur ekspor sendiri, `FinanceReportExport`). Sel ekspor keuangan memakai `ExportValue`: teks tidak ditebak sebagai angka (nomor akun `1251.1` tetap), uang diformat dari string tanpa `float`, teks CSV berawalan karakter rumus diberi tanda petik. CSV ditulis ke berkas sementara (`ExportFileResponse`, agar `LanguageMiddleware::withCookie` tetap jalan); Buku Besar dibaca per 1.000 baris dengan penanda posisi per akun. PDF memuat banner dan hasil pemeriksaan.
+- **Rollup Neraca Saldo:** pohon disusun dari `parent_id` (sumber `lft`/`rgt`); hasilnya sama selama pohon konsisten, dan bila tidak ditampilkan peringatan. Yang dijumlahkan saldo mentah (debit - kredit), baru disajikan menurut `balance_type` tiap baris. Akun terhapus tetap muncul bila punya nilai.
+- **Buku Besar:** tanpa macro `dataTable()`; dari request hanya dibaca kunci `LedgerFilter` dan `page`. Urutan: nomor akun, id akun, `transaction_date`, `COALESCE(journal_code,'')`, `COALESCE(line_no,0)`, id. Saldo berjalan halaman = saldo awal akun + jumlah baris akun itu sebelum baris pertama halaman.
+- **Pemeriksaan "Buku Besar = Neraca Saldo":** saldo awal kedua laporan berasal dari `BalanceReader`, jadi yang dibandingkan secara mandiri adalah mutasi rentang (agregasi view). Selisih proyeksi pada periode sebelum rentang dideteksi `finance:reconcile-balances`, bukan oleh pemeriksaan ini.
+- **Laporkan masalah:** endpoint yang sama menerima `check` (kunci `FinanceConsistencyChecker::KEYS`) agar Ticket menyebut pemeriksaan yang gagal.
+- **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder` untuk kedua laporan (KPI dari total eksak); tambahan `TrialBalanceReport`, `GeneralLedgerReport`, `FinanceReportExport`, `FinanceReportNotices`, `FinanceFilterFields`, `LedgerReferenceResolver`.
+- **Kinerja** (Requirement 12.1-12.2) belum diukur (Task 9). Buku Besar menjumlahkan seluruh populasi filter pada setiap halaman.
+
 ## Hasil Verifikasi Task 1 (4 Desember 2026)
 
 ### Audit bagan akun (Task 1.2)

@@ -40,6 +40,23 @@ describe("KpiStrip", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("memformat uang laporan keuangan dari string tanpa kehilangan angka", () => {
+    render(
+      <KpiStrip
+        items={[
+          {
+            key: "debit",
+            label: "Debit",
+            value: "1234567890123456.7891",
+            type: "amount",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(/1.234.567.890.123.456.7891/)).toBeInTheDocument();
+  });
+
   it("memberi penanda pada item hasil hitung ulang", () => {
     render(
       <KpiStrip

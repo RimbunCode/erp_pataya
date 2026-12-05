@@ -3,10 +3,12 @@
 namespace App\Services\Report;
 
 use App\Models\Asset\AssetService;
+use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseOrder;
+use App\Models\Report\LedgerLineRow;
 use App\Models\Report\PurchaseInvoiceReportRow;
 use App\Models\Report\PurchaseReportRow;
 use App\Models\Report\SalesInvoiceReportRow;
@@ -17,6 +19,12 @@ use App\Models\Report\StockMutationRow;
 use App\Models\Report\TeamActivityRow;
 use App\Models\Report\WorkOrderMonitoringRow;
 use App\Models\Sales\SalesOrder;
+use App\Services\Core\PermissionChecker;
+use App\Services\Report\Finance\FinanceReportExport;
+use App\Services\Report\Finance\GeneralLedgerReport;
+use App\Services\Report\Finance\LedgerFilter;
+use App\Services\Report\Finance\TrialBalanceFilter;
+use App\Services\Report\Finance\TrialBalanceReport;
 use App\Services\Report\Purchase\PurchaseFilter;
 use App\Services\Report\Purchase\PurchaseKpiBuilder;
 use App\Services\Report\PurchaseInvoice\PurchaseInvoiceFilter;
@@ -35,10 +43,11 @@ use App\Services\Report\TeamActivity\TeamActivityFilter;
 use App\Services\Report\TeamActivity\TeamActivityKpiBuilder;
 use App\Services\Report\WorkOrder\WorkOrderMonitoringFilter;
 use App\Services\Report\WorkOrder\WorkOrderMonitoringKpiBuilder;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
- * Katalog sembilan laporan untuk export dan hitung ulang akurat. Kunci laporan sama dengan
+ * Katalog laporan untuk export dan hitung ulang akurat (sembilan laporan operasional dan laporan keuangan). Kunci laporan sama dengan
  * REPORT_KEY pada tiap controller, sehingga filter yang tersimpan di session cocok.
  */
 final class ReportCatalog {
@@ -339,10 +348,53 @@ final class ReportCatalog {
                     'description'      => __('report.columns.description'),
                 ],
             ),
+
+            TrialBalanceReport::KEY => $this->ledgerReport(
+                key: TrialBalanceReport::KEY,
+                title: __('report.finance.trial_balance.title'),
+                filterKeys: TrialBalanceFilter::REQUEST_KEYS,
+                makeFilter: fn (array $values) => TrialBalanceFilter::fromValues($values),
+                columns: ['account_number', 'account_name', 'level', 'balance_type', 'opening', 'debit', 'credit', 'closing'],
+                download: fn (TrialBalanceFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->trialBalance($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
+
+            GeneralLedgerReport::KEY => $this->ledgerReport(
+                key: GeneralLedgerReport::KEY,
+                title: __('report.finance.general_ledger.title'),
+                filterKeys: LedgerFilter::KEYS,
+                makeFilter: fn (array $values) => LedgerFilter::fromValues($values),
+                columns: ['account_number', 'account_name', 'date', 'journal_code', 'source', 'party', 'description', 'debit', 'credit', 'balance'],
+                download: fn (LedgerFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->generalLedger($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
         ];
     }
 
     public function find(string $key): ?ReportDefinition {
         return $this->all()[$key] ?? null;
+    }
+
+    /**
+     * Laporan dari buku besar (Finance Fase 5): izin mengikuti `GeneralLedger`, ekspor lewat `FinanceReportExport`,
+     * tanpa KPI hitung ulang.
+     *
+     * @param  list<string>  $filterKeys
+     * @param  list<string>  $columns  atribut baris ekspor; labelnya `report.finance.columns.{atribut}`
+     */
+    private function ledgerReport(string $key, string $title, array $filterKeys, Closure $makeFilter, array $columns, Closure $download): ReportDefinition {
+        return new ReportDefinition(
+            key: $key,
+            title: $title,
+            permissionModel: GeneralLedger::class,
+            rowModel: LedgerLineRow::class,
+            filterKeys: $filterKeys,
+            makeFilter: $makeFilter,
+            kpi: fn () => new ReportKpi([], 0),
+            recount: fn () => [],
+            kpiLabels: [],
+            columns: array_combine($columns, array_map(fn (string $column) => __("report.finance.columns.{$column}"), $columns)),
+            download: $download,
+        );
     }
 }
