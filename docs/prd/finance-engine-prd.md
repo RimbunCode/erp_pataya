@@ -163,7 +163,7 @@ Status: **DECIDED** = sudah ditetapkan (mis. dari spec terdahulu); **PROPOSED** 
 | D-8 | Backfill: kelompokkan GL lama per dokumen (`referenceable_type` + `referenceable_id`), dipecah per tanggal hanya bila dokumen punya posting di hari berbeda (alasan N-3); yang tak seimbang ditandai, tidak dipaksa | **DECIDED** (2026-11-04; mengubah rumusan lama) | 1 |
 | D-9 | Valuasi persediaan & COGS memakai stock ledger existing | DECIDED (di luar cakupan) | — |
 | D-10 | IFRS 15/16, impairment di luar cakupan | DECIDED (di luar cakupan) | — |
-| D-11 | Standar akuntansi acuan (SAK/PSAK vs IFRS penuh) | **DITUNDA (2026-11-03)**, menunggu akuntan (Q2) | 0 |
+| D-11 | Standar akuntansi acuan (SAK/PSAK vs IFRS penuh) | **DISETUJUI SEBAGIAN 4 Desember 2026 (pemilik produk):** laporan versi dasar bersusunan umum, disesuaikan akuntan nanti; pilihan standar tetap menunggu akuntan (Q2) | 0 |
 | D-12 | Penanganan pajak dalam jurnal: PPN Masukan/Keluaran sebagai akun terpisah, PPh sebagai utang/piutang pajak | **DISETUJUI pemilik produk 22 November 2026 sebagai usulan PRD (implementasi di Fase 3, tax engine; tanpa implementasi di Fase 2)** | 3 |
 | D-13 | Perilaku pembatalan dokumen: ganti soft-delete GL (perilaku sekarang) dengan jurnal pembalik | **DECIDED 2026-11-21: opsi A**, pembatalan menghapus jurnal (soft-delete dipertahankan) | 2 |
 | D-14 | Jurnal manual (Journal Voucher) oleh pengguna: masuk Fase 1 sebagai task opsional | **DECIDED** (2026-11-04) | 1 |
@@ -171,8 +171,8 @@ Status: **DECIDED** = sudah ditetapkan (mis. dari spec terdahulu); **PROPOSED** 
 | D-16 | Kebijakan tipe kurs: invoice/pembayaran (`transaction`), akhir periode (`closing`), kurs pajak | **DISETUJUI 2026-11-28 (pemilik produk; Q-P4-D): `transaction` dan `closing`; `spot` tidak dipakai di Fase 4** | 4 |
 | D-17 | Pengakuan selisih kurs terealisasi saat pelunasan dan toleransi selisih kecil | **DISETUJUI 2026-11-28 (pemilik produk; Q-P4-D): toleransi `finance_payment_tolerance` default 0**; dilengkapi 4 Desember 2026: kelebihan receh (≤ 0,005) selalu menjadi selisih, toleransi maksimum 1.000 | 4 |
 | D-18 | Granularitas alokasi pembayaran: per invoice (termin tetap dipelihara jalur existing) | **DISETUJUI 2026-11-28 (pemilik produk; Q-P4-D)** | 4 |
-| D-19 | Proyeksi saldo `account_balances` diperbarui dalam transaksi posting | PROPOSED | 5 |
-| D-20 | Klasifikasi arus kas per akun: siapa mengisi, metode tidak langsung saja atau juga langsung | **PENDING** (akuntan) | 5 |
+| D-19 | Proyeksi saldo `account_balances` diperbarui dalam transaksi posting | **DISETUJUI 4 Desember 2026 (pemilik produk)**, dengan perintah hitung ulang | 5 |
+| D-20 | Klasifikasi arus kas per akun: siapa mengisi, metode tidak langsung saja atau juga langsung | **DISETUJUI 4 Desember 2026 (pemilik produk):** metode tidak langsung saja; `cash_flow_category` diisi pengguna; akun tanpa kategori menjadi peringatan | 5 |
 | D-21 | **Tanggal pembukuan**: tanggal dokumen vs tanggal approve (perilaku sekarang) | **PENDING** | 6 (berdampak ke 1–6) |
 | D-22 | Kebijakan soft close vs hard close dan pemegang izin | **PENDING** | 6 |
 | D-23 | Penutupan/pembukaan periode wajib berurutan | **PENDING** | 6 |
@@ -247,6 +247,8 @@ Diskon belum diposting ke GL (hanya dipakai sebagai pengurang basis pajak). Fase
 Dokumen sumber merujuk IAS/IFRS. Perusahaan di Indonesia umumnya mengikuti SAK/PSAK. Pilihan memengaruhi struktur laporan (Fase 5), kebijakan FX (Fase 4/6), dan penyajian pajak. Dibutuhkan masukan dari akuntan sebelum desain Fase 5 difinalkan.
 
 **Keputusan pemilik produk (2026-11-03): ditunda.** Alasan: menunggu akuntan (Q2); paling lambat sebelum desain Fase 5 difinalkan (PRD); berdampak juga ke Fase 4/6.
+
+**Keputusan pemilik produk (4 Desember 2026):** laporan Fase 5 dibuat versi dasar dengan susunan umum, disesuaikan nanti oleh akuntan. Alasan: pemilik produk bukan akuntan dan menyetujui rekomendasi; produksi belum punya data. Pilihan SAK/PSAK vs IFRS tetap menunggu akuntan (Q2).
 
 ## 8. Persyaratan Fungsional
 
@@ -347,7 +349,7 @@ Setiap spec berisi `requirements.md`, `design.md`, `tasks.md`, dan `.config.kiro
 | 2 | [`finance-p2-posting-engine`](../../.kiro/specs/finance-p2-posting-engine/requirements.md) | Sedang berjalan: Sprint A–D selesai (peta rule `[TODO]` sudah dilengkapi, Task 1.1); semua 10 jenis dokumen dinyalakan ke `on` di staging 2026-11-21 dan Task 7.4/8.5 dinyatakan selesai oleh pemilik produk (Q-P2-1); D-13 diputuskan 2026-11-21 (opsi A, Task 11 dikeluarkan). Sisa: 10 (gated D-1), 12, 13 (Q-P2-5 diputuskan 2026-11-21; Task 13.1-13.3 diimplementasikan 22 November 2026 di branch `feat/finance-p2-discount-split`, belum merge), 14; Task 1.3 tidak berlaku sekarang (2026-12-02, pemilik produk: produksi belum punya data; dijalankan saat COA produksi dibuat, sebelum Posting Profile produksi diaktifkan) |
 | 3 | [`finance-p3-tax-engine`](../../.kiro/specs/finance-p3-tax-engine/requirements.md) | Draft; D-12 disetujui 22 November 2026 (implementasi di fase ini), D-15 disetujui 2026-11-15 |
 | 4 | [`finance-p4-ar-ap-fx`](../../.kiro/specs/finance-p4-ar-ap-fx/requirements.md) | Berjalan; D-16, D-17, D-18 disetujui 28 November 2026 |
-| 5 | [`finance-p5-reporting`](../../.kiro/specs/finance-p5-reporting/requirements.md) | Draft; menunggu D-11, D-20 |
+| 5 | [`finance-p5-reporting`](../../.kiro/specs/finance-p5-reporting/requirements.md) | Berjalan; D-11 (versi dasar), D-19, D-20 disetujui 4 Desember 2026 |
 | 6 | [`finance-p6-closing-revaluation`](../../.kiro/specs/finance-p6-closing-revaluation/requirements.md) | Draft; menunggu D-21…D-24 |
 
 > Spec fase yang lebih jauh ditulis berdasarkan keadaan kode hari ini dan akan **divalidasi ulang** (Task 1 setiap spec) setelah fase sebelumnya selesai; temuan baru dapat mengubah desain. Jangan memperlakukan `design.md` Fase 3–6 sebagai final.
@@ -448,7 +450,7 @@ Catatan lingkungan: test suite memakai SQLite `:memory:` sedangkan dev DB MySQL 
 | Q4 | ~~Apakah multi-company direncanakan dalam 12 bulan (D-4)?~~ Dijawab 2026-10-18: satu perusahaan | — |
 | Q5 | D-1: opsi A, B, atau C? | Fase 2 |
 | Q6 | Format laporan resmi yang dibutuhkan (SAK/PSAK, format e-Faktur/SPT)? | Fase 5 |
-| Q7 | Apakah ada laporan keuangan eksternal yang saat ini dibuat manual di luar ERP dan harus direplikasi? | Fase 5 |
+| Q7 | ~~Apakah ada laporan keuangan eksternal yang saat ini dibuat manual di luar ERP dan harus direplikasi?~~ Dijawab pemilik produk 4 Desember 2026: tidak meniru laporan eksternal | Fase 5 |
 | Q-BR-1 | Kapan `feat/finance-engine` digabung ke `dev-1`? **Dijawab pemilik produk 2026-11-07: hingga semua tahapan Finance Engine selesai.** Konsekuensi untuk urutan dua rilis BR-7 dicatat sebagai Q-BR-2 (lihat decision log) | Dijawab |
 | Q-BR-2 | Akibat Q-BR-1 terhadap BR-7: bagaimana backfill dan verifikasinya di staging dan produksi dipenuhi bila merge ke `dev-1` baru setelah semua fase selesai. **Dijawab pemilik produk 2026-11-07: opsi (c)**, yaitu backfill dan verifikasi per fase lewat `workflow_dispatch` dari `feat/finance-engine`, dan Rilis 2 (NOT NULL) dikeluarkan dari penggabungan akhir ke `dev-1` serta dikirim terpisah setelah backfill produksi terverifikasi | Dijawab |
 

@@ -8,43 +8,43 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 **Aturan eksekusi**:
 - Jangan mengubah laporan operasional existing (`tests/Feature/Report/*` harus hijau).
-- Task statement (Laba Rugi/Neraca/Arus Kas) menunggu keputusan D-11/D-20 dan klasifikasi akun oleh akuntan untuk finalisasi format; kerangka teknis boleh dikerjakan lebih dulu.
+- Task statement (Laba Rugi/Neraca/Arus Kas) dibuat versi dasar bersusunan umum (D-11) dengan arus kas metode tidak langsung (D-20), diputuskan pemilik produk 4 Desember 2026; format final disesuaikan akuntan kemudian.
 - Jangan menebak klasifikasi akun yang tidak jelas; tampilkan sebagai peringatan.
 - Task `*` opsional; konfirmasi sebelum dilewati.
 
 ## Tasks
 
 - [ ] 1. Verifikasi dan audit
-  - [ ] 1.1 Baca `ReportExporter` (`csv`, `pdf`), `ReportFilter`, `ReportKpi`, `ReportConsistencyChecker`, `ReportAccess`, `ReportFilterStore`, satu controller laporan (`SalesInvoiceReportController`), halaman `Report/SalesInvoice.jsx`, dan migration view `create_report_sales_invoice_view`; tentukan kebutuhan adaptor ekspor untuk statement (hapus `[TODO]` di design)
+  - [x] 1.1 Baca `ReportExporter` (`csv`, `pdf`), `ReportFilter`, `ReportKpi`, `ReportConsistencyChecker`, `ReportAccess`, `ReportFilterStore`, satu controller laporan (`SalesInvoiceReportController`), halaman `Report/SalesInvoice.jsx`, dan migration view `create_report_sales_invoice_view`; tentukan kebutuhan adaptor ekspor untuk statement (hapus `[TODO]` di design)
     - _Requirements: 1.4, 11.1–11.3_
-  - [ ] 1.2 Audit COA aktual: setiap akun berklasifikasi `root_type`/`report_type`/`balance_type` konsisten dengan induknya; akun HPP; akun ekuitas "Laba"; laporkan anomali ke akuntan (Q-P5-3)
+  - [x] 1.2 Audit COA aktual: setiap akun berklasifikasi `root_type`/`report_type`/`balance_type` konsisten dengan induknya; akun HPP; akun ekuitas "Laba"; laporkan anomali ke akuntan (Q-P5-3). _(Diaudit terhadap seeder dan struktur karena produksi belum punya data; anomali di design.md.)_
     - _Requirements: 4.1, 5.2_
-  - [ ] 1.3 Verifikasi cara pembatasan cabang diterapkan pada laporan (`DataTableScope::applyBranchFilter`, `BranchScopeCache`) dan cara menerapkannya pada query agregat non-DataTable
+  - [x] 1.3 Verifikasi cara pembatasan cabang diterapkan pada laporan (`DataTableScope::applyBranchFilter`, `BranchScopeCache`) dan cara menerapkannya pada query agregat non-DataTable
     - _Requirements: 7.6, 11.2_
   - [ ] 1.4 Ukur ukuran `general_ledgers` di staging/produksi untuk menetapkan target kinerja realistis
     - _Requirements: 12.1_
 
-- [ ] 2. Proyeksi saldo dan view dasar
-  - [ ] 2.1 Migration `create_account_balances_table` + model `AccountBalance`; migration `create_report_ledger_line_view` (pola view existing, aman SQLite) + model `LedgerLineRow`; test `initPermissions()` untuk model baru
+- [x] 2. Proyeksi saldo dan view dasar
+  - [x] 2.1 Migration `create_account_balances_table` + model `AccountBalance`; migration `create_report_ledger_line_view` (pola view existing, aman SQLite) + model `LedgerLineRow`; test `initPermissions()` untuk model baru
     - _Requirements: 1.1–1.3, 1.6, 3.1_
-  - [ ] 2.2 `AccountBalanceProjector::apply()` dipanggil di dalam `JournalService::post()` (satu transaksi); optimasi upsert per driver; penjaga duplikasi baris `NULL`
+  - [x] 2.2 `AccountBalanceProjector::apply()` dipanggil di dalam `JournalService::post()` (satu transaksi); optimasi upsert per driver; penjaga duplikasi baris `NULL`
     - _Requirements: 3.2, 3.8_
-  - [ ] 2.3 `AccountBalanceProjector::void()` dan panggil dari hook `Submitable` (legacy cancel) pada titik yang sama dengan penandaan `voided`
+  - [x] 2.3 `AccountBalanceProjector::void()` dan panggil dari hook `Submitable` (legacy cancel) pada titik yang sama dengan penandaan `voided`
     - _Requirements: 3.5_
-  - [ ] 2.4 `rebuild()` + `finance:rebuild-balances {--from=} {--to=} {--dry-run}` (chunk, idempoten) dan `finance:reconcile-balances` (jadwal harian; status hijau/merah disimpan untuk `BalanceReader`)
+  - [x] 2.4 `rebuild()` + `finance:rebuild-balances {--from=} {--to=} {--dry-run}` (chunk, idempoten) dan `finance:reconcile-balances` (jadwal harian; status hijau/merah disimpan untuk `BalanceReader`)
     - _Requirements: 3.4, 3.6–3.7_
-  - [ ]* 2.5 Write tests proyeksi
+  - [x]* 2.5 Write tests proyeksi
     - **P-3** proyeksi = agregasi view pada dataset acak (posting, reversal, void legacy); **P-7** void legacy; **P-8** rebuild idempoten; transaksi posting gagal tidak menyisakan proyeksi; baris tanpa periode
     - **Validates: Requirements 3.1–3.8**
-  - [ ]* 2.6 Write tests view: baris soft-deleted dan jurnal `voided` tidak muncul; `reversed` muncul; baris tanpa `journal_id` tetap muncul; `legacy_unbalanced` bertanda
+  - [x]* 2.6 Write tests view: baris soft-deleted dan jurnal `voided` tidak muncul; `reversed` muncul; baris tanpa `journal_id` tetap muncul; `legacy_unbalanced` bertanda
     - **Validates: Requirements 1.1–1.3**
 
-- [ ] 3. Pembaca saldo dan filter
-  - [ ] 3.1 `BalanceReader` (`trialBalance`, `closingBalance`, `usesProjection`; sumber proyeksi vs view; rentang memotong periode)
+- [x] 3. Pembaca saldo dan filter
+  - [x] 3.1 `BalanceReader` (`trialBalance`, `closingBalance`, `usesProjection`; sumber proyeksi vs view; rentang memotong periode)
     - _Requirements: 2.1–2.2, 2.6_
-  - [ ] 3.2 `TrialBalanceFilter`, `LedgerFilter` (+ `KEYS`, `applyTo`, `toSummary`) dan filter bersama (rentang/periode, cabang, mata uang, opsi legacy)
+  - [x] 3.2 `TrialBalanceFilter`, `LedgerFilter` (+ `KEYS`, `applyTo`, `toSummary`) dan filter bersama (rentang/periode, cabang, mata uang, opsi legacy)
     - _Requirements: 1.5_
-  - [ ]* 3.3 Write tests: hasil proyeksi = hasil view (identik); rentang memotong periode; pembatasan cabang (**P-10**)
+  - [x]* 3.3 Write tests: hasil proyeksi = hasil view (identik); rentang memotong periode; pembatasan cabang (**P-10**)
     - **Validates: Requirements 2.6, 1.5**
 
 - [ ] 4. Trial Balance dan Buku Besar (rilis 1)
@@ -121,4 +121,23 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 - Fase 6 menambah jurnal penutup dan status periode; Neraca/Laba Berjalan sudah disiapkan agar tetap benar sebelum dan sesudah penutupan (Req. 5.2).
 - Jangan menduplikasi query sub-ledger di laporan; gunakan `PartyLedgerService`.
-- Jika Task 1.1 menunjukkan `ReportExporter` tidak cocok untuk statement, buat adaptor minimal alih-alih menyalin pola ekspor.
+- Task 1.1: `ReportExporter` cocok untuk baris objek, jadi adaptor tidak dibuat. Task 4/5 harus menangani nomor akun bertitik (`1251.1`) yang diformat sebagai angka oleh exporter.
+- Task `*` 2.5, 2.6, dan 3.3 dikerjakan (disetujui pemilik produk lewat arahan "lakukan test", 4 Desember 2026).
+- Task 1.4 (ukur `general_ledgers` di staging) manual dan belum dikerjakan; karena itu induk Task 1 belum dicentang.
+- Sesudah deploy: jalankan `finance:rebuild-balances` lalu `finance:reconcile-balances` (lihat Rollout di design).
+
+### Putaran perbaikan 1 (5 Desember 2026)
+
+- Keamanan: `LedgerLineRow` dan `AccountBalance` mewajibkan izin `select` `GeneralLedger` pada endpoint lookup generik (`LedgerModelLookupPermissionTest`).
+- `AccountBalanceProjector::void()`: semua jurnal lalu semua akun dikunci di awal secara urut; diulang bila himpunannya bertambah.
+- `FinanceBranchScope`: tanpa pengguna login ditolak.
+- Keputusan pemilik produk 5 Desember 2026 (U-5-1, U-5-2, cara teknis) dicatat di requirements, design, dan decision log.
+
+### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
+
+- Migration: `2026_12_04_100010_create_account_balances_table`, `2026_12_04_100011_create_report_ledger_line_view`.
+- Model: `Finances/AccountBalance`, `Report/LedgerLineRow`.
+- Ledger: `AccountBalanceProjector`, `AccountBalanceBucket`, `AccountBalanceReconciler`, `BalanceProjectionStatus`, `RebuildReport` (baru); `JournalService`, `FiscalPeriodService`, `JournalBackfillService`, `SalesInvoiceService`, `Traits/Submitable` (diubah).
+- Laporan: `app/Services/Report/Finance/{BalanceReader,DateRange,FinanceBranchScope,FinanceReportFilter,TrialBalanceFilter,LedgerFilter}`.
+- Perintah dan jadwal: `RebuildBalancesCommand`, `ReconcileBalancesCommand`, `routes/console.php`; `lang/{id,en}/report.php`.
+- Test: `AccountSeederClassificationAuditTest`, `Ledger/AccountBalanceProjectorTest`, `Ledger/LedgerLineViewTest`, `Report/Finance/{BalanceReaderTest,FinanceReportFilterTest,ReportExporterRowsTest}`, `Support/AssertsAccountBalances` (baru); `AssetDisposalGainLossPostingTest`, `JournalRelationsTest`, `TaxSchemaTest` (diubah).

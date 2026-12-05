@@ -28,6 +28,7 @@ use App\Services\Finances\SalesInvoiceService;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AssertsAccountBalances;
 use Tests\Support\AssertsPostingParity;
 use Tests\Support\BuildsAssetFixtures;
 use Tests\Support\BuildsFinanceFixtures;
@@ -44,7 +45,7 @@ use Tests\TestCase;
  * kredit, rugi di debit. Fixture: perolehan 1.000, akumulasi awal 400 (nilai buku 600).
  */
 class AssetDisposalGainLossPostingTest extends TestCase {
-    use AssertsPostingParity, BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
+    use AssertsAccountBalances, AssertsPostingParity, BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
 
     private Account $revenue;
     private Account $discount;
@@ -244,6 +245,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $invoice            = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
         app(SalesInvoiceService::class)->onApproved($invoice);
         $this->assertNotSame([], $this->journalSignature($asset));
+        $this->assertProjectionMatchesLedger();
 
         app(SalesInvoiceService::class)->cancel($invoice->fresh());
         app(SalesInvoiceService::class)->cancel($invoice->fresh());
@@ -252,6 +254,9 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertNotEmpty($journals);
         $this->assertSame([JournalStatus::Voided->value], $journals->pluck('status')->unique()->values()->all());
         $this->assertSame(0, GeneralLedger::query()->whereIn('journal_id', $journals->pluck('id'))->count());
+        // Finance Fase 5 (P-7): void jurnal pelepasan ikut mengurangi proyeksi saldo, sekali saja.
+        $this->assertProjectionMatchesLedger();
+        $this->assertSame([], $this->projectionTotals());
     }
 
     public function test_reversing_the_disposal_journal_then_canceling_the_invoice_voids_both_and_nets_every_account_to_zero(): void {
@@ -269,6 +274,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
 
         $net = GeneralLedger::query()->get()->groupBy('account_id')->map(fn ($rows) => round((float) $rows->sum('debit') - (float) $rows->sum('credit'), 2));
         $this->assertSame([], $net->filter(fn ($value) => $value !== 0.0)->all());
+        $this->assertProjectionMatchesLedger();
     }
 
     public function test_canceling_the_invoice_marks_the_asset_line_posting_status_skipped(): void {

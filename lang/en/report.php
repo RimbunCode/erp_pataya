@@ -24,6 +24,18 @@ return [
         'pic'          => 'PIC',
         'asset'        => 'Asset',
         'service_type' => 'Service type',
+
+        // Financial reports (Finance Phase 5).
+        'fiscal_period'     => 'Fiscal period',
+        'branch'            => 'Branch',
+        'currency'          => 'Currency',
+        'legacy_unbalanced' => 'Unbalanced legacy journals',
+        'excluded'          => 'Excluded',
+        'account_id'        => 'Account',
+        'party_type'        => 'Party type',
+        'party_id'          => 'Party',
+        'source_type'       => 'Source document type',
+        'source_id'         => 'Source document',
     ],
 
     'transaction_type' => [

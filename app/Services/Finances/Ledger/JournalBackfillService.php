@@ -55,6 +55,9 @@ final class JournalBackfillService {
 
         if (! $dryRun) {
             Journal::ensureNumberingSeries();
+            // Finance Fase 5: backfill memindahkan baris ke periode jurnalnya tanpa memperbarui proyeksi saldo, sehingga
+            // hasil rekonsiliasi lama tidak berlaku lagi; jalankan `finance:rebuild-balances` lalu rekonsiliasi ulang.
+            app(BalanceProjectionStatus::class)->forget();
         }
 
         [$currencyCode, $minorUnit] = $this->journals->baseCurrency();
@@ -115,6 +118,11 @@ final class JournalBackfillService {
                     $report['voided_journals'] += $outcome['voided'] ? 1 : 0;
                 }
             }
+        }
+
+        if (! $dryRun) {
+            // Dibuang lagi: rekonsiliasi yang berjalan di tengah backfill tidak boleh meninggalkan status hijau.
+            app(BalanceProjectionStatus::class)->forget();
         }
 
         $report['after']                = $dryRun ? $report['before'] : $this->snapshot();

@@ -56,6 +56,13 @@ Schedule::command('finance:reconcile-ledger')
     ->dailyAt('03:00')
     ->withoutOverlapping();
 
+// Finance Fase 5 (Requirement 3.6): rekonsiliasi proyeksi saldo harian; hasilnya menentukan apakah laporan boleh
+// memakai proyeksi. Kode keluar non-nol + log warning bila ada selisih.
+Schedule::command('finance:reconcile-balances')
+    ->timezone('Asia/Jakarta')
+    ->dailyAt('03:15')
+    ->withoutOverlapping();
+
 // Finance Fase 4 (Requirement 9.2): rekonsiliasi sub-ledger piutang/utang harian; kode keluar non-nol + log warning bila
 // ada pelanggaran. Read-only.
 Schedule::command('finance:reconcile-subledger')

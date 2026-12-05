@@ -153,6 +153,10 @@ class JournalRelationsTest extends TestCase {
 
     public function test_general_ledger_migration_down_drops_foreign_keys_before_indexes_and_up_restores_it(): void {
         $migration = require base_path('database/migrations/2026_11_04_100004_add_journal_columns_to_general_ledgers_table.php');
+        // Urutan rollback sesungguhnya: view laporan (migration lebih baru) turun lebih dulu; SQLite menolak
+        // menghapus kolom yang masih dirujuk view.
+        $reportView = require base_path('database/migrations/2026_12_04_100011_create_report_ledger_line_view.php');
+        $reportView->down();
 
         $migration->down();
 
@@ -165,6 +169,7 @@ class JournalRelationsTest extends TestCase {
         $this->assertNotContains('journal_id,line_no', $indexColumns->all());
 
         $migration->up();
+        $reportView->up();
 
         $this->assertTrue(Schema::hasColumn('general_ledgers', 'journal_id'));
         $this->assertTrue(collect(Schema::getForeignKeys('general_ledgers'))->contains(fn (array $fk) => $fk['columns'] === ['journal_id']));
