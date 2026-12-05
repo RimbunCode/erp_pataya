@@ -87,9 +87,9 @@ class BranchReportNoticeTest extends TestCase {
      */
     private function query(string $export): array {
         return match ($export) {
-            'balance_sheet' => ['as_of' => '2026-03-31', 'compare_as_of' => ''],
+            'balance_sheet'                 => ['as_of' => '2026-03-31', 'compare_as_of' => ''],
             'income_statement', 'cash_flow' => self::RANGE + ['compare_from' => '', 'compare_to' => ''],
-            default => self::RANGE,
+            default                         => self::RANGE,
         };
     }
 }
