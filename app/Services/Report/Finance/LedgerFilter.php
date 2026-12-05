@@ -63,9 +63,9 @@ final class LedgerFilter extends FinanceReportFilter {
 
         foreach ($this->selected as $key => $value) {
             $summary[__('report.filter.' . $key)] = match ($key) {
-                'account_id' => (string) (Account::query()->withTrashed()->find($value)?->code ?? $value),
+                'account_id'                => (string) (Account::query()->withTrashed()->find($value)?->code ?? $value),
                 'party_type', 'source_type' => Str::headline(class_basename($value)),
-                default => $value,
+                default                     => $value,
             };
         }
 
