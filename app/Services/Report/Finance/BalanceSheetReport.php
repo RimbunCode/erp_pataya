@@ -38,15 +38,17 @@ final class BalanceSheetReport {
                 ];
             }
 
-            $statement = $this->builder->balanceSheet($columns, $filter->onlyActive());
+            $minorUnit = $this->journals->baseCurrency()[1];
+            $statement = $this->builder->balanceSheet($columns, $minorUnit, $filter->onlyActive());
 
             $balanced = [];
             $current  = [];
             foreach ($dates as $column => $day) {
                 $balanced[] = [
-                    'label'    => $this->label($day),
-                    'expected' => $statement->total('assets', $column),
-                    'actual'   => $statement->total('liabilities_equity', $column),
+                    'label'        => $this->label($day),
+                    'expected'     => $statement->total('assets', $column),
+                    'actual'       => $statement->total('liabilities_equity', $column),
+                    'unclassified' => $statement->unclassifiedAccounts[$column],
                 ];
                 if ($starts[$column] !== null) {
                     $current[] = [
@@ -59,7 +61,7 @@ final class BalanceSheetReport {
 
             $notices = [
                 ...$this->notices->for($filter, $permissions, $filter->compareAsOf() === null ? null : new DateRange(to: $filter->compareAsOf())),
-                ...$this->notices->statement($statement),
+                ...$this->notices->statement($statement, self::KEY),
             ];
             $unsplit = array_keys(array_filter($starts, fn (?string $start) => $start === null));
             if ($unsplit !== []) {
@@ -72,7 +74,7 @@ final class BalanceSheetReport {
                 'statement' => $statement,
                 'columns'   => ['current' => $this->label($filter->asOf()), 'comparative' => $filter->compareAsOf() === null ? null : $this->label($filter->compareAsOf())],
                 'checks'    => [
-                    ...$this->checker->balanceSheet($balanced, $this->journals->baseCurrency()[1]),
+                    ...$this->checker->balanceSheet($balanced, $minorUnit),
                     ...$this->checker->currentEarnings($current),
                 ],
                 'notices' => $notices,

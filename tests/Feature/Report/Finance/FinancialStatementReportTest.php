@@ -10,6 +10,8 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Report\LedgerLineRow;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Finances\Ledger\JournalService;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +99,12 @@ class FinancialStatementReportTest extends TestCase {
         return collect($props['notices'])->firstWhere('key', $key)['message'] ?? null;
     }
 
+    /** Merusak keseimbangan buku besar: menambah debit baris debit pertama jurnal, di luar mesin posting. */
+    private function addToFirstDebit(Journal $journal, float|int $extra): void {
+        $line = DB::table('general_ledgers')->where('journal_id', $journal->id)->where('debit', '>', 0)->first();
+        DB::table('general_ledgers')->where('id', $line->id)->update(['debit' => round($line->debit + $extra, 4)]);
+    }
+
     private function setAccount(string $number, array $values): void {
         DB::table('accounts')->where('id', $this->coa[$number]->id)->update($values);
     }
@@ -148,9 +156,197 @@ class FinancialStatementReportTest extends TestCase {
         $check = $props['checks'][0];
         $this->assertSame(['bs_balanced', 'failed'], [$check['key'], $check['status']]);
         $this->assertStringContainsString('-45,00', $check['detail']);
-        $this->assertStringContainsString('finance:audit-gl', $check['detail']);
+        // Ada akun belum terklasifikasi: pesannya menunjuk akun yang perlu dibetulkan lebih dulu (U-5-14).
+        $this->assertStringContainsString('1300, 1400', $check['detail']);
+        // Penyebabnya belum tentu hanya bagan akun: pemeriksaan jurnal diminta bila selisih tersisa.
+        $this->assertStringContainsString('Bila selisih masih ada sesudah akun itu dibetulkan, minta pemeriksaan jurnal (perintah finance:audit-gl).', $check['detail']);
+        $this->assertStringContainsString(
+            'If a difference remains after those accounts are fixed, ask for a journal check (finance:audit-gl command).',
+            trans('report.finance.check.bs_balanced.failed_unclassified', ['column' => 'x', 'difference' => '1', 'accounts' => '1'], 'en'),
+        );
         $this->assertStringContainsString('1300', (string) $this->notice($props, 'classification_mismatch'));
-        $this->assertStringContainsString('1400', (string) $this->notice($props, 'unknown_report_type'));
+        $this->assertSame(__('report.finance.notice.statement.unknown_report_type.balance_sheet', ['accounts' => '1400']), $this->notice($props, 'unknown_report_type'));
+        // Teks Laba Rugi berbeda: akun itu tidak tampil di sana.
+        $this->assertSame(__('report.finance.notice.statement.unknown_report_type.income_statement', ['accounts' => '1400']), $this->notice($this->profit(), 'unknown_report_type'));
+        foreach (['id', 'en'] as $locale) {
+            $this->assertNotSame(
+                trans('report.finance.notice.statement.unknown_report_type.balance_sheet', [], $locale),
+                trans('report.finance.notice.statement.unknown_report_type.income_statement', [], $locale),
+            );
+        }
+    }
+
+    public function test_an_unbalanced_sheet_without_unclassified_accounts_points_to_the_ledger_audit(): void {
+        $this->seedEntries();
+        $this->addToFirstDebit($this->postEntry('1100', '4100', 10, '2026-02-10 05:00:00'), 15);
+
+        $check = $this->sheet()['checks'][0];
+
+        $this->assertSame(['bs_balanced', 'failed'], [$check['key'], $check['status']]);
+        $this->assertStringContainsString('finance:audit-gl', $check['detail']);
+    }
+
+    /**
+     * U-5-16: selisih di bawah satu satuan terkecil mata uang dasar lulus dan tampil nol; satu satuan penuh gagal dan
+     * tampil apa adanya.
+     */
+    public function test_a_difference_below_one_minor_unit_is_shown_as_zero(): void {
+        $this->seedEntries();
+        $unit    = (string) BigDecimal::ofUnscaledValue(1, app(JournalService::class)->baseCurrency()[1])->toScale(4);
+        $journal = $this->postEntry('1100', '4100', 10, '2026-02-10 05:00:00');
+        $this->addToFirstDebit($journal, 0.004);
+
+        $props = $this->sheet(self::AS_OF + ['compare_as_of' => '2026-01-31']);
+        $line  = $this->rows($props)['result:difference'];
+
+        $this->assertSame('ok', $props['checks'][0]['status']);
+        $this->assertSame(['0.0000', '0.0000', '0.0000', null], [$line['amount'], $line['comparative'], $line['difference'], $line['percent']]);
+        $this->assertSame('0.0000', array_column($props['kpi'], 'value', 'key')['difference']);
+        // Angka akun tidak dibulatkan.
+        $this->assertSame('1260.0040', $this->rows($props)['total:asset']['amount']);
+
+        $csv   = $this->actingWithAccess()->downloadCsv('balance_sheet', self::AS_OF);
+        $table = collect($this->csvRows($csv));
+        $this->assertSame('0.00', $table->first(fn (array $cells) => \count($cells) === 2 && $cells[0] === __('report.finance.balance_sheet.kpi.difference'))[1]);
+        $this->assertSame('0.00', $table->filter(fn (array $cells) => \count($cells) === 7)->keyBy(1)[__('report.finance.statement.result.difference')][3]);
+
+        // Ditambah sampai selisihnya tepat satu satuan.
+        $this->addToFirstDebit($journal, (float) $unit - 0.004);
+        $full = $this->sheet(self::AS_OF + ['compare_as_of' => '']);
+        $this->assertSame(['failed', (string) BigDecimal::of($unit)->toScale(4)], [$full['checks'][0]['status'], $this->rows($full)['result:difference']['amount']]);
+    }
+
+    public function test_the_income_statement_check_is_named_after_what_it_compares(): void {
+        $this->seedEntries();
+
+        $this->assertSame('Laba bersih sama dengan jumlah langsung baris jurnal akun laba rugi pada rentang ini', $this->profit()['checks'][0]['name']);
+        $this->assertSame('Net profit equals the direct sum of profit and loss journal lines in this range', trans('report.finance.check.pl_earnings.name', [], 'en'));
+    }
+
+    public function test_a_fiscal_period_together_with_an_as_of_date_is_rejected(): void {
+        $this->seedEntries();
+        $query = ['fiscal_period_id' => DB::table('fiscal_periods')->where('name', '2026-01')->value('id'), 'as_of' => '2026-03-31'];
+
+        $this->actingWithAccess()->get(route('reports.balanceSheet', $query))->assertSessionHasErrors('as_of');
+        $this->assertNull(session('report_filters.balance_sheet'));
+        $this->actingWithAccess()->get(route('reports.balanceSheet'))->assertOk();
+        foreach (['csv', 'pdf'] as $format) {
+            $this->actingWithAccess()->get(route('reports.export', ['report' => 'balance_sheet', 'format' => $format] + $query))->assertSessionHasErrors('as_of');
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function rangeReports(): array {
+        return [
+            'Laba Rugi'    => ['reports.incomeStatement', 'income_statement'],
+            'Neraca Saldo' => ['reports.trialBalance', 'trial_balance'],
+            'Buku Besar'   => ['reports.generalLedger', 'general_ledger'],
+        ];
+    }
+
+    #[DataProvider('rangeReports')]
+    public function test_a_fiscal_period_together_with_a_date_range_is_rejected(string $route, string $report): void {
+        $this->seedEntries();
+        $period = (string) DB::table('fiscal_periods')->where('name', '2026-01')->value('id');
+
+        foreach (['date_from', 'date_to'] as $key) {
+            $query = ['fiscal_period_id' => $period, $key => '2026-01-15'];
+
+            $this->actingWithAccess()->get(route($route, $query))->assertSessionHasErrors($key);
+            $this->assertNull(session("report_filters.{$report}"));
+            $this->actingWithAccess()->get(route($route))->assertOk();
+
+            foreach (['csv', 'pdf'] as $format) {
+                $this->actingWithAccess()->get(route('reports.export', ['report' => $report, 'format' => $format] + $query))->assertSessionHasErrors($key);
+                // Unduhan yang ditolak tidak meninggalkan filter yang membuat halaman gagal.
+                $this->assertNull(session("report_filters.{$report}"));
+            }
+        }
+
+        // Filter tersimpan yang tidak sah (mis. dari sebelum aturan ini): ditolak sekali, lalu halaman terbuka lagi.
+        $this->actingWithAccess()->withSession(["report_filters.{$report}" => ['fiscal_period_id' => $period, 'date_from' => '2026-01-15']])
+            ->get(route($route))->assertSessionHasErrors('date_from');
+        $this->actingWithAccess()->get(route($route))->assertOk();
+
+        // Di halaman, periode dan tanggal saling mengosongkan.
+        $fields = array_column($this->actingWithAccess()->reportProps($route, ['fiscal_period_id' => $period])['filterFields'], 'clears', 'key');
+        $this->assertSame([['date_from', 'date_to'], ['fiscal_period_id'], ['fiscal_period_id']], [$fields['fiscal_period_id'], $fields['date_from'], $fields['date_to']]);
+    }
+
+    public function test_the_date_inputs_show_the_default_range_without_storing_it(): void {
+        $this->seedEntries();
+        $this->travelTo('2026-02-05 05:00:00');
+        $empty    = ['date_from' => '', 'date_to' => '', 'fiscal_period_id' => '', 'only_active' => '1'];
+        $defaults = fn (array $props): array => array_column($props['filterFields'], 'default', 'key');
+
+        // Isian lain berubah: tanggal tetap dikirim kosong, jadi yang disimpan juga kosong.
+        $props = $this->actingWithAccess()->reportProps('reports.incomeStatement', $empty);
+        $this->assertSame(['date_from' => '2026-01-01', 'date_to' => '2026-02-05'], $defaults($props));
+        $this->assertSame([null, null], [$props['filterValues']['date_from'], $props['filterValues']['date_to']]);
+        $this->assertNull(session('report_filters.income_statement')['date_to']);
+        $keeps = array_column($props['filterFields'], 'keeps', 'key');
+        $this->assertSame([['date_to'], ['date_from']], [$keeps['date_from'], $keeps['date_to']]);
+
+        // Hari berganti: rentang bawaan ikut bergeser.
+        $this->travelTo('2026-02-06 05:00:00');
+        $this->assertSame('2026-02-06', $defaults($this->actingWithAccess()->reportProps('reports.incomeStatement'))['date_to']);
+
+        $this->assertSame(['as_of' => '2026-02-06'], $defaults($this->actingWithAccess()->reportProps('reports.balanceSheet')));
+
+        // Rentang atau periode pilihan pengguna: tidak ada isian bawaan.
+        $this->assertSame([], $defaults($this->profit(['date_from' => '2026-01-01'] + $empty)));
+        $january = DB::table('fiscal_periods')->where('name', '2026-01')->value('id');
+        $this->assertSame([], $defaults($this->profit(['fiscal_period_id' => $january] + $empty)));
+        $this->assertSame([], $defaults($this->sheet(['fiscal_period_id' => $january, 'as_of' => ''])));
+        $this->assertSame([], $defaults($this->sheet()));
+        // Neraca Saldo tidak punya rentang bawaan.
+        $this->assertSame([], $defaults($this->actingWithAccess()->reportProps('reports.trialBalance', $empty)));
+    }
+
+    /** U-5-11: tanpa tahun fiskal yang mencakup hari ini, Laba Rugi bawaan = seluruh periode sampai hari ini. */
+    public function test_without_a_fiscal_year_the_income_statement_defaults_to_everything_up_to_today(): void {
+        $this->seedEntries();
+        $this->postEntry('1100', '4100', 7, '2025-06-01 05:00:00');
+        $this->travelTo('2027-03-10 05:00:00');
+
+        $props = $this->actingWithAccess()->reportProps('reports.incomeStatement');
+
+        $this->assertArrayNotHasKey(__('report.filter.date_from'), $props['filters']);
+        $this->assertSame('2027-03-10', $props['filters'][__('report.filter.date_to')]);
+        $this->assertSame('257.0000', $this->rows($props)['result:net_profit']['amount']);
+        $this->assertSame(['date_to' => '2027-03-10'], array_column($props['filterFields'], 'default', 'key'));
+    }
+
+    public function test_a_user_without_a_branch_is_refused_on_pages_and_exports(): void {
+        $nobody = fn () => $this->actingWithAccess(branches: []);
+
+        foreach (['reports.incomeStatement', 'reports.balanceSheet'] as $route) {
+            $nobody()->get(route($route))->assertForbidden();
+        }
+        foreach (['income_statement', 'balance_sheet'] as $report) {
+            foreach (['csv', 'pdf'] as $format) {
+                $nobody()->get(route('reports.export', ['report' => $report, 'format' => $format]))->assertForbidden();
+            }
+        }
+    }
+
+    public function test_the_pdf_export_shows_the_hierarchy_as_non_breaking_indentation(): void {
+        $this->seedEntries();
+        $this->postEntry('1251.1', '3000', 5, '2026-02-07 05:00:00');
+        $data = null;
+        View::composer('reports.export', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'balance_sheet', 'format' => 'pdf'] + self::AS_OF))->assertOk();
+        $names = array_column($data['rows'], 1, 0);
+        $this->assertSame(str_repeat("\u{00A0}", 12) . 'Peralatan', $names['1251.1']);
+        $this->assertSame(str_repeat("\u{00A0}", 4) . 'Aset', $names['1000']);
+
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'income_statement', 'format' => 'pdf'] + self::QUARTER))->assertOk();
+        $this->assertSame(str_repeat("\u{00A0}", 8) . 'Penjualan', array_column($data['rows'], 1, 0)['4100']);
     }
 
     public function test_a_misclassified_profit_and_loss_account_counts_towards_net_profit_and_stays_balanced(): void {

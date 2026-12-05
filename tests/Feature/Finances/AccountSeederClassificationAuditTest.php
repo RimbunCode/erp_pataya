@@ -42,8 +42,10 @@ class AccountSeederClassificationAuditTest extends TestCase {
                 continue;
             }
             $parent = $byId->get($account->parent_id);
+            // Satu-satunya pengecualian: grup HPP bersaldo normal debit di bawah akar Pendapatan yang kredit.
+            $balanceType = (string) $number === '4200' ? 'debit' : $parent->balance_type;
             $this->assertSame(
-                [$parent->root_type, $parent->report_type, $parent->balance_type],
+                [$parent->root_type, $parent->report_type, $balanceType],
                 [$account->root_type, $account->report_type, $account->balance_type],
                 "Klasifikasi akun {$number} berbeda dari induknya.",
             );
@@ -55,7 +57,43 @@ class AccountSeederClassificationAuditTest extends TestCase {
 
         $this->assertSame(['4210'], $cogs->pluck('account_number')->values()->all());
         // Q-P5-3: HPP tampil sebagai beban tersendiri, jadi penyaringnya `account_type`, bukan `root_type`.
-        $this->assertSame(['income', 'credit'], [$cogs->first()->root_type, $cogs->first()->balance_type]);
+        // Saldo normal debit pada pemasangan baru (keputusan pemilik produk 5 Desember 2026).
+        $this->assertSame(['income', 'debit'], [$cogs->first()->root_type, $cogs->first()->balance_type]);
+        $this->assertSame('debit', $this->accounts['4200']->balance_type);
+    }
+
+    /** Skrip deploy menjalankan `db:seed` lagi: saldo normal akun HPP yang sudah ada tidak boleh berubah. */
+    public function test_seeding_again_keeps_the_normal_balance_of_existing_cost_of_goods_sold_accounts(): void {
+        DB::table('accounts')->whereIn('account_number', ['4200', '4210'])->update(['balance_type' => 'credit']);
+        $before = $this->balanceTypes();
+
+        $this->seed(AccountSeeder::class);
+
+        $this->assertSame($before, $this->balanceTypes());
+        $this->assertSame(['credit', 'credit'], [$before['4200'], $before['4210']]);
+    }
+
+    public function test_seeding_a_new_installation_twice_changes_no_normal_balance(): void {
+        $before = $this->balanceTypes();
+
+        $this->seed(AccountSeeder::class);
+
+        $this->assertSame($before, $this->balanceTypes());
+    }
+
+    /** Akun HPP yang belum ada pada pemasangan lama mengikuti saldo normal induknya yang sudah ada. */
+    public function test_a_missing_cost_of_goods_sold_account_follows_its_existing_parent(): void {
+        DB::table('accounts')->where('account_number', '4200')->update(['balance_type' => 'credit']);
+        DB::table('accounts')->where('account_number', '4210')->delete();
+
+        $this->seed(AccountSeeder::class);
+
+        $this->assertSame('credit', $this->balanceTypes()['4210']);
+    }
+
+    /** @return array<int|string, string> nomor akun => saldo normal */
+    private function balanceTypes(): array {
+        return DB::table('accounts')->orderBy('account_number')->pluck('balance_type', 'account_number')->all();
     }
 
     public function test_known_anomalies_reported_to_the_accountant(): void {

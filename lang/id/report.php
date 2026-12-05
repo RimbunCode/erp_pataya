@@ -42,6 +42,8 @@ return [
         'source_id'         => 'Dokumen sumber',
         'only_active'       => 'Tampilan akun',
         'as_of'             => 'Per tanggal',
+        'as_of_with_period' => 'Pilih salah satu: periode fiskal atau per tanggal.',
+        'period_with_dates' => 'Pilih salah satu: periode fiskal atau rentang tanggal.',
         'compare_from'      => 'Pembanding dari',
         'compare_to'        => 'Pembanding sampai',
         'compare_as_of'     => 'Tanggal pembanding',
@@ -296,8 +298,9 @@ return [
                 'failed'  => ':count akun berbeda, pertama akun :account.',
             ],
             'bs_balanced' => [
-                'name'   => 'Aset sama dengan Liabilitas ditambah Ekuitas',
-                'failed' => ':column: selisih :difference. Angka tetap ditampilkan; minta tim IT menjalankan audit buku besar (perintah finance:audit-gl).',
+                'name'                => 'Aset sama dengan Liabilitas ditambah Ekuitas',
+                'failed'              => ':column: selisih :difference. Angka tetap ditampilkan; minta tim IT menjalankan audit buku besar (perintah finance:audit-gl).',
+                'failed_unclassified' => ':column: selisih :difference. Angka tetap ditampilkan. Betulkan klasifikasi akun berikut di bagan akun (tampil di bagian Akun Neraca Belum Terklasifikasi): :accounts. Bila selisih masih ada sesudah akun itu dibetulkan, minta pemeriksaan jurnal (perintah finance:audit-gl).',
             ],
             'bs_current_earnings' => [
                 'name'    => 'Laba Berjalan sama dengan laba bersih sejak awal tahun fiskal',
@@ -305,7 +308,7 @@ return [
                 'skipped' => 'Tidak ada tahun fiskal yang mencakup tanggal laporan, jadi Laba Berjalan tidak dipisah.',
             ],
             'pl_earnings' => [
-                'name'   => 'Laba bersih sama dengan perubahan laba belum ditutup di Neraca',
+                'name'   => 'Laba bersih sama dengan jumlah langsung baris jurnal akun laba rugi pada rentang ini',
                 'failed' => ':column: selisih :difference.',
             ],
         ],
@@ -329,7 +332,10 @@ return [
             'comparison'        => 'Rentang pembanding: :message',
             'no_fiscal_year'    => 'Tidak ada tahun fiskal yang mencakup :dates, jadi laba belum ditutup tidak dapat dipisah menjadi Laba Berjalan dan Laba Ditahan.',
             'statement'         => [
-                'unknown_report_type'      => 'Akun tanpa jenis laporan yang dikenal, tidak masuk bagian mana pun: :accounts.',
+                'unknown_report_type' => [
+                    'income_statement' => 'Akun tanpa jenis laporan yang dikenal, tidak masuk Laba Rugi: :accounts.',
+                    'balance_sheet'    => 'Akun tanpa jenis laporan yang dikenal, tampil sebagai belum terklasifikasi dan tidak dijumlahkan ke sisi mana pun: :accounts.',
+                ],
                 'classification_mismatch'  => 'Klasifikasi akun tidak sejalan dengan jenis akar atau induknya, periksa bagan akun: :accounts.',
                 'cogs_outside_profit_loss' => 'Akun bertipe Harga Pokok Penjualan yang bukan akun laba rugi: :accounts.',
                 'missing_balance_type'     => 'Akun tanpa saldo normal, disajikan menurut sisi bagiannya: :accounts.',

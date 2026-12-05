@@ -9,6 +9,7 @@ use App\Services\Report\ReportCatalog;
 use App\Services\Report\ReportExporter;
 use App\Services\Report\ReportFilterStore;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,7 +43,14 @@ class ReportExportController extends Controller {
         }
 
         $values = $filterStore->resolve($request, $definition->key, $definition->filterKeys);
-        $filter = ($definition->makeFilter)($values);
+        try {
+            $filter = ($definition->makeFilter)($values);
+        } catch (ValidationException $e) {
+            // Sama dengan halamannya: filter yang ditolak tidak disimpan, supaya halaman tidak gagal sesudahnya.
+            $filterStore->forget($request, $definition->key);
+
+            throw $e;
+        }
 
         if ($definition->download !== null) {
             return ($definition->download)($filter, $format, $definition);

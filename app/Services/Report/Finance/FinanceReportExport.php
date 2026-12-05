@@ -99,7 +99,7 @@ final class FinanceReportExport {
         $amount  = fn (?string $value): ?ExportAmount => $value === null ? null : new ExportAmount($value);
         $rows    = collect($report['statement']->lines)->map(fn (StatementLine $line): object => (object) [
             'account_number' => $line->code === null ? null : new ExportText($line->code),
-            'account_name'   => new ExportText(str_repeat('  ', $line->level) . $line->label),
+            'account_name'   => new ExportText($line->label, $line->level),
             'level'          => $line->level,
             'amount'         => $amount($line->amount),
             'comparative'    => $amount($line->comparative),
@@ -122,7 +122,7 @@ final class FinanceReportExport {
     private function trialBalanceRow(StatementNode $node, string $name, int $level, array $amounts): object {
         return (object) [
             'account_number' => new ExportText($node->code),
-            'account_name'   => new ExportText(str_repeat('  ', $level) . $name),
+            'account_name'   => new ExportText($name, $level),
             'level'          => $level,
             'balance_type'   => __("report.finance.balance_type.{$node->balanceType}"),
             'opening'        => new ExportAmount($amounts['opening']),

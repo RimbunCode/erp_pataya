@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Filter bersama laporan keuangan (Finance Fase 5, Task 3.2, Requirement 1.5): rentang tanggal atau periode fiskal,
+ * Filter bersama laporan keuangan (Finance Fase 5, Task 3.2, Requirement 1.5): rentang tanggal atau periode fiskal (tidak boleh keduanya),
  * cabang (dibatasi cabang pengguna), mata uang tampilan, dan opsi jurnal legacy tak seimbang. Tanggal adalah hari
  * kalender zona perusahaan. `applyTo` bekerja pada builder `LedgerLineRow`.
  */
@@ -38,6 +38,12 @@ abstract class FinanceReportFilter extends ReportFilter {
 
         $periodId = self::value($values, 'fiscal_period_id');
         if ($periodId !== null) {
+            // Tidak ada yang diabaikan diam-diam: pengguna tidak boleh salah membaca rentang.
+            foreach (['date_from', 'date_to'] as $key) {
+                if (self::value($values, $key) !== null) {
+                    throw ValidationException::withMessages([$key => __('report.filter.period_with_dates')]);
+                }
+            }
             $period = FiscalPeriod::query()->find($periodId);
             if ($period === null) {
                 throw ValidationException::withMessages(['fiscal_period_id' => __('validation.exists', ['attribute' => 'fiscal_period_id'])]);

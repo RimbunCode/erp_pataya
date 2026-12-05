@@ -4,10 +4,11 @@ namespace App\Services\Report\Finance;
 
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Filter Neraca (Finance Fase 5, Task 5.2-5.3, Requirement 5.1 dan 5.5): tanggal laporan (per tanggal, atau akhir periode
- * fiskal yang dipilih; tanpa keduanya hari ini) dan satu tanggal pembanding. Neraca tidak punya awal rentang, jadi
+ * fiskal yang dipilih, tidak boleh keduanya; tanpa keduanya hari ini) dan satu tanggal pembanding. Neraca tidak punya awal rentang, jadi
  * `date_from`/`date_to` tidak dibaca.
  */
 final class BalanceSheetFilter extends FinanceReportFilter {
@@ -19,13 +20,19 @@ final class BalanceSheetFilter extends FinanceReportFilter {
 
     private readonly ?string $compareAsOf;
     private readonly bool $onlyActive;
+    private readonly bool $defaultAsOf;
 
     /**
      * @param  array<string, string|null>  $values
      */
     protected function __construct(array $values) {
-        $asOf = $this->day($values, 'as_of');
-        if ($asOf === null && self::value($values, 'fiscal_period_id') === null) {
+        $asOf   = $this->day($values, 'as_of');
+        $period = self::value($values, 'fiscal_period_id');
+        if ($asOf !== null && $period !== null) {
+            throw ValidationException::withMessages(['as_of' => __('report.filter.as_of_with_period')]);
+        }
+        $this->defaultAsOf = $asOf === null && $period === null;
+        if ($this->defaultAsOf) {
             $asOf = app(FiscalPeriodService::class)->businessDay(now());
         }
         parent::__construct(array_replace($values, ['date_from' => null, 'date_to' => $asOf]));
@@ -48,6 +55,15 @@ final class BalanceSheetFilter extends FinanceReportFilter {
 
     public function compareAsOf(): ?string {
         return $this->compareAsOf;
+    }
+
+    /**
+     * Isian tanggal yang memakai nilai bawaan, untuk ditampilkan di halaman tanpa disimpan.
+     *
+     * @return array<string, string>
+     */
+    public function defaults(): array {
+        return $this->defaultAsOf ? ['as_of' => $this->asOf()] : [];
     }
 
     /** Seluruh baris sampai tanggal laporan, juga bila tanggalnya berasal dari periode fiskal. */

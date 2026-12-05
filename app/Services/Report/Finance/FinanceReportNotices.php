@@ -69,12 +69,14 @@ final class FinanceReportNotices {
     /**
      * Masalah klasifikasi akun pada Laba Rugi dan Neraca (Task 5).
      *
+     * @param  string  $report  kunci laporan; akun tanpa jenis laporan diperlakukan berbeda oleh keduanya
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
-    public function statement(FinancialStatement $statement): array {
+    public function statement(FinancialStatement $statement, string $report): array {
         $notices = [];
         foreach ($statement->warnings as $key => $accounts) {
-            $notices[] = $this->notice($key, __("report.finance.notice.statement.{$key}", ['accounts' => implode(', ', $accounts)]));
+            $message   = $key === 'unknown_report_type' ? "{$key}.{$report}" : $key;
+            $notices[] = $this->notice($key, __("report.finance.notice.statement.{$message}", ['accounts' => implode(', ', $accounts)]));
         }
         if ($statement->treeInconsistent) {
             $notices[] = $this->notice('tree', __('report.finance.notice.tree'));

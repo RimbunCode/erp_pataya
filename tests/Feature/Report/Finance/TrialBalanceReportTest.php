@@ -177,11 +177,13 @@ class TrialBalanceReportTest extends TestCase {
 
         $this->actingWithAccess()->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'pdf'] + self::FEBRUARY))->assertOk();
 
-        $names = array_column($data['rows'], 1);
-        $at    = array_search('      Peralatan (akun ini sendiri)', $names, true);
+        // Indentasi PDF memakai spasi tak terpisah; spasi biasa dilipat di HTML.
+        $indent = fn (int $level) => str_repeat("\u{00A0}", $level * 4);
+        $names  = array_column($data['rows'], 1);
+        $at     = array_search($indent(3) . 'Peralatan (akun ini sendiri)', $names, true);
         $this->assertNotFalse($at);
-        $this->assertSame(['1251.1', '    Peralatan', '2', 'Debit', '7,00', '105,00', '0,00', '112,00'], $data['rows'][$at - 1]);
-        $this->assertSame(['1251.1', '      Peralatan (akun ini sendiri)', '3', 'Debit', '7,00', '5,00', '0,00', '12,00'], $data['rows'][$at]);
+        $this->assertSame(['1251.1', $indent(2) . 'Peralatan', '2', 'Debit', '7,00', '105,00', '0,00', '112,00'], $data['rows'][$at - 1]);
+        $this->assertSame(['1251.1', $indent(3) . 'Peralatan (akun ini sendiri)', '3', 'Debit', '7,00', '5,00', '0,00', '12,00'], $data['rows'][$at]);
         $total = $data['rows'][array_key_last($data['rows'])];
         $this->assertSame(['105,00', '105,00'], [$total[5], $total[6]]);
         $this->assertSame('105,00', $data['kpi'][__('report.finance.trial_balance.kpi.debit')]);

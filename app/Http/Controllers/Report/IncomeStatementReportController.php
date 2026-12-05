@@ -40,6 +40,6 @@ class IncomeStatementReportController extends Controller {
             $kpi = array_values(array_diff($kpi, ['unclassified']));
         }
 
-        return $this->renderStatement('Report/IncomeStatement', IncomeStatementReport::KEY, $values, $filter, $fields->incomeStatement(), $result, $kpi);
+        return $this->renderStatement('Report/IncomeStatement', IncomeStatementReport::KEY, $values, $filter, $fields->incomeStatement($filter), $result, $kpi);
     }
 }

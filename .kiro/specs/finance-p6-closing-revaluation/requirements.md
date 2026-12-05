@@ -115,6 +115,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 7. THE laporan Laba Rugi, Trial Balance mutasi, dan KPI laba SHALL, secara default, **mengecualikan** jurnal `is_closing` agar laba tahun tertutup tetap terlihat; Neraca dan saldo SHALL menyertakannya. Opsi filter "sertakan jurnal penutup" tersedia.
 8. THE Neraca setelah penutupan SHALL tetap seimbang dan baris Laba Berjalan/Laba Ditahan Belum Ditutup (Fase 5) SHALL hilang untuk tahun yang sudah ditutup (nol), digantikan saldo `retained_earnings`.
 9. THE peran `retained_earnings` SHALL ditambahkan ke `AccountRole` dan dipetakan di Posting Profile ke akun ekuitas yang ditetapkan akuntan (D-24); penutupan tanpa pemetaan ditolak.
+10. THE Laba Rugi (Fase 5) SHALL mengecualikan jurnal `is_closing` dari isinya, dan pemeriksaan konsistensinya SHALL mampu menangkap kegagalan pengecualian itu: pembanding `pl_earnings` (`LedgerEarnings`) mengecualikan `is_closing` secara mandiri, tidak lewat query yang sama dengan isi laporan, atau ada pemeriksaan lain yang gagal bila baris jurnal penutup masuk ke Laba Rugi. Bila opsi "sertakan jurnal penutup" dipilih, isi dan pembanding mengikuti pilihan itu. (Syarat dari review Fase 5, 5 Desember 2026: tanpa pengecualian, laba tahun yang ditutup terbaca nol, dan pemeriksaan Fase 5 tetap lulus karena isi dan pembandingnya membaca baris yang sama.)
 
 ### Requirement 7: Pembukaan kembali terkontrol
 

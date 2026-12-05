@@ -80,15 +80,22 @@ final class FinanceConsistencyChecker {
         ]))];
     }
 
+    /** Batas "seimbang": selisih mutlak harus lebih kecil dari satu satuan terkecil mata uang dasar (U-5-16). */
+    public static function tolerance(int $minorUnit): BigDecimal {
+        return BigDecimal::ofUnscaledValue(1, $minorUnit);
+    }
+
     /**
      * Neraca: Aset = Liabilitas + Ekuitas pada tiap tanggal (P-2, Requirement 5.3). Selisih yang lebih kecil dari satu
-     * satuan terkecil mata uang dasar dianggap sama.
+     * satuan terkecil mata uang dasar dianggap sama. Bila gagal dan ada akun belum terklasifikasi pada kolom itu,
+     * pesannya menunjuk akun-akun tersebut, bukan audit buku besar (U-5-14).
      *
-     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  aset dan liabilitas + ekuitas
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, unclassified: list<string>}>  $columns
+     *                                                                                                                     aset dan liabilitas + ekuitas
      * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
      */
     public function balanceSheet(array $columns, int $minorUnit): array {
-        return [$this->columnCheck(self::BS_BALANCED, $columns, BigDecimal::ofUnscaledValue(1, $minorUnit))];
+        return [$this->columnCheck(self::BS_BALANCED, $columns, self::tolerance($minorUnit))];
     }
 
     /**
@@ -103,8 +110,8 @@ final class FinanceConsistencyChecker {
     }
 
     /**
-     * Laba Rugi: laba bersih = perubahan laba belum ditutup (Laba Berjalan + Laba Ditahan) pada Neraca selama rentang,
-     * dihitung langsung dari baris jurnal (P-5).
+     * Laba Rugi: laba bersih laporan = jumlah langsung baris jurnal akun laba rugi pada rentang itu (`LedgerEarnings`),
+     * tanpa proyeksi dan tanpa pohon akun. Neraca tidak dibaca di sini.
      *
      * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns
      * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
@@ -116,7 +123,8 @@ final class FinanceConsistencyChecker {
     /**
      * Satu pemeriksaan untuk seluruh kolom (laporan dan pembanding); yang dilaporkan kolom pertama yang gagal.
      *
-     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  kosong = tidak diperiksa
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, unclassified?: list<string>}>  $columns
+     *                                                                                                                      kosong = tidak diperiksa
      * @param  BigDecimal|null  $tolerance  selisih mutlak harus lebih kecil dari ini; null = harus persis sama
      * @return array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}
      */
@@ -125,7 +133,9 @@ final class FinanceConsistencyChecker {
             return $this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.skipped"));
         }
 
-        foreach ($columns as ['label' => $label, 'expected' => $expected, 'actual' => $actual]) {
+        foreach ($columns as $column) {
+            ['label' => $label, 'expected' => $expected, 'actual' => $actual] = $column;
+
             $difference = $expected->minus($actual);
             if ($tolerance === null ? $difference->isZero() : $difference->abs()->isLessThan($tolerance)) {
                 continue;
@@ -133,9 +143,13 @@ final class FinanceConsistencyChecker {
 
             Log::warning('Laporan keuangan: pemeriksaan konsistensi gagal', ['check' => $key, 'column' => $label, 'expected' => (string) $expected, 'actual' => (string) $actual]);
 
-            return $this->result($key, self::FAILED, (string) $expected, (string) $actual, __("report.finance.check.{$key}.failed", [
+            $unclassified = $column['unclassified'] ?? [];
+            $message      = $unclassified === [] ? 'failed' : 'failed_unclassified';
+
+            return $this->result($key, self::FAILED, (string) $expected, (string) $actual, __("report.finance.check.{$key}.{$message}", [
                 'column'     => $label,
                 'difference' => (new ExportAmount((string) $difference))->forExport(false),
+                'accounts'   => implode(', ', $unclassified),
             ]));
         }
 

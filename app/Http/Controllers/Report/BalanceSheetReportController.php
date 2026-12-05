@@ -34,6 +34,6 @@ class BalanceSheetReportController extends Controller {
 
         $result = $report->build($filter, PermissionChecker::forUser($request));
 
-        return $this->renderStatement('Report/BalanceSheet', BalanceSheetReport::KEY, $values, $filter, $fields->balanceSheet(), $result, ['assets', 'liabilities', 'equity', 'difference']);
+        return $this->renderStatement('Report/BalanceSheet', BalanceSheetReport::KEY, $values, $filter, $fields->balanceSheet($filter), $result, ['assets', 'liabilities', 'equity', 'difference']);
     }
 }

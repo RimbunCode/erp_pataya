@@ -131,7 +131,7 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame([
             '4000' => '44500.0000', '4100' => '44000.0000', '4110' => '50000.0000', '4120' => '-5000.0000', '4130' => '-1000.0000',
             '4300' => '500.0000', '4310' => '500.0000', 'total:revenue' => '44500.0000',
-            // HPP bersaldo normal kredit di bawah Pendapatan, tampil sebagai beban tersendiri (Q-P5-3).
+            // HPP berada di bawah akar Pendapatan, tampil sebagai beban tersendiri (Q-P5-3).
             '4200'                => '27900.0000', '4210' => '27900.0000', 'total:cogs' => '27900.0000',
             'result:gross_profit' => '16600.0000',
             '5000'                => '800.0000', '5100' => '200.0000', '5110' => '200.0000', '5200' => '500.0000', '5210' => '500.0000',
@@ -143,8 +143,8 @@ class FinancialStatementGoldenTest extends TestCase {
             $this->kpi($props['kpi']),
         );
         $this->assertSame(['pl_earnings' => 'ok'], array_column($props['checks'], 'status', 'key'));
-        $this->assertSame(['projection', 'cogs_credit_normal'], array_column($props['notices'], 'key'));
-        $this->assertStringContainsString('4210', $props['notices'][1]['message']);
+        // Bagan akun bawaan pemasangan baru: HPP bersaldo normal debit, tanpa peringatan (keputusan 5 Desember 2026).
+        $this->assertSame(['projection'], array_column($props['notices'], 'key'));
         $this->assertSame(['2026-01-01', '2026-03-31', ''], [$props['ledgerQuery']['date_from'], $props['ledgerQuery']['date_to'], $props['ledgerQuery']['account_id']]);
 
         // Induk selalu sebelum anaknya, dan anak menunjuk induk yang tampil.
@@ -153,6 +153,17 @@ class FinancialStatementGoldenTest extends TestCase {
             $this->assertArrayHasKey((string) $row['parentId'], $seen, $row['label']);
             $seen[$row['id']] = true;
         }
+    }
+
+    /** Pemasangan lama tetap bersaldo normal kredit pada HPP: angkanya sama, hanya ditambah peringatan (U-5-12). */
+    public function test_a_credit_normal_cost_of_goods_sold_account_is_still_presented_as_an_expense(): void {
+        Account::query()->whereIn('account_number', ['4200', '4210'])->update(['balance_type' => 'credit']);
+
+        $props = $this->incomeStatement(self::FIRST_QUARTER);
+
+        $this->assertSame(['27900.0000', '15800.0000'], [$this->amounts($props)['4210'], $this->amounts($props)['result:net_profit']]);
+        $this->assertSame(['projection', 'cogs_credit_normal'], array_column($props['notices'], 'key'));
+        $this->assertStringContainsString('4210', $props['notices'][1]['message']);
     }
 
     public function test_the_income_statement_compares_two_ranges_and_may_cross_fiscal_years(): void {

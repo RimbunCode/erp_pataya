@@ -100,9 +100,11 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
 
 - [ ] 9. Penyesuaian pelaporan
   - [ ] 9.1 Scope `excludeClosing` pada `LedgerLineRow`/pembaca saldo; Laba Rugi, mutasi TB, dan KPI laba default `true`; Neraca `false`; opsi filter "sertakan jurnal penutup"; baris Laba Berjalan/Laba Ditahan Belum Ditutup nol untuk tahun tertutup
-    - _Requirements: 6.7–6.8_
+    - Pembanding `pl_earnings` (`LedgerEarnings`) mengecualikan `is_closing` secara mandiri, atau tambah pemeriksaan yang gagal bila baris penutup masuk Laba Rugi (syarat dari review Fase 5, 5 Desember 2026)
+    - _Requirements: 6.7–6.8, 6.10_
   - [ ]* 9.2 Write tests laporan sebelum/sesudah penutupan (angka LR sama; Neraca seimbang; saldo ekuitas benar)
-    - **Validates: Requirements 6.7–6.8, 5.3**
+    - Pemeriksaan harus gagal bila pengecualian jurnal penutup pada isi Laba Rugi sengaja dilepas (Requirement 6.10)
+    - **Validates: Requirements 6.7–6.8, 6.10, 5.3**
 
 - [ ] 10. Checkpoint akhir Fase 6 dan program
   - Jalankan seluruh suite terkait: `php artisan test --compact tests/Feature/Finances tests/Feature/Asset tests/Feature/Report tests/Unit` + test frontend yang disentuh

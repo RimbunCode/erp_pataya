@@ -45,7 +45,7 @@ final class IncomeStatementReport {
                 'checks'    => $this->checker->incomeStatement($compared),
                 'notices'   => [
                     ...$this->notices->for($filter, $permissions, $filter->comparison()),
-                    ...$this->notices->statement($statement),
+                    ...$this->notices->statement($statement, self::KEY),
                 ],
             ];
         });

@@ -6,31 +6,39 @@ use App\Models\Finances\Account;
 use Illuminate\Database\Seeder;
 
 class AccountSeeder extends Seeder {
-    private function createAccounts(array $data, ?Account $accountParent = null) {
+    /**
+     * @param  bool  $ownNormalBalance  akun berada di bawah akun yang menetapkan saldo normalnya sendiri
+     */
+    private function createAccounts(array $data, ?Account $accountParent = null, bool $ownNormalBalance = false) {
         foreach ($data as $account) {
-            $children = $account['children'] ?? [];
-            unset($account['children']);
+            $children      = $account['children'] ?? [];
+            $normalBalance = $account['normal_balance'] ?? null;
+            unset($account['children'], $account['normal_balance']);
+            $keepsBalanceType = $ownNormalBalance || $normalBalance !== null;
 
-            $acc = Account::updateOrCreate(
-                [
-                    'account_number' => $account['account_number'],
-                ],
-                [
-                    'account_name'      => $account['account_name'],
-                    'have_transactions' => true,
-                    ...$account,
-                    'is_group'     => $account['is_group'] ?? false,
-                    'account_type' => ($account['is_group'] ?? false) ? null : $account['account_type'] ?? null,
-                    ...($accountParent ? [
-                        'parent_id'    => $accountParent->id,
-                        'root_type'    => $accountParent->root_type,
-                        'report_type'  => $accountParent->report_type,
-                        'balance_type' => $accountParent->balance_type,
-                    ] : []),
-                ],
-            );
+            $acc    = Account::firstOrNew(['account_number' => $account['account_number']]);
+            $values = [
+                'account_name'      => $account['account_name'],
+                'have_transactions' => true,
+                ...$account,
+                'is_group'     => $account['is_group'] ?? false,
+                'account_type' => ($account['is_group'] ?? false) ? null : $account['account_type'] ?? null,
+                ...($accountParent ? [
+                    'parent_id'    => $accountParent->id,
+                    'root_type'    => $accountParent->root_type,
+                    'report_type'  => $accountParent->report_type,
+                    'balance_type' => $normalBalance ?? $accountParent->balance_type,
+                ] : []),
+            ];
+            // `db:seed` dijalankan lagi saat deploy: saldo normal akun yang sudah ada di bagian ini tidak diubah, karena
+            // itu membalik tanda saldo pada data berjalan. Nilai bawaannya hanya untuk akun yang baru dibuat.
+            if ($keepsBalanceType && $acc->exists) {
+                unset($values['balance_type']);
+            }
+            $acc->fill($values)->save();
+
             if ($account['is_group'] ?? false) {
-                $this->createAccounts($children, $acc);
+                $this->createAccounts($children, $acc, $keepsBalanceType);
             }
         }
     }
@@ -283,6 +291,8 @@ class AccountSeeder extends Seeder {
                         'account_name'   => 'Harga Pokok Pembelian',
                         'account_number' => '4200',
                         'is_group'       => true,
+                        // Beban di bawah akar Pendapatan: saldo normalnya debit (pemilik produk, 5 Desember 2026).
+                        'normal_balance' => 'debit',
                         'children'       => [
                             [
                                 'account_name'   => 'HPP Pembelian',

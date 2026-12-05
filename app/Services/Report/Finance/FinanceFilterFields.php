@@ -32,9 +32,12 @@ final class FinanceFilterFields {
     /**
      * @return list<array<string, mixed>>
      */
-    public function incomeStatement(): array {
+    public function incomeStatement(IncomeStatementFilter $filter): array {
+        // `keeps`: pasangan rentang yang masih bernilai bawaan ikut dikirim seperti terlihat saat isian ini diubah.
+        $period = $this->withDefaults($this->period(), $filter->defaults(), ['date_from' => ['date_to'], 'date_to' => ['date_from']]);
+
         return [
-            ...$this->period(),
+            ...$period,
             ['key' => 'compare_from', 'label' => __('report.filter.compare_from'), 'type' => 'date'],
             ['key' => 'compare_to', 'label' => __('report.filter.compare_to'), 'type' => 'date'],
             ...$this->scope(),
@@ -45,14 +48,39 @@ final class FinanceFilterFields {
     /**
      * @return list<array<string, mixed>>
      */
-    public function balanceSheet(): array {
-        return [
+    public function balanceSheet(BalanceSheetFilter $filter): array {
+        return $this->withDefaults([
             $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $this->periods(), ['as_of']),
             ['key' => 'as_of', 'label' => __('report.filter.as_of'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
             ['key' => 'compare_as_of', 'label' => __('report.filter.compare_as_of'), 'type' => 'date'],
             ...$this->scope(),
             $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_with_balance')]]),
-        ];
+        ], $filter->defaults());
+    }
+
+    /**
+     * Menandai isian tanggal yang sedang memakai nilai bawaan: ditampilkan di halaman, tidak ikut disimpan.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @param  array<string, string>  $defaults  kunci isian => nilai bawaan yang dipakai
+     * @param  array<string, list<string>>  $keeps  kunci isian => pasangannya dalam satu rentang
+     * @return list<array<string, mixed>>
+     */
+    private function withDefaults(array $fields, array $defaults, array $keeps = []): array {
+        if ($defaults === []) {
+            return $fields;
+        }
+
+        return array_map(function (array $field) use ($defaults, $keeps): array {
+            if (isset($defaults[$field['key']])) {
+                $field['default'] = $defaults[$field['key']];
+            }
+            if (isset($keeps[$field['key']])) {
+                $field['keeps'] = $keeps[$field['key']];
+            }
+
+            return $field;
+        }, $fields);
     }
 
     /**

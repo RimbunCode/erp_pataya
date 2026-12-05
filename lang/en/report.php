@@ -42,6 +42,8 @@ return [
         'source_id'         => 'Source document',
         'only_active'       => 'Account view',
         'as_of'             => 'As of',
+        'as_of_with_period' => 'Choose either a fiscal period or an as-of date.',
+        'period_with_dates' => 'Choose either a fiscal period or a date range.',
         'compare_from'      => 'Compare from',
         'compare_to'        => 'Compare to',
         'compare_as_of'     => 'Compare as of',
@@ -296,8 +298,9 @@ return [
                 'failed'  => ':count accounts differ, first is account :account.',
             ],
             'bs_balanced' => [
-                'name'   => 'Assets equal Liabilities plus Equity',
-                'failed' => ':column: difference :difference. Figures are still shown; ask IT to run the ledger audit (finance:audit-gl command).',
+                'name'                => 'Assets equal Liabilities plus Equity',
+                'failed'              => ':column: difference :difference. Figures are still shown; ask IT to run the ledger audit (finance:audit-gl command).',
+                'failed_unclassified' => ':column: difference :difference. Figures are still shown. Fix the classification of these accounts in the chart of accounts (listed under Unclassified Balance Sheet Accounts): :accounts. If a difference remains after those accounts are fixed, ask for a journal check (finance:audit-gl command).',
             ],
             'bs_current_earnings' => [
                 'name'    => 'Current year earnings equal net profit since the start of the fiscal year',
@@ -305,7 +308,7 @@ return [
                 'skipped' => 'No fiscal year covers the report date, so current year earnings are not separated.',
             ],
             'pl_earnings' => [
-                'name'   => 'Net profit equals the change in unclosed earnings on the Balance Sheet',
+                'name'   => 'Net profit equals the direct sum of profit and loss journal lines in this range',
                 'failed' => ':column: difference :difference.',
             ],
         ],
@@ -329,7 +332,10 @@ return [
             'comparison'        => 'Comparative range: :message',
             'no_fiscal_year'    => 'No fiscal year covers :dates, so unclosed earnings cannot be split into current year and retained earnings.',
             'statement'         => [
-                'unknown_report_type'      => 'Accounts without a known report type, not placed in any section: :accounts.',
+                'unknown_report_type' => [
+                    'income_statement' => 'Accounts without a known report type, not included in the Income Statement: :accounts.',
+                    'balance_sheet'    => 'Accounts without a known report type, shown as unclassified and not added to either side: :accounts.',
+                ],
                 'classification_mismatch'  => 'Account classification does not match its root type or parent, please review the chart of accounts: :accounts.',
                 'cogs_outside_profit_loss' => 'Cost of Goods Sold accounts that are not profit and loss accounts: :accounts.',
                 'missing_balance_type'     => 'Accounts without a normal balance, presented on the side of their section: :accounts.',

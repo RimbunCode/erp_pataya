@@ -13,12 +13,14 @@ final class FinancialStatement {
      * @param  array<string, list<BigDecimal|null>>  $totals  kunci => nilai tersaji per kolom (laporan, lalu pembanding)
      * @param  array<string, list<string>>  $warnings  jenis masalah klasifikasi => nomor akun yang kena
      * @param  bool  $treeInconsistent  `lft`/`rgt` tidak sejalan dengan `parent_id`
+     * @param  list<list<string>>  $unclassifiedAccounts  Neraca: per kolom, nomor akun bernilai yang belum terklasifikasi
      */
     public function __construct(
         public readonly array $lines,
         public readonly array $totals,
         public readonly array $warnings,
         public readonly bool $treeInconsistent,
+        public readonly array $unclassifiedAccounts = [],
     ) {}
 
     public function total(string $key, int $column = 0): ?BigDecimal {

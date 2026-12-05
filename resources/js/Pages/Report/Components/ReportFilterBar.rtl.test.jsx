@@ -41,6 +41,75 @@ describe("ReportFilterBar", () => {
     });
   });
 
+  const rangeFields = [
+    {
+      key: "date_from",
+      label: "Dari",
+      type: "date",
+      default: "2026-01-01",
+      keeps: ["date_to"],
+    },
+    {
+      key: "date_to",
+      label: "Sampai",
+      type: "date",
+      default: "2026-02-05",
+      keeps: ["date_from"],
+    },
+    { key: "compare_from", label: "Pembanding", type: "date" },
+  ];
+
+  it("isian tanggal yang kosong menampilkan nilai bawaan yang dipakai", () => {
+    render(<ReportFilterBar fields={rangeFields} values={{}} />);
+
+    expect(screen.getByLabelText("Dari")).toHaveValue("2026-01-01");
+    expect(screen.getByLabelText("Sampai")).toHaveValue("2026-02-05");
+    expect(screen.getByLabelText("Pembanding")).toHaveValue("");
+  });
+
+  it("nilai bawaan tidak ikut dikirim saat isian lain diubah, supaya tidak tersimpan", () => {
+    render(<ReportFilterBar fields={rangeFields} values={{}} />);
+
+    fireEvent.change(screen.getByLabelText("Pembanding"), {
+      target: { value: "2025-01-01" },
+    });
+
+    expect(routerGet.mock.calls[0][1]).toEqual({
+      date_from: "",
+      date_to: "",
+      compare_from: "2025-01-01",
+    });
+  });
+
+  it("mengubah satu tanggal rentang bawaan membawa tanggal pasangannya seperti yang terlihat", () => {
+    render(<ReportFilterBar fields={rangeFields} values={{}} />);
+
+    fireEvent.change(screen.getByLabelText("Dari"), {
+      target: { value: "2026-02-01" },
+    });
+
+    expect(routerGet.mock.calls[0][1]).toEqual({
+      date_from: "2026-02-01",
+      date_to: "2026-02-05",
+      compare_from: "",
+    });
+  });
+
+  it("tanggal yang sudah dipilih pengguna tidak ditimpa nilai bawaan", () => {
+    render(
+      <ReportFilterBar
+        fields={rangeFields}
+        values={{ date_to: "2026-03-31" }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Dari"), {
+      target: { value: "2026-02-01" },
+    });
+
+    expect(routerGet.mock.calls[0][1].date_to).toBe("2026-03-31");
+  });
+
   it("isian tanpa `clears` mempertahankan nilai lain", () => {
     render(
       <ReportFilterBar fields={fields} values={{ fiscal_period_id: "p1" }} />,

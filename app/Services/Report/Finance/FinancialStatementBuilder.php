@@ -196,8 +196,9 @@ final class FinancialStatementBuilder {
      * @param  list<array{balances: array<string, array<string, string>>, split: bool}>  $columns  kolom laporan lalu
      *                                                                                             pembanding; `balances` dibaca dari awal tahun fiskal (`split` benar) sampai tanggalnya, atau tanpa batas awal bila
      *                                                                                             tidak ada tahun fiskal yang mencakup tanggal itu (laba tidak dapat dipisah)
+     * @param  int  $minorUnit  digit satuan terkecil mata uang dasar; selisih di bawahnya ditampilkan nol (U-5-16)
      */
-    public function balanceSheet(array $columns, bool $onlyActive = false): FinancialStatement {
+    public function balanceSheet(array $columns, int $minorUnit, bool $onlyActive = false): FinancialStatement {
         $accounts = $this->statementAccounts();
         $sections = array_map(fn (stdClass $account) => StatementSection::balanceSheet($account->report_type, $account->root_type), $accounts);
         $count    = \count($columns);
@@ -255,7 +256,12 @@ final class FinancialStatementBuilder {
             }
         }
         $totals['liabilities_equity'] = $this->combine($totals['liabilities'], $totals['equity']);
-        $totals['difference']         = $this->combine($totals['assets'], $totals['liabilities_equity'], subtract: true);
+        // Selaras dengan pemeriksaan keseimbangan: selisih yang dianggap sama tidak ditampilkan sebagai selisih.
+        $tolerance            = FinanceConsistencyChecker::tolerance($minorUnit);
+        $totals['difference'] = array_map(
+            fn (BigDecimal $difference) => $difference->abs()->isLessThan($tolerance) ? AccountBalanceBucket::amount(null) : $difference,
+            $this->combine($totals['assets'], $totals['liabilities_equity'], subtract: true),
+        );
 
         $lines = [];
         $this->appendSection($lines, $tree, StatementSection::ASSET, $totals['assets']);
@@ -268,7 +274,19 @@ final class FinancialStatementBuilder {
         }
         $lines[] = $this->resultLine('difference', $totals['difference']);
 
-        return new FinancialStatement($lines, $totals, $this->classificationWarnings($accounts, array_keys($touched)), $this->treeInconsistent($accounts));
+        $unclassified = array_fill(0, $count, []);
+        foreach ($accounts as $id => $account) {
+            if ($sections[$id] !== StatementSection::BS_UNCLASSIFIED) {
+                continue;
+            }
+            foreach ($values[$id] ?? [] as $column => $amount) {
+                if (! $amount->isZero()) {
+                    $unclassified[$column][] = (string) $account->account_number;
+                }
+            }
+        }
+
+        return new FinancialStatement($lines, $totals, $this->classificationWarnings($accounts, array_keys($touched)), $this->treeInconsistent($accounts), $unclassified);
     }
 
     /**
