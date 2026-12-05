@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/Components/ui/tooltip";
-import { Link2, Trash2, UploadIcon } from "lucide-react";
+import { Link2, MailIcon, Trash2, UploadIcon } from "lucide-react";
 
 import { Button } from "@/Components/ui/button";
 import Form from "./Form";
@@ -16,6 +16,8 @@ import SignatureField from "./SignatureField";
 import UploadDialog from "@/Pages/Core/Components/UploadDialog";
 import { cn, resolveImageSrc } from "@/lib/utils";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import { gooeyToast as toast } from "@/lib/gooeyToast";
+import usePermission from "@/Hooks/usePermission";
 import { router, usePage } from "@inertiajs/react";
 
 export default function Show({ user }) {
@@ -23,6 +25,19 @@ export default function Show({ user }) {
   const changePasswordDialogRef = useRef();
   const { user: authUser } = usePage().props.auth;
   const [openAttachment, setOpenAttachment] = useState(false);
+  const { can: canUser } = usePermission("App\\Models\\User\\User");
+  const resendInvitation = () => {
+    router.post(
+      route("users.resendInvitation", user.id),
+      {},
+      {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => toast.success(t("user.user.invitation.resent")),
+        onError: (errors) => toast.error(errors.invitation),
+      },
+    );
+  };
   const currentPath = window.location.pathname.replace(/\/$/, "");
   const currentQueryString = window.location.search;
   const basePath = `${currentPath}/image`;
@@ -121,6 +136,19 @@ export default function Show({ user }) {
         )}
         usePasswordConfirmationForDelete
         controls={() => {
+          if (user.status === "invited" && canUser("create")) {
+            return (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={resendInvitation}
+              >
+                <MailIcon />
+                {t("user.user.invitation.resend")}
+              </Button>
+            );
+          }
+
           return (
             authUser.id === user.id && (
               <>

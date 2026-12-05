@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User\Permission;
 use App\Models\User\RolePermission;
+use App\Services\Core\BranchAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,9 +23,9 @@ class AppMiddleware extends Middleware {
     public function handle(Request $request, Closure $next): Response {
         $user = $request->user();
         if ($user) {
-            $currentBranch = $request->session()->get('currentBranch');
-            if ($currentBranch === null) {
-                $currentBranch = $user->default_branch_id;
+            $sessionBranch = $request->session()->get('currentBranch');
+            $currentBranch = BranchAccess::resolveActiveBranch($user, $sessionBranch);
+            if ($currentBranch !== $sessionBranch) {
                 $request->session()->put('currentBranch', $currentBranch);
             }
             $permissions              = $request->session()->get('permissions');
@@ -72,6 +73,12 @@ class AppMiddleware extends Middleware {
                     // setAppends): LinkModel::getArrayableAppends() menimpa $appends
                     // tiap serialisasi, sedangkan filter hidden tetap berlaku.
                     $branches->makeHidden(['billing_address', 'billingAddress', 'shippingAddress']);
+
+                    // Frontend memakai `is_main_branch` untuk membuka pilihan semua cabang; alamat utama
+                    // pelanggan/pemasok bukan cabang utama (SEC-11). Hanya payload, tidak disimpan.
+                    foreach ($branches as $branch) {
+                        $branch->is_main_branch = $branch->isCompanyMainBranch();
+                    }
 
                     return [
                         'branches'      => $branches,

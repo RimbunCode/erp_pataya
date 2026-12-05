@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User\User;
 use App\Models\User\UserProvider;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\Desk\DeskResolverService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class AuthenticatedSessionController extends Controller {
 
         $request->session()->regenerate();
 
-        $request->session()->put('currentBranch', Auth::user()->default_branch_id);
+        $request->session()->put('currentBranch', BranchAccess::resolveActiveBranch(Auth::user()));
 
         return redirect()->intended($this->postLoginRedirectUrl(Auth::user()));
     }
@@ -127,28 +128,22 @@ class AuthenticatedSessionController extends Controller {
 
             $authUser = $provider?->user ?? User::where('email', $user->getEmail())->first();
 
-            if ($authUser) {
-                if (! $authUser->password) {
-                    throw ValidationException::withMessages([
-                        'status' => trans('auth.failed'),
-                    ])->redirectTo(route('login'));
-                } elseif ($authUser->status == FormStatus::INACTIVE) {
-                    throw ValidationException::withMessages([
-                        'status' => trans('auth.disabled'),
-                    ])->redirectTo(route('login'));
-                }
+            // Login provider tidak pernah membuat akun: akun hanya lewat undangan (SEC-12).
+            if (! $authUser) {
+                throw ValidationException::withMessages([
+                    'status' => trans('auth.invitation_required'),
+                ])->redirectTo(route('login'));
+            } elseif (! $authUser->password) {
+                throw ValidationException::withMessages([
+                    'status' => trans('auth.failed'),
+                ])->redirectTo(route('login'));
+            } elseif ($authUser->status == FormStatus::INACTIVE) {
+                throw ValidationException::withMessages([
+                    'status' => trans('auth.disabled'),
+                ])->redirectTo(route('login'));
             }
 
-            DB::transaction(function () use (&$authUser, &$provider, $driver, $user, $payload) {
-                if (! $authUser) {
-                    $authUser = User::create([
-                        'name'              => $user->getName(),
-                        'email'             => $user->getEmail(),
-                        'email_verified_at' => now(),
-                        'status'            => FormStatus::PRE_REGISTERED,
-                    ]);
-                }
-
+            DB::transaction(function () use ($authUser, $provider, $driver, $user, $payload) {
                 if ($provider) {
                     $provider->update($payload);
                 } else {
@@ -168,6 +163,7 @@ class AuthenticatedSessionController extends Controller {
             });
 
             Auth::login($authUser);
+            $request->session()->put('currentBranch', BranchAccess::resolveActiveBranch($authUser));
 
             if (\in_array($authUser->status, [FormStatus::PRE_REGISTERED, FormStatus::INVITED])) {
                 return redirect()->route('setup.show');

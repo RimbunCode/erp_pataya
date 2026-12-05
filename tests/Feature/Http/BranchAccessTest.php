@@ -6,18 +6,26 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\ResolveActiveDesk;
 use App\Models\Core\Branch;
 use App\Models\Finances\GeneralLedger;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
+use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\Sales\Customer;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
+use App\Rules\UserHasBranchAccess;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
 
@@ -107,6 +115,37 @@ class BranchAccessTest extends TestCase {
 
         $this->switchTo($this->customerBranch()->id, $user)->assertForbidden();
         $this->switchTo((string) Str::ulid(), $user)->assertForbidden();
+    }
+
+    public function test_customer_address_flagged_as_main_does_not_make_a_main_branch_user(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $this->user->branches()->attach($customerMain->id);
+
+        $this->switchTo($this->otherBranch->id)->assertForbidden();
+        $this->assertFalse(BranchAccess::isMainBranchUser($this->user));
+        $this->assertSame([$this->ownWarehouse->id], $this->listedWarehouses($this->user, $this->branch->id));
+        // Sebagai cabang aktif pun alamat itu tidak membuka semua baris.
+        $this->assertSame([], $this->listedWarehouses($this->user, $customerMain->id));
+        // Scope non-listing `HasBranch` tetap memfilter.
+        session()->put('currentBranch', $this->branch->id);
+        $this->assertSame([$this->ownWarehouse->id], Warehouse::query()->pluck('id')->all());
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->fails());
+    }
+
+    public function test_item_stock_panel_does_not_treat_a_customer_address_as_the_main_branch(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $variant  = ItemVariant::factory()->create();
+        $unit     = Unit::create(['code' => 'PCS-BA', 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $itemUnit = ItemUnit::create(['item_id' => $variant->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
+        Stock::create(['item_variant_id' => $variant->id, 'warehouse_id' => $this->otherWarehouse->id, 'item_unit_id' => $itemUnit->id, 'quantity' => 1, 'conversion_factor' => 1, 'stock_queue' => []]);
+        Auth::logout();
+        session()->put('currentBranch', $customerMain->id);
+
+        $variant->showStocks();
+
+        $this->assertCount(0, (Inertia::getShared('stocks'))());
     }
 
     /**

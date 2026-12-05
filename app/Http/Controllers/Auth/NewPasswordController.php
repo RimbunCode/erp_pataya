@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +42,11 @@ class NewPasswordController extends Controller {
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            [
+                ...$request->only('email', 'password', 'password_confirmation', 'token'),
+                // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12).
+                'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
+            ],
             function ($user) use ($request) {
                 $user->forceFill([
                     'password'       => Hash::make($request->password),

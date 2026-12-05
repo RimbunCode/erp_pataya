@@ -52,8 +52,9 @@ return [
     'user_invited' => [
         'subject'  => 'Anda Diundang ke Sistem',
         'greeting' => 'Halo :name,',
-        'line'     => 'Anda telah diundang untuk bergabung. Silakan lengkapi pengaturan akun Anda.',
-        'action'   => 'Lengkapi Akun',
+        'line'     => 'Anda diundang untuk bergabung. Buka tautan di bawah untuk mengaktifkan akun Anda.',
+        'action'   => 'Aktifkan Akun',
+        'expiry'   => 'Tautan ini berlaku :days hari dan hanya bisa dipakai sekali.',
     ],
     'panel' => [
         'title'            => 'Notifikasi',

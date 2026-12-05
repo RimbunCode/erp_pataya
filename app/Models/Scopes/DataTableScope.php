@@ -211,11 +211,11 @@ class DataTableScope implements Scope {
         if (! \array_key_exists($branchId, self::$branchMainStatusCache)) {
             self::$branchMainStatusCache[$branchId] = Branch::query()
                 ->withoutGlobalScope('country')
-                ->select(['id', 'is_main_branch'])
+                ->select(['id', 'is_main_branch', 'branchable_type', 'branchable_id'])
                 ->find($branchId);
         }
         $branch = self::$branchMainStatusCache[$branchId];
-        if (! $branch || $branch->is_main_branch) {
+        if (! $branch || $branch->isCompanyMainBranch()) {
             return;
         }
 
