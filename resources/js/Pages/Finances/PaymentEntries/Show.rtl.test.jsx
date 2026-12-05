@@ -40,6 +40,17 @@ vi.mock("@/Pages/Finances/Components/PostedAccountsPanel", () => ({
   ),
 }));
 
+// AllocationPanel butuh konteks FormPage dan Inertia; diuji terpisah di AllocationPanel.rtl.test.jsx.
+vi.mock("@/Pages/Finances/Components/Settlement/AllocationPanel", () => ({
+  default: ({ documentType, documentId }) => (
+    <div
+      data-testid="allocation-panel"
+      data-type={documentType}
+      data-id={String(documentId)}
+    />
+  ),
+}));
+
 import Show from "./Show";
 
 describe("Show (Finances/PaymentEntries)", () => {
@@ -66,6 +77,18 @@ describe("Show (Finances/PaymentEntries)", () => {
       "data-new",
       "true",
     );
+  });
+
+  it("memasang panel alokasi hanya pada pembayaran tersimpan", () => {
+    const { unmount } = render(<Show paymentEntry={{ id: 1 }} />);
+    expect(screen.getByTestId("allocation-panel")).toHaveAttribute(
+      "data-type",
+      "paymentEntry",
+    );
+    unmount();
+
+    render(<Show paymentEntry={undefined} />);
+    expect(screen.queryByTestId("allocation-panel")).not.toBeInTheDocument();
   });
 
   it("isCreate true, disabled false saat paymentEntry tidak ada (tanpa crash walau tidak dikirim)", () => {

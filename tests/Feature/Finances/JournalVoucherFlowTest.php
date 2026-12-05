@@ -513,6 +513,8 @@ class JournalVoucherFlowTest extends TestCase {
     }
 
     public function test_voucher_of_another_branch_is_not_reachable(): void {
+        // Pengguna cabang utama menjangkau semua cabang; isolasi cabang diuji dengan pengguna cabang biasa.
+        $this->branch->update(['is_main_branch' => false]);
         $branchB     = Branch::create(['name' => 'Cabang B', 'code' => 'BB']);
         $permissions = ['select', 'read', 'create', 'write', 'submit', 'cancel'];
 

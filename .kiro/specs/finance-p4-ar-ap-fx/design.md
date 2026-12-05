@@ -149,7 +149,7 @@ final class PaymentAllocationService {
 }
 ```
 
-Kedua jalur alokasi hanya berlaku sebagai bagian persetujuan (Req. 5.7, 12.4): pemanggil menyerahkan langkah persetujuannya (`$approve`) yang dijalankan di transaksi yang sama sesudah alokasi diterapkan, dan wajib menjadikan Payment Entry `paid` (satu-satunya keadaan yang punya jalur pembalikan lewat `cancel`); bila tidak, `LogicException` menggulung seluruhnya. `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan dan dikurangi sebesar itu saat dibalik, sehingga `paid_amount` = Σ alokasi aktif `invoice` dan `advance_application` untuk data baru, dan `credited_amount` = Σ alokasi aktif `credit_note` pada faktur tujuan maupun retur sumbernya (Req. 5.6, 9.1b). Distribusi termin dan `PaymentApplied` dipindahkan dari `PaymentEntryService`. `onApproved` memakai `allocate()` dengan daftar kosong untuk pembayaran tanpa dokumen (uang muka murni); alokasi berbaris belum punya pemanggil produksi (form alokasi di Task 10).
+Kedua jalur alokasi hanya berlaku sebagai bagian persetujuan (Req. 5.7, 12.4): pemanggil menyerahkan langkah persetujuannya (`$approve`) yang dijalankan di transaksi yang sama sesudah alokasi diterapkan, dan wajib menjadikan Payment Entry `paid` (satu-satunya keadaan yang punya jalur pembalikan lewat `cancel`); bila tidak, `LogicException` menggulung seluruhnya. `paid_amount` dokumen hanya bertambah sebesar yang dialokasikan dan dikurangi sebesar itu saat dibalik, sehingga `paid_amount` = Σ alokasi aktif `invoice` dan `advance_application` untuk data baru, dan `credited_amount` = Σ alokasi aktif `credit_note` pada faktur tujuan maupun retur sumbernya (Req. 5.6, 9.1b). Distribusi termin dan `PaymentApplied` dipindahkan dari `PaymentEntryService`. `onApproved` memakai `allocate()` dengan daftar kosong untuk pembayaran tanpa dokumen (uang muka murni); baris alokasi dari form (Task 10) disimpan pada draft dan diterapkan lewat jalur yang sama (lihat "Antarmuka (Task 10)").
 
 - **Kunci:** dokumen lebih dulu (urut jenis lalu id), baru Payment Entry dan baris alokasi; berlaku juga untuk pembatalan Payment Entry dan pembatalan invoice. Sisa dokumen = `amount − max(paid_amount, Σ alokasi aktif selain credit_note) − credited_amount`, tidak pernah negatif; `paid_amount` dan `credited_amount` dibaca dari baris terkunci, jumlah alokasi dibaca tanpa kunci (pembacaan berkunci atas rentang kosong memasang gap lock yang membuat persetujuan dokumen berbeda saling deadlock di MySQL). Sejak Task 8 nota kredit tidak dibaca dari tabel alokasi untuk menghitung sisa: nilainya ada di `credited_amount` baris terkunci, sehingga dua transaksi tidak dapat memakai sisa yang sama (menutup syarat M-2 tanpa gap lock). Tes konkurensi MySQL belum dijalankan. Pada pembatalan Payment Entry tanpa `paymentable`, daftar dokumen dibaca tanpa kunci, dokumen dikunci, lalu baris alokasi dibaca berkunci; bila muncul dokumen yang belum terkunci pembatalan ditolak (`allocations_changed`). Jadwal pembayaran dibaca berkunci karena snapshot transaksi dapat lebih tua daripada kunci dokumen. `reverseReturnCredits()` membaca berkunci `payment_allocations` menurut sumber walau retur itu tidak punya kredit (kasus yang paling umum), yaitu pembacaan berkunci atas rentang kosong dengan pola gap lock yang diperingatkan di atas; belum diuji di MySQL.
 - **Alur satu-`paymentable`:** menolak PE yang bukan draft/menunggu persetujuan atau sudah punya alokasi aktif; dokumen draft/menunggu persetujuan/ditolak/dibatalkan; arah salah (tagihan maupun pengembalian dana retur, R2); pihak yang bukan pemilik (aturan keputusan B; pihak kosong sudah diisi `onApproved` lebih dulu bila aman, K-2); mata uang berbeda dari invoice (K-1); jumlah tidak positif; jumlah di atas sisa (toleransi 0,005 seperti form; juga refund di atas nilai retur); dan dokumen tanpa sisa (K-1, K-5). Penolakan ini berlaku langsung tanpa sakelar (K-1). Alokasi = `min(paid_amount, sisa)`; kelebihan dalam toleransi tetap tak teralokasi pada PE. `UpdatePaymentableStatus` membandingkan total terbayar dengan `amount` pada 4 desimal (skala alokasi). `allocated_at` = hari perusahaan dari tanggal PE; `journal_id` diisi sesudah jurnal pembayaran diposting (Task 7).
@@ -195,7 +195,7 @@ Uang muka dialokasikan kemudian: jurnal reklasifikasi `purpose = advance_applica
 - **Pemakaian uang muka (Req. 5.8).** `applyAdvance()`: sakelar nyala, Payment Entry paid berjurnal `settlement`. Uang muka tersedia = saldo akun berperan uang muka pada baris jurnal pembayaran itu dikurangi yang sudah direklasifikasi (selisih `payment_difference` tidak terhitung; uang muka Fase 2 tidak direklasifikasi). Akun dipin ke akun buku besar lewat `PostingContext::$pinnedAccounts` (lapisan resolver `pinned`), sehingga perubahan Posting Profile tidak memindahkan akun. Pemakaian terakhir menghabiskan seluruh sisa nilai dasar uang muka. Baris pembulatan terpisah tanpa nilai asing. Sumber jurnal = Payment Entry, posting key `{PaymentEntry}:{id}:advance_application:{allocationId}`, sehingga pembatalan Payment Entry (D-13) menghapusnya bersama jurnal pelunasan. Akun ambigu ditolak; tanggal = paling akhir di antara hari ini, tanggal pembayaran, tanggal dokumen (U-8-6).
 - **Pembalikan.** `reverseAllocation()` untuk `advance_application` dan `credit_note` (bukan `invoice`), pada kedua posisi sakelar: jurnal dibalik lewat `JournalReversalService`, `paid_amount`/`credited_amount`, termin, dan status dipulihkan. Pembatalan retur (D1) memanggil `reverseReturnCredits()` sebelum `assertDocumentNotAllocated()`: dokumen (retur dan faktur tujuan) dikunci urut jenis lalu id, alokasi sumber-retur dibaca berkunci, `credited_amount`, termin, dan status faktur tujuan dipulihkan; jurnal selisih kursnya bersumber retur sehingga di-void hook D-13 (tanpa jurnal pembalik, sama dengan pembatalan pembayaran). Retur yang sudah dikembalikan dananya tetap ditolak sebelum apa pun dibalik. Pembatalan Payment Entry membalik seluruh alokasinya termasuk uang muka (U-8-2). `reverseAllocation()` atas dokumen yang hilang atau terhapus ditolak (`reverse_document_missing`).
 - **Sub-ledger.** `openItems` mengurangi faktur tujuan dan kredit terbuka retur dengan nilai alokasi `credit_note` yang berlaku pada `asOf`; `documentBalancesByAccount()` dipakai membaca uang muka. `MixedSettlementHistory` mengenali tautan jurnal per `kind`.
-- **Tanpa pemanggil HTTP.** `allocateCredit`, `applyAdvance`, dan `reverseAllocation` belum punya rute. Task 10 wajib memeriksa izin `PaymentAllocation` dan cabang dokumen; alokasi tanpa Payment Entry mengikuti cabang dokumen sumber.
+- **Tanpa pemanggil HTTP (keadaan saat Task 8; rutenya ditambahkan Task 10, lihat "Antarmuka (Task 10)").** `allocateCredit`, `applyAdvance`, dan `reverseAllocation` waktu itu belum punya rute. Task 10 wajib memeriksa izin `PaymentAllocation` dan cabang dokumen; alokasi tanpa Payment Entry mengikuti cabang dokumen sumber.
 - **Migration `2026_12_04_100003`.** `payment_entry_id` nullable, `source_type`/`source_id` + indeks, `credited_amount`, kolom turunan didefinisikan ulang, view laporan dibuat ulang. Diuji di SQLite dan pada instance MySQL 8.0.45 lokal sementara (lihat Rollout); tetap wajib diuji di MySQL dengan salinan data sebelum deploy, dalam jendela pemeliharaan.
 
 ### Backfill, rekonsiliasi, dan kesiapan sakelar (Task 9; 4 Desember 2026)
@@ -295,6 +295,8 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
 
 `sales_invoices`, `purchase_invoices`, `payment_entries`: `exchange_rate_id` ulid nullable FK `exchange_rates` `restrictOnDelete`, `exchange_rate_type` string(16) nullable, `exchange_rate_date` date nullable, `exchange_rate_source` string(16) nullable. `general_ledgers`: `exchange_rate_id` ulid nullable FK `exchange_rates` `restrictOnDelete` (migration terpisah karena tabel terbesar), dan indeks `(partyable_type, partyable_id, account_id, transaction_date)` bernama eksplisit `gl_party_account_date_index` (nama default Laravel 77 karakter, melewati batas 64 MySQL) pada migration terpisah baru bertanggal setelah `2026_11_29_100002`, kompatibel SQLite dan MySQL 8; indeks lama tidak diubah. Setting: `finance_fx_max_age_days` (7), `finance_fx_allow_inverse` (true), `finance_payment_tolerance` (0, maks 1.000), `finance_payment_allocation_enabled` (false). Peran baru di `AccountRole`: `customer_advance`, `supplier_advance`, `payment_difference` (`fx_gain`/`fx_loss` sudah ada sejak Fase 2).
 
+Task 10: `payment_entries.allocation_lines` (JSON nullable) dan `exchange_rate_override_reason` string(500) nullable (migration `2026_12_04_100010`); `exchange_rate_override_by_id` ulid nullable (migration `2026_12_05_100001`, keputusan P1).
+
 ## Correctness Properties
 
 - **P-1 Jurnal pelunasan seimbang** untuk semua kombinasi (dasar/asing, receive/pay, banyak alokasi, uang muka, selisih kurs untung/rugi) — diuji dengan generator acak seed tetap.
@@ -305,7 +307,7 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
 - **P-6 Idempotensi:** posting ulang pembayaran yang sama tidak menggandakan jurnal (posting key) dan backfill alokasi aman dijalankan ulang.
 - **P-7 Tidak ada restatement:** backfill tidak mengubah jurnal/angka historis.
 - **P-8 Kurs dapat ditelusuri:** setiap jurnal/ dokumen mata uang asing memiliki jejak kurs; kurs yang dirujuk tak dapat diubah.
-- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2, kecuali perubahan yang diputuskan berlaku langsung: empat penolakan K-1 (beserta K-5), pengisian pihak otomatis K-2, dan arah pengembalian dana retur R2 (4 Desember 2026, pemilik produk menyetujui).
+- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2, kecuali perubahan yang diputuskan berlaku langsung: empat penolakan K-1 (beserta K-5), pengisian pihak otomatis K-2, dan arah pengembalian dana retur R2 (4 Desember 2026, pemilik produk menyetujui), serta batas cabang UI-1 dengan cabang bawaan P2 (5 Desember 2026, pemilik produk menyetujui). Aturan kurs ketikan P1 tidak berlaku selagi sakelar mati.
 
 ## Error Handling
 
@@ -322,6 +324,8 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
 | Kurs dirujuk lalu diubah/dihapus | `ImmutableRateException` |
 | Pemakaian uang muka/nota kredit ditolak (sakelar mati, melebihi sisa, pihak atau mata uang beda, akun ambigu) | `InvalidAllocationException`, tidak ada yang ditulis |
 | Pembayaran tanpa dokumen disetujui selagi sakelar mati (D2) | `ValidationException` terjemahan; tidak ada yang ditulis |
+| Kurs ketikan tanpa catatan pelaku berizin diajukan atau disetujui selagi sakelar nyala (P1) | `ValidationException` terjemahan pada `exchange_rate`; tidak ada yang ditulis |
+| Pengguna tanpa batas cabang yang sah (P2) | `ValidationException` pada `payment_type` atau isian dokumen; aksi alokasi 403 |
 
 ## Testing Strategy
 
@@ -356,7 +360,7 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
    5. Dokumen yang dibayar tidak ditemukan: pembatalan pembayarannya ditolak.
 5. `finance:backfill-allocations` sekali lagi: retur atas invoice yang tadi tertahan baru dapat dipindahkan. Tambahkan `--restore-reversed-credits` hanya bila nota kredit yang pernah dibalik memang harus dipasang lagi (lihat dulu dengan `--dry-run`).
 6. `finance:reconcile-subledger` hijau dan `finance:payment-allocation status` menyatakan tidak ada penghalang. Baca daftar retur yang tidak mungkin mengurangi faktur asal dan saldo pihak dari jurnal di luar sub-ledger (informasi).
-7. `finance:payment-allocation enable`. Di produksi jangan dijalankan sebelum aksi balik alokasi (Task 10) tersedia.
+7. `finance:payment-allocation enable`. Aksi balik alokasi tersedia sejak Task 10. Di produksi jalankan hanya sesudah rilis yang memuat Task 10 terpasang beserta prasyaratnya ("Daftar periksa sebelum deploy Task 10", termasuk butir 5 tentang kurs ketikan). Aksi itu belum diverifikasi di browser maupun MySQL.
 8. Catat ulang pembayaran yang dibatalkan, termasuk yang dibatalkan karena tanpa jurnal (periksa dulu apakah kasnya sudah dibukukan lewat jurnal lain agar tidak dobel). Bila sisa invoice sudah berkurang oleh nota kredit retur, catat paling banyak sebesar sisanya; kelebihannya menjadi uang muka (butuh pihak).
 
 **Bila ada transaksi yang lolos (I-3).** Gejalanya: `finance:reconcile-subledger` melanggar sesudah aktivasi. Hentikan lagi transaksi, jalankan `finance:payment-allocation disable` (mematikan selalu boleh; `status` hanya menampilkan penghalang selagi mati), lalu `finance:payment-allocation status` dan `finance:reconcile-subledger`. Retur tanpa nota kredit dipindahkan dengan `finance:backfill-allocations`; pembayaran yang membuat riwayat campuran dibatalkan. Sesudah penghalang habis, `finance:payment-allocation enable` lagi, catat ulang, dan rekonsiliasi.
@@ -366,6 +370,67 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
 **Indeks `gl_party_account_date_index` dan deploy (keputusan F, 3 Desember 2026, pemilik produk menyetujui):** perilaku deploy tidak diubah. Skrip deploy menjalankan `php artisan migrate --force` otomatis. Di MySQL 8, `ALTER TABLE general_ledgers ... ADD INDEX` berjalan online (INPLACE) tetapi perlu metadata lock sesaat di awal dan akhir; bila ada transaksi panjang pada tabel itu, ALTER menunggu dan query lain pada tabel itu ikut antre. Risiko diterima karena produksi belum punya data saat keputusan ini dibuat. Bila data sudah besar saat migration ini (atau migration indeks serupa) dijalankan, jalankan pada jendela pemeliharaan (tahan deploy otomatis, mis. label `skip-deploy`).
 
 **Menjalankan backfill pihak:** `--dry-run` lebih dulu; tinjau akun dokumen yang dikeluarkan, Payment Entry yang pihaknya tidak cocok, baris berpihak setengah, dan baris tak teratribusi; jalankan nyata; simpan berkas log yang ditampilkan.
+
+### Daftar periksa sebelum deploy Task 10 (keputusan P1 dan P2, 5 Desember 2026)
+
+Batas cabang berlaku begitu rilis terpasang, tanpa menunggu sakelar. Query di bawah hanya membaca (MySQL 8) dan dijalankan pada salinan atau server tujuan; bentuknya sudah dicoba pada skema tes SQLite, belum pada MySQL.
+
+1. Migrasi `2026_12_04_100010` dan `2026_12_05_100001` dijalankan, lalu pembaruan izin supaya `override_exchange_rate` tersedia.
+2. Pengguna finance tanpa cabang atau tanpa cabang bawaan yang sah. Bermasalah: `jumlah_cabang = 0`, atau `cabang_utama = 0` dan `bawaan_sah = 0`.
+
+```sql
+SELECT u.id, u.username, u.default_branch_id,
+  (SELECT COUNT(*) FROM user_branch ub JOIN branches b ON b.id = ub.branch_id AND b.deleted_at IS NULL
+    WHERE ub.user_id = u.id) AS jumlah_cabang,
+  EXISTS (SELECT 1 FROM user_branch ub JOIN branches b ON b.id = ub.branch_id AND b.deleted_at IS NULL
+    WHERE ub.user_id = u.id AND b.is_main_branch = 1 AND b.branchable_type IS NULL) AS cabang_utama,
+  EXISTS (SELECT 1 FROM user_branch ub JOIN branches b ON b.id = ub.branch_id AND b.deleted_at IS NULL
+    WHERE ub.user_id = u.id AND ub.branch_id = u.default_branch_id) AS bawaan_sah
+FROM users u
+WHERE u.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM user_role ur
+    JOIN roles r ON r.id = ur.role_id AND r.is_disabled = 0
+    JOIN role_permissions rp ON rp.role_id = r.id AND rp.deleted_at IS NULL
+    WHERE ur.user_id = u.id AND rp.model = 'App\\Models\\Finances\\PaymentEntry')
+ORDER BY bawaan_sah, cabang_utama, u.username;
+```
+
+3. Payment Entry, Sales Invoice, dan Purchase Invoice terbuka atau draft tanpa `branch_id` (hanya dapat diproses pengguna tanpa batasan). Isi cabangnya atau pastikan ada pemroses tanpa batasan.
+
+```sql
+SELECT 'payment_entries' AS tabel, CAST(status AS CHAR) AS status_dokumen, COUNT(*) AS jumlah FROM payment_entries
+  WHERE deleted_at IS NULL AND branch_id IS NULL AND NOT JSON_OVERLAPS(status, JSON_ARRAY('canceled', 'rejected'))
+  GROUP BY CAST(status AS CHAR)
+UNION ALL
+SELECT 'sales_invoices', CAST(status AS CHAR), COUNT(*) FROM sales_invoices
+  WHERE deleted_at IS NULL AND branch_id IS NULL AND NOT JSON_OVERLAPS(status, JSON_ARRAY('canceled', 'rejected'))
+  GROUP BY CAST(status AS CHAR)
+UNION ALL
+SELECT 'purchase_invoices', CAST(status AS CHAR), COUNT(*) FROM purchase_invoices
+  WHERE deleted_at IS NULL AND branch_id IS NULL AND NOT JSON_OVERLAPS(status, JSON_ARRAY('canceled', 'rejected'))
+  GROUP BY CAST(status AS CHAR);
+```
+
+4. Izin peran: peran finance perlu `PaymentAllocation` `select`/`read` beserta izin dokumen pemiliknya; `override_exchange_rate` pada Payment Entry hanya untuk yang berwenang mengganti kurs.
+
+```sql
+SELECT r.name AS peran, rp.model, rp.level, rp.only_creator, CAST(rp.permissions AS CHAR) AS izin
+FROM role_permissions rp
+JOIN roles r ON r.id = rp.role_id AND r.is_disabled = 0
+WHERE rp.deleted_at IS NULL
+  AND rp.model IN ('App\\Models\\Finances\\PaymentEntry', 'App\\Models\\Finances\\PaymentAllocation')
+ORDER BY r.name, rp.model;
+```
+
+5. Sebelum sakelar dinyalakan: Payment Entry draft atau menunggu persetujuan yang berkurs ketikan (draft disimpan ulang pengguna berizin; yang sudah diajukan disetujui selagi masih mati, atau dibatalkan lalu direvisi) dan draft valas tanpa jejak kurs (U-10-8: tidak ditolak aplikasi, jadi periksa kursnya di sini, lalu simpan ulang).
+
+```sql
+SELECT id, code, CAST(status AS CHAR) AS status_dokumen, currency_code, exchange_rate, exchange_rate_source
+FROM payment_entries
+WHERE deleted_at IS NULL AND JSON_OVERLAPS(status, JSON_ARRAY('draft', 'need_approval'))
+  AND (exchange_rate_source = 'manual_input'
+    OR (exchange_rate_source IS NULL AND (base_currency_code IS NULL OR currency_code <> base_currency_code)));
+```
 
 ## Risiko Spesifik Fase
 
@@ -381,6 +446,8 @@ Task 8: `credited_amount` double default 0 pada `sales_invoices`, `purchase_invo
 | Journal Voucher berpihak yang sah menahan aktivasi | DITUTUP (U-9-2, 4 Desember 2026): dilaporkan tersendiri, tidak menghalangi |
 | Retur tanpa nota kredit membuat aktivasi macet permanen | DITUTUP (J1, J2, 4 Desember 2026): kredit yang dibalik dapat dipasang lagi oleh operator; yang tidak mungkin tidak menghalangi. Penghalang lain diselesaikan dengan memperbaiki penyebab atau membatalkan retur |
 | Listener `UpdatePaymentableStatus` sinkron memodifikasi objek yang sama dengan yang dipakai jurnal | Jurnal bersumber dari alokasi, bukan dari `paid_amount` objek |
+| Kurs ketikan tanpa izin lolos lewat draft yang disimpan selagi sakelar mati atau lewat `amend` | DITUTUP (P1 dan N-1, 5 Desember 2026): catatan pelaku ditulis server, melekat pada transaksinya, dan diperiksa saat diajukan dan disetujui |
+| Batas cabang membuat pengguna finance atau dokumen lama tanpa `branch_id` tidak dapat diproses sesudah deploy | Diterima (P2, 5 Desember 2026): jalankan "Daftar periksa sebelum deploy Task 10" pada Rollout |
 | Tiga mata uang | Ditolak eksplisit; keputusan Q-P4-1 |
 | Backfill `partyable_*` pada baris GL immutable | Update query builder di satu service dengan `whereNull('partyable_type')` di dalam UPDATE, masuk `ALLOWED_BULK_MUTATIONS`; guard model tidak dilonggarkan; `debit`/`credit` tidak disentuh (K4, 2 Desember 2026) |
 | Akun kontrol tidak punya sumber tunggal sehingga Σ saldo pihak < saldo GL | `ControlAccountSet` tunggal (profil semua versi + akun tercatat pada dokumen berjenis `receivable`/`payable`, tanpa `legacyPair`); baris tanpa pihak dilaporkan terpisah (K5, K6, A) |
@@ -464,6 +531,73 @@ Diberikan lewat pertanyaan langsung; mengikat. ID `U-6-x` adalah usulan semula y
 | I-1 | Data lama yang tidak dapat dibereskan dari aplikasi tetap menghalangi dan dilaporkan; alat koreksi dibuat bila kasusnya muncul di staging (memperluas R4) | Produksi belum punya data |
 | M-6 | Memasang lagi nota kredit yang pernah dibalik boleh pada kedua posisi sakelar, hanya bila operator memintanya | Memperjelas J1 |
 
+## Antarmuka (Task 10; 5 Desember 2026)
+
+Keputusan pemilik produk 4 Desember 2026 yang mengikat: **UI-1** (batas cabang; cabang utama mengakses semua cabang) dan **UI-2** (tagihan terbuka dalam mata uang faktur beserta nilai dasar; total per pihak dalam mata uang dasar). Latar dan butir kriteria di `requirements.md`.
+
+### Endpoint
+
+Semua di bawah prefix `paymentAllocations`, ditangani `PaymentAllocationController`. Setiap id dari klien diperiksa izin dan cabangnya di server.
+
+| Rute | Guna | Izin | Cabang |
+|---|---|---|---|
+| `GET open-documents` | tagihan terbuka satu pihak | `PaymentAllocation` select; `PaymentEntry` create/write/submit; select jenis invoice | daftar disaring |
+| `GET open-documents/{type}/{document}` | faktur tujuan kredit retur | `PaymentAllocation` select dan read; submit jenis invoice retur; select | cabang retur; daftar disaring |
+| `POST preview` | kurs terpakai, estimasi selisih kurs, ringkasan (tidak menulis) | `PaymentAllocation` select; `PaymentEntry` create/write; select tiap faktur | tiap faktur |
+| `POST advance/{paymentEntry}` | pakai uang muka | `PaymentAllocation` read; `PaymentEntry` submit; read faktur tujuan | pembayaran dan tiap faktur |
+| `POST credit/{type}/{document}` | pakai kredit retur | `PaymentAllocation` read; submit jenis invoice retur; read faktur tujuan | retur dan tiap faktur |
+| `POST {paymentAllocation}/reverse` | balik pemakaian uang muka atau nota kredit | `PaymentAllocation` read; cancel pada `PaymentEntry` (uang muka) atau jenis invoice retur (nota kredit) | pemilik dan faktur tujuan |
+
+Selain itu: `PaymentEntryRequest`/`PaymentEntryService` memeriksa cabang pada simpan, ubah, ajukan, setujui (cabang penyetuju), dan batalkan; `paymentEntries.create` dengan acuan invoice menolak invoice di luar cabang; panel alokasi pada halaman detail memeriksa izin dan menyaring baris (kapan didaftarkan: lihat "Putaran perbaikan Task 10").
+
+### Komponen
+
+- `FinanceBranchAccess` (satu titik aturan cabang finance; diterapkan eksplisit karena global scope `HasBranch`, yang ikut terbawa lewat `Submitable`, hanya menyaring menurut cabang yang dipilih di sesi tanpa memeriksa kepemilikan), global scope `financeBranch` pada `PaymentAllocation` (service memakai `withoutGlobalScopes`). Cabang Payment Entry baru = `effectiveBranchId()` (P2).
+- `AllocationAccess`, `FinancePermission`, `OpenDocumentList` (paling banyak 200 baris), `PaymentSettlementPreview` (kalkulator yang sama dengan persetujuan; UI tidak menghitung selisih kurs), `PaymentRateOverride`, `AllocationPanel`.
+- Frontend: `resources/js/Pages/Finances/Components/Settlement/*` dan `PaymentEntries/PaymentAllocationSection.jsx`.
+
+### Keputusan Task 10 lanjutan (5 Desember 2026, pemilik produk menyetujui lewat pertanyaan langsung)
+
+| ID | Keputusan | Alasan |
+|---|---|---|
+| P1 (temuan I-1) | Selagi sakelar nyala, pengajuan dan persetujuan Payment Entry hanya menerima kurs ketikan (`manual_input`) bila tercatat pengguna berizin `override_exchange_rate` yang mengetik atau menyimpannya, dan ada alasan. Draft lama (dibuat selagi sakelar mati atau tanpa catatan itu) disimpan ulang pengguna berizin; `amend` tidak membawa catatannya. Selagi mati perilaku persetujuan tidak berubah (P-9). Rinci: "Jejak pelaku kurs ketikan" di bawah | Celah terbukti: kurs yang disimpan selagi mati tanpa izin dapat disetujui sesudah sakelar nyala |
+| P2 (temuan I-2/I-3; melengkapi U-10-4) | Batas cabang berlaku langsung pada kedua posisi sakelar. Pengguna yang belum memilih cabang (`currentBranch` kosong) memakai cabang bawaannya bila sah (miliknya); tetap ditolak bila tidak ada. Dokumen lama tanpa `branch_id` hanya dapat diproses pengguna tanpa batasan | Pilihan paling aman, dan produksi belum punya data |
+| P3 | Membatasi daftar dan rincian faktur serta Payment Entry per cabang adalah tugas lanjutan sesudah Fase 4 (`tasks.md`, "Tugas lanjutan") | Konsistensinya dikerjakan terpisah |
+| U-10-1 | Draft pembayaran tanpa dokumen menyimpan baris alokasinya di `payment_entries.allocation_lines` (JSON); baris `payment_allocations` baru dibuat saat disetujui; `amend` tidak menyalin kolom ini, alasan override, maupun pelakunya | Pilihan paling hati-hati |
+| U-10-2 ("pembayaran dulu") | Aturan kurs ketikan (izin `override_exchange_rate` dan alasan) hanya untuk Payment Entry selagi sakelar nyala; draft yang override-nya sudah tercatat dan tidak berubah boleh disimpan ulang pengguna lain; selagi sakelar nyala kurs faktur tidak disalin ke form (dipakai kurs master). Sales/Purchase Invoice menyusul sebagai tugas lanjutan | Pembayaran didahulukan; faktur dikerjakan terpisah |
+| U-10-3 | Pemetaan izin aksi seperti tabel endpoint (`PaymentAllocation` hanya `select`/`read`, jadi aksi juga menuntut izin dokumen pemiliknya) | Pilihan paling hati-hati |
+| U-10-4 | Tafsir UI-1: irisan cabang milik pengguna (`user_branch`) dan cabang yang dipilih (`currentBranch`, atau cabang bawaan menurut P2); cabang utama = cabang perusahaan (`is_main_branch` tanpa `branchable`); dokumen tanpa cabang hanya diproses tanpa pembatasan; pengguna tanpa cabang ditolak; berlaku pada kedua posisi sakelar, termasuk ajukan, setujui, dan batalkan; proses tanpa pengguna login tidak dibatasi. Akibat pada tes lama: fixture `BuildsFinanceFixtures` mengaitkan pengguna ke cabang utama, `PaymentEntrySubmitTest` mengaitkan penggunanya ke cabang pembayaran, dan `JournalVoucherFlowTest` (isolasi cabang) memakai cabang biasa | Pilihan paling hati-hati |
+| U-10-5 | Saldo buku besar pihak (`PartyLedgerService` tidak mengenal cabang) disembunyikan untuk pengguna yang dibatasi cabang atau berizin "hanya milik sendiri"; total tagihan terbuka tetap tampil dari daftar yang tersaring | Pilihan paling hati-hati |
+| U-10-6 | Daftar alokasi juga mensyaratkan cabang faktur tujuan boleh diakses (lebih ketat dari M-5); baris ke faktur cabang lain disembunyikan dengan keterangan | Barisnya memuat nilai faktur itu; pilihan paling hati-hati |
+| N-1 (melengkapi P1) | Persetujuan kurs ketikan gugur bila jenis pembayaran, pihak, dokumen yang dibayar, atau faktur tujuan alokasi draft diganti; harus disimpan ulang pengguna berizin. Pihak yang terisi otomatis dari faktur yang sama, urutan baris, dan jumlah bukan penggantian | Kurs dinilai untuk transaksi tertentu |
+| U-10-7 (tafsir P2) | Pengguna bukan cabang utama yang belum memilih cabang dan tidak punya cabang bawaan yang sah ditolak untuk semua aksi finance berbatas cabang (juga dokumen cabang miliknya); pengguna cabang utama tetap tanpa batasan. Lewat HTTP middleware aplikasi lebih dulu menyalin cabang bawaan ke sesi tanpa memeriksa kepemilikan: bila yang bukan miliknya itu cabang utama, pengguna biasa tetap menjangkau cabang miliknya (seperti memilih cabang utama) tetapi tidak dapat membuat pembayaran baru | Paling hati-hati |
+| U-10-8 (cakupan P1) | P1 hanya menilai `manual_input`. Draft valas lama tanpa jejak kurs sama sekali (`exchange_rate_source` null, dibuat sebelum kolom jejak ada) tidak ditolak; cukup dicari lewat daftar periksa sebelum deploy | Produksi belum punya data |
+
+### Jejak pelaku kurs ketikan (P1)
+
+- Kolom `payment_entries.exchange_rate_override_by_id` (ulid nullable, tanpa foreign key; migration `2026_12_05_100001`; `ignore` pada daftar; masuk `amendExcludedColumns`).
+- Hanya `PaymentEntryService::fillRelations` yang menulisnya (create dan update draft), dan selalu menimpa nilai dari input. `PaymentRateOverride::recordedActor`: sakelar nyala, jenis `receive`/`pay`, sumber `manual_input`, alasan terisi; nilainya pengguna yang menyimpan bila berizin, atau pelaku tersimpan bila override-nya (mata uang, tanggal, kurs, alasan) dan transaksinya tidak berubah; selain itu null. Disimpan selagi sakelar mati selalu mengosongkannya.
+- Transaksi (N-1): `payment_type`, `party_type`, `partyable_id`, `paymentable_id`, dan himpunan faktur tujuan `allocation_lines`, dibandingkan sesudah pengisian pihak otomatis saat disimpan; request dan service memakai pemeriksaan yang sama. Pengisian pihak kosong saat persetujuan (K-2) bukan penggantian draft; keadaan itu tidak dapat dibuat lewat form, yang mewajibkan pihak.
+- `PaymentRateOverride::assertRecorded` (galat terjemahan `override_unrecorded` pada `exchange_rate`): di `submit` selagi sakelar nyala (sebelum kode, `DocumentSubmitted`, dan `checkApproval`), dan di `markPaidAndPost`, satu-satunya langkah persetujuan kedua jalur `onApproved` (berdokumen dan tanpa dokumen), memakai posisi sakelar yang sama dengan posting. Penolakan menggulung seluruh persetujuan; pada skema bertahap langkah antara tetap dapat diputuskan dan langkah terakhir yang ditolak.
+- Izin dinilai saat disimpan; pencabutan izin sesudahnya tidak membatalkan catatan.
+- Dokumen yang sudah `need_approval` tanpa catatan tidak dapat disimpan ulang: batalkan lalu revisi (`amend`), atau tolak.
+- Jalur lain yang menanam kurs: hanya create, update draft, dan `amend`; tidak ada impor maupun migrator Payment Entry.
+- Form: draft tersimpan berkurs ketikan membuka isian alasan bagi pengguna berizin.
+
+### Putaran perbaikan Task 10 (temuan review, 5 Desember 2026)
+
+- **Galat cabang.** Cabang pembayaran yang tidak boleh diakses selalu dilaporkan pada `payment_type` (tampil untuk semua jenis pembayaran) dengan pesan tersendiri, pada simpan, ubah, ajukan, setujui, dan batalkan. Galat cabang dokumen memakai pesan dokumen pada isiannya. Kapan batas cabang diperiksa tidak berubah pada putaran itu (kemudian dipastikan P2).
+- **Panel alokasi** hanya didaftarkan (prop `allocationPanelVisible`, `allocationPanel` deferred) bila pengguna boleh melihat alokasi dan cabang dokumennya, serta sakelar nyala atau dokumennya sudah punya alokasi; selain itu tidak ada yang dirender dan tidak ada request deferred.
+- **Baris draft yang tidak terlihat** (sakelar mati, tanpa izin melihat alokasi, atau faktur yang tidak boleh di-`select` penyunting) membuat penyimpanan draft ditolak pada `allocations` tanpa menulis apa pun; baris tidak digabung diam-diam. Akibatnya draft berbaris selagi sakelar mati hanya dapat dihapus, atau diubah sesudah sakelar nyala.
+- **Jumlah alokasi** disimpan di form dan dikirim sebagai string desimal (paling banyak 4 desimal, half-up). Keterbatasan: tampilan `NumberInput` (komponen bersama, tidak diubah) masih lewat `Number`, sehingga nilai di atas 15-16 digit dapat tampil tidak persis.
+- **Daftar tagihan terbuka** dibatasi di SQL (200 baris); total dihitung satu query agregat dengan pembulatan per faktur. Kolom invoice bertipe `double`; query meng-`CAST` ke `DECIMAL` (eksak di MySQL; SQLite tetap REAL). Belum diuji di MySQL.
+- **Pemeriksaan relevansi panel** (`allocationPanelVisible` dan pendaftaran `allocationPanel`) berupa closure, jadi tidak berjalan pada partial reload prop lain; pada panel yang tidak berlaku `allocationPanel` bernilai null dan tidak deferred.
+- **`FinanceBranchAccess`** `scoped` dengan hasil disimpan per request, pengguna, dan cabang terpilih; panel memakai record yang sudah dimuat sehingga jumlah query tidak bertambah per baris.
+
+### Belum dicakup (perilaku lama, di luar Task 10)
+
+Daftar dan detail Payment Entry/Sales Invoice/Purchase Invoice serta pemilih invoice generik belum dibatasi menurut cabang milik pengguna (hanya tersaring global scope cabang terpilih; tugas lanjutan, P3); `BranchController::switch` tidak memeriksa afiliasi; mengubah draft memindahkan `branch_id` ke cabang sesi; override kurs Sales/Purchase Invoice belum dibatasi (tugas lanjutan, U-10-2); hapus draft dan `amend` tidak diperiksa cabang; nota kredit otomatis saat persetujuan retur tidak memeriksa cabang; pembalikan alokasi tidak mencatat pelakunya. Pemeriksaan ulang kurs draft yang disimpan selagi sakelar mati sudah ditutup P1.
+
 ## Konfirmasi yang Masih Diperlukan
 
-D-16, D-17, D-18, Q-P4-1…4, Q-T8-1, Q-T9-1…3, U-8-1…7, dan U-9-1…7 sudah diputuskan; jalan keluar retur tanpa kredit (Requirement 12.2(e)) diputuskan lewat J1 dan J2. Tidak ada yang menunggu konfirmasi.
+D-16, D-17, D-18, Q-P4-1…4, Q-T8-1, Q-T9-1…3, U-8-1…7, dan U-9-1…7 sudah diputuskan; jalan keluar retur tanpa kredit (Requirement 12.2(e)) diputuskan lewat J1 dan J2. U-10-1…6, kurs ketikan saat pengajuan/persetujuan (P1), cabang bawaan (P2), pembatasan daftar/detail faktur (P3), gugurnya persetujuan kurs (N-1), U-10-7, dan U-10-8 diputuskan 5 Desember 2026. Tidak ada yang menunggu konfirmasi.
