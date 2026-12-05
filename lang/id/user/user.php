@@ -41,6 +41,11 @@ return [
         'image.upload'      => 'Unggah Gambar',
         'image.remove'      => 'Hapus Gambar',
     ],
+    'invitation' => [
+        'resend'      => 'Kirim Ulang Undangan',
+        'resent'      => 'Undangan dikirim ulang.',
+        'not_pending' => 'Akun ini tidak sedang menunggu aktivasi undangan.',
+    ],
     'connect_provider' => [
         'connect_google' => 'Hubungkan Google',
     ],

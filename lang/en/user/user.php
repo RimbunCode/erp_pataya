@@ -41,6 +41,11 @@ return [
         'image.upload'      => 'Upload Image',
         'image.remove'      => 'Remove Image',
     ],
+    'invitation' => [
+        'resend'      => 'Resend Invitation',
+        'resent'      => 'Invitation resent.',
+        'not_pending' => 'This account is not waiting for invitation activation.',
+    ],
     'connect_provider' => [
         'connect_google' => 'Connect Google',
     ],

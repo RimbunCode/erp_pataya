@@ -33,18 +33,17 @@ class SetupUserController extends Controller {
     }
 
     public function update(SetupUserRequest $request) {
+        // Akun undangan hanya mendapat kredensial lewat tautan undangan (SEC-12).
+        abort_if($request->user()->isAwaitingActivation(), 403);
+
         $data = $request->validated();
         DB::beginTransaction();
         $user        = $request->user();
         $hasPassword = $user->password != null;
 
-        $hasBranch = $user->branches()->exists();
-
         $data['password'] = isset($data['password']) && (isset($data['current_password']) || ! $hasPassword)
             ? Hash::make($data['password']) : $user->password;
 
-        $hasPassword    = $data['password'] != null;
-        $data['status'] = $user->status == FormStatus::INVITED && $hasPassword && $hasBranch ? FormStatus::ACTIVE : $user->status;
         $user->fillForUpdate($data);
         DB::commit();
 

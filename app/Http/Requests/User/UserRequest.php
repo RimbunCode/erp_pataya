@@ -3,7 +3,12 @@
 namespace App\Http\Requests\User;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Core\Branch;
+use App\Models\User\User;
+use App\Rules\AllowedDefaultBranch;
+use App\Rules\AssignableUserBranch;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -28,8 +33,8 @@ class UserRequest extends BaseFormRequest {
                 'roles'             => ['nullable', 'array', 'min:1'],
                 'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
                 'branches'          => ['nullable', 'array', 'min:1'],
-                'branches.*'        => ['required', 'string', new ExistsExcludingTrashed('branches')],
-                'default_branch_id' => ['nullable', 'string', new ExistsExcludingTrashed('branches')],
+                'branches.*'        => ['required', 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch(null)],
+                'default_branch_id' => ['nullable', 'string', ...$this->defaultBranchRules()],
             ];
         }
 
@@ -43,8 +48,37 @@ class UserRequest extends BaseFormRequest {
             'roles'             => ['nullable', 'array', 'min:1'],
             'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
             'branches'          => ['nullable', 'array', 'min:1'],
-            'branches.*'        => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches')],
-            'default_branch_id' => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches')],
+            'branches.*'        => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch($this->editedUser())],
+            'default_branch_id' => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', ...$this->defaultBranchRules()],
         ];
+    }
+
+    /** Diambil dari route, bukan `id` di body yang bisa dipalsukan; null untuk pengguna baru. */
+    private function editedUser(): ?User {
+        $user = $this->route('user');
+
+        return $user instanceof User ? $user : null;
+    }
+
+    /**
+     * `branches` yang dikirim hanya dipakai bila controller memang menyimpannya (pelaku punya `manage_branches`).
+     * Cabang bawaan lama yang sudah dihapus dan tidak diubah tidak diperiksa lagi, supaya data lama tetap bisa disimpan.
+     *
+     * @return list<ValidationRule>
+     */
+    private function defaultBranchRules(): array {
+        $target = $this->editedUser();
+        $value  = $this->input('default_branch_id');
+
+        if ($target !== null && \is_string($value) && $value === $target->default_branch_id && Branch::onlyTrashed()->whereKey($value)->exists()) {
+            return [];
+        }
+
+        $submitted = $this->input('branches');
+        $saved     = PermissionChecker::forUser($this)->canAction(User::class, 'manage_branches')
+            ? (\is_array($submitted) ? $submitted : [])
+            : null;
+
+        return [new ExistsExcludingTrashed('branches'), new AllowedDefaultBranch($target, $saved)];
     }
 }

@@ -34,9 +34,26 @@ vi.mock("laravel-react-i18n", () => ({
 
 const routerDelete = vi.fn();
 const usePageMock = vi.fn();
+const routerPost = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
-  router: { delete: (...a) => routerDelete(...a) },
+  router: {
+    delete: (...a) => routerDelete(...a),
+    post: (...a) => routerPost(...a),
+  },
+}));
+
+const canMock = vi.fn();
+vi.mock("@/Hooks/usePermission", () => ({
+  default: () => ({ can: (...a) => canMock(...a) }),
+}));
+
+const toastMock = { success: vi.fn(), error: vi.fn() };
+vi.mock("@/lib/gooeyToast", () => ({
+  gooeyToast: {
+    success: (...a) => toastMock.success(...a),
+    error: (...a) => toastMock.error(...a),
+  },
 }));
 
 vi.mock("@/Pages/Users/ManageUsers/Form", () => ({
@@ -415,5 +432,47 @@ describe("Show (Users/ManageUsers)", () => {
         within(sidebar).getByTestId("default-sidebar-comp"),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe("Show — kirim ulang undangan", () => {
+  const invited = { id: 2, name: "Diundang", picture: null, status: "invited" };
+  const resendButton = () =>
+    screen.queryByRole("button", { name: "user.user.invitation.resend" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canMock.mockReturnValue(true);
+  });
+
+  it("mengirim ulang undangan pengguna berstatus invited dan memberi tahu hasilnya", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderShow({ user: invited });
+
+    await user.click(resendButton());
+
+    expect(canMock).toHaveBeenCalledWith("create");
+    const [url, , options] = routerPost.mock.calls[0];
+    expect(url).toBe(`users.resendInvitation/${JSON.stringify(2)}`);
+
+    options.onSuccess();
+    expect(toastMock.success).toHaveBeenCalledWith(
+      "user.user.invitation.resent",
+    );
+    options.onError({ invitation: "tidak menunggu" });
+    expect(toastMock.error).toHaveBeenCalledWith("tidak menunggu");
+  });
+
+  it("tombol tidak tampil tanpa izin create", () => {
+    canMock.mockReturnValue(false);
+    renderShow({ user: invited });
+
+    expect(resendButton()).not.toBeInTheDocument();
+  });
+
+  it("tombol tidak tampil untuk pengguna aktif", () => {
+    renderShow({ user: { ...invited, status: "active" } });
+
+    expect(resendButton()).not.toBeInTheDocument();
   });
 });

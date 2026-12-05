@@ -30,6 +30,7 @@ class ReportExportRecountTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'id');
     }
 

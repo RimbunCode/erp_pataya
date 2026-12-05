@@ -18,9 +18,14 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\LinkModelFilterConverter;
+use App\Services\Core\Lookup\FinancialData;
+use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\Lookup\LookupJoinGate;
+use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
+use App\Services\Report\ReportAccess;
 use App\Utils;
-use Error;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,33 +50,33 @@ class ModelController extends Controller {
     private array $safeColumnsCache     = [];
     private array $relatedModelMapCache = [];
 
-    private function filterOperator(Builder|JoinClause $query, $key, $operatorFilter, $value, $boolean = 'and', bool $valueIsColumn = false) {
+    /**
+     * Satu operator pada kondisi `joins.on`. `$value` selalu nilai ber-binding, kecuali operator `column` yang nama
+     * kolomnya sudah divalidasi `LookupJoinGate` (hanya string).
+     */
+    private function filterOperator(Builder|JoinClause $query, $key, $operatorFilter, $value, $boolean = 'and') {
         preg_match('/^([^\[\]]+)/', $operatorFilter, $matches);
         $operatorFilter = $matches[1] ?? '';
-        if ($valueIsColumn && \in_array($key, ['column', 'in', 'notIn', 'between', 'notBetween'])) {
-            new Error("Invalid operator {$operatorFilter} for column {$key}");
-        }
-        $function = $valueIsColumn ? 'whereColumn' : 'where';
         switch ($operatorFilter) {
             case 'or':
             case 'and':
-                $query->where(function ($builder) use ($key, $value, $operatorFilter, $valueIsColumn) {
+                $query->where(function ($builder) use ($key, $value, $operatorFilter) {
                     foreach ($value as $operator => $val) {
-                        $this->filterOperator($builder, $key, $operator, $val, $operatorFilter, valueIsColumn: $valueIsColumn);
+                        $this->filterOperator($builder, $key, $operator, $val, $operatorFilter);
                     }
                 }, boolean: $boolean);
                 break;
             case '>':
-                $query->$function($key, '>', $value, $boolean);
+                $query->where($key, '>', $value, $boolean);
                 break;
             case '>=':
-                $query->$function($key, '>=', $value, $boolean);
+                $query->where($key, '>=', $value, $boolean);
                 break;
             case '<':
-                $query->$function($key, '<', $value, $boolean);
+                $query->where($key, '<', $value, $boolean);
                 break;
             case '<=':
-                $query->$function($key, '<=', $value, $boolean);
+                $query->where($key, '<=', $value, $boolean);
                 break;
             case 'in':
                 $query->whereIn($key, $value, $boolean);
@@ -87,10 +92,10 @@ class ModelController extends Controller {
                 $query->whereRaw("not json_overlaps($key, ?)", [json_encode($value)], $boolean);
                 break;
             case 'like':
-                $query->$function($key, 'like', "%{$value}%", $boolean);
+                $query->where($key, 'like', "%{$value}%", $boolean);
                 break;
             case 'notLike':
-                $query->$function($key, 'not like', "%{$value}%", $boolean);
+                $query->where($key, 'not like', "%{$value}%", $boolean);
                 break;
             case 'between':
                 $query->whereBetween($key, $value, $boolean);
@@ -99,25 +104,17 @@ class ModelController extends Controller {
                 $query->whereNotBetween($key, $value, $boolean);
                 break;
             case 'column':
-                if (\is_array($value)) {
-                    $query->where(function ($query) use ($key, $value) {
-                        foreach ($value as $operator => $val) {
-                            $this->filterOperator($query, $key, $operator, $val, 'and', valueIsColumn: true);
-                        }
-                    }, boolean: $boolean);
-                } else {
-                    $query->whereColumn($key, '=', $value, $boolean);
-                }
+                $query->whereColumn($key, '=', (string) $value, $boolean);
                 break;
             case '!=':
             case 'notEqual':
             case 'not':
-                $query->$function($key, '!=', $value, $boolean);
+                $query->where($key, '!=', $value, $boolean);
                 break;
             case '==':
             case 'equal':
             default:
-                $query->$function($key, '=', $value, $boolean);
+                $query->where($key, '=', $value, $boolean);
         }
     }
 
@@ -455,35 +452,29 @@ class ModelController extends Controller {
         return $this->relatedModelMapCache[$model] = $map;
     }
 
-    private function filterToQuery(Builder|JoinClause $query, $filters, $boolean = 'and', array &$with = []) {
-        if ($query instanceof Builder) {
-            $columns = Schema::getColumnListing($query->getModel()->getTable());
-        }
+    /**
+     * Kondisi `joins.on` (sudah lolos `LookupJoinGate`): kunci selalu `tabel.kolom`, tidak pernah nama relasi.
+     */
+    private function filterToQuery(JoinClause $query, $filters, $boolean = 'and') {
         foreach ($filters as $key => $value) {
             preg_match('/^([^\[\]]+)/', $key, $matches);
             $key = $matches[1] ?? '';
             switch ($key) {
                 case 'or':
                 case 'and':
-                    $query->where(function ($query) use ($value, $key) {
+                    $query->where(function (JoinClause $query) use ($value, $key) {
                         $this->filterToQuery($query, $value, $key);
                     }, boolean: $boolean);
                     break;
 
                 default:
-                    $isMatch = \preg_match('/^raw\((.+)\)$/', $key, $matches);
-                    if ($isMatch) {
+                    if (\preg_match('/^raw\((.+)\)$/', $key, $matches)) {
                         $key = $matches[1];
                     }
-                    if ($query instanceof Builder && ! $isMatch && ! in_array($key, $columns)) {
-                        $with[] = $key;
-                        $query->has($key, '>=', 1, $boolean, function (Builder $builder) use ($value) {
-                            $this->filterToQuery($builder, $value);
-                        });
-                    } elseif (\is_array($value)) {
-                        $query->where(function (Builder $builder) use ($key, $value) {
+                    if (\is_array($value)) {
+                        $query->where(function (JoinClause $query) use ($key, $value) {
                             foreach ($value as $operator => $val) {
-                                $this->filterOperator($builder, $key, $operator, $val);
+                                $this->filterOperator($query, $key, $operator, $val);
                             }
                         }, boolean: $boolean);
                     } else {
@@ -501,11 +492,15 @@ class ModelController extends Controller {
         }
         $hasTranslate = $request->has('translate');
         if ($hasTranslate) {
-            $translates = $request->translate;
+            $translates = (array) $request->translate;
             $query->where(function (Builder $query) use ($translates, $search) {
                 $search = \strtolower($search);
+                $model  = $query->getModel()::class;
                 foreach ($translates as $column => $map) {
-                    foreach ($map as $value => $keyword) {
+                    if (LookupColumns::match($model, $column) === null) {
+                        continue;
+                    }
+                    foreach ((array) $map as $value => $keyword) {
                         $value = match (\strtolower($value)) {
                             'true'  => true,
                             'false' => false,
@@ -541,8 +536,14 @@ class ModelController extends Controller {
 
             return;
         }
-        $isCache                = $request->boolean('cacheMode');
-        $model                  = $request->model;
+        LookupGuard::activate($request);
+        $isCache = $request->boolean('cacheMode');
+        $model   = $this->modelFromRequest($request->model);
+        $this->enforceSelectForGuardedLookup($request, $model);
+        if ($request->has('joins')) {
+            LookupJoinGate::validate($model, $request->joins);
+        }
+        LookupRelations::sanitizeRequest($request, $model);
         $search                 = $isCache ? '' : ($request->search ?? '');
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $model);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
@@ -551,7 +552,7 @@ class ModelController extends Controller {
         preg_match_all('/:((\w[\w]+{:[\w]+})|(\w[\w.]*))/', $template, $matches);
         if (! $isCache) {
             if ($request->has('keywords')) {
-                $flatAttributes = $request->keywords;
+                $flatAttributes = LookupColumns::filter($model, $request->keywords);
                 $resolvedPaths  = [];
             } else {
                 $allAttrs = array_unique(array_map(
@@ -731,14 +732,8 @@ class ModelController extends Controller {
         $withRelationPaths = \array_values(\array_unique($withRelationPaths));
 
         if ($request->has('joins')) {
+            // Kolom tabel yang di-join tidak pernah di-SELECT (`LookupJoinGate`): join hanya untuk menyaring.
             foreach ($request->joins as $key => $join) {
-                if (isset($join['columns'])) {
-                    foreach ($join['columns'] as $column) {
-                        $query->addSelect("$key.$column");
-                    }
-                } else {
-                    $query->addSelect("$key.*");
-                }
                 if (array_keys($join['on']) === range(0, count($join['on']) - 1)) {
                     $query->join($key, $join['on'][0], $join['on'][1], $join['on'][2], $join['type'] ?? 'inner');
                 } else {
@@ -823,7 +818,7 @@ class ModelController extends Controller {
             $dataModel = $lookupQuery->find($request->id);
             if ($dataModel !== null) {
                 if ($request->has('with')) {
-                    $dataModel->load($request->with);
+                    $dataModel->load(\array_values(\array_diff((array) $request->with, ['*'])));
                 }
                 if (! $request->has('joins') && isset($columns)) {
                     DataTableColumnSelector::applyAppends($dataModel, $columns, $safe);
@@ -844,9 +839,11 @@ class ModelController extends Controller {
         }
 
         $query->with($with);
-        if ($request->has('order')) {
+        if (\is_string($request->order)) {
             $orders = explode(':', $request->order);
-            $query->orderBy($orders[0], $orders[1] ?? 'asc');
+            if (LookupColumns::match($model, $orders[0]) !== null) {
+                $query->orderBy($orders[0], \strtolower($orders[1] ?? '') === 'desc' ? 'desc' : 'asc');
+            }
         }
         $filterRow = fn ($value) => $this->filterRowColumns(
             \is_array($value) ? $value : $value->toArray(),
@@ -1024,7 +1021,7 @@ class ModelController extends Controller {
             $payload['defaultGroups'] = \array_values(\array_filter(
                 \array_map(
                     fn (ResolvedGroupLevel $level) => $level->toGroup(),
-                    GroupLevelResolver::resolveDefaults([], $model::getDefaultGroups(), $dataTableColumns, $modelInstance, $table),
+                    GroupLevelResolver::resolveDefaults([], \method_exists($model, 'getDefaultGroups') ? $model::getDefaultGroups() : [], $dataTableColumns, $modelInstance, $table),
                 ),
                 fn (array $group) => isset($safe[$group['column']]),
             ));
@@ -1102,22 +1099,13 @@ class ModelController extends Controller {
     }
 
     public function selectData(Request $request) {
-        $parent = \str_replace('/', '\\', (string) $request->model);
-        if (! \class_exists($parent) || ! \is_subclass_of($parent, Model::class)) {
-            return response()->json(['message' => 'Model class not found'], 422);
-        }
+        LookupGuard::activate($request);
+        $parent = $this->modelFromRequest(\is_string($request->model) ? \str_replace('/', '\\', $request->model) : null);
 
         $target       = $parent;
         $parentColumn = null;
-        if ($select = $request->select) {
-            if (! \method_exists($parent, $select)) {
-                return response()->json(['message' => "Relation '{$select}' does not exist"], 422);
-            }
-            $relation = (new $parent)->$select();
-            if (! $relation instanceof Relation) {
-                return response()->json(['message' => "Relation '{$select}' does not exist"], 422);
-            }
-            $target = \get_class($relation->getRelated());
+        if ($request->filled('select')) {
+            $target = $this->relatedModelFromRequest($parent, $request->input('select'));
 
             // per-item: eager-load relasi balik parent + tandai kolomnya.
             if ($parentRel = $target::$parentRelation ?? null) {
@@ -1126,6 +1114,8 @@ class ModelController extends Controller {
             }
         }
 
+        $this->enforceSelectForGuardedLookup($request, $parent);
+        $this->enforceSelectForGuardedLookup($request, $target);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $target);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
         $columns       = $target::getColumns(1);
@@ -1361,15 +1351,10 @@ class ModelController extends Controller {
         //   abort(404);
         //   return;
         // }
-        $oriModel      = str_replace('/', '\\', $model);
+        $model         = $this->modelFromRequest(str_replace('/', '\\', $model));
         $showedColumns = $request->columns ?? [];
-        $select        = $request->select;
-        if ($select) {
-            $instance = new $oriModel;
-            $relation = $instance->$select();
-            if ($relation instanceof Relation) {
-                $model = \get_class($relation->getRelated());
-            }
+        if ($request->filled('select')) {
+            $model = $this->relatedModelFromRequest($model, $request->input('select'));
         }
         $columns = $model::getColumns(1);
         if (count($showedColumns) > 0) {
@@ -1400,9 +1385,66 @@ class ModelController extends Controller {
     }
 
     public function datatable(Request $request) {
-        $model         = $request->model;
+        LookupGuard::activate($request);
+        $model         = $this->modelFromRequest($request->model);
         $showedColumns = $request->showedColumns;
+        $this->enforceSelectForGuardedLookup($request, $model);
+        $this->enforceSelectForFinancialDataTable($request, $model);
+        // Endpoint ini tidak dipakai frontend dan mengirim baris utuh: relasi yang diminta bebas tidak dimuat, supaya
+        // tidak menjadi jalan memutar ke data keuangan lewat model lain.
+        $request->offsetUnset('with');
+        $request->query->remove('with');
 
         return $model::dataTable($request, $showedColumns);
+    }
+
+    /**
+     * Class dari request wajib model aplikasi; selain itu 422 sebelum ada yang di-instansiasi atau dipanggil.
+     *
+     * @return class-string<Model> nama kelas kanonik
+     */
+    private function modelFromRequest(mixed $model): string {
+        abort_unless(\is_string($model) && \is_subclass_of($model, Model::class) && \method_exists($model, 'getColumns'), 422, 'Model class not found');
+
+        return (new \ReflectionClass($model))->getName();
+    }
+
+    /**
+     * Model anak dari relasi yang dideklarasikan (`select`); nama lain 422 tanpa dipanggil.
+     *
+     * @return class-string<Model>
+     */
+    private function relatedModelFromRequest(string $model, mixed $select): string {
+        $related = LookupRelations::resolve($model, $select)['related'] ?? null;
+        abort_unless($related !== null, 422, 'Relation does not exist');
+
+        return $related;
+    }
+
+    /**
+     * Endpoint lookup generik (`model`, `model.selectData`, `model.datatable`) tidak memeriksa izin `select` model
+     * sasaran; hanya kolom yang aman dikirim. Model sensitif (buku besar, baris laporan) memilih ikut serta lewat
+     * `lookupRequiresSelectPermission()` agar lookup tanpa izin ditolak 403.
+     */
+    private function enforceSelectForGuardedLookup(Request $request, string $model): void {
+        if (! \class_exists($model) || ! \method_exists($model, 'lookupRequiresSelectPermission') || ! $model::lookupRequiresSelectPermission()) {
+            return;
+        }
+
+        abort_unless(LookupGuard::allows($request, $model), 403);
+    }
+
+    /**
+     * `model.datatable` mengirim semua kolom tampil tanpa penyaringan kolom lookup, jadi untuk data keuangan dan sumber
+     * laporan wajib izin `select` penuh: macro `dataTable` di sini tidak menerapkan batas `only_creator`.
+     */
+    private function enforceSelectForFinancialDataTable(Request $request, string $model): void {
+        if (! FinancialData::contains($model)) {
+            return;
+        }
+
+        $permissionModel = \method_exists($model, 'lookupPermissionModel') ? $model::lookupPermissionModel() : $model;
+
+        abort_unless(ReportAccess::canRead($request, $permissionModel), 403);
     }
 }

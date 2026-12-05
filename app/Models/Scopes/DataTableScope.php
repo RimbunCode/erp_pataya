@@ -5,6 +5,7 @@ namespace App\Models\Scopes;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\SavedFilter;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\DataTable\Group\GroupColumnGate;
 use App\Services\Core\DataTable\Group\GroupLevelResolver;
 use App\Services\Core\DataTable\Group\GroupLevels;
@@ -17,6 +18,8 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\DataTableConfigCache;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Lookup\LookupRelations;
+use App\Services\Core\SchemaColumnCache;
 use App\Services\Core\Setting\SettingsService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +30,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -60,6 +64,19 @@ class DataTableScope implements Scope {
 
     private function isTableIncluded($columnReference) {
         return preg_match('/^\w+\.\w+$/', $columnReference);
+    }
+
+    /**
+     * Method listing milik trait `App\Traits\DataTable` (`getDefaultSortColumn()` dkk). Model baris yang hanya memakai
+     * `LinkModel` (mis. `PurchaseRequestItem` lewat `model.selectData`) tidak punya, jadi dipakai nilai bawaan.
+     * `$method` selalu konstanta dari kelas ini.
+     */
+    private static function listingDefault(Model $model, string $method, mixed $fallback): mixed {
+        return \method_exists($model, $method) ? $model::$method() : $fallback;
+    }
+
+    private static function timeColumn(Model $model): string {
+        return SchemaColumnCache::hasColumn($model->getTable(), 'created_at') ? 'created_at' : $model->getKeyName();
     }
 
     /**
@@ -156,6 +173,29 @@ class DataTableScope implements Scope {
             return;
         }
 
+        self::constrainToActiveBranch($query);
+    }
+
+    /**
+     * Aturan cabang listing: cabang utama melihat semua baris, cabang lain hanya miliknya. Model dengan
+     * `branchFilterIncludesUnassigned()` juga menampilkan baris tanpa cabang. Dipakai juga oleh `LookupGuard`.
+     *
+     * Gagal-tertutup (SEC-5): pengguna login yang bukan pengguna cabang utama dan tidak punya cabang aktif miliknya
+     * sendiri tidak mendapat baris apa pun. Tanpa pengguna (console, queue, seeder) aturannya tidak berubah.
+     */
+    public static function constrainToActiveBranch(Builder $query): void {
+        $model = $query->getModel();
+        if (! \method_exists($model, 'getBranchColumn')) {
+            return;
+        }
+
+        $user = Auth::user();
+        if ($user !== null && ! BranchAccess::isMainBranchUser($user) && ! BranchAccess::owns($user, session('currentBranch'))) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
         if (! session()->has('currentBranch')) {
             return;
         }
@@ -171,15 +211,22 @@ class DataTableScope implements Scope {
         if (! \array_key_exists($branchId, self::$branchMainStatusCache)) {
             self::$branchMainStatusCache[$branchId] = Branch::query()
                 ->withoutGlobalScope('country')
-                ->select(['id', 'is_main_branch'])
+                ->select(['id', 'is_main_branch', 'branchable_type', 'branchable_id'])
                 ->find($branchId);
         }
         $branch = self::$branchMainStatusCache[$branchId];
-        if (! $branch || $branch->is_main_branch) {
+        if (! $branch || $branch->isCompanyMainBranch()) {
             return;
         }
 
-        $query->where($model->getTable() . '.' . $model::getBranchColumn(), $branch->id);
+        $column = $model->getTable() . '.' . $model::getBranchColumn();
+        if (! \method_exists($model, 'branchFilterIncludesUnassigned') || ! $model::branchFilterIncludesUnassigned()) {
+            $query->where($column, $branch->id);
+
+            return;
+        }
+
+        $query->where(fn (Builder $builder) => $builder->where($column, $branch->id)->orWhereNull($column));
     }
 
     protected function addDataTable(Builder $builder) {
@@ -230,7 +277,7 @@ class DataTableScope implements Scope {
             // (linkmodel-grouping-search Req 4.7, 9.1).
             $groupTreeOptIn = $request->boolean('groupTree');
             $appliedGroups  = $isInertia ? GroupLevels::normalize($appliedFilter?->group) : [];
-            $modelDefaults  = $isInertia || $groupTreeOptIn ? $query->getModel()::getDefaultGroups() : [];
+            $modelDefaults  = $isInertia || $groupTreeOptIn ? self::listingDefault($query->getModel(), 'getDefaultGroups', []) : [];
             $groupLevels    = GroupLevelResolver::resolve(
                 $request,
                 $appliedGroups,
@@ -308,7 +355,7 @@ class DataTableScope implements Scope {
             // bukan input luar). Kolom tak dikenal/sortable:false/dotted path
             // relasi -> diam-diam pakai fallback, bukan error.
             $requestedSort = $request->input('sort') ?? $appliedFilter?->sort;
-            $fallbackSort  = '-' . $query->getModel()::getDefaultSortColumn();
+            $fallbackSort  = '-' . self::listingDefault($query->getModel(), 'getDefaultSortColumn', self::timeColumn($query->getModel()));
 
             $sort = $fallbackSort;
             if ($requestedSort) {
@@ -389,11 +436,11 @@ class DataTableScope implements Scope {
             // with: map relasi => closure child-select (resolveForSafe) digabung relasi
             // manual dari ?with (tanpa closure). Key map menang bila duplikat.
             $with = $resolved['with'];
+            // `?with` datang dari request (halaman index maupun lookup): hanya relasi yang dideklarasikan model.
             if ($request->has('with')) {
-                foreach ((array) $request->with as $k => $v) {
-                    $rel = \is_int($k) ? $v : $k;
-                    if (\is_string($rel) && ! \array_key_exists($rel, $with)) {
-                        $with[$rel] = \is_int($k) ? null : $v;
+                foreach (LookupRelations::sanitize($modelClass, $request->input('with')) as $rel) {
+                    if (! \array_key_exists($rel, $with)) {
+                        $with[$rel] = null;
                     }
                 }
             }
@@ -565,7 +612,7 @@ class DataTableScope implements Scope {
                 'defaultGroups' => $defaultGroups,
                 // Kolom pencarian teks bebas (Search Bar) -- sudah tersanitasi
                 // (App\Traits\DataTable::getSearchScope(), Requirement 5.2-5.3).
-                'searchScope' => $this->sanitizeSearchScope($query->getModel()::getSearchScope(), $dataTableColumns),
+                'searchScope' => $this->sanitizeSearchScope(self::listingDefault($query->getModel(), 'getSearchScope', []), $dataTableColumns),
             ]);
         });
     }

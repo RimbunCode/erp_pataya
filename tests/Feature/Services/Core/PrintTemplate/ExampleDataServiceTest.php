@@ -411,6 +411,11 @@ class TestExampleParent extends Model {
     ];
     public $timestamps = false;
 
+    /** Daftar relasi yang boleh dipanggil (`LookupRelations`). */
+    public static function developerRelationPaths(): array {
+        return ['children'];
+    }
+
     public function children(): HasMany {
         return $this->hasMany(TestExampleChild::class, 'parent_id');
     }
@@ -426,6 +431,11 @@ class TestExampleChild extends Model {
     protected $guarded  = [];
     protected $fillable = ['parent_id', 'name'];
     public $timestamps  = false;
+
+    /** Daftar relasi yang boleh dipanggil (`LookupRelations`). */
+    public static function developerRelationPaths(): array {
+        return ['parent', 'grandchildren'];
+    }
 
     public function parent(): BelongsTo {
         return $this->belongsTo(TestExampleParent::class, 'parent_id');

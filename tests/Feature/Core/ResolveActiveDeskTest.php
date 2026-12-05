@@ -169,7 +169,9 @@ class ResolveActiveDeskTest extends TestCase {
         // presisi, beda dari `menu_items` (kolom generik, dipakai banyak fitur
         // lain di luar sidebar).
         $this->assertStringNotContainsStringIgnoringCase('desk_menu_items', $queries);
-        $this->assertStringNotContainsStringIgnoringCase('"branches"', $queries);
+        // Daftar cabang milik `branchSettings`. Query id cabang tetap ada: AppMiddleware memeriksa di tiap request bahwa
+        // cabang aktif milik pengguna (SEC-9).
+        $this->assertStringNotContainsStringIgnoringCase('select "branches".*', $queries);
         $this->assertStringNotContainsStringIgnoringCase('ignore_permission', $queries);
     }
 

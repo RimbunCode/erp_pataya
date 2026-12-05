@@ -65,6 +65,11 @@ class Branch extends Model {
         );
     }
 
+    /** `is_main_branch` juga menandai alamat utama pelanggan/pemasok; "cabang utama" hanya cabang perusahaan (SEC-11). */
+    public function isCompanyMainBranch(): bool {
+        return $this->is_main_branch && $this->branchable_type === null && $this->branchable_id === null;
+    }
+
     public static function boot() {
         parent::boot();
         static::addGlobalScope('country', function (Builder $builder) {

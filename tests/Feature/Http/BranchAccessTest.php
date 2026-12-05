@@ -1,0 +1,246 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\ResolveActiveDesk;
+use App\Models\Core\Branch;
+use App\Models\Finances\GeneralLedger;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
+use App\Models\Inventory\Stock;
+use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\Unit;
+use App\Models\Inventory\Warehouse;
+use App\Models\Sales\Customer;
+use App\Models\Scopes\DataTableScope;
+use App\Models\User\User;
+use App\Rules\UserHasBranchAccess;
+use App\Services\Core\BranchAccess;
+use App\Services\Core\BranchScopeCache;
+use Database\Factories\Inventory\WarehouseFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
+use Tests\Support\BuildsFinanceFixtures;
+use Tests\TestCase;
+
+/**
+ * Keputusan pemilik produk 5 Desember 2026 (SEC-5): pindah cabang hanya ke cabang milik pengguna (pengguna cabang utama
+ * ke semua cabang perusahaan), dan pembatasan cabang listing gagal-tertutup bagi pengguna tanpa cabang aktif yang sah.
+ */
+class BranchAccessTest extends TestCase {
+    use BuildsFinanceFixtures, RefreshDatabase;
+
+    private Branch $mainBranch;
+    private Branch $otherBranch;
+    private Warehouse $ownWarehouse;
+    private Warehouse $otherWarehouse;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        $this->setUpFinanceFixtures([StockEntry::class, Warehouse::class]);
+        $this->withoutVite();
+        $this->withoutMiddleware([EnsureUserIsOnboarded::class, ResolveActiveDesk::class]);
+
+        $this->mainBranch     = Branch::create(['name' => 'Head Office', 'code' => 'HQ', 'is_main_branch' => true]);
+        $this->otherBranch    = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL']);
+        $this->ownWarehouse   = WarehouseFactory::new()->create(['branch_id' => $this->branch->id]);
+        $this->otherWarehouse = WarehouseFactory::new()->create(['branch_id' => $this->otherBranch->id]);
+        $this->user->branches()->attach($this->branch->id);
+    }
+
+    private function switchTo(string $branchId, ?User $user = null): TestResponse {
+        BranchScopeCache::forget();
+
+        return $this->withSession(['currentBranch' => $this->branch->id, 'permissions' => [], 'permissions_version' => '0|0|0|0'])
+            ->withCookie('lang', 'en')->actingAs($user ?? $this->user)
+            ->put(route('branch.switch', $branchId));
+    }
+
+    private function mainBranchUser(): User {
+        $user = User::factory()->create();
+        $user->branches()->attach($this->mainBranch->id);
+
+        return $user;
+    }
+
+    private function customerBranch(): Branch {
+        return Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
+    }
+
+    public function test_user_can_switch_to_an_own_branch(): void {
+        $second = Branch::create(['name' => 'Cabang Kedua', 'code' => 'C2']);
+        $this->user->branches()->attach($second->id);
+
+        $this->switchTo($second->id)->assertRedirect()->assertSessionHas('currentBranch', $second->id);
+    }
+
+    public function test_user_cannot_switch_to_a_branch_that_is_not_theirs(): void {
+        foreach ([$this->otherBranch->id, $this->mainBranch->id, $this->customerBranch()->id, (string) Str::ulid()] as $target) {
+            $this->switchTo($target)->assertForbidden()->assertSessionHas('currentBranch', $this->branch->id);
+        }
+    }
+
+    public function test_user_cannot_switch_to_a_deleted_own_branch(): void {
+        $second = Branch::create(['name' => 'Cabang Kedua', 'code' => 'C2']);
+        $this->user->branches()->attach($second->id);
+        DB::table('branches')->where('id', $second->id)->update(['deleted_at' => now()]);
+
+        $this->switchTo($second->id)->assertForbidden();
+    }
+
+    public function test_default_branch_alone_does_not_make_a_branch_owned(): void {
+        // `default_branch_id` bisa diubah sendiri lewat profil, jadi bukan bukti kepemilikan.
+        $this->user->forceFill(['default_branch_id' => $this->otherBranch->id])->save();
+
+        $this->switchTo($this->otherBranch->id)->assertForbidden();
+    }
+
+    public function test_main_branch_user_can_switch_to_any_company_branch(): void {
+        $user = $this->mainBranchUser();
+
+        foreach ([$this->otherBranch->id, $this->branch->id, $this->mainBranch->id] as $target) {
+            $this->switchTo($target, $user)->assertRedirect()->assertSessionHas('currentBranch', $target);
+        }
+    }
+
+    public function test_main_branch_user_cannot_switch_to_a_customer_address_or_unknown_branch(): void {
+        $user = $this->mainBranchUser();
+
+        $this->switchTo($this->customerBranch()->id, $user)->assertForbidden();
+        $this->switchTo((string) Str::ulid(), $user)->assertForbidden();
+    }
+
+    public function test_customer_address_flagged_as_main_does_not_make_a_main_branch_user(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $this->user->branches()->attach($customerMain->id);
+
+        $this->switchTo($this->otherBranch->id)->assertForbidden();
+        $this->assertFalse(BranchAccess::isMainBranchUser($this->user));
+        $this->assertSame([$this->ownWarehouse->id], $this->listedWarehouses($this->user, $this->branch->id));
+        // Sebagai cabang aktif pun alamat itu tidak membuka semua baris.
+        $this->assertSame([], $this->listedWarehouses($this->user, $customerMain->id));
+        // Scope non-listing `HasBranch` tetap memfilter.
+        session()->put('currentBranch', $this->branch->id);
+        $this->assertSame([$this->ownWarehouse->id], Warehouse::query()->pluck('id')->all());
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->fails());
+    }
+
+    public function test_item_stock_panel_does_not_treat_a_customer_address_as_the_main_branch(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $variant  = ItemVariant::factory()->create();
+        $unit     = Unit::create(['code' => 'PCS-BA', 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $itemUnit = ItemUnit::create(['item_id' => $variant->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
+        Stock::create(['item_variant_id' => $variant->id, 'warehouse_id' => $this->otherWarehouse->id, 'item_unit_id' => $itemUnit->id, 'quantity' => 1, 'conversion_factor' => 1, 'stock_queue' => []]);
+        Auth::logout();
+        session()->put('currentBranch', $customerMain->id);
+
+        $variant->showStocks();
+
+        $this->assertCount(0, (Inertia::getShared('stocks'))());
+    }
+
+    /**
+     * @return list<string> id gudang yang lolos pembatasan cabang listing
+     */
+    private function listedWarehouses(?User $user, ?string $currentBranch): array {
+        BranchScopeCache::forget();
+        DataTableScope::forgetBranchMainStatusCache();
+        $user === null ? Auth::logout() : Auth::setUser($user);
+        session()->forget('currentBranch');
+        if ($currentBranch !== null) {
+            session()->put('currentBranch', $currentBranch);
+        }
+
+        $query = Warehouse::query();
+        DataTableScope::applyBranchFilter($query);
+
+        return $query->pluck('id')->sort()->values()->all();
+    }
+
+    private function all(): array {
+        return collect([$this->ownWarehouse->id, $this->otherWarehouse->id])->sort()->values()->all();
+    }
+
+    public function test_listing_shows_only_the_own_active_branch(): void {
+        $this->assertSame([$this->ownWarehouse->id], $this->listedWarehouses($this->user, $this->branch->id));
+    }
+
+    public function test_listing_is_empty_without_a_valid_active_branch(): void {
+        foreach ([null, $this->otherBranch->id, $this->mainBranch->id, (string) Str::ulid()] as $currentBranch) {
+            $this->assertSame([], $this->listedWarehouses($this->user, $currentBranch), (string) $currentBranch);
+        }
+    }
+
+    public function test_listing_is_empty_for_a_user_without_any_branch(): void {
+        $user = User::factory()->create();
+
+        $this->assertSame([], $this->listedWarehouses($user, null));
+        $this->assertSame([], $this->listedWarehouses($user, $this->mainBranch->id));
+    }
+
+    public function test_listing_is_empty_when_the_own_active_branch_is_deleted(): void {
+        DB::table('branches')->where('id', $this->branch->id)->update(['deleted_at' => now()]);
+
+        $this->assertSame([], $this->listedWarehouses($this->user, $this->branch->id));
+    }
+
+    public function test_main_branch_user_keeps_the_previous_listing_rules(): void {
+        $user = $this->mainBranchUser();
+
+        $this->assertSame($this->all(), $this->listedWarehouses($user, null));
+        $this->assertSame($this->all(), $this->listedWarehouses($user, $this->mainBranch->id));
+        $this->assertSame([$this->otherWarehouse->id], $this->listedWarehouses($user, $this->otherBranch->id));
+    }
+
+    public function test_console_and_queue_without_a_user_are_unchanged(): void {
+        $this->assertSame($this->all(), $this->listedWarehouses(null, null));
+        $this->assertSame([$this->otherWarehouse->id], $this->listedWarehouses(null, $this->otherBranch->id));
+    }
+
+    public function test_unassigned_ledger_rows_follow_the_same_rule(): void {
+        $account = $this->makeAccount('1101', 'Kas');
+        $row     = GeneralLedger::create([
+            'referenceable_type' => StockEntry::class, 'referenceable_id' => (string) Str::ulid(), 'account_id' => $account->id,
+            'against_account_id' => $account->id, 'branch_id' => null, 'debit' => 1, 'credit' => 0, 'transaction_date' => now(),
+        ]);
+        $listed = function (?string $currentBranch): array {
+            BranchScopeCache::forget();
+            session()->forget('currentBranch');
+            if ($currentBranch !== null) {
+                session()->put('currentBranch', $currentBranch);
+            }
+            $query = GeneralLedger::query();
+            DataTableScope::applyBranchFilter($query);
+
+            return $query->pluck('id')->all();
+        };
+        Auth::setUser($this->user);
+
+        $this->assertSame([$row->id], $listed($this->branch->id));
+        $this->assertSame([], $listed($this->otherBranch->id));
+        $this->assertSame([], $listed(null));
+    }
+
+    public function test_forged_session_branch_returns_nothing_from_the_generic_endpoint(): void {
+        $call = fn (?string $currentBranch) => $this->withSession([
+            'currentBranch'       => $currentBranch,
+            'permissions'         => [Warehouse::class => [0 => [['model' => Warehouse::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]],
+            'permissions_version' => '0|0|0|0',
+        ])->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($this->user)->postJson(route('model.selectData'), ['model' => Warehouse::class])->assertOk();
+
+        $this->assertSame([$this->ownWarehouse->id], \array_column($call($this->branch->id)->json('data.data'), 'id'));
+        BranchScopeCache::forget();
+        DataTableScope::forgetBranchMainStatusCache();
+        $this->assertSame([], $call($this->otherBranch->id)->json('data.data'));
+        $this->assertSame([], $call(null)->json('data.data'));
+    }
+}

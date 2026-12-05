@@ -12,8 +12,10 @@ use App\Models\Core\Branch;
 use App\Models\Core\File;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Notifications\UserInvitedNotification;
 use App\Services\Core\Approval\ApprovalAccessService;
 use App\Services\Core\Mention\MentionAudienceResolver;
+use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\PermissionChecker;
 use App\Services\User\Signature\SignatureImageService;
 use App\Utils;
@@ -84,6 +86,11 @@ class UserController extends Controller {
     protected function enforcePermission($method) {
         if (\in_array($method, ['image', 'removeImage'])) {
             return ['write'];
+        }
+
+        // Mengirim ulang undangan setara dengan mengundang.
+        if ($method === 'resendInvitation') {
+            return ['create'];
         }
     }
 
@@ -333,10 +340,12 @@ class UserController extends Controller {
                 'status'            => FormStatus::INVITED,
                 'default_branch_id' => $data['default_branch_id'] ?? null,
             ]);
-            if (! empty($data['roles'])) {
+            $permissionChecker = PermissionChecker::forUser($request);
+            // Sama seperti update(): peran butuh `manage_roles` (SEC-13), afiliasi cabang butuh `manage_branches` (SEC-11).
+            if (! empty($data['roles']) && $permissionChecker->canAction(User::class, 'manage_roles')) {
                 $user->roles()->sync($data['roles']);
             }
-            if (! empty($data['branches'])) {
+            if (! empty($data['branches']) && $permissionChecker->canAction(User::class, 'manage_branches')) {
                 $user->branches()->sync($data['branches']);
             }
             DB::commit();
@@ -392,7 +401,8 @@ class UserController extends Controller {
         $data              = $request->validated();
         $permissionChecker = PermissionChecker::forUser($request);
         DB::beginTransaction();
-        if ($user->id != $request->user()->id) {
+        // Akun yang menunggu aktivasi tetap INVITED: hanya tautan undangan yang mengaktifkannya (SEC-12).
+        if ($user->id != $request->user()->id && ! $user->isAwaitingActivation()) {
             $data['status'] = \in_array($user->status, [FormStatus::ACTIVE, FormStatus::INACTIVE]) ? $user->status : FormStatus::ACTIVE;
         }
         if ($permissionChecker->canAction(User::class, 'manage_roles')) {
@@ -403,6 +413,21 @@ class UserController extends Controller {
         }
         $user->fillForUpdate($data);
         DB::commit();
+
+        return back();
+    }
+
+    /**
+     * Kirim ulang email undangan berisi tautan aktivasi baru.
+     */
+    public function resendInvitation(User $user) {
+        if (! $user->isAwaitingActivation()) {
+            throw ValidationException::withMessages([
+                'invitation' => __('user.user.invitation.not_pending'),
+            ]);
+        }
+
+        app(NotifyUser::class)->send($user, new UserInvitedNotification);
 
         return back();
     }

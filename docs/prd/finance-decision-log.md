@@ -28,6 +28,21 @@
 | Q1–Q7, Q-P0-1 | Pertanyaan terbuka | 0–6 | Terbuka (Q1 versi PRD, Q4, dan Q-P0-1 dijawab; Q2, Q3, Q5–Q7 terbuka) | Lihat tabel |
 | Q-P1-1 s.d. Q-P6-3 | 21 pertanyaan per fase dari spec Fase 1–6 | 1–6 | PENDING | 2026-11-03 |
 | AP-1 | Laporan audit Fase 0 (`finance-audit-report.md`) disetujui; Task 6.5 selesai di staging | 0 | DECIDED (disetujui 2026-11-03) | 2026-11-03 |
+| SEC-1 | Izin dan cabang untuk buku besar dan baris laporan di endpoint lookup | Keamanan | DECIDED | 2026-12-05 |
+| SEC-2 | Daftar-izin relasi, kolom, dan `joins` untuk nama dari request atau isi buatan pengguna | Keamanan | DECIDED | 2026-12-05 |
+| SEC-3 | Baris GL tanpa cabang tetap terlihat bagi pengguna dengan cabang aktif yang sah (SEC-5); pengisian `branch_id` jadi tugas lanjutan | Keamanan | DECIDED (sementara) | 2026-12-05 |
+| SEC-4 | Kebocoran data keuangan lewat dropdown dan `id` menjadi tugas terpisah | Keamanan | DECIDED (ditunda) | 2026-12-05 |
+| SEC-5 | Pindah cabang hanya ke cabang milik pengguna; listing cabang gagal-tertutup | Keamanan | DECIDED | 2026-12-05 |
+| SEC-6 | `select-data` pada model baris tanpa trait `DataTable` diperbaiki | Bug | DECIDED | 2026-12-05 |
+| SEC-7 | Kode mati `Utils::findRelationsTo()` dihapus | Keamanan | DECIDED | 2026-12-05 |
+| SEC-8 | Afiliasi cabang pengguna lama diisi dari cabang bawaan lewat perintah artisan; cabang bawaan dibatasi ke cabang yang boleh bagi pengguna | Keamanan | DECIDED | 2026-12-05 |
+| SEC-9 | Cabang aktif yang kosong atau bukan milik pengguna dipilih otomatis | Keamanan | DECIDED | 2026-12-05 |
+| SEC-10 | Halaman rincian yang masih mempercayai `currentBranch` lama (`HasBranch`) menjadi tugas lanjutan | Keamanan | DECIDED (ditunda) | 2026-12-05 |
+| SEC-11 | Afiliasi cabang hanya disimpan dengan `manage_branches`; "cabang utama" hanya cabang perusahaan; afiliasi baru hanya ke cabang perusahaan | Keamanan | DECIDED | 2026-12-05 |
+| SEC-12 | Akun hanya lewat undangan: pendaftaran bebas ditutup; aktivasi hanya lewat tautan bertanda tangan dan berjangka di email undangan | Keamanan | DECIDED | 2026-12-06 |
+| SEC-13 | Peran saat membuat pengguna hanya disimpan dengan `manage_roles` | Keamanan | DECIDED | 2026-12-06 |
+| SEC-14 | Webhook deploy menolak semua permintaan bila token server kosong | Keamanan | DECIDED | 2026-12-06 |
+| SEC-15 | Pilihan alur undangan disetujui; login SSO untuk akun `pre_registered` ditinjau dulu | Keamanan | DECIDED | 2026-12-06 |
 
 ## Persetujuan Laporan Audit
 
@@ -168,6 +183,83 @@
 | Definisi di atas (dipilih). PRD tidak mencantumkan alternatif tertulis. | Disahkan (usulan PRD Bagian 10) | Pemilik produk | DECIDED (disahkan 2026-11-03) | 2026-11-03 |
 
 **Sumber:** PRD Bagian 10 (paragraf pembuka "Aturan branch per tahapan").
+
+## Keputusan Keamanan Endpoint Lookup (2026-12-05)
+
+Perbaikan di branch `fix/lookup-permission-ledger`. Semua butir diputuskan pemilik produk pada 2026-12-05.
+
+| ID | Keputusan | Alasan singkat | Status |
+|---|---|---|---|
+| SEC-1 | General Ledger dan model baris laporan wajib memeriksa izin modul sumber di endpoint lookup; GL dibatasi cabang aktif (daftar, detail, lookup, quick list). `model.datatable` wajib `select` penuh untuk data keuangan dan sumber laporan, serta mengabaikan `with`. | Baris buku besar bisa dibaca tanpa izin, lintas cabang. | DECIDED (pembatasan tambahan disetujui) |
+| SEC-2 | Nama relasi dari request (`select`, `with`) hanya boleh relasi yang dideklarasikan model; nama kolom dari request atau widget hanya kolom model yang tidak `$hidden`; `joins` hanya ke tabel yang berelasi, tanpa alias dan tanpa memilih kolom, tidak ke tabel kredensial atau keuangan. Termasuk: relasi pada template cetak dan token email, kolom chart dan number card, `token`/`refresh_token` `UserProvider` disembunyikan (`$hidden`), dan relasi `Item::variants` dideklarasikan untuk form Aset. Relasi yang tidak dideklarasikan kini tidak dimuat. Diperketat 2026-12-05 sesudah review independen: operator `column` pada `joins` hanya menerima satu nama kolom (bentuk array ditolak), dan `recipient_path` templat email dibaca dengan pemeriksaan yang sama dengan token email (hasilnya harus teks). | Nama method dari request dan isi template dipanggil bebas (tabel bisa dikosongkan); `joins`, token email, dan `recipient_path` bisa membaca hash password. | DECIDED (diperbaiki sekarang) |
+| SEC-3 | Baris GL tanpa `branch_id` tetap terlihat oleh cabang mana pun untuk sekarang, asalkan pengguna punya cabang aktif yang sah (diperketat SEC-5: tanpa cabang aktif miliknya, pengguna bukan cabang utama tidak melihat baris apa pun, termasuk baris tanpa cabang). Pengisian `branch_id` pada GL (saat posting dan data lama) menjadi tugas lanjutan. | Proses posting di basis ini tidak mengisi `branch_id`; menyembunyikannya mengosongkan halaman buku besar bagi cabang. | DECIDED (sementara) |
+| SEC-4 | Kebocoran data keuangan lewat dropdown dan pengambilan record dengan `id` pada `POST /model` ditangani sebagai tugas terpisah. | Jalur itu dipakai form lintas modul. | DECIDED (ditunda ke tugas terpisah) |
+| SEC-5 | `branch.switch` hanya mengizinkan cabang milik pengguna (pivot `user_branch`); pengguna cabang utama (terafiliasi ke cabang perusahaan `is_main_branch`, lihat SEC-11) boleh ke semua cabang perusahaan, tidak ke alamat pelanggan/pemasok. Pembatasan cabang listing (`DataTableScope::constrainToActiveBranch`: DataTable, `select-data`, laporan, buku besar, lookup data keuangan) gagal-tertutup: pengguna login yang bukan pengguna cabang utama tanpa cabang aktif miliknya tidak mendapat baris apa pun, termasuk baris GL tanpa cabang. `default_branch_id` tidak dihitung sebagai kepemilikan karena nilainya bisa berasal dari data lama (sebelum SEC-8 pengguna bisa mengubahnya sendiri lewat profil). Tanpa pengguna (console, queue, scheduler, seeder) tidak berubah. Pengguna hasil migrasi legacy yang belum punya baris `user_branch` terdampak sampai cabangnya diisi lewat perintah SEC-8 atau manual. | Pengguna bisa pindah ke cabang mana pun lewat URL, dan sesi tanpa cabang sah menampilkan data semua cabang. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-6 | Macro listing tidak lagi memanggil method milik trait `DataTable` pada model baris (mis. `PurchaseRequestItem`); dipakai nilai bawaan (urut `created_at` terbaru, tanpa grup bawaan, tanpa kolom pencarian bawaan). | `select-data` dan impor item dari dokumen gagal 500. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-7 | `Utils::findRelationsTo()` dihapus. | Tidak punya pemanggil dan memanggil semua method publik tanpa parameter sebuah model, termasuk yang merusak data. | DECIDED (disetujui pemilik produk) |
+| SEC-8 | Pengguna lama tanpa afiliasi sah diisi ke cabang bawaannya (pivot `user_branch`) lewat `php artisan users:backfill-branches` (ada `--dry-run`, aman diulang, dengan daftar per pengguna dan cabang). "Afiliasi sah" = cabang perusahaan (bukan alamat pelanggan/pemasok) yang belum dihapus. Perintah tidak pernah memberi cabang utama, cabang pelanggan/pemasok, cabang terhapus, atau cabang nonaktif; kasus itu dan cabang bawaan kosong dilaporkan untuk diisi manual. Pengguna nonaktif atau terhapus dilewati. `default_branch_id` di form dan profil hanya boleh cabang milik pengguna yang diedit (pengguna cabang utama: cabang perusahaan mana pun); bila `branches` ikut disimpan, yang dipakai afiliasi baru. Nilai lama yang tidak diubah tetap bisa disimpan, termasuk cabang bawaan yang sudah dihapus. Pesan galatnya tampil di isian cabang bawaan. `UserMigrator` tidak mengisi pivot dan melaporkan penggunanya (lihat "Prasyarat migrasi data lama"). | SEC-5 membuat pengguna tanpa afiliasi tidak melihat data. Cabang bawaan sebelumnya bisa diubah pengguna sendiri ke cabang mana pun, jadi pengisian otomatis perlu pengaman. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-9 | Saat login (password, SSO legacy, Google) dan di `AppMiddleware`: bila cabang aktif kosong atau bukan milik pengguna (bukan pengguna cabang utama), cabang dipilih otomatis dari cabang perusahaan yang tidak nonaktif: cabang bawaan bila ada di pivot, kalau tidak yang pertama di pivot menurut nama lalu id. Cabang bawaan pengguna cabang utama dipakai walau di luar pivot (asal cabang perusahaan yang aktif); selain itu pemilihan otomatis tidak pernah mengambil cabang di luar pivot. Cabang aktif yang sudah sah dipertahankan, termasuk cabang di luar pivot hasil pindah cabang pengguna cabang utama. Pemeriksaan ini berjalan di tiap request (query id cabang pengguna), jadi `ResolveActiveDeskTest` kini hanya melarang query daftar cabang `branchSettings` pada partial reload, bukan semua query ke `branches`. | Pengguna dengan cabang bawaan atau session yang tidak sah melihat daftar kosong walaupun punya cabang. Cabang bawaan pengguna cabang utama boleh dipilih bebas (SEC-8), jadi harus dipakai. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-10 | Sisa celah halaman rincian: `HasBranch` masih mempercayai `currentBranch` lama, dan tidak memfilter sama sekali bila nilainya kosong. Termasuk di sini: pengguna tanpa cabang perusahaan yang bisa dipilih di pivot (tidak punya, atau semuanya nonaktif) tetap memakai nilai lama (cabang aktif sekarang atau cabang bawaan), karena mengosongkannya akan membuka semua baris; daftar sudah gagal-tertutup bagi mereka (SEC-5). Dikerjakan sebagai tugas lanjutan bersama pembatasan daftar dan rincian per cabang. | Perlu perubahan pembatasan rincian di banyak modul. | DECIDED (ditunda ke tugas lanjutan, disetujui pemilik produk) |
+| SEC-11 | Dua jalan akses penuh ditutup. (a) `UserController::store` menyimpan `branches` hanya dengan izin `manage_branches`, sama seperti `update`; tanpa izin itu `branches` diabaikan dan `default_branch_id` ditolak. (b) Status "pengguna cabang utama" dan "cabang aktif utama" hanya dihitung dari cabang perusahaan, bukan alamat pelanggan/pemasok yang ditandai `is_main_branch` (mis. hasil `CustomerMigrator`): `BranchAccess` (juga dipakai `HasBranch`), `DataTableScope`, `UserHasBranchAccess`, `MentionAudienceResolver`, panel stok `ItemVariant`, dan nilai `is_main_branch` yang dikirim ke browser. Afiliasi pengguna yang baru hanya boleh ke cabang perusahaan; afiliasi lama ke alamat pelanggan/pemasok tetap bisa disimpan ulang. Data pelanggan tidak diubah. | Pemegang izin buat pengguna bisa mengundang orang dengan cabang utama, dan pengguna yang dipasangi alamat utama pelanggan dianggap melihat semua cabang. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-12 | (2026-12-06) Akun hanya lewat undangan. `GET/POST /register` dihapus beserta tautan daftar di halaman login. Akun undangan diaktifkan hanya lewat `invitation/{user}/{hash}`: URL bertanda tangan, berlaku 7 hari (`auth.invitation.expire_days`), mengikat id pengguna dan hash email, hanya untuk akun berstatus diundang yang belum punya kata sandi, sehingga tidak bisa dipakai dua kali. Aktivasi mengisi nama, nama pengguna, dan kata sandi, menandai email terverifikasi, dan membuat status aktif (seperti pendaftaran lama, tanpa syarat cabang; daftar tetap dibatasi SEC-5). Jalur lain ditutup dengan aturan yang sama: login Google tidak lagi membuat akun untuk email yang belum terdaftar; SSO legacy menolak akun berstatus diundang; lupa dan reset kata sandi mengecualikan akun diundang; halaman `/setup` tidak mengaktifkan akun undangan dan menolak perubahan untuk akun undangan tanpa kata sandi; admin yang menyimpan akun undangan tanpa kata sandi tidak mengubah statusnya (persetujuan akun `pre_registered` tetap seperti semula). Undangan bisa dikirim ulang dari halaman pengguna (`users.resendInvitation`, izin `create`); tautan lama tetap berlaku sampai kedaluwarsa, akun aktif, atau email diganti. | `POST /register` publik membuat akun aktif untuk email apa pun, dan siapa pun yang tahu email undangan bisa mengambil alih akun beserta peran dan cabangnya. Jalur lain di atas membuat atau mengaktifkan akun tanpa bukti undangan. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+| SEC-13 | (2026-12-06) `UserController::store` menyimpan `roles` hanya dengan izin `manage_roles`, sama seperti `update`; tanpa izin itu `roles` diabaikan. | Pemegang izin buat pengguna bisa mengundang pengguna dengan peran apa pun. | DECIDED (diperbaiki sekarang, disetujui pemilik produk) |
+
+| SEC-14 | (2026-12-06) `DeployWebhookController` menolak semua permintaan bila `services.deploy.webhook_token` kosong, dan membandingkan token dengan `hash_equals`. | Tanpa token server, permintaan tanpa header lolos (`null === null`) sehingga siapa pun bisa menulis changelog dan menandai tiket selesai. | DECIDED (disetujui pemilik produk) |
+| SEC-15 | (2026-12-06) Alur undangan: tautan berlaku 7 hari; aktivasi langsung aktif walau belum punya cabang (daftar tetap dibatasi SEC-5); akun diundang yang sudah punya kata sandi tidak memakai tautan dan disetujui admin lewat simpan pengguna; mengganti email akun diundang mematikan tautan lama dan dikirim ulang lewat tombol. Login SSO legacy untuk akun `pre_registered` dibiarkan sampai daftar akunnya ditinjau di staging (tugas lanjutan). Menutup bagian "menunggu konfirmasi" SEC-12. | Pilihan paling sederhana dengan akses tetap dibatasi cabang dan izin. | DECIDED (disetujui pemilik produk) |
+
+### Prasyarat migrasi data lama (SEC-8)
+
+Diputuskan pemilik produk 2026-12-05: aturan pengisian cabang untuk pengguna hasil migrasi legacy diputuskan saat pemindahan data lama direncanakan, sesudah skema legacy diperiksa. Alasan: `UserMigrator` tidak memetakan kolom cabang apa pun dari `users` legacy (skema sumber belum diperiksa), dan cabang bawaan yang diisinya hanyalah cadangan ke cabang utama, sehingga tidak boleh dijadikan afiliasi. Sampai aturan itu ada, migrator hanya melaporkan penggunanya, perintah SEC-8 tidak mengisi mereka (cabang bawaannya cabang utama), dan mereka tidak melihat data di daftar sampai diisi manual. Tidak ada perubahan kode.
+
+### Langkah deploy SEC-8 dan SEC-9
+
+1. Deploy kode (tidak ada migrasi database). Sejak ini pengguna tidak bisa lagi memindahkan cabang bawaannya ke cabang yang bukan miliknya, dan pengguna yang selama ini dianggap cabang utama hanya karena alamat pelanggan/pemasok kehilangan akses semua cabang (SEC-11).
+2. Jalankan `php artisan users:backfill-branches --dry-run`.
+3. Tinjau daftar "akan ditambahkan" per pengguna dan cabang; cabang bawaan bisa pernah diubah pengguna sendiri sebelum deploy. Untuk baris yang salah, isi cabang yang benar lewat menu Pengguna (pengguna itu lalu dilewati perintah). Perintah tidak punya opsi pengecualian.
+4. Jalankan `php artisan users:backfill-branches`.
+5. Isi manual pengguna di daftar "perlu diisi manual" (cabang bawaan kosong, cabang utama, pelanggan/pemasok, terhapus, atau nonaktif). Pengguna hasil migrasi legacy umumnya masuk daftar ini.
+
+### Rincian alur undangan pada SEC-12 (disetujui pemilik produk 2026-12-06, lihat SEC-15)
+
+Selain keputusan pokok SEC-12 dan SEC-13, rincian berikut yang dipilih saat implementasi sudah disetujui; butir SSO legacy disetujui sebagai "ditinjau dulu", dan butir pengalihan browser yang sedang login adalah perilaku bawaan middleware `guest`:
+
+- Masa berlaku tautan 7 hari.
+- Aktivasi membuat status aktif tanpa syarat punya cabang (sama dengan pendaftaran lama; `/setup` dulu mensyaratkan cabang).
+- Akun diundang yang sudah punya kata sandi tidak bisa memakai tautan atau dikirimi ulang; menunggu disetujui admin.
+- Mengganti email akun diundang mematikan tautan lama tanpa mengirim yang baru secara otomatis.
+- SSO legacy masih memasukkan akun `pre_registered` yang sudah ada (bukan akun undangan).
+- Browser yang sedang login dan membuka tautan diarahkan ke dashboard (middleware `guest`).
+
+### Catatan review akhir keamanan (2026-12-06)
+
+- `users:backfill-branches` memakai cabang bawaan yang dulu dapat diubah pengguna sendiri lewat profil, sehingga bisa mendaftarkan pengguna ke cabang perusahaan (bukan cabang utama) yang bukan miliknya. Langkah tinjau dry-run wajib, tidak boleh dilewati.
+- Akun diundang yang diberi kata sandi oleh admin lewat simpan pengguna tidak lagi dianggap menunggu aktivasi dan bisa login walau statusnya masih diundang. Ini kendali admin; dicatat, tidak diubah.
+- Halaman undangan mengirim `Referrer-Policy: no-referrer` (`NoReferrer`).
+
+### Langkah deploy SEC-12 dan SEC-13
+
+1. Pastikan `APP_URL` di server sama persis dengan alamat publik (skema dan host); tautan undangan ditandatangani atas URL itu. Pastikan queue worker jalan karena email undangan dikirim lewat queue.
+2. Deploy kode (tidak ada migrasi database), lalu build frontend dan muat ulang cache config dan route.
+3. Kirim ulang semua undangan yang belum diterima: buka tiap pengguna berstatus diundang, tombol "Kirim Ulang Undangan". Email undangan lama menunjuk ke `/setup` dan tidak bisa mengaktifkan akun lagi. Pengguna diundang yang sudah punya kata sandi (sisa alur `/setup` lama) tidak bisa dikirimi ulang; setujui lewat menu Pengguna (simpan).
+4. Pengguna yang berstatus diundang tetapi pernah disimpan admin sudah berstatus aktif tanpa kata sandi (perilaku lama); mereka tidak bisa dikirimi ulang. Cari dengan `status = 'active' AND password IS NULL` lalu tangani manual.
+5. Tinjau akun yang mungkin dibuat lewat jalur lama: berstatus `pre_registered` (login Google bebas), dan akun aktif yang tidak dikenal (pendaftaran bebas atau pengambilalihan undangan tidak bisa dibedakan dari data).
+
+### Tugas lanjutan "pembatasan daftar dan rincian per cabang" (SEC-10, belum diperbaiki)
+
+- Halaman rincian dan query model ber-`HasBranch` memakai `currentBranch` tanpa memeriksa kepemilikannya.
+- `HasBranch` tidak memfilter bila `currentBranch` kosong.
+- Pengguna tanpa cabang perusahaan yang bisa dipilih di pivot tetap memakai nilai lama, walau di luar pivot (disetujui pemilik produk 2026-12-05 sampai tugas ini dikerjakan).
+- Route-model binding berjalan sebelum `AppMiddleware`, sehingga pada request pertama dengan nilai lama atau kosong (mis. masuk lagi lewat cookie "ingat saya") binding memakai nilai sebelum diperbaiki SEC-9.
+
+### Tugas lanjutan "kebocoran data lewat dropdown/id" (bagian SEC-4, belum diperbaiki)
+
+Temuan review independen 2026-12-05 yang sengaja belum dikerjakan:
+
+- `POST /model` dengan `id` mengembalikan semua kolom record, termasuk mis. `token` pada `PurchaseOrderBatchSubmission`.
+- `model.datatable` untuk model non-keuangan tidak memeriksa izin.
+- `filterTemplates.preview` tidak memeriksa izin `select` model sasaran.
+- Route per-record General Ledger selain `show` tidak memakai filter cabang.
+- Chart dan number card menghitung agregat General Ledger lintas cabang, dan card yang dibagikan tidak mensyaratkan izin `select`.
 
 ## Penyimpangan dan Usulan Perubahan Spec
 

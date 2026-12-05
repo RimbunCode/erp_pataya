@@ -16,7 +16,9 @@ class DeployWebhookController extends Controller {
     ) {}
 
     public function __invoke(Request $request): JsonResponse {
-        if ($request->bearerToken() !== config('services.deploy.webhook_token')) {
+        // Token server yang kosong menolak semuanya: tanpa ini permintaan tanpa header lolos (`null === null`).
+        $expected = (string) config('services.deploy.webhook_token');
+        if ($expected === '' || ! hash_equals($expected, (string) $request->bearerToken())) {
             return response()->json(['message' => 'Unauthorized.'], 401);
         }
 
