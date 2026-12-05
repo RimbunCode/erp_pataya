@@ -72,11 +72,11 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - **Validates: Requirements 4.1–4.4, 5.1–5.4**
 
 - [ ] 6. Arus Kas (rilis 3 — setelah D-20)
-  - [ ] 6.1 Migration `accounts.cash_flow_category`; UI pengaturan kategori pada form Akun; daftar peringatan akun neraca belum berkategori
+  - [x] 6.1 Migration `accounts.cash_flow_category`; UI pengaturan kategori pada form Akun; daftar peringatan akun neraca belum berkategori
     - _Requirements: 6.1, 6.4_
-  - [ ] 6.2 Builder Arus Kas tidak langsung + rekonsiliasi Δ kas + "belum terklasifikasi"
+  - [x] 6.2 Builder Arus Kas tidak langsung + rekonsiliasi Δ kas + "belum terklasifikasi"
     - _Requirements: 6.2–6.3_
-  - [ ]* 6.3 Write tests **P-9** pada dataset golden; akun tak berkategori muncul sebagai peringatan
+  - [-]* 6.3 Write tests **P-9** pada dataset golden; akun tak berkategori muncul sebagai peringatan _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
     - **Validates: Requirements 6.2–6.4**
 
 - [ ] 7. AR/AP Aging dan Buku Besar Pihak (rilis 4 — setelah rekonsiliasi sub-ledger Fase 4)
@@ -112,7 +112,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.1, 11.3, 11.5_
   - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
-    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca. Laporan lain belum, jadi task ini belum dicentang
+    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas. Laporan lain belum, jadi task ini belum dicentang
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -193,6 +193,23 @@ Berkas yang berubah:
 - Verifikasi browser belum dilakukan.
 
 Berkas yang berubah: `AccountSeeder`, `Export/ExportText`, `Finance/{BalanceSheetFilter,IncomeStatementFilter,FinanceFilterFields,FinancialStatement,FinancialStatementBuilder,FinanceConsistencyChecker,FinanceReportNotices,BalanceSheetReport,IncomeStatementReport,FinanceReportExport}`, `{IncomeStatement,BalanceSheet}ReportController`, `lang/{id,en}/report.php`, `Pages/Report/Components/ReportFilterBar.jsx` beserta test-nya, `AccountSeederClassificationAuditTest`, `Report/Finance/{FinancialStatementGoldenTest,FinancialStatementReportTest,TrialBalanceReportTest}`, spek Fase 6.
+
+### Putaran 4: Task 6.1-6.3, Arus Kas (5 Desember 2026)
+
+- Task `*` 6.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Angka golden Arus Kas (`FinancialStatementGoldenTest`) dihitung manual dan **belum ditinjau akuntan**; karena itu 6.3 dan induk Task 6 belum dicentang.
+- Entri menu Arus Kas ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
+- U-5-18 sampai U-5-25 (requirements) usulan, **belum disetujui**.
+- Rollout butir 6 (design): rilis ke pengguna tetap menunggu klasifikasi akun oleh akuntan. Sesudah deploy: `migrate`, `db:seed` (menu), lalu isi kategori di bagan akun; selama belum diisi seluruh perubahan tampil sebagai belum terklasifikasi.
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah:
+
+- Migration: `2026_12_05_100001_add_cash_flow_category_to_accounts_table`.
+- Akun: `Enums/CashFlowCategory` (baru), `Models/Finances/Account`, `AccountRequest`, `AccountCashFlowCategoryRequest` (baru), `AccountController`, `lang/{id,en}/finances/account.php`, `routes/web.php`.
+- Laporan (baru): `app/Services/Report/Finance/{CashFlowPlacement,CashFlowFilter,CashFlowReport,ComparativePeriodFilter}`, `CashFlowReportController`.
+- Diubah: `FinancialStatementBuilder`, `FinancialStatement`, `FinanceConsistencyChecker`, `FinanceFilterFields`, `FinanceReportExport`, `IncomeStatementFilter`, `IncomeStatementReport`, `ReportCatalog`, `DeskSeeder`, `lang/{id,en}/report.php`.
+- Frontend: `Pages/Report/CashFlow.jsx`, `Pages/Finances/Accounts/CashFlowCategoryField.jsx` (baru, masing-masing dengan `.rtl.test.jsx`); `Pages/Finances/Accounts/Form.jsx` beserta test-nya, `Pages/Report/Components/FinancialStatementPage.jsx`.
+- Test: `Finances/AccountCashFlowCategoryTest`, `Report/Finance/CashFlowReportTest` (baru); `FinancialStatementGoldenTest`, `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 13 menjadi 14), `ReportArrayFilterTest`.
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

@@ -136,6 +136,20 @@ vi.mock("./AccountLinkModel", () => ({
       <button type="button" onClick={() => onValueChange?.(null)}>
         clear-parent
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onValueChange?.({
+            id: 98,
+            account_name: "Pendapatan Induk",
+            root_type: "income",
+            report_type: "profit_and_loss",
+            balance_type: "credit",
+          })
+        }
+      >
+        pilih-parent-laba-rugi
+      </button>
     </div>
   ),
 }));
@@ -249,6 +263,26 @@ describe("Form (Finances/Accounts)", () => {
       await user.click(screen.getByText("pilih-parent"));
 
       expect(screen.getByDisplayValue("Kas Induk")).toBeInTheDocument();
+    });
+
+    it("kategori arus kas hanya untuk akun neraca: induk laba rugi mengosongkannya", async () => {
+      const user = userEvent.setup({ delay: null });
+      renderForm({
+        initialData: {
+          id: 1,
+          report_type: "balance_sheet",
+          cash_flow_category: "operating",
+        },
+      });
+      const field = () => screen.queryByTestId("forminput-cash_flow_category");
+
+      expect(within(field()).getByTestId("select")).toHaveValue("operating");
+      // Mengosongkan induk saja tidak membuang pilihan pengguna.
+      await user.click(screen.getByText("clear-parent"));
+      expect(within(field()).getByTestId("select")).toHaveValue("operating");
+
+      await user.click(screen.getByText("pilih-parent-laba-rugi"));
+      expect(field()).not.toBeInTheDocument();
     });
 
     it("clear parent_account (onValueChange null) mengosongkan root_type/report_type/balance_type", async () => {

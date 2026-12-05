@@ -80,6 +80,12 @@ class Account extends Model {
             'valueTrans' => 'finances.account.columns.balance_type.options',
             'groupable'  => true,
         ],
+        // Kategori arus kas akun neraca, diisi pengguna (Finance Fase 5, D-20); dapat disaring dan dikelompokkan di
+        // daftar akun untuk mencari yang belum berkategori.
+        'cash_flow_category' => [
+            'valueTrans' => 'finances.account.columns.cash_flow_category.options',
+            'groupable'  => true,
+        ],
         'report_type' => [
             'valueTrans' => 'finances.account.columns.report_type.options',
             'groupable'  => true,

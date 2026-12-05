@@ -19,9 +19,11 @@ final class FinanceConsistencyChecker {
     public const BS_BALANCED = 'bs_balanced';
     public const BS_EARNINGS = 'bs_current_earnings';
     public const PL_EARNINGS = 'pl_earnings';
+    public const CF_CHANGE   = 'cf_cash_change';
+    public const CF_EARNINGS = 'cf_net_profit';
 
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_EARNINGS];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
@@ -118,6 +120,59 @@ final class FinanceConsistencyChecker {
      */
     public function incomeStatement(array $columns): array {
         return [$this->columnCheck(self::PL_EARNINGS, $columns)];
+    }
+
+    /**
+     * Arus Kas: jumlah ketiga aktivitas = perubahan saldo akun kas (Requirement 6.3 dan 9.2), harus persis sama. Bila
+     * tidak ada selisih tetapi juga tidak ada akun berkategori kas, tidak ada yang dapat dibandingkan.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal, accounts: list<string>, imbalance: BigDecimal}>  $columns
+     *                                                                                                                                        `expected` perubahan saldo kas, `actual` jumlah aktivitas, `accounts` akun belum terklasifikasi yang
+     *                                                                                                                                        bermutasi, `imbalance` selisih debit-kredit rentang itu
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function cashChange(array $columns, bool $hasCashAccount): array {
+        $key = self::CF_CHANGE;
+        foreach ($columns as $column) {
+            ['label' => $label, 'expected' => $expected, 'actual' => $actual] = $column;
+
+            $difference = $expected->minus($actual);
+            if ($difference->isZero()) {
+                continue;
+            }
+
+            Log::warning('Laporan keuangan: pemeriksaan konsistensi gagal', ['check' => $key, 'column' => $label, 'expected' => (string) $expected, 'actual' => (string) $actual]);
+
+            $detail = [__("report.finance.check.{$key}.failed", ['column' => $label, 'difference' => (new ExportAmount((string) $difference))->forExport(false)])];
+            if (! $hasCashAccount) {
+                $detail[] = __("report.finance.check.{$key}.no_cash_account");
+            }
+            if ($column['accounts'] !== []) {
+                $detail[] = __("report.finance.check.{$key}.accounts", ['accounts' => implode(', ', $column['accounts'])]);
+            }
+            if (! $column['imbalance']->isZero()) {
+                $detail[] = __("report.finance.check.{$key}.imbalance", ['imbalance' => (new ExportAmount((string) $column['imbalance']))->forExport(false)]);
+            }
+
+            return [$this->result($key, self::FAILED, (string) $expected, (string) $actual, implode(' ', $detail))];
+        }
+
+        if (! $hasCashAccount) {
+            return [$this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.no_cash_account"))];
+        }
+
+        return [$this->result($key, self::OK, (string) $columns[0]['expected'], (string) $columns[0]['actual'], null)];
+    }
+
+    /**
+     * Arus Kas: laba bersih yang dipakai = jumlah langsung baris jurnal akun laba rugi pada rentang itu
+     * (`LedgerEarnings`), sama dengan pemeriksaan Laba Rugi.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function cashFlowEarnings(array $columns): array {
+        return [$this->columnCheck(self::CF_EARNINGS, $columns)];
     }
 
     /**

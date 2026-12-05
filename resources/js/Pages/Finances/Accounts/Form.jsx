@@ -1,6 +1,7 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 
 import AccountLinkModel from "./AccountLinkModel";
+import CashFlowCategoryField from "./CashFlowCategoryField";
 import NumberInput from "@/Components/NumberInput";
 import { FormCheckbox } from "@/Components/ui/checkbox";
 import FormInput from "@/Components/FormInput";
@@ -82,6 +83,10 @@ export default function Form() {
                   root_type: val?.root_type,
                   report_type: val?.report_type,
                   balance_type: val?.balance_type,
+                  // Akun laba rugi tidak punya kategori arus kas.
+                  ...(val?.report_type === "profit_and_loss"
+                    ? { cash_flow_category: null }
+                    : {}),
                 }));
               }}
               filters={{
@@ -189,6 +194,8 @@ export default function Form() {
               }}
             />
           </FormInput>
+
+          <CashFlowCategoryField />
 
           {/* {!data.is_group && (
             <FormInput

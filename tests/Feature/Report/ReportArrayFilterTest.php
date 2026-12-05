@@ -34,7 +34,7 @@ class ReportArrayFilterTest extends TestCase {
         $keys = [
             'stock_balance', 'stock_mutation', 'sales', 'purchase', 'sales_invoice', 'purchase_invoice',
             'work_order_monitoring', 'sparepart_usage', 'team_activity', 'trial_balance', 'general_ledger',
-            'income_statement', 'balance_sheet',
+            'income_statement', 'balance_sheet', 'cash_flow',
         ];
 
         return array_combine($keys, array_map(fn (string $key) => [$key], $keys));

@@ -283,6 +283,23 @@ U-5-10 sampai U-5-17 disetujui pemilik produk 5 Desember 2026 (lihat requirement
 - **Indentasi PDF:** `ExportText` menerima tingkat indentasi; PDF memakai spasi tak terpisah (4 per tingkat), CSV tetap 2 spasi per tingkat.
 - **Belum:** kinerja (Task 9) dan verifikasi browser.
 
+## Catatan Implementasi Putaran 4: Arus Kas (5 Desember 2026)
+
+Butir yang menyangkut perilaku adalah usulan U-5-18 sampai U-5-25 di requirements, **belum disetujui** pemilik produk. Dataset golden belum ditinjau akuntan.
+
+- **Rute dan menu:** `/reports/cash-flow` (`reports.cashFlow`); ekspor `/reports/export/cash_flow/{csv|pdf}`; hitung ulang KPI 404. Menu "Cash Flow" pada grup "Laporan" desk Core (urutan 14), muncul sesudah `db:seed`.
+- **Kolom:** migration `2026_12_05_100001_add_cash_flow_category_to_accounts_table` (`string(24)` nullable, tanpa isian awal). `report_ledger_line_view` tidak merujuknya sehingga tidak dibuat ulang; laporan membacanya dari `accounts`. Nilai yang sah ada di `App\Enums\CashFlowCategory`.
+- **Pengisian:** `AccountRequest` menerima kolom itu (form Akun yang masih dapat diubah). `PUT /accounts/{account}/cash-flow-category` (`accounts.cashFlowCategory`, `AccountCashFlowCategoryRequest`, izin `write` Akun) hanya mengubah kolom itu, untuk akun yang form-nya terkunci karena sudah punya transaksi. Saran `cash` untuk akun bertipe kas atau bank hanya berupa teks dan tombol "Pakai saran".
+- **Penempatan akun** (`CashFlowPlacement`) hanya dari `report_type` dan `cash_flow_category`. Tiap akun masuk tepat satu tempat: laba rugi, kas, non-kas, modal kerja, investasi, pendanaan, atau belum terklasifikasi.
+- **Hitungan** (`FinancialStatementBuilder::cashFlow`): dari satu pembacaan `BalanceReader::trialBalance` per kolom. Laba bersih = -(jumlah mutasi akun laba rugi); pengaruh akun neraca bukan kas = -(mutasi); perubahan kas = saldo akhir - saldo awal akun kas. "Belum terklasifikasi" = perubahan kas - tiga aktivitas, tidak pernah dipaksa nol; rinciannya (akun penyebab dan selisih debit-kredit jurnal tidak seimbang) dihitung terpisah dan kesamaannya diuji (P-9). Uang memakai `BigDecimal`.
+- **Pemeriksaan:** `cf_cash_change` (jumlah aktivitas = perubahan saldo kas, persis) dan `cf_net_profit` (laba bersih = jumlah langsung baris jurnal akun laba rugi, `LedgerEarnings`). Keduanya dapat dilaporkan lewat "Laporkan masalah ini".
+- **Peringatan:** `cash_flow_no_cash_account`, `cash_flow_uncategorized`, `cash_flow_cash_suggested`, `cash_flow_category_ignored`, `unknown_report_type`, `deleted_account`; empat yang pertama bertautan ke bagan akun bila pengguna punya izin `select` Akun. Banner posting lag dan kualitas data sama dengan Laba Rugi.
+- **Filter:** `CashFlowFilter` dan `IncomeStatementFilter` kini berbagi `ComparativePeriodFilter` (rentang bawaan, pembanding, judul kolom). Arus Kas tidak punya opsi "hanya akun bertransaksi" karena hanya akun bergerak yang ditampilkan.
+- **Tampilan dan ekspor:** memakai `FinancialStatementPage` dan ekspor datar laporan hierarkis; keterangan versi dasar tersendiri (Requirement 6.5) di halaman dan PDF.
+- **Untuk Fase 6:** jurnal penutup memindahkan laba ke akun ekuitas, sehingga Arus Kas, seperti Laba Rugi, harus mengecualikan jurnal `is_closing` (ditambahkan pada `finance-p6-closing-revaluation`, Requirement 6.10).
+- **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder`; tambahan `CashFlowPlacement`, `CashFlowFilter`, `ComparativePeriodFilter`, `CashFlowReport`.
+- **Belum:** kinerja (Task 9) dan verifikasi browser.
+
 ## Hasil Verifikasi Task 1 (4 Desember 2026)
 
 ### Audit bagan akun (Task 1.2)
@@ -312,4 +329,4 @@ Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `re
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). U-5-10 sampai U-5-17 (putaran 3) diputuskan 5 Desember 2026. Standar acuan (Q2, Q6) menunggu akuntan.
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). U-5-10 sampai U-5-17 (putaran 3) diputuskan 5 Desember 2026. U-5-18 sampai U-5-25 (putaran 4, Arus Kas) belum disetujui. Standar acuan (Q2, Q6) menunggu akuntan.

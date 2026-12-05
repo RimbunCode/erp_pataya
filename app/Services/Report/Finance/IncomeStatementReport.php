@@ -33,7 +33,7 @@ final class IncomeStatementReport {
             $compared = [];
             foreach ($ranges as $column => $range) {
                 $compared[] = [
-                    'label'    => $this->label($range),
+                    'label'    => ComparativePeriodFilter::periodLabel($range),
                     'expected' => $this->earnings->net($range, $filter->branchId(), $filter->includeLegacyUnbalanced()),
                     'actual'   => $statement->total('net_profit', $column),
                 ];
@@ -41,24 +41,16 @@ final class IncomeStatementReport {
 
             return [
                 'statement' => $statement,
-                'columns'   => ['current' => $this->label($filter->range()), 'comparative' => $filter->comparison() === null ? null : $this->label($filter->comparison())],
-                'checks'    => $this->checker->incomeStatement($compared),
-                'notices'   => [
+                'columns'   => [
+                    'current'     => ComparativePeriodFilter::periodLabel($filter->range()),
+                    'comparative' => $filter->comparison() === null ? null : ComparativePeriodFilter::periodLabel($filter->comparison()),
+                ],
+                'checks'  => $this->checker->incomeStatement($compared),
+                'notices' => [
                     ...$this->notices->for($filter, $permissions, $filter->comparison()),
                     ...$this->notices->statement($statement, self::KEY),
                 ],
             ];
         });
-    }
-
-    private function label(DateRange $range): string {
-        $key = match (true) {
-            $range->from !== null && $range->to !== null => 'between',
-            $range->to !== null                          => 'until',
-            $range->from !== null                        => 'since',
-            default                                      => 'all',
-        };
-
-        return __("report.finance.statement.period.{$key}", ['from' => $range->from, 'to' => $range->to]);
     }
 }
