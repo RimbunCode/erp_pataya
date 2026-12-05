@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 
 vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: (key) => key }),
+  useLaravelReactI18n: () => ({
+    t: (key, replace) =>
+      replace && (key.includes(".own_") || key.includes("own_balance"))
+        ? `${key} ${Object.values(replace).join(" ")}`
+        : key,
+  }),
 }));
 
 const usePageMock = vi.fn();
@@ -72,6 +78,10 @@ describe("Report/TrialBalance", () => {
     window.route = (name, params) =>
       `/${name}?${new URLSearchParams(params ?? {}).toString()}`;
     setProps();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("menampilkan pohon akun, total, KPI, dan tombol unduh", () => {
@@ -146,6 +156,57 @@ describe("Report/TrialBalance", () => {
     expect(
       within(banner).getByRole("link", { name: "Buka monitoring" }),
     ).toHaveAttribute("href", "/gl-posting-statuses");
+  });
+
+  it("akun induk yang punya saldo sendiri menampilkan angkanya dan menaut ke Buku Besar", () => {
+    setProps({
+      rows: [
+        {
+          ...row("a", null, 0, "1000", "Aset", true, "1500.0000"),
+          own: {
+            opening: "7.0000",
+            debit: "5.0000",
+            credit: "0.0000",
+            closing: "12.0000",
+          },
+        },
+        row("b", "a", 1, "1100", "Kas", false, "1488.0000"),
+      ],
+    });
+    render(<TrialBalance />);
+
+    expect(
+      screen.getByText("report.finance.page.own_balance 7,00 5,00 0,00 12,00", {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "report.finance.page.own_ledger 1000 - Aset",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/reports.generalLedger?date_from=2026-02-01&account_id=a",
+    );
+  });
+
+  it("akun induk tanpa saldo sendiri tidak diberi tautan", () => {
+    render(<TrialBalance />);
+
+    expect(
+      screen.queryByText("report.finance.page.own_balance", { exact: false }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("dapat dirender di server tanpa window", () => {
+    vi.stubGlobal("route", (name, params) =>
+      params?.account_id ? `/server/${params.account_id}` : `/server/${name}`,
+    );
+    vi.stubGlobal("window", undefined);
+
+    const html = renderToString(<TrialBalance />);
+
+    expect(html).toContain('href="/server/c"');
   });
 
   it("menampilkan keadaan kosong", () => {

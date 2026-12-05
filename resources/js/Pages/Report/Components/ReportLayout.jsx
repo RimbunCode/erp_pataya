@@ -17,8 +17,15 @@ export default function ReportLayout({
   filters = null,
   chart = null,
 }) {
-  const { report, canRecount = false } = usePage().props;
+  const page = usePage();
+  const { report, canRecount = false } = page.props;
   const [recounted, setRecounted] = useState(null);
+
+  // Query string halaman aktif. Saat render di server tidak ada `window`, jadi dibaca dari alamat halaman Inertia.
+  const search =
+    typeof window === "undefined"
+      ? (page.url?.match(/\?[^#]*/)?.[0] ?? "")
+      : window.location.search;
 
   // Hasil hitung ulang menggantikan nilai KPI yang kuncinya sama, dan diberi penanda (Req 5.7).
   const kpiItems = recounted
@@ -33,18 +40,14 @@ export default function ReportLayout({
   // memakai filter yang sama dengan tabel (Req 4.1).
   async function recount() {
     const { data } = await axios.get(
-      window.route("reports.recount", { report: report.key }) +
-        window.location.search,
+      route("reports.recount", { report: report.key }) + search,
       { headers: { Accept: "application/json" } },
     );
     setRecounted(data);
   }
 
   function exportUrl(format) {
-    return (
-      window.route("reports.export", { report: report.key, format }) +
-      window.location.search
-    );
+    return route("reports.export", { report: report.key, format }) + search;
   }
 
   return (
@@ -52,6 +55,7 @@ export default function ReportLayout({
       {consistency && (
         <ConsistencyWarning
           {...consistency}
+          reportKey={report.key}
           canRecount={canRecount}
           onRecount={recount}
         />

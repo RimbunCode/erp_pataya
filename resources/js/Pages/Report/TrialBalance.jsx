@@ -62,6 +62,10 @@ export default function TrialBalance() {
     );
   }
 
+  // `route` global, bukan `window.route`: halaman juga dirender di server.
+  const ledgerUrl = (accountId) =>
+    route("reports.generalLedger", { ...ledgerQuery, account_id: accountId });
+
   return (
     <AppLayout>
       <Head title={report.name} />
@@ -158,16 +162,38 @@ export default function TrialBalance() {
                           </>
                         ) : (
                           <Link
-                            href={window.route("reports.generalLedger", {
-                              ...ledgerQuery,
-                              account_id: row.id,
-                            })}
+                            href={ledgerUrl(row.id)}
                             className="pl-5 underline-offset-2 hover:underline"
                           >
                             {label}
                           </Link>
                         )}
                       </div>
+                      {/* Angka baris induk mencakup turunannya; bagian akun itu sendiri ditampilkan agar dapat
+                          dicocokkan dengan Buku Besarnya. */}
+                      {row.own && (
+                        <p
+                          className="text-xs font-normal text-muted-foreground"
+                          style={{
+                            paddingLeft: `${row.level * 1.25 + 1.25}rem`,
+                          }}
+                        >
+                          {t(
+                            "report.finance.page.own_balance",
+                            Object.fromEntries(
+                              AMOUNT_COLUMNS.map((column) => [
+                                column,
+                                formatAmount(row.own[column], numberFormat),
+                              ]),
+                            ),
+                          )}{" "}
+                          <Link href={ledgerUrl(row.id)} className="underline">
+                            {t("report.finance.page.own_ledger", {
+                              name: label,
+                            })}
+                          </Link>
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-1.5">
                       {t(`report.finance.balance_type.${row.balanceType}`)}

@@ -96,6 +96,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - [ ] 9. Kinerja
   - [ ] 9.1 Seed ≥1 juta baris jurnal di MySQL staging; ukur TB/Buku Besar/Neraca; optimasi indeks/query; catat hasil vs target Req. 12.1–12.3
     - _Requirements: 12.1–12.3_
+    - Yang wajib diukur (catatan putaran 2): Buku Besar menjumlahkan seluruh populasi filter pada **setiap halaman** (ringkasan per akun, saldo awal, pemeriksaan terhadap Neraca Saldo, dan mutasi sebelum baris pertama halaman); bila melewati target, simpan ringkasannya antar halaman atau hitung dari proyeksi
 
 - [ ] 10. Pensiun `balance_amount` sebagai sumber
   - [ ] 10.1 Hapus mutasi langsung `balance_amount` di `StockEntryService` (~572–639); `AccountBalanceProjector` memperbarui cermin dalam transaksi posting
@@ -110,6 +111,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.1, 11.3, 11.5_
   - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
+    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo dan Buku Besar. Laporan lain belum, jadi task ini belum dicentang
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -137,8 +139,8 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 - Task `*` 4.4 dikerjakan (disetujui pemilik produk lewat arahan "lakukan test", 4 Desember 2026).
 - Task 4.5 (manual, staging) belum dikerjakan; karena itu induk Task 4 belum dicentang.
-- Usulan U-5-3 sampai U-5-9 (requirements) menunggu persetujuan pemilik produk.
-- Entri menu (Task 11.2) belum dibuat, jadi kedua laporan baru dibuka lewat alamat langsung. Halaman, test, dan terjemahannya sebagian dari Task 11.1/11.2 sudah ada, tetapi Task 11 belum dicentang.
+- U-5-3 sampai U-5-9 (requirements) disetujui pemilik produk 5 Desember 2026.
+- Entri menu kedua laporan (bagian Task 11.2) dibuat pada putaran perbaikan di bawah. Halaman, test, dan terjemahannya sebagian dari Task 11.1/11.2 sudah ada, tetapi Task 11 belum dicentang.
 - Verifikasi browser belum dilakukan.
 
 Berkas yang berubah:
@@ -148,6 +150,22 @@ Berkas yang berubah:
 - Diubah: `ReportCatalog`, `ReportDefinition`, `ReportExporter`, `ReportFilterStore`, `ReportIssueReporter`, `LedgerFilter`, `TrialBalanceFilter`, `routes/web.php`, `resources/views/reports/export.blade.php`, `lang/{id,en}/report.php`.
 - Frontend: `Pages/Report/{TrialBalance,GeneralLedgerDetail}.jsx`, `Pages/Report/Components/{FinanceBanners.jsx,formatAmount.js}` (baru); `KpiStrip.jsx`, `ReportFilterBar.jsx` (diubah); test `.rtl.test.jsx`/`.test.js` terkait.
 - Test: `tests/Feature/Report/Finance/{TrialBalanceReportTest,GeneralLedgerReportTest}`, `tests/Support/BuildsLedgerReports` (baru); `ReportExportRecountTest` (jumlah katalog 9 menjadi 11).
+
+### Putaran perbaikan 2: temuan review Task 4 (5 Desember 2026)
+
+- Filter berbentuk array ditolak `ReportFilterStore::resolve` untuk semua laporan (sebelumnya galat 500 pada ekspor).
+- Neraca Saldo: baris induk yang punya saldo sendiri menampilkan angkanya dan tautan ke Buku Besar.
+- Pelaporan masalah mensyaratkan izin baca laporan yang dilaporkan dan mengenalinya lewat kunci katalog (Requirement 11.6).
+- Neraca Saldo dan `ReportLayout` dapat dirender di server (`route` global).
+- Entri menu "Trial Balance" dan "General Ledger Report" di `DeskSeeder`; sesudah deploy muncul lewat `db:seed`.
+- Berkas ekspor sementara juga dihapus saat proses PHP berakhir (`TemporaryExportFile`); proses yang dimatikan paksa masih dapat meninggalkannya.
+- Biaya hitung per halaman Buku Besar dicatat pada Task 9.1.
+- Ekspor Neraca Saldo (CSV dan PDF) memuat baris "(akun ini sendiri)" di bawah akun induk yang punya saldo sendiri (disetujui pemilik produk 5 Desember 2026, supaya unduhan dapat dicocokkan; Requirement 2.5 dan 2.7). Berkas: `FinanceReportExport`, `lang/{id,en}/report.php`, `TrialBalanceReportTest`.
+- Keterbatasan, tidak dikerjakan: menu laporan tetap tampil bagi pengguna yang izin `select`-nya hanya-pembuat, padahal halamannya menolak (403). Sama dengan 9 laporan lama karena `visibility_permission` tidak mengenal hanya-pembuat; memperbaikinya perubahan lintas laporan.
+- `FinanceReportFilterTest` dirapikan Pint (gagal `pint --test` sejak basis).
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah: `ReportFilterStore`, `ResolvesFinanceReport`, `ReportIssueController`, `FinancialStatementBuilder`, `StatementNode`, `TrialBalanceReportController`, `ReportExporter`, `Export/TemporaryExportFile` (baru), `DeskSeeder`, `lang/{id,en}/report.php`, `Pages/Report/TrialBalance.jsx`, `Pages/Report/Components/{ReportLayout,ConsistencyWarning,FinanceBanners}.jsx` beserta test-nya, `ReportArrayFilterTest`, `FinanceReportMenuTest`, `TemporaryExportFileTest` (baru), `ReportIssueControllerTest`, `TrialBalanceReportTest`, `ReportLayout.rtl.test.jsx` (baru), `GeneralLedgerDetail.rtl.test.jsx`.
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

@@ -184,8 +184,9 @@ return [
             'balance'        => 'Saldo',
         ],
         'trial_balance' => [
-            'title' => 'Neraca Saldo',
-            'kpi'   => [
+            'title'   => 'Neraca Saldo',
+            'own_row' => ':name (akun ini sendiri)',
+            'kpi'     => [
                 'opening_debit'  => 'Saldo Awal Sisi Debit',
                 'opening_credit' => 'Saldo Awal Sisi Kredit',
                 'debit'          => 'Mutasi Debit',
@@ -261,6 +262,8 @@ return [
             'continues'           => 'Akun ini berlanjut ke halaman berikutnya.',
             'filter_source'       => 'Saring dokumen ini',
             'legacy'              => 'Jurnal lama tak seimbang',
+            'own_balance'         => 'Termasuk saldo akun ini sendiri: awal :opening, debit :debit, kredit :credit, akhir :closing.',
+            'own_ledger'          => 'Buku Besar :name (akun ini saja)',
         ],
     ],
 

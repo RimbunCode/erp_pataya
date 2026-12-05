@@ -4,6 +4,7 @@ namespace App\Services\Report;
 
 use App\Models\Model;
 use App\Services\Report\Export\ExportValue;
+use App\Services\Report\Export\TemporaryExportFile;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Support\Collection;
@@ -44,7 +45,7 @@ final class ReportExporter {
      * @param  iterable<object>  $rows
      */
     public function csvFile(ReportDefinition $definition, array $filterSummary, array $kpi, iterable $rows): string {
-        $path = tempnam(sys_get_temp_dir(), 'report');
+        $path = TemporaryExportFile::create();
         $out  = fopen($path, 'w');
 
         try {

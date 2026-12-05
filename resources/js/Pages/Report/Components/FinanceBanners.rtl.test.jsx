@@ -15,7 +15,7 @@ vi.mock("laravel-react-i18n", () => ({
 vi.mock("@inertiajs/react", () => ({
   usePage: () => ({
     props: {
-      report: { name: "Neraca Saldo" },
+      report: { key: "trial_balance", name: "Neraca Saldo" },
       filters: { Cabang: "Utara" },
       preferences: { default_number_format: "#.###,##" },
     },
@@ -66,7 +66,7 @@ describe("FinanceBanners", () => {
     expect(axios.post).toHaveBeenCalledWith(
       "reports.issues.store",
       expect.objectContaining({
-        report: "Neraca Saldo",
+        report: "trial_balance",
         check: "tb_movement",
         kpi_rows: 8,
         table_rows: 8,

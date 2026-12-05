@@ -30,13 +30,6 @@ trait ResolvesFinanceReport {
      * @return array{0: array<string, string|null>, 1: TFilter}
      */
     protected function resolveFinanceFilter(Request $request, ReportFilterStore $store, string $report, array $keys, Closure $make): array {
-        // Parameter berbentuk array (`account_id[]=`) ditolak sebelum dibaca sebagai teks.
-        foreach ($keys as $key) {
-            $value = $request->query($key);
-            if ($value !== null && ! \is_string($value)) {
-                throw ValidationException::withMessages([$key => __('validation.string', ['attribute' => $key])]);
-            }
-        }
         $values = $store->resolve($request, $report, $keys);
 
         try {

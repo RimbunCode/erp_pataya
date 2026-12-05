@@ -10,6 +10,8 @@ final class StatementNode {
     /**
      * @param  array<string, string>  $amounts
      * @param  list<StatementNode>  $children
+     * @param  array<string, string>|null  $ownAmounts  bagian akun itu sendiri pada baris induk yang punya baris
+     *                                                  jurnal sendiri; sama dengan Buku Besar akun itu
      */
     public function __construct(
         public readonly string $accountId,
@@ -20,6 +22,7 @@ final class StatementNode {
         public readonly string $balanceType,
         public readonly array $amounts,
         public readonly array $children,
+        public readonly ?array $ownAmounts = null,
     ) {}
 
     /** Baris induk: angkanya gabungan dirinya dan seluruh turunannya. */

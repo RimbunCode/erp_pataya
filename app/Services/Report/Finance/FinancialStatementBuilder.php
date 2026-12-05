@@ -52,6 +52,7 @@ final class FinancialStatementBuilder {
                 'credit'  => AccountBalanceBucket::amount($own['credit'] ?? null),
                 'closing' => AccountBalanceBucket::amount($own['closing_balance'] ?? null),
             ];
+            $ownRaw = $raw;
             $active = $own !== null;
             $nodes  = [];
 
@@ -85,13 +86,9 @@ final class FinancialStatementBuilder {
                     label: (string) $account->account_name,
                     level: $level,
                     balanceType: $account->balance_type === AccountBalanceSign::CREDIT ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
-                    amounts: [
-                        'opening' => (string) AccountBalanceSign::present($raw['opening'], $account->balance_type),
-                        'debit'   => (string) $raw['debit'],
-                        'credit'  => (string) $raw['credit'],
-                        'closing' => (string) AccountBalanceSign::present($raw['closing'], $account->balance_type),
-                    ],
+                    amounts: $this->present($raw, $account->balance_type),
                     children: $nodes,
+                    ownAmounts: $nodes !== [] && $this->hasValue($ownRaw) ? $this->present($ownRaw, $account->balance_type) : null,
                 ),
             ];
         };
@@ -113,6 +110,34 @@ final class FinancialStatementBuilder {
             accountsWithoutBalanceType: $this->withoutBalanceType($accounts, $balances),
             treeInconsistent: $this->treeInconsistent($accounts),
         );
+    }
+
+    /**
+     * Saldo mentah (debit - kredit) yang disajikan menurut saldo normal akun; mutasi tetap apa adanya.
+     *
+     * @param  array<string, BigDecimal>  $raw
+     * @return array<string, string>
+     */
+    private function present(array $raw, ?string $balanceType): array {
+        return [
+            'opening' => (string) AccountBalanceSign::present($raw['opening'], $balanceType),
+            'debit'   => (string) $raw['debit'],
+            'credit'  => (string) $raw['credit'],
+            'closing' => (string) AccountBalanceSign::present($raw['closing'], $balanceType),
+        ];
+    }
+
+    /**
+     * @param  array<string, BigDecimal>  $raw
+     */
+    private function hasValue(array $raw): bool {
+        foreach ($raw as $amount) {
+            if (! $amount->isZero()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

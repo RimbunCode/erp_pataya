@@ -244,14 +244,19 @@ D-19 (4 Desember 2026) memutuskan bahwa proyeksi diperbarui dalam transaksi post
 
 ## Catatan Implementasi Putaran 2: Neraca Saldo dan Buku Besar (5 Desember 2026)
 
-Butir yang menyangkut perilaku adalah usulan U-5-3 sampai U-5-9 di requirements (**belum disetujui**).
+Butir yang menyangkut perilaku adalah U-5-3 sampai U-5-9 di requirements, disetujui pemilik produk 5 Desember 2026.
 
 - **Rute:** `/reports/trial-balance` (`reports.trialBalance`) dan `/reports/general-ledger` (`reports.generalLedger`); ekspor lewat `/reports/export/{trial_balance|general_ledger}/{csv|pdf}`. Izin `select` `GeneralLedger` (hanya-pembuat ditolak), cabang lewat `FinanceBranchScope` saat filter dibuat. Hitung ulang KPI (`/reports/recount`) tidak tersedia (404) untuk keduanya.
 - **Ekspor:** `ReportDefinition` mendapat `download` (jalur ekspor sendiri, `FinanceReportExport`). Sel ekspor keuangan memakai `ExportValue`: teks tidak ditebak sebagai angka (nomor akun `1251.1` tetap), uang diformat dari string tanpa `float`, teks CSV berawalan karakter rumus diberi tanda petik. CSV ditulis ke berkas sementara (`ExportFileResponse`, agar `LanguageMiddleware::withCookie` tetap jalan); Buku Besar dibaca per 1.000 baris dengan penanda posisi per akun. PDF memuat banner dan hasil pemeriksaan.
 - **Rollup Neraca Saldo:** pohon disusun dari `parent_id` (sumber `lft`/`rgt`); hasilnya sama selama pohon konsisten, dan bila tidak ditampilkan peringatan. Yang dijumlahkan saldo mentah (debit - kredit), baru disajikan menurut `balance_type` tiap baris. Akun terhapus tetap muncul bila punya nilai.
 - **Buku Besar:** tanpa macro `dataTable()`; dari request hanya dibaca kunci `LedgerFilter` dan `page`. Urutan: nomor akun, id akun, `transaction_date`, `COALESCE(journal_code,'')`, `COALESCE(line_no,0)`, id. Saldo berjalan halaman = saldo awal akun + jumlah baris akun itu sebelum baris pertama halaman.
 - **Pemeriksaan "Buku Besar = Neraca Saldo":** saldo awal kedua laporan berasal dari `BalanceReader`, jadi yang dibandingkan secara mandiri adalah mutasi rentang (agregasi view). Selisih proyeksi pada periode sebelum rentang dideteksi `finance:reconcile-balances`, bukan oleh pemeriksaan ini.
-- **Laporkan masalah:** endpoint yang sama menerima `check` (kunci `FinanceConsistencyChecker::KEYS`) agar Ticket menyebut pemeriksaan yang gagal.
+- **Laporkan masalah:** endpoint yang sama menerima `check` (kunci `FinanceConsistencyChecker::KEYS`) agar Ticket menyebut pemeriksaan yang gagal. `report` berisi kunci `ReportCatalog` (bukan judul); nama pada Ticket diambil dari katalog, dan pelapor harus lolos `ReportAccess::canRead` pada modul sumbernya (Requirement 11.6, berlaku juga untuk laporan operasional).
+- **Baris induk dengan saldo sendiri:** `StatementNode::ownAmounts` diisi hanya untuk baris induk yang akunnya punya nilai sendiri; halaman Neraca Saldo menampilkannya di bawah nama akun beserta tautan ke Buku Besar akun itu (Requirement 2.5). Ekspor Neraca Saldo (CSV dan PDF) menambah baris "(akun ini sendiri)" dari `ownAmounts` tepat di bawah baris induknya (nomor akun induk, setingkat anaknya; label `report.finance.trial_balance.own_row`); baris total dan KPI berasal dari saldo per akun sehingga tidak terhitung dua kali. Disetujui pemilik produk 5 Desember 2026 supaya unduhan dapat dicocokkan dengan Buku Besar. Menjumlahkan kolom ekspor secara manual harus memilih satu tingkat saja, sama seperti baris induk dan anak.
+- **Filter bukan teks:** ditolak `ReportFilterStore::resolve` sebelum disimpan, untuk semua laporan.
+- **Render di server:** halaman Neraca Saldo dan `ReportLayout` (dipakai semua laporan) memakai `route` global; query string dibaca dari alamat halaman Inertia bila `window` tidak ada.
+- **Menu:** `DeskSeeder` mendaftarkan `reports.trialBalance` ("Trial Balance") dan `reports.generalLedger` ("General Ledger Report") pada grup "Laporan" desk Core dengan `visibility_permission` `select` `GeneralLedger`. Muncul sesudah `db:seed` (dijalankan skrip deploy staging).
+- **Berkas ekspor sementara:** dibuat `TemporaryExportFile`, yang juga mendaftarkan penghapusan saat proses PHP berakhir; proses yang dimatikan paksa masih dapat meninggalkan berkas.
 - **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder` untuk kedua laporan (KPI dari total eksak); tambahan `TrialBalanceReport`, `GeneralLedgerReport`, `FinanceReportExport`, `FinanceReportNotices`, `FinanceFilterFields`, `LedgerReferenceResolver`.
 - **Kinerja** (Requirement 12.1-12.2) belum diukur (Task 9). Buku Besar menjumlahkan seluruh populasi filter pada setiap halaman.
 
@@ -282,4 +287,4 @@ Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `re
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1, U-5-2, dan cara teknis putaran 1 diputuskan 5 Desember 2026 (lihat requirements). Standar acuan (Q2, Q6) menunggu akuntan.
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). Standar acuan (Q2, Q6) menunggu akuntan.

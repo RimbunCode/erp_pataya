@@ -3,6 +3,7 @@
 namespace App\Services\Report;
 
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Menyimpan filter dasar laporan di session, karena DataTable2 hanya meneruskan
@@ -24,6 +25,8 @@ final class ReportFilterStore {
     /**
      * @param  list<string>  $keys  kunci filter dasar laporan (nama parameter query)
      * @return array<string, string|null>
+     *
+     * @throws ValidationException bila nilai filter bukan teks (mis. `warehouse_id[]=`); tidak ada yang disimpan
      */
     public function resolve(Request $request, string $report, array $keys): array {
         $sessionKey = self::SESSION_PREFIX . $report;
@@ -40,7 +43,11 @@ final class ReportFilterStore {
         if ($isExplicit) {
             $values = [];
             foreach ($keys as $key) {
-                $values[$key] = $request->filled($key) ? (string) $request->query($key) : null;
+                $value = $query[$key] ?? null;
+                if ($value !== null && ! \is_string($value)) {
+                    throw ValidationException::withMessages([$key => __('validation.string', ['attribute' => $key])]);
+                }
+                $values[$key] = $request->filled($key) ? (string) $value : null;
             }
             $request->session()->put($sessionKey, $values);
 

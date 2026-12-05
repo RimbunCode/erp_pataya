@@ -117,6 +117,76 @@ class TrialBalanceReportTest extends TestCase {
         $this->assertSame('2026-02-01', $props['ledgerQuery']['date_from']);
     }
 
+    /**
+     * Akun grup dengan baris lamanya sendiri: angkanya di Neraca Saldo mencakup turunan, jadi bagian akun itu sendiri
+     * dikirim terpisah dan harus sama dengan Buku Besarnya.
+     */
+    public function test_a_group_account_with_its_own_lines_reports_them_so_they_match_its_ledger(): void {
+        $this->postEntry('1250', '4100', 7, '2026-01-10 05:00:00');
+        $this->postEntry('1250', '4100', 5, '2026-02-10 05:00:00');
+        $this->postEntry('1100', '1259', 3, '2026-02-11 05:00:00');
+        $this->postEntry('1251.1', '4100', 100, '2026-02-12 05:00:00');
+
+        $rows = $this->byNumber($this->actingWithAccess()->props(self::FEBRUARY));
+
+        $this->assertSame(['opening' => '7.0000', 'debit' => '5.0000', 'credit' => '0.0000', 'closing' => '12.0000'], $rows['1250']['own']);
+        $this->assertSame(['7.0000', '105.0000', '3.0000', '109.0000'], $this->amounts($rows['1250']));
+        // Induk tanpa baris sendiri dan akun tanpa anak tidak membawanya.
+        $this->assertNull($rows['1000']['own']);
+        $this->assertNull($rows['1251.1']['own']);
+
+        $ledger = $this->actingWithAccess()->reportProps('reports.generalLedger', self::FEBRUARY + ['account_id' => $rows['1250']['id']]);
+        $block  = $ledger['accounts'][0];
+        $this->assertSame($rows['1250']['own'], array_intersect_key($block, $rows['1250']['own']));
+    }
+
+    /**
+     * Induk bernomor titik dengan baris sendiri, di atas satu anak.
+     */
+    private function seedGroupWithItsOwnLines(): void {
+        $this->account('1251.10', 'Suku Cadang', '1251.1', 'asset', 'debit');
+        $this->postEntry('1251.1', '4100', 7, '2026-01-10 05:00:00');
+        $this->postEntry('1251.1', '4100', 5, '2026-02-10 05:00:00');
+        $this->postEntry('1251.10', '4100', 100, '2026-02-12 05:00:00');
+    }
+
+    public function test_the_csv_export_shows_a_group_accounts_own_amounts_without_counting_them_twice(): void {
+        $this->seedGroupWithItsOwnLines();
+
+        $csv   = $this->actingWithAccess()->downloadCsv('trial_balance', self::FEBRUARY);
+        $table = array_values(array_filter($this->csvRows($csv), fn (array $cells) => \count($cells) === 8));
+        $at    = array_search(['1251.1', '    Peralatan', '2', 'Debit', '7.00', '105.00', '0.00', '112.00'], $table, true);
+
+        $this->assertNotFalse($at);
+        // Tepat di bawah induknya, sebelum anaknya; nomor akun utuh.
+        $this->assertSame(['1251.1', '      Peralatan (akun ini sendiri)', '3', 'Debit', '7.00', '5.00', '0.00', '12.00'], $table[$at + 1]);
+        $this->assertSame(['1251.10', '      Suku Cadang', '3', 'Debit', '0.00', '100.00', '0.00', '100.00'], $table[$at + 2]);
+        // Induk tanpa baris sendiri dan akun tanpa anak tidak mendapat baris tambahan.
+        $this->assertSame(1, substr_count($csv, '(akun ini sendiri)'));
+        // Total tidak menghitung baris itu lagi.
+        $total = $table[array_key_last($table)];
+        $this->assertSame([__('report.finance.total'), '105.00', '105.00'], [$total[1], $total[5], $total[6]]);
+    }
+
+    public function test_the_pdf_export_shows_a_group_accounts_own_amounts_without_counting_them_twice(): void {
+        $this->seedGroupWithItsOwnLines();
+        $data = null;
+        View::composer('reports.export', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'pdf'] + self::FEBRUARY))->assertOk();
+
+        $names = array_column($data['rows'], 1);
+        $at    = array_search('      Peralatan (akun ini sendiri)', $names, true);
+        $this->assertNotFalse($at);
+        $this->assertSame(['1251.1', '    Peralatan', '2', 'Debit', '7,00', '105,00', '0,00', '112,00'], $data['rows'][$at - 1]);
+        $this->assertSame(['1251.1', '      Peralatan (akun ini sendiri)', '3', 'Debit', '7,00', '5,00', '0,00', '12,00'], $data['rows'][$at]);
+        $total = $data['rows'][array_key_last($data['rows'])];
+        $this->assertSame(['105,00', '105,00'], [$total[5], $total[6]]);
+        $this->assertSame('105,00', $data['kpi'][__('report.finance.trial_balance.kpi.debit')]);
+    }
+
     public function test_it_lists_every_account_unless_only_transacting_ones_are_requested(): void {
         $this->postEntry('1100', '4100', 10, '2026-02-05 05:00:00');
         $this->account('6000', 'Dihapus Tanpa Transaksi', null, 'expense', 'debit');
@@ -336,7 +406,7 @@ class TrialBalanceReportTest extends TestCase {
         FormatingSeries::ensureExists(Ticket::class, 'Ticket', '#@[yy]/@[iiii]');
         Notification::fake();
         $payload = [
-            'report'     => __('report.finance.trial_balance.title'),
+            'report'     => 'trial_balance',
             'kpi_rows'   => 8,
             'table_rows' => 8,
             'filter'     => [__('report.filter.only_active') => __('report.filter.only_active_value')],

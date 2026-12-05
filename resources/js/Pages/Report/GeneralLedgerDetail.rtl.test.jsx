@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => key }),
@@ -159,6 +160,17 @@ describe("Report/GeneralLedgerDetail", () => {
       account_id: "",
       page: 2,
     });
+  });
+
+  it("dapat dirender di server tanpa window", () => {
+    vi.stubGlobal("route", (name) => `/server/${name}`);
+    vi.stubGlobal("window", undefined);
+
+    const html = renderToString(<GeneralLedgerDetail />);
+    vi.unstubAllGlobals();
+
+    expect(html).toContain('href="/server/reports.export"');
+    expect(html).toContain("JV-1/26");
   });
 
   it("menampilkan keadaan kosong dan galat ekspor", () => {

@@ -7,7 +7,7 @@ import { Button } from "@/Components/ui/button";
 // Tombol "Laporkan masalah ini" tampil untuk semua pengguna yang melihat banner.
 // Tombol "Hitung ulang akurat" hanya tampil bila canRecount (izin administratif, Req 5.5).
 export default function ConsistencyWarning({
-  reportName,
+  reportKey,
   kpiRows,
   tableRows,
   filter = {},
@@ -25,7 +25,7 @@ export default function ConsistencyWarning({
     setFailed(false);
     try {
       const { data } = await axios.post(window.route("reports.issues.store"), {
-        report: reportName,
+        report: reportKey,
         kpi_rows: kpiRows,
         table_rows: tableRows,
         filter,

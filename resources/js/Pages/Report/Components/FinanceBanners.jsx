@@ -15,7 +15,7 @@ const DANGER_CLASS =
 
 // Tombol "Laporkan masalah ini" untuk satu pemeriksaan yang gagal; memakai endpoint laporan masalah yang sama
 // dengan laporan lain.
-function ReportCheckButton({ checkKey, reportName, rowCount, filters }) {
+function ReportCheckButton({ checkKey, reportKey, rowCount, filters }) {
   const { t } = useLaravelReactI18n();
   const [submitting, setSubmitting] = useState(false);
   const [ticketCode, setTicketCode] = useState(null);
@@ -26,7 +26,7 @@ function ReportCheckButton({ checkKey, reportName, rowCount, filters }) {
     setFailed(false);
     try {
       const { data } = await axios.post(window.route("reports.issues.store"), {
-        report: reportName,
+        report: reportKey,
         kpi_rows: rowCount,
         table_rows: rowCount,
         filter: filters,
@@ -128,7 +128,7 @@ export default function FinanceBanners({
                 {failed && (
                   <ReportCheckButton
                     checkKey={check.key}
-                    reportName={report.name}
+                    reportKey={report.key}
                     rowCount={rowCount}
                     filters={filters}
                   />

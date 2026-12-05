@@ -58,6 +58,7 @@ class TrialBalanceReportController extends Controller {
                 'name'        => $node->label,
                 'balanceType' => $node->balanceType,
                 'hasChildren' => $node->isTotal(),
+                'own'         => $node->ownAmounts,
                 ...$node->amounts,
             ], $statement->nodes()),
             'totals'  => $statement->totals,

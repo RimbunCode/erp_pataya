@@ -346,7 +346,9 @@ tidak ada aksi massal maupun penghapusan.
 
 Banner peringatan dengan tombol yang berbeda menurut izin pengguna.
 
-- Semua pengguna melihat tombol **"Laporkan masalah ini"**.
+- Semua pengguna melihat tombol **"Laporkan masalah ini"**. Endpoint-nya
+  menerima kunci katalog laporan dan mensyaratkan izin baca laporan itu (5
+  Desember 2026, requirements 5.9).
 - Pengguna dengan izin administratif juga melihat **"Hitung ulang akurat"**.
 
 Tombol hitung ulang memanggil endpoint yang mengambil seluruh baris hasil filter

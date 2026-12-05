@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
 use App\Services\Report\Finance\FinanceConsistencyChecker;
+use App\Services\Report\ReportAccess;
 use App\Services\Report\ReportCatalog;
 use App\Services\Report\ReportIssueReporter;
 use Illuminate\Http\JsonResponse;
@@ -12,19 +13,20 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Endpoint tombol "Laporkan masalah ini" pada banner ketidakcocokan KPI.
- * Dapat dipakai semua pengguna yang melihat laporan.
+ * Endpoint tombol "Laporkan masalah ini" pada banner ketidakcocokan KPI dan pemeriksaan laporan keuangan.
+ * Hanya untuk pengguna yang boleh membaca laporan yang dilaporkan (izin pada modul sumbernya, sama dengan
+ * halaman laporannya).
  */
 class ReportIssueController extends Controller {
     public function store(Request $request, ReportIssueReporter $reporter, ReportCatalog $catalog): RedirectResponse|JsonResponse {
-        // Judul laporan dan label filter dibatasi ke himpunan yang memang dikenal
-        // aplikasi: deskripsi Ticket dibaca tim IT sebagai keterangan resmi, jadi
-        // pelapor tidak boleh mengarang nama laporan atau label filter di dalamnya.
-        $reportTitles = array_map(fn ($definition) => $definition->title, $catalog->all());
+        // Laporan dikenali lewat kunci `ReportCatalog` dan label filter dibatasi ke
+        // himpunan yang memang dikenal aplikasi: deskripsi Ticket dibaca tim IT sebagai
+        // keterangan resmi, jadi pelapor tidak boleh mengarang nama laporan atau label
+        // filter di dalamnya.
         $filterLabels = array_values(__('report.filter'));
 
         $validated = $request->validate([
-            'report'     => ['required', 'string', Rule::in($reportTitles)],
+            'report'     => ['required', 'string', Rule::in(array_keys($catalog->all()))],
             'kpi_rows'   => ['required', 'integer', 'min:0'],
             'table_rows' => ['required', 'integer', 'min:0'],
             'filter'     => ['nullable', 'array:' . implode(',', $filterLabels)],
@@ -36,8 +38,11 @@ class ReportIssueController extends Controller {
             'url' => ['required', 'string', 'max:2048', 'url', 'starts_with:http://,https://'],
         ]);
 
+        $definition = $catalog->find($validated['report']);
+        abort_unless(ReportAccess::canRead($request, $definition->permissionModel), 403);
+
         $ticket = $reporter->report(
-            reportName: $validated['report'],
+            reportName: $definition->title,
             filterSummary: $validated['filter'] ?? [],
             kpiRows: (int) $validated['kpi_rows'],
             tableRows: (int) $validated['table_rows'],

@@ -184,8 +184,9 @@ return [
             'balance'        => 'Balance',
         ],
         'trial_balance' => [
-            'title' => 'Trial Balance',
-            'kpi'   => [
+            'title'   => 'Trial Balance',
+            'own_row' => ':name (this account only)',
+            'kpi'     => [
                 'opening_debit'  => 'Opening Debit Side',
                 'opening_credit' => 'Opening Credit Side',
                 'debit'          => 'Debit Movement',
@@ -261,6 +262,8 @@ return [
             'continues'           => 'This account continues on the next page.',
             'filter_source'       => 'Filter by this document',
             'legacy'              => 'Unbalanced legacy journal',
+            'own_balance'         => 'Includes this account\'s own balance: opening :opening, debit :debit, credit :credit, closing :closing.',
+            'own_ledger'          => 'General Ledger of :name (this account only)',
         ],
     ],
 

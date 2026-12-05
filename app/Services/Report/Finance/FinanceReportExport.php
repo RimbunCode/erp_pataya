@@ -38,16 +38,16 @@ final class FinanceReportExport {
             $kpi[__("report.finance.trial_balance.kpi.{$key}")] = new ExportAmount($value);
         }
 
-        $rows = collect($statement->nodes())->map(fn (StatementNode $node) => (object) [
-            'account_number' => new ExportText($node->code),
-            'account_name'   => new ExportText(str_repeat('  ', $node->level) . $node->label),
-            'level'          => $node->level,
-            'balance_type'   => __("report.finance.balance_type.{$node->balanceType}"),
-            'opening'        => new ExportAmount($node->amounts['opening']),
-            'debit'          => new ExportAmount($node->amounts['debit']),
-            'credit'         => new ExportAmount($node->amounts['credit']),
-            'closing'        => new ExportAmount($node->amounts['closing']),
-        ])->push((object) [
+        $rows = collect($statement->nodes())->flatMap(function (StatementNode $node): array {
+            $rows = [$this->trialBalanceRow($node, $node->label, $node->level, $node->amounts)];
+            if ($node->ownAmounts !== null) {
+                // Bagian akun induk itu sendiri, setingkat anaknya, agar cocok dengan Buku Besarnya. Sudah termasuk pada
+                // baris induk dan tidak ikut dijumlahkan lagi: baris total berasal dari saldo per akun.
+                $rows[] = $this->trialBalanceRow($node, __('report.finance.trial_balance.own_row', ['name' => $node->label]), $node->level + 1, $node->ownAmounts);
+            }
+
+            return $rows;
+        })->push((object) [
             'account_number' => null,
             'account_name'   => __('report.finance.total'),
             'level'          => null,
@@ -63,6 +63,22 @@ final class FinanceReportExport {
         }
 
         return $this->pdf($this->exporter->pdf($definition, $filter->toSummary(), $kpi, $rows, $this->notes($report['notices'], $report['checks'])), $definition);
+    }
+
+    /**
+     * @param  array<string, string>  $amounts
+     */
+    private function trialBalanceRow(StatementNode $node, string $name, int $level, array $amounts): object {
+        return (object) [
+            'account_number' => new ExportText($node->code),
+            'account_name'   => new ExportText(str_repeat('  ', $level) . $name),
+            'level'          => $level,
+            'balance_type'   => __("report.finance.balance_type.{$node->balanceType}"),
+            'opening'        => new ExportAmount($amounts['opening']),
+            'debit'          => new ExportAmount($amounts['debit']),
+            'credit'         => new ExportAmount($amounts['credit']),
+            'closing'        => new ExportAmount($amounts['closing']),
+        ];
     }
 
     /**
