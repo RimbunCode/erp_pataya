@@ -12,6 +12,9 @@ final class ExportText implements ExportValue {
     public function __construct(private readonly string $text) {}
 
     public function forExport(bool $csv): string {
-        return $csv && $this->text !== '' && \in_array($this->text[0], self::FORMULA_PREFIXES, true) ? "'" . $this->text : $this->text;
+        // Spasi indentasi diabaikan: sebagian aplikasi spreadsheet memangkasnya saat impor.
+        $content = ltrim($this->text, ' ');
+
+        return $csv && $content !== '' && \in_array($content[0], self::FORMULA_PREFIXES, true) ? "'" . $this->text : $this->text;
     }
 }

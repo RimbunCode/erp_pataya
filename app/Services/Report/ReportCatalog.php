@@ -20,8 +20,12 @@ use App\Models\Report\TeamActivityRow;
 use App\Models\Report\WorkOrderMonitoringRow;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\PermissionChecker;
+use App\Services\Report\Finance\BalanceSheetFilter;
+use App\Services\Report\Finance\BalanceSheetReport;
 use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\Finance\GeneralLedgerReport;
+use App\Services\Report\Finance\IncomeStatementFilter;
+use App\Services\Report\Finance\IncomeStatementReport;
 use App\Services\Report\Finance\LedgerFilter;
 use App\Services\Report\Finance\TrialBalanceFilter;
 use App\Services\Report\Finance\TrialBalanceReport;
@@ -51,6 +55,9 @@ use Illuminate\Support\Collection;
  * REPORT_KEY pada tiap controller, sehingga filter yang tersimpan di session cocok.
  */
 final class ReportCatalog {
+    /** Kolom ekspor datar Laba Rugi dan Neraca (Requirement 11.3). */
+    private const STATEMENT_COLUMNS = ['account_number', 'account_name', 'level', 'amount', 'comparative', 'difference', 'percent'];
+
     /**
      * @return array<string, ReportDefinition>
      */
@@ -367,6 +374,26 @@ final class ReportCatalog {
                 columns: ['account_number', 'account_name', 'date', 'journal_code', 'source', 'party', 'description', 'debit', 'credit', 'balance'],
                 download: fn (LedgerFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
                     ->generalLedger($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
+
+            IncomeStatementReport::KEY => $this->ledgerReport(
+                key: IncomeStatementReport::KEY,
+                title: __('report.finance.income_statement.title'),
+                filterKeys: IncomeStatementFilter::REQUEST_KEYS,
+                makeFilter: fn (array $values) => IncomeStatementFilter::fromValues($values),
+                columns: self::STATEMENT_COLUMNS,
+                download: fn (IncomeStatementFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->incomeStatement($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
+
+            BalanceSheetReport::KEY => $this->ledgerReport(
+                key: BalanceSheetReport::KEY,
+                title: __('report.finance.balance_sheet.title'),
+                filterKeys: BalanceSheetFilter::REQUEST_KEYS,
+                makeFilter: fn (array $values) => BalanceSheetFilter::fromValues($values),
+                columns: self::STATEMENT_COLUMNS,
+                download: fn (BalanceSheetFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->balanceSheet($filter, $format, $definition, PermissionChecker::forUser(request())),
             ),
         ];
     }

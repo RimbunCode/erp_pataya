@@ -129,7 +129,7 @@ abstract class FinanceReportFilter extends ReportFilter {
     /**
      * @param  array<string, string|null>  $values
      */
-    private function day(array $values, string $key): ?string {
+    protected function day(array $values, string $key): ?string {
         $day = self::value($values, $key);
         if ($day !== null && ! DateRange::isDay($day)) {
             throw ValidationException::withMessages([$key => __('validation.date_format', ['attribute' => $key, 'format' => 'Y-m-d'])]);

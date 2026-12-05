@@ -30,13 +30,22 @@ trait BuildsLedgerReports {
     protected Branch $north;
     protected Branch $south;
 
-    protected function setUpLedgerReports(): void {
+    /** Fixture, cabang, tahun fiskal 2026, dan bahasa; tanpa bagan akun. */
+    protected function setUpReportContext(): void {
         $this->setUpFinanceFixtures([FiscalYear::class, FiscalPeriod::class, GlPostingStatus::class]);
         DB::table('branches')->where('id', $this->branch->id)->update(['is_main_branch' => true]);
         $this->north = Branch::create(['name' => 'Utara', 'code' => 'UT']);
         $this->south = Branch::create(['name' => 'Selatan', 'code' => 'SL']);
         $this->user->branches()->sync([$this->branch->id]);
         app(FiscalPeriodService::class)->generateYear(2026);
+
+        // Middleware LanguageMiddleware mengalihkan ke /lang bila cookie bahasa belum ada.
+        $this->withCookie('lang', 'id');
+        app()->setLocale('id');
+    }
+
+    protected function setUpLedgerReports(): void {
+        $this->setUpReportContext();
 
         $this->account('1000', 'Aset', null, 'asset', 'debit');
         $this->account('1100', 'Kas', '1000', 'asset', 'debit');
@@ -47,10 +56,6 @@ trait BuildsLedgerReports {
         $this->account('4000', 'Pendapatan', null, 'income', 'credit');
         $this->account('4100', 'Penjualan', '4000', 'income', 'credit');
         $this->account('5100', 'Beban', null, 'expense', 'debit');
-
-        // Middleware LanguageMiddleware mengalihkan ke /lang bila cookie bahasa belum ada.
-        $this->withCookie('lang', 'id');
-        app()->setLocale('id');
     }
 
     protected function account(string $number, string $name, ?string $parent, string $rootType, string $balanceType): Account {

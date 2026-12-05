@@ -3,6 +3,7 @@
 namespace App\Services\Report\Finance;
 
 use App\Services\Finances\Ledger\AccountBalanceBucket;
+use App\Services\Report\Export\ExportAmount;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\Log;
 
@@ -15,9 +16,12 @@ final class FinanceConsistencyChecker {
     public const TB_MOVEMENT = 'tb_movement';
     public const TB_CLOSING  = 'tb_closing';
     public const GL_CLOSING  = 'gl_closing';
+    public const BS_BALANCED = 'bs_balanced';
+    public const BS_EARNINGS = 'bs_current_earnings';
+    public const PL_EARNINGS = 'pl_earnings';
 
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
@@ -74,6 +78,68 @@ final class FinanceConsistencyChecker {
             'count'   => \count($mismatches),
             'account' => $accountCodes[$accountId] ?? $accountId,
         ]))];
+    }
+
+    /**
+     * Neraca: Aset = Liabilitas + Ekuitas pada tiap tanggal (P-2, Requirement 5.3). Selisih yang lebih kecil dari satu
+     * satuan terkecil mata uang dasar dianggap sama.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  aset dan liabilitas + ekuitas
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function balanceSheet(array $columns, int $minorUnit): array {
+        return [$this->columnCheck(self::BS_BALANCED, $columns, BigDecimal::ofUnscaledValue(1, $minorUnit))];
+    }
+
+    /**
+     * Neraca: Laba Berjalan = laba bersih menurut baris jurnal sejak awal tahun fiskal (P-5).
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  hanya tanggal yang punya
+     *                                                                                         tahun fiskal
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function currentEarnings(array $columns): array {
+        return [$this->columnCheck(self::BS_EARNINGS, $columns)];
+    }
+
+    /**
+     * Laba Rugi: laba bersih = perubahan laba belum ditutup (Laba Berjalan + Laba Ditahan) pada Neraca selama rentang,
+     * dihitung langsung dari baris jurnal (P-5).
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function incomeStatement(array $columns): array {
+        return [$this->columnCheck(self::PL_EARNINGS, $columns)];
+    }
+
+    /**
+     * Satu pemeriksaan untuk seluruh kolom (laporan dan pembanding); yang dilaporkan kolom pertama yang gagal.
+     *
+     * @param  list<array{label: string, expected: BigDecimal, actual: BigDecimal}>  $columns  kosong = tidak diperiksa
+     * @param  BigDecimal|null  $tolerance  selisih mutlak harus lebih kecil dari ini; null = harus persis sama
+     * @return array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}
+     */
+    private function columnCheck(string $key, array $columns, ?BigDecimal $tolerance = null): array {
+        if ($columns === []) {
+            return $this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.skipped"));
+        }
+
+        foreach ($columns as ['label' => $label, 'expected' => $expected, 'actual' => $actual]) {
+            $difference = $expected->minus($actual);
+            if ($tolerance === null ? $difference->isZero() : $difference->abs()->isLessThan($tolerance)) {
+                continue;
+            }
+
+            Log::warning('Laporan keuangan: pemeriksaan konsistensi gagal', ['check' => $key, 'column' => $label, 'expected' => (string) $expected, 'actual' => (string) $actual]);
+
+            return $this->result($key, self::FAILED, (string) $expected, (string) $actual, __("report.finance.check.{$key}.failed", [
+                'column'     => $label,
+                'difference' => (new ExportAmount((string) $difference))->forExport(false),
+            ]));
+        }
+
+        return $this->result($key, self::OK, (string) $columns[0]['expected'], (string) $columns[0]['actual'], null);
     }
 
     /**

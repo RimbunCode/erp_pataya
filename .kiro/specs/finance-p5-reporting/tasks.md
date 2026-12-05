@@ -61,13 +61,13 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 10.3_
 
 - [ ] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)
-  - [ ] 5.1 `FinancialStatementBuilder`: Laba Rugi (bagian pendapatan/HPP/beban/lain-lain, laba kotor/bersih, kontra, pembanding)
+  - [x] 5.1 `FinancialStatementBuilder`: Laba Rugi (bagian pendapatan/HPP/beban/lain-lain, laba kotor/bersih, kontra, pembanding)
     - _Requirements: 4.1–4.3_
-  - [ ] 5.2 Neraca (as-of, Laba Berjalan virtual, Laba Ditahan Belum Ditutup, cek keseimbangan, pembanding)
+  - [x] 5.2 Neraca (as-of, Laba Berjalan virtual, Laba Ditahan Belum Ditutup, cek keseimbangan, pembanding)
     - _Requirements: 5.1–5.5_
-  - [ ] 5.3 Controller, halaman, rute, ekspor; konsistensi (Neraca seimbang, LR=Laba Berjalan)
+  - [x] 5.3 Controller, halaman, rute, ekspor; konsistensi (Neraca seimbang, LR=Laba Berjalan)
     - _Requirements: 4.5, 5.5, 9.2, 11.1_
-  - [ ]* 5.4 Write tests unit/feature
+  - [-]* 5.4 Write tests unit/feature _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
     - **P-2** Neraca seimbang; **P-5** LR = Laba Berjalan; akun kontra; golden dataset lengkap ditinjau akuntan
     - **Validates: Requirements 4.1–4.4, 5.1–5.4**
 
@@ -111,7 +111,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.1, 11.3, 11.5_
   - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
-    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo dan Buku Besar. Laporan lain belum, jadi task ini belum dicentang
+    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca. Laporan lain belum, jadi task ini belum dicentang
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -166,6 +166,22 @@ Berkas yang berubah:
 - Verifikasi browser belum dilakukan.
 
 Berkas yang berubah: `ReportFilterStore`, `ResolvesFinanceReport`, `ReportIssueController`, `FinancialStatementBuilder`, `StatementNode`, `TrialBalanceReportController`, `ReportExporter`, `Export/TemporaryExportFile` (baru), `DeskSeeder`, `lang/{id,en}/report.php`, `Pages/Report/TrialBalance.jsx`, `Pages/Report/Components/{ReportLayout,ConsistencyWarning,FinanceBanners}.jsx` beserta test-nya, `ReportArrayFilterTest`, `FinanceReportMenuTest`, `TemporaryExportFileTest` (baru), `ReportIssueControllerTest`, `TrialBalanceReportTest`, `ReportLayout.rtl.test.jsx` (baru), `GeneralLedgerDetail.rtl.test.jsx`.
+
+### Putaran 3: Task 5.1-5.4 (5 Desember 2026)
+
+- Task `*` 5.4 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Dataset golden dibuat di `FinancialStatementGoldenTest` dengan angka hitungan manual dan **belum ditinjau akuntan**; karena itu 5.4 dan induk Task 5 belum dicentang.
+- Entri menu Laba Rugi dan Neraca ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
+- U-5-10 sampai U-5-17 (requirements) adalah usulan belum disetujui.
+- Rollout butir 4 (design): rilis ke pengguna tetap menunggu akuntan menyetujui struktur dan klasifikasi akun.
+- Verifikasi browser belum dilakukan.
+
+Berkas yang berubah:
+
+- Laporan (baru): `app/Services/Report/Finance/{StatementSection,SectionTree,StatementLine,FinancialStatement,IncomeStatementFilter,BalanceSheetFilter,IncomeStatementReport,BalanceSheetReport,LedgerEarnings,ReportFiscalYear}`.
+- Controller (baru): `IncomeStatementReportController`, `BalanceSheetReportController`, `Concerns/RendersFinancialStatement`.
+- Diubah: `FinancialStatementBuilder`, `FinanceConsistencyChecker`, `FinanceReportNotices`, `FinanceReportExport`, `FinanceReportFilter`, `FinanceFilterFields`, `ReportCatalog`, `Export/ExportText`, `DeskSeeder`, `routes/web.php`, `lang/{id,en}/report.php`.
+- Frontend (baru): `Pages/Report/{IncomeStatement,BalanceSheet}.jsx`, `Pages/Report/Components/FinancialStatementPage.jsx`, masing-masing dengan `.rtl.test.jsx`.
+- Test: `tests/Feature/Report/Finance/{FinancialStatementGoldenTest,FinancialStatementReportTest}` (baru); `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 11 menjadi 13), `ReportArrayFilterTest` (dua laporan baru), `tests/Support/BuildsLedgerReports` (diubah).
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

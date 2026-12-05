@@ -22,11 +22,17 @@ final class FinanceReportNotices {
     ) {}
 
     /**
+     * @param  DateRange|null  $comparison  rentang pembanding laporan; posting lag dihitung sampai akhir yang paling jauh,
+     *                                      dan catatan kualitas datanya ditambahkan bila tidak tercakup rentang laporan
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
-    public function for(FinanceReportFilter $filter, PermissionChecker $permissions): array {
+    public function for(FinanceReportFilter $filter, PermissionChecker $permissions, ?DateRange $comparison = null): array {
         $notices = [];
-        $lag     = $this->lag->forRange($filter->range()->to, $filter->branchId());
+        $end     = $filter->range()->to;
+        if ($comparison !== null && $end !== null && ($comparison->to === null || $comparison->to > $end)) {
+            $end = $comparison->to;
+        }
+        $lag = $this->lag->forRange($end, $filter->branchId());
 
         $total = $lag['pending'] + $lag['failed'];
 
@@ -52,14 +58,26 @@ final class FinanceReportNotices {
             $notices[] = $this->notice('projection', __("report.finance.notice.projection.{$state}"));
         }
 
-        foreach ($this->dataQuality($filter) as $key => $count) {
-            if ($count > 0) {
-                $message = __("report.finance.notice.{$key}", ['count' => $count]);
-                if ($key === 'legacy_unbalanced' && ! $filter->includeLegacyUnbalanced()) {
-                    $message .= ' ' . __('report.finance.notice.legacy_excluded');
-                }
-                $notices[] = $this->notice($key, $message);
-            }
+        array_push($notices, ...$this->dataQualityNotices($filter, $filter->range(), ''));
+        if ($comparison !== null && ! $this->covers($filter->range(), $comparison)) {
+            array_push($notices, ...$this->dataQualityNotices($filter, $comparison, 'compare_'));
+        }
+
+        return $notices;
+    }
+
+    /**
+     * Masalah klasifikasi akun pada Laba Rugi dan Neraca (Task 5).
+     *
+     * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
+     */
+    public function statement(FinancialStatement $statement): array {
+        $notices = [];
+        foreach ($statement->warnings as $key => $accounts) {
+            $notices[] = $this->notice($key, __("report.finance.notice.statement.{$key}", ['accounts' => implode(', ', $accounts)]));
+        }
+        if ($statement->treeInconsistent) {
+            $notices[] = $this->notice('tree', __('report.finance.notice.tree'));
         }
 
         return $notices;
@@ -70,9 +88,10 @@ final class FinanceReportNotices {
      *
      * @return array{missing_journal: int, legacy_unbalanced: int, no_period: int}
      */
-    public function dataQuality(FinanceReportFilter $filter): array {
-        $start = $filter->range()->from === null ? null : $this->periods->storageDayStart($filter->range()->from);
-        $end   = $filter->range()->to === null ? null : $this->periods->storageDayStart($filter->range()->to, 1);
+    public function dataQuality(FinanceReportFilter $filter, ?DateRange $range = null): array {
+        $range ??= $filter->range();
+        $start = $range->from === null ? null : $this->periods->storageDayStart($range->from);
+        $end   = $range->to === null ? null : $this->periods->storageDayStart($range->to, 1);
 
         $lines = fn (): Builder => DB::table('general_ledgers as gl')
             ->whereNull('gl.deleted_at')
@@ -89,6 +108,34 @@ final class FinanceReportNotices {
             'legacy_unbalanced' => $journalLines()->where('j.legacy_unbalanced', true)->distinct()->count('j.id'),
             'no_period'         => $journalLines()->whereNull('j.fiscal_period_id')->count(),
         ];
+    }
+
+    /**
+     * @param  string  $prefix  kosong untuk rentang laporan, `compare_` untuk rentang pembanding
+     * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
+     */
+    private function dataQualityNotices(FinanceReportFilter $filter, DateRange $range, string $prefix): array {
+        $notices = [];
+        foreach ($this->dataQuality($filter, $range) as $key => $count) {
+            if ($count === 0) {
+                continue;
+            }
+            $message = __("report.finance.notice.{$key}", ['count' => $count]);
+            if ($key === 'legacy_unbalanced' && ! $filter->includeLegacyUnbalanced()) {
+                $message .= ' ' . __('report.finance.notice.legacy_excluded');
+            }
+            if ($prefix !== '') {
+                $message = __('report.finance.notice.comparison', ['message' => $message]);
+            }
+            $notices[] = $this->notice($prefix . $key, $message);
+        }
+
+        return $notices;
+    }
+
+    private function covers(DateRange $outer, DateRange $inner): bool {
+        return ($outer->from === null || ($inner->from !== null && $inner->from >= $outer->from))
+            && ($outer->to === null || ($inner->to !== null && $inner->to <= $outer->to));
     }
 
     /**

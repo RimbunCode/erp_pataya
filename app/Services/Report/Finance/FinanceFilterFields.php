@@ -30,6 +30,32 @@ final class FinanceFilterFields {
     }
 
     /**
+     * @return list<array<string, mixed>>
+     */
+    public function incomeStatement(): array {
+        return [
+            ...$this->period(),
+            ['key' => 'compare_from', 'label' => __('report.filter.compare_from'), 'type' => 'date'],
+            ['key' => 'compare_to', 'label' => __('report.filter.compare_to'), 'type' => 'date'],
+            ...$this->scope(),
+            $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function balanceSheet(): array {
+        return [
+            $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $this->periods(), ['as_of']),
+            ['key' => 'as_of', 'label' => __('report.filter.as_of'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
+            ['key' => 'compare_as_of', 'label' => __('report.filter.compare_as_of'), 'type' => 'date'],
+            ...$this->scope(),
+            $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_with_balance')]]),
+        ];
+    }
+
+    /**
      * @param  array<string, string|null>  $values  nilai filter tersimpan
      * @return list<array<string, mixed>>
      */
@@ -68,15 +94,37 @@ final class FinanceFilterFields {
      * @return list<array<string, mixed>>
      */
     private function shared(): array {
-        $periods = FiscalPeriod::query()->orderByDesc('start_date')->get(['id', 'name'])
-            ->map(fn (FiscalPeriod $period) => ['value' => (string) $period->id, 'label' => (string) $period->name])->all();
+        return [...$this->period(), ...$this->scope()];
+    }
 
-        $fields = [
-            $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $periods, ['date_from', 'date_to']),
+    /**
+     * Periode fiskal atau rentang tanggal.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function period(): array {
+        return [
+            $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $this->periods(), ['date_from', 'date_to']),
             ['key' => 'date_from', 'label' => __('report.filter.date_from'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
             ['key' => 'date_to', 'label' => __('report.filter.date_to'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
         ];
+    }
 
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function periods(): array {
+        return FiscalPeriod::query()->orderByDesc('start_date')->get(['id', 'name'])
+            ->map(fn (FiscalPeriod $period) => ['value' => (string) $period->id, 'label' => (string) $period->name])->all();
+    }
+
+    /**
+     * Cabang (bila bebas memilih) dan jurnal legacy tak seimbang.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function scope(): array {
+        $fields = [];
         if ($this->branches->resolve(null) === null) {
             $branches = Branch::query()->withoutGlobalScope('country')->select(['id', 'name'])->orderBy('name')->get()
                 ->map(fn (Branch $branch) => ['value' => (string) $branch->id, 'label' => (string) $branch->name])->all();

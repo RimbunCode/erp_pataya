@@ -14,8 +14,8 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Ekspor CSV/PDF Neraca Saldo dan Buku Besar lewat `ReportExporter` (Finance Fase 5, Task 4.2-4.3, Requirement 2.7,
- * 9.4, dan 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
+ * Ekspor CSV/PDF Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca lewat `ReportExporter` (Finance Fase 5, Task 4.2-4.3
+ * dan 5.3, Requirement 2.7, 4.5, 5.5, 9.4, 11.3, dan 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
  *
  * CSV Buku Besar dibaca per potongan dan ditulis ke berkas sementara. PDF disusun seluruhnya di memori oleh dompdf,
  * sehingga Buku Besar dibatasi `MAX_PDF_ROWS` baris.
@@ -26,6 +26,8 @@ final class FinanceReportExport {
     public function __construct(
         private readonly TrialBalanceReport $trialBalance,
         private readonly GeneralLedgerReport $generalLedger,
+        private readonly IncomeStatementReport $incomeStatement,
+        private readonly BalanceSheetReport $balanceSheet,
         private readonly ReportExporter $exporter,
     ) {}
 
@@ -63,6 +65,55 @@ final class FinanceReportExport {
         }
 
         return $this->pdf($this->exporter->pdf($definition, $filter->toSummary(), $kpi, $rows, $this->notes($report['notices'], $report['checks'])), $definition);
+    }
+
+    public function incomeStatement(IncomeStatementFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        $kpi = ['revenue', 'cogs', 'gross_profit', 'expense', 'unclassified', 'net_profit'];
+
+        return $this->statement($this->incomeStatement->build($filter, $permissions), $filter, $format, $definition, 'income_statement', $kpi);
+    }
+
+    public function balanceSheet(BalanceSheetFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        $kpi = ['assets', 'liabilities', 'equity', 'difference'];
+
+        return $this->statement($this->balanceSheet->build($filter, $permissions), $filter, $format, $definition, 'balance_sheet', $kpi);
+    }
+
+    /**
+     * Ekspor datar laporan hierarkis: baris yang sama dan urut sama dengan di halaman (seluruhnya terbuka).
+     *
+     * @param  array<string, mixed>  $report  keluaran `build()` Laba Rugi atau Neraca
+     * @param  list<string>  $kpiKeys
+     */
+    private function statement(array $report, FinanceReportFilter $filter, string $format, ReportDefinition $definition, string $name, array $kpiKeys): Response {
+        $kpi = [];
+        foreach ($kpiKeys as $key) {
+            $value = $report['statement']->total($key);
+            // Sama dengan halaman: "belum terklasifikasi" hanya ditampilkan bila ada nilainya.
+            if ($value !== null && ! ($key === 'unclassified' && $value->isZero())) {
+                $kpi[__("report.finance.{$name}.kpi.{$key}")] = new ExportAmount((string) $value);
+            }
+        }
+
+        $summary = $filter->toSummary();
+        $amount  = fn (?string $value): ?ExportAmount => $value === null ? null : new ExportAmount($value);
+        $rows    = collect($report['statement']->lines)->map(fn (StatementLine $line): object => (object) [
+            'account_number' => $line->code === null ? null : new ExportText($line->code),
+            'account_name'   => new ExportText(str_repeat('  ', $line->level) . $line->label),
+            'level'          => $line->level,
+            'amount'         => $amount($line->amount),
+            'comparative'    => $amount($line->comparative),
+            'difference'     => $amount($line->difference),
+            'percent'        => $amount($line->percent),
+        ]);
+
+        if ($format === 'csv') {
+            return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows), $definition, 'csv');
+        }
+
+        $notes = [__('report.finance.statement.basic_version'), ...$this->notes($report['notices'], $report['checks'])];
+
+        return $this->pdf($this->exporter->pdf($definition, $summary, $kpi, $rows, $notes), $definition);
     }
 
     /**

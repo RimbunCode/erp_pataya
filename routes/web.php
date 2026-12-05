@@ -74,7 +74,9 @@ use App\Http\Controllers\Purchase\PurchaseOrderFromRequestsController;
 use App\Http\Controllers\Purchase\PurchaseReceiptController;
 use App\Http\Controllers\Purchase\PurchaseRequestController;
 use App\Http\Controllers\Purchase\SupplierController;
+use App\Http\Controllers\Report\BalanceSheetReportController;
 use App\Http\Controllers\Report\GeneralLedgerDetailReportController;
+use App\Http\Controllers\Report\IncomeStatementReportController;
 use App\Http\Controllers\Report\PurchaseInvoiceReportController;
 use App\Http\Controllers\Report\PurchaseReportController;
 use App\Http\Controllers\Report\ReportExportController;
@@ -469,6 +471,8 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/team-activity', [TeamActivityReportController::class, 'index'])->name('reports.teamActivity');
         Route::get('/trial-balance', [TrialBalanceReportController::class, 'index'])->name('reports.trialBalance');
         Route::get('/general-ledger', [GeneralLedgerDetailReportController::class, 'index'])->name('reports.generalLedger');
+        Route::get('/income-statement', [IncomeStatementReportController::class, 'index'])->name('reports.incomeStatement');
+        Route::get('/balance-sheet', [BalanceSheetReportController::class, 'index'])->name('reports.balanceSheet');
         Route::get('/export/{report}/{format}', [ReportExportController::class, 'export'])->name('reports.export')->whereIn('format', ['pdf', 'csv']);
         Route::get('/recount/{report}', [ReportRecountController::class, 'recount'])->name('reports.recount');
     });

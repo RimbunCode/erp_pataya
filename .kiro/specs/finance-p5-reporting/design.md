@@ -260,6 +260,24 @@ Butir yang menyangkut perilaku adalah U-5-3 sampai U-5-9 di requirements, disetu
 - **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder` untuk kedua laporan (KPI dari total eksak); tambahan `TrialBalanceReport`, `GeneralLedgerReport`, `FinanceReportExport`, `FinanceReportNotices`, `FinanceFilterFields`, `LedgerReferenceResolver`.
 - **Kinerja** (Requirement 12.1-12.2) belum diukur (Task 9). Buku Besar menjumlahkan seluruh populasi filter pada setiap halaman.
 
+## Catatan Implementasi Putaran 3: Laba Rugi dan Neraca (5 Desember 2026)
+
+Perilaku yang masih berupa **usulan belum disetujui** adalah U-5-10 sampai U-5-17 di requirements. Dataset golden belum ditinjau akuntan.
+
+- **Rute dan menu:** `/reports/income-statement` (`reports.incomeStatement`), `/reports/balance-sheet` (`reports.balanceSheet`); ekspor `/reports/export/{income_statement|balance_sheet}/{csv|pdf}`; hitung ulang KPI 404. Menu "Income Statement" dan "Balance Sheet" pada grup "Laporan" desk Core (urutan 12 dan 13), muncul sesudah `db:seed`.
+- **Penempatan akun** (`StatementSection`) hanya dari `report_type`, `root_type`, dan `account_type`: HPP = akun laba rugi bertipe `cost_of_goods_sold`; Pendapatan/Beban dari `root_type`; Aset/Liabilitas/Ekuitas dari `root_type` akun neraca; selain itu "belum terklasifikasi".
+- **Pohon per bagian** (`SectionTree`): tiap nilai dihitung sekali pada bagian akunnya; turunan yang bagiannya berbeda naik di bagiannya sendiri; induk tanpa nilai sendiri yang seluruh turunannya HPP (mis. 4200) ikut pindah ke HPP; induk dengan baris sendiri menampilkan "(akun ini sendiri)". Total bagian dijumlahkan dari saldo per akun, bukan dari baris pohon.
+- **Tanda:** seluruh hitungan dari saldo mentah (debit - kredit), baru disajikan menurut sisi bagian. Laba Kotor = Pendapatan - HPP; Laba Bersih = Laba Kotor - Beban + akun laba rugi belum terklasifikasi.
+- **Neraca dari satu pembacaan** per tanggal: `BalanceReader::trialBalance(awal tahun fiskal .. tanggal)`; untuk akun laba rugi saldo awal = Laba Ditahan Belum Ditutup dan mutasi = Laba Berjalan. Status tahun fiskal diabaikan. Tahun fiskal tanggal pembanding ditentukan sendiri.
+- **Untuk Fase 6:** rumus Neraca tetap benar sesudah ada jurnal penutup, tetapi Laba Rugi harus mengecualikan jurnal penutup; tanpa itu laba tahun yang ditutup terbaca nol (pemeriksaan `pl_earnings` tidak akan mendeteksinya karena memakai baris yang sama).
+- **Pemeriksaan** (`FinanceConsistencyChecker`): `bs_balanced`, `bs_current_earnings` (P-5), `pl_earnings` (laba bersih rentang = perubahan laba belum ditutup, boleh melintasi tahun fiskal). Pembandingnya `LedgerEarnings`, agregasi langsung view tanpa proyeksi dan tanpa pohon. Seperti U-5-8/putaran 2, saldo awal akun neraca tidak punya pembanding mandiri selain `finance:reconcile-balances`.
+- **Filter:** Laba Rugi menambah `compare_from`/`compare_to`; Neraca memakai `fiscal_period_id` (= hari terakhir periode), `as_of`, `compare_as_of` dan tidak membaca `date_from`/`date_to`. `only_active` hanya menyembunyikan baris.
+- **Pembanding:** selisih = laporan - pembanding; persen = selisih / nilai mutlak pembanding (2 desimal), kosong bila pembanding nol. Banner posting lag dihitung sampai akhir yang paling jauh; catatan kualitas data rentang pembanding ditambahkan bila tidak tercakup rentang laporan.
+- **Cabang:** Neraca per cabang seimbang selama baris tiap jurnal berada pada satu cabang (jurnal mesin posting memakai satu cabang). Data lama yang tidak begitu akan muncul sebagai selisih.
+- **Ekspor:** datar dengan kolom nomor, nama (indentasi), level, jumlah, pembanding, selisih, persen; PDF memuat catatan "versi dasar", banner, dan hasil pemeriksaan. `ExportText` kini juga menetralkan rumus yang berada di belakang spasi indentasi (berlaku juga untuk Neraca Saldo).
+- **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder`; tambahan `StatementSection`, `SectionTree`, `StatementLine`, `FinancialStatement`, `IncomeStatementReport`, `BalanceSheetReport`, `LedgerEarnings`, `ReportFiscalYear`; halaman memakai satu komponen `FinancialStatementPage`.
+- **Belum:** kinerja (Task 9) dan verifikasi browser.
+
 ## Hasil Verifikasi Task 1 (4 Desember 2026)
 
 ### Audit bagan akun (Task 1.2)
@@ -287,4 +305,4 @@ Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `re
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). Standar acuan (Q2, Q6) menunggu akuntan.
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). U-5-10 sampai U-5-17 (putaran 3) menunggu persetujuan pemilik produk. Standar acuan (Q2, Q6) menunggu akuntan.
