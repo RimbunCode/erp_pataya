@@ -230,6 +230,12 @@ Selain keputusan pokok SEC-12 dan SEC-13, rincian berikut yang dipilih saat impl
 - SSO legacy masih memasukkan akun `pre_registered` yang sudah ada (bukan akun undangan).
 - Browser yang sedang login dan membuka tautan diarahkan ke dashboard (middleware `guest`).
 
+### Catatan review akhir keamanan (2026-12-06)
+
+- `users:backfill-branches` memakai cabang bawaan yang dulu dapat diubah pengguna sendiri lewat profil, sehingga bisa mendaftarkan pengguna ke cabang perusahaan (bukan cabang utama) yang bukan miliknya. Langkah tinjau dry-run wajib, tidak boleh dilewati.
+- Akun diundang yang diberi kata sandi oleh admin lewat simpan pengguna tidak lagi dianggap menunggu aktivasi dan bisa login walau statusnya masih diundang. Ini kendali admin; dicatat, tidak diubah.
+- Halaman undangan mengirim `Referrer-Policy: no-referrer` (`NoReferrer`).
+
 ### Langkah deploy SEC-12 dan SEC-13
 
 1. Pastikan `APP_URL` di server sama persis dengan alamat publik (skema dan host); tautan undangan ditandatangani atas URL itu. Pastikan queue worker jalan karena email undangan dikirim lewat queue.

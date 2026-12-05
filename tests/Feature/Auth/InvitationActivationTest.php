@@ -94,6 +94,15 @@ class InvitationActivationTest extends TestCase {
         $this->assertUntouched($user);
     }
 
+    /** Tautan bertanda tangan tidak boleh ikut terbawa ke situs lain lewat header Referer. */
+    public function test_invitation_pages_never_send_a_referrer(): void {
+        $link = $this->mailedLink($this->invitedUser());
+
+        $this->get($link)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->post($link, $this->payload(['password_confirmation' => 'beda']))
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+    }
+
     public function test_mailed_link_activates_only_the_invited_user(): void {
         $user  = $this->invitedUser(['email' => 'undangan@example.com']);
         $other = $this->invitedUser(['email' => 'lain@example.com']);

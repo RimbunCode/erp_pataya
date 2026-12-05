@@ -10,16 +10,19 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\SetupUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Middleware\NoReferrer;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['guest', 'lang'])->group(function () {
     // Tidak ada pendaftaran bebas: akun hanya diaktifkan lewat tautan bertanda tangan di email undangan.
-    Route::get('invitation/{user}/{hash}', [InvitationController::class, 'show'])
-        ->name('invitation.show');
+    Route::middleware(NoReferrer::class)->group(function () {
+        Route::get('invitation/{user}/{hash}', [InvitationController::class, 'show'])
+            ->name('invitation.show');
 
-    Route::post('invitation/{user}/{hash}', [InvitationController::class, 'store'])
-        ->middleware('throttle:6,1')
-        ->name('invitation.accept');
+        Route::post('invitation/{user}/{hash}', [InvitationController::class, 'store'])
+            ->middleware('throttle:6,1')
+            ->name('invitation.accept');
+    });
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
