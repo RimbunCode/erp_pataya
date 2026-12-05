@@ -2,6 +2,7 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Enums\CashFlowCategory;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
@@ -9,7 +10,8 @@ use stdClass;
 
 /**
  * Merakit laporan hierarkis dari pohon akun dan saldo `BalanceReader` (Finance Fase 5): Neraca Saldo (Task 4.1), Laba
- * Rugi (Task 5.1), dan Neraca (Task 5.2). Laporan terakhir memotong pohon per bagian lewat `SectionTree`.
+ * Rugi (Task 5.1), Neraca (Task 5.2), dan Arus Kas (Task 6.2). Laba Rugi dan Neraca memotong pohon per bagian lewat
+ * `SectionTree`; Arus Kas menempatkan akun per aktivitas menurut kategorinya.
  *
  * Pada Neraca Saldo, rollup menjumlahkan saldo mentah (debit - kredit) akun itu sendiri dan seluruh turunannya, baru
  * kemudian disajikan menurut `balance_type` tiap baris; dengan begitu anak yang saldo normalnya berbeda dari induknya
@@ -287,6 +289,220 @@ final class FinancialStatementBuilder {
         }
 
         return new FinancialStatement($lines, $totals, $this->classificationWarnings($accounts, array_keys($touched)), $this->treeInconsistent($accounts), $unclassified);
+    }
+
+    /**
+     * Arus Kas metode tidak langsung (Task 6.2, Requirement 6.2-6.4). Pada jurnal seimbang, jumlah mutasi (debit -
+     * kredit) seluruh akun nol, sehingga perubahan kas = laba bersih + jumlah (kredit - debit) seluruh akun neraca
+     * bukan kas. Tiap akun masuk tepat satu tempat (`CashFlowPlacement`); pengaruhnya pada kas ditampilkan positif bila
+     * menambah kas.
+     *
+     * "Belum terklasifikasi" selalu dihitung sebagai perubahan saldo akun kas dikurangi ketiga aktivitas, tidak pernah
+     * dipaksa nol. Rinciannya dihitung terpisah: akun yang tidak berada di aktivitas mana pun, ditambah selisih
+     * debit-kredit bila ada jurnal tidak seimbang; jumlahnya (`unclassified_detail`) dicocokkan dengan totalnya.
+     *
+     * @param  list<array<string, array<string, string>>>  $columns  keluaran `BalanceReader::trialBalance` untuk rentang
+     *                                                               laporan, lalu rentang pembanding bila ada
+     * @param  bool  $singleBranch  saldo dibatasi ke satu cabang; jurnal lintas cabang lalu tampak tidak seimbang
+     */
+    public function cashFlow(array $columns, bool $singleBranch = false): FinancialStatement {
+        $accounts = DB::table('accounts')
+            ->orderBy('lft')
+            ->orderBy('account_number')
+            ->get(['id', 'account_number', 'account_name', 'report_type', 'account_type', 'cash_flow_category', 'is_group', 'deleted_at'])
+            ->keyBy('id')
+            ->all();
+        $places = array_map(fn (stdClass $account) => CashFlowPlacement::of($account->report_type, $account->cash_flow_category), $accounts);
+        $count  = \count($columns);
+
+        $netProfit = $this->zeros($count);
+        $imbalance = $this->zeros($count);
+        $effects   = []; // akun => pengaruh pada kas per kolom, hanya akun neraca bukan kas yang bermutasi
+        $opening   = []; // akun kas => saldo awal per kolom
+        $closing   = []; // akun kas => saldo akhir per kolom
+        $valued    = []; // akun yang punya saldo atau mutasi
+        foreach ($columns as $column => $balances) {
+            foreach ($balances as $id => $balance) {
+                if (! isset($accounts[$id])) {
+                    continue;
+                }
+                $valued[$id]        = true;
+                $movement           = AccountBalanceBucket::amount($balance['debit'])->minus(AccountBalanceBucket::amount($balance['credit']));
+                $imbalance[$column] = $imbalance[$column]->plus($movement);
+
+                if ($places[$id] === CashFlowPlacement::PROFIT_LOSS) {
+                    $netProfit[$column] = $netProfit[$column]->minus($movement);
+                } elseif ($places[$id] === CashFlowPlacement::CASH) {
+                    $start = AccountBalanceBucket::amount($balance['opening_balance']);
+                    $end   = AccountBalanceBucket::amount($balance['closing_balance']);
+                    if (! $start->isZero() || ! $end->isZero() || ! $movement->isZero()) {
+                        $opening[$id] ??= $this->zeros($count);
+                        $closing[$id] ??= $this->zeros($count);
+                        $opening[$id][$column] = $start;
+                        $closing[$id][$column] = $end;
+                    }
+                } elseif (! $movement->isZero()) {
+                    $effects[$id] ??= $this->zeros($count);
+                    $effects[$id][$column] = $movement->negated();
+                }
+            }
+        }
+
+        $effectSums = $this->sectionSums($places, $effects, [CashFlowPlacement::NON_CASH, CashFlowPlacement::WORKING_CAPITAL, CashFlowPlacement::INVESTING, CashFlowPlacement::FINANCING, CashFlowPlacement::UNCLASSIFIED], $count);
+        $cashStart  = $this->sumColumns($opening, $count);
+        $cashEnd    = $this->sumColumns($closing, $count);
+
+        $totals = [
+            'net_profit'      => $netProfit,
+            'non_cash'        => $effectSums[CashFlowPlacement::NON_CASH],
+            'working_capital' => $effectSums[CashFlowPlacement::WORKING_CAPITAL],
+            'investing'       => $effectSums[CashFlowPlacement::INVESTING],
+            'financing'       => $effectSums[CashFlowPlacement::FINANCING],
+        ];
+        $totals['operating']    = $this->combine($this->combine($netProfit, $totals['non_cash']), $totals['working_capital']);
+        $totals['activities']   = $this->combine($this->combine($totals['operating'], $totals['investing']), $totals['financing']);
+        $totals['cash_opening'] = $cashStart;
+        $totals['cash_closing'] = $cashEnd;
+        $totals['cash_change']  = $this->combine($cashEnd, $cashStart, subtract: true);
+        $totals['unclassified'] = $this->combine($totals['cash_change'], $totals['activities'], subtract: true);
+        $totals['imbalance']    = $imbalance;
+
+        $causes     = array_filter($effects, fn (string $id) => $places[$id] === CashFlowPlacement::UNCLASSIFIED, ARRAY_FILTER_USE_KEY);
+        $unbalanced = $this->hasValue($imbalance);
+        $listed     = fn (array $values, string $place): array => array_values(array_filter(
+            array_keys($accounts),
+            fn (int|string $id) => isset($values[$id]) && $places[$id] === $place,
+        ));
+        $causeIds = $listed($causes, CashFlowPlacement::UNCLASSIFIED);
+        // Dijumlahkan dari baris penyebab yang benar-benar ditampilkan, bukan dari jumlah per tempat.
+        $totals['unclassified_detail'] = $this->combine($this->sumColumns(array_intersect_key($causes, array_flip($causeIds)), $count), $imbalance);
+        $operating                     = 'section:cf_operating';
+        $lines                         = [];
+        $lines[]                       = StatementLine::make($operating, StatementLine::SECTION, __('report.finance.statement.section.cf_operating'), hasChildren: true);
+        $lines[]                       = StatementLine::make('virtual:cf_net_profit', StatementLine::VIRTUAL, __('report.finance.statement.virtual.cf_net_profit'), $netProfit, $operating, 1);
+        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::NON_CASH), $effects, CashFlowPlacement::NON_CASH, $totals['non_cash'], $operating);
+        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::WORKING_CAPITAL), $effects, CashFlowPlacement::WORKING_CAPITAL, $totals['working_capital'], $operating);
+        $lines[] = StatementLine::make('total:cf_operating', StatementLine::TOTAL, __('report.finance.statement.total.cf_operating'), $totals['operating']);
+        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::INVESTING), $effects, CashFlowPlacement::INVESTING, $totals['investing']);
+        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::FINANCING), $effects, CashFlowPlacement::FINANCING, $totals['financing']);
+        $lines[] = $this->resultLine('cf_activities', $totals['activities']);
+        // Tampil juga bila perubahan akun-akunnya saling meniadakan: tidak ada yang disembunyikan.
+        if ($causes !== [] || $unbalanced || $this->hasValue($totals['unclassified'])) {
+            $extra = $unbalanced
+                ? [StatementLine::make('virtual:cf_imbalance', StatementLine::VIRTUAL, __('report.finance.statement.virtual.' . ($singleBranch ? 'cf_imbalance_branch' : 'cf_imbalance')), $imbalance, 'section:' . CashFlowPlacement::UNCLASSIFIED, 1)]
+                : [];
+            $this->appendCashGroup($lines, $accounts, $causeIds, $causes, CashFlowPlacement::UNCLASSIFIED, $totals['unclassified'], extra: $extra);
+        }
+        $lines[] = $this->resultLine('cf_cash_change', $totals['cash_change']);
+        $cashIds = $listed($closing, CashFlowPlacement::CASH);
+        $this->appendCashGroup($lines, $accounts, $cashIds, $opening, 'cf_cash_opening', $cashStart, idPrefix: 'opening:');
+        $this->appendCashGroup($lines, $accounts, $cashIds, $closing, 'cf_cash_closing', $cashEnd, idPrefix: 'closing:');
+
+        $unclassified = array_fill(0, $count, []);
+        // Benar bila satu-satunya penyebab selisih kolom itu adalah akun neraca yang belum diberi kategori.
+        $uncategorizedOnly = array_map(
+            fn (int $column) => $imbalance[$column]->isZero() && $totals['unclassified'][$column]->isEqualTo($totals['unclassified_detail'][$column]),
+            range(0, $count - 1),
+        );
+        foreach ($causeIds as $id) {
+            foreach ($causes[$id] as $column => $amount) {
+                if (! $amount->isZero()) {
+                    $unclassified[$column][]    = (string) $accounts[$id]->account_number;
+                    $uncategorizedOnly[$column] = $uncategorizedOnly[$column] && $this->isUncategorized($accounts[$id]);
+                }
+            }
+        }
+
+        $hasCashAccount = false;
+        foreach ($accounts as $id => $account) {
+            $hasCashAccount = $hasCashAccount || ($places[$id] === CashFlowPlacement::CASH && $this->canAffectCashFlow($account, isset($valued[$id])));
+        }
+
+        return new FinancialStatement($lines, $totals, $this->cashFlowWarnings($accounts, $valued, $hasCashAccount), false, $unclassified, $hasCashAccount, $uncategorizedOnly);
+    }
+
+    /** Akun neraca tanpa kategori arus kas yang sah; `none` adalah pilihan pengguna, bukan "belum berkategori". */
+    private function isUncategorized(stdClass $account): bool {
+        return CashFlowCategory::appliesTo($account->report_type) && CashFlowCategory::tryFrom((string) $account->cash_flow_category) === null;
+    }
+
+    /** Akun induk dan akun terhapus tanpa nilai tidak dapat memengaruhi angka mana pun. */
+    private function canAffectCashFlow(stdClass $account, bool $hasValue): bool {
+        return $hasValue || (! $account->is_group && $account->deleted_at === null);
+    }
+
+    /**
+     * Baris judul kelompok Arus Kas, akun-akunnya, baris virtual bila ada, lalu totalnya.
+     *
+     * @param  list<StatementLine>  $lines
+     * @param  array<string, stdClass>  $accounts
+     * @param  list<int|string>  $ids  akun yang ditampilkan, urut tampil
+     * @param  array<string, list<BigDecimal>>  $values
+     * @param  list<BigDecimal>  $total
+     * @param  string|null  $parentId  kelompok induk; null = kelompok teratas
+     * @param  list<StatementLine>  $extra
+     * @param  string  $idPrefix  pembeda id baris bila satu akun muncul pada dua kelompok
+     */
+    private function appendCashGroup(array &$lines, array $accounts, array $ids, array $values, string $group, array $total, ?string $parentId = null, array $extra = [], string $idPrefix = ''): void {
+        $level    = $parentId === null ? 0 : 1;
+        $headerId = "section:{$group}";
+        $lines[]  = StatementLine::make($headerId, StatementLine::SECTION, __("report.finance.statement.section.{$group}"), parentId: $parentId, level: $level, hasChildren: $ids !== [] || $extra !== []);
+
+        foreach ($ids as $id) {
+            $account = $accounts[$id];
+            $lines[] = StatementLine::make($idPrefix . $id, StatementLine::ACCOUNT, (string) $account->account_name, $values[$id], $headerId, $level + 1, (string) $account->account_number, (string) $id);
+        }
+
+        array_push($lines, ...$extra);
+        $lines[] = StatementLine::make("total:{$group}", StatementLine::TOTAL, __("report.finance.statement.total.{$group}"), $total, $parentId, $level);
+    }
+
+    /**
+     * Akun yang belum berkategori dan masalah klasifikasi pada Arus Kas (Requirement 6.1 dan 6.4); tidak ada yang
+     * diisi atau diubah.
+     *
+     * @param  array<string, stdClass>  $accounts
+     * @param  array<string, bool>  $valued  akun yang punya saldo atau mutasi pada laporan
+     * @return array<string, list<string>>
+     */
+    private function cashFlowWarnings(array $accounts, array $valued, bool $hasCashAccount): array {
+        $warnings = $hasCashAccount ? [] : ['cash_flow_no_cash_account' => []];
+
+        foreach ($accounts as $id => $account) {
+            $number   = (string) $account->account_number;
+            $hasValue = isset($valued[$id]);
+            if (! $this->canAffectCashFlow($account, $hasValue)) {
+                continue;
+            }
+
+            if ($account->report_type === StatementSection::REPORT_PROFIT_LOSS) {
+                if (($account->cash_flow_category ?? '') !== '') {
+                    $warnings['cash_flow_category_ignored'][] = $number;
+                }
+            } elseif (! CashFlowCategory::appliesTo($account->report_type)) {
+                if ($hasValue) {
+                    $warnings['unknown_report_type'][] = $number;
+                }
+            } elseif ($this->isUncategorized($account)) {
+                $warnings['cash_flow_uncategorized'][] = $number;
+                if (\in_array($account->account_type, CashFlowCategory::SUGGESTED_CASH_ACCOUNT_TYPES, true)) {
+                    $warnings['cash_flow_cash_suggested'][] = $number;
+                }
+            }
+            if ($hasValue && $account->deleted_at !== null) {
+                $warnings['deleted_account'][] = $number;
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * @param  array<string, list<BigDecimal>>  $values
+     * @return list<BigDecimal>
+     */
+    private function sumColumns(array $values, int $columns): array {
+        return array_reduce($values, fn (array $sum, array $amounts) => $this->combine($sum, $amounts), $this->zeros($columns));
     }
 
     /**

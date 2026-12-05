@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Finances;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Finances\AccountCashFlowCategoryRequest;
 use App\Http\Requests\Finances\AccountRequest;
 use App\Models\Core\Currency;
 use App\Models\Finances\Account;
@@ -119,6 +120,24 @@ class AccountController extends Controller {
         });
 
         return redirect()->back();
+    }
+
+    /**
+     * Mengubah kategori arus kas saja, juga pada akun yang sudah punya transaksi (Finance Fase 5, Task 6.1). Lewat jalur
+     * ini kolom lain tidak berubah; penguncian pada `update()` tidak diubah (di server hanya `account_type`).
+     */
+    public function updateCashFlowCategory(AccountCashFlowCategoryRequest $request, Account $account) {
+        $category = $request->validated('cash_flow_category');
+
+        DB::transaction(function () use ($account, $category): void {
+            $account->fillForUpdate(['cash_flow_category' => $category]);
+        });
+
+        return redirect()->back()->with('success', __('finances/account.cash_flow.saved'));
+    }
+
+    protected function enforcePermission(string $method) {
+        return $method === 'updateCashFlowCategory' ? 'write' : parent::enforcePermission($method);
     }
 
     /**

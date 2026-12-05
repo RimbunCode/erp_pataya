@@ -75,6 +75,7 @@ use App\Http\Controllers\Purchase\PurchaseReceiptController;
 use App\Http\Controllers\Purchase\PurchaseRequestController;
 use App\Http\Controllers\Purchase\SupplierController;
 use App\Http\Controllers\Report\BalanceSheetReportController;
+use App\Http\Controllers\Report\CashFlowReportController;
 use App\Http\Controllers\Report\GeneralLedgerDetailReportController;
 use App\Http\Controllers\Report\IncomeStatementReportController;
 use App\Http\Controllers\Report\PurchaseInvoiceReportController;
@@ -473,6 +474,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/general-ledger', [GeneralLedgerDetailReportController::class, 'index'])->name('reports.generalLedger');
         Route::get('/income-statement', [IncomeStatementReportController::class, 'index'])->name('reports.incomeStatement');
         Route::get('/balance-sheet', [BalanceSheetReportController::class, 'index'])->name('reports.balanceSheet');
+        Route::get('/cash-flow', [CashFlowReportController::class, 'index'])->name('reports.cashFlow');
         Route::get('/export/{report}/{format}', [ReportExportController::class, 'export'])->name('reports.export')->whereIn('format', ['pdf', 'csv']);
         Route::get('/recount/{report}', [ReportRecountController::class, 'recount'])->name('reports.recount');
     });
@@ -497,6 +499,8 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     // / Finances
     // Accounts
     Route::resourceDetail('account', AccountController::class);
+    // Kategori arus kas saja (Finance Fase 5, Task 6.1): tetap dapat diubah saat akun sudah punya transaksi. Izin write.
+    Route::put('/accounts/{account}/cash-flow-category', [AccountController::class, 'updateCashFlowCategory'])->name('accounts.cashFlowCategory');
     // General Ledgers
     Route::resourceDetail('generalLedger', GeneralLedgerController::class);
     // Journals (Finance Fase 1; jurnal hanya dibuat oleh JournalService, aksi tulis hanya Balik)

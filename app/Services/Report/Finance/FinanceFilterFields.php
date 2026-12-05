@@ -33,6 +33,25 @@ final class FinanceFilterFields {
      * @return list<array<string, mixed>>
      */
     public function incomeStatement(IncomeStatementFilter $filter): array {
+        return [
+            ...$this->comparativePeriod($filter),
+            $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function cashFlow(CashFlowFilter $filter): array {
+        return $this->comparativePeriod($filter);
+    }
+
+    /**
+     * Rentang laporan (dengan nilai bawaannya), rentang pembanding, cabang, dan opsi legacy.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function comparativePeriod(ComparativePeriodFilter $filter): array {
         // `keeps`: pasangan rentang yang masih bernilai bawaan ikut dikirim seperti terlihat saat isian ini diubah.
         $period = $this->withDefaults($this->period(), $filter->defaults(), ['date_from' => ['date_to'], 'date_to' => ['date_from']]);
 
@@ -41,7 +60,6 @@ final class FinanceFilterFields {
             ['key' => 'compare_from', 'label' => __('report.filter.compare_from'), 'type' => 'date'],
             ['key' => 'compare_to', 'label' => __('report.filter.compare_to'), 'type' => 'date'],
             ...$this->scope(),
-            $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
         ];
     }
 

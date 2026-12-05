@@ -12,6 +12,7 @@ use App\Services\Finances\Ledger\JournalService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\AccountSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use Tests\Support\BuildsFinanceFixtures;
@@ -123,6 +124,134 @@ class FinancialStatementGoldenTest extends TestCase {
      */
     private function kpi(array $items): array {
         return array_column($items, 'value', 'key');
+    }
+
+    /**
+     * Kategori arus kas diisi di sini seperti yang dilakukan pengguna (D-20): seeder tidak pernah mengisinya.
+     *
+     * @param  array<string, list<string>>  $overrides  kategori => nomor akun
+     */
+    private function categorize(array $overrides = []): void {
+        $categories = $overrides + [
+            'cash'                => ['1211', '1221'],
+            'operating'           => ['1231', '1241', '2211', '2310'],
+            'non_cash_adjustment' => ['1120'],
+            'investing'           => ['1110'],
+            'financing'           => ['3110'],
+        ];
+        foreach ($categories as $category => $numbers) {
+            DB::table('accounts')->whereIn('account_number', $numbers)->update(['cash_flow_category' => $category === 'kosong' ? null : $category]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array<string, mixed>
+     */
+    private function cashFlow(array $query = []): array {
+        return $this->actingWithAccess()->reportProps('reports.cashFlow', $query + $this->emptyQuery());
+    }
+
+    /**
+     * @param  array<string, mixed>  $props
+     * @return array<string, string|null> id baris, dengan id akun diganti nomor akunnya => jumlah, urut tampil
+     */
+    private function cashRows(array $props, string $column = 'amount'): array {
+        $rows = [];
+        foreach ($props['rows'] as $row) {
+            if ($row['kind'] !== 'section') {
+                $rows[$row['kind'] === 'account' ? str_replace($row['accountId'], $row['code'], $row['id']) : $row['id']] = $row[$column];
+            }
+        }
+
+        return $rows;
+    }
+
+    public function test_the_cash_flow_matches_the_hand_computed_figures(): void {
+        $this->categorize();
+
+        $props = $this->cashFlow(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']);
+
+        $this->assertSame([
+            'virtual:cf_net_profit' => '15800.0000',
+            // Penyusutan 500, dikurangi akumulasi 1.000 yang keluar saat pelepasan aset.
+            '1120'                 => '-500.0000', 'total:cf_non_cash' => '-500.0000',
+            '1231'                 => '-15650.0000', '1241' => '8100.0000', '2211' => '-5000.0000', '2310' => '4950.0000', 'total:cf_working_capital' => '-7600.0000',
+            'total:cf_operating'   => '7700.0000',
+            '1110'                 => '4400.0000', 'total:cf_investing' => '4400.0000',
+            'total:cf_financing'   => '0.0000',
+            'result:cf_activities' => '12100.0000', 'result:cf_cash_change' => '12100.0000',
+            'opening:1211'         => '0.0000', 'opening:1221' => '76000.0000', 'total:cf_cash_opening' => '76000.0000',
+            'closing:1211'         => '3800.0000', 'closing:1221' => '84300.0000', 'total:cf_cash_closing' => '88100.0000',
+        ], array_diff_key($this->cashRows($props), array_flip(['3110'])));
+
+        $previous = $this->cashRows($props, 'comparative');
+        $this->assertSame('10000.0000', $previous['virtual:cf_net_profit']);
+        $this->assertSame('2000.0000', $previous['1120']);
+        $this->assertSame(['-33300.0000', '-22000.0000', '40000.0000', '3300.0000'], [$previous['1231'], $previous['1241'], $previous['2211'], $previous['2310']]);
+        $this->assertSame(
+            ['0.0000', '-24000.0000', '100000.0000', '76000.0000', '76000.0000', '0.0000', '76000.0000'],
+            array_map(fn (string $key) => $previous[$key], ['total:cf_operating', 'total:cf_investing', 'total:cf_financing', 'result:cf_activities', 'result:cf_cash_change', 'total:cf_cash_opening', 'total:cf_cash_closing']),
+        );
+        $this->assertSame('100000.0000', $previous['3110']);
+
+        $this->assertSame([
+            'operating' => '7700.0000', 'investing' => '4400.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
+        ], $this->kpi($props['kpi']));
+        $this->assertSame(['cf_cash_change' => 'ok', 'cf_unclassified_detail' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
+        // Laba bersih sama dengan Laba Rugi, dan saldo kas sama dengan Neraca.
+        $this->assertSame($this->kpi($this->incomeStatement(self::FIRST_QUARTER)['kpi'])['net_profit'], '15800.0000');
+        $sheet = $this->amounts($this->balanceSheet(['as_of' => '2026-03-31']));
+        $this->assertSame(['3800.0000', '84300.0000'], [$sheet['1211'], $sheet['1221']]);
+    }
+
+    public function test_an_account_without_a_category_is_listed_as_the_unclassified_difference(): void {
+        $this->categorize(['kosong' => ['1110'], 'investing' => []]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER);
+        $rows  = $this->cashRows($props);
+
+        $this->assertSame(['0.0000', '4400.0000', '4400.0000', '7700.0000', '12100.0000'], [
+            $rows['total:cf_investing'], $rows['1110'], $rows['total:cf_unclassified'], $rows['result:cf_activities'], $rows['result:cf_cash_change'],
+        ]);
+        $this->assertSame('4400.0000', $this->kpi($props['kpi'])['unclassified']);
+
+        $check = collect($props['checks'])->firstWhere('key', 'cf_cash_change');
+        $this->assertSame(['failed', '12100.0000', '7700.0000'], [$check['status'], $check['expected'], $check['actual']]);
+        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.accounts', ['accounts' => '1110']), $check['detail']);
+
+        $notice = collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized');
+        $this->assertStringContainsString('1110', $notice['message']);
+        // Akun neraca belum berkategori tetap dilaporkan walau tidak bergerak; akun laba rugi dan induk tidak.
+        $this->assertStringContainsString('2212', $notice['message']);
+        $this->assertStringNotContainsString('4110', $notice['message']);
+        $this->assertStringNotContainsString('1200', $notice['message']);
+    }
+
+    public function test_an_account_set_to_none_is_shown_as_unclassified_but_not_as_uncategorized(): void {
+        $this->categorize(['none' => ['1110'], 'investing' => []]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER);
+
+        $this->assertSame('4400.0000', $this->cashRows($props)['total:cf_unclassified']);
+        $this->assertSame('failed', collect($props['checks'])->firstWhere('key', 'cf_cash_change')['status']);
+        $this->assertStringNotContainsString('1110', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
+    }
+
+    public function test_without_any_category_nothing_is_guessed_and_cash_accounts_are_only_suggested(): void {
+        $props = $this->cashFlow(self::FIRST_QUARTER);
+        $rows  = $this->cashRows($props);
+
+        $this->assertSame(['15800.0000', '15800.0000', '0.0000', '-15800.0000', '0.0000'], [
+            $rows['virtual:cf_net_profit'], $rows['result:cf_activities'], $rows['result:cf_cash_change'], $rows['total:cf_unclassified'], $rows['total:cf_cash_closing'],
+        ]);
+        // Akun kas yang belum berkategori ikut tampil sebagai penyebab, bukan dianggap kas.
+        $this->assertSame(['-3800.0000', '-8300.0000'], [$rows['1211'], $rows['1221']]);
+        $notices = collect($props['notices'])->keyBy('key');
+        $this->assertSame(__('report.finance.notice.statement.cash_flow_no_cash_account'), $notices['cash_flow_no_cash_account']['message']);
+        $this->assertStringContainsString('1211, 1221', $notices['cash_flow_cash_suggested']['message']);
+        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.no_cash_account'), collect($props['checks'])->firstWhere('key', 'cf_cash_change')['detail']);
+        $this->assertSame(0, DB::table('accounts')->whereNotNull('cash_flow_category')->count());
     }
 
     public function test_the_income_statement_matches_the_hand_computed_figures(): void {

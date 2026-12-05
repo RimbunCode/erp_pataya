@@ -71,6 +71,16 @@ return [
             'tax'                                  => 'Pajak',
             'temporary'                            => 'Sementara',
         ],
+        'cash_flow_category'             => 'Kategori Arus Kas',
+        'cash_flow_category.placeholder' => 'Pilih kategori arus kas',
+        'cash_flow_category.options'     => [
+            'operating'           => 'Operasi (modal kerja)',
+            'investing'           => 'Investasi',
+            'financing'           => 'Pendanaan',
+            'cash'                => 'Kas dan setara kas',
+            'non_cash_adjustment' => 'Penyesuaian non-kas',
+            'none'                => 'Tidak masuk aktivitas mana pun',
+        ],
         'report_type'         => 'Tipe Laporan',
         'report_type.options' => [
             'balance_sheet'   => 'Neraca',
@@ -85,7 +95,15 @@ return [
         'total'                => 'Total',
         'balance_amount'       => 'Jumlah Saldo',
     ],
+    'cash_flow' => [
+        'hint'           => 'Dipakai laporan Arus Kas. Berlaku hanya untuk akun ini; akun anak tidak mewarisinya.',
+        'suggestion'     => 'Disarankan: Kas dan setara kas, karena tipe akunnya kas atau bank.',
+        'use_suggestion' => 'Pakai saran',
+        'save'           => 'Simpan kategori',
+        'saved'          => 'Kategori arus kas disimpan.',
+    ],
     'errors' => [
-        'account_type_locked' => 'Jenis akun tidak dapat diubah karena akun sudah punya baris buku besar atau sudah dipakai pada dokumen.',
+        'account_type_locked'                   => 'Jenis akun tidak dapat diubah karena akun sudah punya baris buku besar atau sudah dipakai pada dokumen.',
+        'cash_flow_category_balance_sheet_only' => 'Kategori arus kas hanya untuk akun neraca. Akun laba rugi sudah terhitung dalam laba bersih.',
     ],
 ];

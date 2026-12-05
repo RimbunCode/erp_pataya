@@ -71,6 +71,16 @@ return [
             'tax'                                  => 'Tax',
             'temporary'                            => 'Temporary',
         ],
+        'cash_flow_category'             => 'Cash Flow Category',
+        'cash_flow_category.placeholder' => 'Select a cash flow category',
+        'cash_flow_category.options'     => [
+            'operating'           => 'Operating (working capital)',
+            'investing'           => 'Investing',
+            'financing'           => 'Financing',
+            'cash'                => 'Cash and cash equivalents',
+            'non_cash_adjustment' => 'Non-cash adjustment',
+            'none'                => 'Not part of any activity',
+        ],
         'report_type'         => 'Report Type',
         'report_type.options' => [
             'balance_sheet'   => 'Balance Sheet',
@@ -85,7 +95,15 @@ return [
         'total'                => 'Total',
         'balance_amount'       => 'Balance Amount',
     ],
+    'cash_flow' => [
+        'hint'           => 'Used by the Cash Flow report. Applies to this account only; child accounts do not inherit it.',
+        'suggestion'     => 'Suggested: Cash and cash equivalents, because the account type is cash or bank.',
+        'use_suggestion' => 'Use suggestion',
+        'save'           => 'Save category',
+        'saved'          => 'Cash flow category saved.',
+    ],
     'errors' => [
-        'account_type_locked' => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',
+        'account_type_locked'                   => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',
+        'cash_flow_category_balance_sheet_only' => 'The cash flow category is only for balance sheet accounts. Profit and loss accounts are already included in net profit.',
     ],
 ];

@@ -14,8 +14,8 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Ekspor CSV/PDF Neraca Saldo, Buku Besar, Laba Rugi, dan Neraca lewat `ReportExporter` (Finance Fase 5, Task 4.2-4.3
- * dan 5.3, Requirement 2.7, 4.5, 5.5, 9.4, 11.3, dan 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
+ * Ekspor CSV/PDF Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas lewat `ReportExporter` (Finance Fase 5,
+ * Task 4.2-4.3, 5.3, dan 6.2; Requirement 2.7, 4.5, 5.5, 6.5, 9.4, 11.3, dan 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
  *
  * CSV Buku Besar dibaca per potongan dan ditulis ke berkas sementara. PDF disusun seluruhnya di memori oleh dompdf,
  * sehingga Buku Besar dibatasi `MAX_PDF_ROWS` baris.
@@ -28,6 +28,7 @@ final class FinanceReportExport {
         private readonly GeneralLedgerReport $generalLedger,
         private readonly IncomeStatementReport $incomeStatement,
         private readonly BalanceSheetReport $balanceSheet,
+        private readonly CashFlowReport $cashFlow,
         private readonly ReportExporter $exporter,
     ) {}
 
@@ -79,13 +80,21 @@ final class FinanceReportExport {
         return $this->statement($this->balanceSheet->build($filter, $permissions), $filter, $format, $definition, 'balance_sheet', $kpi);
     }
 
+    public function cashFlow(CashFlowFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        $kpi = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
+
+        return $this->statement($this->cashFlow->build($filter, $permissions), $filter, $format, $definition, 'cash_flow', $kpi, 'report.finance.cash_flow.basic_version', basicVersionInCsv: true);
+    }
+
     /**
      * Ekspor datar laporan hierarkis: baris yang sama dan urut sama dengan di halaman (seluruhnya terbuka).
      *
-     * @param  array<string, mixed>  $report  keluaran `build()` Laba Rugi atau Neraca
+     * @param  array<string, mixed>  $report  keluaran `build()` Laba Rugi, Neraca, atau Arus Kas
      * @param  list<string>  $kpiKeys
+     * @param  string  $basicVersion  kunci keterangan "versi dasar" pada PDF
+     * @param  bool  $basicVersionInCsv  keterangan itu juga ditulis pada CSV, beserta peringatan laporan per cabang
      */
-    private function statement(array $report, FinanceReportFilter $filter, string $format, ReportDefinition $definition, string $name, array $kpiKeys): Response {
+    private function statement(array $report, FinanceReportFilter $filter, string $format, ReportDefinition $definition, string $name, array $kpiKeys, string $basicVersion = 'report.finance.statement.basic_version', bool $basicVersionInCsv = false): Response {
         $kpi = [];
         foreach ($kpiKeys as $key) {
             $value = $report['statement']->total($key);
@@ -108,10 +117,15 @@ final class FinanceReportExport {
         ]);
 
         if ($format === 'csv') {
-            return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows), $definition, 'csv');
+            // Hanya CSV yang sudah punya baris keterangan; susunan CSV lain tidak berubah.
+            $csvNotes = $basicVersionInCsv
+                ? [__($basicVersion), ...array_column(array_filter($report['notices'], fn (array $notice) => $notice['key'] === FinanceReportNotices::BRANCH_INCOMPLETE), 'message')]
+                : [];
+
+            return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows, $csvNotes), $definition, 'csv');
         }
 
-        $notes = [__('report.finance.statement.basic_version'), ...$this->notes($report['notices'], $report['checks'])];
+        $notes = [__($basicVersion), ...$this->notes($report['notices'], $report['checks'])];
 
         return $this->pdf($this->exporter->pdf($definition, $summary, $kpi, $rows, $notes), $definition);
     }

@@ -22,6 +22,8 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Core\PermissionChecker;
 use App\Services\Report\Finance\BalanceSheetFilter;
 use App\Services\Report\Finance\BalanceSheetReport;
+use App\Services\Report\Finance\CashFlowFilter;
+use App\Services\Report\Finance\CashFlowReport;
 use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\Finance\GeneralLedgerReport;
 use App\Services\Report\Finance\IncomeStatementFilter;
@@ -394,6 +396,16 @@ final class ReportCatalog {
                 columns: self::STATEMENT_COLUMNS,
                 download: fn (BalanceSheetFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
                     ->balanceSheet($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
+
+            CashFlowReport::KEY => $this->ledgerReport(
+                key: CashFlowReport::KEY,
+                title: __('report.finance.cash_flow.title'),
+                filterKeys: CashFlowFilter::KEYS,
+                makeFilter: fn (array $values) => CashFlowFilter::fromValues($values),
+                columns: self::STATEMENT_COLUMNS,
+                download: fn (CashFlowFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->cashFlow($filter, $format, $definition, PermissionChecker::forUser(request())),
             ),
         ];
     }

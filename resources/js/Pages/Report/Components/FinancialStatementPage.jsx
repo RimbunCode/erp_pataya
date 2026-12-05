@@ -29,8 +29,10 @@ function visibleRows(rows, collapsed) {
   });
 }
 
-// Halaman laporan hierarkis Laba Rugi dan Neraca: bagian, akun bertingkat, subtotal, dan kolom pembanding.
-export default function FinancialStatementPage() {
+// Halaman laporan hierarkis Laba Rugi, Neraca, dan Arus Kas: bagian, akun bertingkat, subtotal, dan kolom pembanding.
+export default function FinancialStatementPage({
+  noteKey = "report.finance.statement.basic_version",
+}) {
   const { t } = useLaravelReactI18n();
   const {
     report,
@@ -83,9 +85,7 @@ export default function FinancialStatementPage() {
       <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{report.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {t("report.finance.statement.basic_version")}
-          </p>
+          <p className="text-sm text-muted-foreground">{t(noteKey)}</p>
         </div>
         <FinanceBanners
           notices={notices}

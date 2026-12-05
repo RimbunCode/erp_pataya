@@ -11,10 +11,13 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Banner laporan keuangan: posting lag (Requirement 9.1), proyeksi saldo yang tidak dipakai (Requirement 3.7), dan
+ * Banner laporan keuangan: cakupan laporan per cabang (Requirement 9.5), posting lag (Requirement 9.1), proyeksi saldo yang tidak dipakai (Requirement 3.7), dan
  * catatan kualitas data dalam rentang dan cabang laporan (Requirement 1.3, 3.8, dan 9.3). Dipakai halaman dan PDF.
  */
 final class FinanceReportNotices {
+    /** Jurnal posting otomatis belum membawa cabang, sehingga tidak masuk laporan per cabang. */
+    public const BRANCH_INCOMPLETE = 'branch_incomplete';
+
     public function __construct(
         private readonly PostingLagIndicator $lag,
         private readonly BalanceReader $balances,
@@ -28,7 +31,10 @@ final class FinanceReportNotices {
      */
     public function for(FinanceReportFilter $filter, PermissionChecker $permissions, ?DateRange $comparison = null): array {
         $notices = [];
-        $end     = $filter->range()->to;
+        if ($filter->branchId() !== null) {
+            $notices[] = $this->notice(self::BRANCH_INCOMPLETE, __('report.finance.notice.' . self::BRANCH_INCOMPLETE));
+        }
+        $end = $filter->range()->to;
         if ($comparison !== null && $end !== null && ($comparison->to === null || $comparison->to > $end)) {
             $end = $comparison->to;
         }
@@ -67,22 +73,39 @@ final class FinanceReportNotices {
     }
 
     /**
-     * Masalah klasifikasi akun pada Laba Rugi dan Neraca (Task 5).
+     * Masalah klasifikasi akun pada Laba Rugi, Neraca, dan Arus Kas.
      *
-     * @param  string  $report  kunci laporan; akun tanpa jenis laporan diperlakukan berbeda oleh keduanya
+     * @param  string  $report  kunci laporan; akun tanpa jenis laporan diperlakukan berbeda oleh tiap laporan
+     * @param  int|null  $uncategorizedLimit  Arus Kas: batas nomor akun belum berkategori yang ditulis, sisanya disebut
+     *                                        jumlahnya; null = semua
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
-    public function statement(FinancialStatement $statement, string $report): array {
+    public function statement(FinancialStatement $statement, string $report, ?int $uncategorizedLimit = null): array {
         $notices = [];
         foreach ($statement->warnings as $key => $accounts) {
             $message   = $key === 'unknown_report_type' ? "{$key}.{$report}" : $key;
-            $notices[] = $this->notice($key, __("report.finance.notice.statement.{$message}", ['accounts' => implode(', ', $accounts)]));
+            $limit     = $key === 'cash_flow_uncategorized' ? $uncategorizedLimit : null;
+            $notices[] = $this->notice($key, __("report.finance.notice.statement.{$message}", ['accounts' => self::accountList($accounts, $limit)]));
         }
         if ($statement->treeInconsistent) {
             $notices[] = $this->notice('tree', __('report.finance.notice.tree'));
         }
 
         return $notices;
+    }
+
+    /**
+     * Daftar nomor akun; di atas batas, sisanya disebut jumlahnya.
+     *
+     * @param  list<string>  $accounts
+     * @param  int|null  $limit  null = semua
+     */
+    public static function accountList(array $accounts, ?int $limit): string {
+        if ($limit === null || \count($accounts) <= $limit) {
+            return implode(', ', $accounts);
+        }
+
+        return __('report.finance.notice.more_accounts', ['accounts' => implode(', ', \array_slice($accounts, 0, $limit)), 'count' => \count($accounts) - $limit]);
     }
 
     /**
