@@ -10,6 +10,11 @@ return [
         'range_not_configured' => 'The tax invoice serial range is not configured. Contact an administrator to set the range in Finance Settings.',
         'range_exhausted'      => 'The allocated tax invoice serial range is exhausted. Contact an administrator to obtain a new range from DJP.',
     ],
+    'aging' => [
+        'title'  => 'Receivable/Payable Aging',
+        'limits' => 'Age Limits (days)',
+        'help'   => 'Three increasing limits of days past due. Used by the Receivable Aging and Payable Aging reports.',
+    ],
     'fx' => [
         'title'              => 'Exchange Rates',
         'max_age_days'       => 'Maximum Rate Age (days)',

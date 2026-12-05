@@ -4,8 +4,12 @@ namespace App\Services\Finances\Settlement;
 
 use App\Enums\AccountRole;
 use App\Models\Finances\PostingProfile;
+use App\Models\Purchase\Supplier;
+use App\Models\Sales\Customer;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Himpunan akun kontrol piutang/utang (Finance Fase 4, Requirement 4.5; keputusan pemilik produk 2 Desember 2026, K5,
@@ -58,6 +62,41 @@ final class ControlAccountSet {
      */
     public function excludedDocumentAccounts(): array {
         return $this->resolve()['excluded'];
+    }
+
+    /**
+     * Bagian himpunan akun kontrol milik satu sisi (Finance Fase 5, Requirement 7.4): sisi piutang untuk Customer, sisi
+     * utang untuk Supplier. Isinya akun peran sisi itu pada Posting Profile, akun yang dicatat invoice sisi itu, dan akun
+     * sisi pihak pada Payment Entry berpihak jenis itu. Selalu irisan dengan `ids()`; sebuah akun dapat masuk kedua
+     * sisi bila memang dipakai keduanya.
+     *
+     * @param  class-string<Model>  $partyClass  `Customer` atau `Supplier`
+     * @return list<string> terurut menaik
+     *
+     * @throws InvalidArgumentException untuk jenis pihak lain
+     */
+    public function idsForParty(string $partyClass): array {
+        [$roles, $table, $column] = match ($partyClass) {
+            Customer::class => [[AccountRole::Receivable, AccountRole::CustomerAdvance], 'sales_invoices', 'debit_account_id'],
+            Supplier::class => [[AccountRole::Payable, AccountRole::SupplierAdvance], 'purchase_invoices', 'credit_account_id'],
+            default         => throw new InvalidArgumentException("Unknown party class: {$partyClass}"),
+        };
+
+        $payments = fn (string $paymentType, string $accountColumn): Collection => DB::table('payment_entries')
+            ->where('partyable_type', (new $partyClass)->getMorphClass())
+            ->where('payment_type', $paymentType)
+            ->whereNotNull($accountColumn)
+            ->distinct()
+            ->pluck($accountColumn);
+
+        $side = $this->profileAccountIds(array_map(fn (AccountRole $role): string => $role->value, $roles))
+            ->merge(DB::table($table)->whereNotNull($column)->distinct()->pluck($column))
+            ->merge($payments('receive', 'account_paid_from_id'))
+            ->merge($payments('pay', 'account_paid_to_id'))
+            ->map(fn (mixed $id): string => (string) $id)
+            ->all();
+
+        return array_values(array_intersect($this->ids(), $side));
     }
 
     /**

@@ -17,17 +17,19 @@ return [
     ],
 
     'filter' => [
-        'item'         => 'Item',
-        'warehouse'    => 'Gudang',
-        'category'     => 'Kategori',
-        'date_from'    => 'Tanggal dari',
-        'date_to'      => 'Tanggal sampai',
-        'supplier'     => 'Supplier',
-        'customer'     => 'Pelanggan',
-        'status'       => 'Status',
-        'pic'          => 'PIC',
-        'asset'        => 'Aset',
-        'service_type' => 'Jenis servis',
+        'receivable_party' => 'Pelanggan',
+        'payable_party'    => 'Pemasok',
+        'item'             => 'Item',
+        'warehouse'        => 'Gudang',
+        'category'         => 'Kategori',
+        'date_from'        => 'Tanggal dari',
+        'date_to'          => 'Tanggal sampai',
+        'supplier'         => 'Supplier',
+        'customer'         => 'Pelanggan',
+        'status'           => 'Status',
+        'pic'              => 'PIC',
+        'asset'            => 'Aset',
+        'service_type'     => 'Jenis servis',
 
         // Laporan keuangan (Finance Fase 5).
         'fiscal_period'     => 'Periode fiskal',
@@ -169,12 +171,78 @@ return [
     ],
 
     'finance' => [
+        'receivable_aging' => [
+            'title' => 'Umur Piutang',
+        ],
+        'payable_aging' => [
+            'title' => 'Umur Utang',
+        ],
+        'customer_statement' => [
+            'title' => 'Buku Besar Pelanggan',
+        ],
+        'supplier_statement' => [
+            'title' => 'Buku Besar Pemasok',
+        ],
+        'aging' => [
+            'bucket' => [
+                'not_due' => 'Belum Jatuh Tempo',
+                'range'   => ':from–:to Hari',
+                'over'    => '> :days Hari',
+            ],
+            'kpi' => [
+                'total'      => 'Total Neto',
+                'not_due'    => 'Belum Jatuh Tempo',
+                'overdue'    => 'Lewat Jatuh Tempo',
+                'advance'    => 'Uang Muka',
+                'credit'     => 'Kredit Terbuka',
+                'gl'         => 'Saldo Akun Kontrol',
+                'difference' => 'Selisih',
+            ],
+            'basis' => [
+                'base'     => 'Nilai dasar',
+                'original' => 'Mata uang asli',
+            ],
+            'unnamed' => [
+                'receivable' => 'Pelanggan :id',
+                'payable'    => 'Pemasok :id',
+            ],
+            'component' => [
+                'unassigned'       => 'Baris akun kontrol tanpa pihak',
+                'outside'          => 'Jurnal berpihak di luar faktur, retur, dan pembayaran (mis. Journal Voucher atau saldo awal)',
+                'not_in_subledger' => 'Selisih saldo buku besar dengan sub-ledger (mis. proyeksi saldo atau baris tanpa jurnal)',
+                'other_party'      => 'Baris pihak jenis lain pada akun kontrol sisi ini',
+                'other_account'    => 'Tagihan atau pembayaran pihak ini pada akun kontrol sisi lain',
+                'unexplained'      => 'Belum terjelaskan',
+            ],
+            'invalid_buckets' => 'Batas umur harus :count bilangan bulat yang naik, dari 1 sampai :max hari.',
+        ],
+        'party_statement' => [
+            'choose_party' => 'Pilih pihak lebih dulu.',
+            'kpi'          => [
+                'total_line' => 'Jumlah Baris',
+                'opening'    => 'Saldo Awal',
+                'debit'      => 'Total Debit',
+                'credit'     => 'Total Kredit',
+                'closing'    => 'Saldo Akhir',
+            ],
+        ],
         'total'        => 'Total',
         'balance_type' => [
             'debit'  => 'Debit',
             'credit' => 'Kredit',
         ],
         'columns' => [
+            'total'          => 'Total',
+            'currency'       => 'Mata Uang',
+            'basis'          => 'Tampilan',
+            'not_due'        => 'Belum Jatuh Tempo',
+            'bucket_1'       => 'Umur 1',
+            'bucket_2'       => 'Umur 2',
+            'bucket_3'       => 'Umur 3',
+            'bucket_over'    => 'Umur Terlama',
+            'advance'        => 'Uang Muka',
+            'credit_open'    => 'Kredit Terbuka',
+            'net'            => 'Neto',
             'account_number' => 'Nomor Akun',
             'account_name'   => 'Nama Akun',
             'level'          => 'Level',
@@ -314,6 +382,11 @@ return [
             'basic_version' => 'Versi dasar dengan susunan umum; format akan disesuaikan oleh akuntan.',
         ],
         'check' => [
+            'aging_control' => [
+                'name'    => 'Total umur sama dengan saldo akun kontrol buku besar',
+                'skipped' => 'Tidak diperiksa pada laporan per cabang: saldo akun kontrol per cabang tidak lengkap karena jurnal otomatis belum membawa cabang. Buka laporan semua cabang untuk mencocokkan.',
+                'failed'  => 'Saldo akun kontrol dikurangi total umur: :difference. Rincian: :components',
+            ],
             'status' => [
                 'ok'      => 'sesuai',
                 'failed'  => 'TIDAK SESUAI',
@@ -363,11 +436,17 @@ return [
             ],
         ],
         'notice' => [
-            'posting_lag'       => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
-            'posting_lag_link'  => 'Buka monitoring posting',
-            'accounts_link'     => 'Atur kategori di bagan akun',
-            'branch_incomplete' => 'Laporan per cabang belum lengkap: jurnal otomatis dari faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, dan reklasifikasi alokasi belum membawa penanda cabang, sehingga tidak termasuk di sini. Laporan gabungan (semua cabang) lengkap.',
-            'more_accounts'     => ':accounts, dan :count lainnya',
+            'aging_branch'           => 'Laporan per cabang memakai cabang pada dokumen (faktur, retur, dan pembayaran). Dokumen tanpa cabang serta jurnal di luar dokumen itu tidak termasuk. Laporan semua cabang lengkap.',
+            'aging_no_control'       => 'Belum ada akun kontrol untuk sisi ini. Periksa peran akun pada Posting Profile.',
+            'legacy_payments'        => ':count pembayaran lama belum punya alokasi, sehingga pembagian umur bergantung pada pemindahan data (finance:backfill-allocations): tagihannya dapat tampil belum dikurangi dan pembayarannya tampil sebagai uang muka.',
+            'returns_without_credit' => ':count retur belum punya nota kredit. Bila retur itu mengurangi faktur asalnya, faktur tersebut di sini tampil belum dikurangi dan returnya tampil sebagai kredit terbuka.',
+            'settlement_off'         => 'Sakelar jurnal pelunasan masih mati.',
+            'statement_branch'       => 'Karena cabang disaring menurut baris jurnal, buku besar pihak per cabang dapat tidak memuat faktur dan pembayaran, dan saldonya tidak sama dengan umur piutang atau utang per cabang.',
+            'posting_lag'            => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
+            'posting_lag_link'       => 'Buka monitoring posting',
+            'accounts_link'          => 'Atur kategori di bagan akun',
+            'branch_incomplete'      => 'Laporan per cabang belum lengkap: jurnal otomatis dari faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, dan reklasifikasi alokasi belum membawa penanda cabang, sehingga tidak termasuk di sini. Laporan gabungan (semua cabang) lengkap.',
+            'more_accounts'          => ':accounts, dan :count lainnya',
 
             'posting_lag_undetermined' => 'Ada posting jurnal yang belum masuk buku besar dan cabangnya tidak dapat ditentukan. Angka laporan mungkin belum lengkap.',
             'projection'               => [
@@ -407,6 +486,25 @@ return [
             'pdf_too_large' => 'PDF Buku Besar dibatasi :limit baris. Persempit rentang atau akun, atau unduh CSV.',
         ],
         'page' => [
+            'aging' => [
+                'party'              => 'Pihak',
+                'original'           => ':code (mata uang asli)',
+                'base'               => ':code (nilai dasar)',
+                'total'              => 'Total',
+                'ledger'             => 'Buku besar pihak',
+                'reconciliation'     => 'Pencocokan dengan akun kontrol',
+                'gl'                 => 'Saldo akun kontrol buku besar',
+                'aging'              => 'Total umur',
+                'difference'         => 'Selisih',
+                'unnamed_receivable' => 'Pelanggan :id',
+                'unnamed_payable'    => 'Pemasok :id',
+            ],
+            'statement' => [
+                'account' => 'Akun',
+                'total'   => 'Total rentang',
+                'closing' => 'Saldo akhir',
+                'choose'  => 'Pilih pihak pada filter untuk menampilkan buku besarnya.',
+            ],
             'checks'              => 'Pemeriksaan konsistensi',
             'report_issue'        => 'Laporkan masalah ini',
             'report_issue_done'   => 'Ticket :ticket berhasil dibuat dan diteruskan ke tim IT.',

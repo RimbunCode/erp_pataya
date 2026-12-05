@@ -81,12 +81,12 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [ ] 6.4 Tugas lanjutan: tetapkan bersama akuntan susunan penjualan aset pada Arus Kas (laba/rugi pelepasan dikeluarkan dari operasi, hasil penjualan masuk investasi; U-5-25 dan Q6), lalu sesuaikan laporan dan keterangan versi dasarnya
     - _Requirements: 6.2, 6.5_
 
-- [ ] 7. AR/AP Aging dan Buku Besar Pihak (rilis 4 — setelah rekonsiliasi sub-ledger Fase 4)
-  - [ ] 7.1 `AgingBuilder` (bucket dikonfigurasi, jatuh tempo dari termin, valas, uang muka/kredit terbuka) dan `AgingFilter`
+- [x] 7. AR/AP Aging dan Buku Besar Pihak (rilis 4 — setelah rekonsiliasi sub-ledger Fase 4)
+  - [x] 7.1 `AgingBuilder` (bucket dikonfigurasi, jatuh tempo dari termin, valas, uang muka/kredit terbuka) dan `AgingFilter`
     - _Requirements: 7.1–7.3_
-  - [ ] 7.2 Controller + halaman Aging (piutang/utang) dan Buku Besar Pihak (`PartyStatement`); rekonsiliasi dengan akun kontrol; cabang
+  - [x] 7.2 Controller + halaman Aging (piutang/utang) dan Buku Besar Pihak (`PartyStatement`); rekonsiliasi dengan akun kontrol; cabang
     - _Requirements: 7.4–7.6_
-  - [ ]* 7.3 Write tests **P-6** Aging = akun kontrol; bucket batas hari; valas; cabang (**P-10**)
+  - [x]* 7.3 Write tests **P-6** Aging = akun kontrol; bucket batas hari; valas; cabang (**P-10**)
     - **Validates: Requirements 7.1–7.6**
 
 - [ ] 8. Rekap Pajak (rilis 5 — setelah cutover Fase 3)
@@ -99,6 +99,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [ ] 9.1 Seed ≥1 juta baris jurnal di MySQL staging; ukur TB/Buku Besar/Neraca; optimasi indeks/query; catat hasil vs target Req. 12.1–12.3
     - _Requirements: 12.1–12.3_
     - Yang wajib diukur (catatan putaran 2): Buku Besar menjumlahkan seluruh populasi filter pada **setiap halaman** (ringkasan per akun, saldo awal, pemeriksaan terhadap Neraca Saldo, dan mutasi sebelum baris pertama halaman); bila melewati target, simpan ringkasannya antar halaman atau hitung dari proyeksi
+    - Yang wajib diukur (putaran 5): umur piutang/utang memanggil `PartyLedgerService::openItems` untuk **setiap pihak** pada setiap permintaan halaman dan ekspor, dan `openItems` memuat seluruh dokumen pihak yang masih bersaldo pada buku besar (termasuk invoice lunas) sebelum menyaringnya. Pihak dengan sangat banyak dokumen atau jumlah pihak yang besar dapat melewati target; bila begitu, tambah pembacaan per kelompok pihak di layanan. Ekspor umur juga menahan satu baris teragregasi per pihak (beserta baris mata uang asingnya) di memori; bila jumlah pihak membuatnya terlalu besar, alirkan baris dan pindahkan KPI serta pencocokan ke putaran pertama
     - Yang wajib diukur (putaran 3): pembanding `LedgerEarnings::net` (Laba Rugi dan Neraca) menjumlahkan langsung dari view tanpa proyeksi. Bila rentang tanpa awal (Laba Rugi tanpa tahun fiskal yang mencakup hari ini, atau hanya tanggal akhir), seluruh riwayat akun laba rugi dipindai pada setiap permintaan, per kolom
 
 - [ ] 10. Pensiun `balance_amount` sebagai sumber
@@ -114,7 +115,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.1, 11.3, 11.5_
   - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
-    - Sebagian sudah dikerjakan (5 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas. Laporan lain belum, jadi task ini belum dicentang
+    - Sebagian sudah dikerjakan (5 dan 6 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur Piutang/Utang, dan Buku Besar Pelanggan/Pemasok. Rekap Pajak belum, jadi task ini belum dicentang
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -230,6 +231,22 @@ Berkas yang berubah: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceR
 - G2: "Akun penyebab" di halaman dibatasi 20. Minor review: log dan penanda sekali sehari dijalankan sesudah transaksi laporan.
 - Berkas: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceReportExport,FinanceReportNotices}`, `lang/{id,en}/report.php`, `Report/Finance/{AutomaticJournalBranchTest,BranchReportNoticeTest}` (baru), `CashFlowReportTest`, `ReturnCreditAllocationTest`, spek, decision log.
 
+### Putaran 5: Task 7.1-7.3, umur piutang/utang dan buku besar pihak (6 Desember 2026)
+
+- Task `*` 7.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026).
+- Entri menu empat laporan ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
+- U-5-26 sampai U-5-34 (requirements) adalah usulan belum disetujui.
+- Sesudah deploy: `migrate`, `db:seed` (menu). Sebelum dipakai: rekonsiliasi sub-ledger Fase 4 hijau (design Rollout 5), termasuk backfill pihak dan alokasi bila ada data lama.
+- Verifikasi browser dan uji MySQL belum dilakukan.
+
+Berkas yang berubah:
+
+- Migration: `2026_12_06_100001_add_aging_buckets_to_finance_settings_table`.
+- Fase 4: `Settlement/{PartyLedgerService,ControlAccountSet,ReturnCreditAudit}`, `Models/Finances/FinanceSetting`.
+- Laporan (baru): `app/Services/Report/Finance/{PartySide,PartyDirectory,AgingBuckets,AgingAmounts,AgingFilter,AgingBuilder,AgingReport,PartyStatementFilter,PartyStatementReport}`, `{AgingReport,PartyStatementReport}Controller`, `Concerns/ResolvesPartyReport`.
+- Diubah: `FinanceConsistencyChecker`, `FinanceFilterFields`, `FinanceReportExport`, `FinanceReportNotices`, `ReportCatalog`, `DeskSeeder`, `routes/web.php`, `lang/{id,en}/report.php`, `lang/{id,en}/finances/setting.php`.
+- Frontend: `Pages/Report/{Aging,PartyStatement}.jsx` beserta `.rtl.test.jsx`; `Pages/Settings/Modules/FinanceSettings.jsx` beserta test-nya.
+- Test: `Report/Finance/{AgingReportTest,AgingSettlementFlowTest,PartyStatementReportTest}`, `Support/BuildsPartyReports` (baru); `Support/BuildsLedgerReports`, `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 14 menjadi 18), `ReportArrayFilterTest`.
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 
 - Migration: `2026_12_04_100010_create_account_balances_table`, `2026_12_04_100011_create_report_ledger_line_view`.

@@ -151,7 +151,7 @@ Akun neraca tanpa kategori masuk daftar peringatan; selisih rekonsiliasi ditampi
 
 ### Aging
 
-`AgingBuilder::build(asOf, partyType, branchId, buckets)`: ambil `PartyLedgerService::openItems`, petakan tiap item ke jatuh tempo (`payment_schedules.due_date` dengan sisa termin; invoice tanpa termin jatuh tempo pada tanggal faktur, Q-P5-1), bagi ke bucket menurut `asOf − dueDate`, agregasi per pihak, tambahkan kolom uang muka/kredit terbuka. Rekonsiliasi: total vs saldo akun kontrol (`BalanceReader::closingBalance`).
+`AgingBuilder::parties(...)` (generator, satu pihak pada satu waktu): ambil `PartyLedgerService::openItems`, petakan tiap item ke jatuh tempo (`payment_schedules.due_date` dengan sisa termin; invoice tanpa termin jatuh tempo pada tanggal faktur, Q-P5-1), bagi ke bucket menurut `asOf − dueDate`, agregasi per pihak, tambahkan kolom uang muka/kredit terbuka. Rekonsiliasi: total vs saldo akun kontrol sisi itu (`BalanceReader::trialBalance`). Rinciannya pada catatan putaran 5 di bawah.
 
 ### Rekap Pajak
 
@@ -306,6 +306,21 @@ Butir yang menyangkut perilaku adalah U-5-18 sampai U-5-25 di requirements, dipu
 - **Berbeda dari struktur file di atas:** tidak ada `*KpiBuilder`; tambahan `CashFlowPlacement`, `CashFlowFilter`, `ComparativePeriodFilter`, `CashFlowReport`.
 - **Belum:** kinerja (Task 9) dan verifikasi browser.
 
+## Catatan Implementasi Putaran 5: Umur Piutang/Utang dan Buku Besar Pihak (6 Desember 2026)
+
+Butir yang menyangkut perilaku adalah U-5-26 sampai U-5-34 di requirements: **usulan belum disetujui**.
+
+- **Rute, katalog, menu:** `/reports/receivable-aging`, `/reports/payable-aging`, `/reports/customer-statement`, `/reports/supplier-statement`; kunci katalog `receivable_aging`, `payable_aging`, `customer_statement`, `supplier_statement` (satu per sisi, karena `ReportExportController` dan pelaporan masalah hanya memeriksa `permissionModel` entrinya). Menu urutan 15 sampai 18 pada grup "Laporan", muncul sesudah `db:seed`. Sisi berasal dari rute (`PartySide`), tidak pernah dari request. Tidak ada Row model atau view baru.
+- **Tambahan pada layanan Fase 4** (query sub-ledger tetap di satu tempat): `PartyLedgerService::{balanceOfPartyType, statementTotals, statementPage, statementCursor}`, parameter jenis pada `partiesWithEntries`, parameter akun pada `balancesOutsideSubledger`; `statement()` tidak berubah perilakunya. `ControlAccountSet::idsForParty()` (akun kontrol per sisi) dan `ReturnCreditAudit::query()`.
+- **Umur:** `openItems()` dipanggil per pihak; halaman hanya menahan 50 barisnya (ditambah daftar id dan nama pihak untuk pengurutan), total dan pencocokan mencakup semua pihak. Ekspor (CSV dan PDF) menahan satu baris teragregasi per pihak beserta baris mata uang asingnya, di samping daftar id dan nama; baris jurnal tidak pernah ditahan. Ekspor umur tidak dialirkan karena CSV menulis KPI dan hasil pencocokan SEBELUM baris, sehingga mengalirkannya perlu putaran `openItems()` kedua atas semua pihak. Sisa per termin dibagikan dari `allocated` open item (U-5-28); nilai dasar dibagi sebanding dengan termin terakhir menerima sisa. Cabang dokumen disaring SESUDAH `openItems`, agar alokasi lintas cabang tetap dihitung (U-5-26).
+- **Pencocokan** (`FinanceConsistencyChecker::AGING_CONTROL`): saldo akun kontrol sisi (`BalanceReader`, angka yang sama dengan Neraca) dikurangi total umur = tanpa pihak + jurnal berpihak di luar dokumen + (buku besar - sub-ledger) + pihak jenis lain - dokumen pihak ini pada akun sisi lain + belum terjelaskan. Sisa terakhir tidak pernah dipaksa nol; bila bernilai, dicatat `warning`.
+- **Buku besar pihak:** dibaca per halaman dan, untuk ekspor, per potongan 1.000 baris dengan penanda posisi; urutan `transaction_date`, `journal_id`, `line_no`, id (sama dengan `statement()`). Cabang menyaring `general_ledgers.branch_id` (U-5-27). Tautan jurnal dan dokumen sumber lewat `LedgerReferenceResolver` (izin `read` modulnya).
+- **Setting:** migration `2026_12_06_100001_add_aging_buckets_to_finance_settings_table` (`aging_buckets` json nullable; null = 30/60/90); satu aturan validasi untuk seluruh array.
+- **Peringatan:** `aging_branch`, `aging_no_control`, `legacy_payments`, `returns_without_credit` (ditambah keterangan bila sakelar jurnal pelunasan mati), `statement_branch`, `branch_incomplete` (hanya buku besar pihak), dan posting lag (U-5-6). Peringatan proyeksi dan kualitas data jurnal tidak dipakai kedua laporan.
+- **Ekspor:** `ExportText`/`ExportAmount` (anti rumus, uang tanpa `float`); judul kolom umur mengikuti batas yang berlaku.
+- **Kinerja:** belum diukur (Task 9.1).
+- **Belum:** verifikasi browser; uji pada MySQL.
+- **Masalah lama, tidak diubah:** `SalesInvoiceService::submit` dan `PurchaseInvoiceService::submit` membuat termin otomatis 30 hari sejak waktu pengajuan, bukan dari tanggal faktur (U-5-29).
 ## Hasil Verifikasi Task 1 (4 Desember 2026)
 
 ### Audit bagan akun (Task 1.2)
@@ -335,4 +350,4 @@ Di luar seeder: `AccountController` (simpan/ubah) mewariskan `root_type` dan `re
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). U-5-10 sampai U-5-17 (putaran 3) diputuskan 5 Desember 2026. U-5-18 sampai U-5-25 (putaran 4, Arus Kas) diputuskan 5 Desember 2026; G1, G1b, dan G2 diputuskan 6 Desember 2026. Kata "pembayaran" pada peringatan laporan per cabang disetujui pemilik produk 6 Desember 2026. Standar acuan (Q2, Q6) menunggu akuntan.
+D-11, D-19, D-20, dan Q-P5-1…3 diputuskan 4 Desember 2026; U-5-1 sampai U-5-9, cara teknis putaran 1, dan entri menu dua laporan diputuskan 5 Desember 2026; izin pelaporan masalah diterapkan menurut rekomendasi (lihat requirements). U-5-10 sampai U-5-17 (putaran 3) diputuskan 5 Desember 2026. U-5-18 sampai U-5-25 (putaran 4, Arus Kas) diputuskan 5 Desember 2026; G1, G1b, dan G2 diputuskan 6 Desember 2026. Kata "pembayaran" pada peringatan laporan per cabang disetujui pemilik produk 6 Desember 2026. U-5-26 sampai U-5-34 (putaran 5) menunggu keputusan pemilik produk. Standar acuan (Q2, Q6) menunggu akuntan.

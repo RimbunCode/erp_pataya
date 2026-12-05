@@ -20,6 +20,8 @@ use App\Models\Report\TeamActivityRow;
 use App\Models\Report\WorkOrderMonitoringRow;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\PermissionChecker;
+use App\Services\Report\Finance\AgingAmounts;
+use App\Services\Report\Finance\AgingFilter;
 use App\Services\Report\Finance\BalanceSheetFilter;
 use App\Services\Report\Finance\BalanceSheetReport;
 use App\Services\Report\Finance\CashFlowFilter;
@@ -29,6 +31,8 @@ use App\Services\Report\Finance\GeneralLedgerReport;
 use App\Services\Report\Finance\IncomeStatementFilter;
 use App\Services\Report\Finance\IncomeStatementReport;
 use App\Services\Report\Finance\LedgerFilter;
+use App\Services\Report\Finance\PartySide;
+use App\Services\Report\Finance\PartyStatementFilter;
 use App\Services\Report\Finance\TrialBalanceFilter;
 use App\Services\Report\Finance\TrialBalanceReport;
 use App\Services\Report\Purchase\PurchaseFilter;
@@ -407,6 +411,9 @@ final class ReportCatalog {
                 download: fn (CashFlowFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
                     ->cashFlow($filter, $format, $definition, PermissionChecker::forUser(request())),
             ),
+
+            ...$this->partyReports(PartySide::Receivable),
+            ...$this->partyReports(PartySide::Payable),
         ];
     }
 
@@ -415,17 +422,50 @@ final class ReportCatalog {
     }
 
     /**
-     * Laporan dari buku besar (Finance Fase 5): izin mengikuti `GeneralLedger`, ekspor lewat `FinanceReportExport`,
-     * tanpa KPI hitung ulang.
+     * Umur piutang/utang dan buku besar pihak (Finance Fase 5, Task 7). Satu entri per sisi, karena izinnya mengikuti
+     * modul sumber sisi itu (Sales Invoice atau Purchase Invoice).
+     *
+     * @return array<string, ReportDefinition>
+     */
+    private function partyReports(PartySide $side): array {
+        return [
+            $side->agingKey() => $this->ledgerReport(
+                key: $side->agingKey(),
+                title: __("report.finance.{$side->agingKey()}.title"),
+                filterKeys: AgingFilter::KEYS,
+                makeFilter: fn (array $values) => AgingFilter::fromValues($values),
+                columns: ['party', 'currency', 'basis', ...AgingAmounts::COLUMNS],
+                download: fn (AgingFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->aging($filter, $side, $format, $definition, PermissionChecker::forUser(request())),
+                permissionModel: $side->permissionModel(),
+            ),
+
+            $side->statementKey() => $this->ledgerReport(
+                key: $side->statementKey(),
+                title: __("report.finance.{$side->statementKey()}.title"),
+                filterKeys: PartyStatementFilter::KEYS,
+                makeFilter: fn (array $values) => PartyStatementFilter::fromValues($values, $side),
+                columns: ['date', 'journal_code', 'account_number', 'source', 'description', 'debit', 'credit', 'balance'],
+                download: fn (PartyStatementFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->partyStatement($filter, $format, $definition, PermissionChecker::forUser(request())),
+                permissionModel: $side->permissionModel(),
+            ),
+        ];
+    }
+
+    /**
+     * Laporan dari buku besar (Finance Fase 5): izin mengikuti `GeneralLedger` (laporan pihak: modul sumber sisinya),
+     * ekspor lewat `FinanceReportExport`, tanpa KPI hitung ulang.
      *
      * @param  list<string>  $filterKeys
      * @param  list<string>  $columns  atribut baris ekspor; labelnya `report.finance.columns.{atribut}`
+     * @param  class-string  $permissionModel
      */
-    private function ledgerReport(string $key, string $title, array $filterKeys, Closure $makeFilter, array $columns, Closure $download): ReportDefinition {
+    private function ledgerReport(string $key, string $title, array $filterKeys, Closure $makeFilter, array $columns, Closure $download, string $permissionModel = GeneralLedger::class): ReportDefinition {
         return new ReportDefinition(
             key: $key,
             title: $title,
-            permissionModel: GeneralLedger::class,
+            permissionModel: $permissionModel,
             rowModel: LedgerLineRow::class,
             filterKeys: $filterKeys,
             makeFilter: $makeFilter,

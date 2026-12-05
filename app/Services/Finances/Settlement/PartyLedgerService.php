@@ -119,15 +119,17 @@ final class PartyLedgerService {
     /**
      * Pihak yang punya baris akun kontrol sampai akhir hari `$asOf`, urut jenis lalu id, dibaca per kelompok.
      *
+     * @param  string|null  $type  batasi ke satu jenis pihak (morph class); null = semua
      * @return iterable<array{type: string, id: string}>
      */
-    public function partiesWithEntries(CarbonInterface|string $asOf, int $chunk = 500): iterable {
+    public function partiesWithEntries(CarbonInterface|string $asOf, int $chunk = 500, ?string $type = null): iterable {
         $end    = $this->endExclusive($asOf);
         $cursor = null;
         do {
             $parties = $this->base(null)
                 ->whereNotNull('gl.partyable_type')
                 ->whereNotNull('gl.partyable_id')
+                ->when($type !== null, fn (Builder $query) => $query->where('gl.partyable_type', $type))
                 ->where('gl.transaction_date', '<', $end)
                 ->when($cursor !== null, fn (Builder $query) => $query->where(fn (Builder $after) => $after
                     ->where('gl.partyable_type', '>', $cursor['type'])
@@ -152,12 +154,13 @@ final class PartyLedgerService {
      * tidak ikut dikecualikan: sumber jurnalnya bukan Sales Invoice, Purchase Invoice, atau Payment Entry (retur
      * termasuk jenis invoice) DAN barisnya merujuk sumber jurnal itu sendiri; jurnal tanpa sumber: merujuk jurnalnya.
      *
+     * @param  list<string>|null  $accountIds  batasi ke akun kontrol tertentu; null = semuanya
      * @return array<string, array<string, string>> jenis pihak => id pihak => saldo debit - kredit, 4 desimal
      */
-    public function balancesOutsideSubledger(CarbonInterface|string $asOf): array {
+    public function balancesOutsideSubledger(CarbonInterface|string $asOf, ?array $accountIds = null): array {
         $journal = (new Journal)->getMorphClass();
 
-        $rows = $this->base(null)
+        $rows = $this->base($accountIds)
             ->whereNotNull('gl.partyable_type')
             ->whereNotNull('gl.partyable_id')
             ->where('gl.transaction_date', '<', $this->endExclusive($asOf))
@@ -180,6 +183,179 @@ final class PartyLedgerService {
         }
 
         return $balances;
+    }
+
+    /**
+     * Saldo seluruh pihak satu jenis (baris berpihak lengkap) pada akhir hari `$asOf`.
+     *
+     * @param  list<string>|null  $accountIds  batasi ke akun kontrol tertentu; null = semuanya
+     * @return string saldo debit - kredit, 4 desimal
+     */
+    public function balanceOfPartyType(string $type, CarbonInterface|string $asOf, ?array $accountIds = null): string {
+        return $this->net(
+            $this->base($accountIds)
+                ->where('gl.partyable_type', $type)
+                ->whereNotNull('gl.partyable_id')
+                ->where('gl.transaction_date', '<', $this->endExclusive($asOf)),
+        );
+    }
+
+    /**
+     * Ringkasan mutasi satu pihak untuk statement yang dibaca per halaman atau per potongan (Finance Fase 5,
+     * Requirement 7.5 dan 12.2): sama dengan `statement()`, tanpa memuat barisnya. `$from`/`$to` boleh kosong.
+     *
+     * `$branchId` menyaring cabang BARIS jurnal (bukan cabang dokumen), seperti laporan buku besar lain.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return array{opening: string, closing: string, total_debit: string, total_credit: string, count: int}
+     */
+    public function statementTotals(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId = null): array {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $opening = $start === null
+            ? (string) BigDecimal::zero()->toScale(self::SCALE)
+            : $this->net($this->partyLines($type, $id, $branchId)->where('gl.transaction_date', '<', $start));
+        $movement = $this->partyLines($type, $id, $branchId, $start, $end)
+            ->selectRaw('COUNT(*) as line_count, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+            ->first();
+        $debit  = $this->amount($movement->sum_debit);
+        $credit = $this->amount($movement->sum_credit);
+
+        return [
+            'opening'      => $opening,
+            'closing'      => (string) BigDecimal::of($opening)->plus($debit)->minus($credit)->toScale(self::SCALE),
+            'total_debit'  => (string) $debit->toScale(self::SCALE),
+            'total_credit' => (string) $credit->toScale(self::SCALE),
+            'count'        => (int) $movement->line_count,
+        ];
+    }
+
+    /**
+     * Satu halaman statement, urut tanggal transaksi, jurnal, nomor baris, id. `carried` adalah saldo sebelum baris
+     * pertama halaman: saldo awal ditambah mutasi baris-baris sebelumnya.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return array{carried: string, rows: list<array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}>}
+     */
+    public function statementPage(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId, int $offset, int $limit): array {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $carried = BigDecimal::of($this->statementTotals($party, $from, $to, $branchId)['opening']);
+        if ($offset > 0) {
+            $before = DB::query()
+                ->fromSub($this->orderedPartyLines($this->partyLines($type, $id, $branchId, $start, $end))->select(['gl.debit', 'gl.credit'])->limit($offset), 'prior')
+                ->selectRaw('COALESCE(SUM(debit), 0) as sum_debit, COALESCE(SUM(credit), 0) as sum_credit')
+                ->first();
+            $carried = $carried->plus($this->amount($before->sum_debit))->minus($this->amount($before->sum_credit));
+        }
+
+        $lines = $this->orderedPartyLines($this->partyLines($type, $id, $branchId, $start, $end))
+            ->offset($offset)
+            ->limit($limit)
+            ->get($this->statementColumns());
+
+        $running = $carried;
+        $rows    = [];
+        foreach ($lines as $line) {
+            $running = $running->plus($this->amount($line->debit))->minus($this->amount($line->credit));
+            $rows[]  = $this->statementRow($line, $running);
+        }
+
+        return ['carried' => (string) $carried->toScale(self::SCALE), 'rows' => $rows];
+    }
+
+    /**
+     * Seluruh baris statement untuk ekspor, dibaca per potongan dengan penanda posisi (bukan offset). Pemanggil
+     * membungkusnya dalam satu transaksi bila ringkasan dan baris harus berasal dari keadaan yang sama.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return Generator<int, array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}>
+     */
+    public function statementCursor(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId = null, int $chunk = 1000): Generator {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $running = BigDecimal::of($this->statementTotals($party, $from, $to, $branchId)['opening']);
+        $last    = null;
+        do {
+            $query = $this->partyLines($type, $id, $branchId, $start, $end);
+            if ($last !== null) {
+                // Syarat tanggal terpisah supaya indeks pihak dan tanggal terpakai.
+                $query->where('gl.transaction_date', '>=', $last->transaction_date)
+                    ->whereRaw('(gl.transaction_date, gl.journal_id, COALESCE(gl.line_no, 0), gl.id) > (?, ?, ?, ?)', [
+                        (string) $last->transaction_date, (string) $last->journal_id, (int) ($last->line_no ?? 0), (string) $last->id,
+                    ]);
+            }
+            $lines = $this->orderedPartyLines($query)->limit($chunk)->get($this->statementColumns());
+            foreach ($lines as $line) {
+                $running = $running->plus($this->amount($line->debit))->minus($this->amount($line->credit));
+                $last    = $line;
+                yield $this->statementRow($line, $running);
+            }
+        } while ($lines->count() === $chunk);
+    }
+
+    /**
+     * @return array{0: string|null, 1: string|null} awal (inklusif) dan akhir (eksklusif) dalam zona penyimpanan
+     *
+     * @throws InvalidArgumentException bila `$from` jatuh sesudah `$to`
+     */
+    private function statementBounds(CarbonInterface|string|null $from, CarbonInterface|string|null $to): array {
+        $fromDay = $from === null ? null : $this->businessDay($from);
+        $toDay   = $to === null ? null : $this->businessDay($to);
+        if ($fromDay !== null && $toDay !== null && $fromDay > $toDay) {
+            throw new InvalidArgumentException("Statement start date {$fromDay} is after end date {$toDay}.");
+        }
+
+        return [$fromDay === null ? null : $this->startOf($fromDay), $toDay === null ? null : $this->endOf($toDay)];
+    }
+
+    private function partyLines(string $type, string $id, ?string $branchId, ?string $start = null, ?string $end = null): Builder {
+        return $this->base(null)
+            ->where('gl.partyable_type', $type)
+            ->where('gl.partyable_id', $id)
+            ->when($branchId !== null, fn (Builder $query) => $query->where('gl.branch_id', $branchId))
+            ->when($start !== null, fn (Builder $query) => $query->where('gl.transaction_date', '>=', $start))
+            ->when($end !== null, fn (Builder $query) => $query->where('gl.transaction_date', '<', $end));
+    }
+
+    private function orderedPartyLines(Builder $query): Builder {
+        return $query->orderBy('gl.transaction_date')
+            ->orderBy('gl.journal_id')
+            ->orderByRaw('COALESCE(gl.line_no, 0)')
+            ->orderBy('gl.id');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statementColumns(): array {
+        return [
+            'gl.id', 'gl.transaction_date', 'gl.journal_id', 'j.code as journal_code', 'gl.line_no', 'gl.account_id',
+            'gl.referenceable_type', 'gl.referenceable_id', 'gl.description', 'gl.debit', 'gl.credit',
+        ];
+    }
+
+    /**
+     * @return array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}
+     */
+    private function statementRow(object $line, BigDecimal $running): array {
+        return [
+            'id'                 => (string) $line->id,
+            'transaction_date'   => (string) $line->transaction_date,
+            'journal_id'         => (string) $line->journal_id,
+            'journal_code'       => (string) $line->journal_code,
+            'line_no'            => $line->line_no === null ? null : (int) $line->line_no,
+            'account_id'         => (string) $line->account_id,
+            'referenceable_type' => $line->referenceable_type,
+            'referenceable_id'   => $line->referenceable_id,
+            'description'        => $line->description,
+            'debit'              => (string) $this->amount($line->debit)->toScale(self::SCALE),
+            'credit'             => (string) $this->amount($line->credit)->toScale(self::SCALE),
+            'running_balance'    => (string) $running->toScale(self::SCALE),
+        ];
     }
 
     /**
@@ -572,20 +748,7 @@ final class PartyLedgerService {
             $totalDebit  = $totalDebit->plus($debit);
             $totalCredit = $totalCredit->plus($credit);
 
-            $rows[] = [
-                'id'                 => (string) $line->id,
-                'transaction_date'   => (string) $line->transaction_date,
-                'journal_id'         => (string) $line->journal_id,
-                'journal_code'       => (string) $line->journal_code,
-                'line_no'            => $line->line_no === null ? null : (int) $line->line_no,
-                'account_id'         => (string) $line->account_id,
-                'referenceable_type' => $line->referenceable_type,
-                'referenceable_id'   => $line->referenceable_id,
-                'description'        => $line->description,
-                'debit'              => (string) $debit->toScale(self::SCALE),
-                'credit'             => (string) $credit->toScale(self::SCALE),
-                'running_balance'    => (string) $running->toScale(self::SCALE),
-            ];
+            $rows[] = $this->statementRow($line, $running);
         }
 
         return [
@@ -610,10 +773,7 @@ final class PartyLedgerService {
         foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
             $lines = $this->activeLines()
                 ->whereIn('gl.id', $batch)
-                ->get([
-                    'gl.id', 'gl.transaction_date', 'gl.journal_id', 'j.code as journal_code', 'gl.line_no', 'gl.account_id',
-                    'gl.referenceable_type', 'gl.referenceable_id', 'gl.description', 'gl.debit', 'gl.credit',
-                ])
+                ->get($this->statementColumns())
                 ->keyBy('id');
 
             foreach ($batch as $id) {

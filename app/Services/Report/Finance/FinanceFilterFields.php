@@ -77,6 +77,44 @@ final class FinanceFilterFields {
     }
 
     /**
+     * Umur piutang/utang: tanggal laporan atau periode fiskal, dan cabang.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function aging(AgingFilter $filter): array {
+        return $this->withDefaults([
+            $this->select('fiscal_period_id', __('report.filter.fiscal_period'), $this->periods(), ['as_of']),
+            ['key' => 'as_of', 'label' => __('report.filter.as_of'), 'type' => 'date', 'clears' => ['fiscal_period_id']],
+            ...$this->branch(),
+        ], $filter->defaults());
+    }
+
+    /**
+     * Buku besar pihak: pihak, rentang, dan cabang. Pilihan pihak hanya dengan izin modul pihaknya (U-5-7); tanpa izin,
+     * pihak yang dipilih lewat tautan tetap terbawa dan dapat dikosongkan.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function partyStatement(PartyStatementFilter $filter, PermissionChecker $permissions): array {
+        $side     = $filter->side();
+        $selected = $filter->partyId();
+        $options  = [];
+        if ($this->references->allowed($permissions, $side->partyClass(), Permission::Select)) {
+            $options = $this->parties($side->partyClass(), $filter->branchId());
+        }
+        if ($selected !== null && ! \in_array($selected, array_column($options, 'value'), true)) {
+            $name      = app(PartyDirectory::class)->names($side, [$selected], $permissions)[$selected] ?? $selected;
+            $options[] = ['value' => $selected, 'label' => $name];
+        }
+
+        return [
+            $this->select('party_id', __("report.filter.{$side->value}_party"), $options),
+            ...$this->withDefaults($this->period(), $filter->defaults(), ['date_from' => ['date_to'], 'date_to' => ['date_from']]),
+            ...$this->branch(),
+        ];
+    }
+
+    /**
      * Menandai isian tanggal yang sedang memakai nilai bawaan: ditampilkan di halaman, tidak ikut disimpan.
      *
      * @param  list<array<string, mixed>>  $fields
@@ -170,16 +208,25 @@ final class FinanceFilterFields {
      * @return list<array<string, mixed>>
      */
     private function scope(): array {
-        $fields = [];
-        if ($this->branches->resolve(null) === null) {
-            $branches = Branch::query()->withoutGlobalScope('country')->select(['id', 'name'])->orderBy('name')->get()
-                ->map(fn (Branch $branch) => ['value' => (string) $branch->id, 'label' => (string) $branch->name])->all();
-            $fields[] = $this->select('branch_id', __('report.filter.branch'), $branches);
+        return [
+            ...$this->branch(),
+            $this->select('include_legacy', __('report.filter.legacy_unbalanced'), [['value' => '0', 'label' => __('report.filter.excluded')]]),
+        ];
+    }
+
+    /**
+     * Pilihan cabang, hanya bila pengguna bebas memilih.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function branch(): array {
+        if ($this->branches->resolve(null) !== null) {
+            return [];
         }
+        $branches = Branch::query()->withoutGlobalScope('country')->select(['id', 'name'])->orderBy('name')->get()
+            ->map(fn (Branch $branch) => ['value' => (string) $branch->id, 'label' => (string) $branch->name])->all();
 
-        $fields[] = $this->select('include_legacy', __('report.filter.legacy_unbalanced'), [['value' => '0', 'label' => __('report.filter.excluded')]]);
-
-        return $fields;
+        return [$this->select('branch_id', __('report.filter.branch'), $branches)];
     }
 
     /**

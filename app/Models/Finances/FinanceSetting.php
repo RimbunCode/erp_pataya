@@ -5,6 +5,8 @@ namespace App\Models\Finances;
 use App\Enums\PostingDocumentType;
 use App\Models\Core\ModuleSetting;
 use App\Services\Finances\Currency\Decimal;
+use App\Services\Report\Finance\AgingBuckets;
+use Closure;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -80,6 +82,7 @@ class FinanceSetting extends ModuleSetting {
             'fx_allow_inverse'               => 'boolean',
             'payment_allocation_enabled'     => 'boolean',
             'payment_tolerance'              => 'decimal:4',
+            'aging_buckets'                  => 'array',
         ];
     }
 
@@ -122,6 +125,8 @@ class FinanceSetting extends ModuleSetting {
             // Finance Fase 4, Requirement 7.8 dan 12.1 (`finance_payment_allocation_enabled`, `finance_payment_tolerance`).
             'payment_allocation_enabled' => false,
             'payment_tolerance'          => 0,
+            // Finance Fase 5, Requirement 7.1 (`finance_aging_buckets`): batas hari umur piutang/utang; null = bawaan.
+            'aging_buckets' => AgingBuckets::DEFAULT,
         ];
     }
 
@@ -139,6 +144,13 @@ class FinanceSetting extends ModuleSetting {
             // (keputusan pemilik produk 2026-11-28). Kolom NOT NULL: null ditolak validasi (422).
             'fx_max_age_days'  => ['sometimes', 'required', 'integer', 'min:0', 'max:3650'],
             'fx_allow_inverse' => ['sometimes', 'required', 'boolean'],
+            // Umur piutang/utang (Finance Fase 5, Requirement 7.1): tiga batas hari yang naik; kosong = bawaan. Satu
+            // aturan untuk seluruh array, karena halaman setting mengirim balik setiap kunci aturan.
+            'aging_buckets' => ['sometimes', 'nullable', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (! AgingBuckets::isValid($value)) {
+                    $fail(__('report.finance.aging.invalid_buckets', ['count' => AgingBuckets::COUNT, 'max' => AgingBuckets::MAX_DAYS]));
+                }
+            }],
         ];
     }
 
