@@ -29,8 +29,9 @@ class RenderTestAddress extends AppModel {
 class RenderTestCustomer extends AppModel {
     use HasUlids;
 
-    protected $table   = 'render_test_customers';
-    protected $guarded = ['id'];
+    protected $table               = 'render_test_customers';
+    protected $guarded             = ['id'];
+    protected array $configColumns = ['address'];
 
     public function address() {
         return $this->belongsTo(RenderTestAddress::class, 'address_id');
@@ -40,9 +41,10 @@ class RenderTestCustomer extends AppModel {
 class RenderTestDocument extends AppModel {
     use HasUlids;
 
-    protected $table            = 'render_test_documents';
-    protected $guarded          = ['id'];
-    public string $translateKey = 'test.document';
+    protected $table               = 'render_test_documents';
+    protected $guarded             = ['id'];
+    public string $translateKey    = 'test.document';
+    protected array $configColumns = ['customer'];
 
     public function customer() {
         return $this->belongsTo(RenderTestCustomer::class, 'customer_id');
@@ -126,6 +128,9 @@ class EmailTemplateRenderServiceTest extends TestCase {
         CoreSetting::current();
         FinanceSetting::current();
         SalesSetting::current();
+        // Metadata kolom (daftar-izin relasi) di produksi tersimpan di cache; introspeksi skemanya bukan N+1.
+        RenderTestDocument::getColumns(1, true);
+        RenderTestCustomer::getColumns(1, true);
 
         $queryCount = 0;
         DB::listen(function () use (&$queryCount) {

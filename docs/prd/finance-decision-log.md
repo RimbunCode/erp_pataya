@@ -28,6 +28,10 @@
 | Q1–Q7, Q-P0-1 | Pertanyaan terbuka | 0–6 | Terbuka (Q1 versi PRD, Q4, dan Q-P0-1 dijawab; Q2, Q3, Q5–Q7 terbuka) | Lihat tabel |
 | Q-P1-1 s.d. Q-P6-3 | 21 pertanyaan per fase dari spec Fase 1–6 | 1–6 | PENDING | 2026-11-03 |
 | AP-1 | Laporan audit Fase 0 (`finance-audit-report.md`) disetujui; Task 6.5 selesai di staging | 0 | DECIDED (disetujui 2026-11-03) | 2026-11-03 |
+| SEC-1 | Izin dan cabang untuk buku besar dan baris laporan di endpoint lookup | Keamanan | DECIDED | 2026-12-05 |
+| SEC-2 | Daftar-izin relasi, kolom, dan `joins` untuk nama dari request atau isi buatan pengguna | Keamanan | DECIDED | 2026-12-05 |
+| SEC-3 | Baris GL tanpa cabang tetap terlihat; pengisian `branch_id` jadi tugas lanjutan | Keamanan | DECIDED (sementara) | 2026-12-05 |
+| SEC-4 | Kebocoran data keuangan lewat dropdown dan `id` menjadi tugas terpisah | Keamanan | DECIDED (ditunda) | 2026-12-05 |
 
 ## Persetujuan Laporan Audit
 
@@ -168,6 +172,17 @@
 | Definisi di atas (dipilih). PRD tidak mencantumkan alternatif tertulis. | Disahkan (usulan PRD Bagian 10) | Pemilik produk | DECIDED (disahkan 2026-11-03) | 2026-11-03 |
 
 **Sumber:** PRD Bagian 10 (paragraf pembuka "Aturan branch per tahapan").
+
+## Keputusan Keamanan Endpoint Lookup (2026-12-05)
+
+Perbaikan di branch `fix/lookup-permission-ledger`. Semua butir diputuskan pemilik produk pada 2026-12-05.
+
+| ID | Keputusan | Alasan singkat | Status |
+|---|---|---|---|
+| SEC-1 | General Ledger dan model baris laporan wajib memeriksa izin modul sumber di endpoint lookup; GL dibatasi cabang aktif (daftar, detail, lookup, quick list). `model.datatable` wajib `select` penuh untuk data keuangan dan sumber laporan, serta mengabaikan `with`. | Baris buku besar bisa dibaca tanpa izin, lintas cabang. | DECIDED (pembatasan tambahan disetujui) |
+| SEC-2 | Nama relasi dari request (`select`, `with`) hanya boleh relasi yang dideklarasikan model; nama kolom dari request atau widget hanya kolom model yang tidak `$hidden`; `joins` hanya ke tabel yang berelasi, tanpa alias dan tanpa memilih kolom, tidak ke tabel kredensial atau keuangan. Termasuk: relasi pada template cetak dan token email, kolom chart dan number card, `token`/`refresh_token` `UserProvider` disembunyikan (`$hidden`), dan relasi `Item::variants` dideklarasikan untuk form Aset. Relasi yang tidak dideklarasikan kini tidak dimuat. | Nama method dari request dan isi template dipanggil bebas (tabel bisa dikosongkan); `joins` dan token email bisa membaca hash password. | DECIDED (diperbaiki sekarang) |
+| SEC-3 | Baris GL tanpa `branch_id` tetap terlihat oleh cabang mana pun untuk sekarang. Pengisian `branch_id` pada GL (saat posting dan data lama) menjadi tugas lanjutan. | Proses posting di basis ini tidak mengisi `branch_id`; menyembunyikannya mengosongkan halaman buku besar bagi cabang. | DECIDED (sementara) |
+| SEC-4 | Kebocoran data keuangan lewat dropdown dan pengambilan record dengan `id` pada `POST /model` ditangani sebagai tugas terpisah. | Jalur itu dipakai form lintas modul. | DECIDED (ditunda ke tugas terpisah) |
 
 ## Penyimpangan dan Usulan Perubahan Spec
 

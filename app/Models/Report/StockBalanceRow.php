@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\HasBranch;
 
 /**
@@ -16,6 +18,7 @@ use App\Traits\HasBranch;
  */
 class StockBalanceRow extends Model {
     use DataTable, HasBranch;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_stock_balances';
     protected $guarded                      = ['*'];
@@ -82,5 +85,14 @@ class StockBalanceRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return StockLedgerEntry::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

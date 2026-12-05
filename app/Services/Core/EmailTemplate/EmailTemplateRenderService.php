@@ -3,6 +3,7 @@
 namespace App\Services\Core\EmailTemplate;
 
 use App\Models\Core\EmailTemplate;
+use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Database\Eloquent\Model;
@@ -95,19 +96,38 @@ class EmailTemplateRenderService {
     }
 
     /**
-     * Substitusi setiap token whitelist dengan nilai data via data_get()
-     * (dot notation, tidak pernah mengeksekusi kode). Token yang tidak
-     * cocok pola whitelist, atau path-nya tidak ditemukan, dibiarkan
-     * kosong tanpa menggagalkan render token lain.
+     * `data_get()` bertahap dengan daftar-izin pada model: membaca atribut yang tak dikenal membuat Eloquent memanggil
+     * method bernama sama, jadi tiap segmen wajib atribut, relasi yang sudah dimuat, atau relasi yang dideklarasikan.
+     * Atribut `$hidden` (password, token) tidak pernah keluar.
+     *
+     * @param  list<string>  $segments
+     */
+    protected function readValue(mixed $value, array $segments): mixed {
+        foreach ($segments as $segment) {
+            if ($value instanceof Model && (\in_array($segment, $value->getHidden(), true)
+                || ! ($value->relationLoaded($segment) || $value->hasAttribute($segment) || LookupRelations::isDeclared($value::class, $segment)))) {
+                return null;
+            }
+            $value = data_get($value, $segment);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Substitusi setiap token whitelist dengan nilai data via readValue()
+     * (tidak pernah mengeksekusi kode). Token yang tidak cocok pola
+     * whitelist, atau path-nya tidak ditemukan, dibiarkan kosong tanpa
+     * menggagalkan render token lain.
      */
     protected function renderMergeTags(string $template, array $data): string {
         return preg_replace_callback(self::TOKEN_PATTERN, function ($match) use ($data) {
             [, $root, $accessorChain] = $match;
 
-            $path = $accessorChain === '' ? $root : $root . '.' . implode('.', explode('->', ltrim($accessorChain, '->')));
+            $segments = array_values(array_filter(explode('->', $accessorChain), fn (string $segment) => $segment !== ''));
 
             try {
-                $value = data_get($data, $path);
+                $value = $this->readValue($data[$root] ?? null, $segments);
             } catch (Throwable) {
                 return '';
             }

@@ -3,6 +3,7 @@
 namespace App\Services\Core\PrintTemplate;
 
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
+use App\Services\Core\Lookup\LookupRelations;
 use App\Utils;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -545,7 +546,8 @@ class RelationTrackerService {
 
             $relatedModel = $cachedRelatedModel;
         } else {
-            if (! static::isPublicZeroArgumentMethod($model, $method)) {
+            // Nama berasal dari isi template buatan pengguna: hanya relasi yang dideklarasikan yang boleh dipanggil.
+            if (! LookupRelations::isDeclared($model::class, $method) || ! $this->isPublicZeroArgumentMethod($model, $method)) {
                 $segmentCache[$segmentCacheKey] = false;
 
                 return null;
@@ -673,7 +675,7 @@ class RelationTrackerService {
 
         foreach ($parts as $relation) {
             // Check if method exists on current model
-            if (! method_exists($currentModel, $relation)) {
+            if (! LookupRelations::isDeclared($currentModel::class, $relation) || ! method_exists($currentModel, $relation)) {
                 return false;
             }
 

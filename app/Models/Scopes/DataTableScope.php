@@ -17,6 +17,7 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\DataTableConfigCache;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\Setting\SettingsService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
@@ -156,6 +157,19 @@ class DataTableScope implements Scope {
             return;
         }
 
+        self::constrainToActiveBranch($query);
+    }
+
+    /**
+     * Aturan cabang listing: cabang utama melihat semua baris, cabang lain hanya miliknya. Model dengan
+     * `branchFilterIncludesUnassigned()` juga menampilkan baris tanpa cabang. Dipakai juga oleh `LookupGuard`.
+     */
+    public static function constrainToActiveBranch(Builder $query): void {
+        $model = $query->getModel();
+        if (! \method_exists($model, 'getBranchColumn')) {
+            return;
+        }
+
         if (! session()->has('currentBranch')) {
             return;
         }
@@ -179,7 +193,14 @@ class DataTableScope implements Scope {
             return;
         }
 
-        $query->where($model->getTable() . '.' . $model::getBranchColumn(), $branch->id);
+        $column = $model->getTable() . '.' . $model::getBranchColumn();
+        if (! \method_exists($model, 'branchFilterIncludesUnassigned') || ! $model::branchFilterIncludesUnassigned()) {
+            $query->where($column, $branch->id);
+
+            return;
+        }
+
+        $query->where(fn (Builder $builder) => $builder->where($column, $branch->id)->orWhereNull($column));
     }
 
     protected function addDataTable(Builder $builder) {
@@ -389,11 +410,11 @@ class DataTableScope implements Scope {
             // with: map relasi => closure child-select (resolveForSafe) digabung relasi
             // manual dari ?with (tanpa closure). Key map menang bila duplikat.
             $with = $resolved['with'];
+            // `?with` datang dari request (halaman index maupun lookup): hanya relasi yang dideklarasikan model.
             if ($request->has('with')) {
-                foreach ((array) $request->with as $k => $v) {
-                    $rel = \is_int($k) ? $v : $k;
-                    if (\is_string($rel) && ! \array_key_exists($rel, $with)) {
-                        $with[$rel] = \is_int($k) ? null : $v;
+                foreach (LookupRelations::sanitize($modelClass, $request->input('with')) as $rel) {
+                    if (! \array_key_exists($rel, $with)) {
+                        $with[$rel] = null;
                     }
                 }
             }

@@ -5,9 +5,10 @@ namespace App\Services\Core;
 use App\Enums\Permission;
 use App\Models\Core\Chart;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
+use App\Services\Core\Lookup\LookupColumns;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Dispatcher 3 jalur TERPISAH TOTAL (mirror ERPNext `dashboard_chart.py::get()`):
@@ -51,7 +52,7 @@ class ChartService {
      */
     private function getGroupByChartConfig(Chart $chart, array $filters, PermissionChecker $checker): array {
         $modelClass = $chart->model_class;
-        if (! $modelClass || ! class_exists($modelClass)) {
+        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
             return ['labels' => [], 'datasets' => []];
         }
 
@@ -73,7 +74,10 @@ class ChartService {
             $sqlColumn = (new $modelClass)->{$meta['nameOfFunction']}()->getForeignKeyName();
         }
 
-        if (! Schema::hasColumn($table, $sqlColumn)) {
+        // Nama kolom tersimpan dari form pengguna dan disambung ke SQL mentah: hanya kolom model yang diterima.
+        $allowedColumns = LookupColumns::of($modelClass);
+        $aggregateless  = ($chart->group_by_type ?? 'count') === 'count';
+        if (! \in_array($sqlColumn, $allowedColumns, true) || (! $aggregateless && LookupColumns::match($modelClass, $chart->aggregate_function_based_on) === null)) {
             return ['labels' => [], 'datasets' => []];
         }
 
@@ -181,14 +185,14 @@ class ChartService {
      */
     private function getHeatmapChartConfig(Chart $chart, array $filters, ?int $year): array {
         $modelClass = $chart->model_class;
-        if (! $modelClass || ! class_exists($modelClass)) {
+        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
             return [];
         }
 
         $year      = $year ?? $chart->heatmap_year ?? (int) now()->format('Y');
         $dateField = $chart->based_on ?: 'created_at';
         $table     = (new $modelClass)->getTable();
-        if (! Schema::hasColumn($table, $dateField)) {
+        if (! \in_array($dateField, LookupColumns::of($modelClass), true)) {
             return [];
         }
 
@@ -216,7 +220,11 @@ class ChartService {
      */
     private function getTimeSeriesChartConfig(Chart $chart, array $filters, array $config): array {
         $modelClass = $chart->model_class;
-        if (! $modelClass || ! class_exists($modelClass)) {
+        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
+            return [];
+        }
+        if (LookupColumns::match($modelClass, $chart->based_on) === null
+            || (\in_array($chart->chart_source_type, ['sum', 'average'], true) && LookupColumns::match($modelClass, $chart->value_based_on) === null)) {
             return [];
         }
 
@@ -227,12 +235,12 @@ class ChartService {
             $startDate = $config['dateRange']['from'] ?? null;
             $endDate   = $config['dateRange']['to'] ?? null;
             $interval  = match ($chart->time_interval) {
-                'daily', 'day'         => 'day',
-                'weekly', 'week'       => 'week',
-                'monthly', 'month'     => 'month',
+                'daily', 'day' => 'day',
+                'weekly', 'week' => 'week',
+                'monthly', 'month' => 'month',
                 'quarterly', 'quarter' => 'quarter',
-                'yearly', 'year'       => 'year',
-                default                => 'month',
+                'yearly', 'year' => 'year',
+                default => 'month',
             };
             $locale      = $config['locale'] ?? app()->getLocale();
             $timeBasedOn = $chart->based_on;

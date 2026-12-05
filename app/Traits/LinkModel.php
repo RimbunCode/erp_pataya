@@ -186,6 +186,26 @@ trait LinkModel {
         return [];
     }
 
+    /**
+     * Relasi yang dideklarasikan developer di luar `configColumns`, dipakai daftar-izin `LookupRelations`. Hanya
+     * membaca daftar; tidak ada method relasi yang dipanggil.
+     *
+     * @return list<string>
+     */
+    public static function developerRelationPaths(): array {
+        $paths = [];
+        foreach (static::loadRelationsOnShow() ?? [] as $key => $relation) {
+            $paths[] = \is_int($key) ? $relation : $key;
+        }
+
+        return \array_values(\array_filter([
+            ...$paths,
+            ...\array_values((new static)->with),
+            ...((static::$is_submitable ?? false) ? ['approvalable', 'amendedFrom'] : []),
+            static::$parentRelation ?? null,
+        ], 'is_string'));
+    }
+
     public static function getRelationKeys(bool $filterCustomRelation = true, array $relations = []) {
         $defaultRelations = [
             ...static::loadRelationsOnShow() ?? [],
@@ -524,12 +544,12 @@ trait LinkModel {
         // Mapping pakai match
         $phpType = match ($type) {
             'int', 'tinyint', 'smallint', 'mediumint', 'bigint', 'decimal', 'float', 'double', 'real', 'year' => 'number',
-            'varchar', 'char', 'text', 'tinytext', 'mediumtext', 'longtext', 'enum', 'set'                    => 'string',
-            'date'                                                                                            => 'date',
-            'datetime', 'timestamp'                                                                           => 'datetime',
-            'time'                                                                                            => 'time',
-            'blob', 'binary', 'varbinary'                                                                     => 'binary',
-            default                                                                                           => 'mixed',
+            'varchar', 'char', 'text', 'tinytext', 'mediumtext', 'longtext', 'enum', 'set' => 'string',
+            'date' => 'date',
+            'datetime', 'timestamp' => 'datetime',
+            'time' => 'time',
+            'blob', 'binary', 'varbinary' => 'binary',
+            default => 'mixed',
         };
 
         $cast = $casts[$dataColumn['name']] ?? null;
@@ -563,14 +583,14 @@ trait LinkModel {
                 ])
             ) {
                 $phpType = match ($cast) {
-                    Json::class                                             => 'json',
-                    FormStatusCast::class                                   => 'formStatus',
-                    FormStatusesCast::class                                 => 'formStatuses',
+                    Json::class             => 'json',
+                    FormStatusCast::class   => 'formStatus',
+                    FormStatusesCast::class => 'formStatuses',
                     'integer', 'decimal', 'float', 'double', 'real', 'year' => 'number',
-                    'immutable_date', 'date'                                => 'date',
-                    'immutable_datetime', 'datetime', 'timestamp'           => 'datetime',
-                    'time'                                                  => 'time',
-                    default                                                 => $cast,
+                    'immutable_date', 'date' => 'date',
+                    'immutable_datetime', 'datetime', 'timestamp' => 'datetime',
+                    'time'  => 'time',
+                    default => $cast,
                 };
             }
         }

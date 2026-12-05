@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Pemakaian Sparepart: pembacaan read-only atas view report_sparepart_usages,
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class SparepartUsageRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_sparepart_usages';
     protected $guarded                      = ['*'];
@@ -84,5 +87,14 @@ class SparepartUsageRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return AssetService::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

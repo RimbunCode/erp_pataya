@@ -39,6 +39,11 @@ class Item extends Model {
         ];
     }
 
+    /** `uoms` dan `barcodes` (koleksi terhitung untuk halaman detail) bukan relasi: tidak boleh diminta dari request. */
+    public static function developerRelationPaths(): array {
+        return array_values(array_diff(parent::developerRelationPaths(), ['uoms', 'barcodes']));
+    }
+
     public string $formComponent = 'Inventory/Items/Form';
     public string $translateKey  = 'inventory.item';
 
@@ -87,6 +92,10 @@ class Item extends Model {
             'ignore' => true,
         ],
         'defaultUom' => [
+            'ignore' => true,
+        ],
+        // Dideklarasikan agar lolos daftar-izin lookup: form Aset memintanya lewat `with`.
+        'variants' => [
             'ignore' => true,
         ],
     ];
