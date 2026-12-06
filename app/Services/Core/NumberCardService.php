@@ -5,9 +5,9 @@ namespace App\Services\Core;
 use App\Models\Core\NumberCard;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
@@ -26,26 +26,30 @@ class NumberCardService {
 
     public function __construct(private CustomChartSourceRegistry $customSources) {}
 
-    /** @param  array<string,mixed>  $filters  filter tree (FilterEvaluator) */
-    public function getValue(NumberCard $card, array $filters = []): float {
+    /**
+     * @param  array<string,mixed>  $filters  filter tree (FilterEvaluator)
+     * @param  string  $viewerScope  penanda konteks pemirsa untuk kunci cache (`WidgetSourceAccess::cacheScope()`)
+     * @param  string|null  $creatorId  batasi pada data buatan pengguna ini (`WidgetSourceAccess::creatorScope()`)
+     */
+    public function getValue(NumberCard $card, array $filters = [], string $viewerScope = '', ?string $creatorId = null): float {
         if ($card->source_type === 'custom') {
             $result = $this->customSources->resolve($card->method, $filters);
 
             return (float) ($result['value'] ?? 0);
         }
 
-        return $this->computeResult($card, $filters)['value'];
+        return $this->computeResult($card, $filters, $viewerScope, $creatorId)['value'];
     }
 
     /**
      * IF pembanding hasilnya 0, THEN null (bukan pembagian oleh nol) — Requirement 2.3.
      */
-    public function getPercentageDifference(NumberCard $card, array $filters, float $result): ?float {
+    public function getPercentageDifference(NumberCard $card, array $filters, float $result, string $viewerScope = '', ?string $creatorId = null): ?float {
         if (! $card->show_percentage_stats) {
             return null;
         }
 
-        $previous = $this->computeResult($card, $filters)['previous'];
+        $previous = $this->computeResult($card, $filters, $viewerScope, $creatorId)['previous'];
 
         if ($previous === null || $previous == 0.0) {
             return null;
@@ -76,23 +80,24 @@ class NumberCardService {
      * @param  array<string,mixed>  $filters
      * @return array{value: float, previous: ?float}
      */
-    private function computeResult(NumberCard $card, array $filters): array {
-        $modelClass = $card->model_class;
-        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
+    private function computeResult(NumberCard $card, array $filters, string $viewerScope, ?string $creatorId): array {
+        $modelClass = WidgetSourceAccess::canonical($card->model_class);
+        if ($modelClass === null) {
             return ['value' => 0.0, 'previous' => null];
         }
 
         $cacheKey = 'number_card_result:' . $card->id . ':' . $card->updated_at?->timestamp
-            . ':' . md5(json_encode($filters));
+            . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($card, $modelClass, $filters) {
+        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($card, $modelClass, $filters, $creatorId) {
             $table = (new $modelClass)->getTable();
             $query = $modelClass::query();
+            WidgetSourceAccess::constrainToCreator($query, $creatorId);
 
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
-            // Nama kolom tersimpan dari form pengguna dan disambung ke SQL mentah: hanya kolom model yang diterima.
+            // Hanya kolom sah milik model sumber yang diterima; nama kolom selalu dikutip lewat grammar database.
             $column = $card->function === 'count' ? '*' : LookupColumns::match($modelClass, $card->aggregate_function_based_on);
             if ($column === null) {
                 return ['value' => 0.0, 'previous' => null];
@@ -108,7 +113,7 @@ class NumberCardService {
                 ? [$this->resolveAsOfDate($card->stats_time_interval)->toDateTimeString()]
                 : [];
 
-            $expr = $this->conditionalAggregateExpression($card->function, $column);
+            $expr = $this->conditionalAggregateExpression($card->function, $query->getQuery()->getGrammar()->wrap($column));
             $row  = $query
                 ->selectRaw(
                     \sprintf($expr, '1=1') . ' as value, ' . \sprintf($expr, $cutoffSql) . ' as previous',

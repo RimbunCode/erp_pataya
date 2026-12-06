@@ -6,8 +6,9 @@ use App\Enums\Permission;
 use App\Models\Core\Chart;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -29,55 +30,51 @@ class ChartService {
 
     public function __construct(private CustomChartSourceRegistry $customSources) {}
 
-    /** @param  array<string,mixed>  $filters filter tree (FilterEvaluator) */
-    public function getData(Chart $chart, array $filters, PermissionChecker $checker, array $config = []): array {
+    /**
+     * @param  array<string,mixed>  $filters  filter tree (FilterEvaluator)
+     * @param  string  $viewerScope  penanda konteks pemirsa untuk kunci cache (`WidgetSourceAccess::cacheScope()`)
+     * @param  string|null  $creatorId  batasi pada data buatan pengguna ini (`WidgetSourceAccess::creatorScope()`)
+     * @param  Request|null  $request  pengguna yang membuka chart; menentukan label relasi pada chart pengelompokan
+     */
+    public function getData(Chart $chart, array $filters, PermissionChecker $checker, array $config = [], string $viewerScope = '', ?string $creatorId = null, ?Request $request = null): array {
         if ($chart->chart_source_type === 'custom') {
             return $this->customSources->resolve($chart->method, $filters);
         }
 
         if ($chart->chart_source_type === 'group_by') {
-            return $this->getGroupByChartConfig($chart, $filters, $checker);
+            return $this->getGroupByChartConfig($chart, $filters, $checker, $viewerScope, $creatorId, $request);
         }
 
         if ($chart->visual_type === 'heatmap') {
-            return $this->getHeatmapChartConfig($chart, $filters, $config['heatmap_year'] ?? null);
+            return $this->getHeatmapChartConfig($chart, $filters, $config['heatmap_year'] ?? null, $viewerScope, $creatorId);
         }
 
-        return $this->getTimeSeriesChartConfig($chart, $filters, $config);
+        return $this->getTimeSeriesChartConfig($chart, $filters, $config, $viewerScope, $creatorId);
     }
 
     /**
      * Requirement 5: agregat per NILAI DISTINCT `group_by_based_on`
      * (BUKAN per periode waktu), urut desc, limit `number_of_groups`.
      */
-    private function getGroupByChartConfig(Chart $chart, array $filters, PermissionChecker $checker): array {
-        $modelClass = $chart->model_class;
-        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
+    private function getGroupByChartConfig(Chart $chart, array $filters, PermissionChecker $checker, string $viewerScope, ?string $creatorId, ?Request $request): array {
+        $modelClass = WidgetSourceAccess::canonical($chart->model_class);
+        if ($modelClass === null) {
             return ['labels' => [], 'datasets' => []];
         }
-
-        $table      = (new $modelClass)->getTable();
-        $groupField = $chart->group_by_based_on;
-        if (! $groupField) {
-            return ['labels' => [], 'datasets' => []];
-        }
-
-        $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
-        $meta    = $columns[$groupField] ?? null;
 
         // `group_by_based_on` bisa berupa nama RELASI (mis. 'dashboard', bukan
-        // 'dashboard_id') — getColumns() meta relasi di-key by nama relasi,
-        // bukan nama kolom FK fisik (lihat DashboardController::quickList()
-        // pola yang sama). Kolom SQL asli utk GROUP BY tetap FK fisiknya.
-        $sqlColumn = $groupField;
-        if (($meta['type'] ?? null) === 'relation' && ! empty($meta['nameOfFunction'])) {
-            $sqlColumn = (new $modelClass)->{$meta['nameOfFunction']}()->getForeignKeyName();
+        // 'dashboard_id') — kolom SQL utk GROUP BY adalah FK fisiknya. Nama
+        // kolom hanya diterima bila kolom sah milik model sumber:
+        // hanya kolom model yang diterima (`WidgetSourceAccess::groupByColumn`).
+        $group = WidgetSourceAccess::groupByColumn($modelClass, $chart->group_by_based_on);
+        if ($group === null) {
+            return ['labels' => [], 'datasets' => []];
         }
-
-        // Nama kolom tersimpan dari form pengguna dan disambung ke SQL mentah: hanya kolom model yang diterima.
-        $allowedColumns = LookupColumns::of($modelClass);
-        $aggregateless  = ($chart->group_by_type ?? 'count') === 'count';
-        if (! \in_array($sqlColumn, $allowedColumns, true) || (! $aggregateless && LookupColumns::match($modelClass, $chart->aggregate_function_based_on) === null)) {
+        $sqlColumn     = $group['column'];
+        $meta          = $group['meta'];
+        $columns       = collect($modelClass::getColumns(1))->keyBy('name')->all();
+        $aggregateless = ($chart->group_by_type ?? 'count') === 'count';
+        if (! $aggregateless && LookupColumns::match($modelClass, $chart->aggregate_function_based_on) === null) {
             return ['labels' => [], 'datasets' => []];
         }
 
@@ -89,17 +86,19 @@ class ChartService {
         // di-share ke user LAIN dengan hasil `can()` yang sama, tanpa perlu
         // "identitas" checker yang bisa dibangun manual lepas dari session.
         $relatedClass     = ($meta['type'] ?? null) === 'relation' ? ($meta['related'] ?? null) : null;
-        $canSelectRelated = $relatedClass && $checker->can($relatedClass, Permission::Select);
+        $canSelectRelated = $this->canReadRelated($relatedClass, $checker, $request);
 
         $cacheKey = 'chart_group_by:' . $chart->id . ':' . $chart->updated_at?->timestamp
-            . ':' . (int) $canSelectRelated . ':' . md5(json_encode($filters));
+            . ':' . (int) $canSelectRelated . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $columns, $sqlColumn, $meta, $checker) {
+        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $columns, $sqlColumn, $meta, $canSelectRelated, $creatorId) {
             $query = $modelClass::query();
+            WidgetSourceAccess::constrainToCreator($query, $creatorId);
             (new FilterEvaluator($columns))->apply($query, $filters);
 
+            $grammar  = $query->getQuery()->getGrammar();
             $aggFunc  = $chart->group_by_type ?? 'count';
-            $aggField = $aggFunc === 'count' ? '*' : $chart->aggregate_function_based_on;
+            $aggField = $aggFunc === 'count' ? '*' : $grammar->wrap($chart->aggregate_function_based_on);
             $alias    = 'agg_value';
 
             $selectRaw = match ($aggFunc) {
@@ -109,19 +108,36 @@ class ChartService {
             };
 
             $rows = $query
-                ->selectRaw("{$sqlColumn} as group_key, {$selectRaw}")
+                ->selectRaw($grammar->wrap($sqlColumn) . " as group_key, {$selectRaw}")
                 ->groupBy($sqlColumn)
                 ->orderByDesc($alias)
                 ->when($chart->number_of_groups, fn ($q) => $q->limit($chart->number_of_groups))
                 ->get();
 
-            $labels = $this->resolveGroupLabels($rows->pluck('group_key')->all(), $meta, $checker);
+            $labels = $this->resolveGroupLabels($rows->pluck('group_key')->all(), $meta, $canSelectRelated);
 
             return [
                 'labels'   => $labels,
                 'datasets' => [['name' => $chart->chart_name, 'values' => $rows->pluck($alias)->map(fn ($v) => (float) $v)->all()]],
             ];
         });
+    }
+
+    /**
+     * Label relasi hanya untuk pengguna yang boleh membaca penuh model relasinya (aturan yang sama dengan model
+     * sumber: model terbatas wajib izin baca penuh, `only_creator` tidak cukup). Tanpa request (proses sistem) hanya
+     * model biasa yang diizinkan lewat `$checker`.
+     */
+    private function canReadRelated(mixed $related, PermissionChecker $checker, ?Request $request): bool {
+        $canonical = WidgetSourceAccess::canonical($related);
+        if ($canonical === null) {
+            return false;
+        }
+        if ($request !== null) {
+            return WidgetSourceAccess::canReadFully($request, $canonical);
+        }
+
+        return ! WidgetSourceAccess::isRestricted($canonical) && $checker->can($canonical, Permission::Select);
     }
 
     /**
@@ -138,7 +154,7 @@ class ChartService {
      * lihat getColumns() — utk `status` selalu `valueTrans: "status"`,
      * cocok dgn `FormStatus::label()`: `__("status.{value}")`).
      */
-    private function resolveGroupLabels(array $rawKeys, ?array $columnMeta, PermissionChecker $checker): array {
+    private function resolveGroupLabels(array $rawKeys, ?array $columnMeta, bool $canReadRelated): array {
         if (in_array($columnMeta['type'] ?? null, ['formStatus', 'formStatuses'], true) && ! empty($columnMeta['valueTrans'])) {
             return array_map(function ($k) use ($columnMeta) {
                 if ($k === null) {
@@ -156,7 +172,7 @@ class ChartService {
         }
 
         $related = $columnMeta['related'];
-        if (! $checker->can($related, Permission::Select)) {
+        if (! $canReadRelated) {
             return array_map(fn ($k) => $k ?? 'Not Specified', $rawKeys);
         }
 
@@ -183,30 +199,30 @@ class ChartService {
     /**
      * Requirement 6: count per hari dalam `heatmap_year`.
      */
-    private function getHeatmapChartConfig(Chart $chart, array $filters, ?int $year): array {
-        $modelClass = $chart->model_class;
-        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
+    private function getHeatmapChartConfig(Chart $chart, array $filters, ?int $year, string $viewerScope, ?string $creatorId): array {
+        $modelClass = WidgetSourceAccess::canonical($chart->model_class);
+        if ($modelClass === null) {
             return [];
         }
 
         $year      = $year ?? $chart->heatmap_year ?? (int) now()->format('Y');
         $dateField = $chart->based_on ?: 'created_at';
-        $table     = (new $modelClass)->getTable();
-        if (! \in_array($dateField, LookupColumns::of($modelClass), true)) {
+        if (LookupColumns::match($modelClass, $dateField) === null) {
             return [];
         }
 
         $cacheKey = 'chart_heatmap:' . $chart->id . ':' . $chart->updated_at?->timestamp
-            . ':' . $year . ':' . md5(json_encode($filters));
+            . ':' . $year . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year) {
-            $query   = $modelClass::query();
+        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year, $creatorId) {
+            $query = $modelClass::query();
+            WidgetSourceAccess::constrainToCreator($query, $creatorId);
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
             $rows = $query
                 ->whereBetween($dateField, ["{$year}-01-01 00:00:00", "{$year}-12-31 23:59:59"])
-                ->selectRaw("DATE({$dateField}) as day, COUNT(*) as total")
+                ->selectRaw('DATE(' . $query->getQuery()->getGrammar()->wrap($dateField) . ') as day, COUNT(*) as total')
                 ->groupBy('day')
                 ->pluck('total', 'day');
 
@@ -218,9 +234,9 @@ class ChartService {
      * Requirement 4: pindah apa adanya dari `WidgetController::getChartData()`
      * lama — bucket per `time_interval` dalam rentang `timespan`.
      */
-    private function getTimeSeriesChartConfig(Chart $chart, array $filters, array $config): array {
-        $modelClass = $chart->model_class;
-        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
+    private function getTimeSeriesChartConfig(Chart $chart, array $filters, array $config, string $viewerScope, ?string $creatorId): array {
+        $modelClass = WidgetSourceAccess::canonical($chart->model_class);
+        if ($modelClass === null) {
             return [];
         }
         if (LookupColumns::match($modelClass, $chart->based_on) === null
@@ -229,9 +245,9 @@ class ChartService {
         }
 
         $cacheKey = 'chart_timeseries:' . $chart->id . ':' . $chart->updated_at?->timestamp
-            . ':' . md5(json_encode([$filters, $config]));
+            . ':' . md5(json_encode([$filters, $config])) . ':' . $viewerScope;
 
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config) {
+        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config, $creatorId) {
             $startDate = $config['dateRange']['from'] ?? null;
             $endDate   = $config['dateRange']['to'] ?? null;
             $interval  = match ($chart->time_interval) {
@@ -242,8 +258,11 @@ class ChartService {
                 'yearly', 'year'       => 'year',
                 default                => 'month',
             };
-            $locale      = $config['locale'] ?? app()->getLocale();
-            $timeBasedOn = $chart->based_on;
+            $locale = $config['locale'] ?? app()->getLocale();
+            $query  = $modelClass::query();
+            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            $grammar     = $query->getQuery()->getGrammar();
+            $timeBasedOn = $grammar->wrap($chart->based_on);
 
             $periodExpression = match ($interval) {
                 'day'     => "DATE_FORMAT($timeBasedOn, '%Y-%m-%d')",
@@ -253,8 +272,7 @@ class ChartService {
                 'year'    => "DATE_FORMAT($timeBasedOn, '%Y')",
                 default   => "DATE_FORMAT($timeBasedOn, '%Y-%m')",
             };
-            $valueBasedOn = $chart->value_based_on;
-            $query        = $modelClass::query();
+            $valueBasedOn = \in_array($chart->chart_source_type, ['sum', 'average'], true) ? $grammar->wrap($chart->value_based_on) : null;
             $columns      = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
@@ -272,7 +290,7 @@ class ChartService {
             }
 
             if ($startDate && $endDate) {
-                $query->whereBetween($timeBasedOn, [$startDate, $endDate]);
+                $query->whereBetween($chart->based_on, [$startDate, $endDate]);
             }
             $data = $query->groupBy('period')->orderBy('period')->get();
 
