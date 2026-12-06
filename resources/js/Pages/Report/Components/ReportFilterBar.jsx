@@ -50,13 +50,14 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
         const id = `report-filter-${field.key}`;
         const current = values[field.key] ?? "";
 
-        if (field.type === "date") {
+        // `month` = masa pajak (`YYYY-MM`), dikirim apa adanya ke server.
+        if (field.type === "date" || field.type === "month") {
           return (
             <div key={field.key} className="flex flex-col gap-1.5">
               <Label htmlFor={id}>{field.label}</Label>
               <Input
                 id={id}
-                type="date"
+                type={field.type}
                 value={current || (field.default ?? "")}
                 onChange={(event) => change(field.key, event.target.value)}
               />
