@@ -38,26 +38,7 @@ final class FinanceReportNotices {
         if ($comparison !== null && $end !== null && ($comparison->to === null || $comparison->to > $end)) {
             $end = $comparison->to;
         }
-        $lag = $this->lag->forRange($end, $filter->branchId());
-
-        $total = $lag['pending'] + $lag['failed'];
-
-        if ($total > 0 || $lag['undetermined']) {
-            $messages = [];
-            if ($total > 0) {
-                $messages[] = __('report.finance.notice.posting_lag', ['total' => $total, 'pending' => $lag['pending'], 'failed' => $lag['failed']]);
-            }
-            if ($lag['undetermined']) {
-                $messages[] = __('report.finance.notice.posting_lag_undetermined');
-            }
-            $canMonitor = $permissions->can(GlPostingStatus::class, Permission::Select);
-            $notices[]  = $this->notice(
-                'posting_lag',
-                implode(' ', $messages),
-                $canMonitor ? route('gl-posting-statuses.index') : null,
-                $canMonitor ? __('report.finance.notice.posting_lag_link') : null,
-            );
-        }
+        array_push($notices, ...$this->postingLag($end, $filter->branchId(), $permissions));
 
         $state = $this->balances->projectionState();
         if ($state !== BalanceProjectionStatus::STATE_OK) {
@@ -70,6 +51,35 @@ final class FinanceReportNotices {
         }
 
         return $notices;
+    }
+
+    /**
+     * Posting yang belum masuk buku besar sampai akhir hari `$end` (Requirement 9.1).
+     *
+     * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}> kosong bila tidak ada
+     */
+    public function postingLag(?string $end, ?string $branchId, PermissionChecker $permissions): array {
+        $lag   = $this->lag->forRange($end, $branchId);
+        $total = $lag['pending'] + $lag['failed'];
+        if ($total === 0 && ! $lag['undetermined']) {
+            return [];
+        }
+
+        $messages = [];
+        if ($total > 0) {
+            $messages[] = __('report.finance.notice.posting_lag', ['total' => $total, 'pending' => $lag['pending'], 'failed' => $lag['failed']]);
+        }
+        if ($lag['undetermined']) {
+            $messages[] = __('report.finance.notice.posting_lag_undetermined');
+        }
+        $canMonitor = $permissions->can(GlPostingStatus::class, Permission::Select);
+
+        return [$this->notice(
+            'posting_lag',
+            implode(' ', $messages),
+            $canMonitor ? route('gl-posting-statuses.index') : null,
+            $canMonitor ? __('report.finance.notice.posting_lag_link') : null,
+        )];
     }
 
     /**

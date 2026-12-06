@@ -50,6 +50,9 @@ final class PartyLedgerService {
     /** Jumlah baris statement yang isinya dimuat per query. */
     private const STATEMENT_BATCH = 500;
 
+    /** Panjang daftar id per query saat menyusun open item: cukup besar agar satu kelompok pihak umumnya satu query. */
+    private const OPEN_ITEM_BATCH = 5000;
+
     public function __construct(
         private readonly ControlAccountSet $controlAccounts,
         private readonly FiscalPeriodService $periods,
@@ -119,15 +122,17 @@ final class PartyLedgerService {
     /**
      * Pihak yang punya baris akun kontrol sampai akhir hari `$asOf`, urut jenis lalu id, dibaca per kelompok.
      *
+     * @param  string|null  $type  batasi ke satu jenis pihak (morph class); null = semua
      * @return iterable<array{type: string, id: string}>
      */
-    public function partiesWithEntries(CarbonInterface|string $asOf, int $chunk = 500): iterable {
+    public function partiesWithEntries(CarbonInterface|string $asOf, int $chunk = 500, ?string $type = null): iterable {
         $end    = $this->endExclusive($asOf);
         $cursor = null;
         do {
             $parties = $this->base(null)
                 ->whereNotNull('gl.partyable_type')
                 ->whereNotNull('gl.partyable_id')
+                ->when($type !== null, fn (Builder $query) => $query->where('gl.partyable_type', $type))
                 ->where('gl.transaction_date', '<', $end)
                 ->when($cursor !== null, fn (Builder $query) => $query->where(fn (Builder $after) => $after
                     ->where('gl.partyable_type', '>', $cursor['type'])
@@ -152,12 +157,13 @@ final class PartyLedgerService {
      * tidak ikut dikecualikan: sumber jurnalnya bukan Sales Invoice, Purchase Invoice, atau Payment Entry (retur
      * termasuk jenis invoice) DAN barisnya merujuk sumber jurnal itu sendiri; jurnal tanpa sumber: merujuk jurnalnya.
      *
+     * @param  list<string>|null  $accountIds  batasi ke akun kontrol tertentu; null = semuanya
      * @return array<string, array<string, string>> jenis pihak => id pihak => saldo debit - kredit, 4 desimal
      */
-    public function balancesOutsideSubledger(CarbonInterface|string $asOf): array {
+    public function balancesOutsideSubledger(CarbonInterface|string $asOf, ?array $accountIds = null): array {
         $journal = (new Journal)->getMorphClass();
 
-        $rows = $this->base(null)
+        $rows = $this->base($accountIds)
             ->whereNotNull('gl.partyable_type')
             ->whereNotNull('gl.partyable_id')
             ->where('gl.transaction_date', '<', $this->endExclusive($asOf))
@@ -180,6 +186,179 @@ final class PartyLedgerService {
         }
 
         return $balances;
+    }
+
+    /**
+     * Saldo seluruh pihak satu jenis (baris berpihak lengkap) pada akhir hari `$asOf`.
+     *
+     * @param  list<string>|null  $accountIds  batasi ke akun kontrol tertentu; null = semuanya
+     * @return string saldo debit - kredit, 4 desimal
+     */
+    public function balanceOfPartyType(string $type, CarbonInterface|string $asOf, ?array $accountIds = null): string {
+        return $this->net(
+            $this->base($accountIds)
+                ->where('gl.partyable_type', $type)
+                ->whereNotNull('gl.partyable_id')
+                ->where('gl.transaction_date', '<', $this->endExclusive($asOf)),
+        );
+    }
+
+    /**
+     * Ringkasan mutasi satu pihak untuk statement yang dibaca per halaman atau per potongan (Finance Fase 5,
+     * Requirement 7.5 dan 12.2): sama dengan `statement()`, tanpa memuat barisnya. `$from`/`$to` boleh kosong.
+     *
+     * `$branchId` menyaring cabang BARIS jurnal (bukan cabang dokumen), seperti laporan buku besar lain.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return array{opening: string, closing: string, total_debit: string, total_credit: string, count: int}
+     */
+    public function statementTotals(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId = null): array {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $opening = $start === null
+            ? (string) BigDecimal::zero()->toScale(self::SCALE)
+            : $this->net($this->partyLines($type, $id, $branchId)->where('gl.transaction_date', '<', $start));
+        $movement = $this->partyLines($type, $id, $branchId, $start, $end)
+            ->selectRaw('COUNT(*) as line_count, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+            ->first();
+        $debit  = $this->amount($movement->sum_debit);
+        $credit = $this->amount($movement->sum_credit);
+
+        return [
+            'opening'      => $opening,
+            'closing'      => (string) BigDecimal::of($opening)->plus($debit)->minus($credit)->toScale(self::SCALE),
+            'total_debit'  => (string) $debit->toScale(self::SCALE),
+            'total_credit' => (string) $credit->toScale(self::SCALE),
+            'count'        => (int) $movement->line_count,
+        ];
+    }
+
+    /**
+     * Satu halaman statement, urut tanggal transaksi, jurnal, nomor baris, id. `carried` adalah saldo sebelum baris
+     * pertama halaman: saldo awal ditambah mutasi baris-baris sebelumnya.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return array{carried: string, rows: list<array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}>}
+     */
+    public function statementPage(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId, int $offset, int $limit): array {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $carried = BigDecimal::of($this->statementTotals($party, $from, $to, $branchId)['opening']);
+        if ($offset > 0) {
+            $before = DB::query()
+                ->fromSub($this->orderedPartyLines($this->partyLines($type, $id, $branchId, $start, $end))->select(['gl.debit', 'gl.credit'])->limit($offset), 'prior')
+                ->selectRaw('COALESCE(SUM(debit), 0) as sum_debit, COALESCE(SUM(credit), 0) as sum_credit')
+                ->first();
+            $carried = $carried->plus($this->amount($before->sum_debit))->minus($this->amount($before->sum_credit));
+        }
+
+        $lines = $this->orderedPartyLines($this->partyLines($type, $id, $branchId, $start, $end))
+            ->offset($offset)
+            ->limit($limit)
+            ->get($this->statementColumns());
+
+        $running = $carried;
+        $rows    = [];
+        foreach ($lines as $line) {
+            $running = $running->plus($this->amount($line->debit))->minus($this->amount($line->credit));
+            $rows[]  = $this->statementRow($line, $running);
+        }
+
+        return ['carried' => (string) $carried->toScale(self::SCALE), 'rows' => $rows];
+    }
+
+    /**
+     * Seluruh baris statement untuk ekspor, dibaca per potongan dengan penanda posisi (bukan offset). Pemanggil
+     * membungkusnya dalam satu transaksi bila ringkasan dan baris harus berasal dari keadaan yang sama.
+     *
+     * @param  Model|array{type: string, id: string}  $party
+     * @return Generator<int, array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}>
+     */
+    public function statementCursor(Model|array $party, CarbonInterface|string|null $from, CarbonInterface|string|null $to, ?string $branchId = null, int $chunk = 1000): Generator {
+        [$type, $id]   = $this->partyKey($party);
+        [$start, $end] = $this->statementBounds($from, $to);
+
+        $running = BigDecimal::of($this->statementTotals($party, $from, $to, $branchId)['opening']);
+        $last    = null;
+        do {
+            $query = $this->partyLines($type, $id, $branchId, $start, $end);
+            if ($last !== null) {
+                // Syarat tanggal terpisah supaya indeks pihak dan tanggal terpakai.
+                $query->where('gl.transaction_date', '>=', $last->transaction_date)
+                    ->whereRaw('(gl.transaction_date, gl.journal_id, COALESCE(gl.line_no, 0), gl.id) > (?, ?, ?, ?)', [
+                        (string) $last->transaction_date, (string) $last->journal_id, (int) ($last->line_no ?? 0), (string) $last->id,
+                    ]);
+            }
+            $lines = $this->orderedPartyLines($query)->limit($chunk)->get($this->statementColumns());
+            foreach ($lines as $line) {
+                $running = $running->plus($this->amount($line->debit))->minus($this->amount($line->credit));
+                $last    = $line;
+                yield $this->statementRow($line, $running);
+            }
+        } while ($lines->count() === $chunk);
+    }
+
+    /**
+     * @return array{0: string|null, 1: string|null} awal (inklusif) dan akhir (eksklusif) dalam zona penyimpanan
+     *
+     * @throws InvalidArgumentException bila `$from` jatuh sesudah `$to`
+     */
+    private function statementBounds(CarbonInterface|string|null $from, CarbonInterface|string|null $to): array {
+        $fromDay = $from === null ? null : $this->businessDay($from);
+        $toDay   = $to === null ? null : $this->businessDay($to);
+        if ($fromDay !== null && $toDay !== null && $fromDay > $toDay) {
+            throw new InvalidArgumentException("Statement start date {$fromDay} is after end date {$toDay}.");
+        }
+
+        return [$fromDay === null ? null : $this->startOf($fromDay), $toDay === null ? null : $this->endOf($toDay)];
+    }
+
+    private function partyLines(string $type, string $id, ?string $branchId, ?string $start = null, ?string $end = null): Builder {
+        return $this->base(null)
+            ->where('gl.partyable_type', $type)
+            ->where('gl.partyable_id', $id)
+            ->when($branchId !== null, fn (Builder $query) => $query->where('gl.branch_id', $branchId))
+            ->when($start !== null, fn (Builder $query) => $query->where('gl.transaction_date', '>=', $start))
+            ->when($end !== null, fn (Builder $query) => $query->where('gl.transaction_date', '<', $end));
+    }
+
+    private function orderedPartyLines(Builder $query): Builder {
+        return $query->orderBy('gl.transaction_date')
+            ->orderBy('gl.journal_id')
+            ->orderByRaw('COALESCE(gl.line_no, 0)')
+            ->orderBy('gl.id');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statementColumns(): array {
+        return [
+            'gl.id', 'gl.transaction_date', 'gl.journal_id', 'j.code as journal_code', 'gl.line_no', 'gl.account_id',
+            'gl.referenceable_type', 'gl.referenceable_id', 'gl.description', 'gl.debit', 'gl.credit',
+        ];
+    }
+
+    /**
+     * @return array{id: string, transaction_date: string, journal_id: string, journal_code: string, line_no: int|null, account_id: string, referenceable_type: string|null, referenceable_id: string|null, description: string|null, debit: string, credit: string, running_balance: string}
+     */
+    private function statementRow(object $line, BigDecimal $running): array {
+        return [
+            'id'                 => (string) $line->id,
+            'transaction_date'   => (string) $line->transaction_date,
+            'journal_id'         => (string) $line->journal_id,
+            'journal_code'       => (string) $line->journal_code,
+            'line_no'            => $line->line_no === null ? null : (int) $line->line_no,
+            'account_id'         => (string) $line->account_id,
+            'referenceable_type' => $line->referenceable_type,
+            'referenceable_id'   => $line->referenceable_id,
+            'description'        => $line->description,
+            'debit'              => (string) $this->amount($line->debit)->toScale(self::SCALE),
+            'credit'             => (string) $this->amount($line->credit)->toScale(self::SCALE),
+            'running_balance'    => (string) $running->toScale(self::SCALE),
+        ];
     }
 
     /**
@@ -330,98 +509,153 @@ final class PartyLedgerService {
         $day         = $this->businessDay($asOf);
 
         // Satu transaksi: pada REPEATABLE READ jurnal, dokumen, dan alokasi dibaca dari snapshot yang sama.
-        return DB::transaction(fn (): array => $this->readOpenItems($type, $id, $day));
+        return DB::transaction(fn (): array => $this->readOpenItems($type, [$id], $day)[$id] ?? []);
     }
 
     /**
-     * @return list<array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}>
+     * `openItems()` untuk banyak pihak sejenis sekaligus (Finance Fase 5, umur piutang/utang): isi tiap pihak sama
+     * dengan `openItems()` pihak itu, tetapi jumlah query tidak sebanding dengan jumlah pihak. Dokumen seluruh pihak yang
+     * diminta ditahan di memori, jadi pemanggil membatasi jumlah pihak per panggilan.
+     *
+     * @param  list<string>  $partyIds
+     * @return array<string, list<array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}>> id pihak => open item; pihak tanpa open item tidak ada
      */
-    private function readOpenItems(string $partyType, string $partyId, string $day): array {
-        $nets = $this->documentNets($partyType, $partyId, $this->endOf($day));
+    public function openItemsByParty(string $partyType, array $partyIds, CarbonInterface|string $asOf): array {
+        $day = $this->businessDay($asOf);
+        if ($partyIds === []) {
+            return [];
+        }
+
+        return DB::transaction(fn (): array => $this->readOpenItems($partyType, array_values($partyIds), $day));
+    }
+
+    /**
+     * Query dijalankan sekali untuk gabungan dokumen seluruh pihak; perhitungannya per pihak, dengan saringan alokasi
+     * (K-3) atas saldo dokumen milik pihak itu sendiri. Sebuah dokumen dapat tampil pada lebih dari satu pihak.
+     *
+     * @param  list<string>  $partyIds
+     * @return array<string, list<array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}>> id pihak => open item urut tanggal, kode, id
+     */
+    private function readOpenItems(string $partyType, array $partyIds, string $day): array {
+        $nets = $this->documentNets($partyType, $partyIds, $this->endOf($day));
         if ($nets === []) {
             return [];
         }
 
         $paymentType = (new PaymentEntry)->getMorphClass();
         $items       = [];
+        // Sekali per pembacaan: setiap panggilan membaca setting, jadi tidak boleh diulang per open item.
+        $timezone = $this->periods->companyTimezone();
 
         foreach ([new SalesInvoice, new PurchaseInvoice] as $invoice) {
             $type = $invoice->getMorphClass();
-            $ids  = array_keys($nets[$type] ?? []);
+            $ids  = $this->documentIds($nets, $type);
             if ($ids === []) {
                 continue;
             }
 
             $allocations = $this->allocationsAt($day, fn (Builder $query) => $query->where('allocatable_type', $type), 'allocatable_id', $ids);
             // Nota kredit yang bersumber dari retur di daftar ini mengurangi kredit terbukanya.
-            $credits = $this->allocationsAt($day, fn (Builder $query) => $query->where('source_type', $type), 'source_id', $ids);
+            $credits   = $this->allocationsAt($day, fn (Builder $query) => $query->where('source_type', $type), 'source_id', $ids);
+            $documents = $this->documentRows($invoice->getTable(), $ids, ['id', 'code', 'date', 'currency_code', 'amount', 'return_against_id']);
 
-            foreach ($this->documentRows($invoice->getTable(), $ids) as $document) {
-                // Hanya alokasi yang ujung satunya tercatat di sub-ledger pihak ini (K-3): pembayarannya, simetris dengan
-                // uang muka, atau retur sumber nota kreditnya.
-                $rows = [
-                    ...array_filter($allocations[$document->id] ?? [], fn (object $row): bool => $row->payment_entry_id !== null
-                        ? isset($nets[$paymentType][$row->payment_entry_id])
-                        : isset($nets[$row->source_type][$row->source_id])),
-                    ...array_filter($credits[$document->id] ?? [], fn (object $row): bool => isset($nets[$row->allocatable_type][$row->allocatable_id])),
-                ];
-                $amount      = $this->amount($document->amount);
-                $allocated   = $this->total($rows, 'allocated_amount');
-                $outstanding = $amount->minus($allocated);
-                if (! $outstanding->isPositive()) {
-                    continue;
+            foreach ($nets as $partyId => $own) {
+                foreach (array_keys($own[$type] ?? []) as $id) {
+                    $document = $documents[$id] ?? null;
+                    if ($document === null) {
+                        continue;
+                    }
+                    // Hanya alokasi yang ujung satunya tercatat di sub-ledger pihak ini (K-3): pembayarannya, simetris
+                    // dengan uang muka, atau retur sumber nota kreditnya.
+                    $rows = [
+                        ...array_filter($allocations[$document->id] ?? [], fn (object $row): bool => $row->payment_entry_id !== null
+                            ? isset($own[$paymentType][$row->payment_entry_id])
+                            : isset($own[$row->source_type][$row->source_id])),
+                        ...array_filter($credits[$document->id] ?? [], fn (object $row): bool => isset($own[$row->allocatable_type][$row->allocatable_id])),
+                    ];
+                    $amount      = $this->amount($document->amount);
+                    $allocated   = $this->total($rows, 'allocated_amount');
+                    $outstanding = $amount->minus($allocated);
+                    if (! $outstanding->isPositive()) {
+                        continue;
+                    }
+
+                    $isReturn = $document->return_against_id !== null;
+                    // Arah pelunasan: alokasi mengurangi piutang (debit) pada Sales Invoice dan utang (kredit) pada
+                    // Purchase Invoice; pada retur arahnya terbalik.
+                    $sign = ($invoice instanceof SalesInvoice) === $isReturn ? -1 : 1;
+                    $base = $own[$type][$document->id]->minus($this->total($rows, 'base_at_invoice_rate')->multipliedBy($sign));
+
+                    $items[$partyId][] = $this->openItem($isReturn ? 'credit' : 'invoice', $type, $document, $amount, $allocated, $outstanding, $base, $timezone);
                 }
-
-                $isReturn = $document->return_against_id !== null;
-                // Arah pelunasan: alokasi mengurangi piutang (debit) pada Sales Invoice dan utang (kredit) pada Purchase
-                // Invoice; pada retur arahnya terbalik.
-                $sign = ($invoice instanceof SalesInvoice) === $isReturn ? -1 : 1;
-                $base = $nets[$type][$document->id]->minus($this->total($rows, 'base_at_invoice_rate')->multipliedBy($sign));
-
-                $items[] = $this->openItem($isReturn ? 'credit' : 'invoice', $type, $document, $amount, $allocated, $outstanding, $base);
             }
         }
 
-        $paymentIds = array_keys($nets[$paymentType] ?? []);
+        $paymentIds = $this->documentIds($nets, $paymentType);
         if ($paymentIds !== []) {
             $allocations  = $this->allocationsAt($day, fn (Builder $query) => $query->where('kind', '!=', PaymentAllocation::KIND_CREDIT_NOTE), 'payment_entry_id', $paymentIds);
             $journaled    = $this->settlementJournaled($paymentIds);
             $baseCurrency = $this->fx->baseCurrency();
+            $payments     = $this->documentRows((new PaymentEntry)->getTable(), $paymentIds, ['id', 'code', 'date', 'currency_code', 'paid_amount', 'payment_type', 'exchange_rate']);
 
-            foreach ($this->documentRows((new PaymentEntry)->getTable(), $paymentIds) as $payment) {
-                $rows        = array_filter($allocations[$payment->id] ?? [], fn (object $row): bool => isset($nets[$row->allocatable_type][$row->allocatable_id]));
-                $amount      = $this->amount($payment->paid_amount);
-                $allocated   = $this->total($rows, 'payment_amount');
-                $outstanding = $amount->minus($allocated);
-                if (! $outstanding->isPositive()) {
-                    continue;
-                }
-
-                if (isset($journaled[$payment->id])) {
-                    // Penerimaan mengkredit akun kontrol dan pengeluaran mendebitnya; bagian yang melunasi dokumen (pada
-                    // kurs invoice) dikeluarkan, sisanya uang muka menurut buku besar. Nol = sisanya tidak tertinggal di
-                    // akun kontrol (selisih kecil `payment_difference`).
-                    $settled = $this->total($rows, 'base_at_invoice_rate');
-                    $net     = $nets[$paymentType][$payment->id];
-                    $base    = $payment->payment_type === 'receive' ? $net->plus($settled) : $net->minus($settled);
-                    if ($base->isZero()) {
+            foreach ($nets as $partyId => $own) {
+                foreach (array_keys($own[$paymentType] ?? []) as $id) {
+                    $payment = $payments[$id] ?? null;
+                    if ($payment === null) {
                         continue;
                     }
-                } else {
-                    $isBase = \in_array($payment->currency_code, [null, '', $baseCurrency], true);
-                    $rate   = $isBase ? BigDecimal::one() : BigDecimal::of(Decimal::normalize($payment->exchange_rate ?? 0));
-                    $base   = $outstanding->multipliedBy($rate)->toScale(self::SCALE, RoundingMode::HalfUp);
-                    // Penerimaan adalah kredit pada akun piutang; pengeluaran adalah debit pada akun utang.
-                    $base = $payment->payment_type === 'receive' ? $base->negated() : $base;
-                }
+                    $rows        = array_filter($allocations[$payment->id] ?? [], fn (object $row): bool => isset($own[$row->allocatable_type][$row->allocatable_id]));
+                    $amount      = $this->amount($payment->paid_amount);
+                    $allocated   = $this->total($rows, 'payment_amount');
+                    $outstanding = $amount->minus($allocated);
+                    if (! $outstanding->isPositive()) {
+                        continue;
+                    }
 
-                $items[] = $this->openItem('advance', $paymentType, $payment, $amount, $allocated, $outstanding, $base);
+                    if (isset($journaled[$payment->id])) {
+                        // Penerimaan mengkredit akun kontrol dan pengeluaran mendebitnya; bagian yang melunasi dokumen
+                        // (pada kurs invoice) dikeluarkan, sisanya uang muka menurut buku besar. Nol = sisanya tidak
+                        // tertinggal di akun kontrol (selisih kecil `payment_difference`).
+                        $settled = $this->total($rows, 'base_at_invoice_rate');
+                        $net     = $own[$paymentType][$payment->id];
+                        $base    = $payment->payment_type === 'receive' ? $net->plus($settled) : $net->minus($settled);
+                        if ($base->isZero()) {
+                            continue;
+                        }
+                    } else {
+                        $isBase = \in_array($payment->currency_code, [null, '', $baseCurrency], true);
+                        $rate   = $isBase ? BigDecimal::one() : BigDecimal::of(Decimal::normalize($payment->exchange_rate ?? 0));
+                        $base   = $outstanding->multipliedBy($rate)->toScale(self::SCALE, RoundingMode::HalfUp);
+                        // Penerimaan adalah kredit pada akun piutang; pengeluaran adalah debit pada akun utang.
+                        $base = $payment->payment_type === 'receive' ? $base->negated() : $base;
+                    }
+
+                    $items[$partyId][] = $this->openItem('advance', $paymentType, $payment, $amount, $allocated, $outstanding, $base, $timezone);
+                }
             }
         }
 
-        usort($items, fn (array $a, array $b): int => [$a['date'], (string) $a['code'], $a['document_id']] <=> [$b['date'], (string) $b['code'], $b['document_id']]);
+        foreach ($items as &$list) {
+            usort($list, fn (array $a, array $b): int => [$a['date'], (string) $a['code'], $a['document_id']] <=> [$b['date'], (string) $b['code'], $b['document_id']]);
+        }
+        unset($list);
 
         return $items;
+    }
+
+    /**
+     * Gabungan id dokumen satu jenis dari seluruh pihak, tanpa ulangan.
+     *
+     * @param  array<string, array<string, array<string, BigDecimal>>>  $nets
+     * @return list<int|string>
+     */
+    private function documentIds(array $nets, string $documentType): array {
+        $ids = [];
+        foreach ($nets as $own) {
+            $ids += $own[$documentType] ?? [];
+        }
+
+        return array_keys($ids);
     }
 
     /**
@@ -433,7 +667,7 @@ final class PartyLedgerService {
     private function settlementJournaled(array $paymentIds): array {
         $morph = (new PaymentEntry)->getMorphClass();
         $found = [];
-        foreach (array_chunk($paymentIds, self::STATEMENT_BATCH) as $batch) {
+        foreach (array_chunk($paymentIds, self::OPEN_ITEM_BATCH) as $batch) {
             $keys = array_map(fn (int|string $id): string => "{$morph}:{$id}:" . PaymentSettlementRule::PURPOSE, $batch);
             foreach (DB::table('journals')->whereIn('posting_key', $keys)->pluck('source_id') as $id) {
                 $found[(string) $id] = true;
@@ -444,25 +678,28 @@ final class PartyLedgerService {
     }
 
     /**
-     * Saldo akun kontrol per dokumen sumber milik pihak sampai `$end` (eksklusif); saldo nol tidak dikembalikan.
+     * Saldo akun kontrol per dokumen sumber milik tiap pihak sampai `$end` (eksklusif); saldo nol tidak dikembalikan.
      *
-     * @return array<string, array<string, BigDecimal>> jenis dokumen => id dokumen => saldo
+     * @param  list<string>  $partyIds
+     * @return array<string, array<string, array<string, BigDecimal>>> id pihak => jenis dokumen => id dokumen => saldo
      */
-    private function documentNets(string $partyType, string $partyId, string $end): array {
-        $totals = $this->base(null)
-            ->where('gl.partyable_type', $partyType)
-            ->where('gl.partyable_id', $partyId)
-            ->where('gl.transaction_date', '<', $end)
-            ->whereIn('gl.referenceable_type', $this->documentTypes())
-            ->groupBy('gl.referenceable_type', 'gl.referenceable_id')
-            ->selectRaw('gl.referenceable_type, gl.referenceable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
-            ->get();
-
+    private function documentNets(string $partyType, array $partyIds, string $end): array {
         $nets = [];
-        foreach ($totals as $row) {
-            $net = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit));
-            if (! $net->isZero()) {
-                $nets[$row->referenceable_type][$row->referenceable_id] = $net;
+        foreach (array_chunk($partyIds, self::OPEN_ITEM_BATCH) as $batch) {
+            $totals = $this->base(null)
+                ->where('gl.partyable_type', $partyType)
+                ->whereIn('gl.partyable_id', $batch)
+                ->where('gl.transaction_date', '<', $end)
+                ->whereIn('gl.referenceable_type', $this->documentTypes())
+                ->groupBy('gl.partyable_id', 'gl.referenceable_type', 'gl.referenceable_id')
+                ->selectRaw('gl.partyable_id, gl.referenceable_type, gl.referenceable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+                ->get();
+
+            foreach ($totals as $row) {
+                $net = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit));
+                if (! $net->isZero()) {
+                    $nets[$row->partyable_id][$row->referenceable_type][$row->referenceable_id] = $net;
+                }
             }
         }
 
@@ -473,14 +710,18 @@ final class PartyLedgerService {
      * Baris dokumen apa adanya (`DB::table`, termasuk contoh dan soft-deleted: keaktifan ditentukan baris jurnalnya).
      *
      * @param  list<int|string>  $ids
-     * @return Generator<int, object>
+     * @param  list<string>  $columns
+     * @return array<string, object> id => baris
      */
-    private function documentRows(string $table, array $ids): Generator {
-        foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
-            foreach (DB::table($table)->whereIn('id', $batch)->get() as $row) {
-                yield $row;
+    private function documentRows(string $table, array $ids, array $columns): array {
+        $rows = [];
+        foreach (array_chunk($ids, self::OPEN_ITEM_BATCH) as $batch) {
+            foreach (DB::table($table)->whereIn('id', $batch)->get($columns) as $row) {
+                $rows[$row->id] = $row;
             }
         }
+
+        return $rows;
     }
 
     /**
@@ -492,7 +733,7 @@ final class PartyLedgerService {
      */
     private function allocationsAt(string $day, Closure $filter, string $key, array $ids): array {
         $grouped = [];
-        foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
+        foreach (array_chunk($ids, self::OPEN_ITEM_BATCH) as $batch) {
             $query = DB::table('payment_allocations')
                 ->whereIn($key, $batch)
                 ->where('allocated_at', '<=', $day)
@@ -517,13 +758,13 @@ final class PartyLedgerService {
     /**
      * @return array{kind: string, document_type: string, document_id: string, code: string|null, date: string, currency_code: string|null, amount: string, allocated: string, outstanding: string, outstanding_base: string}
      */
-    private function openItem(string $kind, string $type, object $document, BigDecimal $amount, BigDecimal $allocated, BigDecimal $outstanding, BigDecimal $base): array {
+    private function openItem(string $kind, string $type, object $document, BigDecimal $amount, BigDecimal $allocated, BigDecimal $outstanding, BigDecimal $base, string $timezone): array {
         return [
             'kind'             => $kind,
             'document_type'    => $type,
             'document_id'      => (string) $document->id,
             'code'             => $document->code ?? null,
-            'date'             => $this->periods->businessDay(CarbonImmutable::parse($document->date, (string) config('app.timezone'))),
+            'date'             => CarbonImmutable::parse($document->date, (string) config('app.timezone'))->setTimezone($timezone)->toDateString(),
             'currency_code'    => $document->currency_code,
             'amount'           => (string) $amount->toScale(self::SCALE),
             'allocated'        => (string) $allocated->toScale(self::SCALE),
@@ -572,20 +813,7 @@ final class PartyLedgerService {
             $totalDebit  = $totalDebit->plus($debit);
             $totalCredit = $totalCredit->plus($credit);
 
-            $rows[] = [
-                'id'                 => (string) $line->id,
-                'transaction_date'   => (string) $line->transaction_date,
-                'journal_id'         => (string) $line->journal_id,
-                'journal_code'       => (string) $line->journal_code,
-                'line_no'            => $line->line_no === null ? null : (int) $line->line_no,
-                'account_id'         => (string) $line->account_id,
-                'referenceable_type' => $line->referenceable_type,
-                'referenceable_id'   => $line->referenceable_id,
-                'description'        => $line->description,
-                'debit'              => (string) $debit->toScale(self::SCALE),
-                'credit'             => (string) $credit->toScale(self::SCALE),
-                'running_balance'    => (string) $running->toScale(self::SCALE),
-            ];
+            $rows[] = $this->statementRow($line, $running);
         }
 
         return [
@@ -610,10 +838,7 @@ final class PartyLedgerService {
         foreach (array_chunk($ids, self::STATEMENT_BATCH) as $batch) {
             $lines = $this->activeLines()
                 ->whereIn('gl.id', $batch)
-                ->get([
-                    'gl.id', 'gl.transaction_date', 'gl.journal_id', 'j.code as journal_code', 'gl.line_no', 'gl.account_id',
-                    'gl.referenceable_type', 'gl.referenceable_id', 'gl.description', 'gl.debit', 'gl.credit',
-                ])
+                ->get($this->statementColumns())
                 ->keyBy('id');
 
             foreach ($batch as $id) {

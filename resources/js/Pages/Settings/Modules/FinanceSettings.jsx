@@ -6,6 +6,48 @@ import { Switch } from "@/Components/ui/switch";
 import ModuleSettingsPage from "./ModuleSettingsPage";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+// Nilai bawaan server (`AgingBuckets::DEFAULT`), dipakai selagi setting belum pernah disimpan.
+const DEFAULT_AGING_BUCKETS = [30, 60, 90];
+
+// Tiga batas hari umur piutang/utang. Disimpan sebagai satu array; galatnya menempel pada `aging_buckets`.
+function AgingBucketFields({ data, setData, disabled }) {
+  const { t } = useLaravelReactI18n();
+  const limits = data.aging_buckets ?? DEFAULT_AGING_BUCKETS;
+  const label = t("finances.setting.aging.limits", "Batas Umur (hari)");
+
+  return (
+    <div className="grid max-w-xl gap-4" data-testid="finance-aging-settings">
+      <p className="text-sm text-muted-foreground">
+        {t(
+          "finances.setting.aging.help",
+          "Tiga batas hari lewat jatuh tempo, harus naik. Dipakai laporan Umur Piutang dan Umur Utang.",
+        )}
+      </p>
+      <FormInput name="aging_buckets" label={label}>
+        <div className="flex gap-2">
+          {limits.map((limit, index) => (
+            <NumberInput
+              // Posisi batas tetap, jadi indeks adalah kuncinya.
+              key={index}
+              aria-label={`${label} ${index + 1}`}
+              allowDecimals={false}
+              decimalScale={0}
+              disabled={disabled}
+              value={limit ?? ""}
+              onValueChange={(val) =>
+                setData(
+                  "aging_buckets",
+                  limits.map((current, at) => (at === index ? val : current)),
+                )
+              }
+            />
+          ))}
+        </div>
+      </FormInput>
+    </div>
+  );
+}
+
 export default function FinanceSettings({ setting = {}, canWrite = true }) {
   const { t } = useLaravelReactI18n();
 
@@ -24,6 +66,11 @@ export default function FinanceSettings({ setting = {}, canWrite = true }) {
       value: "fx",
       title: "finances.setting.fx.title",
       label: t("finances.setting.fx.title", "Kurs"),
+    },
+    {
+      value: "aging",
+      title: "finances.setting.aging.title",
+      label: t("finances.setting.aging.title", "Umur Piutang/Utang"),
     },
   ];
 
@@ -54,7 +101,13 @@ export default function FinanceSettings({ setting = {}, canWrite = true }) {
       readOnlyFields={["tax_invoice_serial_last_used"]}
     >
       {({ data, setData, disabled, tab }) =>
-        tab === "fx" ? (
+        tab === "aging" ? (
+          <AgingBucketFields
+            data={data}
+            setData={setData}
+            disabled={disabled}
+          />
+        ) : tab === "fx" ? (
           <div
             className="grid max-w-xl gap-4"
             data-testid="finance-fx-settings"

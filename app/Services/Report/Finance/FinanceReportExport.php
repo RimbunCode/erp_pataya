@@ -3,9 +3,11 @@
 namespace App\Services\Report\Finance;
 
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Report\Export\ExportAmount;
 use App\Services\Report\Export\ExportFileResponse;
 use App\Services\Report\Export\ExportText;
+use App\Services\Report\ReportAccess;
 use App\Services\Report\ReportDefinition;
 use App\Services\Report\ReportExporter;
 use Generator;
@@ -14,14 +16,18 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Ekspor CSV/PDF Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas lewat `ReportExporter` (Finance Fase 5,
- * Task 4.2-4.3, 5.3, dan 6.2; Requirement 2.7, 4.5, 5.5, 6.5, 9.4, 11.3, dan 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
+ * Ekspor CSV/PDF Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, umur piutang/utang, dan buku besar pihak lewat
+ * `ReportExporter` (Finance Fase 5, Task 4.2-4.3, 5.3, 6.2, dan 7.2; Requirement 2.7, 4.5, 5.5, 6.5, 7.5, 9.4, 11.3, dan
+ * 12.2). Izin dan cabang sudah diperiksa pemanggil (`ReportExportController` dan pembuatan filter).
  *
- * CSV Buku Besar dibaca per potongan dan ditulis ke berkas sementara. PDF disusun seluruhnya di memori oleh dompdf,
- * sehingga Buku Besar dibatasi `MAX_PDF_ROWS` baris.
+ * CSV Buku Besar dan buku besar pihak dibaca per potongan dan ditulis ke berkas sementara. PDF disusun seluruhnya di
+ * memori oleh dompdf, sehingga Buku Besar, buku besar pihak, dan umur piutang/utang dibatasi `MAX_PDF_ROWS` baris.
  */
 final class FinanceReportExport {
     public const MAX_PDF_ROWS = 2000;
+
+    /** Kolom buku besar pihak yang hanya ada dengan izin lihat Buku Besar (U-5-30). */
+    private const LEDGER_COLUMNS = ['journal_code', 'account_number', 'description'];
 
     public function __construct(
         private readonly TrialBalanceReport $trialBalance,
@@ -29,6 +35,8 @@ final class FinanceReportExport {
         private readonly IncomeStatementReport $incomeStatement,
         private readonly BalanceSheetReport $balanceSheet,
         private readonly CashFlowReport $cashFlow,
+        private readonly AgingReport $aging,
+        private readonly PartyStatementReport $partyStatement,
         private readonly ReportExporter $exporter,
     ) {}
 
@@ -84,6 +92,175 @@ final class FinanceReportExport {
         $kpi = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
 
         return $this->statement($this->cashFlow->build($filter, $permissions), $filter, $format, $definition, 'cash_flow', $kpi, 'report.finance.cash_flow.basic_version', basicVersionInCsv: true);
+    }
+
+    /**
+     * Umur piutang/utang (Requirement 7.3-7.4 dan 9.4): per pihak baris nilai dasar, lalu per mata uang asing baris
+     * jumlah asli dan nilai dasarnya; sesudahnya total. Peringatan dan pencocokan akun kontrol ikut pada PDF dan CSV.
+     *
+     * @throws ValidationException bila PDF diminta untuk lebih dari `MAX_PDF_ROWS` baris
+     */
+    public function aging(AgingFilter $filter, PartySide $side, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        $report     = $this->aging->build($filter, $side, $permissions, null);
+        $definition = $this->withColumnLabels($definition, array_column($report['bucketColumns'], 'label', 'key'));
+
+        $rows = [];
+        $add  = function (?string $party, ?string $currency, string $basis, array $amounts) use (&$rows): void {
+            $row = [
+                'party'    => $party === null ? null : new ExportText($party),
+                'currency' => $currency === null ? null : new ExportText($currency),
+                'basis'    => __("report.finance.aging.basis.{$basis}"),
+            ];
+            foreach ($amounts as $column => $amount) {
+                $row[$column] = new ExportAmount($amount);
+            }
+            $rows[] = (object) $row;
+        };
+        $withCurrencies = function (string $party, array $amounts, array $currencies) use ($add, $report): void {
+            $add($party, $report['baseCurrency'], 'base', $amounts);
+            foreach ($currencies as $currency) {
+                $add($party, $currency['code'], 'original', $currency['original']);
+                $add($party, $currency['code'], 'base', $currency['base']);
+            }
+        };
+        foreach ($report['rows'] as $row) {
+            $withCurrencies($row['name'] ?? __("report.finance.aging.unnamed.{$side->value}", ['id' => $row['partyId']]), $row['amounts'], $row['currencies']);
+        }
+        $withCurrencies(__('report.finance.total'), $report['totals'], $report['currencyTotals']);
+
+        $kpi = [];
+        foreach ($report['kpi'] as $item) {
+            $kpi[$item['label']] = new ExportAmount($item['value']);
+        }
+        $notes = $this->notes($report['notices'], $report['checks']);
+
+        if ($format === 'csv') {
+            return $this->download($this->exporter->csvFile($definition, $filter->toSummary(), $kpi, $rows, $notes), $definition, 'csv');
+        }
+        $this->assertPdfSize(\count($rows));
+
+        return $this->pdf($this->exporter->pdf($definition, $filter->toSummary(), $kpi, collect($rows), $notes), $definition);
+    }
+
+    /**
+     * Buku besar pihak (Requirement 7.5): saldo awal, baris dengan saldo berjalan, total. CSV dibaca per potongan. Tanpa
+     * izin lihat Buku Besar, kolom kode jurnal, nomor akun, dan deskripsi tidak ikut (U-5-30).
+     *
+     * @throws ValidationException bila pihak belum dipilih, atau PDF diminta untuk lebih dari `MAX_PDF_ROWS` baris
+     */
+    public function partyStatement(PartyStatementFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        if ($filter->partyId() === null) {
+            throw ValidationException::withMessages(['export' => __('report.finance.party_statement.choose_party')]);
+        }
+
+        $ledgerDetail = ReportAccess::canReadLedger($permissions);
+        if (! $ledgerDetail) {
+            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
+        }
+
+        // Satu transaksi agar ringkasan dan baris yang dibaca per potongan berasal dari keadaan yang sama.
+        return DB::transaction(function () use ($filter, $format, $definition, $permissions, $ledgerDetail): Response {
+            $ledger = app(PartyLedgerService::class);
+            $totals = $this->partyStatement->totals($ledger, $filter);
+            if ($format === 'pdf') {
+                // Dua baris tambahan: saldo awal dan total.
+                $this->assertPdfSize($totals['count'] + 2);
+            }
+
+            $party   = $this->partyStatement->partyInfo($filter, $permissions);
+            $summary = [__("report.filter.{$filter->side()->value}_party") => $party['name'] ?? $party['id']] + $filter->toSummary();
+            $kpi     = [];
+            foreach ($this->partyStatement->kpi($totals) as $item) {
+                $kpi[$item['label']] = $item['type'] === 'amount' ? new ExportAmount((string) $item['value']) : $item['value'];
+            }
+            $rows  = $this->statementRows($totals, $this->partyStatement->export($ledger, $filter, $permissions), $ledgerDetail);
+            $notes = $this->notes($this->partyStatement->reportNotices($filter, $permissions), []);
+
+            if ($format === 'csv') {
+                return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows, $notes), $definition, 'csv');
+            }
+
+            return $this->pdf($this->exporter->pdf($definition, $summary, $kpi, collect(iterator_to_array($rows, false)), $notes), $definition);
+        });
+    }
+
+    /**
+     * @param  array{opening: string, closing: string, total_debit: string, total_credit: string}  $totals
+     * @param  Generator<int, array<string, mixed>>  $lines
+     * @param  bool  $ledgerDetail  false: kolom buku besar tidak ada, label saldo awal dan total pindah ke kolom sumber
+     * @return Generator<int, object>
+     */
+    private function statementRows(array $totals, Generator $lines, bool $ledgerDetail): Generator {
+        $empty = ['date' => null, 'source' => null, 'debit' => null, 'credit' => null, 'balance' => null];
+        if ($ledgerDetail) {
+            $empty += ['journal_code' => null, 'account_number' => null, 'description' => null];
+        }
+        $label = $ledgerDetail ? 'description' : 'source';
+
+        yield (object) [...$empty, $label => __('report.finance.general_ledger.opening_row'), 'balance' => new ExportAmount($totals['opening'])];
+        foreach ($lines as $line) {
+            $source = $line['source'];
+            $row    = [
+                'date'    => $line['date'],
+                'source'  => $source === null ? null : new ExportText(trim($source['typeLabel'] . ' ' . $source['code'])),
+                'debit'   => new ExportAmount($line['debit']),
+                'credit'  => new ExportAmount($line['credit']),
+                'balance' => new ExportAmount($line['balance']),
+            ];
+            if ($ledgerDetail) {
+                $row += [
+                    'journal_code'   => new ExportText($line['journalCode']),
+                    'account_number' => new ExportText($line['accountNumber']),
+                    'description'    => new ExportText((string) $line['description']),
+                ];
+            }
+
+            yield (object) $row;
+        }
+        yield (object) [
+            ...$empty,
+            $label    => __('report.finance.total'),
+            'debit'   => new ExportAmount($totals['total_debit']),
+            'credit'  => new ExportAmount($totals['total_credit']),
+            'balance' => new ExportAmount($totals['closing']),
+        ];
+    }
+
+    /**
+     * Judul kolom yang bergantung pada setting (batas umur).
+     *
+     * @param  array<string, string>  $labels
+     */
+    private function withColumnLabels(ReportDefinition $definition, array $labels): ReportDefinition {
+        return $this->withColumns($definition, array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
+    }
+
+    /**
+     * @param  array<string, string>  $columns  atribut baris => label kolom
+     */
+    private function withColumns(ReportDefinition $definition, array $columns): ReportDefinition {
+        return new ReportDefinition(
+            key: $definition->key,
+            title: $definition->title,
+            permissionModel: $definition->permissionModel,
+            rowModel: $definition->rowModel,
+            filterKeys: $definition->filterKeys,
+            makeFilter: $definition->makeFilter,
+            kpi: $definition->kpi,
+            recount: $definition->recount,
+            kpiLabels: $definition->kpiLabels,
+            columns: $columns,
+            download: $definition->download,
+        );
+    }
+
+    /**
+     * @throws ValidationException bila lebih dari `MAX_PDF_ROWS` baris
+     */
+    private function assertPdfSize(int $rows): void {
+        if ($rows > self::MAX_PDF_ROWS) {
+            throw ValidationException::withMessages(['export' => __('report.finance.export.pdf_too_large', ['limit' => self::MAX_PDF_ROWS])]);
+        }
     }
 
     /**

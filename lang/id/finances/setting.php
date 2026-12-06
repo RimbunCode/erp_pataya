@@ -10,6 +10,11 @@ return [
         'range_not_configured' => 'Range nomor seri Faktur Pajak belum dikonfigurasi. Hubungi admin untuk mengisi rentang di Pengaturan Keuangan.',
         'range_exhausted'      => 'Range nomor seri Faktur Pajak yang dialokasikan sudah habis. Hubungi admin untuk alokasi range baru dari DJP.',
     ],
+    'aging' => [
+        'title'  => 'Umur Piutang/Utang',
+        'limits' => 'Batas Umur (hari)',
+        'help'   => 'Tiga batas hari lewat jatuh tempo, harus naik. Dipakai laporan Umur Piutang dan Umur Utang.',
+    ],
     'fx' => [
         'title'              => 'Kurs',
         'max_age_days'       => 'Umur Maksimum Kurs (hari)',

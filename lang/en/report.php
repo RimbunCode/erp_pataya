@@ -17,17 +17,19 @@ return [
     ],
 
     'filter' => [
-        'item'         => 'Item',
-        'warehouse'    => 'Warehouse',
-        'category'     => 'Category',
-        'date_from'    => 'Date from',
-        'date_to'      => 'Date to',
-        'supplier'     => 'Supplier',
-        'customer'     => 'Customer',
-        'status'       => 'Status',
-        'pic'          => 'PIC',
-        'asset'        => 'Asset',
-        'service_type' => 'Service type',
+        'receivable_party' => 'Customer',
+        'payable_party'    => 'Supplier',
+        'item'             => 'Item',
+        'warehouse'        => 'Warehouse',
+        'category'         => 'Category',
+        'date_from'        => 'Date from',
+        'date_to'          => 'Date to',
+        'supplier'         => 'Supplier',
+        'customer'         => 'Customer',
+        'status'           => 'Status',
+        'pic'              => 'PIC',
+        'asset'            => 'Asset',
+        'service_type'     => 'Service type',
 
         // Financial reports (Finance Phase 5).
         'fiscal_period'     => 'Fiscal period',
@@ -169,12 +171,79 @@ return [
     ],
 
     'finance' => [
+        'receivable_aging' => [
+            'title' => 'Receivable Aging',
+        ],
+        'payable_aging' => [
+            'title' => 'Payable Aging',
+        ],
+        'customer_statement' => [
+            'title' => 'Customer Statement',
+        ],
+        'supplier_statement' => [
+            'title' => 'Supplier Statement',
+        ],
+        'aging' => [
+            'bucket' => [
+                'not_due' => 'Not Yet Due',
+                'range'   => ':from–:to Days',
+                'over'    => '> :days Days',
+            ],
+            'kpi' => [
+                'total'      => 'Net Total',
+                'not_due'    => 'Not Yet Due',
+                'overdue'    => 'Overdue',
+                'advance'    => 'Advances',
+                'credit'     => 'Open Credits',
+                'gl'         => 'Control Account Balance',
+                'difference' => 'Difference',
+            ],
+            'basis' => [
+                'base'     => 'Base value',
+                'original' => 'Original currency',
+            ],
+            'unnamed' => [
+                'receivable' => 'Customer :id',
+                'payable'    => 'Supplier :id',
+            ],
+            'component' => [
+                'unassigned'       => 'Control account lines without a party',
+                'outside'          => 'Party journals outside invoices, returns, and payments (e.g. Journal Voucher or opening balance)',
+                'not_in_subledger' => 'Difference between the ledger balance and the sub-ledger (e.g. balance projection or lines without a journal)',
+                'other_party'      => 'Lines of the other party type on this side\'s control accounts',
+                'other_account'    => 'Documents of this party type on the other side\'s control accounts',
+                'unexplained'      => 'Unexplained',
+            ],
+            'invalid_buckets' => 'Aging limits must be :count increasing whole numbers between 1 and :max days.',
+        ],
+        'party_statement' => [
+            'choose_party'  => 'Choose a party first.',
+            'party_limited' => ':label (first :limit by name only)',
+            'kpi'           => [
+                'total_line' => 'Lines',
+                'opening'    => 'Opening Balance',
+                'debit'      => 'Total Debit',
+                'credit'     => 'Total Credit',
+                'closing'    => 'Closing Balance',
+            ],
+        ],
         'total'        => 'Total',
         'balance_type' => [
             'debit'  => 'Debit',
             'credit' => 'Credit',
         ],
         'columns' => [
+            'total'          => 'Total',
+            'currency'       => 'Currency',
+            'basis'          => 'View',
+            'not_due'        => 'Not Yet Due',
+            'bucket_1'       => 'Age 1',
+            'bucket_2'       => 'Age 2',
+            'bucket_3'       => 'Age 3',
+            'bucket_over'    => 'Oldest',
+            'advance'        => 'Advances',
+            'credit_open'    => 'Open Credits',
+            'net'            => 'Net',
             'account_number' => 'Account Number',
             'account_name'   => 'Account Name',
             'level'          => 'Level',
@@ -314,6 +383,12 @@ return [
             'basic_version' => 'Basic version with a general layout; the format will be adjusted by an accountant.',
         ],
         'check' => [
+            'aging_control' => [
+                'name'          => 'Aging total equals the general ledger control account balance',
+                'skipped'       => 'Not checked on a branch report: the control account balance per branch is incomplete because automatic journals do not carry a branch yet. Open the all-branches report to compare.',
+                'no_permission' => 'The control account reconciliation is only shown to users who are allowed to view the General Ledger.',
+                'failed'        => 'Control account balance minus aging total: :difference. Breakdown: :components',
+            ],
             'status' => [
                 'ok'      => 'passed',
                 'failed'  => 'FAILED',
@@ -363,11 +438,18 @@ return [
             ],
         ],
         'notice' => [
-            'posting_lag'       => ':total journal postings have not reached the ledger (:pending pending, :failed failed). The figures are incomplete.',
-            'posting_lag_link'  => 'Open posting monitor',
-            'accounts_link'     => 'Set categories in the chart of accounts',
-            'branch_incomplete' => 'This branch report is incomplete: automatic journals from invoices, payments, goods delivery and receipt, stock, assets, and allocation reclassifications do not carry a branch yet, so they are not included here. The combined report (all branches) is complete.',
-            'more_accounts'     => ':accounts, and :count more',
+            'aging_branch'           => 'The branch report uses the branch on the documents (invoices, returns, and payments). Documents without a branch and journals outside those documents are not included. The all-branches report is complete.',
+            'aging_no_control'       => 'There is no control account for this side yet. Check the account roles on the Posting Profile.',
+            'aging_terms_current'    => 'Term due dates and amounts are read as they are now. Terms changed after the report date make the aging breakdown differ from what it was then.',
+            'legacy_payments'        => ':count old payments have no allocation yet, so the age split depends on the data migration (finance:backfill-allocations): their invoices may appear unreduced and the payments appear as advances.',
+            'returns_without_credit' => ':count returns have no credit note yet. Where a return reduces its original invoice, that invoice appears unreduced here and the return appears as an open credit.',
+            'settlement_off'         => 'The settlement journal switch is still off.',
+            'statement_branch'       => 'Because the branch filter follows the journal lines, a branch party statement may omit invoices and payments, and its balance will not match the branch aging.',
+            'posting_lag'            => ':total journal postings have not reached the ledger (:pending pending, :failed failed). The figures are incomplete.',
+            'posting_lag_link'       => 'Open posting monitor',
+            'accounts_link'          => 'Set categories in the chart of accounts',
+            'branch_incomplete'      => 'This branch report is incomplete: automatic journals from invoices, payments, goods delivery and receipt, stock, assets, and allocation reclassifications do not carry a branch yet, so they are not included here. The combined report (all branches) is complete.',
+            'more_accounts'          => ':accounts, and :count more',
 
             'posting_lag_undetermined' => 'Some journal postings have not reached the ledger and their branch cannot be determined. The figures may be incomplete.',
             'projection'               => [
@@ -407,6 +489,25 @@ return [
             'pdf_too_large' => 'The General Ledger PDF is limited to :limit rows. Narrow the range or account, or download CSV.',
         ],
         'page' => [
+            'aging' => [
+                'party'              => 'Party',
+                'original'           => ':code (original currency)',
+                'base'               => ':code (base value)',
+                'total'              => 'Total',
+                'ledger'             => 'Party statement',
+                'reconciliation'     => 'Control account comparison',
+                'gl'                 => 'General ledger control account balance',
+                'aging'              => 'Aging total',
+                'difference'         => 'Difference',
+                'unnamed_receivable' => 'Customer :id',
+                'unnamed_payable'    => 'Supplier :id',
+            ],
+            'statement' => [
+                'account' => 'Account',
+                'total'   => 'Range total',
+                'closing' => 'Closing balance',
+                'choose'  => 'Choose a party in the filter to show its statement.',
+            ],
             'checks'              => 'Consistency checks',
             'report_issue'        => 'Report this problem',
             'report_issue_done'   => 'Ticket :ticket was created and forwarded to the IT team.',
