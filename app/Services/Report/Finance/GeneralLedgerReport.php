@@ -447,7 +447,7 @@ final class GeneralLedgerReport {
             'id'          => (string) $account->id,
             'number'      => (string) $account->account_number,
             'name'        => (string) $account->account_name,
-            'balanceType' => $account->balance_type === AccountBalanceSign::CREDIT ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
+            'balanceType' => AccountBalanceBucket::isCreditNormal($account->balance_type) ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
             'opening'     => (string) AccountBalanceSign::present($opening, $account->balance_type),
             'debit'       => (string) $movement['debit'],
             'credit'      => (string) $movement['credit'],

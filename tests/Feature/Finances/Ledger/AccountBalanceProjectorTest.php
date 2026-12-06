@@ -172,7 +172,7 @@ class AccountBalanceProjectorTest extends TestCase {
         $this->assertSame(0, DB::table('general_ledgers')->count());
     }
 
-    public function test_posting_costs_exactly_one_projection_statement(): void {
+    public function test_posting_costs_exactly_one_projection_upsert_and_one_mirror_update_per_account(): void {
         $this->postEntry(1);
 
         DB::enableQueryLog();
@@ -181,8 +181,12 @@ class AccountBalanceProjectorTest extends TestCase {
         $log = DB::getQueryLog();
         DB::disableQueryLog();
 
+        // Satu upsert proyeksi, lalu satu UPDATE cermin `accounts.balance_amount` per akun jurnal (Task 10.1; jurnal ini
+        // dua akun); tanpa pembacaan tambahan.
         $projection = array_filter($log, fn (array $query) => str_contains($query['query'], 'account_balances'));
+        $mirror     = array_filter($log, fn (array $query) => str_starts_with(strtolower($query['query']), 'update "accounts"'));
         $this->assertCount(1, $projection, 'Overhead posting: satu upsert, tanpa pembacaan tambahan.');
+        $this->assertCount(2, $mirror, 'Overhead posting: satu UPDATE cermin balance_amount per akun jurnal.');
     }
 
     public function test_the_mysql_upsert_adds_to_the_existing_totals(): void {
@@ -417,10 +421,12 @@ class AccountBalanceProjectorTest extends TestCase {
 
             if ($step % 20 === 19) {
                 $this->assertProjectionMatchesLedger("Langkah {$step}");
+                $this->assertMirrorMatchesLedger("Langkah {$step}");
             }
         }
 
         $this->assertProjectionMatchesLedger();
+        $this->assertMirrorMatchesLedger();
         // Dihitung per kejadian: jurnal yang dibalik dapat ikut menjadi `voided` bila dokumennya lalu dibatalkan.
         $this->assertGreaterThan(0, $reversals, 'Skenario harus memuat reversal.');
         $this->assertGreaterThan(0, $cancels, 'Skenario harus memuat pembatalan.');

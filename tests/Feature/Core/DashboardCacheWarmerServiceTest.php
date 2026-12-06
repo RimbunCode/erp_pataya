@@ -6,7 +6,9 @@ use App\Models\Core\Chart;
 use App\Models\Core\Dashboard;
 use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
+use App\Models\Finances\GeneralLedger;
 use App\Models\Model as AppModel;
+use App\Models\User\User;
 use App\Services\Core\ChartService;
 use App\Services\Core\DashboardCacheWarmerService;
 use App\Services\Core\NumberCardService;
@@ -156,5 +158,45 @@ class DashboardCacheWarmerServiceTest extends TestCase {
         $result = $this->warmer()->warm();
 
         $this->assertSame(0, $result['charts']);
+    }
+
+    /** Model terbatas (buku besar dst.) dihitung per pemirsa saat dibuka, jadi tidak di-warm tanpa pengguna (SEC-18). */
+    public function test_warm_skips_cards_and_charts_on_restricted_source_models(): void {
+        $card = NumberCard::create(['label' => 'Ledger', 'model_class' => GeneralLedger::class, 'function' => 'count']);
+        $this->attachWidget('card', numberCardId: $card->id);
+        $chart = Chart::create(['chart_name' => 'Ledger', 'model_class' => GeneralLedger::class, 'chart_source_type' => 'group_by', 'group_by_based_on' => 'status', 'group_by_type' => 'count']);
+        $this->attachWidget('chart', chartId: $chart->id);
+
+        $result = $this->warmer()->warm();
+
+        $this->assertSame(['number_cards' => 0, 'charts' => 0], $result);
+    }
+
+    /** Kunci cache hasil warming sama dengan kunci yang dipakai endpoint (filter yang sudah disaring), jadi pembukaan dasbor kena cache. */
+    public function test_warmed_value_is_served_to_the_endpoint_without_new_aggregate_query(): void {
+        WarmerTestRecord::create(['amount' => 10, 'category' => 'A']);
+        WarmerTestRecord::create(['amount' => 20, 'category' => 'B']);
+        $filters = ['root' => ['k' => 'and', 'c' => ['x' => ['k' => 'category', 'o' => '=', 'v' => 'A']]]];
+        $card    = NumberCard::create(['label' => 'X', 'model_class' => WarmerTestRecord::class, 'function' => 'count', 'filters' => $filters]);
+        $this->attachWidget('card', numberCardId: $card->id);
+        $this->assertSame(1, $this->warmer()->warm()['number_cards']);
+
+        $permissions = [
+            NumberCard::class       => [0 => [['model' => NumberCard::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]],
+            WarmerTestRecord::class => [0 => [['model' => WarmerTestRecord::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]],
+        ];
+        DB::enableQueryLog();
+        $response = $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+            ->withCookie('lang', 'en')
+            ->withHeader('Accept', 'application/json')
+            ->withHeader('X-Inertia', 'true')
+            ->actingAs(User::factory()->create())
+            ->post(route('numberCards.getValue', $card), ['filters' => $card->filters]);
+        $aggregates = collect(DB::getQueryLog())->filter(fn ($q) => str_contains(strtolower((string) $q['query']), 'warmer_test_records') && str_contains(strtolower((string) $q['query']), 'count('));
+        DB::disableQueryLog();
+
+        $response->assertOk();
+        $this->assertSame(1.0, (float) $response->json('value'));
+        $this->assertCount(0, $aggregates);
     }
 }

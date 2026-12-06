@@ -12,6 +12,11 @@ use RuntimeException;
  * implementasi konkret di-ship (belum ada use case nyata) — infrastruktur
  * ini siap didaftari fitur lain ke depan tanpa ubah NumberCardService/
  * ChartService.
+ *
+ * PENTING (SEC-18): sumber custom tidak lewat pemeriksaan izin model sumber
+ * (`WidgetSourceAccess`), karena tidak punya model. Setiap sumber custom yang
+ * ditambahkan WAJIB memeriksa sendiri izin pengguna atas data yang dibacanya
+ * sebelum mengembalikan hasil.
  */
 class CustomChartSourceRegistry {
     /** @var array<string,class-string<CustomChartSourceContract>> */

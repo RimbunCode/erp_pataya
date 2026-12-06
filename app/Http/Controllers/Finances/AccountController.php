@@ -108,7 +108,13 @@ class AccountController extends Controller {
     public function update(AccountRequest $request, Account $account) {
         $data = $request->validated();
         DB::transaction(function () use ($account, $data): void {
-            // Harus paling dulu di transaksi ini (lihat `AccountTypeLock::assertAllowedUnderLock`).
+            // Baris akun dikunci lebih dulu, tanpa syarat, sebelum pembacaan apa pun di transaksi ini: perubahan saldo normal
+            // menghitung ulang cermin `balance_amount` dari ledger (`Account::saved` -> `refreshMirror`), dan snapshot
+            // transaksi harus dimulai sesudah kunci agar posting yang commit sebelumnya ikut terbaca. Urutan kunci tetap
+            // akun lalu bacaan, seperti penulis proyeksi lain.
+            Account::query()->withoutGlobalScopes()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+
+            // Berikutnya paling dulu (lihat `AccountTypeLock::assertAllowedUnderLock`).
             app(AccountTypeLock::class)->assertAllowedUnderLock($account, $data);
 
             $data['parent_id']     = $data['parent_account']['id'];

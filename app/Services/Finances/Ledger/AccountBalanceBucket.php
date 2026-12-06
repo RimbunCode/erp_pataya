@@ -30,6 +30,14 @@ final class AccountBalanceBucket {
         return $accountId . '|' . ($fiscalPeriodId ?? '-') . '|' . ($branchId ?? '-');
     }
 
+    /**
+     * Saldo normal kredit? Seragam dengan SQL cermin (`LOWER(TRIM(balance_type)) = 'credit'`): huruf besar dan spasi
+     * di tepi tidak membedakan; selain `credit` (termasuk kosong) dianggap debit.
+     */
+    public static function isCreditNormal(?string $balanceType): bool {
+        return strtolower(trim((string) $balanceType)) === 'credit';
+    }
+
     public function key(): string {
         return self::keyFor($this->accountId, $this->fiscalPeriodId, $this->branchId);
     }
