@@ -2,7 +2,7 @@
 
 ## Overview
 
-Split `Widget` jadi `NumberCard` + `Chart` mengikuti struktur ERPNext (Report source di-drop, Custom source pakai registry tertutup), fix bug Group By & delta persentase, tambah visibility OR-gate (permission model ATAU sharing eksplisit ala `Desk`/`DeskAssignable`). Urutan: schema → trait+model → service (logic kalkulasi) → controller/route → frontend Settings CRUD → frontend display/Desk block → cleanup Widget lama → verifikasi.
+Split `Widget` jadi `NumberCard` + `Chart` mengikuti struktur ERPNext (Report source di-drop, Custom source pakai registry tertutup), fix bug Group By & delta persentase, tambah visibility OR-gate (permission model ATAU sharing eksplisit ala `Desk`/`DeskAssignable`) (diubah SEC-18, 2026-12-06: izin baca model sumber kini wajib walau kartu/chart dibagikan; lihat `docs/prd/finance-decision-log.md`). Urutan: schema → trait+model → service (logic kalkulasi) → controller/route → frontend Settings CRUD → frontend display/Desk block → cleanup Widget lama → verifikasi.
 
 ## Tasks
 

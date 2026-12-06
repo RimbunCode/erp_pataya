@@ -5,10 +5,13 @@ namespace App\Http\Requests\Core;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 class ChartRequest extends BaseFormRequest {
+    use ValidatesWidgetSource;
+
     public function authorize(): bool {
         return true;
     }
@@ -53,6 +56,29 @@ class ChartRequest extends BaseFormRequest {
     }
 
     /**
+     * Kolom yang dipakai chart hanya boleh kolom model sumber; yang diperiksa hanya isian yang dipakai jenis chart-nya.
+     *
+     * @param  class-string  $class
+     */
+    private function validateSourceColumns(Validator $validator, string $class): void {
+        if ($this->input('chart_source_type') === 'group_by') {
+            if ($this->filled('group_by_based_on') && WidgetSourceAccess::groupByColumn($class, $this->input('group_by_based_on')) === null) {
+                $validator->errors()->add('group_by_based_on', __('validation.exists', ['attribute' => 'group_by_based_on']));
+            }
+            if ($this->input('group_by_type') !== 'count') {
+                $this->validateSourceColumn($validator, $class, 'aggregate_function_based_on');
+            }
+
+            return;
+        }
+
+        $this->validateSourceColumn($validator, $class, 'based_on');
+        if (\in_array($this->input('chart_source_type'), ['sum', 'average'], true)) {
+            $this->validateSourceColumn($validator, $class, 'value_based_on');
+        }
+    }
+
+    /**
      * Requirement 3.2/3.3: field wajib berbeda tergantung group_by vs timeseries.
      * Requirement 7.2: method (source=custom) wajib terdaftar registry.
      */
@@ -68,6 +94,13 @@ class ChartRequest extends BaseFormRequest {
 
             if ($this->boolean('timeseries') && ! $this->filled('based_on')) {
                 $validator->errors()->add('based_on', __('validation.required', ['attribute' => 'based_on']));
+            }
+
+            if ($this->input('chart_source_type') !== 'custom') {
+                $class = $this->validateSourceModel($validator);
+                if ($class !== null) {
+                    $this->validateSourceColumns($validator, $class);
+                }
             }
 
             if ($this->input('chart_source_type') === 'custom') {
