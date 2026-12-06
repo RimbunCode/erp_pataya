@@ -116,7 +116,6 @@ class ChartSourceAccessTest extends TestCase {
             ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
             ->withCookie('lang', 'en')
             ->withHeader('Accept', 'application/json')
-            ->withHeader('X-Inertia', 'true')
             ->actingAs($user ?? $this->user);
     }
 

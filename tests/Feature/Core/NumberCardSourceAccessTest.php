@@ -126,7 +126,6 @@ class NumberCardSourceAccessTest extends TestCase {
             ->withSession(['permissions' => $this->permissions($selectOn, $onlyCreatorOn), 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
             ->withCookie('lang', 'en')
             ->withHeader('Accept', 'application/json')
-            ->withHeader('X-Inertia', 'true')
             ->actingAs($user ?? $this->user);
     }
 
