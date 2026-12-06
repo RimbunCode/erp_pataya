@@ -490,9 +490,9 @@ class AgingReportTest extends TestCase {
         $period = DB::table('fiscal_periods')->value('id');
         foreach ([
             ['as_of' => '2026-12-01', 'fiscal_period_id' => $period],
-            ['as_of'     => '01-12-2026'],
-            ['currency'  => 'USD'],
-            ['as_of'     => ['x']],
+            ['as_of' => '01-12-2026'],
+            ['currency' => 'USD'],
+            ['as_of' => ['x']],
             ['branch_id' => ['x']],
         ] as $query) {
             $this->actingWithAccess(self::GRANTS)->get(route('reports.receivableAging', $query))->assertSessionHasErrors();
