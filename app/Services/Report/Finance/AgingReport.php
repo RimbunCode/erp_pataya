@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
 final class AgingReport {
     public const PER_PAGE = 50;
 
+    /** Jumlah pihak per pembacaan daftar pihak (hanya id yang ditahan, seluruh daftar tetap dimuat). */
+    private const PARTY_CHUNK = 5000;
+
     public function __construct(
         private readonly AgingBuilder $builder,
         private readonly PartyDirectory $directory,
@@ -130,7 +133,8 @@ final class AgingReport {
      */
     private function parties(PartyLedgerService $ledger, PartySide $side, string $asOf, PermissionChecker $permissions): array {
         $ids = [];
-        foreach ($ledger->partiesWithEntries($asOf, type: $side->morphClass()) as $party) {
+        // Satu potongan besar: tiap potongan membaca ulang seluruh baris akun kontrol untuk mengambil 500 pihak berikutnya.
+        foreach ($ledger->partiesWithEntries($asOf, self::PARTY_CHUNK, $side->morphClass()) as $party) {
             $ids[] = $party['id'];
         }
         $names = $this->directory->names($side, $ids, $permissions);

@@ -6,6 +6,7 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Currency\Decimal;
+use App\Services\Finances\InListLimit;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\PartyLedgerService;
 use Brick\Math\BigDecimal;
@@ -45,9 +46,6 @@ final class AgingBuilder {
      * bernilai 0,005 (bukan 0,01), dan toleransi 0,01 lain bersifat privat bertipe float.
      */
     private const TERM_ROUNDING_LIMIT = '0.01';
-
-    /** Panjang daftar id dokumen per query. */
-    private const BATCH = 5000;
 
     public function __construct(private readonly FiscalPeriodService $periods) {}
 
@@ -195,7 +193,7 @@ final class AgingBuilder {
             if ($table === null) {
                 continue;
             }
-            foreach (array_chunk($ids, self::BATCH) as $batch) {
+            foreach (array_chunk($ids, InListLimit::PRIMARY_KEY) as $batch) {
                 foreach (DB::table($table)->whereIn('id', $batch)->where('branch_id', $branchId)->pluck('id') as $id) {
                     $owned[$type][(string) $id] = true;
                 }
@@ -216,7 +214,7 @@ final class AgingBuilder {
         // Sekali per kelompok: setiap panggilan membaca setting, jadi tidak boleh diulang per baris termin.
         $timezone = $this->periods->companyTimezone();
         foreach ($this->idsByType(array_filter($items, fn (array $item): bool => $item['kind'] === 'invoice')) as $type => $ids) {
-            foreach (array_chunk($ids, self::BATCH) as $batch) {
+            foreach (array_chunk($ids, InListLimit::OTHER) as $batch) {
                 $rows = DB::table('payment_schedules')
                     ->where('payment_scheduleable_type', $type)
                     ->whereIn('payment_scheduleable_id', $batch)

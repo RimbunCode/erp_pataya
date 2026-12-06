@@ -10,6 +10,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
+use App\Services\Finances\InListLimit;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
 use Brick\Math\BigDecimal;
@@ -50,8 +51,8 @@ final class PartyLedgerService {
     /** Jumlah baris statement yang isinya dimuat per query. */
     private const STATEMENT_BATCH = 500;
 
-    /** Panjang daftar id per query saat menyusun open item: cukup besar agar satu kelompok pihak umumnya satu query. */
-    private const OPEN_ITEM_BATCH = 5000;
+    /** Indeks alokasi menurut dokumen sumber (nota kredit); lihat `allocationsAt()`. */
+    private const ALLOCATION_SOURCE_INDEX = 'payment_allocations_source_status_index';
 
     public function __construct(
         private readonly ControlAccountSet $controlAccounts,
@@ -556,7 +557,7 @@ final class PartyLedgerService {
 
             $allocations = $this->allocationsAt($day, fn (Builder $query) => $query->where('allocatable_type', $type), 'allocatable_id', $ids);
             // Nota kredit yang bersumber dari retur di daftar ini mengurangi kredit terbukanya.
-            $credits   = $this->allocationsAt($day, fn (Builder $query) => $query->where('source_type', $type), 'source_id', $ids);
+            $credits   = $this->allocationsAt($day, fn (Builder $query) => $query->where('source_type', $type), 'source_id', $ids, self::ALLOCATION_SOURCE_INDEX);
             $documents = $this->documentRows($invoice->getTable(), $ids, ['id', 'code', 'date', 'currency_code', 'amount', 'return_against_id']);
 
             foreach ($nets as $partyId => $own) {
@@ -667,7 +668,7 @@ final class PartyLedgerService {
     private function settlementJournaled(array $paymentIds): array {
         $morph = (new PaymentEntry)->getMorphClass();
         $found = [];
-        foreach (array_chunk($paymentIds, self::OPEN_ITEM_BATCH) as $batch) {
+        foreach (array_chunk($paymentIds, InListLimit::OTHER) as $batch) {
             $keys = array_map(fn (int|string $id): string => "{$morph}:{$id}:" . PaymentSettlementRule::PURPOSE, $batch);
             foreach (DB::table('journals')->whereIn('posting_key', $keys)->pluck('source_id') as $id) {
                 $found[(string) $id] = true;
@@ -685,7 +686,7 @@ final class PartyLedgerService {
      */
     private function documentNets(string $partyType, array $partyIds, string $end): array {
         $nets = [];
-        foreach (array_chunk($partyIds, self::OPEN_ITEM_BATCH) as $batch) {
+        foreach (array_chunk($partyIds, InListLimit::OTHER) as $batch) {
             $totals = $this->base(null)
                 ->where('gl.partyable_type', $partyType)
                 ->whereIn('gl.partyable_id', $batch)
@@ -715,7 +716,7 @@ final class PartyLedgerService {
      */
     private function documentRows(string $table, array $ids, array $columns): array {
         $rows = [];
-        foreach (array_chunk($ids, self::OPEN_ITEM_BATCH) as $batch) {
+        foreach (array_chunk($ids, InListLimit::PRIMARY_KEY) as $batch) {
             foreach (DB::table($table)->whereIn('id', $batch)->get($columns) as $row) {
                 $rows[$row->id] = $row;
             }
@@ -727,14 +728,18 @@ final class PartyLedgerService {
     /**
      * Alokasi yang aktif pada hari `$day`, dikelompokkan menurut kolom `$key`.
      *
+     * `$index`: indeks yang dipaksakan. Kolom `source_type`/`source_id` kosong pada hampir semua alokasi, sehingga statistik
+     * indeksnya menyesatkan dan MySQL memilih membaca seluruh tabel untuk daftar id yang panjang (Task 9.1).
+     *
      * @param  Closure(Builder): mixed  $filter
      * @param  list<int|string>  $ids
      * @return array<string, list<object>>
      */
-    private function allocationsAt(string $day, Closure $filter, string $key, array $ids): array {
+    private function allocationsAt(string $day, Closure $filter, string $key, array $ids, ?string $index = null): array {
         $grouped = [];
-        foreach (array_chunk($ids, self::OPEN_ITEM_BATCH) as $batch) {
+        foreach (array_chunk($ids, InListLimit::OTHER) as $batch) {
             $query = DB::table('payment_allocations')
+                ->when($index !== null, fn (Builder $forced) => $forced->forceIndex((string) $index))
                 ->whereIn($key, $batch)
                 ->where('allocated_at', '<=', $day)
                 ->where(fn (Builder $active) => $active->whereNull('reversed_at')->orWhere('reversed_at', '>', $day));
