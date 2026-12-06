@@ -23,6 +23,7 @@ class ReconcileBalancesCommand extends Command {
         $this->table(['Pemeriksaan', 'Jumlah'], [
             ['Kelompok (akun, periode, cabang) diperiksa', $report['groups']],
             ['Kelompok berselisih', $report['mismatches']],
+            ['Akun dengan cermin balance_amount berselisih', $report['mirror_mismatches']],
             ['Baris ledger tanpa periode fiskal', $report['lines_without_period']],
             ['Baris ledger tanpa jurnal', $report['lines_without_journal']],
             ['Baris bertanggal di luar periodenya', $report['misaligned_lines']],
@@ -32,6 +33,14 @@ class ReconcileBalancesCommand extends Command {
             $this->line(json_encode($sample, JSON_UNESCAPED_SLASHES));
         }
 
+        foreach ($report['mirror_samples'] as $sample) {
+            $this->line(json_encode($sample, JSON_UNESCAPED_SLASHES));
+        }
+
+        if ($report['mirror_failed']) {
+            Log::warning('finance:reconcile-balances menemukan cermin accounts.balance_amount yang berbeda dari ledger.', ['mismatches' => $report['mirror_mismatches']]);
+        }
+
         if ($report['failed']) {
             Log::warning('finance:reconcile-balances menemukan selisih proyeksi saldo.', ['mismatches' => $report['mismatches']]);
             $this->error('Proyeksi saldo berbeda dari ledger. Laporan memakai agregasi langsung sampai "finance:rebuild-balances" dijalankan dan rekonsiliasi hijau.');
@@ -39,7 +48,13 @@ class ReconcileBalancesCommand extends Command {
             return self::FAILURE;
         }
 
-        $this->info('Proyeksi saldo sama dengan ledger.');
+        if ($report['mirror_failed']) {
+            $this->error('Cermin accounts.balance_amount berbeda dari ledger. Jalankan "finance:rebuild-balances"; laporan tidak terpengaruh karena tidak membaca cermin.');
+
+            return self::FAILURE;
+        }
+
+        $this->info('Proyeksi saldo dan cermin balance_amount sama dengan ledger.');
 
         return self::SUCCESS;
     }

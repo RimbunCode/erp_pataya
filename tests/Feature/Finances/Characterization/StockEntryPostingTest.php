@@ -21,8 +21,9 @@ use Tests\TestCase;
 /**
  * Characterization Fase 0 (titik posting #6, Lampiran B PRD): Stock Entry.
  *
- * Posting sinkron di `onApproved` yang juga mengubah `accounts.balance_amount` langsung (F-05, F-09): sisi debit
- * `+jumlah`, sisi kredit `−jumlah`. Hanya `item_receipt` dan `item_issue` (serta biaya tambahan) memposting GL;
+ * Posting sinkron di `onApproved`. Cermin `accounts.balance_amount` (F-05, F-09) kini diperbarui `AccountBalanceProjector`
+ * dalam transaksi posting (Finance Fase 5, Task 10.1), bertanda menurut `balance_type`; akun di sini bersaldo normal
+ * debit, jadi sisi debit `+jumlah` dan sisi kredit `−jumlah`. Hanya `item_receipt` dan `item_issue` (serta biaya tambahan) memposting GL;
  * `item_transfer` dan `item_consumption` tidak.
  */
 class StockEntryPostingTest extends TestCase {
@@ -100,9 +101,12 @@ class StockEntryPostingTest extends TestCase {
             ['account' => $this->difference, 'against' => $this->stock, 'debit' => 0, 'credit' => 10_000],
         ], now()->toDateString());
 
-        // F-09: saldo di-cache langsung pada akun, bertanda debit − kredit.
+        // F-09: cermin saldo diperbarui proyektor, bertanda menurut balance_type (kedua akun bersaldo normal debit).
         $this->assertEqualsWithDelta(10_000, $this->balance($this->stock), 0.01);
         $this->assertEqualsWithDelta(-10_000, $this->balance($this->difference), 0.01);
+        // Penanda `have_transactions` tetap diisi StockEntryService (tanpa menyentuh saldo).
+        $this->assertTrue((bool) Account::find($this->stock->id)->have_transactions);
+        $this->assertTrue((bool) Account::find($this->difference->id)->have_transactions);
 
         $this->assertContains(FormStatus::COMPLETED, $entry->status);
         $this->assertSame(0, GlPostingStatus::where('referenceable_type', StockEntry::class)->count(), 'Stock Entry tidak dilacak GlPostingStatus.');

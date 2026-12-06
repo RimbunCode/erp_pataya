@@ -4,6 +4,8 @@ namespace App\Models\Finances;
 
 use App\Models\Core\Currency;
 use App\Models\Model;
+use App\Services\Finances\Ledger\AccountBalanceBucket;
+use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Traits\DataTable;
 use App\Traits\TreeView;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -15,12 +17,55 @@ class Account extends Model {
 
     public string $formComponent = 'Finances/Accounts/Form';
     protected $guarded           = ['id'];
-    protected $casts             = [
+
+    /**
+     * `balance_amount` adalah cermin internal saldo buku besar (Finance Fase 5, Task 10.1, keputusan U-5-48): tidak ikut
+     * `toArray()`/JSON, sehingga tidak terkirim ke klien lewat relasi akun pada halaman dokumen lain, daftar Akun, atau
+     * log audit. Pembacaan internal memakai atribut atau query langsung.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['balance_amount'];
+
+    protected $casts = [
         'is_group'       => 'boolean',
         'is_disabled'    => 'boolean',
         'tax_rate'       => 'float',
         'balance_amount' => 'float',
     ];
+
+    /** Penanda dari `saving` ke `saved`: tanda cermin berubah pada simpanan ini. */
+    private bool $mirrorSignChanged = false;
+
+    /**
+     * Tanda cermin `balance_amount` mengikuti `balance_type` (Finance Fase 5, Task 10.1), jadi mengubah saldo normal
+     * akun menghitung ulang cerminnya agar tidak basi sampai posting berikutnya. Perubahan dicatat di `saving` dan
+     * dijalankan di `saved`, bukan di `updated`: `TreeView` memindahkan akun lewat `updateQuietly` (menyimpan semua
+     * atribut yang berubah, termasuk `balance_type`) sebelum UPDATE utama, sehingga `updated` tidak terpanggil bila
+     * induk akun ikut berubah. Normalisasi sama dengan SQL cermin ('Credit' dan 'credit ' setara).
+     */
+    protected static function booted(): void {
+        static::saving(function (self $account): void {
+            if ($account->exists && $account->isDirty('balance_type')
+                && AccountBalanceBucket::isCreditNormal($account->getOriginal('balance_type')) !== AccountBalanceBucket::isCreditNormal($account->balance_type)) {
+                $account->mirrorSignChanged = true;
+            }
+        });
+
+        static::saved(function (self $account): void {
+            if ($account->mirrorSignChanged) {
+                $account->mirrorSignChanged = false;
+                app(AccountBalanceProjector::class)->refreshMirror([(string) $account->getKey()]);
+            }
+        });
+    }
+
+    /**
+     * Kolom yang dicatat di log audit: tanpa cermin saldo (U-5-48).
+     */
+    public function logableFields() {
+        return $this->getDefaultLogableField(['balance_amount']);
+    }
 
     protected static function loadRelationsOnShow() {
         return [

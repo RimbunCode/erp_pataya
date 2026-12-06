@@ -41,6 +41,8 @@ class RebuildBalancesCommand extends Command {
             ['Kelompok ditulis', $report->written],
             ['Kelompok tanpa baris ledger dibuang', $report->removed],
             ['Baris ledger tanpa periode fiskal (seluruh ledger)', $report->linesWithoutPeriod],
+            ['Akun dengan cermin balance_amount berbeda dari ledger', $report->mirrorDifferences],
+            ['Akun dengan cermin balance_amount ditulis ulang', $report->mirrorWritten],
         ]);
 
         $this->info($report->dryRun

@@ -35,6 +35,27 @@ trait AssertsAccountBalances {
         $this->assertNoDuplicateBalanceGroups();
     }
 
+    /**
+     * Cermin `accounts.balance_amount` (Finance Fase 5, Task 10.1) terhadap ledger yang diagregasi langsung dari tabel
+     * dasar: (Σdebit − Σkredit) × tanda saldo normal (`credit` = −1, selain itu +1). Akun terhapus ikut diperiksa.
+     */
+    protected function assertMirrorMatchesLedger(string $message = 'Cermin balance_amount harus sama dengan ledger.'): void {
+        $net  = [];
+        $rows = DB::table('general_ledgers as gl')
+            ->leftJoin('journals as j', 'j.id', '=', 'gl.journal_id')
+            ->whereNull('gl.deleted_at')
+            ->where(fn ($query) => $query->whereNull('j.id')->orWhereIn('j.status', ['posted', 'reversed']))
+            ->get(['gl.account_id', 'gl.debit', 'gl.credit']);
+        foreach ($rows as $row) {
+            $net[$row->account_id] = ($net[$row->account_id] ?? 0.0) + (float) $row->debit - (float) $row->credit;
+        }
+
+        foreach (DB::table('accounts')->get(['id', 'account_number', 'balance_type', 'balance_amount']) as $account) {
+            $expected = ($net[$account->id] ?? 0.0) * (strtolower(trim((string) $account->balance_type)) === 'credit' ? -1 : 1);
+            $this->assertEqualsWithDelta($expected, (float) $account->balance_amount, 0.0001, "{$message} Akun {$account->account_number}.");
+        }
+    }
+
     /** Termasuk kelompok ber-NULL, yang tidak dijaga indeks unik tiga kolom. */
     protected function assertNoDuplicateBalanceGroups(): void {
         $keys = DB::table('account_balances')->get()->map(fn (object $row) => AccountBalanceBucket::keyFor($row->account_id, $row->fiscal_period_id, $row->branch_id));

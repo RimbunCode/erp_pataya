@@ -235,6 +235,20 @@ class GeneralLedgerReportTest extends TestCase {
         $this->assertSame([[], []], [$beyond['rows'], $beyond['accounts']]);
     }
 
+    public function test_a_balance_type_written_in_another_case_or_with_trailing_space_is_presented_as_credit_normal(): void {
+        $this->postEntry('1100', '4100', 75, '2026-01-05 05:00:00');
+        $reference = $this->actingWithAccess()->props(self::RANGE + ['account_id' => $this->coa['4100']->id])['accounts'][0];
+
+        foreach (['Credit', 'credit '] as $variant) {
+            DB::table('accounts')->where('id', $this->coa['4100']->id)->update(['balance_type' => $variant]);
+
+            $account = $this->actingWithAccess()->props(self::RANGE + ['account_id' => $this->coa['4100']->id])['accounts'][0];
+
+            $this->assertSame('credit', $account['balanceType'], "'{$variant}' disajikan sebagai saldo normal kredit.");
+            $this->assertSame([$reference['opening'], $reference['closing']], [$account['opening'], $account['closing']]);
+        }
+    }
+
     public function test_an_empty_ledger_renders(): void {
         $response = $this->actingWithAccess()->get(route('reports.generalLedger'));
 

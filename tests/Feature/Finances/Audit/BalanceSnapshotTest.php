@@ -12,7 +12,7 @@ use Tests\TestCase;
 
 /**
  * Finance Fase 0, Task 3.3: header CSV, jumlah baris = jumlah akun, akun tanpa transaksi bernilai nol,
- * `balance_type` kosong ditandai `note`, dan rumus `difference` (net bertanda debit − kredit).
+ * `balance_type` kosong ditandai `note`, dan rumus `difference` (net debit − kredit dikalikan tanda `balance_type`, Task 10.1).
  */
 class BalanceSnapshotTest extends TestCase {
     use BuildsFinanceFixtures, RefreshDatabase;
@@ -83,9 +83,9 @@ class BalanceSnapshotTest extends TestCase {
     }
 
     public function test_difference_uses_signed_net_for_debit_and_credit_normal_accounts(): void {
-        // Meniru konvensi StockEntryService: sisi debit +jumlah, sisi kredit −jumlah pada balance_amount.
+        // Konvensi cermin sejak Task 10.1: balance_amount bertanda menurut balance_type (kredit = −(debit − kredit)).
         $stock    = $this->makeAccount('1301', 'Persediaan', 'asset', 'debit', 'stock', 100);
-        $variance = $this->makeAccount('3101', 'Selisih', 'equity', 'credit', null, -100);
+        $variance = $this->makeAccount('3101', 'Selisih', 'equity', 'credit', null, 100);
         $this->makeBalancedPosting($this->makeStockEntry(), $stock, $variance, 100);
 
         $rows = $this->snapshot();
