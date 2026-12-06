@@ -8,6 +8,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Settlement\ControlAccountSet;
 use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Report\Finance\AgingBuilder;
@@ -106,24 +107,43 @@ class AgingGroupingTest extends TestCase {
     }
 
     /**
-     * Task 9.1: laporan umur membaca seluruh daftar pihak dalam satu potongan besar (bukan 500 per query); isinya harus
-     * sama untuk ukuran potongan berapa pun.
+     * Task 9.1: laporan umur membaca seluruh daftar pihak dalam satu potongan besar (bukan 500 per query). Acuannya mandiri:
+     * query `DISTINCT` langsung atas tabel (baris `general_ledgers` aktif pada akun kontrol sampai akhir 1 Desember), bukan
+     * keluaran `partiesWithEntries` pada ukuran potongan lain. Setiap ukuran potongan harus menghasilkan himpunan itu, urut
+     * dan tanpa pihak ganda (batas potongan jatuh di tengah daftar pada ukuran 1, 2, dan 3).
      */
-    public function test_the_party_list_is_the_same_for_any_chunk_size(): void {
+    public function test_the_party_list_equals_an_independent_distinct_query_for_any_chunk_size(): void {
         $this->mixedData();
-        $ledger = app(PartyLedgerService::class);
+        $ledger  = app(PartyLedgerService::class);
+        $control = app(ControlAccountSet::class)->ids();
+        $total   = 0;
 
         foreach (PartySide::cases() as $side) {
-            $ids = $this->partyIds($side);
-            $this->assertNotEmpty($ids);
+            $expected = DB::table('general_ledgers as gl')
+                ->join('journals as j', 'j.id', '=', 'gl.journal_id')
+                ->whereNull('gl.deleted_at')
+                ->whereIn('j.status', ['posted', 'reversed'])
+                ->whereIn('gl.account_id', $control)
+                ->where('gl.partyable_type', $side->morphClass())
+                ->whereNotNull('gl.partyable_id')
+                ->where('gl.transaction_date', '<', '2026-12-02')
+                ->distinct()
+                ->pluck('gl.partyable_id')
+                ->map(fn ($id): string => (string) $id)
+                ->all();
+            sort($expected, SORT_STRING);
+
+            $this->assertNotEmpty($expected, $side->value);
+            $total += \count($expected);
             foreach ([1, 2, 3, 500, 5000] as $chunk) {
                 $found = [];
                 foreach ($ledger->partiesWithEntries('2026-12-01', $chunk, $side->morphClass()) as $party) {
                     $found[] = $party['id'];
                 }
-                $this->assertSame($ids, $found, "{$side->value} potongan {$chunk}");
+                $this->assertSame($expected, $found, "{$side->value} potongan {$chunk}");
             }
         }
+        $this->assertGreaterThan(2, $total, 'Data uji memuat lebih dari dua pihak, sehingga batas potongan 1 dan 2 jatuh di tengah daftar.');
     }
 
     /**

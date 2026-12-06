@@ -7,6 +7,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\Tax;
 use App\Services\Finances\Currency\Decimal;
+use App\Services\Finances\InListLimit;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalService;
@@ -231,8 +232,8 @@ final class TaxSummaryBuilder {
         }
 
         $booked = $this->ppnLedgerLines($morph, $start, $end)->distinct()->pluck('j.source_id')->all();
-        // Paling banyak 1.000 id per query: di atas itu MySQL melepas pembacaan rentang kunci utama (lihat `PartyLedgerService::DOCUMENT_ROW_BATCH`).
-        foreach (array_chunk($booked, 1000) as $batch) {
+        // Pembacaan menurut kunci utama dibatasi (alasannya pada `InListLimit`).
+        foreach (array_chunk($booked, InListLimit::PRIMARY_KEY) as $batch) {
             foreach ($documents()->whereIn('si.id', $batch)->pluck('si.id') as $id) {
                 $ids[(string) $id] = true;
             }
