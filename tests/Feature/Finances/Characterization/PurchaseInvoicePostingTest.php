@@ -120,12 +120,14 @@ class PurchaseInvoicePostingTest extends TestCase {
         $this->assertLedger($invoice, [
             ['account' => $this->expenseHead, 'against' => $this->payable, 'debit' => 2183.33, 'credit' => 0],
             ['account' => $this->payable, 'against' => $this->expenseHead, 'debit' => 0, 'credit' => 2183.33],
-        ], now()->toDateString());
+        ], $this->bookingDay($invoice));
 
         $this->assertEqualsWithDelta(2183.33, $invoice->amount, 0.01);
         $this->assertContains(FormStatus::UNPAID, $invoice->status);
         $this->assertPostingStatus($invoice, 'posted');
-        $this->assertSame(now()->subDays(3)->toDateString(), $invoice->date->toDateString(), 'F-19: tanggal GL = now(), bukan tanggal dokumen');
+        // F-19 diubah oleh D-21 (Finance Fase 6, 4 Desember 2026): tanggal GL = tanggal dokumen (3 hari lalu), bukan now().
+        $this->assertSame(now()->subDays(3)->toDateString(), $invoice->date->toDateString());
+        $this->assertSame($this->bookingDay($invoice), $this->ledgerOf($invoice)->first()->transaction_date->toDateString());
     }
 
     public function test_return_invoice_posts_reversed_expense_and_payable(): void {
@@ -140,7 +142,7 @@ class PurchaseInvoicePostingTest extends TestCase {
         $this->assertLedger($return, [
             ['account' => $this->payable, 'against' => $this->expenseHead, 'debit' => 1091.67, 'credit' => 0],
             ['account' => $this->expenseHead, 'against' => $this->payable, 'debit' => 0, 'credit' => 1091.67],
-        ], now()->toDateString());
+        ], $this->bookingDay($return));
 
         $this->assertContains(FormStatus::RETURNED, $return->status);
         $this->assertPostingStatus($return, 'posted');

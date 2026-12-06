@@ -28,11 +28,13 @@ use App\Services\Finances\SalesInvoiceService;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Tests\Support\AssertsAccountBalances;
 use Tests\Support\AssertsPostingParity;
 use Tests\Support\BuildsAssetFixtures;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
+use Tests\Support\StripsEventProperty;
 use Tests\TestCase;
 
 /**
@@ -45,7 +47,7 @@ use Tests\TestCase;
  * kredit, rugi di debit. Fixture: perolehan 1.000, akumulasi awal 400 (nilai buku 600).
  */
 class AssetDisposalGainLossPostingTest extends TestCase {
-    use AssertsAccountBalances, AssertsPostingParity, BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
+    use AssertsAccountBalances, AssertsPostingParity, BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase, StripsEventProperty;
 
     private Account $revenue;
     private Account $discount;
@@ -159,6 +161,77 @@ class AssetDisposalGainLossPostingTest extends TestCase {
             '4100' => [700.0, 0.0],
             '7100' => [0.0, 100.0],
         ], $this->disposalLines($asset, $line));
+    }
+
+    /**
+     * @param  list<array{0: int, 1: float}>  $schedules  [selisih hari ke belakang, nilai], semuanya terposting
+     */
+    private function postedSchedules(Asset $asset, array $schedules): void {
+        foreach ($schedules as [$daysAgo, $amount]) {
+            $schedule = AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDays($daysAgo), 'depreciation_amount' => $amount]);
+            GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id, 'status' => FormStatus::POSTED->value]);
+        }
+    }
+
+    public function test_accumulated_depreciation_as_of_a_date_leaves_out_later_posted_schedules(): void {
+        ['asset' => $asset] = $this->bookedAsset(['is_depreciable' => true, 'opening_accumulated_depreciation' => 100]);
+        $this->postedSchedules($asset, [[60, 50.0], [30, 20.0], [5, 70.0]]);
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate(now()->subDays(30));
+
+        $this->assertEqualsWithDelta(240.0, $asset->fresh()->accumulatedDepreciation(), 0.001, 'Tanpa tanggal: semua jadwal terposting.');
+        $this->assertEqualsWithDelta(170.0, $asset->fresh()->accumulatedDepreciation($bookingDate), 0.001, 'Sampai tanggal pembukuan.');
+        $this->assertSame(now()->subDays(5)->toDateString(), $asset->fresh()->latestPostedDepreciationDateAfter($bookingDate));
+        $this->assertNull($asset->fresh()->latestPostedDepreciationDateAfter($periods->bookingDate(now()->subDays(5))), 'Jadwal pada hari yang sama tidak dianggap sesudah.');
+    }
+
+    public function test_disposal_is_dated_on_the_invoice_booking_date_with_depreciation_up_to_that_date(): void {
+        // D-21 (6 Desember 2026): jurnal pelepasan lewat invoice memakai tanggal pembukuan invoice (tanggal dokumen),
+        // bukan waktu job; akumulasi penyusutan = saldo awal 100 + jadwal terposting sampai tanggal itu. Penyusutan
+        // terposting sesudah tanggal faktur ditolak di approve (lihat tes berikutnya), jadi GL tidak menyisakan akumulasi.
+        ['asset' => $asset] = $this->bookedAsset(['is_depreciable' => true, 'opening_accumulated_depreciation' => 100]);
+        $this->postedSchedules($asset, [[60, 50.0], [30, 20.0]]);
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate(now()->subDays(30));
+
+        $line = $this->sell($asset->fresh(), 700, invoiceDate: $bookingDate);
+
+        $this->assertSame([
+            '1500' => [0.0, 1000.0],
+            '1590' => [170.0, 0.0],
+            '4100' => [700.0, 0.0],
+            '7100' => [130.0, 0.0],
+        ], $this->disposalLines($asset, $line));
+        $journal = Journal::query()->where('source_id', $asset->id)->firstOrFail();
+        $this->assertSame($periods->businessDay($bookingDate), $periods->businessDay($journal->transaction_date));
+        $this->assertNotSame($periods->businessDay(now()), $periods->businessDay($journal->transaction_date));
+    }
+
+    public function test_an_event_serialized_before_the_approver_property_existed_still_posts_the_disposal(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $line               = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 700]);
+        $legacy             = $this->eventWithoutProperty(new AssetSoldViaInvoice($line, null, 'pengguna-lama'), 'approvedById');
+
+        (new PostAssetDisposalGainLoss)->handle($legacy);
+
+        $this->assertNotNull($line->fresh()->processed_at);
+        $this->assertPostingStatus($line->fresh(), 'posted');
+    }
+
+    public function test_disposal_job_refuses_depreciation_posted_after_the_invoice_date(): void {
+        // Penjaga terakhir untuk penyusutan yang terposting sesudah approve: tidak ada jurnal, baris tidak diproses.
+        ['asset' => $asset] = $this->bookedAsset(['is_depreciable' => true, 'opening_accumulated_depreciation' => 100]);
+        $this->postedSchedules($asset, [[60, 50.0], [5, 70.0]]);
+        $bookingDate = app(FiscalPeriodService::class)->bookingDate(now()->subDays(30));
+        $line        = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 700]);
+
+        try {
+            (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($line, $bookingDate));
+            $this->fail('Job harus menolak penyusutan terposting sesudah tanggal faktur.');
+        } catch (LogicException) {
+            $this->assertNull($line->fresh()->processed_at);
+            $this->assertSame(0, Journal::query()->where('source_id', $asset->id)->count());
+        }
     }
 
     public function test_quantity_above_one_uses_the_line_total_not_the_unit_price(): void {
@@ -289,8 +362,8 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertEquals(FormStatus::SKIPPED, GlPostingStatus::where('referenceable_id', $line->id)->first()->status);
     }
 
-    private function unpostedSchedule(Asset $asset): AssetDepreciationSchedule {
-        return AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDay(), 'depreciation_amount' => 100.0]);
+    private function unpostedSchedule(Asset $asset, int $daysAgo = 1): AssetDepreciationSchedule {
+        return AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDays($daysAgo), 'depreciation_amount' => 100.0]);
     }
 
     public function test_full_quantity_disposal_posting_stops_unposted_schedules_without_a_delivery_note(): void {
@@ -347,7 +420,8 @@ class AssetDisposalGainLossPostingTest extends TestCase {
      */
     private function approvedAssetInvoice(array $assetAttributes = [], float $quantity = 1): array {
         ['asset' => $asset] = $this->bookedAsset($assetAttributes);
-        $posted             = $this->unpostedSchedule($asset);
+        // Jadwal terposting bertanggal sebelum tanggal faktur (5 hari lalu): approve menolak jadwal terposting sesudah tanggal faktur.
+        $posted = $this->unpostedSchedule($asset, 10);
         GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $posted->id, 'status' => FormStatus::POSTED->value]);
         $unposted = $this->unpostedSchedule($asset);
         $invoice  = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => $quantity]);

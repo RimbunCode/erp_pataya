@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -29,7 +30,7 @@ use Tests\TestCase;
  * pembalik, void, legacy tak seimbang, dan periode tertutup. Izin `reverse` ditegakkan di controller (Task 10.1).
  */
 class JournalReversalServiceTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private JournalReversalService $reversal;
     private JournalService $journals;
@@ -176,7 +177,7 @@ class JournalReversalServiceTest extends TestCase {
     public function test_reversal_into_a_closed_period_is_rejected_when_enforcement_is_on_and_leaves_the_original_untouched(): void {
         app(FiscalPeriodService::class)->generateYear(2026);
         $original = $this->postTwoLines();
-        app(FiscalPeriodService::class)->close(app(FiscalPeriodService::class)->resolve(CarbonImmutable::parse('2026-12-10')));
+        $this->softClosePeriodForTest(app(FiscalPeriodService::class)->resolve(CarbonImmutable::parse('2026-12-10')));
         FinanceSetting::current();
         DB::table('finance_settings')->update(['enforce_fiscal_period' => true]);
 

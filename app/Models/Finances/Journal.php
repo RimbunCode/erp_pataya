@@ -47,6 +47,10 @@ class Journal extends Model {
         'legacy_origin',
         'legacy_unbalanced',
         'discount_split',
+        'is_closing',
+        'is_revaluation',
+        'posted_in_soft_closed',
+        'posted_in_reopened_period',
         'posted_at',
         'posted_by_id',
     ];
@@ -71,6 +75,12 @@ class Journal extends Model {
         'legacy_origin'     => 'boolean',
         'legacy_unbalanced' => 'boolean',
         'discount_split'    => 'boolean',
+        // Penanda Fase 6: jurnal penutup tahun, jurnal revaluasi FX, dan jejak audit posting pada periode soft close
+        // atau periode yang pernah dibuka kembali.
+        'is_closing'                => 'boolean',
+        'is_revaluation'            => 'boolean',
+        'posted_in_soft_closed'     => 'boolean',
+        'posted_in_reopened_period' => 'boolean',
     ];
 
     public static function getDefaultSortColumn(): string {

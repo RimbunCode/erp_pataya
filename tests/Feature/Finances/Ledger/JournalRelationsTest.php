@@ -10,6 +10,7 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
+use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
@@ -19,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -27,7 +29,7 @@ use Tests\TestCase;
  * Juga `down()` migration `100004` (urutan lepas FK sebelum indeks, galat MySQL 1553).
  */
 class JournalRelationsTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private Account $cash;
     private Account $revenue;
@@ -83,11 +85,13 @@ class JournalRelationsTest extends TestCase {
     public function test_fiscal_models_relations(): void {
         $year   = app(FiscalPeriodService::class)->generateYear(2026);
         $period = app(FiscalPeriodService::class)->resolve(CarbonImmutable::parse('2026-11-10'));
-        app(FiscalPeriodService::class)->close($period);
+        $closer = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($closer, ['close_period']);
+        $this->softClosePeriodForTest($period, $closer);
 
         $this->assertCount(12, $year->periods);
         $this->assertTrue($period->fresh()->fiscalYear->is($year));
-        $this->assertTrue($period->fresh()->closedBy->is($this->user));
+        $this->assertTrue($period->fresh()->closedBy->is($closer));
     }
 
     public function test_load_relations_on_show_names_only_defined_relations(): void {

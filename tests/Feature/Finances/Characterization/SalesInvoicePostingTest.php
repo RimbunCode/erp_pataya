@@ -57,19 +57,21 @@ class SalesInvoicePostingTest extends TestCase {
         $this->assertLedger($invoice, [
             ['account' => $this->receivable, 'against' => $this->sales, 'debit' => 2183.33, 'credit' => 0],
             ['account' => $this->sales, 'against' => $this->receivable, 'debit' => 0, 'credit' => 2183.33],
-        ], now()->toDateString());
+        ], $this->bookingDay($invoice));
 
         $this->assertEqualsWithDelta(2183.33, $invoice->amount, 0.01);
         $this->assertContains(FormStatus::UNPAID, $invoice->status);
         $this->assertPostingStatus($invoice, 'posted');
     }
 
-    public function test_gl_transaction_date_is_approval_time_not_document_date(): void {
-        // F-19: tanggal dokumen 5 hari lalu, tetapi `transaction_date` GL = now() saat approve.
+    public function test_gl_transaction_date_is_the_document_date_not_approval_time(): void {
+        // F-19 diubah oleh D-21 (Finance Fase 6, disetujui pemilik produk 4 Desember 2026): tanggal pembukuan = tanggal
+        // dokumen (5 hari lalu), bukan `now()` saat approve. Dahulu kunci ini menegaskan `now()`.
         $invoice = $this->approve($this->makeInvoice());
 
         $this->assertSame(now()->subDays(5)->toDateString(), $invoice->date->toDateString());
-        $this->assertSame(now()->toDateString(), $this->ledgerOf($invoice)->first()->transaction_date->toDateString());
+        $this->assertSame($this->bookingDay($invoice), $this->ledgerOf($invoice)->first()->transaction_date->toDateString());
+        $this->assertNotSame(now()->toDateString(), $this->ledgerOf($invoice)->first()->transaction_date->toDateString());
     }
 
     public function test_invoice_posting_fills_partyable_only_on_the_receivable_row(): void {
@@ -113,7 +115,7 @@ class SalesInvoicePostingTest extends TestCase {
         $this->assertLedger($return, [
             ['account' => $this->sales, 'against' => $this->receivable, 'debit' => 1091.67, 'credit' => 0],
             ['account' => $this->receivable, 'against' => $this->sales, 'debit' => 0, 'credit' => 1091.67],
-        ], now()->toDateString());
+        ], $this->bookingDay($return));
 
         $this->assertContains(FormStatus::RETURNED, $return->status);
         $this->assertPostingStatus($return, 'posted');

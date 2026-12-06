@@ -18,6 +18,8 @@ class AccountRoleTest extends TestCase {
             'tax_input', 'withholding_receivable', 'withholding_payable', 'rounding', 'discount', 'fx_gain', 'fx_loss',
             // Finance Fase 4, Requirement 7.8.
             'customer_advance', 'supplier_advance', 'payment_difference',
+            // Finance Fase 6, Requirement 4.10 dan 6.9.
+            'unrealized_fx_gain', 'unrealized_fx_loss', 'retained_earnings',
         ];
 
         $this->assertEqualsCanonicalizing($expected, AccountRole::values());
@@ -85,6 +87,7 @@ class AccountRoleTest extends TestCase {
             AccountRole::CapitalWorkInProgress, AccountRole::GainLossDisposal, AccountRole::AssetRevaluation, AccountRole::TaxOutput, AccountRole::TaxInput,
             AccountRole::WithholdingReceivable, AccountRole::WithholdingPayable, AccountRole::Rounding, AccountRole::FxGain, AccountRole::FxLoss,
             AccountRole::CustomerAdvance, AccountRole::SupplierAdvance, AccountRole::PaymentDifference,
+            AccountRole::UnrealizedFxGain, AccountRole::UnrealizedFxLoss, AccountRole::RetainedEarnings,
         ] as $role) {
             $this->assertNull($role->legacyPair(), $role->value);
         }

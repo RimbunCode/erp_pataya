@@ -18,8 +18,10 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Accounting\DeliveryNoteLineAmounts;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -91,9 +93,14 @@ class GlPostingStatusController extends Controller {
                 totalStockGL: $this->recalcPurchaseInvoiceStockGL($doc),
                 totalAmount: (float) $doc->amount,
                 isReturn: (bool) $doc->return_against_id,
-                transactionDate: now(),
+                // D-21 (4 Desember 2026): tanggal pembukuan faktur = tanggal dokumen, sama dengan saat approve, agar
+                // ulangan posting tidak pindah periode.
+                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->date ?? now()),
                 expenseHeadAccountId: $doc->expenseHeadAccount?->id,
                 creditAccountId: $doc->creditAccount?->id,
+                // Ulangan posting dijalankan sebagai pengguna yang menekan ulang (bukan pengguna approve asal, yang tidak
+                // tersimpan): ia sendiri harus memegang izin periode soft close, dan hard close tetap menolak.
+                approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
             $doc instanceof AssetDepreciationSchedule => new AssetDepreciationDue(
                 schedule: $doc,

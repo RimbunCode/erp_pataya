@@ -45,6 +45,10 @@ return [
             'message' => 'ToDo :document sudah lewat tenggat :days hari (:due_date).',
         ],
     ],
+    'period_reopened' => [
+        'title'   => 'Periode Fiskal Dibuka Kembali',
+        'message' => ':user membuka kembali periode :period (:from menjadi :to). Alasan: :reason',
+    ],
     'todo_auto_closed' => [
         'title'   => 'ToDo Ditutup Otomatis',
         'message' => 'ToDo :document ditutup otomatis karena tenggatnya sudah lewat.',

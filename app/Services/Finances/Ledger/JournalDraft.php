@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Model;
  *
  * `discountSplit` (Requirement 14.8): bentuk jurnal yang direkam ke `journals.discount_split` oleh `PostingService`
  * (true = memuat baris berperan `discount`); null = tidak direkam (jurnal manual, reversal, jalur non-engine).
+ *
+ * `allowSoftClosed` (Finance Fase 6, Requirement 1.5): izin eksplisit memposting pada periode `soft_closed` tanpa
+ * pengguna ber-izin. Hanya diisi layanan penutupan dan revaluasi milik Fase 6 (revaluasi, jurnal penutup tahun,
+ * pembalikan terjadwal); tidak pernah dari input pengguna. Periode `hard_closed` tetap menolak.
  */
 final readonly class JournalDraft {
     /**
@@ -30,6 +34,7 @@ final readonly class JournalDraft {
         public ?string $sourceType = null,
         public ?string $sourceId = null,
         public ?bool $discountSplit = null,
+        public bool $allowSoftClosed = false,
     ) {}
 
     /**
@@ -47,6 +52,7 @@ final readonly class JournalDraft {
             sourceType: $this->sourceType,
             sourceId: $this->sourceId,
             discountSplit: $this->discountSplit,
+            allowSoftClosed: $this->allowSoftClosed,
         );
     }
 }

@@ -110,7 +110,7 @@ class JournalVoucherRequest extends BaseFormRequest {
 
             if ((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period) {
                 try {
-                    app(FiscalPeriodService::class)->assertOpen($draft->transactionDate);
+                    app(FiscalPeriodService::class)->assertCanPost($draft->transactionDate, $this->user(), $draft);
                 } catch (ClosedPeriodException $e) {
                     $validator->errors()->add('date', $e->getMessage());
                 }

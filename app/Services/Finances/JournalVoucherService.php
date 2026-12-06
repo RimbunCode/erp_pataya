@@ -23,6 +23,7 @@ use App\Services\Finances\Ledger\JournalService;
 use App\Traits\HasDefaultDelete;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -215,7 +216,7 @@ class JournalVoucherService implements SubmitableService {
             $this->assertAccountsPostable($draft);
 
             if ((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period) {
-                app(FiscalPeriodService::class)->assertOpen($draft->transactionDate);
+                app(FiscalPeriodService::class)->assertCanPost($draft->transactionDate, Auth::user(), $draft);
             }
         } catch (ClosedPeriodException $e) {
             throw ValidationException::withMessages(['date' => $e->getMessage()]);

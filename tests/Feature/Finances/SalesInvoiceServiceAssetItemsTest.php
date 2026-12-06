@@ -8,9 +8,11 @@ use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\Core\FormatingSeries;
+use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
@@ -427,6 +429,65 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
 
         $this->expectException(\LogicException::class);
         $service->onApproved($invoice->fresh());
+    }
+
+    /**
+     * @param  list<array{0: int, 1: float, 2?: bool}>  $schedules  [selisih hari ke belakang, nilai, terposting?]
+     */
+    private function assetWithDepreciation(array $schedules): Asset {
+        $asset = $this->makeAsset();
+        foreach ($schedules as $schedule) {
+            $row = AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDays($schedule[0])->toDateString(), 'depreciation_amount' => $schedule[1]]);
+            if ($schedule[2] ?? true) {
+                GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $row->id, 'status' => FormStatus::POSTED->value]);
+            }
+        }
+
+        return $asset;
+    }
+
+    private function draftAssetSale(Asset $asset, int $invoiceDaysAgo): SalesInvoice {
+        $invoice = app(SalesInvoiceService::class)->create($this->payload([
+            'items'             => [$this->freeAssetRow($asset, 9000)],
+            'payment_schedules' => [],
+        ]));
+        $invoice->forceFill(['date' => now()->subDays($invoiceDaysAgo)->toDateString()])->save();
+
+        return $invoice->fresh();
+    }
+
+    #[Test]
+    public function on_approved_rejects_an_asset_sale_dated_before_its_last_posted_depreciation(): void {
+        // Keputusan 6 Desember 2026: penyusutan terposting sesudah tanggal faktur akan tertinggal sebagai akumulasi pada aset terjual.
+        $asset   = $this->assetWithDepreciation([[60, 50.0], [30, 20.0], [5, 70.0]]);
+        $invoice = $this->draftAssetSale($asset, 30);
+
+        Event::fake();
+        try {
+            app(SalesInvoiceService::class)->onApproved($invoice);
+            $this->fail('Approve harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('date', $e->errors());
+            $this->assertStringContainsString(now()->subDays(5)->toDateString(), $e->errors()['date'][0]);
+        }
+
+        Event::assertNotDispatched(AssetSoldViaInvoice::class);
+        Event::assertNotDispatched(SalesInvoiceGeneralLedgerPostingRequested::class);
+        $this->assertSame(0, GlPostingStatus::query()->where('referenceable_id', $invoice->id)->count());
+        $this->assertNotContains(FormStatus::UNPAID, $invoice->fresh()->status);
+    }
+
+    #[Test]
+    public function on_approved_accepts_an_asset_sale_when_posted_depreciation_ends_on_or_before_the_invoice_date(): void {
+        // Jadwal terakhir terposting tepat pada tanggal faktur lolos; jadwal sesudahnya yang belum terposting tidak menghalangi.
+        $asset   = $this->assetWithDepreciation([[60, 50.0], [30, 20.0], [5, 70.0, false]]);
+        $invoice = $this->draftAssetSale($asset, 30);
+
+        Event::fake();
+        app(SalesInvoiceService::class)->onApproved($invoice);
+
+        Event::assertDispatchedTimes(AssetSoldViaInvoice::class, 1);
+        Event::assertDispatched(SalesInvoiceGeneralLedgerPostingRequested::class);
     }
 
     #[Test]

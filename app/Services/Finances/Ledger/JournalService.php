@@ -49,7 +49,8 @@ final class JournalService {
     /**
      * @throws InvalidJournalException bila draft atau akun tidak valid, atau seri penomoran belum terdaftar
      * @throws UnbalancedJournalException bila Σdebit ≠ Σkredit dalam minor unit
-     * @throws ClosedPeriodException bila penegakan periode aktif dan periodenya tertutup/tak ada
+     * @throws ClosedPeriodException bila penegakan periode aktif dan periodenya hard close, soft close tanpa izin
+     *                               `post_in_soft_closed`/`allowSoftClosed`, atau tak ada
      * @throws DuplicatePostingException bila `postingKey` sudah dipakai
      */
     public function post(JournalDraft $draft): Journal {
@@ -88,8 +89,10 @@ final class JournalService {
             $this->lockAndValidateAccounts($normalized);
             $this->lockReferencedRates($normalized);
 
+            // Penegakan status periode (Finance Fase 6): `assertCanPost` menerapkan matriks status x pengguna x izin x
+            // `allowSoftClosed`. Tanpa penegakan, periode hanya di-resolve (perilaku Fase 1 tidak berubah).
             $period = $enforcePeriod
-                ? $this->periods->assertOpen($draft->transactionDate, lockForShare: true)
+                ? $this->periods->assertCanPost($draft->transactionDate, Auth::user(), $draft, lockForShare: true)
                 : $this->periods->resolve($draft->transactionDate);
 
             $journal = $this->insertJournal($draft, $normalized, $currencyCode, $period);
@@ -260,6 +263,10 @@ final class JournalService {
                 'discount_split'    => $draft->discountSplit,
                 'posted_at'         => now(),
                 'posted_by_id'      => Auth::id(),
+                // Penanda audit (Finance Fase 6, Requirement 1.4 dan 7.5): mencerminkan keadaan periode saat posting,
+                // baik penegakan aktif maupun tidak. Jurnal pada periode tanpa definisi tidak ditandai.
+                'posted_in_soft_closed'     => $period?->isSoftClosed() ?? false,
+                'posted_in_reopened_period' => $period?->reopened_at !== null,
             ]);
         } catch (UniqueConstraintViolationException $e) {
             // Balapan: proses lain meng-commit `posting_key` yang sama setelah pra-pemeriksaan. INSERT yang menabrak

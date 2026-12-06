@@ -18,6 +18,9 @@ class RecordAuditLog {
         'reversed' => ['en' => ':user reversed this',        'id' => ':user telah membalik ini'],
         'closed'   => ['en' => ':user closed this',          'id' => ':user telah menutup ini'],
         'reopened' => ['en' => ':user reopened this',        'id' => ':user telah membuka kembali ini'],
+        // Finance Fase 6: siklus tiga status periode fiskal (Requirement 1, 8.4).
+        'soft_closed' => ['en' => ':user soft-closed this',   'id' => ':user telah melakukan soft close pada ini'],
+        'hard_closed' => ['en' => ':user hard-closed this',   'id' => ':user telah melakukan hard close pada ini'],
         // Finance Fase 2: aktivasi dan pensiun Posting Profile (Requirement 2.6).
         'activated' => ['en' => ':user activated this',       'id' => ':user telah mengaktifkan ini'],
         'retired'   => ['en' => ':user retired this',         'id' => ':user telah memensiunkan ini'],
