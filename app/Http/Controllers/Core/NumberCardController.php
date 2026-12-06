@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers\Core;
 
-use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\NumberCardRequest;
 use App\Models\Core\NumberCard;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\NumberCardService;
-use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\WidgetSource\FilterAccess;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class NumberCardController extends Controller {
@@ -46,7 +48,8 @@ class NumberCardController extends Controller {
         return redirect()->back()->with('id', $card->id);
     }
 
-    public function show(NumberCard $numberCard) {
+    public function show(Request $request, NumberCard $numberCard) {
+        $this->assertSourceReadable($numberCard, $request);
         $this->setBreadcrumbs($numberCard);
         $numberCard->showDetail();
 
@@ -64,6 +67,7 @@ class NumberCardController extends Controller {
     }
 
     public function update(NumberCardRequest $request, NumberCard $numberCard) {
+        $this->assertSourceReadable($numberCard, $request);
         $data = $this->prepareData($request);
         $numberCard->fillForUpdate($data);
         $this->syncAssignables($numberCard, $request->input('assignables', []));
@@ -74,8 +78,22 @@ class NumberCardController extends Controller {
     private function prepareData(NumberCardRequest $request): array {
         $data = $request->validated();
         if ($request->input('source_type') === 'document_type') {
+            // Nama kelas selalu dari baris izin yang dipilih (sudah dicocokkan dan diperiksa di NumberCardRequest).
             $data['model_id']    = $data['model']['id'];
-            $data['model_class'] = $data['model']['model'];
+            $data['model_class'] = $request->sourceModelClass();
+            if ($data['model_class'] !== null && ! empty($data['filters'])) {
+                $sanitized = FilterAccess::sanitize($data['model_class'], $data['filters'], $request);
+                if ($sanitized['denied']) {
+                    throw ValidationException::withMessages(['filters' => __('validation.exists', ['attribute' => 'filters'])]);
+                }
+                $data['filters'] = $sanitized['tree'];
+            }
+            if (($data['function'] ?? null) === 'count') {
+                $data['aggregate_function_based_on'] = null;
+            }
+        } else {
+            // Ganti ke sumber custom: sisa konfigurasi model lama dikosongkan.
+            $data = [...$data, 'model_id' => null, 'model_class' => null, 'filters' => null, 'function' => null, 'aggregate_function_based_on' => null, 'show_percentage_stats' => false, 'stats_time_interval' => null];
         }
         $data['created_by_id'] = $request->user()->id;
         unset($data['model'], $data['assignables']);
@@ -102,50 +120,84 @@ class NumberCardController extends Controller {
     }
 
     /**
-     * Requirement 8.1/8.2: OR-gate — permission Select ke model_class ATAU
-     * is_shared_all/assignable — dua kondisi independen, SALAH SATU cukup.
+     * Kartu terlihat bila model sumbernya boleh dibaca pengguna, atau bila dibagikan kepadanya. Kartu atas model
+     * sumber yang tidak boleh dibaca pengguna tidak ditampilkan, walau dibagikan (SEC-18).
      */
     private function scopeVisible(Builder $query, Request $request): Builder {
         $user    = $request->user();
-        $checker = PermissionChecker::forUser($request);
         $roleIds = $user->roles()->pluck('id')->all();
 
-        $permittedClasses = NumberCard::query()
-            ->whereNotNull('model_class')
-            ->distinct()
-            ->pluck('model_class')
-            ->filter(fn ($class) => $checker->can($class, Permission::Select))
-            ->all();
+        $permittedClasses = [];
+        $deniedClasses    = [];
+        foreach (NumberCard::query()->whereNotNull('model_class')->distinct()->pluck('model_class') as $class) {
+            $canonical = WidgetSourceAccess::canonical($class);
+            if ($canonical === null) {
+                continue;
+            }
+            if (WidgetSourceAccess::canUse($request, $canonical)) {
+                $permittedClasses[] = $class;
+            } else {
+                $deniedClasses[] = $class;
+            }
+        }
 
         return $query
-            ->where(fn (Builder $q) => $q->whereIn('model_class', $permittedClasses))
-            ->orWhere(fn (Builder $q) => $q->visibleByShare($user, $roleIds));
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $q) => $q->whereIn('model_class', $permittedClasses))
+                ->orWhere(fn (Builder $q) => $q->visibleByShare($user, $roleIds)))
+            ->where(fn (Builder $q) => $q->whereNull('model_class')->orWhereNotIn('model_class', $deniedClasses));
     }
 
     /**
-     * Requirement 8.4: re-cek gate PER REQUEST — konfigurasi block yang
-     * sudah tersimpan tidak dipercaya begitu saja (permission user bisa
-     * berubah sejak block ditempel di Desk).
+     * Re-cek gate PER REQUEST (Requirement 8.4): konfigurasi kartu yang sudah tersimpan tidak dipercaya begitu saja,
+     * izin pengguna bisa berubah sejak kartu dibuat atau ditempel di Desk. Kartu dengan model sumber hanya bisa dipakai
+     * pengguna yang boleh membaca model itu, termasuk kartu yang dibagikan. Kartu tanpa model sumber (custom, atau
+     * kelas yang sudah tidak ada) cukup dibagikan kepadanya.
+     *
+     * @return class-string|null nama kelas kanonik model sumber
      */
-    private function assertVisible(NumberCard $card, Request $request): void {
-        $checker = PermissionChecker::forUser($request);
-        $roleIds = $request->user()->roles()->pluck('id')->all();
+    private function assertUsable(NumberCard $card, Request $request): ?string {
+        $class = WidgetSourceAccess::canonical($card->model_class);
+        if ($class !== null) {
+            abort_unless(WidgetSourceAccess::canUse($request, $class), 403);
 
-        $visible = ($card->model_class && $checker->can($card->model_class, Permission::Select))
-            || $card->isSharedWith($request->user(), $roleIds);
+            return $class;
+        }
 
-        abort_unless($visible, 403);
+        abort_unless($card->isSharedWith($request->user(), $request->user()->roles()->pluck('id')->all()), 403);
+
+        return null;
+    }
+
+    /** Detail dan perubahan kartu atas model sumber yang tidak boleh dibaca pengguna ditolak. */
+    private function assertSourceReadable(NumberCard $card, Request $request): void {
+        $class = WidgetSourceAccess::canonical($card->model_class);
+        abort_unless($class === null || WidgetSourceAccess::canUse($request, $class), 403);
     }
 
     public function getValue(Request $request, NumberCard $numberCard, NumberCardService $service) {
-        $this->assertVisible($numberCard, $request);
+        $request->validate(['filters' => ['nullable', 'array']]);
+        $class = $this->assertUsable($numberCard, $request);
 
-        $filters = $request->input('filters', []);
-        $value   = $service->getValue($numberCard, $filters);
+        // Endpoint ini menghitung model sumber: model terjaga (buku besar, baris laporan) mengikuti izin dan cabang
+        // aktif pengguna, juga bila terjangkau lewat relasi pada filter.
+        LookupGuard::activate($request);
+
+        $filters = $request->input('filters') ?? [];
+        $scope     = '';
+        $creatorId = null;
+        if ($class !== null) {
+            ['tree' => $filters, 'relational' => $relational, 'denied' => $denied] = FilterAccess::sanitize($class, $filters, $request);
+            abort_if($denied, 403);
+            $scope                                            = WidgetSourceAccess::cacheScope($request, $class, $relational);
+            $creatorId                                        = WidgetSourceAccess::creatorScope($request, $class);
+        }
+
+        $value = $service->getValue($numberCard, $filters, $scope, $creatorId);
 
         return response()->json([
             'value'      => $value,
-            'percentage' => $service->getPercentageDifference($numberCard, $filters, $value),
+            'percentage' => $service->getPercentageDifference($numberCard, $filters, $value, $scope, $creatorId),
         ]);
     }
 }

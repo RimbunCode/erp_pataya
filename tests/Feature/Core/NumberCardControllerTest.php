@@ -2,12 +2,11 @@
 
 namespace Tests\Feature\Core;
 
-use App\Enums\Permission;
+use App\Http\Controllers\Core\NumberCardController;
 use App\Models\Core\NumberCard;
 use App\Models\Model as AppModel;
 use App\Models\User\Permission as PermissionModel;
 use App\Models\User\User;
-use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -112,44 +111,53 @@ class NumberCardControllerTest extends TestCase {
     }
 
     /**
-     * Requirement 8.1/8.2 — level query (bukan lewat halaman Inertia index(),
-     * yang butuh Vite manifest belum ada sampai Task 7/8 frontend selesai;
-     * verifikasi end-to-end lewat browser tetap dilakukan di Task 11).
-     * Mereplikasi persis logika `NumberCardController::scopeVisible()`.
+     * Daftar kartu (`NumberCardController::scopeVisible()` sungguhan, bukan lewat halaman Inertia index() yang butuh
+     * Vite manifest). Requirement 8.1: izin `select` atas model sumber membuat kartu terlihat tanpa share.
+     *
+     * @param  list<class-string>  $selectOn
+     * @return \Illuminate\Support\Collection<int, string>
      */
+    private function visibleCardIds(array $selectOn): \Illuminate\Support\Collection {
+        $permissions = [];
+        foreach ($selectOn as $class) {
+            $permissions[$class] = [0 => [['model' => $class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]];
+        }
+
+        $request = \Illuminate\Http\Request::create('/');
+        $request->setUserResolver(fn () => $this->user);
+        $session = app('session.store');
+        $session->put('permissions', $permissions);
+        $request->setLaravelSession($session);
+
+        $method     = new \ReflectionMethod(NumberCardController::class, 'scopeVisible');
+        $controller = (new \ReflectionClass(NumberCardController::class))->newInstanceWithoutConstructor();
+
+        return $method->invoke($controller, NumberCard::query(), $request)->pluck('id');
+    }
+
     public function test_visible_when_has_target_permission_without_share(): void {
         $card = NumberCard::create(['label' => 'X', 'model_class' => NumberCardTargetRecord::class]);
 
-        $checker = new PermissionChecker([
-            NumberCardTargetRecord::class => [0 => [['model' => NumberCardTargetRecord::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]],
-        ]);
-        $permitted = NumberCard::query()->whereNotNull('model_class')->distinct()->pluck('model_class')
-            ->filter(fn ($c) => $checker->can($c, Permission::Select))->all();
-
-        $visible = NumberCard::query()
-            ->where(fn ($q) => $q->whereIn('model_class', $permitted))
-            ->orWhere(fn ($q) => $q->visibleByShare($this->user, []))
-            ->pluck('id');
-
-        $this->assertTrue($visible->contains($card->id));
+        $this->assertTrue($this->visibleCardIds([NumberCardTargetRecord::class])->contains($card->id));
+        $this->assertFalse($this->visibleCardIds([])->contains($card->id));
     }
 
-    /** Requirement 8.2 — TANPA permission target tapi is_shared_all -> tetap terlihat. */
-    public function test_visible_when_shared_all_without_target_permission(): void {
-        $card = NumberCard::create(['label' => 'Shared', 'model_class' => NumberCardTargetRecord::class, 'is_shared_all' => true]);
+    /**
+     * Requirement 8.2 (diubah, SEC-18): kartu yang dibagikan tetap butuh izin `select` atas model sumbernya agar
+     * tampil; tanpa izin itu kartu tersembunyi walau `is_shared_all`. Kartu tanpa model sumber (custom) cukup
+     * dibagikan.
+     */
+    public function test_shared_all_card_without_target_permission_is_hidden_unless_it_has_no_source_model(): void {
+        $shared = NumberCard::create(['label' => 'Shared', 'model_class' => NumberCardTargetRecord::class, 'is_shared_all' => true]);
+        $custom = NumberCard::create(['label' => 'Custom', 'source_type' => 'custom', 'is_shared_all' => true]);
 
-        $checker   = new PermissionChecker([]); // TANPA permission apapun
-        $permitted = NumberCard::query()->whereNotNull('model_class')->distinct()->pluck('model_class')
-            ->filter(fn ($c) => $checker->can($c, Permission::Select))->all();
+        $withoutPermission = $this->visibleCardIds([]);
+        $withPermission    = $this->visibleCardIds([NumberCardTargetRecord::class]);
 
-        $visible = NumberCard::query()
-            ->where(fn ($q) => $q->whereIn('model_class', $permitted))
-            ->orWhere(fn ($q) => $q->visibleByShare($this->user, []))
-            ->pluck('id');
-
-        $this->assertTrue($visible->contains($card->id));
+        $this->assertFalse($withoutPermission->contains($shared->id));
+        $this->assertTrue($withoutPermission->contains($custom->id));
+        $this->assertTrue($withPermission->contains($shared->id));
     }
-
     /**
      * Requirement 8.4: endpoint value WAJIB re-cek gate per request — card
      * yang tidak visible (tanpa permission target & tanpa share) ditolak 403,
