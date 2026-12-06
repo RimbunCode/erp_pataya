@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Models\Core\Branch;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,11 +26,7 @@ trait HasBranch {
                 // reload Inertia::defer dari DataTable::showDetail()). Tanpa
                 // cache, `user->branches()->exists()` ikut terulang puluhan
                 // kali per request Show (ditemukan user via Clockwork).
-                $isMainBranchUser = BranchScopeCache::userIsMainBranch(
-                    $user->getKey(),
-                    fn () => $user->branches()->where('is_main_branch', true)->exists(),
-                );
-                if ($isMainBranchUser) {
+                if (BranchAccess::isMainBranchUser($user)) {
                     return;
                 }
             }

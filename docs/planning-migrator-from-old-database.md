@@ -52,6 +52,12 @@ Perbaikan berikut sudah diterapkan pada fondasi migrasi agar lebih aman saat dip
 
 ---
 
+## Prasyarat Sebelum Migrasi Pengguna: Cabang
+
+Diputuskan pemilik produk 2026-12-05 (SEC-8 di `docs/prd/finance-decision-log.md`): sebelum data pengguna lama dipindahkan, periksa skema `users` legacy dan putuskan aturan pengisian cabangnya. `UserMigrator` saat ini tidak mengisi afiliasi cabang (`user_branch`) dan hanya melaporkan penggunanya; tanpa afiliasi, pengguna tidak melihat data di daftar.
+
+---
+
 ## Strategi Utama Migrasi
 
 Proses migrasi dibagi menjadi beberapa fase agar berjalan aman dan terstruktur.

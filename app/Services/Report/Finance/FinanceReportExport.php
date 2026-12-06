@@ -37,6 +37,7 @@ final class FinanceReportExport {
         private readonly CashFlowReport $cashFlow,
         private readonly AgingReport $aging,
         private readonly PartyStatementReport $partyStatement,
+        private readonly TaxSummaryReport $taxSummary,
         private readonly ReportExporter $exporter,
     ) {}
 
@@ -138,6 +139,74 @@ final class FinanceReportExport {
             return $this->download($this->exporter->csvFile($definition, $filter->toSummary(), $kpi, $rows, $notes), $definition, 'csv');
         }
         $this->assertPdfSize(\count($rows));
+
+        return $this->pdf($this->exporter->pdf($definition, $filter->toSummary(), $kpi, collect($rows), $notes), $definition);
+    }
+
+    /**
+     * Rekap Pajak (Requirement 8.4, 9.4): baris per sisi, pajak, dan versi aturan beserta subtotal PPN, lalu blok
+     * rekonsiliasi Faktur Pajak dan faktur tidak terpisah. Kolom DPP dan jumlah pajak dokumen hanya ada bagi yang boleh
+     * membaca dokumen sumbernya (U-5-38); tanpa izin itu datanya tidak dihitung. Jumlah baris kecil (per pajak dan versi),
+     * jadi PDF tidak dibatasi.
+     */
+    public function taxSummary(TaxSummaryFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
+        $report = $this->taxSummary->build($filter, $permissions);
+        if (! $report['documentAccess']['sales'] && ! $report['documentAccess']['purchase']) {
+            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(['dpp', 'document'])));
+        }
+
+        $amount = fn (?string $value): ?ExportAmount => $value === null ? null : new ExportAmount($value);
+        $row    = fn (string $section, string $label, array $values = []): object => (object) [
+            'section'    => new ExportText($section),
+            'tax'        => new ExportText($label),
+            'version'    => $values['version'] ?? null,
+            'dpp'        => $amount($values['dpp'] ?? null),
+            'ledger'     => $amount($values['ledger'] ?? null),
+            'document'   => $amount($values['document'] ?? null),
+            'difference' => $amount($values['difference'] ?? null),
+            'note'       => isset($values['note']) ? new ExportText($values['note']) : null,
+        ];
+
+        $rows = [];
+        foreach ($report['sections'] as $section) {
+            foreach ($section['rows'] as $line) {
+                $rows[] = $row($section['label'], $line['tax'], [
+                    'version'    => new ExportText($line['version'] === null ? '-' : __('report.finance.tax_summary.version', ['version' => $line['version'], 'rate' => $line['rate']])),
+                    'dpp'        => $line['dpp'],
+                    'ledger'     => $line['ledger'],
+                    'document'   => $line['document'],
+                    'difference' => $line['difference'],
+                    'note'       => implode('; ', array_map(fn (array $part): string => $part['label'] . ': ' . (new ExportAmount($part['amount']))->forExport($format === 'csv'), $line['explained'])) ?: null,
+                ]);
+            }
+            $rows[] = $row($section['label'], __('report.finance.tax_summary.ppn_total'), ['ledger' => $section['ppn']]);
+        }
+
+        if ($report['faktur'] !== null) {
+            $faktur = $report['faktur'];
+            $title  = __('report.finance.tax_summary.faktur.title');
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur.faktur'), ['document' => $faktur['faktur']]);
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur.ledger'), ['ledger' => $faktur['ledger']]);
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur.difference'), ['difference' => $faktur['difference']]);
+            foreach ($faktur['components'] as $part) {
+                $rows[] = $row($title, $part['label'], ['difference' => $part['amount']]);
+            }
+        }
+        foreach ($report['unsplit'] as $side => $unsplit) {
+            if ($unsplit !== null) {
+                $rows[] = $row(__('report.finance.tax_summary.unsplit.title'), __("report.finance.tax_summary.unsplit.{$side}", ['count' => $unsplit['count'], 'returns' => $unsplit['returns']]), ['document' => $unsplit['amount']]);
+            }
+        }
+
+        $kpi = [];
+        foreach ($report['kpi'] as $item) {
+            $kpi[$item['label']] = new ExportAmount($item['value']);
+        }
+        $notes = $this->notes($report['notices'], $report['checks']);
+
+        if ($format === 'csv') {
+            return $this->download($this->exporter->csvFile($definition, $filter->toSummary(), $kpi, collect($rows), $notes), $definition, 'csv');
+        }
 
         return $this->pdf($this->exporter->pdf($definition, $filter->toSummary(), $kpi, collect($rows), $notes), $definition);
     }

@@ -16,6 +16,8 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\Customer;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Core\BranchAccess;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\OpenDocumentList;
@@ -294,13 +296,21 @@ class PaymentAllocationHttpTest extends TestCase {
 
         $this->http(session: $session)->post('/paymentEntries', $this->storePayload(100, []))->assertSessionHasNoErrors();
         $draft = PaymentEntry::query()->sole();
-        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}", $transfer)->assertSessionHasErrors($error);
-        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasErrors($error);
+        // Pengguna cabang lain: cabang aktifnya diisi cabang miliknya (SEC-9), sehingga draf cabang lain tidak ditemukan.
+        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}", $transfer)->assertNotFound();
+        $this->http(user: $outside)->put("/paymentEntries/{$draft->id}/submit")->assertNotFound();
+        // Tanpa cabang sama sekali drafnya terikat, lalu ditolak aturan finance pada isian jenis pembayaran.
+        $unaffiliated = User::factory()->create();
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}", $transfer)->assertSessionHasErrors($error);
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasErrors($error);
 
         Auth::login($this->user);
         session(['currentBranch' => null]);
         $paid = $this->approve($this->receipt($this->bookedSalesInvoice(700, null, null), 700));
-        $this->http(user: $outside)->put("/paymentEntries/{$paid->id}/cancel")->assertSessionHasErrors($error);
+        $this->http(user: $outside)->put("/paymentEntries/{$paid->id}/cancel")->assertNotFound();
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$paid->id}/cancel")->assertSessionHasErrors($error);
+        Auth::login($this->user);
+        session(['currentBranch' => null]);
         $this->assertSame('receive', $draft->fresh()->payment_type);
     }
 
@@ -621,10 +631,55 @@ class PaymentAllocationHttpTest extends TestCase {
         $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
         $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['paymentable.id']);
         $submit = $this->http(user: $user)->put("/paymentEntries/{$draft->id}/submit");
-        // Cabang bawaan asing sudah masuk sesi lewat middleware, sehingga global scope cabang tidak menemukan drafnya.
-        $foreignDefault ? $submit->assertNotFound() : $submit->assertSessionHasErrors($error);
+        // Middleware mengisi sesi dengan cabang miliknya sebagai cadangan (SEC-9): drafnya terlihat, aksinya tetap ditolak.
+        $submit->assertSessionHasErrors($error);
         $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
         $this->assertSame(1, PaymentEntry::query()->withoutGlobalScopes()->count());
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function unusableDefaultKinds(): array {
+        return ['nonaktif' => ['disabled'], 'alamat pelanggan' => ['customer'], 'bukan miliknya' => ['foreign']];
+    }
+
+    /**
+     * SEC-16: cabang bawaan yang nonaktif, alamat pelanggan/pemasok, atau bukan milik pengguna tidak pernah dianggap
+     * cabang terpilih. Middleware memasang cabang miliknya yang aktif sebagai cadangan, tetapi pembayaran tetap ditolak.
+     */
+    #[DataProvider('unusableDefaultKinds')]
+    public function test_an_unusable_default_branch_never_counts_as_a_payment_branch(string $kind): void {
+        $this->enableSettlement();
+        $default = match ($kind) {
+            'disabled' => Branch::create(['name' => 'Cabang Nonaktif', 'code' => 'NA', 'is_disabled' => true]),
+            'customer' => Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]),
+            default    => Branch::create(['name' => 'Cabang Asing', 'code' => 'CA']),
+        };
+        $user = $this->branchUser($this->otherBranch);
+        if ($kind !== 'foreign') {
+            $user->branches()->attach($default->id);
+        }
+        $user->forceFill(['default_branch_id' => $default->id])->save();
+
+        Auth::login($user);
+        session(['currentBranch' => null]);
+        BranchAccess::activate(session()->driver(), $user);
+        $this->assertSame($this->otherBranch->id, session('currentBranch'));
+        $this->assertSame([], app(FinanceBranchAccess::class)->allowedBranchIds());
+
+        $transfer = ['date' => now()->toDateString(), 'payment_type' => 'internal_transfer', 'paid_amount' => 100];
+        $error    = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
+        $this->http(user: $user)->post('/paymentEntries', $transfer)->assertSessionHasErrors($error);
+        $this->assertSame(0, PaymentEntry::query()->count());
+    }
+
+    public function test_a_usable_default_branch_is_accepted_for_payments(): void {
+        $this->enableSettlement();
+        $user = $this->branchUserWithDefault($this->otherBranch);
+
+        $this->http(user: $user)->post('/paymentEntries', $this->storePayload(100, []))->assertSessionHasNoErrors();
+        $this->assertSame([$this->otherBranch->id], PaymentEntry::query()->withoutGlobalScopes()->pluck('branch_id')->all());
     }
 
     public function test_a_main_branch_user_without_a_default_branch_stays_unrestricted(): void {
@@ -838,8 +893,9 @@ class PaymentAllocationHttpTest extends TestCase {
             $this->http($permissions)->post("/paymentAllocations/credit/salesInvoice/{$return->id}", $body)->assertForbidden();
         }
         $outside = $this->branchUser($this->otherBranch);
-        $this->http(user: $outside)->getJson("/paymentAllocations/open-documents/salesInvoice/{$return->id}")->assertForbidden();
-        $this->http(user: $outside)->post("/paymentAllocations/credit/salesInvoice/{$return->id}", $body)->assertForbidden();
+        // Cabang aktifnya diisi cabang miliknya (SEC-9), sehingga retur cabang lain tidak ditemukan.
+        $this->http(user: $outside)->getJson("/paymentAllocations/open-documents/salesInvoice/{$return->id}")->assertNotFound();
+        $this->http(user: $outside)->post("/paymentAllocations/credit/salesInvoice/{$return->id}", $body)->assertNotFound();
         // Retur boleh diakses, faktur tujuannya tidak.
         $this->moveToBranch($return, $this->otherBranch);
         $outside = $this->branchUserWithDefault($this->otherBranch);
@@ -888,6 +944,10 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertGreaterThan(0, $total);
 
         Auth::login($this->branchUserWithDefault($this->otherBranch));
+        // Cabang utama yang bukan miliknya sebagai pilihan: ditolak seluruhnya (SEC-5).
+        session(['currentBranch' => $this->branch->id, BranchAccess::FALLBACK_SESSION_KEY => null]);
+        $this->assertSame(0, PaymentAllocation::query()->count());
+        session(['currentBranch' => null]);
         $this->assertSame(0, PaymentAllocation::query()->count());
         Auth::login($this->user);
         $this->assertSame($total, PaymentAllocation::query()->count());
@@ -1018,7 +1078,9 @@ class PaymentAllocationHttpTest extends TestCase {
         $reads = 0;
         $this->assertSame([$this->otherBranch->id], $allowed());
         $this->assertSame([$this->otherBranch->id], $allowed());
-        $this->assertSame(1, $reads);
+        // Status cabang utama dan keanggotaan pivot dibaca lewat `BranchAccess` (cache yang sama dengan listing), sekali
+        // masing-masing; pemanggilan kedua tidak membaca lagi.
+        $this->assertSame(2, $reads);
 
         // Cabang terpilih lain: dihitung ulang.
         $third = Branch::create(['name' => 'Cabang Tiga', 'code' => 'CT']);
@@ -1028,6 +1090,8 @@ class PaymentAllocationHttpTest extends TestCase {
         // Request baru: keanggotaan dibaca lagi.
         $other->branches()->attach($third->id);
         $this->assertSame([], $allowed());
+        // Request (proses) baru: cache keanggotaan `BranchAccess` juga mulai kosong.
+        BranchScopeCache::forget();
         app()->instance('request', Request::create('/'));
         $this->assertSame([$third->id], $allowed());
     }

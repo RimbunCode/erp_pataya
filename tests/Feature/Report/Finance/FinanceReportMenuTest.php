@@ -37,6 +37,7 @@ class FinanceReportMenuTest extends TestCase {
             'umur utang'   => ['reports.payableAging', 'Payable Aging', PurchaseInvoice::class],
             'pelanggan'    => ['reports.customerStatement', 'Customer Statement', SalesInvoice::class],
             'pemasok'      => ['reports.supplierStatement', 'Supplier Statement', PurchaseInvoice::class],
+            'rekap pajak'  => ['reports.taxSummary', 'Tax Summary'],
         ];
     }
 

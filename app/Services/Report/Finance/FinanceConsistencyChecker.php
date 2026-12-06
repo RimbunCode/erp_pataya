@@ -24,9 +24,11 @@ final class FinanceConsistencyChecker {
     public const CF_DETAIL     = 'cf_unclassified_detail';
     public const CF_EARNINGS   = 'cf_net_profit';
     public const AGING_CONTROL = 'aging_control';
+    public const TAX_BREAKDOWN = 'tax_breakdown';
+    public const TAX_FAKTUR    = 'tax_faktur';
 
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS, self::AGING_CONTROL];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS, self::AGING_CONTROL, self::TAX_BREAKDOWN, self::TAX_FAKTUR];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
@@ -127,6 +129,61 @@ final class FinanceConsistencyChecker {
         return [$this->result(self::AGING_CONTROL, self::FAILED, (string) $expected, (string) $actual, __('report.finance.check.aging_control.failed', [
             'difference' => $amount($difference),
             'components' => implode('; ', $parts),
+        ]))];
+    }
+
+    /**
+     * Rekap Pajak: jumlah pajak pada baris jurnal sama dengan jumlah pajak pada `tax_breakdown` dokumen sumbernya, dibandingkan
+     * per (jurnal, kelompok pajak) agar pembulatan tidak menumpuk (U-5-43). Gagal bila ada pasangan yang berbeda satu
+     * satuan terkecil atau lebih. Selisih karena dokumen tanpa rincian atau komponen yang tidak dipisah bukan kegagalan:
+     * keduanya ditampilkan terpisah pada baris laporan. Pembulatan valas pada pajak potong dalam jatah `(jumlah pajak
+     * potong - 1)` satuan terkecil per faktur valas juga bukan kegagalan dan tampil sebagai "pembulatan" (U-5-43; dinilai
+     * oleh `TaxSummaryBuilder`, sehingga `mismatched` sudah tidak memuatnya). `expected` = jumlah menurut dokumen, `actual` = jumlah di jurnal;
+     * pada kegagalan angka itu tidak dikirim, karena selisih antarpasangan dapat saling meniadakan, jadi yang dilaporkan
+     * jumlah pasangan dan jumlah selisih mutlaknya.
+     *
+     * @param  array{mismatched: int, mismatchedAbsolute: BigDecimal, matchedLedger: BigDecimal, matchedDocument: BigDecimal}|null  $stats  null bila pengguna tidak boleh
+     *                                                                                                                                      membaca dokumen sumber: tidak diperiksa, tanpa angka
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function taxBreakdown(?array $stats, int $minorUnit): array {
+        if ($stats === null) {
+            return [$this->result(self::TAX_BREAKDOWN, self::SKIPPED, null, null, __('report.finance.check.tax_breakdown.no_permission'))];
+        }
+        if ($stats['mismatched'] === 0) {
+            return [$this->result(self::TAX_BREAKDOWN, self::OK, (string) $stats['matchedDocument'], (string) $stats['matchedLedger'], null)];
+        }
+
+        Log::warning('Laporan keuangan: Rekap Pajak berbeda dari rincian pajak dokumen', ['pairs' => $stats['mismatched'], 'absolute' => (string) $stats['mismatchedAbsolute'], 'minor' => $minorUnit]);
+
+        return [$this->result(self::TAX_BREAKDOWN, self::FAILED, null, null, __('report.finance.check.tax_breakdown.failed', [
+            'count'      => $stats['mismatched'],
+            'difference' => (new ExportAmount((string) $stats['mismatchedAbsolute']))->forExport(false),
+        ]))];
+    }
+
+    /**
+     * Rekap Pajak: faktur penjualan yang punya Faktur Pajak dan PPN pada jurnal masa yang sama harus bernilai sama.
+     * Faktur Pajak yang belum diterbitkan, berbeda masa, atau tidak dipisah di ledger bukan kegagalan: sebabnya dijelaskan
+     * pada blok rekonsiliasi. Pada kegagalan yang dilaporkan jumlah faktur dan jumlah selisih mutlaknya (selisih antarfaktur
+     * dapat saling meniadakan).
+     *
+     * @param  array{amountDocuments: int, amountAbsolute: BigDecimal}|null  $faktur  null bila pengguna tidak boleh membaca faktur penjualan
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function taxFaktur(?array $faktur, int $minorUnit): array {
+        if ($faktur === null) {
+            return [$this->result(self::TAX_FAKTUR, self::SKIPPED, null, null, __('report.finance.check.tax_faktur.no_permission'))];
+        }
+        if ($faktur['amountDocuments'] === 0) {
+            return [$this->result(self::TAX_FAKTUR, self::OK, null, null, null)];
+        }
+
+        Log::warning('Laporan keuangan: Faktur Pajak berbeda dari PPN pada jurnal faktur yang sama', ['documents' => $faktur['amountDocuments'], 'absolute' => (string) $faktur['amountAbsolute'], 'minor' => $minorUnit]);
+
+        return [$this->result(self::TAX_FAKTUR, self::FAILED, null, null, __('report.finance.check.tax_faktur.failed', [
+            'count'      => $faktur['amountDocuments'],
+            'difference' => (new ExportAmount((string) $faktur['amountAbsolute']))->forExport(false),
         ]))];
     }
 

@@ -89,16 +89,17 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [x]* 7.3 Write tests **P-6** Aging = akun kontrol; bucket batas hari; valas; cabang (**P-10**)
     - **Validates: Requirements 7.1–7.6**
 
-- [ ] 8. Rekap Pajak (rilis 5 — setelah cutover Fase 3)
-  - [ ] 8.1 `TaxSummaryBuilder` + `TaxSummaryFilter` + Row/controller/halaman; blok rekonsiliasi Faktur Pajak; invoice pra-cutover dipisah
-    - _Requirements: 8.1–8.4_
-  - [ ]* 8.2 Write tests rekonsiliasi (invoice terpisah vs pra-cutover; campuran PPN + pajak lain)
+- [x] 8. Rekap Pajak (rilis 5 — setelah cutover Fase 3)
+  - [x] 8.1 `TaxSummaryBuilder` + `TaxSummaryFilter` + Row/controller/halaman; blok rekonsiliasi Faktur Pajak; invoice pra-cutover dipisah _(tanpa Row model baru; cara mewujudkannya U-5-38 sampai U-5-46, diputuskan pemilik produk 6 Desember 2026)_
+    - _Requirements: 8.1–8.7_
+  - [x]* 8.2 Write tests rekonsiliasi (invoice terpisah vs pra-cutover; campuran PPN + pajak lain)
     - **Validates: Requirements 8.1–8.3**
 
 - [ ] 9. Kinerja
   - [ ] 9.1 Seed ≥1 juta baris jurnal di MySQL staging; ukur TB/Buku Besar/Neraca; optimasi indeks/query; catat hasil vs target Req. 12.1–12.3
     - _Requirements: 12.1–12.3_
     - Yang wajib diukur (catatan putaran 2): Buku Besar menjumlahkan seluruh populasi filter pada **setiap halaman** (ringkasan per akun, saldo awal, pemeriksaan terhadap Neraca Saldo, dan mutasi sebelum baris pertama halaman); bila melewati target, simpan ringkasannya antar halaman atau hitung dari proyeksi
+    - Yang wajib diukur (putaran 6): Rekap Pajak membaca per faktur dengan `EXISTS` pada `journals` dan `general_ledgers` (rekonsiliasi Faktur Pajak dan blok faktur tidak terpisah) dan menggabungkan view dengan `sales_invoices`/`purchase_invoices` untuk sisi dan cabang; belum diukur pada data besar maupun di MySQL. Pembacaan dilakukan per potongan 500 dokumen, jadi memori terbatas tetapi waktu naik sebanding jumlah faktur satu masa
     - Yang wajib diukur (putaran 5): umur piutang/utang memanggil `PartyLedgerService::openItems` untuk **setiap pihak** pada setiap permintaan halaman dan ekspor, dan `openItems` memuat seluruh dokumen pihak yang masih bersaldo pada buku besar (termasuk invoice lunas) sebelum menyaringnya. Pihak dengan sangat banyak dokumen atau jumlah pihak yang besar dapat melewati target; bila begitu, tambah pembacaan per kelompok pihak di layanan. Ekspor umur juga menahan satu baris teragregasi per pihak (beserta baris mata uang asingnya) di memori; bila jumlah pihak membuatnya terlalu besar, alirkan baris dan pindahkan KPI serta pencocokan ke putaran pertama
     - Yang wajib diukur (putaran 7): posting kini menjalankan satu `UPDATE accounts` cermin `balance_amount` per akun jurnal di samping satu upsert proyeksi; ikut dalam ukuran overhead Req. 12.3 (≤10%)
     - Yang wajib diukur (putaran 3): pembanding `LedgerEarnings::net` (Laba Rugi dan Neraca) menjumlahkan langsung dari view tanpa proyeksi. Bila rentang tanpa awal (Laba Rugi tanpa tahun fiskal yang mencakup hari ini, atau hanya tanggal akhir), seluruh riwayat akun laba rugi dipindai pada setiap permintaan, per kolom
@@ -112,12 +113,12 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [ ] 10.3 **(Setelah dua siklus tutup bulan hijau, atas persetujuan)** ganti pembaca `balance_amount` ke `BalanceReader`, tandai kolom deprecated
     - _Requirements: 10.2_
 
-- [ ] 11. Antarmuka, terjemahan, dan menu
-  - [ ] 11.1 Halaman `Report/*` untuk seluruh laporan (filter, KPI/ringkasan, tabel/pohon, banner lag & konsistensi, ekspor, laporkan masalah) mengikuti pola halaman laporan existing; `.rtl.test.jsx` per halaman
+- [x] 11. Antarmuka, terjemahan, dan menu
+  - [x] 11.1 Halaman `Report/*` untuk seluruh laporan (filter, KPI/ringkasan, tabel/pohon, banner lag & konsistensi, ekspor, laporkan masalah) mengikuti pola halaman laporan existing; `.rtl.test.jsx` per halaman
     - _Requirements: 11.1, 11.3, 11.5_
-  - [ ] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
+  - [x] 11.2 Entri menu/desk laporan keuangan; izin; kunci terjemahan `lang/id` & `lang/en` (`report.finance.*`, `report_rows`); `LocaleKeysTest` hijau
     - _Requirements: 11.2, 11.4–11.5_
-    - Sebagian sudah dikerjakan (5 dan 6 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur Piutang/Utang, dan Buku Besar Pelanggan/Pemasok. Rekap Pajak belum, jadi task ini belum dicentang
+    - Sebagian sudah dikerjakan (5 dan 6 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur Piutang/Utang, dan Buku Besar Pelanggan/Pemasok. Rekap Pajak dikerjakan pada putaran 6 (6 Desember 2026): halaman `Report/TaxSummary` beserta `.rtl.test.jsx`, entri menu, izin, dan terjemahan id/en (`LocaleKeysTest` hijau). Seluruh halaman laporan keuangan pada Requirement 11.1 kini ada dan punya test frontend, jadi task ini dicentang; verifikasi browser belum dilakukan
 
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
@@ -131,6 +132,12 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 - [ ] 14. Tugas lanjutan: pencarian pihak di server pada filter buku besar pihak (U-5-37, disetujui pemilik produk 6 Desember 2026)
   - Ganti pilihan pihak yang dibatasi 500 dengan pencarian di server, agar pihak yang tidak punya tagihan terbuka dan berada di luar 500 pertama dapat dibuka dari filter; perlu pekerjaan antarmuka (isian filter bertipe pencarian)
+
+- [ ] 15. Tugas lanjutan: rekonsiliasi Faktur Pajak Masukan (pembelian) pada Rekap Pajak (U-5-44, ditunda atas keputusan pemilik produk 6 Desember 2026)
+  - Rekap Pajak hanya merekonsiliasi Faktur Pajak keluaran (faktur penjualan, Requirement 8.2). Tambahkan rekonsiliasi `tax_invoice_ppn_amount` faktur pembelian (`recordTaxInvoice`) dengan PPN masukan di jurnal, dengan himpunan sebab yang sama
+
+- [ ] 16. Tugas lanjutan: aksi penerbitan Faktur Pajak di antarmuka (temuan review Rekap Pajak, 6 Desember 2026; belum diputuskan pemilik produk)
+  - `SalesInvoiceService::assignTaxInvoice` tidak punya pemanggil pada rute atau controller mana pun, jadi di produksi `tax_invoice_ppn_amount` tidak pernah terisi dan semua faktur penjualan tampil "Faktur Pajak belum diterbitkan" pada Rekap Pajak. Kemungkinan perlu aksi penerbitan Faktur Pajak di antarmuka (dan untuk pembelian `recordTaxInvoice`); perlu keputusan pemilik produk dan spek tersendiri
 
 ## Catatan
 
@@ -289,6 +296,38 @@ Berkas: `Settlement/PartyLedgerService`, `Report/ReportAccess`, `Report/Finance/
   5. Tes dan fixture: `tests/Support/BuildsFinanceFixtures.php:111`, `PaymentEntrySubmitTest`, `StockEntrySubmitTest` (mengisi 0), karakterisasi `StockEntryPostingTest`, `PostingParityGroup2Test`, `PostingAdaptersTest`: memeriksa atau mengisi cermin.
   Kartu angka, grafik, dan filter tersimpan buatan pengguna yang memakai kolom itu tidak terlihat dari kode dan tidak dihapus migration (hanya kartu bawaan yang cocok persis); periksa di staging sebelum Task 10.3.
 - Belum dilakukan: uji MySQL, verifikasi browser, dan `finance:rebuild-balances` pada DB dev (belum dimigrasi).
+
+### Putaran 6: Task 8.1-8.2, Rekap Pajak (6 Desember 2026)
+
+- Task `*` 8.2 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026).
+- Entri menu Rekap Pajak ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu); bagian Task 11.1 dan 11.2 untuk Rekap Pajak dikerjakan, sehingga Task 11 dicentang.
+- U-5-38 sampai U-5-46 (requirements, bagian "Putaran 6") diputuskan pemilik produk 6 Desember 2026 (lihat putaran perbaikan 7 di bawah).
+- Sesudah deploy: `db:seed` (menu). Rekap Pajak berarti hanya setelah cutover pemisahan pajak Fase 3 (`finance_tax_split_from`) diisi; sebelum itu semua faktur tampil pada blok "tidak terpisah di jurnal".
+- Verifikasi browser dan uji MySQL belum dilakukan.
+
+Berkas yang berubah:
+
+- Laporan (baru): `app/Services/Report/Finance/{TaxSummaryFilter,TaxSummaryBuilder,TaxSummaryReport}`, `TaxSummaryReportController`.
+- Diubah: `FinanceConsistencyChecker` (pemeriksaan `tax_breakdown` dan `tax_faktur`), `FinanceFilterFields`, `FinanceReportExport`, `ReportCatalog`, `ReportIssueController`, `DeskSeeder`, `routes/web.php`, `lang/{id,en}/report.php`.
+- Frontend: `Pages/Report/TaxSummary.jsx` beserta `.rtl.test.jsx` (baru); `Pages/Report/Components/ReportFilterBar.jsx` (tipe `month`) beserta test-nya.
+- Test: `Report/Finance/TaxSummaryReportTest` (baru); `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 18 menjadi 19), `ReportArrayFilterTest`.
+
+### Putaran perbaikan 7: review Rekap Pajak dan keputusan 6 Desember 2026
+
+- U-5-38 sampai U-5-46 diputuskan pemilik produk (requirements, bagian "Putaran 6"): tanggal faktur tetap; cabang menurut faktur sampai G1b; izin buku besar DAN izin faktur; Faktur Pajak Masukan ditunda (Task 15); sebab selisih ditambah retur, pembalikan jurnal, dan belum diposting; blok "tidak terpisah" memuat semua faktur yang pajaknya tidak dipisah. Temuan konteks `assignTaxInvoice` tanpa pemanggil dicatat sebagai Task 16.
+- Temuan review: label sebab Faktur Pajak (I-1), pembuktian dengan mesin posting sungguhan (I-2; selisih nyata 0,01 pada valas dengan dua pajak potong, U-5-43), tanda rincian selisih (I-3), filter PPN blok Faktur Pajak sama dengan KPI (M-1), keterbatasan unclassified dan baris tanpa jurnal dicatat (M-3, M-7), tes jumlah query melewati batas potongan (M-4), tes izin hanya-pembuat pada bagian dokumen (M-5), tes batas masa pada tanggal faktur di zona non-UTC (M-6).
+- Berkas: `Finance/{TaxSummaryBuilder,TaxSummaryReport,FinanceReportExport,FinanceConsistencyChecker}`, `lang/{id,en}/report.php`, `Pages/Report/TaxSummary.rtl.test.jsx`, `Report/Finance/{TaxSummaryReportTest,TaxSummaryPostingEngineTest}` (baru), spek, decision log.
+
+### Putaran perbaikan 8: keputusan pemilik produk 6 Desember 2026 dan sisa temuan review
+
+- U-5-43: toleransi pembulatan valas diputuskan. Faktur valas dengan W >= 2 pajak potong mendapat jatah (W - 1) satuan terkecil per jurnal; selisih dalam jatah tampil sebagai "pembulatan" dan pemeriksaan `tax_breakdown` tetap OK; rupiah, PPN, dan selisih di atas jatah tetap gagal. Mesin posting tidak diubah. Tes yang mengunci "pemeriksaan gagal" diubah menjadi OK dengan selisih tertampil; tes batas ditambahkan.
+- U-5-44: sebab "belum diposting" disetujui; sebab "pembalikan jurnal" dipertegas (hanya bila pembalikan mengubah PPN masa itu; faktur yang dibalik lalu dijurnal ulang dalam masa yang sama tampil "jumlah berbeda" dan `tax_faktur` gagal). Hitungan jurnal untuk sebab itu dibatasi pada jurnal yang memuat baris PPN.
+- M-b: tes batas potongan membandingkan juga isi laporan (`sections`, `faktur`, `unsplit`, `checks`) pada ukuran potongan 5 dan 100, ditambah tes dengan semua jenis selisih. M-c: Faktur Pajak pada tes mesin posting diterbitkan lewat `assignTaxInvoice`.
+
+### Putaran perbaikan 9: review atas putaran perbaikan 8 (6 Desember 2026)
+
+- N-1b: sebab `reversal` dikoreksi mengikuti maksud keputusan yang sama: hanya jurnal pembalik yang memicunya; jurnal asal berstatus `reversed` yang pembaliknya di bulan lain dihitung aktif pada bulan asalnya. Tes bulan asal dan bulan pembalik ditambah; requirements (U-5-44), design, dan decision log dikoreksi.
+- M-1: jatah pembulatan menghitung W hanya dari komponen potong bernilai positif (tes ditambah). M-2: tes jatah untuk retur valas, jurnal pembalik valas, dan faktur pembelian valas dengan dua pajak potong (mesin posting sungguhan). M-3: dicatat di design (dua sebab pada satu faktur terjumlah menjadi satu sebab `reversal`).
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

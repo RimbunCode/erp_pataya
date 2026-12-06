@@ -93,6 +93,18 @@ final class FinanceFilterFields {
     }
 
     /**
+     * Rekap Pajak: masa pajak (bulan) dan cabang. Tanpa pilihan periode fiskal, rentang tanggal, dan jurnal legacy.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function taxSummary(TaxSummaryFilter $filter): array {
+        return $this->withDefaults([
+            ['key' => 'month', 'label' => __('report.filter.tax_month'), 'type' => 'month'],
+            ...$this->branch(),
+        ], $filter->defaults());
+    }
+
+    /**
      * Buku besar pihak: pihak, rentang, dan cabang. Pilihan pihak hanya dengan izin modul pihaknya (U-5-7); tanpa izin,
      * pihak yang dipilih lewat tautan tetap terbawa dan dapat dikosongkan.
      *

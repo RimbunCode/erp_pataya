@@ -3,7 +3,7 @@
 namespace App\Services\Report\Finance;
 
 use App\Models\Core\Branch;
-use App\Services\Core\BranchScopeCache;
+use App\Services\Core\BranchAccess;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Auth;
  *
  * Aturan sama dengan `applyBranchFilter` (cabang aktif utama = bebas memilih; cabang aktif lain = hanya cabang itu),
  * tetapi lebih ketat pada keadaan yang tidak wajar: cabang aktif harus milik pengguna (kecuali pengguna cabang utama),
- * karena penggantian cabang di sesi tidak memeriksa keanggotaan; dan pengguna tanpa cabang aktif yang sah ditolak.
+ * karena nilai di sesi bisa basi (SEC-9, SEC-10); dan pengguna tanpa cabang aktif yang sah ditolak. "Cabang utama"
+ * hanya cabang perusahaan (SEC-11, lihat `BranchAccess`).
  *
  * Batasan: hanya berlaku untuk permintaan dengan pengguna login. Tanpa pengguna (antrean, jadwal, CLI) selalu ditolak,
  * supaya pekerjaan latar tidak diam-diam membaca semua cabang. Pekerjaan semacam itu (Task 4+) harus menentukan
@@ -29,13 +30,12 @@ final class FinanceBranchScope {
         $user = Auth::user();
         abort_if($user === null, 403);
 
-        $isMainBranchUser = BranchScopeCache::userIsMainBranch(
-            $user->getKey(),
-            fn () => $user->branches()->where('is_main_branch', true)->exists(),
-        );
+        $isMainBranchUser = BranchAccess::isMainBranchUser($user);
 
-        $current = session('currentBranch');
-        $branch  = $current === null ? null : Branch::query()->withoutGlobalScope('country')->select(['id', 'is_main_branch'])->find($current);
+        // Cadangan otomatis SEC-9 bukan pilihan pengguna (U-5-2): pengguna bukan cabang utama dianggap belum memilih.
+        $current = BranchAccess::chosenBranch($user);
+        $branch  = $current === null ? null : Branch::query()->withoutGlobalScope('country')
+            ->select(['id', 'is_main_branch', 'branchable_type', 'branchable_id'])->find($current);
 
         if ($branch === null) {
             abort_unless($isMainBranchUser, 403);
@@ -43,8 +43,8 @@ final class FinanceBranchScope {
             return $requested;
         }
 
-        abort_unless($isMainBranchUser || $user->branches()->whereKey($branch->id)->exists(), 403);
+        abort_unless($isMainBranchUser || BranchAccess::owns($user, $branch->id), 403);
 
-        return $branch->is_main_branch ? $requested : $branch->id;
+        return $branch->isCompanyMainBranch() ? $requested : $branch->id;
     }
 }

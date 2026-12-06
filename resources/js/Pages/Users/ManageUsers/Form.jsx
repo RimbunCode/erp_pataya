@@ -347,6 +347,7 @@ function Form() {
             </div>
           </WhenVisible>
           <FormInput
+            name="default_branch_id"
             className="max-w-sm mt-4"
             label={t("user.user.default_branch")}
             required={!isCreate}

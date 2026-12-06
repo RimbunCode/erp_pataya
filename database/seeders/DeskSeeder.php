@@ -397,6 +397,9 @@ class DeskSeeder extends Seeder {
         $this->menuItem('Supplier Statement', 'Gauge', 'reports.supplierStatement', null, [Domain::Core], 18, group: 'Laporan', visibilityPermission: [
             'any' => [[PurchaseInvoice::class, Permission::Select]],
         ]);
+        $this->menuItem('Tax Summary', 'Gauge', 'reports.taxSummary', null, [Domain::Core], 19, group: 'Laporan', visibilityPermission: [
+            'any' => [[GeneralLedger::class, Permission::Select]],
+        ]);
 
         // Tickets — primary Helpdesk (section tunggal, tidak butuh folder)
         $this->menuItem('Tickets', 'TicketsIcon', 'tickets.*', null, [Domain::Helpdesk], 1);

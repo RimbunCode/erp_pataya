@@ -4,6 +4,7 @@ namespace App\Models\Finances;
 
 use App\Models\Core\Branch;
 use App\Models\Model;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
  * model ini. Sengaja tanpa `DataTable`: tidak punya halaman, izin, maupun kolom runtime.
  */
 class AccountBalance extends Model {
-    use HasUlids;
+    use GuardsGenericLookup, HasUlids;
 
     protected $guarded = ['*'];
     protected $casts   = [
@@ -23,17 +24,21 @@ class AccountBalance extends Model {
 
     /**
      * `LinkModel` pada model dasar membuat model ini tetap dapat dipilih endpoint lookup generik (`ModelController`)
-     * walau tanpa `DataTable`; saldo hanya boleh dibaca pemegang izin buku besar.
-     */
-    public static function lookupRequiresSelectPermission(): bool {
-        return true;
-    }
-
-    /**
+     * walau tanpa `DataTable`; saldo hanya boleh dibaca pemegang izin buku besar, dibatasi cabang aktif.
+     *
      * @return class-string
      */
     public static function lookupPermissionModel(): string {
         return GeneralLedger::class;
+    }
+
+    /** Saldo adalah agregat, tidak bisa disaring per pembuat: izin yang hanya `only_creator` ditolak. */
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
+    }
+
+    public static function getBranchColumn(): string {
+        return 'branch_id';
     }
 
     public function account() {

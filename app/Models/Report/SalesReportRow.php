@@ -3,7 +3,9 @@
 namespace App\Models\Report;
 
 use App\Models\Model;
+use App\Models\Sales\SalesOrder;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Penjualan: pembacaan read-only atas view report_sales, satu baris per
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class SalesReportRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_sales';
     protected $guarded                      = ['*'];
@@ -106,5 +109,14 @@ class SalesReportRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return SalesOrder::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

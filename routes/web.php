@@ -90,6 +90,7 @@ use App\Http\Controllers\Report\SalesReportController;
 use App\Http\Controllers\Report\SparepartUsageReportController;
 use App\Http\Controllers\Report\StockBalanceReportController;
 use App\Http\Controllers\Report\StockMutationReportController;
+use App\Http\Controllers\Report\TaxSummaryReportController;
 use App\Http\Controllers\Report\TeamActivityReportController;
 use App\Http\Controllers\Report\TrialBalanceReportController;
 use App\Http\Controllers\Report\WorkOrderMonitoringReportController;
@@ -218,7 +219,6 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/status', function () {
             return Inertia::render('Status', [
                 'canLogin'       => Route::has('login'),
-                'canRegister'    => Route::has('register'),
                 'laravelVersion' => Application::VERSION,
                 'phpVersion'     => PHP_VERSION,
                 'statuses'       => collect(FormStatus::cases())
@@ -332,6 +332,9 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::resourceDetail('todo', TodoController::class);
     // Users
     Route::get('/users/{user}/connect/{driver}/redirect', [UserController::class, 'connectToProvider'])->name('users.connect-provider');
+    Route::post('/users/{user}/resend-invitation', [UserController::class, 'resendInvitation'])
+        ->middleware('throttle:6,1')
+        ->name('users.resendInvitation');
     Route::post('/users/{user}/image', [UserController::class, 'image'])->name('users.image');
     Route::delete('/users/{user}/image', [UserController::class, 'removeImage'])->name('users.removeImage');
     // Tanda tangan: mutasi dikunci ke pemilik akun (lihat
@@ -481,6 +484,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/payable-aging', [AgingReportController::class, 'payable'])->name('reports.payableAging');
         Route::get('/customer-statement', [PartyStatementReportController::class, 'customer'])->name('reports.customerStatement');
         Route::get('/supplier-statement', [PartyStatementReportController::class, 'supplier'])->name('reports.supplierStatement');
+        Route::get('/tax-summary', [TaxSummaryReportController::class, 'index'])->name('reports.taxSummary');
         Route::get('/export/{report}/{format}', [ReportExportController::class, 'export'])->name('reports.export')->whereIn('format', ['pdf', 'csv']);
         Route::get('/recount/{report}', [ReportRecountController::class, 'recount'])->name('reports.recount');
     });

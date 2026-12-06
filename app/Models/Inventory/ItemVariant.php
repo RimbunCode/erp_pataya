@@ -164,7 +164,7 @@ class ItemVariant extends Model {
 
                 if (Session::has('currentBranch')) {
                     $branch = Branch::find(Session::get('currentBranch'));
-                    if (! $branch->is_main_branch) {
+                    if (! $branch->isCompanyMainBranch()) {
                         $query->whereHas('warehouse', fn ($q) => $q->where('branch_id', $branch->id));
                     }
                 }

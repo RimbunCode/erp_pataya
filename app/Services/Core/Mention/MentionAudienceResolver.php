@@ -122,7 +122,7 @@ class MentionAudienceResolver {
      * dan session `currentBranch`, sedangkan di sini yang dinilai adalah banyak kandidat
      * sekaligus yang tidak punya session. Aturan setaranya dievaluasi lewat pivot
      * `user_branch`: kandidat lolos bila terafiliasi ke cabang dokumen, atau terafiliasi
-     * ke main branch (bootHasBranch() juga membebaskan user main-branch dari filter).
+     * ke main branch perusahaan (bootHasBranch() juga membebaskan user main-branch dari filter).
      *
      * Model tanpa HasBranch tidak tersaring, dan dokumen tanpa nilai branch juga tidak:
      * tidak ada cabang untuk dibandingkan.
@@ -149,7 +149,9 @@ class MentionAudienceResolver {
             ->whereNull('branches.deleted_at')
             ->where(function ($query) use ($branchId): void {
                 $query->where('user_branch.branch_id', $branchId)
-                    ->orWhere('branches.is_main_branch', true);
+                    ->orWhere(fn ($main) => $main->where('branches.is_main_branch', true)
+                        ->whereNull('branches.branchable_type')
+                        ->whereNull('branches.branchable_id'));
             })
             ->pluck('user_branch.user_id')
             ->map(fn ($id) => (string) $id)

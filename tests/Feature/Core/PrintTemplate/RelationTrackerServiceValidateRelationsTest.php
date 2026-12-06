@@ -15,6 +15,7 @@ class RelationTrackerServiceValidateRelationsTest extends TestCase {
                 return [
                     ['name' => 'id'],
                     ['name' => 'parent_id'],
+                    ['name' => 'parent_relation', 'type' => 'relation', 'nameOfFunction' => 'parentRelation', 'related' => self::class],
                 ];
             }
 
@@ -89,6 +90,7 @@ class RelationTrackerValidateRelationsStockEntryModel extends Model {
         return [
             ['name' => 'id'],
             ['name' => 'branch_id'],
+            ['name' => 'branch', 'type' => 'relation', 'nameOfFunction' => 'branch', 'related' => RelationTrackerValidateRelationsBranchModel::class],
         ];
     }
 
@@ -130,6 +132,13 @@ class RelationTrackerValidateRelationsCountryModel extends Model {
 }
 
 class RelationTrackerValidateRelationsSalesInvoiceModel extends Model {
+    public static function getColumns(int $maxDepth = 0, bool $includeIgnore = false, ...$excepts): array {
+        return [
+            ['name' => 'customer_branch', 'type' => 'relation', 'nameOfFunction' => 'customerBranch', 'related' => RelationTrackerValidateRelationsBranchModel::class],
+            ['name' => 'sales_order', 'type' => 'relation', 'nameOfFunction' => 'salesOrder', 'related' => RelationTrackerValidateRelationsBranchModel::class],
+        ];
+    }
+
     public function customerBranch(): BelongsTo {
         return $this->belongsTo(RelationTrackerValidateRelationsBranchModel::class, 'customer_branch_id');
     }

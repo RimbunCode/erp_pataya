@@ -2,7 +2,7 @@
 
 ## Overview
 
-Mengisi `UserController::store()` (saat ini stub) dengan alur invite: split rule `UserRequest` untuk create vs update, buat User dengan `status = INVITED` dalam transaksi + sync roles/branches, dan sesuaikan `Form.jsx` supaya field non-invite tersembunyi total saat `isCreate`. Tidak ada perubahan skema DB, notifikasi, atau `SetupUserController`.
+Mengisi `UserController::store()` (saat itu stub) dengan alur invite: split rule `UserRequest` untuk create vs update, buat User dengan `status = INVITED` dalam transaksi + sync roles/branches, dan sesuaikan `Form.jsx` supaya field non-invite tersembunyi total saat `isCreate`. Task 1-4 tidak mengubah skema DB, notifikasi, atau `SetupUserController`; Task 5 mengubah notifikasi dan `SetupUserController`.
 
 ## Tasks
 
@@ -10,7 +10,7 @@ Mengisi `UserController::store()` (saat ini stub) dengan alur invite: split rule
 
   - [x] 1.1 Split `UserRequest::rules()` untuk create vs update
     - Tambah percabangan `$this->isMethod('post')` di `app/Http/Requests/User/UserRequest.php`
-    - Rule create: `name` (required, string, min:3, max:255), `email` (required, email:rfc, unique users where deleted_at IS NULL), `roles`/`roles.*` (nullable array + ExistsExcludingTrashed), `branches`/`branches.*` (nullable array + ExistsExcludingTrashed), `default_branch_id` (nullable + ExistsExcludingTrashed)
+    - Rule create: `name` (required, string, min:3, max:255), `email` (required, email:rfc, unique users where deleted_at IS NULL), `roles`/`roles.*` (nullable array + ExistsExcludingTrashed), `branches`/`branches.*` (nullable array + ExistsExcludingTrashed), `default_branch_id` (nullable + ExistsExcludingTrashed; sejak 2026-12-05 juga `AllowedDefaultBranch`, SEC-8; `branches.*` juga `AssignableUserBranch` dan `branches` hanya disimpan dengan `manage_branches`, SEC-11)
     - Rule update: pertahankan rule set existing apa adanya (jangan ubah behavior update)
     - _Requirements: 2.1, 2.3, 2.4, 4.1_
 
@@ -18,7 +18,7 @@ Mengisi `UserController::store()` (saat ini stub) dengan alur invite: split rule
     - Terima `UserRequest $request`, ambil `$request->validated()`
     - Bungkus dalam `DB::beginTransaction()` / `commit()` / `rollBack()` + rethrow (pola sama seperti `destroy()`)
     - `User::create()` dengan `name`, `email`, `status = FormStatus::INVITED`, `default_branch_id` (biarkan `password`/`username` null karena `$guarded=['id']` dan tidak dikirim)
-    - Sync `roles()` dan `branches()` jika masing-masing dikirim dan tidak kosong
+    - Sync `roles()` dan `branches()` jika masing-masing dikirim dan tidak kosong; `roles()` hanya bila pelaku punya `manage_roles` (diubah 2026-12-06, SEC-13) dan `branches()` hanya bila pelaku punya `manage_branches` (diubah 2026-12-05, SEC-11), keduanya di `docs/prd/finance-decision-log.md` dan disetujui pemilik produk
     - Panggil `logForCreated()` (pola sama seperti `logForUpdated()`/`logForDeleted()` di controller ini)
     - Redirect ke `route('users.index')`
     - _Requirements: 3.1, 3.3, 3.4, 3.5, 4.2_
@@ -64,6 +64,14 @@ Mengisi `UserController::store()` (saat ini stub) dengan alur invite: split rule
   - Hasil: `tests/Feature/User` → 8 passed (37 assertions). `npm run build` sukses tanpa error. Pint (`--dirty --format agent`) → pass. eslint pada `Form.jsx` → tanpa error.
   - Full suite project (`php artisan test`, di luar folder User) menunjukkan 422 failed baik SEBELUM maupun SESUDAH perubahan spec ini (diverifikasi via `git stash` baseline check) — kegagalan pre-existing, tidak berkaitan dengan invite-user (root cause: `SQLSTATE[HY000]: cannot start a transaction within a transaction`, state leakage antar test SQLite di full-suite run, urutan-dependent, tidak muncul saat test folder User dijalankan terisolasi).
   - Verifikasi visual browser TIDAK dilakukan (Herd MCP tidak tersedia/gagal koneksi di sesi ini) — hanya diverifikasi via automated test + `npm run build` sukses. Rekomendasi: user cek manual `/users/create` sebelum merge.
+
+- [x] 5. Akun hanya lewat undangan (2026-12-06, SEC-12 dan SEC-13, disetujui pemilik produk)
+
+  - [x] 5.1 Tutup `/register`; tautan aktivasi bertanda tangan (`InvitationController`, `UserInvitedNotification`, `Auth/Register.jsx`)
+  - [x] 5.2 Tutup jalur lain: login Google, SSO legacy, reset kata sandi, `/setup`, simpan oleh admin
+  - [x] 5.3 Kirim ulang undangan dari halaman pengguna
+  - [x] 5.4 `roles` saat membuat pengguna butuh `manage_roles`
+  - _Requirements: 3.2, 3.3, 5.1-5.6_
 
 ## Notes
 
