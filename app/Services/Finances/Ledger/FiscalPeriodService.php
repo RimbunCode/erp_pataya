@@ -208,6 +208,20 @@ final class FiscalPeriodService {
     }
 
     /**
+     * Pengaturan yang mengendalikan penutupan periode (`close_sequential`, `enforce_fiscal_period`) hanya boleh diubah
+     * pengguna yang memegang izin `close_period` dari peran di database, selain izin `write` pada setting (keputusan
+     * pemilik produk 6 Desember 2026: pengaturan keuangan biasa tidak boleh melemahkan kontrol penutupan). Pemanggil
+     * hanya memanggil ini bila nilainya benar-benar berubah.
+     *
+     * @throws AuthorizationException
+     */
+    public function assertMayChangeClosingControl(?User $user): void {
+        if ($user === null || ! $this->userHolds($user, 'close_period')) {
+            throw new AuthorizationException(__('finances/fiscalPeriod.errors.permission_required', ['permission' => 'close_period']));
+        }
+    }
+
+    /**
      * Apakah `$user` memegang `$action` pada `FiscalPeriod` lewat peran aktifnya (level 0, BUKAN hanya-pembuat).
      * Dibaca dari database (`AppMiddleware::resolvePermissionsFor`), bukan sesi, agar berlaku juga di luar request web.
      */

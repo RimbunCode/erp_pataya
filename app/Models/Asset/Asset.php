@@ -21,6 +21,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -285,6 +286,21 @@ class Asset extends Model {
             ->sum('depreciation_amount');
 
         return (float) ($this->opening_accumulated_depreciation ?? 0) + (float) $posted;
+    }
+
+    /**
+     * Tanggal jadwal penyusutan terposting paling akhir yang jatuh sesudah hari `$asOf` (zona waktu perusahaan), atau null
+     * bila tidak ada. Penjualan aset lewat Sales Invoice bertanggal sebelum penyusutan terakhir ditolak (keputusan 6 Desember
+     * 2026): akumulasi di jurnal pelepasan hanya sampai tanggal faktur, sehingga jadwal terposting sesudahnya akan
+     * meninggalkan saldo akumulasi penyusutan pada aset yang sudah terjual.
+     */
+    public function latestPostedDepreciationDateAfter(CarbonInterface $asOf): ?string {
+        $date = $this->depreciationSchedules()
+            ->whereHas('glPostingStatus', fn ($q) => $q->where('status', FormStatus::POSTED))
+            ->whereDate('schedule_date', '>', app(FiscalPeriodService::class)->businessDay($asOf))
+            ->max('schedule_date');
+
+        return $date === null ? null : Carbon::parse($date)->toDateString();
     }
 
     public function bookValue(): float {

@@ -20,7 +20,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * Halaman pengaturan Periode Fiskal (Finance Fase 1, Requirement 11.4-11.5, 14.1): daftar tahun/periode, generate
  * tahun kalender, soft close dan buka kembali periode (izin `close_period`/`reopen_period`; Finance Fase 6, Task 3),
- * dan toggle penegakan periode (izin `write` pada `FinanceSetting`). Hard close belum punya rute: ia menunggu
+ * dan toggle penegakan periode (izin `write` pada `FinanceSetting`, ditambah `close_period` bila nilainya berubah). Hard close belum punya rute: ia menunggu
  * kerangka pemeriksaan pra-penutupan dan halaman Tutup Periode (Task 4-5). Tidak ada atribut periode yang diterima
  * dari request.
  */
@@ -70,7 +70,7 @@ class FiscalPeriodController extends Controller {
             'canGenerate'         => $this->hasPermission('create'),
             'canClose'            => $this->hasPermission('close_period'),
             'canReopen'           => $this->hasPermission('reopen_period'),
-            'canEnforce'          => FinanceSetting::hasPermission('write'),
+            'canEnforce'          => FinanceSetting::hasPermission('write') && $this->hasPermission('close_period'),
             'defaultYear'         => (int) now($periods->companyTimezone())->format('Y'),
         ]);
     }
@@ -101,10 +101,19 @@ class FiscalPeriodController extends Controller {
         return back()->with('success', __('finances/fiscalPeriod.open.success', ['period' => $fiscalPeriod->name]));
     }
 
-    public function updateEnforcement(FiscalEnforcementRequest $request, SettingsService $settings): RedirectResponse {
+    /**
+     * Mengubah nilai penegakan memerlukan izin `write` pada setting dan `close_period` dari peran (keputusan 6 Desember
+     * 2026); menyimpan nilai yang sama tidak memerlukan `close_period`.
+     */
+    public function updateEnforcement(FiscalEnforcementRequest $request, SettingsService $settings, FiscalPeriodService $periods): RedirectResponse {
         abort_unless(FinanceSetting::hasPermission('write'), 403);
 
-        $settings->update(FinanceSetting::class, ['enforce_fiscal_period' => $request->boolean('enforce_fiscal_period')]);
+        $enforce = $request->boolean('enforce_fiscal_period');
+        if ($enforce !== (bool) $settings->getForRead(FinanceSetting::class)->enforce_fiscal_period) {
+            $periods->assertMayChangeClosingControl($request->user());
+        }
+
+        $settings->update(FinanceSetting::class, ['enforce_fiscal_period' => $enforce]);
 
         return back()->with('success', __('finances/fiscalPeriod.enforcement.saved'));
     }

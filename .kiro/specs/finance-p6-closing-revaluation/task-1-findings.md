@@ -13,22 +13,27 @@ waktu perusahaan (`CoreSetting.timezone`, bawaan `Asia/Jakarta`), yang juga mene
 |---|---|---|---|
 | Sales Invoice (approve) | `now()` saat approve (`SalesInvoiceService::onApproved`) | **Tanggal dokumen** (`bookingDate()`: pukul 12.00 pada hari `date` dokumen, zona perusahaan) | D-21. Berlaku juga untuk retur Sales Invoice (tanggal dokumen retur, bukan tanggal faktur asal). |
 | Purchase Invoice (approve) | `now()` (`PurchaseInvoiceService::onApproved`) | **Tanggal dokumen** | D-21. Termasuk retur. |
-| Pelepasan aset lewat Sales Invoice (`AssetSoldViaInvoice`) | `now()` (job pelepasan) | Tanggal dokumen invoice; akumulasi penyusutan sampai tanggal itu | Satu tanggal untuk jurnal invoice, pelepasan, dan pengecekan peran withholding. |
+| Pelepasan aset lewat Sales Invoice (`AssetSoldViaInvoice`) | `now()` (job pelepasan) | Tanggal dokumen invoice; akumulasi penyusutan sampai tanggal itu | Satu tanggal untuk jurnal invoice, pelepasan, dan pengecekan peran withholding. Approve ditolak bila aset punya penyusutan terposting sesudah tanggal faktur (putaran perbaikan r2, 6 Desember 2026), supaya tidak ada akumulasi tertinggal pada aset terjual. |
 | Ulangi posting dari halaman Status Posting (Purchase Invoice) | `now()` | Tanggal dokumen | Agar ulangan tidak pindah periode. Ulangi posting Sales Invoice memang belum didukung `GlPostingStatusController` (di luar scope). |
 | Payment Entry | `date ?? now()` | Tidak berubah | Sudah memakai tanggal dokumen. |
 | Alokasi pembayaran, selisih kurs terealisasi, nota kredit retur | yang terlambat dari `now()`, tanggal pembayaran, dan tanggal dokumen (`latestDate`) | Tidak berubah | Pelunasan terjadi saat dialokasikan, jadi jurnalnya jatuh pada hari alokasi (keputusan Fase 4). |
 | Delivery Note, Purchase Receipt, Stock Entry | `now()` saat approve | Tidak berubah | Tugas lanjutan (lihat "Tugas lanjutan dan pertanyaan terbuka"). |
-| Depresiasi aset | `now()` (perintah `PostAssetDepreciationCommand` mengirim `now()`, bukan `schedule_date`) | Tidak berubah | Menunggu keputusan; spek Fase 6 mengira jurnal memakai tanggal jadwal, kenyataannya tidak. |
-| Scrap aset, penyesuaian nilai aset | `now()` | Tidak berubah | Menunggu keputusan. |
+| Depresiasi aset | `now()` (perintah `PostAssetDepreciationCommand` mengirim `now()`, bukan `schedule_date`) | Tidak berubah | Tugas lanjutan Task 11.2 (menunggu akuntan melihat dampak ke harga pokok); spek Fase 6 mengira jurnal memakai tanggal jadwal, kenyataannya tidak. |
+| Scrap aset, penyesuaian nilai aset | `now()` | Tidak berubah | Tugas lanjutan Task 11.2 (menunggu akuntan melihat dampak ke harga pokok). |
 | Journal Voucher | tanggal voucher | Tidak berubah | Sekarang memakai `assertCanPost()` pada pra-pemeriksaan, sama dengan `JournalService`. |
 | Jurnal pembalik | `date ?? now()` | Tidak berubah | Mengikuti Fase 1 Req. 5.5. |
 
 ### Dampak D-21 pada pihak lain
 
 - **Kurs.** Kurs invoice sudah dipilih dari tanggal dokumen (`DocumentExchangeRateResolver`), jadi tanggal jurnal kini
-  selaras dengan tanggal kurs. Sebelumnya jurnal bertanggal approve, kursnya bertanggal dokumen.
+  selaras dengan tanggal kurs. Sebelumnya jurnal bertanggal approve, kursnya bertanggal dokumen. Pemilih kurs yang sama juga
+  dipakai Payment Entry (`PaymentEntryService`, `PaymentRateOverride::check`, `PaymentSettlementPreview`): hari kurs
+  Payment Entry dini hari (00.00 sampai 06.59 WIB) kini mengikuti hari zona waktu perusahaan, sehingga kurs tersimpan
+  dapat terbaca berbeda saat dokumennya diedit.
 - **Pajak.** Versi aturan pajak sudah dipilih dari tanggal dokumen (`assertStoredVersionsCurrent`) dan masa pajak Rekap
   Pajak memakai tanggal faktur (U-5-40). Sekarang jurnal, versi aturan, dan masa pajak membaca hari yang sama.
+  Draft invoice lama berjam dini hari tepat pada tanggal mulai berlaku sebuah versi aturan dapat ditolak saat approve
+  (`StaleTaxRuleVersionException`) karena versi tersimpan memakai hari UTC lama (jarang).
   `tax_invoice_date` (tanggal Faktur Pajak) tetap `now()` saat nomor faktur diberikan (`assignTaxInvoice`): tidak
   diubah, dan dicatat sebagai pertanyaan.
 - **Laporan Fase 5.** Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas membaca `transaction_date` jurnal,
@@ -56,7 +61,7 @@ selain tanggal jurnalnya.
   mode antrean, event posting Sales/Purchase Invoice dan pelepasan aset membawa id pengguna yang meng-approve dan
   listener menjalankan posting sebagai pengguna itu, sehingga izin `post_in_soft_closed` diperiksa ulang dari database
   atas pengguna tersebut saat job berjalan. Approver tanpa izin tetap ditolak pada periode soft close, dan hard close
-  tidak pernah dilonggarkan.
+  tidak pernah dilonggarkan. Pengguna nonaktif, terhapus, atau tidak ada dianggap tanpa pengguna (putaran perbaikan r2).
 - **Retry.** Ulangan posting Purchase Invoice memakai tanggal dokumen yang sama dengan posting pertama dan dijalankan
   sebagai pengguna yang menekan ulang (pengguna approve asal tidak tersimpan); ia sendiri harus memegang izin.
 - **Hari dokumen.** Hari kurs dan versi aturan pajak kini dibaca dari hari dokumen dalam zona waktu perusahaan

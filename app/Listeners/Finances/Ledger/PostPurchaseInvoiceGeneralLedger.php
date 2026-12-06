@@ -28,7 +28,7 @@ class PostPurchaseInvoiceGeneralLedger implements ShouldQueue {
      * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
      */
     public function handle(PurchaseInvoiceGeneralLedgerPostingRequested $event): void {
-        PostingActor::runAs($event->approvedById, fn () => $this->process($event));
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
     }
 
     private function process(PurchaseInvoiceGeneralLedgerPostingRequested $event): void {

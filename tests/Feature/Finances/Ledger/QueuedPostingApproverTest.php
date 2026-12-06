@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\Support\StripsEventProperty;
 use Tests\TestCase;
 
 /**
@@ -41,7 +42,7 @@ use Tests\TestCase;
  * tanpa pengguna login, event diserialisasi lebih dulu.
  */
 class QueuedPostingApproverTest extends TestCase {
-    use BuildsFinanceFixtures, EnablesEnginePosting, GrantsFiscalPeriodPermissions, RefreshDatabase;
+    use BuildsFinanceFixtures, EnablesEnginePosting, GrantsFiscalPeriodPermissions, RefreshDatabase, StripsEventProperty;
 
     private Account $receivable;
     private Account $sales;
@@ -197,6 +198,36 @@ class QueuedPostingApproverTest extends TestCase {
         $this->runAsWorker($job);
     }
 
+    public function test_an_approver_deactivated_after_approval_is_treated_as_no_user(): void {
+        // Keputusan 6 Desember 2026: pengguna nonaktif tidak meminjamkan izinnya kepada job yang berjalan sesudahnya.
+        $date    = $this->pastDate();
+        $invoice = $this->salesInvoice($date);
+        Auth::login($this->privileged);
+        $job = $this->capturedJob(fn () => app(SalesInvoiceService::class)->onApproved($invoice));
+
+        $this->privileged->forceFill(['status' => FormStatus::INACTIVE])->save();
+        $this->softClose($date);
+
+        try {
+            $this->runAsWorker($job);
+            $this->fail('Approver nonaktif harus ditolak pada periode soft close.');
+        } catch (ClosedPeriodException) {
+            $this->assertNull($this->journalOf($invoice));
+        }
+    }
+
+    public function test_an_inactive_user_is_not_borrowed_by_the_actor_but_an_active_one_is(): void {
+        Auth::logout();
+        $this->plain->forceFill(['status' => FormStatus::INACTIVE])->save();
+
+        $seen = PostingActor::runAs($this->plain->id, fn () => Auth::id());
+        $this->assertNull($seen, 'Pengguna nonaktif dianggap tanpa pengguna.');
+
+        $seen = PostingActor::runAs($this->privileged->id, fn () => Auth::id());
+        $this->assertSame($this->privileged->id, $seen, 'Pengguna aktif tetap dipakai.');
+        $this->assertFalse(Auth::check());
+    }
+
     public function test_hard_close_is_never_loosened_for_a_privileged_approver(): void {
         $date    = $this->pastDate();
         $invoice = $this->salesInvoice($date);
@@ -234,6 +265,28 @@ class QueuedPostingApproverTest extends TestCase {
             $this->fail('Approver tanpa izin harus ditolak.');
         } catch (ClosedPeriodException) {
             $this->assertNull($this->journalOf($deny));
+        }
+    }
+
+    public function test_events_serialized_before_the_approver_property_existed_are_treated_as_no_user(): void {
+        $date = $this->pastDate();
+        $mine = $this->salesInvoice($date);
+        $buy  = $this->purchaseInvoice($date);
+        Auth::login($this->privileged);
+        $salesJob    = $this->capturedJob(fn () => app(SalesInvoiceService::class)->onApproved($mine));
+        $purchaseJob = $this->capturedJob(fn () => app(PurchaseInvoiceService::class)->onApproved($buy));
+        $this->softClose($date);
+        Auth::logout();
+
+        foreach ([[$salesJob, $mine], [$purchaseJob, $buy]] as [$job, $invoice]) {
+            $legacy = $this->eventWithoutProperty($job->data[0], 'approvedById');
+
+            try {
+                app($job->class)->handle($legacy);
+                $this->fail('Tanpa pengguna, periode soft close harus menolak.');
+            } catch (ClosedPeriodException) {
+                $this->assertNull($this->journalOf($invoice), 'Ditolak sebagai tanpa pengguna, bukan Error.');
+            }
         }
     }
 

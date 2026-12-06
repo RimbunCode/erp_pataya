@@ -16,8 +16,8 @@ use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
- * Keputusan pemilik produk 6 Desember 2026: mengubah `close_sequential` memerlukan izin `close_period` selain izin
- * `write` pada setting keuangan.
+ * Keputusan pemilik produk 6 Desember 2026: mengubah `close_sequential` atau `enforce_fiscal_period` memerlukan izin
+ * `close_period` selain izin `write` pada setting keuangan.
  */
 class CloseSequentialSettingPermissionTest extends TestCase {
     use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
@@ -66,6 +66,45 @@ class CloseSequentialSettingPermissionTest extends TestCase {
         $this->assertSame(9, FinanceSetting::current()->refresh()->fx_max_age_days);
         $this->assertTrue($this->sequential());
         $this->saveAs($user, ['fx_max_age_days' => 10])->assertRedirect();
+    }
+
+    private function enforced(): bool {
+        return (bool) FinanceSetting::current()->refresh()->enforce_fiscal_period;
+    }
+
+    public function test_changing_enforce_fiscal_period_without_close_period_is_refused(): void {
+        foreach ([User::factory()->create(), $this->makeUserWith(['reopen_period', 'hard_close_period']), $this->makeUserWith(['close_period'], onlyCreator: true), $this->makeUserWith(['close_period'], disabled: true)] as $user) {
+            $this->saveAs($user, ['enforce_fiscal_period' => true])->assertForbidden();
+            $this->assertFalse($this->enforced(), 'Setting tidak boleh berubah.');
+        }
+
+        // Melemahkan penegakan yang sudah aktif juga ditolak.
+        $this->switchPeriodEnforcement();
+        $this->saveAs(User::factory()->create(), ['enforce_fiscal_period' => false])->assertForbidden();
+        $this->assertTrue($this->enforced());
+    }
+
+    public function test_a_holder_of_close_period_can_change_enforce_fiscal_period_both_ways(): void {
+        $user = $this->makeUserWith(['close_period']);
+
+        $this->saveAs($user, ['enforce_fiscal_period' => true])->assertRedirect();
+        $this->assertTrue($this->enforced());
+
+        $this->saveAs($user, ['enforce_fiscal_period' => false])->assertRedirect();
+        $this->assertFalse($this->enforced());
+    }
+
+    public function test_saving_an_unchanged_enforce_fiscal_period_needs_no_close_period(): void {
+        $user = User::factory()->create();
+
+        $this->saveAs($user, ['enforce_fiscal_period' => false, 'fx_max_age_days' => 11])->assertRedirect();
+        $this->assertSame(11, FinanceSetting::current()->refresh()->fx_max_age_days);
+        $this->assertFalse($this->enforced());
+
+        $this->switchPeriodEnforcement();
+        $this->saveAs($user, ['enforce_fiscal_period' => true, 'fx_max_age_days' => 12])->assertRedirect();
+        $this->assertSame(12, FinanceSetting::current()->refresh()->fx_max_age_days);
+        $this->assertTrue($this->enforced());
     }
 
     /**

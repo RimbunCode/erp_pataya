@@ -26,10 +26,11 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
 
     /**
      * Dijalankan sebagai pengguna yang meng-approve (`$event->approvedById`), juga pada mode antrean, agar penegakan
-     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`). Dibaca dengan `?? null`:
+     * event yang diserialisasi sebelum properti itu ada tidak memilikinya, dan dianggap tanpa pengguna.
      */
     public function handle(AssetSoldViaInvoice $event): void {
-        PostingActor::runAs($event->approvedById, fn () => $this->process($event));
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
     }
 
     private function process(AssetSoldViaInvoice $event): void {
@@ -68,7 +69,13 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             // Tanggal pelepasan = tanggal pembukuan Sales Invoice (tanggal dokumen, D-21; null = waktu job, perilaku lama):
             // akumulasi penyusutan dihitung sampai tanggal itu.
             $disposalDate = $event->invoiceDate !== null ? Carbon::instance($event->invoiceDate) : now();
-            $accumulated  = $asset->accumulatedDepreciation($event->invoiceDate) * $ratio;
+            // Penjaga terakhir (pemeriksaan utama ada di approve Sales Invoice): penyusutan yang terposting sesudah approve
+            // dan bertanggal sesudah tanggal faktur akan tertinggal sebagai akumulasi pada aset yang sudah terjual.
+            $laterDepreciation = $event->invoiceDate !== null ? $asset->latestPostedDepreciationDateAfter($event->invoiceDate) : null;
+            if ($laterDepreciation !== null) {
+                throw new LogicException("Asset {$asset->id} memiliki penyusutan terposting sampai {$laterDepreciation}, sesudah tanggal pembukuan faktur.");
+            }
+            $accumulated = $asset->accumulatedDepreciation($event->invoiceDate) * $ratio;
 
             $branchId = $asset->branch()?->id;
             $accounts = $asset->assetCategory?->accounts()

@@ -56,6 +56,7 @@ return [
         'period_hard_closed'          => 'Fiscal period :period is hard closed; a journal dated :date cannot be posted. Reopen the period first.',
         'document_period_closed'      => 'The document date :date falls in period :period, which is :status. The document cannot be approved until the period is reopened or the document date is changed.',
         'document_period_not_defined' => 'No fiscal period covers the document date :date. The document cannot be approved; create the fiscal period or change the document date.',
+        'asset_depreciation_later'    => 'The asset :asset has depreciation posted up to :depreciation_date, which is after the document date :date. The sales invoice cannot be approved. Use a document date on or after the last posted depreciation, or cancel that depreciation first.',
         'duplicate_posting'           => 'A journal with posting key :key already exists.',
         'immutable_line'              => 'Posted journal lines cannot be changed or deleted. Correct with a reversing journal.',
         'immutable_journal'           => 'A posted journal cannot be changed or deleted. Correct with a reversing journal.',

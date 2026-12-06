@@ -2,9 +2,9 @@
 
 ## Overview
 
-Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status periode (3), kerangka checklist + check (4), UI Tutup Periode (5), revaluasi FX (6–7), penutupan tahun (8), pelaporan `excludeClosing` (9), checkpoint (10). **`finance_enforce_fiscal_period` tetap `false` secara bawaan**: D-21 sudah diputuskan (4 Desember 2026), tetapi pengaktifan produksi menunggu periode historis terisi dan satu siklus tutup bulan berhasil di staging; merge tidak mengubah perilaku produksi selain tanggal pembukuan Sales/Purchase Invoice (D-21). Lint/Pint sekali di akhir.
+Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status periode (3), kerangka checklist + check (4), UI Tutup Periode (5), revaluasi FX (6–7), penutupan tahun (8), pelaporan `excludeClosing` (9), checkpoint akhir (10); Task 11 (tanggal pembukuan titik posting lain) adalah tugas lanjutan di luar checkpoint 10 dan dikerjakan sesudahnya. **`finance_enforce_fiscal_period` tetap `false` secara bawaan**: D-21 sudah diputuskan (4 Desember 2026), tetapi pengaktifan produksi menunggu periode historis terisi dan satu siklus tutup bulan berhasil di staging; merge tidak mengubah perilaku produksi selain: tanggal pembukuan Sales/Purchase Invoice dan tanggal pelepasan aset lewat invoice (D-21), hari kurs dan hari versi aturan pajak yang kini mengikuti hari zona waktu perusahaan (termasuk kurs Payment Entry dini hari 00.00 sampai 06.59 WIB, karena pemilih kurs dokumennya sama), penolakan approve penjualan aset yang punya penyusutan terposting sesudah tanggal faktur, serta izin `close_period` untuk mengubah setting `close_sequential` dan `enforce_fiscal_period`. Lint/Pint sekali di akhir.
 
-**Status:** putaran 1 (6 Desember 2026) mengerjakan Task 1, 2, dan 3 (termasuk 3.3 opsional) serta penerapan D-21 pada invoice (3.4); perbaikan review (penjaga lookup, label status, identitas approver pada mode antrean, pelepasan aset, hari kurs dan pajak, izin `close_sequential`) dicatat di 3.5. Task 4 dan seterusnya belum dikerjakan.
+**Status:** putaran 1 (6 Desember 2026) mengerjakan Task 1, 2, dan 3 (termasuk 3.3 opsional) serta penerapan D-21 pada invoice (3.4); perbaikan review (penjaga lookup, label status, identitas approver pada mode antrean, pelepasan aset, hari kurs dan pajak, izin `close_sequential`) dicatat di 3.5; putaran perbaikan r2 (6 Desember 2026: penolakan penjualan aset sesudah penyusutan terposting, pengguna nonaktif, izin `enforce_fiscal_period`, event lama tanpa `approvedById`) dicatat di 3.6. Task 4 dan seterusnya belum dikerjakan.
 
 **Prasyarat**: Fase 1, 4, 5 selesai; D-21/D-22/D-23/D-24 sudah terjawab (disetujui pemilik produk 4 Desember 2026, dicatat 6 Desember 2026); peran akun `unrealized_fx_*` dan `retained_earnings` dapat dipetakan akuntan. Branch baru dari `origin/feat/finance-engine` terbaru (BR-6, PRD Bagian 10). Sebelum Task 1.2 dan revaluasi (6-7): bahas lagi baris kas/bank valas yang belum mengisi `foreign_*` (U-7-8 Fase 4; keputusan 4 Desember 2026, lihat `requirements.md`, Prasyarat).
 
@@ -19,7 +19,7 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
 - [x] 1. Verifikasi dan kebijakan
   - [x] 1.1 Dokumentasikan alur tanggal pembukuan setiap titik posting (invoice `now()`, payment `date ?? now()`, depresiasi, dll.) dan usulkan opsi D-21 bersama dampak ke Faktur Pajak/pajak; kirim ke pemilik produk dan akuntan
     - _Requirements: 9.1–9.4_
-    - Putaran 1 (6 Desember 2026): didokumentasikan di `task-1-findings.md` (bagian 1.1). D-21 sudah diputuskan pemilik produk (4 Desember 2026); butir yang masih menunggu: titik posting selain invoice (U-6-4) dan `tax_invoice_date`.
+    - Putaran 1 (6 Desember 2026): didokumentasikan di `task-1-findings.md` (bagian 1.1). D-21 sudah diputuskan pemilik produk (4 Desember 2026); titik posting selain invoice dan pelepasan aset (U-6-4) serta `tax_invoice_date` kini menjadi tugas lanjutan Task 11 (11.1 sampai 11.3).
   - [x] 1.2 Audit akun bermata uang asing (`accounts.currency_code`) dan kelengkapan jejak `foreign_*` pada baris kas/bank dan piutang/utang valas (data Fase 4); daftar akun yang tidak dapat direvaluasi
     - _Requirements: 4.2_
     - Putaran 1: kueri audit disiapkan di `task-1-findings.md` (bagian 1.2) tetapi **belum dijalankan** (basis data dev tidak dapat diakses dari sesi ini); daftar akun yang tidak dapat direvaluasi menunggu hasil kueri di staging.
@@ -57,6 +57,8 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - _Requirements: 9.1–9.2, 9.4_
   - [x] 3.5 (ditambahkan setelah review putaran 1, 6 Desember 2026) Perbaikan dan keputusan pemilik produk: penjaga lookup model baru tanpa `DataTable` (`lookupRequiresSelectPermission()` dan `lookupPermissionModel()`); validasi `pending_doc_check_types` (elemen harus string); label status pada pesan galat dan notifikasi; identitas approver pada mode antrean (`approvedById`, `PostingActor`) termasuk ulangan dari Status Posting; jurnal pelepasan aset ikut tanggal dokumen dengan akumulasi penyusutan sampai tanggal itu; hari kurs dan versi aturan pajak dibaca dari hari dokumen dalam zona waktu perusahaan; mengubah `close_sequential` memerlukan izin `close_period`
     - _Requirements: 1.10, 9.1, 9.5, 9.6_
+  - [x] 3.6 (ditambahkan setelah review putaran 1, putaran perbaikan r2, 6 Desember 2026) Keputusan pemilik produk: approve Sales Invoice yang menjual aset ditolak bila aset punya jadwal penyusutan terposting sesudah tanggal pembukuan invoice (titik approve dan penjaga di listener); `PostingActor` memperlakukan pengguna nonaktif sebagai tanpa pengguna; listener posting membaca `approvedById ?? null` (event lama); mengubah `enforce_fiscal_period` memerlukan izin `close_period` (Pengaturan Keuangan dan halaman Periode Fiskal); catatan rilis kurs Payment Entry dan draft pajak dini hari; teks spek disegarkan
+    - _Requirements: 1.10, 9.6, 9.7_
 
 - [ ] 4. Kerangka checklist dan pemeriksaan
   - [ ] 4.1 `PeriodCloseCheck`, `CheckResult`, `CheckSeverity`; `PeriodCloseService::runChecks()` menyimpan run + item; konfigurasi daftar check di `config/finance.php`; kedaluwarsa run (Req. 2.7)
@@ -121,7 +123,14 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - Pemeriksaan harus gagal bila pengecualian jurnal penutup pada isi Laba Rugi sengaja dilepas (Requirement 6.10)
     - **Validates: Requirements 6.7–6.8, 6.10, 5.3**
 
-- [ ] 11. (Tugas lanjutan, ditambahkan 6 Desember 2026) Tanggal pembukuan titik posting lain
+- [ ] 10. Checkpoint akhir Fase 6 dan program
+  - Jalankan seluruh suite terkait: `php artisan test --compact tests/Feature/Finances tests/Feature/Asset tests/Feature/Report tests/Unit` + test frontend yang disentuh
+  - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
+  - Exit criteria: P-1…P-10 hijau; satu siklus tutup bulan penuh di staging bersama akuntan tanpa temuan blocking; D-21…D-24 terdokumentasi; penegakan periode dapat dihidupkan/dimatikan tanpa deploy
+  - **Penutupan program**: perbarui PRD (status fase, metrik keberhasilan terukur), arsipkan temuan F-xx yang selesai, dan catat utang teknis yang tersisa (kolom `double` operasional, penghapusan `balance_amount`, `legacy_account_fallback`)
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 11. (Tugas lanjutan sesudah checkpoint akhir Task 10, ditambahkan 6 Desember 2026) Tanggal pembukuan titik posting lain
   - Menunggu akuntan melihat dampak ke harga pokok sebelum dikerjakan; sampai itu tetap tanggal approve (keputusan pemilik produk 6 Desember 2026)
   - [ ] 11.1 Delivery Note, Purchase Receipt, dan Stock Entry memakai tanggal dokumen lewat `bookingDate()` (periksa kesejajaran pendapatan dan harga pokok di pergantian bulan)
     - _Requirements: 9.5_
@@ -129,13 +138,6 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - _Requirements: 9.5_
   - [ ] 11.3 Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (pertanyaan terbuka)
     - _Requirements: 9.1_
-
-- [ ] 10. Checkpoint akhir Fase 6 dan program
-  - Jalankan seluruh suite terkait: `php artisan test --compact tests/Feature/Finances tests/Feature/Asset tests/Feature/Report tests/Unit` + test frontend yang disentuh
-  - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
-  - Exit criteria: P-1…P-10 hijau; satu siklus tutup bulan penuh di staging bersama akuntan tanpa temuan blocking; D-21…D-24 terdokumentasi; penegakan periode dapat dihidupkan/dimatikan tanpa deploy
-  - **Penutupan program**: perbarui PRD (status fase, metrik keberhasilan terukur), arsipkan temuan F-xx yang selesai, dan catat utang teknis yang tersisa (kolom `double` operasional, penghapusan `balance_amount`, `legacy_account_fallback`)
-  - Ensure all tests pass, ask the user if questions arise.
 
 ## Catatan
 

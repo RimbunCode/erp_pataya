@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Posting;
 
+use App\Enums\FormStatus;
 use App\Models\User\User;
 use Closure;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +14,9 @@ use Illuminate\Support\Facades\Auth;
  * pengguna itu selama satu pemanggilan, lalu mengembalikan keadaan login semula (worker antrean memakai ulang proses).
  *
  * Izin tetap dibaca dari peran pengguna di database pada saat posting, bukan dipercaya dari event. Id yang kosong atau
- * pengguna yang sudah dihapus berarti tanpa pengguna: periode soft close tetap menolak, hard close selalu menolak.
+ * pengguna yang sudah dihapus atau berstatus nonaktif (`FormStatus::INACTIVE`) berarti tanpa pengguna (keputusan 6 Desember
+ * 2026): periode soft close tetap menolak, hard close selalu menolak. Pengguna nonaktif tidak boleh meminjamkan izinnya
+ * kepada job yang berjalan sesudah ia dinonaktifkan.
  */
 final class PostingActor {
     /**
@@ -28,7 +31,7 @@ final class PostingActor {
         }
 
         $user = User::query()->find($userId);
-        if ($user === null) {
+        if ($user === null || $user->status === FormStatus::INACTIVE) {
             return $callback();
         }
 

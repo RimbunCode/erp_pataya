@@ -239,20 +239,43 @@ class FiscalPeriodControllerTest extends TestCase {
     public function test_enforcement_toggle_updates_only_the_enforcement_setting(): void {
         app(SettingsService::class)->update(FinanceSetting::class, ['tax_invoice_serial_range_start' => 10, 'tax_invoice_serial_range_end' => 99]);
 
-        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertRedirect();
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertRedirect();
 
         $setting = app(SettingsService::class)->getForRead(FinanceSetting::class);
         $this->assertTrue((bool) $setting->enforce_fiscal_period);
         $this->assertSame(10, (int) $setting->tax_invoice_serial_range_start, 'Rentang faktur pajak tidak boleh berubah.');
         $this->assertSame(99, (int) $setting->tax_invoice_serial_range_end);
 
-        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertRedirect();
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertRedirect();
         $this->assertFalse((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
     }
 
+    public function test_changing_enforcement_requires_close_period_but_saving_the_same_value_does_not(): void {
+        // Berubah tanpa `close_period` (juga izin hanya-pembuat): ditolak, nilai tidak berubah.
+        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertForbidden();
+        $this->actingWith(['select', 'close_period'], ['write'], onlyCreator: true)->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertForbidden();
+        $this->assertFalse((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
+
+        // Nilai sama: tidak butuh `close_period`.
+        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertRedirect();
+
+        // Berizin: lolos, dan melemahkan penegakan yang aktif tanpa izin ditolak.
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertRedirect();
+        $this->assertTrue((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
+        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertForbidden();
+        $this->assertTrue((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
+    }
+
+    public function test_index_reports_can_enforce_only_with_both_write_and_close_period(): void {
+        $this->actingWith(['select'], ['write'])->get(route('fiscalPeriods.index'))
+            ->assertInertia(fn ($page) => $page->where('canEnforce', false));
+        $this->actingWith(['select', 'close_period'])->get(route('fiscalPeriods.index'))
+            ->assertInertia(fn ($page) => $page->where('canEnforce', false));
+    }
+
     public function test_enforcement_toggle_validates_boolean(): void {
-        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), [])->assertSessionHasErrors('enforce_fiscal_period');
-        $this->actingWith(['select'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => 'mungkin'])->assertSessionHasErrors('enforce_fiscal_period');
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), [])->assertSessionHasErrors('enforce_fiscal_period');
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => 'mungkin'])->assertSessionHasErrors('enforce_fiscal_period');
     }
 
     public function test_uncovered_count_is_zero_without_ledger_rows(): void {

@@ -51,6 +51,7 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -389,6 +390,12 @@ class SalesInvoiceService implements SubmitableService {
             $returnAgainst = $salesInvoice->returnAgainst;
             $items         = $salesInvoice->items;
 
+            // Sebelum efek apa pun: penjualan aset bertanggal sebelum penyusutan terposting terakhirnya ditolak (jurnal
+            // pelepasan hanya mengakumulasi sampai tanggal faktur; keputusan pemilik produk 6 Desember 2026).
+            if (! $returnAgainst) {
+                $this->assertAssetDepreciationNotAfter($items, $bookingDate);
+            }
+
             // Sebelum efek apa pun: versi aturan harus masih yang berlaku pada tanggal dokumen dan peran withholding
             // harus terpetakan (keputusan pemilik produk 28 November 2026). Gagal di sini membatalkan transaksi.
             app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, app(FiscalPeriodService::class)->bookingDate($salesInvoice->date));
@@ -511,6 +518,32 @@ class SalesInvoiceService implements SubmitableService {
         } catch (\Exception $e) {
             DB::rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Tolak approve bila aset yang dijual punya jadwal penyusutan terposting bertanggal sesudah tanggal pembukuan faktur.
+     * Dipanggil di titik approve (sebelum efek apa pun, juga pada mode antrean); listener pelepasan memegang pemeriksaan
+     * yang sama sebagai penjaga terakhir.
+     *
+     * @param  iterable<SalesInvoiceItem>  $items
+     *
+     * @throws ValidationException
+     */
+    private function assertAssetDepreciationNotAfter(iterable $items, CarbonInterface $bookingDate): void {
+        foreach ($items as $item) {
+            if (! $item->asset_id || ! $item->asset) {
+                continue;
+            }
+
+            $latest = $item->asset->latestPostedDepreciationDateAfter($bookingDate);
+            if ($latest !== null) {
+                throw ValidationException::withMessages(['date' => __('finances/journal.errors.asset_depreciation_later', [
+                    'asset'             => $item->asset->asset_name ?? $item->asset->getKey(),
+                    'depreciation_date' => $latest,
+                    'date'              => app(FiscalPeriodService::class)->businessDay($bookingDate),
+                ])]);
+            }
         }
     }
 

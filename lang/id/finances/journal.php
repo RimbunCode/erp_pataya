@@ -56,6 +56,7 @@ return [
         'period_hard_closed'          => 'Periode fiskal :period di-hard close; jurnal bertanggal :date tidak dapat diposting. Buka kembali periodenya lebih dulu.',
         'document_period_closed'      => 'Tanggal dokumen :date berada di periode :period yang berstatus :status. Dokumen tidak dapat disetujui sebelum periodenya dibuka kembali atau tanggal dokumen diubah.',
         'document_period_not_defined' => 'Tidak ada periode fiskal untuk tanggal dokumen :date. Dokumen tidak dapat disetujui; buat periode fiskalnya atau ubah tanggal dokumen.',
+        'asset_depreciation_later'    => 'Aset :asset sudah punya penyusutan terposting sampai :depreciation_date, sesudah tanggal dokumen :date. Faktur penjualan tidak dapat disetujui. Gunakan tanggal faktur yang sama atau sesudah penyusutan terakhir, atau batalkan penyusutan itu terlebih dahulu.',
         'duplicate_posting'           => 'Jurnal dengan kunci posting :key sudah ada.',
         'immutable_line'              => 'Baris jurnal terposting tidak dapat diubah atau dihapus. Koreksi dengan jurnal pembalik.',
         'immutable_journal'           => 'Jurnal terposting tidak dapat diubah atau dihapus. Koreksi dengan jurnal pembalik.',
