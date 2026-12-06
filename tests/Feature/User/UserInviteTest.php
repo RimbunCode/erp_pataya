@@ -46,6 +46,10 @@ class UserInviteTest extends TestCase {
                                 'write'  => true,
                                 'create' => true,
                                 'delete' => true,
+                                // Sejak SEC-11 `branches` hanya disimpan dengan izin ini.
+                                'manage_branches' => true,
+                                // Sejak SEC-13 `roles` hanya disimpan dengan izin ini.
+                                'manage_roles' => true,
                             ],
                         ],
                     ],
@@ -160,5 +164,109 @@ class UserInviteTest extends TestCase {
 
         $response->assertSessionHasErrors('roles.0');
         $this->assertSame($countBefore, User::count());
+    }
+
+    private function revoke(string ...$permissions): void {
+        foreach ($permissions as $permission) {
+            unset($this->sessionData['permissions'][User::class][0][0]['permissions'][$permission]);
+        }
+    }
+
+    private function invitedUser(array $attributes = []): User {
+        return User::factory()->create([
+            'username' => null,
+            'password' => null,
+            'status'   => FormStatus::INVITED,
+            ...$attributes,
+        ]);
+    }
+
+    private function asAdmin() {
+        return $this->withSession($this->sessionData)->withCookie('lang', 'en')->actingAs($this->authUser);
+    }
+
+    private function updateUser(User $user) {
+        $branch = Branch::create(['name' => 'Cabang Ubah']);
+
+        return $this->asAdmin()->put(route('users.update', $user->id), [
+            'name'              => 'Nama Diubah',
+            'email'             => $user->email,
+            'branches'          => [$branch->id],
+            'default_branch_id' => $branch->id,
+        ]);
+    }
+
+    public function test_invite_ignores_roles_without_manage_roles(): void {
+        Notification::fake();
+        $this->revoke('manage_roles');
+
+        $role = Role::create(['name' => 'Test Role']);
+
+        $this->postInvite(['roles' => [$role->id]])->assertRedirect(route('users.index'));
+
+        $user = User::where('email', 'invited@example.com')->firstOrFail();
+        $this->assertSame(0, $user->roles()->count());
+    }
+
+    public function test_editing_an_invited_user_does_not_activate_or_reinvite(): void {
+        Notification::fake();
+        $user = $this->invitedUser();
+
+        $this->updateUser($user)->assertSessionHasNoErrors();
+
+        $this->assertSame('Nama Diubah', $user->fresh()->name);
+        $this->assertSame(FormStatus::INVITED, $user->fresh()->status);
+        Notification::assertSentToTimes($user, UserInvitedNotification::class, 1);
+    }
+
+    public function test_editing_a_pre_registered_user_still_approves_it(): void {
+        $user = User::factory()->create(['status' => FormStatus::PRE_REGISTERED]);
+
+        $this->updateUser($user)->assertSessionHasNoErrors();
+
+        $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
+    }
+
+    public function test_invitation_can_be_resent_with_create_permission(): void {
+        Notification::fake();
+        $user = $this->invitedUser();
+
+        $this->asAdmin()->post(route('users.resendInvitation', $user->id))->assertSessionHasNoErrors()->assertRedirect();
+
+        Notification::assertSentToTimes($user, UserInvitedNotification::class, 2);
+        $this->assertSame(FormStatus::INVITED, $user->fresh()->status);
+    }
+
+    public function test_user_page_exposes_the_invited_status_used_by_the_resend_button(): void {
+        Notification::fake();
+        $this->withoutVite();
+        $user = $this->invitedUser();
+
+        $this->asAdmin()->get(route('users.show', $user->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('user.status', 'invited'));
+    }
+
+    public function test_resend_requires_create_permission(): void {
+        Notification::fake();
+        $this->revoke('create');
+        $user = $this->invitedUser();
+
+        $this->asAdmin()->post(route('users.resendInvitation', $user->id))->assertForbidden();
+
+        Notification::assertSentToTimes($user, UserInvitedNotification::class, 1);
+    }
+
+    public function test_resend_is_refused_for_accounts_that_are_not_awaiting_activation(): void {
+        Notification::fake();
+        $active      = User::factory()->create(['status' => FormStatus::ACTIVE]);
+        $hasPassword = User::factory()->create(['status' => FormStatus::INVITED]);
+
+        foreach ([$active, $hasPassword] as $user) {
+            $this->asAdmin()->post(route('users.resendInvitation', $user->id))->assertSessionHasErrors('invitation');
+        }
+
+        Notification::assertNotSentTo($active, UserInvitedNotification::class);
+        Notification::assertSentToTimes($hasPassword, UserInvitedNotification::class, 1);
     }
 }

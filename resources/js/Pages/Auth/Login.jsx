@@ -173,19 +173,6 @@ export default function Login({ errors }) {
                 </a>
               </Button>
             </div>
-            {loading ? (
-              <Skeleton className="mx-auto w-44 h-7" />
-            ) : (
-              <div className="text-sm text-center">
-                {t("auth.login.register")}{" "}
-                <Link
-                  href={route("register")}
-                  className="underline underline-offset-4"
-                >
-                  {t("auth.login.registerLink")}
-                </Link>
-              </div>
-            )}
           </div>
         </form>
       </CardContent>

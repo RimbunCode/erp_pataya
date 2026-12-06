@@ -650,9 +650,10 @@ class PkCodeStub extends Model {
 class SelectStubParent extends Model {
     use DataTable;
 
-    protected $table            = 'select_stub_parents';
-    public string $translateKey = 'stub.parent';
-    protected $guarded          = ['id'];
+    protected $table               = 'select_stub_parents';
+    public string $translateKey    = 'stub.parent';
+    protected $guarded             = ['id'];
+    protected array $configColumns = ['children', 'childrenNoParent'];
 
     public function children(): HasMany {
         return $this->hasMany(SelectStubChild::class, 'select_stub_parent_id');

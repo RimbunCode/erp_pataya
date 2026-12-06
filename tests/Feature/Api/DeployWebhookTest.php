@@ -51,6 +51,19 @@ class DeployWebhookTest extends TestCase {
         $response->assertStatus(401);
     }
 
+    /** Token server yang belum diisi menolak semua permintaan, termasuk yang tanpa header (SEC-14). */
+    public function test_rejects_every_request_when_the_server_token_is_not_configured(): void {
+        foreach ([null, ''] as $configured) {
+            config(['services.deploy.webhook_token' => $configured]);
+
+            $this->postJson(self::URL, $this->payload)->assertStatus(401);
+            $this->postJson(self::URL, $this->payload, ['Authorization' => 'Bearer '])->assertStatus(401);
+            $this->postJson(self::URL, $this->payload, $this->authHeader())->assertStatus(401);
+        }
+
+        $this->assertDatabaseCount('changelogs', 0);
+    }
+
     public function test_valid_request_resolves_tickets(): void {
         $ticket  = Ticket::factory()->create(['code' => '26/0001', 'status' => 'in_progress']);
         $payload = array_merge($this->payload, ['tickets' => ['26/0001']]);

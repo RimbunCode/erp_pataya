@@ -3,6 +3,7 @@
 namespace Tests\Feature\Services\Core;
 
 use App\Services\Core\FilterColumnResolver;
+use Illuminate\Database\Eloquent\Model;
 use Tests\TestCase;
 
 /**
@@ -19,7 +20,8 @@ class ResolverRelatedStub {
     }
 }
 
-class ResolverMorphStub {
+/** Kelas morph datang dari nilai filter, jadi wajib model Eloquent. */
+class ResolverMorphStub extends Model {
     /** @return list<array<string,mixed>> */
     public static function getColumns(int $maxDepth = 0, bool $includeIgnore = false, ...$excepts): array {
         return [

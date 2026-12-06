@@ -128,8 +128,8 @@ File: `routes/auth.php`. Lihat juga [Auth](auth.md).
 |---|---|---|---|
 | GET | `/login` | `login` | `Auth\AuthenticatedSessionController@create` |
 | POST | `/login` | — | `Auth\AuthenticatedSessionController@store` |
-| GET | `/register` | `register` | `Auth\RegisteredUserController@create` |
-| POST | `/register` | — | `Auth\RegisteredUserController@store` |
+| GET | `/invitation/{user}/{hash}` | `invitation.show` | `Auth\InvitationController@show` |
+| POST | `/invitation/{user}/{hash}` | `invitation.accept` | `Auth\InvitationController@store` |
 | GET | `/auth/{driver}/redirect` | `auth.login-provider` | `Auth\AuthenticatedSessionController@redirectToProvider` |
 | GET | `/forgot-password` | `password.request` | `Auth\PasswordResetLinkController@create` |
 | POST | `/forgot-password` | `password.email` | `Auth\PasswordResetLinkController@store` |
@@ -459,7 +459,7 @@ php artisan route:list --except-vendor
 
 | Namespace | Controller |
 |---|---|
-| `Auth\` | AuthenticatedSessionController, RegisteredUserController, ConfirmablePasswordController, EmailVerificationNotificationController, EmailVerificationPromptController, NewPasswordController, PasswordController, PasswordResetLinkController, VerifyEmailController, SetupUserController |
+| `Auth\` | AuthenticatedSessionController, InvitationController, ConfirmablePasswordController, EmailVerificationNotificationController, EmailVerificationPromptController, NewPasswordController, PasswordController, PasswordResetLinkController, VerifyEmailController, SetupUserController |
 | `Core\` | ApprovalInstanceController, ApprovalSchemeController, BranchController, ChangelogController, CommandSearchController, CompanyController, CompanyLogoController, DashboardController, EmailTemplateController, FileController, FormatingSeriesController, HtmlSanitizeController, LanguageController, LogController, NotificationController, PrintTemplateController, SavedFilterController, TagController, TodoController, WidgetController, BackupController*†, SettingController* |
 | `Inventory\` | AttributeController, CategoryController, DeliveryNoteController, ItemAlternativeController, ItemController, ItemVariantController, StockEntryController, StockLedgerController, UnitController, WarehouseController |
 | `Purchase\` | PurchaseOrderController, PurchaseReceiptController, PurchaseRequestController, SupplierController |

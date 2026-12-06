@@ -106,6 +106,7 @@ class AssetLocationBranchScopeTest extends TestCase {
     }
 
     public function test_index_only_shows_locations_from_current_branch_when_not_main_branch(): void {
+        $this->user->branches()->attach($this->branchA->id);
         AssetLocationFactory::new()->create(['branch_id' => $this->branchA->id, 'location_name' => 'Location A']);
         AssetLocationFactory::new()->create(['branch_id' => $this->branchB->id, 'location_name' => 'Location B']);
 
@@ -124,6 +125,7 @@ class AssetLocationBranchScopeTest extends TestCase {
     }
 
     public function test_index_shows_all_locations_when_current_branch_is_main_branch(): void {
+        $this->user->branches()->attach($this->mainBranch->id);
         AssetLocationFactory::new()->create(['branch_id' => $this->branchA->id, 'location_name' => 'Location A']);
         AssetLocationFactory::new()->create(['branch_id' => $this->branchB->id, 'location_name' => 'Location B']);
 

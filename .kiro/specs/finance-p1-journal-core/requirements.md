@@ -186,6 +186,7 @@ Temuan audit yang menjadi dasar (PRD Lampiran A): F-01 (tanpa header, tak ada ja
 5. THE sistem SHALL menyediakan toggle penegakan periode (`finance_enforce_fiscal_period`) pada halaman pengaturan yang sama, dengan peringatan bila ada transaksi di periode tak terdefinisi.
 6. THE seluruh teks UI SHALL memakai kunci terjemahan di `lang/id` dan `lang/en` (dijaga `LocaleKeysTest`).
 7. THE komponen React baru SHALL memiliki test `.rtl.test.jsx`.
+8. THE daftar, detail, dan aksi Balik Journal, serta lookup generik atas `Journal`, SHALL dibatasi cabang aktif (cabang utama melihat semua; cabang lain hanya miliknya) dan izin `select` Journal; jurnal tanpa cabang tetap terlihat sampai pengisian cabang jurnal posting otomatis selesai (G1b Fase 5); jurnal cabang lain dijawab 404 sebelum validasi isian Balik; `Journal` yang dimuat lewat relasi baris GL butuh `select` Journal (keputusan pemilik produk 6 Desember 2026: SEC-17, mengikuti SEC-1 dan SEC-3 untuk General Ledger).
 
 ### Requirement 12: Jurnal manual (OPSIONAL — D-14 disetujui 2026-11-04)
 
@@ -198,6 +199,7 @@ Temuan audit yang menjadi dasar (PRD Lampiran A): F-01 (tanpa header, tak ada ja
 3. THE jurnal manual SHALL dapat dibalik seperti jurnal lain, dan tidak dapat diedit setelah diposting.
 4. THE Requirement 12 SHALL dikerjakan sebagai task opsional (`- [ ]*`, Task 11): cakupannya **dikonfirmasi pemilik produk 2026-11-07: dengan approval (butir 5)**, dan bila tidak dikerjakan SHALL tidak memengaruhi requirement lain atau exit criteria fase ini.
 5. WHEN Journal Voucher diajukan, THE sistem SHALL menjalankan alur Approval yang sama dengan dokumen submitable lain; WHEN disetujui, THE sistem SHALL memposting jurnal lewat `JournalService::post()` dengan `posting_key` idempoten; WHEN ditolak atau dibatalkan sebelum disetujui, THE sistem SHALL tidak membentuk jurnal; WHEN dibatalkan setelah diposting, THE sistem SHALL membalik/mem-void jurnalnya mengikuti Requirement 8.6. **Bentuk model (Q-P1-13, diputuskan pemilik produk 2026-11-07): dokumen `JournalVoucher` (+ item) tersendiri yang submitable dan memakai modul Approval; `Journal` tidak mendapat status draft dan tetap tidak dapat diubah. Journal yang dihasilkan memakai `source` = dokumen `JournalVoucher` tersebut. Pembuat/penyetuju dan penomoran mengikuti pola dokumen submitable yang ada.**
+6. THE lookup generik atas `JournalVoucher` dan barisnya SHALL membutuhkan izin `select` Journal Voucher dan dibatasi cabang aktif (keputusan pemilik produk 6 Desember 2026: SEC-17); sebelumnya baris akun dan nilai jurnal manual terbaca lewat `POST /model` dengan `id` tanpa izin.
 
 ### Requirement 13: Perubahan tipe kolom dan FK (gated)
 

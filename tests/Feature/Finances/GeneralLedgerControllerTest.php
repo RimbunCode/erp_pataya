@@ -54,6 +54,8 @@ class GeneralLedgerControllerTest extends TestCase {
 
         $this->user   = User::factory()->create();
         $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        // SEC-5: pembatasan cabang gagal-tertutup; cabang aktif harus milik pengguna.
+        $this->user->branches()->attach($this->branch->id);
 
         $this->account = Account::create([
             'account_name'   => 'Cash',
@@ -105,7 +107,7 @@ class GeneralLedgerControllerTest extends TestCase {
                 ],
             ],
             'permissions_version' => '0|0|0|0',
-            'currentBranch'       => null,
+            'currentBranch'       => $this->branch->id,
         ];
     }
 

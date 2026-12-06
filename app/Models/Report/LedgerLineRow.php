@@ -5,6 +5,7 @@ namespace App\Models\Report;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\HasBranch;
 
 /**
@@ -13,7 +14,7 @@ use App\Traits\HasBranch;
  * cabang mengikuti cabang baris lewat HasBranch.
  */
 class LedgerLineRow extends Model {
-    use DataTable, HasBranch;
+    use DataTable, GuardsGenericLookup, HasBranch;
 
     protected $table                        = 'report_ledger_line_view';
     protected $guarded                      = ['*'];
@@ -102,18 +103,19 @@ class LedgerLineRow extends Model {
         // Sengaja kosong: view tidak boleh diberi kolom runtime, dan laporan memakai izin modul sumber.
     }
 
-    /** Lookup generik (`ModelController`) wajib memeriksa izin: baris ini adalah isi buku besar. */
-    public static function lookupRequiresSelectPermission(): bool {
-        return true;
-    }
-
     /**
-     * Tanpa entri izin sendiri, jadi mengikuti izin `select` `GeneralLedger`.
+     * Lookup generik (`ModelController`) wajib memeriksa izin: baris ini adalah isi buku besar. Tanpa entri izin
+     * sendiri, jadi mengikuti izin `select` `GeneralLedger`.
      *
      * @return class-string
      */
     public static function lookupPermissionModel(): string {
         return GeneralLedger::class;
+    }
+
+    /** Baris laporan tidak bisa disaring per pembuat, jadi izin yang hanya `only_creator` ditolak. */
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 
     public function canDelete() {

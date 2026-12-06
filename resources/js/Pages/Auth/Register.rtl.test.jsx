@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 // Fokus test: memastikan Label field "Nama" htmlFor="name" (bukan
@@ -20,6 +21,8 @@ vi.mock("@/Layouts/GuestLayout", () => ({
   ),
 }));
 
+const postMock = vi.fn();
+
 function makeFakeUseForm(seed) {
   return function useFormFake() {
     const [data, setDataState] = useState(seed);
@@ -32,7 +35,7 @@ function makeFakeUseForm(seed) {
       errors: {},
       processing: false,
       reset: () => {},
-      post: vi.fn(),
+      post: (...a) => postMock(...a),
     };
   };
 }
@@ -72,5 +75,57 @@ describe("Register — Label htmlFor field Nama & Username", () => {
     const nameInput = screen.getByLabelText("auth.register.name");
     const usernameInput = screen.getByLabelText("auth.register.username");
     expect(nameInput).not.toBe(usernameInput);
+  });
+});
+
+describe("Register — aktivasi akun undangan", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const renderInvitation = () =>
+    render(
+      <Register
+        name="Diundang"
+        email="undangan@example.com"
+        submitUrl="/invitation/1/abc?expires=1&signature=sah"
+      />,
+    );
+
+  it("nama terisi dari undangan dan email tidak bisa diubah", () => {
+    renderInvitation();
+
+    expect(screen.getByLabelText("auth.register.name")).toHaveValue("Diundang");
+    const email = screen.getByLabelText("auth.register.email");
+    expect(email).toHaveValue("undangan@example.com");
+    expect(email).toBeDisabled();
+  });
+
+  it("mengirim ke URL bertanda tangan dari server", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderInvitation();
+
+    await user.type(screen.getByLabelText("auth.register.username"), "baru");
+    await user.type(
+      screen.getByLabelText("auth.register.password"),
+      "password123",
+    );
+    await user.type(
+      screen.getByLabelText("auth.register.confirm_password"),
+      "password123",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "auth.register.button" }),
+    );
+
+    expect(postMock.mock.calls[0][0]).toBe(
+      "/invitation/1/abc?expires=1&signature=sah",
+    );
+  });
+
+  it("tidak menawarkan daftar lewat Google", () => {
+    renderInvitation();
+
+    expect(screen.queryByText("auth.register.google")).not.toBeInTheDocument();
   });
 });

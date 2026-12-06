@@ -11,6 +11,7 @@ use App\Models\User\User;
 use App\Models\User\UserProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Socialite\Contracts\User as SocialiteUserContract;
 use Laravel\Socialite\Facades\Socialite;
@@ -83,18 +84,36 @@ class AuthenticatedSessionControllerProviderCallbackTest extends TestCase {
         $this->assertSame(0, UserProvider::count());
     }
 
-    public function test_new_oauth_user_is_created_and_redirected_to_setup(): void {
+    public function test_oauth_login_with_unknown_email_creates_no_account(): void {
         $this->fakeSocialiteUser('google-3', 'brandnew@example.com', 'Brand New');
 
         $response = $this->get('/auth/google/callback');
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('setup.show'));
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors(['status' => trans('auth.invitation_required')]);
+        $this->assertGuest();
+        $this->assertSame(0, User::count());
+        $this->assertSame(0, UserProvider::count());
+    }
 
-        $user = User::where('email', 'brandnew@example.com')->first();
-        $this->assertNotNull($user);
-        $this->assertSame(FormStatus::PRE_REGISTERED, $user->status);
-        $this->assertSame(1, UserProvider::where('user_id', $user->id)->where('provider', 'google')->count());
+    public function test_oauth_login_cannot_activate_an_invited_account(): void {
+        Notification::fake();
+
+        $invited = User::factory()->create([
+            'email'    => 'invited-oauth@example.com',
+            'password' => null,
+            'status'   => FormStatus::INVITED,
+        ]);
+
+        $this->fakeSocialiteUser('google-11', 'invited-oauth@example.com');
+
+        $response = $this->get('/auth/google/callback');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('status');
+        $this->assertGuest();
+        $this->assertSame(FormStatus::INVITED, $invited->fresh()->status);
+        $this->assertSame(0, UserProvider::count());
     }
 
     public function test_existing_active_user_logs_in_and_redirects_to_dashboard(): void {

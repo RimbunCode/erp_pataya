@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Finances\PurchaseInvoice;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Invoice Pembelian: pembacaan read-only atas view report_purchase_invoices,
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class PurchaseInvoiceReportRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_purchase_invoices';
     protected $guarded                      = ['*'];
@@ -123,5 +126,14 @@ class PurchaseInvoiceReportRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return PurchaseInvoice::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

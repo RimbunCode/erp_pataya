@@ -156,6 +156,7 @@ class PrintPdfControllerTest extends TestCase {
                 $table->ulid('id')->primary();
                 $table->string('name')->nullable();
                 $table->string('code')->nullable();
+                $table->nullableUlidMorphs('branchable');
                 $table->boolean('is_main_branch')->default(false);
                 $table->boolean('is_example')->default(false);
                 $table->softDeletes();

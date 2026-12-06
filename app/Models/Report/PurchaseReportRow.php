@@ -3,7 +3,9 @@
 namespace App\Models\Report;
 
 use App\Models\Model;
+use App\Models\Purchase\PurchaseOrder;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Pembelian: pembacaan read-only atas view report_purchases, satu baris
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class PurchaseReportRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_purchases';
     protected $guarded                      = ['*'];
@@ -76,5 +79,14 @@ class PurchaseReportRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return PurchaseOrder::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

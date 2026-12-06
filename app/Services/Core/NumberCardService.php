@@ -4,8 +4,10 @@ namespace App\Services\Core;
 
 use App\Models\Core\NumberCard;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
+use App\Services\Core\Lookup\LookupColumns;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
@@ -76,7 +78,7 @@ class NumberCardService {
      */
     private function computeResult(NumberCard $card, array $filters): array {
         $modelClass = $card->model_class;
-        if (! $modelClass || ! class_exists($modelClass)) {
+        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
             return ['value' => 0.0, 'previous' => null];
         }
 
@@ -90,7 +92,11 @@ class NumberCardService {
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
-            $column = $card->function === 'count' ? '*' : $card->aggregate_function_based_on;
+            // Nama kolom tersimpan dari form pengguna dan disambung ke SQL mentah: hanya kolom model yang diterima.
+            $column = $card->function === 'count' ? '*' : LookupColumns::match($modelClass, $card->aggregate_function_based_on);
+            if ($column === null) {
+                return ['value' => 0.0, 'previous' => null];
+            }
 
             if (! $card->show_percentage_stats) {
                 return ['value' => $this->runAggregate($query, $card->function, $column), 'previous' => null];

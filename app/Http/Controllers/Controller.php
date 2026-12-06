@@ -20,6 +20,7 @@ use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
+use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
@@ -445,9 +446,11 @@ abstract class Controller {
             ? app(EmailTemplateRenderService::class)->render($emailTemplate, $data)
             : ['subject' => '', 'body' => ''];
 
+        // `recipient_path` buatan pengguna: hanya atribut/relasi yang boleh dibaca, dan hasilnya harus teks.
         $recipient = $emailTemplate?->recipient_path
-            ? data_get($data, $emailTemplate->recipient_path)
+            ? LookupValue::read($data, explode('.', $emailTemplate->recipient_path))
             : null;
+        $recipient = is_string($recipient) ? $recipient : null;
 
         $attachableFiles = Fileable::where('fileable_id', $data->id)
             ->where('fileable_type', $this->model)

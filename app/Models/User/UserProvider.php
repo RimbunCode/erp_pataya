@@ -11,7 +11,10 @@ class UserProvider extends Model {
     use HasUlids, SoftDeletes;
 
     protected $guarded = ['id'];
-    protected $casts   = [
+
+    // Token OAuth tidak boleh ikut respons, daftar kolom, atau pencarian lookup.
+    protected $hidden = ['token', 'refresh_token'];
+    protected $casts  = [
         'attributes' => Json::class,
     ];
     protected array $configColumns = [
