@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  * saldo valas tidak dapat lulus (gagal tertutup). Baris kas/bank valas yang belum membawa `foreign_*` belum terlihat di
  * sini (prasyarat U-7-8, dibahas sebelum Task 6).
  *
+ * Definisi "saldo valas" di sini sederhana (jumlah asing bersih per akun dan mata uang); `FxRevaluationService::preview()`
+ * (Task 6) harus diselaraskan dengannya atau sebaliknya (M-9, dicatat di `tasks.md` Task 6).
+ *
  * Pemeriksaan ini dan `PreviousPeriodsClosedCheck` boleh ditunda sampai hard close (Requirement 2.8).
  */
 final class FxRevaluationPostedCheck implements PeriodCloseCheck {

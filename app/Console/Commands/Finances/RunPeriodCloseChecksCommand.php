@@ -6,6 +6,7 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\PeriodCloseRun;
 use App\Services\Finances\Closing\PeriodCloseService;
 use Illuminate\Console\Command;
+use JsonException;
 
 /**
  * Menjalankan pemeriksaan pra-penutupan sebuah periode dan menyimpan putarannya (Finance Fase 6, Task 4.6,
@@ -42,18 +43,25 @@ class RunPeriodCloseChecksCommand extends Command {
         $items = $service->orderedItems($run);
 
         if ($this->option('json')) {
-            $this->line((string) json_encode([
-                'run_id' => $run->getKey(),
-                'period' => ['id' => $period->getKey(), 'name' => $period->name],
-                'status' => $run->status,
-                'items'  => $items->map(fn ($item): array => [
-                    'check'    => $item->check_key,
-                    'severity' => $item->severity,
-                    'status'   => $item->status,
-                    'message'  => $item->message,
-                    'details'  => $item->details,
-                ])->all(),
-            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+            try {
+                $this->line(json_encode([
+                    'run_id' => $run->getKey(),
+                    'period' => ['id' => $period->getKey(), 'name' => $period->name],
+                    'status' => $run->status,
+                    'items'  => $items->map(fn ($item): array => [
+                        'check'    => $item->check_key,
+                        'severity' => $item->severity,
+                        'status'   => $item->status,
+                        'message'  => $item->message,
+                        'details'  => $item->details,
+                    ])->all(),
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+            } catch (JsonException) {
+                // Putaran sudah tersimpan; keluaran tidak boleh kosong dengan kode sukses.
+                $this->error(__('finances/periodClose.command.json_failed'));
+
+                return self::FAILURE;
+            }
         } else {
             $this->table(['Pemeriksaan', 'Bobot', 'Status', 'Pesan'], $items->map(fn ($item): array => [
                 __("finances/periodClose.checks.{$item->check_key}.name"), $item->severity, $item->status, $item->message,

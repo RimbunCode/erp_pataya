@@ -11,7 +11,8 @@ use App\Services\Finances\Settlement\SubledgerReconciliationService;
 /**
  * Blocking (Requirement 2.2e): sub-ledger piutang/utang cocok dengan buku besar pada akhir periode. Memakai
  * `SubledgerReconciliationService` (rekonsiliasi Fase 4) dengan tanggal akhir periode; pemeriksaan dokumen, alokasi, dan
- * retur selalu keadaan sekarang (aturan rekonsiliasi itu). Hanya hitungan per pemeriksaan yang disimpan, tanpa contoh
+ * retur selalu keadaan sekarang (aturan rekonsiliasi itu), sehingga pelanggaran di periode lain ikut menahan; itu disengaja
+ * (gagal tertutup, M-8). Hanya hitungan per pemeriksaan yang disimpan, tanpa contoh
  * teks (memuat kode dokumen dan nama pihak).
  */
 final class SubledgerCheck implements PeriodCloseCheck {
@@ -37,6 +38,6 @@ final class SubledgerCheck implements PeriodCloseCheck {
             $counts['returns'] = $report['returns']['blocking']['count'];
         }
 
-        return CheckResult::fail(__('finances/periodClose.checks.subledger.fail', ['count' => array_sum($counts)]), ['counts' => $counts]);
+        return CheckResult::fail(__('finances/periodClose.checks.subledger.fail', ['count' => array_sum($counts)]), ['counts' => $counts], [['route' => 'reports.receivableAging'], ['route' => 'reports.payableAging']]);
     }
 }

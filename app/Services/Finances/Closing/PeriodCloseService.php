@@ -58,23 +58,52 @@ final class PeriodCloseService {
     }
 
     /**
+     * Kunci check blocking yang terdaftar sekarang: gerbang hard close mewajibkan tiap kunci ini berstatus `pass` pada
+     * putaran terbaru.
+     *
+     * @return list<string>
+     */
+    public function blockingKeys(): array {
+        return array_values(array_map(
+            fn (PeriodCloseCheck $check): string => $check->key(),
+            array_filter($this->checks(), fn (PeriodCloseCheck $check): bool => $check->severity() === CheckSeverity::Blocking),
+        ));
+    }
+
+    /**
      * Menjalankan semua check untuk `$period` dan menyimpan putarannya. Check yang melempar galat dicatat sebagai gagal
      * (blocking: `fail`, warning: `warn`) dengan pesan umum; galatnya dilaporkan ke log, bukan ke hasil. Galat di luar
      * check (mis. database) membatalkan putaran yang setengah jadi dan dilempar ulang, sehingga tidak ada putaran
      * tanpa hasil yang dapat dikira selesai.
+     *
+     * Baris periode dikunci singkat (`lockForUpdate`, dalam transaksi) SEBELUM `started_at` dicatat: posting yang sedang
+     * berjalan memegang kunci bersama pada baris itu (penegakan aktif) sehingga selesai lebih dulu, dan jurnalnya tidak
+     * lolos dari penanda kedaluwarsa. Batas sisa (usulan U-6-16): tanpa penegakan posting tidak mengunci periode, jadi
+     * satu-satunya pengaman adalah margin satu detik pada `started_at`.
+     *
+     * @throws LogicException bila tidak ada check blocking terdaftar (putaran seperti itu tidak membuktikan apa pun)
      */
     public function runChecks(FiscalPeriod $period, ?User $actor = null): PeriodCloseRun {
-        /** @var FiscalPeriod $period tanggal dan status dibaca ulang dari database, bukan dari instance pemanggil */
-        $period = FiscalPeriod::query()->findOrFail($period->getKey());
         $checks = $this->checks();
+        if (! \in_array(CheckSeverity::Blocking, array_map(fn (PeriodCloseCheck $check): CheckSeverity => $check->severity(), $checks), true)) {
+            throw new LogicException('Tidak ada check blocking terdaftar di config/finance.php (closing.checks).');
+        }
 
-        // Mulai satu detik lebih awal: jurnal yang diposting pada detik yang sama tidak boleh lolos dari penanda kedaluwarsa.
-        $run = PeriodCloseRun::forceCreate([
-            'fiscal_period_id' => $period->getKey(),
-            'started_at'       => now()->subSecond(),
-            'triggered_by_id'  => $actor?->getKey(),
-            'stale'            => false,
-        ]);
+        [$period, $run] = DB::transaction(function () use ($period, $actor): array {
+            // Tanggal dan status dibaca ulang dari database (di bawah kunci), bukan dari instance pemanggil.
+            /** @var FiscalPeriod $locked */
+            $locked = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
+
+            // Mulai satu detik lebih awal: jurnal yang diposting pada detik yang sama tidak boleh lolos dari penanda kedaluwarsa.
+            $run = PeriodCloseRun::forceCreate([
+                'fiscal_period_id' => $locked->getKey(),
+                'started_at'       => now()->subSecond(),
+                'triggered_by_id'  => $actor?->getKey(),
+                'stale'            => false,
+            ]);
+
+            return [$locked, $run];
+        });
 
         try {
             $results = [];
@@ -136,8 +165,9 @@ final class PeriodCloseService {
     }
 
     /**
-     * Putaran kedaluwarsa bila sudah ditandai, atau ada jurnal periode yang diposting atau berubah sesudah putaran
-     * dimulai (Requirement 2.7).
+     * Putaran kedaluwarsa bila sudah ditandai, ada jurnal periode yang diposting atau berubah sesudah putaran dimulai,
+     * atau ada antrean posting `pending`/`failed` baru (Requirement 2.7, lihat `hasLedgerActivitySince()`). Periode yang
+     * tidak ditemukan dianggap kedaluwarsa.
      */
     public function isStale(PeriodCloseRun $run): bool {
         if ($run->stale) {
@@ -146,7 +176,8 @@ final class PeriodCloseService {
 
         $period = FiscalPeriod::query()->find($run->fiscal_period_id);
 
-        return $period !== null && $this->periods->hasJournalActivitySince($period, $run->started_at);
+        // Gagal tertutup: periode yang tidak ditemukan tidak dapat dibuktikan segar.
+        return $period === null || $this->periods->hasLedgerActivitySince($period, $run->started_at);
     }
 
     /**
@@ -201,6 +232,12 @@ final class PeriodCloseService {
             $run = PeriodCloseRun::query()->where('fiscal_period_id', $period->getKey())->whereKey($runId)->lockForUpdate()->first();
             if ($run === null) {
                 throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_not_found')]);
+            }
+
+            // Periode yang sudah hard close mengunci hasilnya: buka kembali dan periksa ulang sebelum mengubahnya.
+            $currentStatus = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->value('status');
+            if ($currentStatus === FiscalPeriod::STATUS_HARD_CLOSED) {
+                throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.period_hard_closed')]);
             }
 
             $latest = $this->latestRun($period);

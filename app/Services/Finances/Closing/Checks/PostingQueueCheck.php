@@ -7,16 +7,15 @@ use App\Models\Finances\FiscalPeriod;
 use App\Services\Finances\Closing\CheckResult;
 use App\Services\Finances\Closing\CheckSeverity;
 use App\Services\Finances\Closing\PeriodCloseCheck;
-use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Blocking (Requirement 2.2a, D-1 opsi B): tidak boleh ada antrean posting GL yang masih `pending` atau `failed` yang
- * dibuat sampai akhir periode; dokumen yang jurnalnya tertinggal membuat saldo periode belum lengkap.
+ * Blocking (Requirement 2.2a, D-1 opsi B): tidak boleh ada antrean posting GL yang masih `pending` atau `failed`, dari
+ * periode mana pun (keputusan pemilik produk 7 Desember 2026: seluruh antrean menahan, tanpa batas tanggal); dokumen yang
+ * jurnalnya tertinggal membuat saldo belum lengkap, dan antrean tidak menyimpan tanggal pembukuan dokumennya. Antrean
+ * baru sesudah putaran membuat putaran kedaluwarsa (`FiscalPeriodService::hasLedgerActivitySince()`).
  */
 final class PostingQueueCheck implements PeriodCloseCheck {
-    public function __construct(private readonly FiscalPeriodService $periods) {}
-
     public function key(): string {
         return 'posting_queue';
     }
@@ -26,11 +25,8 @@ final class PostingQueueCheck implements PeriodCloseCheck {
     }
 
     public function run(FiscalPeriod $period): CheckResult {
-        [, $end] = $this->periods->storageRange($period);
-
         $query = DB::table('gl_posting_statuses')
-            ->whereIn('status', [FormStatus::PENDING->value, FormStatus::FAILED->value])
-            ->where('created_at', '<', $end);
+            ->whereIn('status', [FormStatus::PENDING->value, FormStatus::FAILED->value]);
 
         $count = (clone $query)->count();
         if ($count === 0) {

@@ -39,6 +39,7 @@ final class LedgerIntegrityCheck implements PeriodCloseCheck {
         return CheckResult::fail(
             __('finances/periodClose.checks.ledger_integrity.fail', ['count' => array_sum($counts)]),
             ['counts' => $counts, 'sample_ids' => $samples],
+            [['route' => 'journals.index']],
         );
     }
 }

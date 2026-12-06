@@ -13,9 +13,11 @@ use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PeriodCloseRun;
+use App\Models\Finances\PeriodCloseRunItem;
 use App\Models\User\User;
 use App\Notifications\PeriodReopenedNotification;
 use App\Services\Core\Notification\NotifyUser;
+use App\Services\Finances\Closing\PeriodCloseService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
@@ -95,12 +97,13 @@ class FiscalPeriodStatusTest extends TestCase {
     }
 
     /**
-     * Putaran pemeriksaan selesai untuk periode itu, dibuat langsung (kerangka checklist adalah Task 4).
+     * Putaran pemeriksaan selesai untuk periode itu, dibuat langsung (tanpa menjalankan check). Putaran yang bukan `fail`
+     * memuat item `pass` untuk setiap check blocking terdaftar, karena gerbang hard close mewajibkannya (Fase 6, Task 4).
      */
     private function finishedRun(FiscalPeriod $period, string $status = PeriodCloseRun::STATUS_PASS, ?CarbonImmutable $startedAt = null): PeriodCloseRun {
         $startedAt ??= CarbonImmutable::now()->addMinute();
 
-        return PeriodCloseRun::forceCreate([
+        $run = PeriodCloseRun::forceCreate([
             'fiscal_period_id' => $period->id,
             'started_at'       => $startedAt,
             'finished_at'      => $startedAt->addSecond(),
@@ -108,6 +111,17 @@ class FiscalPeriodStatusTest extends TestCase {
             'triggered_by_id'  => $this->holder->id,
             'stale'            => false,
         ]);
+
+        foreach (app(PeriodCloseService::class)->blockingKeys() as $key) {
+            PeriodCloseRunItem::forceCreate([
+                'period_close_run_id' => $run->id,
+                'check_key'           => $key,
+                'severity'            => 'blocking',
+                'status'              => $status === PeriodCloseRun::STATUS_FAIL ? PeriodCloseRun::STATUS_FAIL : PeriodCloseRun::STATUS_PASS,
+            ]);
+        }
+
+        return $run;
     }
 
     /* ------------------------------------------------------------------ P-1: matriks penegakan */

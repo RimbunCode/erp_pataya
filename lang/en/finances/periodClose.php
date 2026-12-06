@@ -4,7 +4,7 @@ return [
     'checks' => [
         'posting_queue' => [
             'name' => 'Posting queue',
-            'pass' => 'No GL posting is pending or failed up to the end of the period.',
+            'pass' => 'No GL posting is pending or failed.',
             'fail' => ':count GL posting(s) are still pending or failed; documents are missing from the ledger until they are posted.',
         ],
         'ledger_integrity' => [
@@ -50,9 +50,9 @@ return [
             'fail' => ':count unrealized FX revaluation(s) should have been reversed by the end of this period but are not.',
         ],
         'pending_documents' => [
-            'name' => 'Draft and pending documents',
-            'pass' => 'No draft or pending document is dated in the period.',
-            'warn' => ':count draft or pending document(s) are dated in the period; once approved they will be posted into it.',
+            'name' => 'Documents not approved yet',
+            'pass' => 'No unapproved document is dated in the period.',
+            'warn' => ':count document(s) not approved yet (draft or waiting for approval) are dated in the period.',
         ],
         'unclassified_tax' => [
             'name' => 'Unclassified taxes',
@@ -73,6 +73,7 @@ return [
         'run_not_found'            => 'The check run was not found for this period.',
         'run_outdated'             => 'Only the latest check run that is still up to date can be used; run the checks again.',
         'item_not_found'           => 'The check was not found in this run.',
+        'period_hard_closed'       => 'The period is hard closed; reopen it and run the checks again before changing results.',
         'not_overridable'          => 'Only a warning that needs attention can be overridden; blocking checks cannot be overridden.',
     ],
 
@@ -81,6 +82,7 @@ return [
         'period_not_found' => 'Period ":period" was not found.',
         'period_ambiguous' => 'More than one period is named ":period"; use the period id.',
         'result'           => 'Result: :status.',
+        'json_failed'      => 'The result could not be encoded as JSON; the run was saved, use the table output instead.',
         'blocking_failed'  => 'Blocking checks failed; the period cannot be closed until they pass.',
     ],
 ];

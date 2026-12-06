@@ -4,6 +4,7 @@ namespace Tests\Feature\Finances\Closing;
 
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\FinanceSetting;
@@ -13,6 +14,7 @@ use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Finances\Tax;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockEntry;
@@ -91,6 +93,13 @@ class PeriodCloseChecksTest extends TestCase {
         return $check->run($this->period($period));
     }
 
+    private function assertLinksExist(CheckResult $result): void {
+        $this->assertNotSame([], $result->links, 'Hasil bermasalah memuat tautan ke daftar penyebab.');
+        foreach ($result->links as $link) {
+            $this->assertTrue(\Route::has($link['route']), "Rute {$link['route']} harus ada.");
+        }
+    }
+
     private function assertFails(CheckResult $result): void {
         $this->assertSame('fail', $result->status, $result->message);
     }
@@ -122,7 +131,7 @@ class PeriodCloseChecksTest extends TestCase {
 
     /* ------------------------------------------------------------------ blocking */
 
-    public function test_posting_queue_blocks_on_pending_or_failed_postings_created_up_to_the_period_end(): void {
+    public function test_posting_queue_blocks_on_every_pending_or_failed_posting_whatever_its_date(): void {
         $check = app(PostingQueueCheck::class);
         $this->assertSame('pass', $this->check($check)->status);
 
@@ -134,8 +143,14 @@ class PeriodCloseChecksTest extends TestCase {
         };
 
         $make('posted', '2026-01-10 08:00:00');
-        $make('pending', '2026-02-02 08:00:00');
-        $this->assertSame('pass', $this->check($check)->status, 'Posted dan yang dibuat sesudah periode tidak dihitung.');
+        $make('skipped', '2026-01-11 08:00:00');
+        $this->assertSame('pass', $this->check($check)->status, 'Posted dan skipped tidak menahan.');
+
+        // Keputusan 7 Desember 2026: seluruh antrean menahan, juga yang dibuat sesudah akhir periode.
+        $later = $make('pending', '2026-02-02 08:00:00');
+        $this->assertFails($this->check($check));
+        $this->assertFails($this->check($check, '2026-03'), 'Antrean menahan periode mana pun.');
+        DB::table('gl_posting_statuses')->where('id', $later)->delete();
 
         $pending = $make('pending', '2026-01-31 08:00:00');
         $failed  = $make('failed', '2026-01-05 08:00:00');
@@ -146,7 +161,7 @@ class PeriodCloseChecksTest extends TestCase {
         $this->assertSame(['failed' => 1, 'pending' => 1], $result->details['by_status']);
         $this->assertEqualsCanonicalizing([$pending, $failed], $result->details['sample_ids']);
         $this->assertSame([['route' => 'gl-posting-statuses.index']], $result->links);
-        $this->assertTrue(\Route::has('gl-posting-statuses.index'));
+        $this->assertLinksExist($result);
     }
 
     public function test_ledger_integrity_blocks_only_on_violations_inside_the_period(): void {
@@ -375,13 +390,16 @@ class PeriodCloseChecksTest extends TestCase {
         $make('2026-02-03', [FormStatus::DRAFT]);
         $deleted = $make('2026-01-17', [FormStatus::DRAFT]);
         $deleted->delete();
-        $waiting = $make('2026-01-18', [FormStatus::SUBMITTED]);
+        $waiting = $make('2026-01-18', [FormStatus::NEED_APPROVAL]);
+        $make('2026-01-19', [FormStatus::SUBMITTED]);
 
         $result = $this->check($check);
         $this->assertSame('warn', $result->status);
-        $this->assertSame(['sales_invoice' => 2], $result->details['counts']);
+        $this->assertSame(['sales_invoice' => 2], $result->details['counts'], 'Draf dan menunggu persetujuan; submitted bukan belum disetujui.');
         $this->assertEqualsCanonicalizing([$inPeriod->id, $waiting->id], $result->details['sample_ids']['sales_invoice']);
-
+        $this->assertSame([['route' => 'salesInvoices.index']], $result->links);
+        $this->assertLinksExist($result);
+        $this->assertStringNotContainsString('posted', strtolower($result->message), 'Pesan netral: tanpa janji periode jurnal.');
         $settings = app(SettingsService::class);
         $settings->update(FinanceSetting::class, ['pending_doc_check_types' => ['purchase_invoice']]);
         $this->assertSame('pass', $this->check($check)->status, 'Jenis yang tidak dipilih tidak diperiksa.');
@@ -438,6 +456,112 @@ class PeriodCloseChecksTest extends TestCase {
         $this->assertSame('warn', $result->status);
         $this->assertSame(1, $result->details['count']);
         $this->assertSame([$january->id], $result->details['sample_ids']);
+    }
+
+    public function test_depreciation_treats_skipped_as_done_and_ignores_assets_fully_disposed_through_a_posted_invoice(): void {
+        $check              = app(DepreciationPostedCheck::class);
+        ['asset' => $asset] = $this->makeAssetWithAccounts(['is_depreciable' => true]);
+        $schedule           = AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => '2026-01-10', 'depreciation_amount' => 100]);
+        $this->assertFails($this->check($check));
+
+        $status = GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id, 'status' => 'skipped']);
+        $this->assertSame('pass', $this->check($check)->status, 'Status skipped dianggap selesai.');
+
+        $status->update(['status' => 'failed']);
+        $this->assertFails($this->check($check));
+
+        // Aset terlepas penuh lewat Sales Invoice yang disposalnya terposting: perintah posting tidak menyusutkannya lagi.
+        $line = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => $asset->asset_quantity]);
+        GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => 'pending']);
+        $this->assertFails($this->check($check), 'Disposal belum terposting: aset masih disusutkan.');
+
+        GlPostingStatus::query()->where('referenceable_id', $line->id)->update(['status' => 'posted']);
+        $this->assertSame('pass', $this->check($check)->status);
+    }
+
+    public function test_unclassified_tax_ignores_soft_deleted_items_and_samples_are_limited(): void {
+        $check        = app(UnclassifiedTaxCheck::class);
+        $receivable   = $this->makeAccount('1200', 'Piutang', 'asset', 'debit', 'accounts_receivable');
+        $unclassified = TaxFactory::new()->create();
+        config(['finance.closing.sample_limit' => 2]);
+
+        $invoices = [];
+        foreach (['2026-01-02', '2026-01-03', '2026-01-04'] as $date) {
+            $invoice = $this->makeSalesInvoice($receivable, $this->revenue, ['date' => $date]);
+            $invoice->items()->update(['tax_id' => $unclassified->id]);
+            $invoices[] = $invoice;
+        }
+
+        $result = $this->check($check);
+        $this->assertSame(['sales_invoice' => 3], $result->details['counts'], 'Hitungan penuh walau contoh dibatasi.');
+        $this->assertCount(2, $result->details['sample_ids']['sales_invoice']);
+        $this->assertLinksExist($result);
+
+        $invoices[0]->items()->delete();
+        $this->assertSame(['sales_invoice' => 2], $this->check($check)->details['counts'], 'Item terhapus lunak tidak dihitung.');
+    }
+
+    public function test_failing_results_link_to_existing_routes(): void {
+        $january = $this->postJournal('2026-01-10');
+        DB::table('journals')->where('id', $january->id)->update(['total_debit' => 999, 'legacy_unbalanced' => true]);
+        DB::table('general_ledgers')->where('journal_id', $january->id)->where('debit', '>', 0)->update(['debit' => 1500]);
+
+        foreach ([[LedgerIntegrityCheck::class, '2026-01'], [LegacyUnbalancedCheck::class, '2026-01'], [PreviousPeriodsClosedCheck::class, '2026-03']] as [$class, $period]) {
+            $this->assertLinksExist($this->check(app($class), $period));
+        }
+
+        $this->postJournal('2026-02-10');
+        $other = DB::table('journals')->where('transaction_date', '>=', '2026-01-31 17:00:00')->first();
+        DB::table('general_ledgers')->where('journal_id', $other->id)->where('debit', '>', 0)->update(['debit' => 1500]);
+        $this->assertLinksExist($this->check(app(TrialBalanceCheck::class), '2026-02'));
+    }
+
+    /* ------------------------------------------------------------------ batas zona waktu perusahaan */
+
+    public function test_period_boundaries_follow_the_company_timezone_not_utc(): void {
+        // Zona perusahaan bawaan Asia/Jakarta: 00.30 WIB tanggal 1 Februari = 17.30 UTC 31 Januari, jadi masuk Februari.
+        $this->assertSame('Asia/Jakarta', $this->periods->companyTimezone());
+        $receivable = $this->makeAccount('1200', 'Piutang', 'asset', 'debit', 'accounts_receivable');
+
+        $journal = $this->journals->post(new JournalDraft(CarbonImmutable::parse('2026-01-31 17:30:00', 'UTC'), [
+            new JournalLineDraft($this->cash->id, 10, 0, againstAccountId: $this->revenue->id),
+            new JournalLineDraft($this->revenue->id, 0, 10, againstAccountId: $this->cash->id),
+        ], branchId: $this->branch->id));
+        DB::table('journals')->where('id', $journal->id)->update(['legacy_unbalanced' => true]);
+        $draft = $this->makeSalesInvoice($receivable, $this->revenue, ['date' => '2026-01-31 17:30:00', 'status' => [FormStatus::DRAFT]]);
+        $this->assertSame($this->period('2026-02')->id, $journal->fresh()->fiscal_period_id);
+
+        foreach ([LegacyUnbalancedCheck::class, PendingDocumentsCheck::class] as $class) {
+            $this->assertSame('pass', $this->check(app($class), '2026-01')->status, class_basename($class) . ': bukan Januari.');
+            $this->assertSame('warn', $this->check(app($class), '2026-02')->status, class_basename($class) . ': Februari.');
+        }
+
+        // Tepat sebelum batas (23.59 WIB 31 Januari = 16.59 UTC) masih Januari.
+        $draft->forceFill(['date' => '2026-01-31 16:59:00'])->save();
+        $this->assertSame('warn', $this->check(app(PendingDocumentsCheck::class), '2026-01')->status);
+        $this->assertSame('pass', $this->check(app(PendingDocumentsCheck::class), '2026-02')->status);
+    }
+
+    public function test_date_only_documents_use_the_period_days_in_a_negative_timezone(): void {
+        // UTC-5: batas datetime periode Januari adalah 2026-01-01 05:00:00; kolom DATE 2026-01-01 tidak boleh terbuang.
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'America/New_York']);
+        $this->assertSame('America/New_York', $this->periods->companyTimezone());
+        app(SettingsService::class)->update(FinanceSetting::class, ['pending_doc_check_types' => ['asset_value_adjustment']]);
+
+        ['asset' => $asset, 'gainLoss' => $account] = $this->makeAssetWithAccounts();
+        $insert                                     = fn (string $date) => DB::table('asset_value_adjustments')->insert([
+            'id'                  => (string) Str::ulid(), 'code' => 'AVA-' . Str::random(6), 'asset_id' => $asset->id, 'date' => $date,
+            'current_asset_value' => 100, 'new_asset_value' => 90, 'difference_account_id' => $account->id,
+            'status'              => json_encode(['draft']), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $insert('2026-01-01');
+        $insert('2026-01-31');
+        $insert('2026-02-01');
+
+        $result = $this->check(app(PendingDocumentsCheck::class), '2026-01');
+        $this->assertSame('warn', $result->status);
+        $this->assertSame(['asset_value_adjustment' => 2], $result->details['counts'], 'Hari pertama dan terakhir periode ikut, 1 Februari tidak.');
+        $this->assertLinksExist($result);
     }
 
     private function insertRevaluation(FiscalPeriod $period, Journal $journal, string $status, string $reverseOn): string {

@@ -243,6 +243,40 @@ class PeriodCloseServiceTest extends TestCase {
         $this->assertTrue($this->service->isStale($second), 'Jurnal tanpa periode yang bertanggal dalam rentang periode.');
     }
 
+    public function test_a_new_pending_or_failed_posting_after_the_run_makes_it_stale(): void {
+        $run = $this->service->runChecks($this->period());
+        $this->assertFalse($this->service->isStale($run));
+
+        $this->travel(5)->seconds();
+        DB::table('gl_posting_statuses')->insert(['id' => (string) Str::ulid(), 'referenceable_type' => 'App\Models\Finances\SalesInvoice', 'referenceable_id' => (string) Str::ulid(), 'status' => 'posted', 'retry_count' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertFalse($this->service->isStale($run), 'Antrean yang sudah posted tidak membuat basi.');
+
+        foreach (['pending', 'failed'] as $status) {
+            $id = (string) Str::ulid();
+            DB::table('gl_posting_statuses')->insert(['id' => $id, 'referenceable_type' => 'App\Models\Finances\SalesInvoice', 'referenceable_id' => (string) Str::ulid(), 'status' => $status, 'retry_count' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            $this->assertTrue($this->service->isStale($run), "Antrean {$status} baru sesudah putaran.");
+            DB::table('gl_posting_statuses')->where('id', $id)->delete();
+        }
+        $this->assertFalse($this->service->isStale($run));
+    }
+
+    public function test_a_run_whose_period_cannot_be_found_is_stale(): void {
+        $orphan = (new PeriodCloseRun)->forceFill(['fiscal_period_id' => (string) Str::ulid(), 'started_at' => now(), 'stale' => false]);
+
+        $this->assertTrue($this->service->isStale($orphan), 'Gagal tertutup.');
+    }
+
+    public function test_run_checks_refuses_a_configuration_without_blocking_checks(): void {
+        $this->useChecks([StubWarningFails::class]);
+
+        try {
+            $this->service->runChecks($this->period());
+            $this->fail('Tanpa check blocking, putaran tidak membuktikan apa pun.');
+        } catch (LogicException) {
+            $this->assertSame(0, PeriodCloseRun::query()->count());
+        }
+    }
+
     /* ------------------------------------------------------------------ 4.4 override */
 
     public function test_a_warning_can_be_overridden_with_a_reason_by_a_holder_of_the_permission(): void {
@@ -339,6 +373,21 @@ class PeriodCloseServiceTest extends TestCase {
         }
     }
 
+    public function test_a_hard_closed_period_locks_its_results_against_override(): void {
+        $this->draftInvoice();
+        $run = $this->service->runChecks($this->period());
+        $this->softClosed();
+        DB::table('fiscal_periods')->where('id', $this->period()->id)->update(['status' => FiscalPeriod::STATUS_HARD_CLOSED]);
+
+        try {
+            $this->service->overrideWarning($this->period(), $run->id, 'pending_documents', $this->overrider, 'alasan');
+            $this->fail('Periode hard close mengunci hasil.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('finances/periodClose.errors.period_hard_closed')], $e->errors()['run']);
+            $this->assertFalse((bool) $run->items()->where('check_key', 'pending_documents')->value('overridden'));
+        }
+    }
+
     /* ------------------------------------------------------------------ gerbang hard close memakai putaran nyata */
 
     private function softClosed(string $name = '2026-01'): FiscalPeriod {
@@ -396,6 +445,25 @@ class PeriodCloseServiceTest extends TestCase {
         $this->assertSame('warn', $run->status);
 
         $this->assertSame('hard_closed', $this->periods->hardClose($period->refresh(), $this->holder)->status);
+    }
+
+    public function test_hard_close_requires_every_registered_blocking_check_to_have_a_passing_item(): void {
+        $this->postJournal('2026-01-10');
+        $period = $this->softClosed();
+        $this->travel(3)->seconds();
+        $run = $this->service->runChecks($period, $this->holder);
+        $this->assertSame('pass', $run->status);
+
+        // Item blocking hilang dari putaran (mis. putaran dari daftar check yang lebih lama): ditolak.
+        PeriodCloseRunItem::query()->where('period_close_run_id', $run->id)->where('check_key', 'subledger')->delete();
+        $this->assertHardCloseRefused($period, 'hard_close_run_incomplete');
+
+        // Tanpa check blocking terdaftar sama sekali: ditolak, bukan dilewati.
+        $this->travel(3)->seconds();
+        $fresh = $this->service->runChecks($period, $this->holder);
+        $this->assertSame('pass', $fresh->status);
+        $this->useChecks([StubWarningFails::class]);
+        $this->assertHardCloseRefused($period, 'hard_close_run_incomplete');
     }
 
     private function assertHardCloseRefused(FiscalPeriod $period, string $messageKey): void {

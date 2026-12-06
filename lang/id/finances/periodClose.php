@@ -4,7 +4,7 @@ return [
     'checks' => [
         'posting_queue' => [
             'name' => 'Antrean posting',
-            'pass' => 'Tidak ada posting GL yang masih pending atau gagal sampai akhir periode.',
+            'pass' => 'Tidak ada posting GL yang masih pending atau gagal.',
             'fail' => ':count posting GL masih pending atau gagal; dokumennya belum masuk ke buku besar sampai diposting.',
         ],
         'ledger_integrity' => [
@@ -50,9 +50,9 @@ return [
             'fail' => ':count revaluasi FX belum terealisasi seharusnya sudah dibalik sampai akhir periode ini tetapi belum.',
         ],
         'pending_documents' => [
-            'name' => 'Dokumen draf dan menunggu persetujuan',
-            'pass' => 'Tidak ada dokumen draf atau menunggu persetujuan yang bertanggal di periode ini.',
-            'warn' => ':count dokumen draf atau menunggu persetujuan bertanggal di periode ini; bila disetujui, jurnalnya jatuh di periode ini.',
+            'name' => 'Dokumen belum disetujui',
+            'pass' => 'Tidak ada dokumen belum disetujui yang bertanggal di periode ini.',
+            'warn' => ':count dokumen belum disetujui (draf atau menunggu persetujuan) bertanggal di periode ini.',
         ],
         'unclassified_tax' => [
             'name' => 'Pajak belum diklasifikasi',
@@ -73,6 +73,7 @@ return [
         'run_not_found'            => 'Putaran pemeriksaan tidak ditemukan untuk periode ini.',
         'run_outdated'             => 'Hanya putaran pemeriksaan terbaru yang masih berlaku yang dapat dipakai; jalankan pemeriksaan lagi.',
         'item_not_found'           => 'Pemeriksaan tidak ditemukan pada putaran ini.',
+        'period_hard_closed'       => 'Periode sudah di-hard close; buka kembali dan jalankan pemeriksaan lagi sebelum mengubah hasil.',
         'not_overridable'          => 'Hanya peringatan yang perlu perhatian yang dapat di-override; pemeriksaan blocking tidak dapat di-override.',
     ],
 
@@ -81,6 +82,7 @@ return [
         'period_not_found' => 'Periode ":period" tidak ditemukan.',
         'period_ambiguous' => 'Lebih dari satu periode bernama ":period"; pakai id periode.',
         'result'           => 'Hasil: :status.',
+        'json_failed'      => 'Hasil tidak dapat dikodekan sebagai JSON; putaran sudah tersimpan, pakai keluaran tabel.',
         'blocking_failed'  => 'Pemeriksaan blocking gagal; periode tidak dapat ditutup sebelum lulus.',
     ],
 ];

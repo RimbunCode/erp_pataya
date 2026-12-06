@@ -16,7 +16,9 @@ use Brick\Math\BigDecimal;
  * Blocking (Requirement 2.2c): Neraca Saldo seimbang sampai akhir periode (Σ saldo akhir semua akun = 0), semua cabang,
  * dibaca lewat `BalanceReader` Fase 5 (bukan rumus baru). Jurnal `legacy_unbalanced` tidak ikut: ia berstatus peringatan
  * sendiri (`LegacyUnbalancedCheck`) dan tidak boleh membuat penutupan terhenti tanpa jalan keluar (usulan U-6-12).
- * Selisih lebih kecil dari satu satuan terkecil mata uang dasar dianggap seimbang (U-5-16).
+ * Batas kumulatif (M-7): saldo dibaca kumulatif sampai akhir periode tanpa jurnal lama tak seimbang, sedangkan peringatan
+ * `LegacyUnbalancedCheck` hanya untuk jurnal bertanggal dalam periode itu; selisih jurnal lama dari periode terdahulu tidak
+ * muncul lagi pada putaran periode berikutnya. Selisih lebih kecil dari satu satuan terkecil mata uang dasar dianggap seimbang (U-5-16).
  */
 final class TrialBalanceCheck implements PeriodCloseCheck {
     public function __construct(
@@ -46,6 +48,6 @@ final class TrialBalanceCheck implements PeriodCloseCheck {
             return CheckResult::pass(__('finances/periodClose.checks.trial_balance.pass'), ['accounts' => \count($rows)]);
         }
 
-        return CheckResult::fail(__('finances/periodClose.checks.trial_balance.fail'), ['accounts' => \count($rows)]);
+        return CheckResult::fail(__('finances/periodClose.checks.trial_balance.fail'), ['accounts' => \count($rows)], [['route' => 'reports.trialBalance']]);
     }
 }

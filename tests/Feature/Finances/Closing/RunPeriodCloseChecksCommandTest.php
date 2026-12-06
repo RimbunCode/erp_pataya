@@ -13,6 +13,9 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Finances\Closing\CheckResult;
+use App\Services\Finances\Closing\CheckSeverity;
+use App\Services\Finances\Closing\PeriodCloseCheck;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -89,5 +92,29 @@ class RunPeriodCloseChecksCommandTest extends TestCase {
         $this->artisan('finance:run-close-checks', ['period' => '2026-01'])->assertExitCode(1);
 
         $this->assertSame(0, PeriodCloseRun::query()->count());
+    }
+
+    public function test_json_output_that_cannot_be_encoded_fails_instead_of_printing_nothing(): void {
+        config(['finance.closing.checks' => [StubInvalidUtf8Check::class]]);
+
+        $exit = Artisan::call('finance:run-close-checks', ['period' => '2026-01', '--json' => true]);
+
+        $this->assertSame(1, $exit);
+        $this->assertSame(1, PeriodCloseRun::query()->count(), 'Putaran tetap tersimpan.');
+        $this->assertStringContainsString(__('finances/periodClose.command.json_failed'), Artisan::output());
+    }
+}
+
+final class StubInvalidUtf8Check implements PeriodCloseCheck {
+    public function key(): string {
+        return 'stub_invalid_utf8';
+    }
+
+    public function severity(): CheckSeverity {
+        return CheckSeverity::Blocking;
+    }
+
+    public function run(FiscalPeriod $period): CheckResult {
+        return CheckResult::pass('pesan rusak ' . chr(177) . '1');
     }
 }

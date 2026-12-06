@@ -41,6 +41,7 @@ final class LegacyUnbalancedCheck implements PeriodCloseCheck {
         return CheckResult::warn(
             __('finances/periodClose.checks.legacy_unbalanced.warn', ['count' => $count]),
             ['count' => $count, 'sample_ids' => (clone $query)->orderBy('id')->limit((int) config('finance.closing.sample_limit', 20))->pluck('id')->all()],
+            [['route' => 'journals.index']],
         );
     }
 }

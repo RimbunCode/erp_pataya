@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Ledger;
 
+use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
 use App\Http\Middleware\AppMiddleware;
@@ -17,6 +18,7 @@ use App\Models\User\User;
 use App\Notifications\PeriodReopenedNotification;
 use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Closing\PeriodCloseService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -76,18 +78,31 @@ final class FiscalPeriodService {
     }
 
     /**
-     * Apakah ada jurnal periode yang diposting atau berubah (mis. di-void) sesudah `$since`: dasar kedaluwarsa putaran
-     * pemeriksaan penutupan (Requirement 2.7). Jurnal periode = berperiode fiskal itu atau bertanggal dalam rentangnya
-     * (jurnal yang diposting tanpa penegakan dapat tidak berperiode).
+     * Apakah ada aktivitas buku besar sesudah `$since` yang membuat hasil pemeriksaan penutupan periode tidak lagi
+     * berlaku (dasar kedaluwarsa putaran, Requirement 2.7): (1) jurnal periode yang diposting atau berubah (mis.
+     * di-void); jurnal periode = berperiode fiskal itu atau bertanggal dalam rentangnya (jurnal yang diposting tanpa
+     * penegakan dapat tidak berperiode); (2) antrean posting GL `pending`/`failed` yang dibuat sesudahnya (pemeriksaan
+     * antrean berlaku untuk seluruh antrean, bukan satu periode). Setiap syarat adalah query `EXISTS` terpisah pada kolom
+     * terindeks (tanpa OR lintas kolom) supaya tetap ringan pada ledger besar.
      */
-    public function hasJournalActivitySince(FiscalPeriod $period, CarbonInterface $since): bool {
+    public function hasLedgerActivitySince(FiscalPeriod $period, CarbonInterface $since): bool {
         [$start, $end] = $this->storageRange($period);
 
-        return DB::table('journals')
-            ->where(fn ($inPeriod) => $inPeriod
-                ->where('fiscal_period_id', $period->getKey())
-                ->orWhere(fn ($dated) => $dated->where('transaction_date', '>=', $start)->where('transaction_date', '<', $end)))
-            ->where(fn ($changed) => $changed->where('posted_at', '>', $since)->orWhere('updated_at', '>', $since))
+        $journals = fn () => DB::table('journals');
+        $inPeriod = fn ($query) => $query->where('fiscal_period_id', $period->getKey());
+        $dated    = fn ($query) => $query->where('transaction_date', '>=', $start)->where('transaction_date', '<', $end);
+
+        foreach ([$inPeriod, $dated] as $scope) {
+            foreach (['posted_at', 'updated_at'] as $column) {
+                if ($scope($journals())->where($column, '>', $since)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return DB::table('gl_posting_statuses')
+            ->whereIn('status', [FormStatus::PENDING->value, FormStatus::FAILED->value])
+            ->where('created_at', '>', $since)
             ->exists();
     }
 
@@ -709,7 +724,15 @@ final class FiscalPeriodService {
             throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_failed', ['period' => $period->name])]);
         }
 
-        if ($run->stale || $this->hasJournalActivitySince($period, $run->started_at)) {
+        // Setiap check blocking yang terdaftar sekarang harus punya item `pass` pada putaran ini; putaran tanpa item
+        // (atau dari daftar check yang lebih lama) tidak membuktikan apa pun. Tanpa check blocking terdaftar: ditolak.
+        $required = app(PeriodCloseService::class)->blockingKeys();
+        $passed   = $run->items()->where('severity', 'blocking')->where('status', PeriodCloseRun::STATUS_PASS)->pluck('check_key')->all();
+        if ($required === [] || array_diff($required, $passed) !== []) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_incomplete', ['period' => $period->name])]);
+        }
+
+        if ($run->stale || $this->hasLedgerActivitySince($period, $run->started_at)) {
             throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_stale', ['period' => $period->name])]);
         }
 

@@ -45,6 +45,7 @@ final class PreviousPeriodsClosedCheck implements PeriodCloseCheck {
         return CheckResult::fail(
             __('finances/periodClose.checks.previous_periods_closed.fail', ['count' => $count]),
             ['count' => $count, 'sample_ids' => (clone $open)->limit((int) config('finance.closing.sample_limit', 20))->pluck('id')->all()],
+            [['route' => 'fiscalPeriods.index']],
         );
     }
 }
