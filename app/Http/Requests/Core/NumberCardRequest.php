@@ -9,6 +9,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 class NumberCardRequest extends BaseFormRequest {
+    use ValidatesWidgetSource;
+
     public function authorize(): bool {
         return true;
     }
@@ -52,6 +54,13 @@ class NumberCardRequest extends BaseFormRequest {
                 && $this->input('function') !== 'count'
                 && ! $this->filled('aggregate_function_based_on')) {
                 $validator->errors()->add('aggregate_function_based_on', __('validation.required', ['attribute' => 'aggregate_function_based_on']));
+            }
+
+            if ($this->input('source_type') === 'document_type') {
+                $class = $this->validateSourceModel($validator);
+                if ($class !== null && $this->input('function') !== 'count') {
+                    $this->validateSourceColumn($validator, $class, 'aggregate_function_based_on');
+                }
             }
 
             if ($this->input('source_type') === 'custom') {
