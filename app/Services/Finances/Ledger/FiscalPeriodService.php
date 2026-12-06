@@ -229,12 +229,28 @@ final class FiscalPeriodService {
      * dokumen (periode, laporan, dan pajak membaca hari yang sama), dan tengah hari menjaga hari kalender UTC yang
      * tersimpan pada `transaction_date` tetap sama dengan hari itu untuk zona waktu perusahaan sampai selisih 12 jam.
      */
-    public function bookingDate(CarbonInterface|string $documentDate): CarbonImmutable {
-        // Dokumen menyimpan `date` sebagai instan (timestamp): harinya dibaca dalam zona waktu perusahaan, sama dengan
-        // cara jurnal, periode, dan laporan menentukan hari (Q-P1-5).
-        $day = \is_string($documentDate) ? substr($documentDate, 0, 10) : $this->businessDay($documentDate);
+    public function bookingDate(\DateTimeInterface|string|null $documentDate): CarbonImmutable {
+        return CarbonImmutable::parse($this->documentDay($documentDate), $this->companyTimezone())->setTime(12, 0);
+    }
 
-        return CarbonImmutable::parse($day, $this->companyTimezone())->setTime(12, 0);
+    /**
+     * Hari (`Y-m-d`) sebuah tanggal dokumen dalam zona waktu perusahaan: satu-satunya pembaca "hari dokumen" untuk
+     * tanggal pembukuan, periode, kurs, versi aturan pajak, dan masa pajak (keputusan 6 Desember 2026), supaya semuanya
+     * membaca hari yang sama. Null = hari ini. String tanggal saja (`Y-m-d`) dipakai apa adanya; instan (objek Carbon atau
+     * string bertanda waktu, mis. 17.30 UTC = 00.30 WIB hari berikutnya) dikonversi ke zona perusahaan.
+     */
+    public function documentDay(\DateTimeInterface|string|null $documentDate): string {
+        if ($documentDate === null) {
+            return $this->businessDay(CarbonImmutable::now());
+        }
+        if (\is_string($documentDate)) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $documentDate) === 1) {
+                return $documentDate;
+            }
+            $documentDate = CarbonImmutable::parse($documentDate);
+        }
+
+        return $this->businessDay(CarbonImmutable::instance($documentDate));
     }
 
     /**

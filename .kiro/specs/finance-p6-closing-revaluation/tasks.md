@@ -4,12 +4,12 @@
 
 Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status periode (3), kerangka checklist + check (4), UI Tutup Periode (5), revaluasi FX (6–7), penutupan tahun (8), pelaporan `excludeClosing` (9), checkpoint (10). **`finance_enforce_fiscal_period` tetap `false` secara bawaan**: D-21 sudah diputuskan (4 Desember 2026), tetapi pengaktifan produksi menunggu periode historis terisi dan satu siklus tutup bulan berhasil di staging; merge tidak mengubah perilaku produksi selain tanggal pembukuan Sales/Purchase Invoice (D-21). Lint/Pint sekali di akhir.
 
-**Status:** putaran 1 (6 Desember 2026) mengerjakan Task 1, 2, dan 3 (termasuk 3.3 opsional) serta penerapan D-21 pada invoice (3.4). Task 4 dan seterusnya belum dikerjakan.
+**Status:** putaran 1 (6 Desember 2026) mengerjakan Task 1, 2, dan 3 (termasuk 3.3 opsional) serta penerapan D-21 pada invoice (3.4); perbaikan review (penjaga lookup, label status, identitas approver pada mode antrean, pelepasan aset, hari kurs dan pajak, izin `close_sequential`) dicatat di 3.5. Task 4 dan seterusnya belum dikerjakan.
 
 **Prasyarat**: Fase 1, 4, 5 selesai; D-21/D-22/D-23/D-24 sudah terjawab (disetujui pemilik produk 4 Desember 2026, dicatat 6 Desember 2026); peran akun `unrealized_fx_*` dan `retained_earnings` dapat dipetakan akuntan. Branch baru dari `origin/feat/finance-engine` terbaru (BR-6, PRD Bagian 10). Sebelum Task 1.2 dan revaluasi (6-7): bahas lagi baris kas/bank valas yang belum mengisi `foreign_*` (U-7-8 Fase 4; keputusan 4 Desember 2026, lihat `requirements.md`, Prasyarat).
 
 **Aturan eksekusi**:
-- `transaction_date` posting hanya diubah sesuai keputusan D-21 (tanggal dokumen; Requirement 9): Sales Invoice dan Purchase Invoice di putaran 1, titik posting lain menunggu keputusan (U-6-4).
+- `transaction_date` posting hanya diubah sesuai keputusan D-21 (tanggal dokumen; Requirement 9): Sales Invoice, Purchase Invoice, dan pelepasan aset lewat invoice; titik posting lain (Delivery Note, Purchase Receipt, Stock Entry, depresiasi, scrap, penyesuaian aset) tetap tanggal approve sampai Task 11.
 - Blocking check tidak boleh dapat di-override dalam kode maupun UI.
 - Operasi penutupan/revaluasi harus atomik dan idempoten; uji dengan injeksi kegagalan.
 - Task `*` opsional; konfirmasi sebelum dilewati.
@@ -55,6 +55,8 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - Putaran 1: opsional `*` dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026): `FiscalPeriodStatusTest` (matriks 36 kombinasi deterministik, bukan acak), `InvoiceBookingDateTest`, `PeriodClosingSchemaTest`.
   - [x] 3.4 (ditambahkan putaran 1) Terapkan D-21: `FiscalPeriodService::bookingDate()` dan `assertDocumentDateCanBePosted()`; Sales Invoice dan Purchase Invoice (termasuk retur, pelepasan aset lewat invoice, ulangan posting Purchase Invoice) memakai tanggal dokumen; tes karakterisasi F-19 diubah mengikuti keputusan
     - _Requirements: 9.1–9.2, 9.4_
+  - [x] 3.5 (ditambahkan setelah review putaran 1, 6 Desember 2026) Perbaikan dan keputusan pemilik produk: penjaga lookup model baru tanpa `DataTable` (`lookupRequiresSelectPermission()` dan `lookupPermissionModel()`); validasi `pending_doc_check_types` (elemen harus string); label status pada pesan galat dan notifikasi; identitas approver pada mode antrean (`approvedById`, `PostingActor`) termasuk ulangan dari Status Posting; jurnal pelepasan aset ikut tanggal dokumen dengan akumulasi penyusutan sampai tanggal itu; hari kurs dan versi aturan pajak dibaca dari hari dokumen dalam zona waktu perusahaan; mengubah `close_sequential` memerlukan izin `close_period`
+    - _Requirements: 1.10, 9.1, 9.5, 9.6_
 
 - [ ] 4. Kerangka checklist dan pemeriksaan
   - [ ] 4.1 `PeriodCloseCheck`, `CheckResult`, `CheckSeverity`; `PeriodCloseService::runChecks()` menyimpan run + item; konfigurasi daftar check di `config/finance.php`; kedaluwarsa run (Req. 2.7)
@@ -118,6 +120,15 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
   - [ ]* 9.2 Write tests laporan sebelum/sesudah penutupan (angka LR sama; Neraca seimbang; saldo ekuitas benar)
     - Pemeriksaan harus gagal bila pengecualian jurnal penutup pada isi Laba Rugi sengaja dilepas (Requirement 6.10)
     - **Validates: Requirements 6.7–6.8, 6.10, 5.3**
+
+- [ ] 11. (Tugas lanjutan, ditambahkan 6 Desember 2026) Tanggal pembukuan titik posting lain
+  - Menunggu akuntan melihat dampak ke harga pokok sebelum dikerjakan; sampai itu tetap tanggal approve (keputusan pemilik produk 6 Desember 2026)
+  - [ ] 11.1 Delivery Note, Purchase Receipt, dan Stock Entry memakai tanggal dokumen lewat `bookingDate()` (periksa kesejajaran pendapatan dan harga pokok di pergantian bulan)
+    - _Requirements: 9.5_
+  - [ ] 11.2 Depresiasi aset dijurnal pada `schedule_date` (perintah `assets:post-depreciation` saat ini mengirim `now()`), scrap dan penyesuaian nilai aset memakai tanggal dokumen
+    - _Requirements: 9.5_
+  - [ ] 11.3 Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (pertanyaan terbuka)
+    - _Requirements: 9.1_
 
 - [ ] 10. Checkpoint akhir Fase 6 dan program
   - Jalankan seluruh suite terkait: `php artisan test --compact tests/Feature/Finances tests/Feature/Asset tests/Feature/Report tests/Unit` + test frontend yang disentuh

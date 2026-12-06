@@ -21,6 +21,7 @@ use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -138,6 +139,18 @@ class InvoiceBookingDateTest extends TestCase {
         $journal = Journal::query()->where('source_id', $invoice->id)->firstOrFail();
         $this->assertSame($this->periodOf($date)->id, $journal->fiscal_period_id, 'Jurnal masuk periode tanggal dokumen, bukan periode saat approve.');
         $this->assertNotSame($this->periods->businessDay(now()), $this->journalDay($invoice));
+    }
+
+    public function test_an_invoice_dated_just_after_midnight_in_the_company_timezone_is_booked_on_that_local_day(): void {
+        // 00.30 WIB tanggal D = 17.30 UTC tanggal D-1: jurnal, periode, dan versi pajak membaca hari D (zona perusahaan).
+        $day   = $this->periods->businessDay(now()->subDays(35));
+        $local = CarbonImmutable::parse("{$day} 00:30:00", $this->periods->companyTimezone());
+        $this->assertNotSame($day, $local->utc()->toDateString(), 'Skenario menuntut hari UTC berbeda.');
+
+        $invoice = $this->approveSales($this->salesInvoice($local->utc()->toDateTimeString()));
+
+        $this->assertSame($day, $this->journalDay($invoice));
+        $this->assertSame($this->periodOf($day)->id, Journal::query()->where('source_id', $invoice->id)->firstOrFail()->fiscal_period_id);
     }
 
     public function test_purchase_invoice_is_booked_on_its_document_date_and_its_period(): void {

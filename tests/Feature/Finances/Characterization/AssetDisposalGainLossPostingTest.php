@@ -161,6 +161,34 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         ], $this->disposalLines($asset, $line));
     }
 
+    public function test_disposal_is_dated_on_the_invoice_booking_date_with_depreciation_up_to_that_date(): void {
+        // D-21 (6 Desember 2026): jurnal pelepasan lewat invoice memakai tanggal pembukuan invoice (tanggal dokumen),
+        // bukan waktu job; akumulasi penyusutan dihitung sampai tanggal itu (saldo awal 100 + jadwal bertanggal sebelum
+        // atau pada tanggal itu), jadwal terposting bertanggal sesudahnya tidak ikut.
+        ['asset' => $asset] = $this->bookedAsset(['is_depreciable' => true, 'opening_accumulated_depreciation' => 100]);
+        foreach ([[60, 50.0], [30, 20.0], [5, 70.0]] as [$daysAgo, $amount]) {
+            $schedule = AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDays($daysAgo), 'depreciation_amount' => $amount]);
+            GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id, 'status' => FormStatus::POSTED->value]);
+        }
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate(now()->subDays(30));
+
+        $this->assertEqualsWithDelta(240.0, $asset->fresh()->accumulatedDepreciation(), 0.001, 'Tanpa tanggal: semua jadwal terposting.');
+        $this->assertEqualsWithDelta(170.0, $asset->fresh()->accumulatedDepreciation($bookingDate), 0.001, 'Sampai tanggal pembukuan.');
+
+        $line = $this->sell($asset->fresh(), 700, invoiceDate: $bookingDate);
+
+        $this->assertSame([
+            '1500' => [0.0, 1000.0],
+            '1590' => [170.0, 0.0],
+            '4100' => [700.0, 0.0],
+            '7100' => [130.0, 0.0],
+        ], $this->disposalLines($asset, $line));
+        $journal = Journal::query()->where('source_id', $asset->id)->firstOrFail();
+        $this->assertSame($periods->businessDay($bookingDate), $periods->businessDay($journal->transaction_date));
+        $this->assertNotSame($periods->businessDay(now()), $periods->businessDay($journal->transaction_date));
+    }
+
     public function test_quantity_above_one_uses_the_line_total_not_the_unit_price(): void {
         // 4 unit senilai 1.000; jual 2 unit @ 2.000 (basic 4.000): perolehan 500, akumulasi 200, nilai buku 300, untung 3.700.
         ['asset' => $asset] = $this->bookedAsset(['asset_quantity' => 4, 'allow_bulk_quantity' => true]);

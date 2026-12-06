@@ -45,7 +45,6 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -164,7 +163,7 @@ class PurchaseInvoiceService implements SubmitableService {
         // Kegagalan snapshot tidak boleh memblokir approve (Q-P3-6).
         return app(DocumentTaxSnapshot::class)->buildOrDescribeFailure(
             $items,
-            CarbonImmutable::parse($purchaseInvoice->date),
+            app(FiscalPeriodService::class)->bookingDate($purchaseInvoice->date),
             DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code),
             'purchase_invoice',
             (string) $purchaseInvoice->getKey(),
@@ -186,7 +185,7 @@ class PurchaseInvoiceService implements SubmitableService {
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
             $discounts,
-            CarbonImmutable::parse($data['date'] ?? 'now'),
+            app(FiscalPeriodService::class)->bookingDate($data['date'] ?? null),
             DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code),
             true,
             $itemTaxIds,
@@ -386,7 +385,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
             // Sebelum efek apa pun: versi aturan harus masih yang berlaku pada tanggal dokumen dan peran withholding
             // harus terpetakan (keputusan pemilik produk 28 November 2026). Gagal di sini membatalkan transaksi.
-            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, CarbonImmutable::parse($purchaseInvoice->date));
+            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, app(FiscalPeriodService::class)->bookingDate($purchaseInvoice->date));
             app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingPayable, (float) $items->sum('withholding_amount'), $bookingDate);
 
             // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
@@ -470,6 +469,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 $bookingDate,
                 $purchaseInvoice->expenseHeadAccount?->id,
                 $purchaseInvoice->creditAccount?->id,
+                Auth::id() === null ? null : (string) Auth::id(),
             ));
 
             // === UPDATE STATUS PO ===

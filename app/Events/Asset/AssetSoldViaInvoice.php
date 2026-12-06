@@ -7,9 +7,10 @@ use Carbon\CarbonInterface;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
- * Baris Sales Invoice berisi aset disetujui. `$invoiceDate` adalah waktu approve Sales Invoice (sama dengan tanggal posting
- * jurnal Sales Invoice) yang dibawa agar bentuk jurnal pelepasan (diskon terpisah) mengikuti jurnal Sales Invoice walau job
- * berjalan di hari lain; null berarti memakai waktu job.
+ * Baris Sales Invoice berisi aset disetujui. `$invoiceDate` adalah tanggal pembukuan Sales Invoice (tanggal dokumen, D-21;
+ * sama dengan tanggal jurnal Sales Invoice) yang dibawa agar jurnal pelepasan memakai tanggal yang sama, termasuk bentuk
+ * diskon terpisah dan akumulasi penyusutan sampai tanggal itu, walau job berjalan di hari lain; null berarti memakai waktu
+ * job.
  */
 class AssetSoldViaInvoice {
     use Dispatchable;
@@ -17,5 +18,7 @@ class AssetSoldViaInvoice {
     public function __construct(
         public readonly SalesInvoiceItem $line,
         public readonly ?CarbonInterface $invoiceDate = null,
+        /** Pengguna yang meng-approve Sales Invoice; dipakai listener (juga pada mode antrean) untuk memeriksa izin periode soft close. */
+        public readonly ?string $approvedById = null,
     ) {}
 }

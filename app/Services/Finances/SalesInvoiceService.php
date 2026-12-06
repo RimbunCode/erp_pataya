@@ -51,7 +51,6 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -171,7 +170,7 @@ class SalesInvoiceService implements SubmitableService {
         // Kegagalan snapshot tidak boleh memblokir approve (Q-P3-6).
         return app(DocumentTaxSnapshot::class)->buildOrDescribeFailure(
             $items,
-            CarbonImmutable::parse($salesInvoice->date),
+            app(FiscalPeriodService::class)->bookingDate($salesInvoice->date),
             DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code),
             'sales_invoice',
             (string) $salesInvoice->getKey(),
@@ -193,7 +192,7 @@ class SalesInvoiceService implements SubmitableService {
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
             $discounts,
-            CarbonImmutable::parse($data['date'] ?? 'now'),
+            app(FiscalPeriodService::class)->bookingDate($data['date'] ?? null),
             DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code),
             false,
             $itemTaxIds,
@@ -392,7 +391,7 @@ class SalesInvoiceService implements SubmitableService {
 
             // Sebelum efek apa pun: versi aturan harus masih yang berlaku pada tanggal dokumen dan peran withholding
             // harus terpetakan (keputusan pemilik produk 28 November 2026). Gagal di sini membatalkan transaksi.
-            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, CarbonImmutable::parse($salesInvoice->date));
+            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, app(FiscalPeriodService::class)->bookingDate($salesInvoice->date));
             app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingReceivable, (float) $items->sum('withholding_amount'), $bookingDate);
 
             // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
@@ -435,7 +434,7 @@ class SalesInvoiceService implements SubmitableService {
                         && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()) {
                         throw new \LogicException(__('sales/offSource.asset_not_active'));
                     }
-                    event(new AssetSoldViaInvoice($item, $bookingDate));
+                    event(new AssetSoldViaInvoice($item, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
                 }
             }
             // basic_amount/tax_amount item sudah net (dikurangi discount_amount) sejak
@@ -460,6 +459,7 @@ class SalesInvoiceService implements SubmitableService {
                 $bookingDate,
                 $debitAccount?->id,
                 $creditAccount?->id,
+                Auth::id() === null ? null : (string) Auth::id(),
             ));
 
             $salesOrder = $salesInvoice->salesOrder;

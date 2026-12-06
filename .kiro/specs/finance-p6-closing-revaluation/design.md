@@ -15,7 +15,7 @@ Fakta kode yang membentuk desain:
 | `FxEngine` + tipe kurs `closing` (Fase 4) | Kurs revaluasi |
 | Aging/Neraca (Fase 5) sudah memuat Laba Berjalan virtual | Penutupan tahun harus menjaga Neraca benar |
 
-**Keputusan pemilik produk 4 Desember 2026 (D-21 sampai D-24, Q-P6-1 sampai Q-P6-3)** tercatat di `requirements.md` (bagian "Keputusan dan Pertanyaan") dan decision log; rincian yang diterapkan sementara dan menunggu persetujuan diberi nomor U-6-n di sana.
+**Keputusan pemilik produk 4 Desember 2026 (D-21 sampai D-24, Q-P6-1 sampai Q-P6-3)** tercatat di `requirements.md` (bagian "Keputusan dan Pertanyaan") dan decision log; rincian yang semula usulan (U-6-1 sampai U-6-11) disetujui pemilik produk pada 6 Desember 2026 dan dicatat di sana juga, bersama catatan rilis perubahan perilaku produksi.
 
 Prinsip: **(1)** penutupan tidak pernah mengubah jurnal terposting — semua koreksi adalah jurnal baru; **(2)** blocking check tidak dapat di-override; **(3)** semua operasi idempoten dan teraudit; **(4)** penegakan dapat dimatikan lewat setting.
 
@@ -172,7 +172,11 @@ final class YearEndClosingService {
 
 ### Kebijakan tanggal pembukuan (D-21, diputuskan 4 Desember 2026)
 
-Tanggal pembukuan = tanggal dokumen. `FiscalPeriodService::bookingDate($date)` mengembalikan pukul 12.00 pada hari dokumen dalam zona waktu perusahaan; `SalesInvoiceService::onApproved` dan `PurchaseInvoiceService::onApproved` memakainya untuk event posting, event pelepasan aset, dan pemeriksaan peran withholding, dan `GlPostingStatusController` memakainya pada ulangan posting Purchase Invoice. `FiscalPeriodService::assertDocumentDateCanBePosted()` menolak approve (sebelum efek apa pun, bila penegakan aktif) untuk tanggal pada periode tertutup atau tanpa periode. Rincian dampak per titik posting ada di `task-1-findings.md`. Titik posting lain tetap `now()` sampai ada keputusan (U-6-4). `PostingDateMismatchCheck` tidak dibuat.
+Tanggal pembukuan = tanggal dokumen. `FiscalPeriodService::bookingDate($date)` mengembalikan pukul 12.00 pada hari dokumen dalam zona waktu perusahaan; `SalesInvoiceService::onApproved` dan `PurchaseInvoiceService::onApproved` memakainya untuk event posting, event pelepasan aset, dan pemeriksaan peran withholding, dan `GlPostingStatusController` memakainya pada ulangan posting Purchase Invoice. `FiscalPeriodService::assertDocumentDateCanBePosted()` menolak approve (sebelum efek apa pun, bila penegakan aktif) untuk tanggal pada periode tertutup atau tanpa periode. Rincian dampak per titik posting ada di `task-1-findings.md`. Jurnal pelepasan aset lewat invoice (`PostAssetDisposalGainLoss`) memakai tanggal yang sama sebagai `transactionDate` dan menghitung akumulasi penyusutan sampai tanggal itu (`Asset::accumulatedDepreciation($asOf)`). Hari dokumen dibaca satu pintu lewat `FiscalPeriodService::documentDay()` (zona waktu perusahaan; tanggal saja dipakai apa adanya, instan dikonversi): dipakai `bookingDate()`, `DocumentExchangeRateResolver` (hari kurs), dan `DocumentTaxRules` (versi aturan pajak pada simpan dan approve), sehingga dokumen pukul 00.30 WIB tanggal 1 memakai kurs dan versi pajak tanggal 1. Delivery Note, Purchase Receipt, Stock Entry, depresiasi, scrap, dan penyesuaian aset tetap `now()` sebagai tugas lanjutan (`tasks.md`, Task 11). `PostingDateMismatchCheck` tidak dibuat.
+
+**Mode antrean (keputusan 6 Desember 2026).** Event `SalesInvoiceGeneralLedgerPostingRequested`, `PurchaseInvoiceGeneralLedgerPostingRequested`, dan `AssetSoldViaInvoice` membawa `approvedById` (id pengguna yang meng-approve, diisi dari `Auth::id()` saat approve). Listener antreannya menjalankan posting lewat `PostingActor::runAs($approvedById, ...)`: pengguna itu dimuat dari database dan dipasang sebagai pengguna login selama satu pemanggilan (lalu keadaan login semula dikembalikan, karena worker memakai ulang proses), sehingga `JournalService` dan `assertCanPost()` memeriksa izin `post_in_soft_closed` dari peran pengguna itu di database; `posted_by_id` juga terisi pengguna itu. Id kosong atau pengguna yang sudah dihapus berarti tanpa pengguna (soft close menolak). Hard close tidak pernah dilonggarkan. Ulangan dari Status Posting membawa pengguna yang menekan ulang: pengguna approve asal tidak tersimpan, dan model izinnya adalah yang bertindak yang diperiksa; ia sendiri harus memegang izin.
+
+**Setting `close_sequential`.** `FinanceSettingController::update` menuntut izin `close_period` (dari peran di database, bukan hanya-pembuat) selain izin `write` pada setting keuangan, hanya bila nilai benar-benar berubah (halaman setting mengirim kembali semua kunci).
 
 ## Data Models
 
@@ -245,7 +249,7 @@ Peran baru di `AccountRole`: `unrealized_fx_gain`, `unrealized_fx_loss`, `retain
 
 | Risiko | Mitigasi |
 |---|---|
-| Tanggal pembukuan titik posting selain invoice masih `now()` (U-6-4) | Pendapatan dan harga pokok dapat jatuh pada bulan berbeda di sekitar pergantian bulan; dicatat sebagai pertanyaan, penegakan produksi menunggu keputusan dan staging |
+| Tanggal pembukuan titik posting selain invoice dan pelepasan aset masih `now()` (Task 11) | Pendapatan dan harga pokok dapat jatuh pada bulan berbeda di sekitar pergantian bulan; menjadi tugas lanjutan setelah akuntan melihat dampaknya ke harga pokok; penegakan produksi menunggu staging |
 | Revaluasi merusak sub-ledger | Baris revaluasi membawa pihak/referensi; P-4; rekonsiliasi sebagai blocking check |
 | Auto-reversal gagal (periode tujuan tertutup) | Blocking check di periode tujuan; alarm; pembalikan manual lewat UI |
 | Kebocoran lintas-tahun pada jurnal penutup (P&L tahun lain ikut) | Saldo dihitung per rentang tahun fiskal; test P-7 dengan dua tahun |
@@ -255,4 +259,4 @@ Peran baru di `AccountRole`: `unrealized_fx_gain`, `unrealized_fx_loss`, `retain
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-21 sampai D-24 dan Q-P6-1 sampai Q-P6-3 sudah diputuskan pada 4 Desember 2026 (pemilik produk menyetujui). Yang masih menunggu adalah usulan U-6-1 sampai U-6-11 (lihat `requirements.md`, bagian "Keputusan dan Pertanyaan").
+D-21 sampai D-24 dan Q-P6-1 sampai Q-P6-3 diputuskan pada 4 Desember 2026, dan U-6-1 sampai U-6-11 pada 6 Desember 2026 (pemilik produk menyetujui; lihat `requirements.md`). Yang masih terbuka hanya tanggal Faktur Pajak (`tax_invoice_date`).

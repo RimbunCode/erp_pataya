@@ -18,8 +18,10 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\User\User;
 use App\Services\Asset\AssetService;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -272,10 +274,14 @@ class Asset extends Model {
      * Akumulasi penyusutan total aset: `opening_accumulated_depreciation` (saldo awal/migrasi, dibentuk lewat Journal
      * Voucher; metode penyusutan memulai jadwal dari angka ini) ditambah jadwal yang sudah terposting ke GL. Satu-satunya
      * sumber angka akumulasi untuk nilai buku, jurnal pelepasan (T-7), dan scrap.
+     *
+     * Dengan `$asOf` (jurnal pelepasan lewat invoice, tanggal pembukuan = tanggal dokumen), hanya jadwal bertanggal
+     * sampai hari itu (zona waktu perusahaan) yang dihitung; saldo awal selalu ikut. Null = semua jadwal terposting.
      */
-    public function accumulatedDepreciation(): float {
+    public function accumulatedDepreciation(?CarbonInterface $asOf = null): float {
         $posted = $this->depreciationSchedules()
             ->whereHas('glPostingStatus', fn ($q) => $q->where('status', FormStatus::POSTED))
+            ->when($asOf !== null, fn ($q) => $q->whereDate('schedule_date', '<=', app(FiscalPeriodService::class)->businessDay($asOf)))
             ->sum('depreciation_amount');
 
         return (float) ($this->opening_accumulated_depreciation ?? 0) + (float) $posted;

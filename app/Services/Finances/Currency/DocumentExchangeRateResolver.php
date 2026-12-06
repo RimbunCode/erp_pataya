@@ -5,6 +5,7 @@ namespace App\Services\Finances\Currency;
 use App\Enums\RateType;
 use App\Exceptions\Finances\NoExchangeRateException;
 use App\Models\Finances\ExchangeRate;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +27,7 @@ use Illuminate\Validation\ValidationException;
 final class DocumentExchangeRateResolver {
     public const SOURCE_MANUAL_INPUT = 'manual_input';
 
-    public function __construct(private readonly FxEngine $fx) {}
+    public function __construct(private readonly FxEngine $fx, private readonly FiscalPeriodService $periods) {}
 
     /**
      * @return array{exchange_rate: string|int, exchange_rate_id: ?string, exchange_rate_type: ?string, exchange_rate_date: ?string, exchange_rate_source: ?string}
@@ -50,7 +51,9 @@ final class DocumentExchangeRateResolver {
             return ['exchange_rate' => 1, 'exchange_rate_id' => null, 'exchange_rate_type' => null, 'exchange_rate_date' => null, 'exchange_rate_source' => null];
         }
 
-        $day = Carbon::parse($date ?? 'now')->startOfDay();
+        // Hari kurs = hari dokumen dalam zona waktu perusahaan, sama dengan hari jurnal, periode, dan versi aturan pajak
+        // (keputusan 6 Desember 2026): dokumen pukul 00.30 WIB tanggal 1 memakai kurs tanggal 1.
+        $day = Carbon::parse($this->periods->documentDay($date))->startOfDay();
 
         try {
             $conversion = $this->fx->convert('1', $currencyCode, $base, $day, RateType::Transaction);
