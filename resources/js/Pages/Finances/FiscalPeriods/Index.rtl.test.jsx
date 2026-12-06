@@ -35,6 +35,14 @@ vi.mock("@/Layouts/AppLayout", () => ({
   default: ({ children }) => <div data-testid="app-layout">{children}</div>,
 }));
 
+vi.mock("@/Components/Link", () => ({
+  default: ({ children, href, ...rest }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 window.route = (name, params) =>
   params !== undefined ? `${name}/${params}` : name;
 
@@ -243,6 +251,61 @@ describe("FiscalPeriods Index", () => {
         "Alasan wajib diisi untuk membuka kembali periode.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("menautkan ke halaman Tutup Periode", () => {
+    render(<Index fiscalYears={years} {...allowAll} />);
+
+    expect(screen.getByTestId("period-close-link")).toHaveAttribute(
+      "href",
+      "periodClose.index",
+    );
+  });
+
+  it("galat gerbang soft close (kunci status) tampil di dialog dengan tautan ke Tutup Periode", async () => {
+    reasonErrors = {
+      status: "Periode 2026-02 perlu satu putaran pemeriksaan pra-penutupan.",
+    };
+    const user = userEvent.setup();
+    render(<Index fiscalYears={years} {...allowAll} />);
+
+    const [, openRow] = screen.getAllByTestId("fiscal-period");
+    await user.click(
+      within(openRow).getByRole("button", {
+        name: "finances.fiscalPeriod.actions.close",
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Periode 2026-02 perlu satu putaran pemeriksaan pra-penutupan.",
+      ),
+    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByRole("link", {
+        name: "finances.fiscalPeriod.period_close_link",
+      }),
+    ).toHaveAttribute("href", "periodClose.index");
+  });
+
+  it("galat status pada dialog buka kembali tidak menampilkan tautan Tutup Periode", async () => {
+    reasonErrors = { status: "Periode 2026-03 sudah berubah." };
+    const user = userEvent.setup();
+    render(<Index fiscalYears={years} {...allowAll} />);
+
+    const [, , softRow] = screen.getAllByTestId("fiscal-period");
+    await user.click(
+      within(softRow).getByRole("button", {
+        name: "finances.fiscalPeriod.actions.open",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Periode 2026-03 sudah berubah."),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link")).toBeNull();
   });
 
   it("form generate tahun tampil bila boleh dan memanggil POST generate", async () => {

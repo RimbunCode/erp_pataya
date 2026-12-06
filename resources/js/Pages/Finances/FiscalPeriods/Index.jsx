@@ -15,6 +15,7 @@ import {
 } from "@/Components/ui/dialog";
 import { Input } from "@/Components/ui/input";
 import InputError from "@/Components/InputError";
+import Link from "@/Components/Link";
 import { Label } from "@/Components/ui/label";
 import { Switch } from "@/Components/ui/switch";
 import { Textarea } from "@/Components/ui/textarea";
@@ -76,6 +77,16 @@ function PeriodStatusDialog({ target, onClose }) {
                 onChange={(event) => form.setData("reason", event.target.value)}
               />
               <InputError message={form.errors.reason} />
+              {/* Gerbang soft close (putaran pemeriksaan) dan urutan penutupan menolak dengan kunci `status`. */}
+              <InputError message={form.errors.status} />
+              {action === "close" && form.errors.status && (
+                <Link
+                  href={route("periodClose.index")}
+                  className="text-sm underline"
+                >
+                  {t("finances.fiscalPeriod.period_close_link")}
+                </Link>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
@@ -128,7 +139,16 @@ export default function Index({
     <AppLayout>
       <Head title={title} />
       <div className="grid gap-6 pt-4">
-        <h1 className="text-xl font-bold">{title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{title}</h1>
+          <Link
+            href={route("periodClose.index")}
+            className="text-sm underline"
+            data-testid="period-close-link"
+          >
+            {t("finances.fiscalPeriod.period_close_link")}
+          </Link>
+        </div>
 
         <section
           className="grid gap-3 rounded-md border p-4"

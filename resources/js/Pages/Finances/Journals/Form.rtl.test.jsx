@@ -371,4 +371,47 @@ describe("Finances Journals Form", () => {
 
     expect(screen.queryByTestId("tax-rule")).not.toBeInTheDocument();
   });
+  it("jurnal biasa tanpa penanda periode tidak menampilkan daftar penanda", () => {
+    render(<Form lines={[]} totals={null} minorUnit={2} />);
+
+    expect(screen.queryByTestId("journal-markers")).not.toBeInTheDocument();
+  });
+
+  it("menandai jurnal yang diposting saat soft close", () => {
+    formPageSeed = { ...formPageSeed, posted_in_soft_closed: true };
+    render(<Form lines={[]} totals={null} minorUnit={2} />);
+
+    const markers = screen.getByRole("list", {
+      name: "finances.journal.markers.title",
+    });
+    expect(
+      within(markers).getByText(
+        "finances.journal.markers.posted_in_soft_closed",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(markers).queryByText(
+        "finances.journal.markers.posted_in_reopened_period",
+      ),
+    ).toBeNull();
+  });
+
+  it("menandai jurnal yang diposting di periode yang dibuka kembali, dan keduanya bila berlaku", () => {
+    formPageSeed = {
+      ...formPageSeed,
+      posted_in_soft_closed: true,
+      posted_in_reopened_period: true,
+    };
+    render(<Form lines={[]} totals={null} minorUnit={2} />);
+
+    expect(
+      screen.getByTestId("journal-marker-posted_in_soft_closed"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("journal-marker-posted_in_reopened_period"),
+    ).toHaveAttribute(
+      "title",
+      "finances.journal.marker_notices.posted_in_reopened_period",
+    );
+  });
 });
