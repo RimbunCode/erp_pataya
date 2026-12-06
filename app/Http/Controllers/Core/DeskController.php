@@ -6,20 +6,28 @@ use App\Enums\DeskType;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\DashboardWidgetRequest;
+use App\Models\Core\Chart;
+use App\Models\Core\Dashboard;
 use App\Models\Core\Desk;
 use App\Models\Core\DeskAssignable;
 use App\Models\Core\DeskMenuItem;
 use App\Models\Core\DeskUserPreference;
 use App\Models\Core\MenuItem;
+use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
 use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\Desk\DeskResolverService;
+use App\Services\Core\Desk\HiddenDashboardWidgets;
 use App\Services\Core\Desk\MenuItemUrlResolver;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 
@@ -515,6 +523,9 @@ class DeskController extends Controller {
                 ]),
         ]);
 
+        // Kartu dan chart yang model sumbernya tidak boleh dibaca pengguna tidak ditampilkan (SEC-18).
+        $dashboard->setRelation('widgets', $this->withoutUnreadableSources($dashboard->widgets, $request));
+
         $this->hydrateQuickListModels($dashboard->widgets);
 
         return Inertia::render('Dashboard/Dashboard', [
@@ -553,8 +564,7 @@ class DeskController extends Controller {
         abort_unless($desk, 404);
         abort_unless($this->canEditDashboard($desk, $request), 403);
 
-        $dashboard = $desk->resolveDashboard();
-        $rows      = $request->validated('widgets');
+        $rows = $request->validated('widgets');
 
         $textLikeSanitizer = new HTMLSanitizerService(extraAllowedTags: ['blockquote', 'pre', 'code', 's', 'u', 'hr']);
         // "p" wajib ada di whitelist — TipTap SELALU membungkus teks dalam
@@ -569,55 +579,179 @@ class DeskController extends Controller {
             $rows[$idx] = $this->sanitizeRowHtml($row, $textLikeSanitizer, $labelSanitizer);
         }
 
-        DB::beginTransaction();
-        $dashboard->widgets()->delete();
+        // Kartu dan chart yang disembunyikan dari pengguna ini (home()) tidak ikut terkirim, jadi tidak boleh terhapus.
+        // Pembacaan dan penulisan satu transaksi dengan kunci baris dasbor, supaya penyimpanan pengguna lain di antaranya
+        // tidak ikut tertimpa; permintaan yang ditolak (422) membatalkan transaksi, termasuk pembuatan dasbor kosong.
+        DB::transaction(function () use ($desk, $rows, $request) {
+            // Kunci baris desk dulu: dua simpan pertama bersamaan tidak membuat dua dasbor.
+            $desk      = Desk::query()->whereKey($desk->id)->lockForUpdate()->firstOrFail();
+            $dashboard = $desk->resolveDashboard();
+            Dashboard::query()->whereKey($dashboard->id)->lockForUpdate()->first();
 
-        $refToId   = [];
-        $createRow = function (array $row, int $order, ?string $parentId) use ($dashboard, &$refToId) {
-            // number-card-chart-redesign: `widget_id` (Widget lama) pecah
-            // jadi `number_card_id`/`chart_id`, dipilih sesuai `type` block
-            // (mutually exclusive per baris — Requirement 9.2).
-            $created = $dashboard->widgets()->create([
-                'type'           => $row['type'],
-                'number_card_id' => $row['type'] === 'card' ? ($row['numberCard']['id'] ?? null) : null,
-                'chart_id'       => $row['type'] === 'chart' ? ($row['chart']['id'] ?? null) : null,
-                'config'         => $row['config'] ?? null,
-                'width'          => $row['width'],
-                'order'          => $order,
-                'parent_id'      => $parentId,
-                'is_visible'     => $row['is_visible'] ?? true,
-            ]);
-            if (! empty($row['ref'])) {
-                $refToId[$row['ref']] = $created->id;
-            }
-        };
+            $existing  = $dashboard->widgets()->with(['numberCard', 'chart'])->get();
+            $hiddenIds = $existing
+                ->filter(fn (DashboardWidget $widget) => $this->sourceIsUnusable($this->widgetSource($widget), $request))
+                ->pluck('id')
+                ->all();
+            $rows       = $this->rejectUnusableSources($rows, $existing, $hiddenIds, $request);
+            $placements = HiddenDashboardWidgets::snapshot($existing, $hiddenIds);
 
-        // Pass 1: root — section, dan block manapun yang tidak dinestingkan.
-        foreach ($rows as $order => $row) {
-            if (empty($row['parent_ref'])) {
-                $createRow($row, $order, null);
-            }
-        }
-        // Pass 2: level-1 — link_card di dalam section, ATAU block lain
-        // (chart/text/shortcut/dst) di dalam section.
-        foreach ($rows as $order => $row) {
-            if (! empty($row['parent_ref']) && isset($refToId[$row['parent_ref']]) && ($row['type'] ?? null) !== 'link_card_item') {
-                $createRow($row, $order, $refToId[$row['parent_ref']]);
-            }
-        }
-        // Pass 3: level-2 — link_card_item. parent_ref-nya (menunjuk suatu
-        // link_card) baru pasti tersedia di $refToId setelah pass 2 selesai,
-        // karena link_card induknya bisa saja baru dibuat di pass 2 (kalau
-        // link_card itu sendiri berada di dalam section).
-        foreach ($rows as $order => $row) {
-            if (($row['type'] ?? null) === 'link_card_item') {
-                $createRow($row, $order, $refToId[$row['parent_ref']] ?? null);
-            }
-        }
+            // Baris yang `ref`-nya id widget terlihat yang sudah ada memperbarui widget itu di tempat (id tetap), sehingga
+            // `ref` di halaman yang belum dimuat ulang setelah menyimpan tidak basi. Baris lain membuat widget baru.
+            $reusable = $existing->reject(fn (DashboardWidget $widget) => \in_array($widget->id, $hiddenIds, true))->keyBy('id');
+            $keptIds  = [];
 
-        DB::commit();
+            $created   = [];
+            $refToId   = [];
+            $createRow = function (array $row, int $order, ?string $parentId) use ($dashboard, $reusable, &$keptIds, &$refToId, &$created) {
+                // number-card-chart-redesign: `widget_id` (Widget lama) pecah
+                // jadi `number_card_id`/`chart_id`, dipilih sesuai `type` block
+                // (mutually exclusive per baris — Requirement 9.2).
+                $attributes = [
+                    'type'           => $row['type'],
+                    'number_card_id' => $row['type'] === 'card' ? ($row['numberCard']['id'] ?? null) : null,
+                    'chart_id'       => $row['type'] === 'chart' ? ($row['chart']['id'] ?? null) : null,
+                    'config'         => $row['config'] ?? null,
+                    'width'          => $row['width'],
+                    'order'          => $order,
+                    'parent_id'      => $parentId,
+                    'is_visible'     => $row['is_visible'] ?? true,
+                ];
+
+                $ref    = $row['ref'] ?? null;
+                $widget = ! empty($ref) && $reusable->has($ref) && ! isset($keptIds[$ref]) ? $reusable->get($ref) : null;
+                if ($widget !== null) {
+                    $widget->update($attributes);
+                    $keptIds[$widget->id] = true;
+                } else {
+                    $widget = $dashboard->widgets()->create($attributes);
+                }
+                if (! empty($ref)) {
+                    $refToId[$ref] = $widget->id;
+                }
+                $created[] = ['id' => $widget->id, 'ref' => $ref, 'type' => $row['type'], 'parent_id' => $parentId, 'order' => $order];
+            };
+
+            // Pass 1: root — section, dan block manapun yang tidak dinestingkan.
+            foreach ($rows as $order => $row) {
+                if (empty($row['parent_ref'])) {
+                    $createRow($row, $order, null);
+                }
+            }
+            // Pass 2: level-1 — link_card di dalam section, ATAU block lain
+            // (chart/text/shortcut/dst) di dalam section.
+            foreach ($rows as $order => $row) {
+                if (! empty($row['parent_ref']) && isset($refToId[$row['parent_ref']]) && ($row['type'] ?? null) !== 'link_card_item') {
+                    $createRow($row, $order, $refToId[$row['parent_ref']]);
+                }
+            }
+            // Pass 3: level-2 — link_card_item. parent_ref-nya (menunjuk suatu
+            // link_card) baru pasti tersedia di $refToId setelah pass 2 selesai,
+            // karena link_card induknya bisa saja baru dibuat di pass 2 (kalau
+            // link_card itu sendiri berada di dalam section).
+            foreach ($rows as $order => $row) {
+                if (($row['type'] ?? null) === 'link_card_item') {
+                    $createRow($row, $order, $refToId[$row['parent_ref']] ?? null);
+                }
+            }
+
+            // Widget terlihat yang tidak dikirim lagi dihapus; widget tersembunyi tidak disentuh.
+            $dashboard->widgets()
+                ->whereNotIn('id', [...$hiddenIds, ...array_column($created, 'id')])
+                ->delete();
+
+            // Widget tersembunyi kembali ke section pada urutannya semula; bila section lamanya dibuang pengguna,
+            // widget itu pindah ke tingkat atas.
+            HiddenDashboardWidgets::restore($placements, $created);
+        });
 
         return response()->noContent();
+    }
+
+    private function widgetSource(DashboardWidget $widget): ?Model {
+        return match ($widget->type) {
+            'card'  => $widget->numberCard,
+            'chart' => $widget->chart,
+            default => null,
+        };
+    }
+
+    /**
+     * Kartu/chart yang model sumbernya tidak boleh dipakai pengguna ini (izin baca, aturan model terbatas).
+     */
+    private function sourceIsUnusable(?Model $source, Request $request): bool {
+        $class = WidgetSourceAccess::canonical($source?->model_class);
+
+        return $class !== null && ! WidgetSourceAccess::canUse($request, $class);
+    }
+
+    /**
+     * Baris card/chart yang menunjuk kartu/chart yang tidak boleh dipakai pengguna: baris baru ditolak (422); baris
+     * lama yang sudah tersimpan dan tersembunyi darinya (tidak ikut terkirim oleh `home()`) dilepas dari payload
+     * karena widget aslinya tetap dipertahankan.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  Collection<int, DashboardWidget>  $existing
+     * @param  list<string>  $hiddenIds
+     * @return list<array<string, mixed>>
+     *
+     * @throws ValidationException
+     */
+    private function rejectUnusableSources(array $rows, Collection $existing, array $hiddenIds, Request $request): array {
+        $cardIds  = [];
+        $chartIds = [];
+        foreach ($rows as $row) {
+            if ($row['type'] === 'card' && ! empty($row['numberCard']['id'])) {
+                $cardIds[] = $row['numberCard']['id'];
+            } elseif ($row['type'] === 'chart' && ! empty($row['chart']['id'])) {
+                $chartIds[] = $row['chart']['id'];
+            }
+        }
+        $cards  = NumberCard::query()->whereIn('id', $cardIds)->get()->keyBy('id');
+        $charts = Chart::query()->whereIn('id', $chartIds)->get()->keyBy('id');
+        $hidden = $existing->whereIn('id', $hiddenIds)->keyBy('id');
+
+        $errors = [];
+        foreach ($rows as $idx => $row) {
+            [$field, $sourceId, $source] = match ($row['type']) {
+                'card'  => ['numberCard.id', $row['numberCard']['id'] ?? null, $cards->get($row['numberCard']['id'] ?? null)],
+                'chart' => ['chart.id', $row['chart']['id'] ?? null, $charts->get($row['chart']['id'] ?? null)],
+                default => [null, null, null],
+            };
+            if ($source === null || ! $this->sourceIsUnusable($source, $request)) {
+                continue;
+            }
+
+            $keptWidget = $hidden->get($row['ref'] ?? null);
+            if ($keptWidget !== null && $keptWidget->type === $row['type'] && ($keptWidget->number_card_id ?? $keptWidget->chart_id) === $sourceId) {
+                unset($rows[$idx]);
+
+                continue;
+            }
+
+            $errors["widgets.{$idx}.{$field}"] = __('validation.exists', ['attribute' => $field]);
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return \array_values($rows);
+    }
+
+    /**
+     * @param  Collection<int, DashboardWidget>  $widgets
+     * @return Collection<int, DashboardWidget>
+     */
+    private function withoutUnreadableSources(Collection $widgets, Request $request): Collection {
+        return $widgets
+            ->reject(fn (DashboardWidget $widget) => $this->sourceIsUnusable($this->widgetSource($widget), $request))
+            ->each(function (DashboardWidget $widget) use ($request) {
+                if ($widget->relationLoaded('children')) {
+                    $widget->setRelation('children', $this->withoutUnreadableSources($widget->children, $request));
+                }
+            })
+            ->values();
     }
 
     /**

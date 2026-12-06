@@ -4,6 +4,8 @@ namespace App\Services\Core;
 
 use App\Models\Core\Chart;
 use App\Models\Core\NumberCard;
+use App\Services\Core\WidgetSource\FilterAccess;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 
 /**
  * Requirement H (optimasi dashboard): warming cache PROAKTIF utk Number Card/
@@ -53,13 +55,18 @@ class DashboardCacheWarmerService {
             ->whereHas('dashboardWidgets', fn ($q) => $q->where('is_visible', true))
             ->get();
 
+        $warmed = 0;
         foreach ($cards as $card) {
-            $filters = $card->filters ?? [];
-            $value   = $this->numberCardService->getValue($card, $filters);
+            $filters = $this->warmableFilters($card->model_class, $card->filters);
+            if ($filters === null) {
+                continue;
+            }
+            $value = $this->numberCardService->getValue($card, $filters);
             $this->numberCardService->getPercentageDifference($card, $filters, $value);
+            $warmed++;
         }
 
-        return $cards->count();
+        return $warmed;
     }
 
     private function warmCharts(): int {
@@ -70,10 +77,39 @@ class DashboardCacheWarmerService {
             ->whereHas('dashboardWidgets', fn ($q) => $q->where('is_visible', true))
             ->get();
 
+        $warmed = 0;
         foreach ($charts as $chart) {
-            $this->chartService->getData($chart, $chart->filters ?? [], $checker, []);
+            $filters = $this->warmableFilters($chart->model_class, $chart->filters);
+            if ($filters === null) {
+                continue;
+            }
+            $this->chartService->getData($chart, $filters, $checker, []);
+            $warmed++;
         }
 
-        return $charts->count();
+        return $warmed;
+    }
+
+    /**
+     * Filter yang dipakai warming harus SAMA dengan yang dikirim controller ke service (pohon yang sudah disaring
+     * `FilterAccess`), supaya kunci cache-nya sama dan warming berguna. Null bila hasilnya tidak dipakai bersama:
+     * model terbatas (buku besar, baris laporan, data keuangan) dan filter yang menjangkau model lain dihitung per
+     * pemirsa sesuai izin dan cabang aktifnya (SEC-18).
+     *
+     * @return array<string,mixed>|null
+     */
+    private function warmableFilters(mixed $modelClass, mixed $filters): ?array {
+        $filters = \is_array($filters) ? $filters : [];
+        $class   = WidgetSourceAccess::canonical($modelClass);
+        if ($class === null) {
+            return $filters;
+        }
+        if (WidgetSourceAccess::isRestricted($class)) {
+            return null;
+        }
+
+        $sanitized = FilterAccess::sanitize($class, $filters, null);
+
+        return $sanitized['relational'] ? null : $sanitized['tree'];
     }
 }

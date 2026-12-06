@@ -191,6 +191,19 @@ class AccountBalanceMirrorHiddenTest extends TestCase {
         $this->assertSame((float) $unfiltered, (float) $filtered->json('value'), 'Filter atas balance_amount diabaikan, bukan dipakai untuk menebak saldo.');
     }
 
+    public function test_a_stored_number_card_summing_the_mirror_returns_zero_instead_of_the_balance(): void {
+        $this->postSomething();
+        $card = NumberCard::create([
+            'label'       => 'Kartu Lama', 'source_type' => 'document_type', 'function' => 'sum', 'aggregate_function_based_on' => 'balance_amount',
+            'model_class' => Account::class, 'is_shared_all' => true, 'show_percentage_stats' => false,
+        ]);
+
+        $response = $this->http(Account::class, NumberCard::class)->withHeader('Accept', 'application/json')->post(route('numberCards.getValue', $card), []);
+
+        $response->assertOk();
+        $this->assertSame(0.0, (float) $response->json('value'));
+    }
+
     public function test_new_audit_log_entries_do_not_carry_the_mirror(): void {
         $this->postSomething();
         Event::fake([AuditableModelSaved::class]);
