@@ -27,6 +27,8 @@ class NumberCardBranchScopeTest extends TestCase {
         parent::setUp();
 
         $this->setUpFinanceFixtures([StockEntry::class]);
+        $this->allowLegacyLedgerRows();
+        $this->useUnaffiliatedUser();
         $this->withoutVite();
 
         $this->otherBranch = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL']);
@@ -36,7 +38,7 @@ class NumberCardBranchScopeTest extends TestCase {
         $this->makeRow($cash, $against, $this->branch->id, 111);
         $this->makeRow($cash, $against, $this->otherBranch->id, 222);
 
-        $this->user->branches()->attach([$this->branch->id, $this->otherBranch->id]);
+        $this->user->branches()->syncWithoutDetaching([$this->branch->id, $this->otherBranch->id]);
         BranchScopeCache::forget();
     }
 
