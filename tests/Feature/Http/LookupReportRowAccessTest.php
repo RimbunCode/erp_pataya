@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Report\SalesReportRow;
@@ -88,7 +89,9 @@ class LookupReportRowAccessTest extends TestCase {
     public function test_every_report_row_model_is_available_with_the_source_module_permission(): void {
         foreach (app(ReportCatalog::class)->all() as $definition) {
             foreach ($this->calls($definition->rowModel) as [$route, $payload]) {
-                $this->actingWith([$definition->permissionModel => [true, false]])->postJson(route($route), $payload)->assertOk();
+                // Beberapa laporan berbagi model baris (buku besar dan laporan pihak memakai LedgerLineRow): endpoint
+                // lookup memakai izin penjaga model baris itu (data setara buku besar), bukan izin modul laporannya.
+                $this->actingWith([$definition->rowModel::lookupPermissionModel() => [true, false]])->postJson(route($route), $payload)->assertOk();
             }
         }
     }
@@ -97,15 +100,24 @@ class LookupReportRowAccessTest extends TestCase {
      * Model baris laporan baru wajib terdaftar di katalog dan memakai penjaga lookup, supaya tidak bocor lagi.
      */
     public function test_report_row_guard_matches_the_report_catalog(): void {
-        $catalog = collect(app(ReportCatalog::class)->all())->pluck('permissionModel', 'rowModel')->all();
+        // Satu model baris bisa dipakai beberapa laporan dengan izin berbeda (LedgerLineRow: buku besar memakai
+        // GeneralLedger, laporan pihak memakai Sales/Purchase Invoice); penjaga lookup harus memakai salah satunya.
+        $catalog = collect(app(ReportCatalog::class)->all())
+            ->groupBy('rowModel')
+            ->map(fn ($definitions) => $definitions->pluck('permissionModel')->unique()->values()->all())
+            ->all();
         $classes = collect(File::files(app_path('Models/Report')))
             ->map(fn ($file) => 'App\\Models\\Report\\' . $file->getFilenameWithoutExtension())
             ->all();
 
         $this->assertEqualsCanonicalizing(array_keys($catalog), $classes);
-        foreach ($catalog as $rowModel => $permissionModel) {
+        foreach ($catalog as $rowModel => $permissionModels) {
             $this->assertTrue(method_exists($rowModel, 'lookupRequiresSelectPermission') && $rowModel::lookupRequiresSelectPermission(), $rowModel);
-            $this->assertSame($permissionModel, $rowModel::lookupPermissionModel(), $rowModel);
+            $this->assertContains($rowModel::lookupPermissionModel(), $permissionModels, $rowModel);
+            if (count($permissionModels) > 1) {
+                // Data buku besar: izin lookup tidak boleh lebih longgar daripada izin `GeneralLedger`.
+                $this->assertSame(GeneralLedger::class, $rowModel::lookupPermissionModel(), $rowModel);
+            }
             $this->assertTrue($rowModel::lookupRejectsOnlyCreator(), $rowModel);
         }
     }
