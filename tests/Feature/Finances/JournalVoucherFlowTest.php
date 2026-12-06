@@ -28,6 +28,7 @@ use App\Services\Finances\Ledger\JournalReversalService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -36,7 +37,7 @@ use Tests\TestCase;
  * disetujui, tidak ada jurnal maupun baris GL.
  */
 class JournalVoucherFlowTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private Account $cash;
     private Account $revenue;
@@ -228,7 +229,11 @@ class JournalVoucherFlowTest extends TestCase {
     public function test_closed_period_is_rejected_when_enforcement_is_on(): void {
         $periods = app(FiscalPeriodService::class);
         $periods->generateYear(2026);
-        $periods->close($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')));
+        // Soft close (siklus Fase 6): pengguna uji tidak memegang `post_in_soft_closed`, jadi voucher tetap ditolak.
+        $this->setCloseSequential(false);
+        $closer = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($closer, ['close_period']);
+        $periods->softClose($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
         $this->enforceFiscalPeriods();
 
         $this->http()->postJson(route('journalVouchers.store'), $this->payload())
@@ -427,7 +432,11 @@ class JournalVoucherFlowTest extends TestCase {
         $this->enforceFiscalPeriods();
         $this->submit($voucher);
 
-        $periods->close($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')));
+        // Soft close (siklus Fase 6): pengguna uji tidak memegang `post_in_soft_closed`, jadi voucher tetap ditolak.
+        $this->setCloseSequential(false);
+        $closer = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($closer, ['close_period']);
+        $periods->softClose($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
 
         $approval = ApprovalInstance::query()->where('document_id', $voucher->id)->firstOrFail();
         $this->actingAs($approver)

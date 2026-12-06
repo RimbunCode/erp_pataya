@@ -10,6 +10,9 @@ return [
         'range_not_configured' => 'The tax invoice serial range is not configured. Contact an administrator to set the range in Finance Settings.',
         'range_exhausted'      => 'The allocated tax invoice serial range is exhausted. Contact an administrator to obtain a new range from DJP.',
     ],
+    'closing' => [
+        'pending_doc_check_types_invalid' => 'Pending-document check types must be posting document types.',
+    ],
     'aging' => [
         'title'  => 'Receivable/Payable Aging',
         'limits' => 'Age Limits (days)',

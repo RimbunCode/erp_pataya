@@ -23,8 +23,9 @@ import { format } from "date-fns";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 /**
- * Dialog buka/tutup periode: alasan opsional (dicatat di log audit,
- * `data_after.reason`), lalu `PUT fiscalPeriods.close|open`.
+ * Dialog soft close/buka kembali periode: alasan opsional pada soft close dan WAJIB pada pembukaan kembali (dicatat di
+ * log audit dan riwayat transisi; kewajibannya divalidasi server dan galatnya tampil pada kolom alasan), lalu
+ * `PUT fiscalPeriods.close|open`.
  * @param {object} props
  * @param {{period: object, action: "close"|"open"} | null} props.target
  * @param {() => void} props.onClose

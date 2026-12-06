@@ -8,11 +8,13 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\Journal;
 use App\Models\Inventory\StockEntry;
+use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -20,9 +22,10 @@ use Tests\TestCase;
  * transaksi di periode tak terdefinisi untuk peringatan penegakan.
  */
 class FiscalPeriodControllerTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private FiscalPeriodService $periods;
+    private User $admin;
 
     protected function setUp(): void {
         parent::setUp();
@@ -30,28 +33,29 @@ class FiscalPeriodControllerTest extends TestCase {
 
         $this->setUpFinanceFixtures([Journal::class, FiscalYear::class, FiscalPeriod::class, StockEntry::class]);
         $this->periods = app(FiscalPeriodService::class);
+
+        // Pelaku untuk persiapan lewat service (memegang izin penutupan di database); pengguna uji `$this->user`
+        // hanya memegang izin yang diminta tiap `actingWith`. Urutan penutupan (D-23) dimatikan di sini: tes ini
+        // menutup bulan sembarang, urutannya diuji di `FiscalPeriodStatusTest`.
+        $this->admin = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($this->admin, ['close_period', 'reopen_period']);
+        $this->setCloseSequential(false);
     }
 
     /**
+     * Izin diberikan lewat peran di database (sumber tunggal izin, dibaca middleware dan `FiscalPeriodService`).
+     *
      * @param  list<string>  $permissions  izin FiscalPeriod
      * @param  list<string>  $settingPermissions  izin FinanceSetting
-     * @return array<string, mixed>
      */
-    private function permissionSession(array $permissions, array $settingPermissions = []): array {
-        $entry = fn (string $model, array $flags) => [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => array_fill_keys($flags, true)]]];
+    private function actingWith(array $permissions, array $settingPermissions = [], bool $onlyCreator = false): static {
+        $this->revokeAllRoles($this->user);
+        $this->grantFiscalPeriodPermissions($this->user, $permissions, $onlyCreator);
+        if ($settingPermissions !== []) {
+            $this->grantModelPermissions($this->user, FinanceSetting::class, $settingPermissions);
+        }
 
-        return [
-            'permissions' => [
-                FiscalPeriod::class => $entry(FiscalPeriod::class, $permissions),
-                ...($settingPermissions === [] ? [] : [FinanceSetting::class => $entry(FinanceSetting::class, $settingPermissions)]),
-            ],
-            'permissions_version' => '0|0|0|0',
-            'currentBranch'       => null,
-        ];
-    }
-
-    private function actingWith(array $permissions, array $settingPermissions = []): static {
-        return $this->withSession($this->permissionSession($permissions, $settingPermissions))->withCookie('lang', 'en')->actingAs($this->user);
+        return $this->withCookie('lang', 'en')->actingAs($this->user);
     }
 
     private function period(string $name): FiscalPeriod {
@@ -64,7 +68,7 @@ class FiscalPeriodControllerTest extends TestCase {
 
     public function test_index_lists_years_periods_and_flags(): void {
         $this->periods->generateYear(2026);
-        $this->periods->close($this->period('2026-01'));
+        $this->periods->softClose($this->period('2026-01'), $this->admin);
 
         $this->actingWith(['select', 'close_period'], ['write'])->get(route('fiscalPeriods.index'))
             ->assertOk()
@@ -73,7 +77,7 @@ class FiscalPeriodControllerTest extends TestCase {
                 ->has('fiscalYears', 1)
                 ->where('fiscalYears.0.name', '2026')
                 ->has('fiscalYears.0.periods', 12)
-                ->where('fiscalYears.0.periods.0.status', 'closed')
+                ->where('fiscalYears.0.periods.0.status', 'soft_closed')
                 ->where('fiscalYears.0.periods.1.status', 'open')
                 ->where('enforceFiscalPeriod', false)
                 ->where('canClose', true)
@@ -145,7 +149,7 @@ class FiscalPeriodControllerTest extends TestCase {
             ->assertRedirect();
 
         $closed = $this->period('2026-03');
-        $this->assertSame('closed', $closed->status);
+        $this->assertSame('soft_closed', $closed->status);
         $this->assertSame($this->user->id, $closed->closed_by_id);
         $this->assertNotNull($closed->closed_at);
 
@@ -171,11 +175,40 @@ class FiscalPeriodControllerTest extends TestCase {
 
     public function test_reopen_requires_reopen_period_permission(): void {
         $this->periods->generateYear(2026);
-        $this->periods->close($this->period('2026-03'));
+        $this->periods->softClose($this->period('2026-03'), $this->admin);
 
         $this->actingWith(['select', 'close_period'])->put(route('fiscalPeriods.open', $this->period('2026-03')))->assertForbidden();
 
-        $this->assertSame('closed', $this->period('2026-03')->status);
+        $this->assertSame('soft_closed', $this->period('2026-03')->status);
+    }
+
+    public function test_reopen_requires_a_reason(): void {
+        $this->periods->generateYear(2026);
+        $this->periods->softClose($this->period('2026-03'), $this->admin);
+
+        $this->actingWith(['select', 'reopen_period'])->put(route('fiscalPeriods.open', $this->period('2026-03')), ['reason' => '  '])
+            ->assertSessionHasErrors('reason');
+
+        $this->assertSame('soft_closed', $this->period('2026-03')->status);
+    }
+
+    public function test_reopening_a_hard_closed_period_returns_it_to_soft_closed(): void {
+        $this->periods->generateYear(2026);
+        $period = $this->period('2026-03');
+        $period->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED, 'hard_closed_at' => now()])->save();
+
+        $this->actingWith(['select', 'reopen_period'])->put(route('fiscalPeriods.open', $period), ['reason' => 'Koreksi pajak'])->assertRedirect();
+
+        $this->assertSame('soft_closed', $this->period('2026-03')->status);
+    }
+
+    public function test_users_who_can_only_reach_the_period_through_creator_scope_are_refused(): void {
+        $this->periods->generateYear(2026);
+
+        // Izin hanya-pembuat tidak cukup untuk aksi penutupan: periode tidak punya pembuat, controller menolaknya.
+        $this->actingWith(['select', 'close_period'], [], onlyCreator: true)
+            ->put(route('fiscalPeriods.close', $this->period('2026-03')))->assertForbidden();
+        $this->assertSame('open', $this->period('2026-03')->status);
     }
 
     public function test_status_actions_ignore_attributes_other_than_reason(): void {

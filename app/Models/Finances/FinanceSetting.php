@@ -83,6 +83,8 @@ class FinanceSetting extends ModuleSetting {
             'payment_allocation_enabled'     => 'boolean',
             'payment_tolerance'              => 'decimal:4',
             'aging_buckets'                  => 'array',
+            'close_sequential'               => 'boolean',
+            'pending_doc_check_types'        => 'array',
         ];
     }
 
@@ -127,6 +129,11 @@ class FinanceSetting extends ModuleSetting {
             'payment_tolerance'          => 0,
             // Finance Fase 5, Requirement 7.1 (`finance_aging_buckets`): batas hari umur piutang/utang; null = bawaan.
             'aging_buckets' => AgingBuckets::DEFAULT,
+            // Finance Fase 6, Task 2.4: `finance_close_sequential` (D-23, 4 Desember 2026: penutupan berurutan, default
+            // true) dan `finance_pending_doc_check_types` (jenis dokumen yang diperiksa `PendingDocumentsCheck`, Task 4;
+            // null = bawaan check itu).
+            'close_sequential'        => true,
+            'pending_doc_check_types' => null,
         ];
     }
 
@@ -144,6 +151,13 @@ class FinanceSetting extends ModuleSetting {
             // (keputusan pemilik produk 2026-11-28). Kolom NOT NULL: null ditolak validasi (422).
             'fx_max_age_days'  => ['sometimes', 'required', 'integer', 'min:0', 'max:3650'],
             'fx_allow_inverse' => ['sometimes', 'required', 'boolean'],
+            // Penutupan periode (Finance Fase 6, Task 2.4). Kolom NOT NULL: null ditolak validasi (422).
+            'close_sequential'        => ['sometimes', 'required', 'boolean'],
+            'pending_doc_check_types' => ['sometimes', 'nullable', 'array', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (array_diff(\is_array($value) ? $value : [], PostingDocumentType::values()) !== []) {
+                    $fail(__('finances/setting.closing.pending_doc_check_types_invalid'));
+                }
+            }],
             // Umur piutang/utang (Finance Fase 5, Requirement 7.1): tiga batas hari yang naik; kosong = bawaan. Satu
             // aturan untuk seluruh array, karena halaman setting mengirim balik setiap kunci aturan.
             'aging_buckets' => ['sometimes', 'nullable', static function (string $attribute, mixed $value, Closure $fail): void {

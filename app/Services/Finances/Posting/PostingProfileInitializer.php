@@ -41,11 +41,12 @@ final class PostingProfileInitializer {
      *     missing: array<string, string>,
      *     master: list<string>,
      *     tax: array{accounts: list<string>, unmapped_roles: list<string>},
-     *     settlement: array{unmapped_roles: list<string>}
+     *     settlement: array{unmapped_roles: list<string>},
+     *     closing: array{unmapped_roles: list<string>, equity_candidates: list<string>}
      * }
      */
     public function analyze(): array {
-        $report = ['resolved' => [], 'ambiguous' => [], 'missing' => [], 'master' => [], 'tax' => $this->analyzeTax(), 'settlement' => $this->analyzeSettlement()];
+        $report = ['resolved' => [], 'ambiguous' => [], 'missing' => [], 'master' => [], 'tax' => $this->analyzeTax(), 'settlement' => $this->analyzeSettlement(), 'closing' => $this->analyzeClosing()];
 
         foreach (AccountRole::cases() as $role) {
             $pair = $role->legacyPair();
@@ -123,6 +124,29 @@ final class PostingProfileInitializer {
                 array_map(static fn (AccountRole $role): string => $role->value, $roles),
                 static fn (string $role): bool => ! \in_array($role, $mapped, true),
             )),
+        ];
+    }
+
+    /**
+     * Peran penutupan periode (Finance Fase 6, Requirement 4.10 dan 6.9) yang belum dipetakan pada profil `active`
+     * yang berlaku hari ini, read-only: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`. Tidak
+     * pernah dipetakan otomatis. `retained_earnings` dipilih operator atau akuntan sebelum tutup tahun (D-24, 4
+     * Desember 2026), dan akun "Laba" pada seeder adalah akun GRUP sehingga tidak dapat diposting: `equity_candidates`
+     * hanya memuat akun ekuitas aktif non-grup tanpa tipe khusus (mis. bukan akun pembukaan stok) sebagai bahan
+     * pilihan, bukan usulan.
+     *
+     * @return array{unmapped_roles: list<string>, equity_candidates: list<string>}
+     */
+    private function analyzeClosing(): array {
+        $roles  = [AccountRole::UnrealizedFxGain, AccountRole::UnrealizedFxLoss, AccountRole::RetainedEarnings];
+        $mapped = $this->mappedRolesOfLatestProfile();
+
+        return [
+            'unmapped_roles' => array_values(array_map(
+                static fn (AccountRole $role): string => $role->value,
+                array_filter($roles, static fn (AccountRole $role): bool => ! \in_array($role->value, $mapped, true)),
+            )),
+            'equity_candidates' => $this->accountLabels(Account::query()->where('root_type', 'equity')->whereNull('account_type'))->all(),
         ];
     }
 

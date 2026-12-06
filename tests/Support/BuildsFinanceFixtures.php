@@ -25,6 +25,7 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\PartyLineBackfillLog;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Database\Eloquent\Model;
@@ -390,6 +391,14 @@ trait BuildsFinanceFixtures {
                 $this->assertSame($expectedDate, $match->transaction_date->toDateString(), 'transaction_date GL');
             }
         }
+    }
+
+    /**
+     * Hari pembukuan yang diharapkan untuk dokumen yang tanggal pembukuannya mengikuti tanggal dokumen (D-21, 4 Desember
+     * 2026: Sales Invoice dan Purchase Invoice): hari `date` dokumen dalam zona waktu perusahaan.
+     */
+    protected function bookingDay(Model $document): string {
+        return app(FiscalPeriodService::class)->businessDay($document->date);
     }
 
     protected function assertPostingStatus(Model $document, string $status): void {

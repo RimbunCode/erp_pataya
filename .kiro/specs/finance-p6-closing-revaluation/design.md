@@ -8,12 +8,14 @@ Fakta kode yang membentuk desain:
 
 | Fakta | Dampak |
 |---|---|
-| Invoice memposting dengan `transaction_date = now()` saat approve (F-19) | Makna "periode" bergantung D-21; fase ini membuat penegakan bergantung setting dan tidak mengubah tanggal tanpa keputusan |
+| Invoice memposting dengan `transaction_date = now()` saat approve (F-19) | D-21 (4 Desember 2026) memutuskan tanggal pembukuan = tanggal dokumen; diterapkan pada Sales/Purchase Invoice di putaran 1 lewat `FiscalPeriodService::bookingDate()`; penegakan tetap bergantung setting |
 | Posting asinkron (D-1) | Blocking check pertama = tidak ada `GlPostingStatus` pending/failed |
 | Fase 1: `fiscal_periods.status ∈ {open, closed}`, penegakan di `FiscalPeriodService::assertOpen` | Diperluas menjadi tiga status + `assertCanPost` |
 | `accounts.currency_code` ada; jurnal valas membawa `foreign_*` (Fase 4) | Sumber saldo asing untuk revaluasi |
 | `FxEngine` + tipe kurs `closing` (Fase 4) | Kurs revaluasi |
 | Aging/Neraca (Fase 5) sudah memuat Laba Berjalan virtual | Penutupan tahun harus menjaga Neraca benar |
+
+**Keputusan pemilik produk 4 Desember 2026 (D-21 sampai D-24, Q-P6-1 sampai Q-P6-3)** tercatat di `requirements.md` (bagian "Keputusan dan Pertanyaan") dan decision log; rincian yang diterapkan sementara dan menunggu persetujuan diberi nomor U-6-n di sana.
 
 Prinsip: **(1)** penutupan tidak pernah mengubah jurnal terposting — semua koreksi adalah jurnal baru; **(2)** blocking check tidak dapat di-override; **(3)** semua operasi idempoten dan teraudit; **(4)** penegakan dapat dimatikan lewat setting.
 
@@ -94,6 +96,8 @@ public function assertCanPost(CarbonInterface $date, ?User $user, JournalDraft $
 | `hard_closed` | siapa pun | `ClosedPeriodException` |
 | tidak ada periode (enforce aktif) | — | `ClosedPeriodException` (periode tak terdefinisi) |
 
+`hard_closed` menolak juga bila `allowSoftClosed` diisi: satu-satunya jalan pada hard close adalah membukanya kembali. Izin `post_in_soft_closed` dibaca dari peran pengguna di database (`FiscalPeriodService::userHolds()`), bukan sesi, dan izin hanya-pembuat tidak cukup. Penanda `posted_in_soft_closed`/`posted_in_reopened_period` dihitung `JournalService` dari periode yang dikembalikan, baik penegakan aktif maupun tidak.
+
 `JournalDraft` mendapat properti `allowSoftClosed` (default `false`), hanya diisi oleh `FxRevaluationService`, `YearEndClosingService`, dan pembalikan terjadwal. Pengguna diambil dari `Auth::user()`; jurnal yang diposting pada periode yang pernah dibuka kembali ditandai `posted_in_reopened_period`.
 
 ### Status periode dan transisi
@@ -107,7 +111,7 @@ stateDiagram-v2
     hard_closed --> soft_closed: buka kembali (izin reopen_period, alasan, tahun belum ditutup)
 ```
 
-Setiap transisi: `lockForUpdate` periode → validasi izin/prasyarat → ubah status → tulis `fiscal_period_transitions` → log audit → (buka kembali) notifikasi. Hasil `runChecks` disimpan di `period_close_runs` dan hanya valid selama tidak ada jurnal baru pada periode setelah `started_at` (Req. 2.7): dicek lewat `MAX(journals.posted_at)` periode vs `run.started_at`.
+Setiap transisi: `lockForUpdate` seluruh periode tahun fiskal itu (urutan tanggal, anti-deadlock) → validasi izin pelaku (peran di database) → idempotensi/konflik terhadap status yang dilihat pemanggil → gerbang hard close → urutan D-23 → ubah status → tulis `fiscal_period_transitions` → log audit (`soft_closed`, `hard_closed`, `reopened`) → (buka kembali, sesudah transaksi) notifikasi in-app ke pemegang `close_period` lewat `PeriodReopenedNotification`. API: `softClose()`, `hardClose()`, `reopen()` pada `FiscalPeriodService`; `reopen()` menentukan tujuan dari status yang dilihat pemanggil (hard→soft, soft→open) dan alasan wajib. Hard close belum punya rute (menunggu Task 4-5) dan menolak tanpa putaran pemeriksaan yang segar (gagal tertutup). Hasil `runChecks` disimpan di `period_close_runs` dan hanya valid selama tidak ada jurnal baru pada periode setelah `started_at` (Req. 2.7): dicek lewat `MAX(journals.posted_at)` periode vs `run.started_at`.
 
 ### `PeriodCloseCheck`
 
@@ -166,9 +170,9 @@ final class YearEndClosingService {
 
 **Risiko yang wajib ditutup (Requirement 6.10, dari review Fase 5, 5 Desember 2026):** `LedgerEarnings` dan isi Laba Rugi Fase 5 membaca baris yang sama (`report_ledger_line_view` / `BalanceReader`). Bila pengecualian `is_closing` hanya dipasang di satu tempat bersama, atau tidak dipasang, laba tahun tertutup terbaca nol dan `pl_earnings` tetap lulus. Pembanding harus mengecualikan `is_closing` sendiri (atau ada pemeriksaan yang gagal saat baris penutup masuk Laba Rugi), dibuktikan dengan test yang sengaja melepas pengecualian pada isi laporan.
 
-### Kebijakan tanggal pembukuan (D-21)
+### Kebijakan tanggal pembukuan (D-21, diputuskan 4 Desember 2026)
 
-Fase ini hanya menyiapkan *titik ekstensi*: pabrik konteks posting (Fase 2) mendapat metode `bookingDate()` yang default-nya mengembalikan perilaku sekarang (`now()` saat approve). Bila D-21 = tanggal dokumen, implementasi `bookingDate()` per dokumen diganti ke `date` dokumen dan `assertCanPost` menolak approve untuk tanggal pada periode tertutup. Tanpa keputusan, tidak ada perubahan perilaku.
+Tanggal pembukuan = tanggal dokumen. `FiscalPeriodService::bookingDate($date)` mengembalikan pukul 12.00 pada hari dokumen dalam zona waktu perusahaan; `SalesInvoiceService::onApproved` dan `PurchaseInvoiceService::onApproved` memakainya untuk event posting, event pelepasan aset, dan pemeriksaan peran withholding, dan `GlPostingStatusController` memakainya pada ulangan posting Purchase Invoice. `FiscalPeriodService::assertDocumentDateCanBePosted()` menolak approve (sebelum efek apa pun, bila penegakan aktif) untuk tanggal pada periode tertutup atau tanpa periode. Rincian dampak per titik posting ada di `task-1-findings.md`. Titik posting lain tetap `now()` sampai ada keputusan (U-6-4). `PostingDateMismatchCheck` tidak dibuat.
 
 ## Data Models
 
@@ -241,7 +245,7 @@ Peran baru di `AccountRole`: `unrealized_fx_gain`, `unrealized_fx_loss`, `retain
 
 | Risiko | Mitigasi |
 |---|---|
-| D-21 belum diputuskan, makna periode kabur | Tidak mengubah tanggal posting; check peringatan; penegakan produksi menunggu keputusan |
+| Tanggal pembukuan titik posting selain invoice masih `now()` (U-6-4) | Pendapatan dan harga pokok dapat jatuh pada bulan berbeda di sekitar pergantian bulan; dicatat sebagai pertanyaan, penegakan produksi menunggu keputusan dan staging |
 | Revaluasi merusak sub-ledger | Baris revaluasi membawa pihak/referensi; P-4; rekonsiliasi sebagai blocking check |
 | Auto-reversal gagal (periode tujuan tertutup) | Blocking check di periode tujuan; alarm; pembalikan manual lewat UI |
 | Kebocoran lintas-tahun pada jurnal penutup (P&L tahun lain ikut) | Saldo dihitung per rentang tahun fiskal; test P-7 dengan dua tahun |
@@ -251,4 +255,4 @@ Peran baru di `AccountRole`: `unrealized_fx_gain`, `unrealized_fx_loss`, `retain
 
 ## Konfirmasi yang Masih Diperlukan
 
-D-21, D-22, D-23, D-24, Q-P6-1…3 (lihat requirements).
+D-21 sampai D-24 dan Q-P6-1 sampai Q-P6-3 sudah diputuskan pada 4 Desember 2026 (pemilik produk menyetujui). Yang masih menunggu adalah usulan U-6-1 sampai U-6-11 (lihat `requirements.md`, bagian "Keputusan dan Pertanyaan").

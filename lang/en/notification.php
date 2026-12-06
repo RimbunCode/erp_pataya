@@ -45,6 +45,10 @@ return [
             'message' => 'ToDo :document passed its due date :days day(s) ago (:due_date).',
         ],
     ],
+    'period_reopened' => [
+        'title'   => 'Fiscal Period Reopened',
+        'message' => ':user reopened period :period (:from to :to). Reason: :reason',
+    ],
     'todo_auto_closed' => [
         'title'   => 'ToDo Closed Automatically',
         'message' => 'ToDo :document was automatically closed after its due date passed.',

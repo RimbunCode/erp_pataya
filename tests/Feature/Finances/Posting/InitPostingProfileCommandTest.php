@@ -88,6 +88,34 @@ class InitPostingProfileCommandTest extends TestCase {
         $this->assertNotContains('receivable', $report['master']);
     }
 
+    public function test_closing_roles_are_reported_and_never_mapped_automatically(): void {
+        // Akun "Laba" pada seeder adalah akun GRUP (tidak dapat diposting): tidak boleh menjadi kandidat retained_earnings.
+        Account::query()->create(['account_name' => 'Laba', 'account_number' => '3200', 'root_type' => 'equity', 'report_type' => 'balance_sheet', 'balance_type' => 'credit', 'is_group' => true]);
+        $leaf = $this->makeAccount('3210', 'Laba Ditahan', 'equity', 'credit');
+
+        $report = app(PostingProfileInitializer::class)->analyze();
+        $this->assertEqualsCanonicalizing(['unrealized_fx_gain', 'unrealized_fx_loss', 'retained_earnings'], $report['closing']['unmapped_roles']);
+        $this->assertContains('3210 - Laba Ditahan', $report['closing']['equity_candidates']);
+        $this->assertNotContains('3200 - Laba', $report['closing']['equity_candidates'], 'Akun grup tidak dapat diposting.');
+        foreach (['unrealized_fx_gain', 'unrealized_fx_loss', 'retained_earnings'] as $role) {
+            $this->assertNotContains($role, array_keys($report['resolved']));
+            $this->assertNotContains($role, array_keys($report['ambiguous']));
+            $this->assertNotContains($role, array_keys($report['missing']));
+        }
+
+        $output = $this->runCommand(['--report' => true]);
+        $this->assertStringContainsString('Peran penutupan periode belum dipetakan', $output);
+        $this->assertStringContainsString('retained_earnings', $output);
+        $this->assertStringContainsString('3210 - Laba Ditahan', $output);
+
+        $this->runCommand(['--effective-from' => '2026-01-01']);
+        $mapped = PostingProfile::query()->where('name', PostingProfileInitializer::PROFILE_NAME)->firstOrFail()->accounts()->pluck('account_id', 'role')->all();
+        $this->assertArrayNotHasKey('retained_earnings', $mapped, 'D-24: sistem tidak menebak akun laba ditahan.');
+        $this->assertArrayNotHasKey('unrealized_fx_gain', $mapped);
+        $this->assertArrayNotHasKey('unrealized_fx_loss', $mapped);
+        $this->assertNotNull($leaf->id);
+    }
+
     public function test_creates_a_draft_profile_with_only_unambiguous_roles(): void {
         $output = $this->runCommand(['--effective-from' => '2026-01-01']);
 

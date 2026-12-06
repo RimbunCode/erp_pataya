@@ -18,6 +18,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Accounting\DeliveryNoteLineAmounts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -91,7 +92,9 @@ class GlPostingStatusController extends Controller {
                 totalStockGL: $this->recalcPurchaseInvoiceStockGL($doc),
                 totalAmount: (float) $doc->amount,
                 isReturn: (bool) $doc->return_against_id,
-                transactionDate: now(),
+                // D-21 (4 Desember 2026): tanggal pembukuan faktur = tanggal dokumen, sama dengan saat approve, agar
+                // ulangan posting tidak pindah periode.
+                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->date ?? now()),
                 expenseHeadAccountId: $doc->expenseHeadAccount?->id,
                 creditAccountId: $doc->creditAccount?->id,
             ),

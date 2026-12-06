@@ -19,8 +19,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Halaman pengaturan Periode Fiskal (Finance Fase 1, Requirement 11.4-11.5, 14.1): daftar tahun/periode, generate
- * tahun kalender, buka/tutup periode (izin `close_period`/`reopen_period`), dan toggle penegakan periode (izin
- * `write` pada `FinanceSetting`). Tidak ada atribut periode yang diterima dari request.
+ * tahun kalender, soft close dan buka kembali periode (izin `close_period`/`reopen_period`; Finance Fase 6, Task 3),
+ * dan toggle penegakan periode (izin `write` pada `FinanceSetting`). Hard close belum punya rute: ia menunggu
+ * kerangka pemeriksaan pra-penutupan dan halaman Tutup Periode (Task 4-5). Tidak ada atribut periode yang diterima
+ * dari request.
  */
 class FiscalPeriodController extends Controller {
     public function __construct(Request $request) {
@@ -88,13 +90,13 @@ class FiscalPeriodController extends Controller {
     }
 
     public function close(FiscalPeriodStatusRequest $request, FiscalPeriod $fiscalPeriod, FiscalPeriodService $periods): RedirectResponse {
-        $periods->close($fiscalPeriod, $request->validated('reason'));
+        $periods->softClose($fiscalPeriod, $request->user(), $request->validated('reason'));
 
         return back()->with('success', __('finances/fiscalPeriod.close.success', ['period' => $fiscalPeriod->name]));
     }
 
     public function open(FiscalPeriodStatusRequest $request, FiscalPeriod $fiscalPeriod, FiscalPeriodService $periods): RedirectResponse {
-        $periods->open($fiscalPeriod, $request->validated('reason'));
+        $periods->reopen($fiscalPeriod, $request->user(), $request->validated('reason'));
 
         return back()->with('success', __('finances/fiscalPeriod.open.success', ['period' => $fiscalPeriod->name]));
     }

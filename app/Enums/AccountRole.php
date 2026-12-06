@@ -37,6 +37,11 @@ enum AccountRole: string {
     case CustomerAdvance            = 'customer_advance';
     case SupplierAdvance            = 'supplier_advance';
     case PaymentDifference          = 'payment_difference';
+    // Finance Fase 6 (Requirement 4.10, 6.9): revaluasi unrealized FX dan penutupan tahun. Tanpa padanan legacy dan tidak
+    // pernah dipetakan otomatis; `retained_earnings` dipilih akuntan di pemetaan (D-24, 4 Desember 2026).
+    case UnrealizedFxGain = 'unrealized_fx_gain';
+    case UnrealizedFxLoss = 'unrealized_fx_loss';
+    case RetainedEarnings = 'retained_earnings';
 
     /**
      * Pasangan legacy `[root_type, account_type]`, atau null bila peran tidak punya padanan. Sumber pasangan ini

@@ -4,29 +4,46 @@ namespace App\Services\Finances\Ledger;
 
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
+use App\Http\Middleware\AppMiddleware;
 use App\Models\Core\CoreSetting;
+use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FiscalPeriodTransition;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
+use App\Models\Finances\Journal;
+use App\Models\Finances\PeriodCloseRun;
+use App\Models\User\RolePermission;
+use App\Models\User\User;
+use App\Notifications\PeriodReopenedNotification;
+use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\Setting\SettingsService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
- * Tahun dan periode fiskal dasar (Finance Fase 1, Requirement 6). Hanya status `open`/`closed`; penutupan penuh
- * (checklist, jurnal penutup, urutan wajib) adalah Fase 6.
+ * Tahun dan periode fiskal (Finance Fase 1, Requirement 6) beserta siklus status tiga nilai dan penegakannya
+ * (Finance Fase 6, Task 3): `open`, `soft_closed`, `hard_closed`.
+ *
+ * Penegakan posting: `assertCanPost()` (dipanggil `JournalService::post()`). Transisi: `softClose()`, `hardClose()`,
+ * `reopen()`, masing-masing satu transaksi dengan `lockForUpdate` pada baris periode, memeriksa izin pelaku (peran di
+ * database, bukan sesi; izin hanya-pembuat tidak cukup), urutan (D-23, setting `finance_close_sequential`), mencatat
+ * riwayat `fiscal_period_transitions` dan log audit; pembukaan kembali memberi tahu pemegang izin `close_period`.
+ * Checklist pra-penutupan (Requirement 2) dan antarmuka penutupan adalah Task 4-5.
  *
  * "Hari" sebuah jurnal ditentukan dalam zona waktu perusahaan (`CoreSetting.timezone`, default `Asia/Jakarta`;
  * keputusan pemilik produk Q-P1-5, 2026-11-04), bukan zona penyimpanan `transaction_date` (APP_TIMEZONE, UTC).
  * Transaksi 00.30 WIB tanggal 1 (= 17.30 UTC tanggal terakhir bulan sebelumnya) masuk periode bulan WIB. Basis yang
  * sama dipakai pemecahan per hari pada backfill (D-8). Setting dibaca lewat `SettingsService::getForRead()`: tanpa
  * memo (tidak basi di worker/tes yang mengubah setting) dan tanpa efek samping membuat baris singleton
- * `CoreSetting` di dalam transaksi posting; harganya satu query ringan per pemanggilan. Izin `close_period`/`reopen_period` ditegakkan di controller (Task 10.1), bukan di service
- * ini.
+ * `CoreSetting` di dalam transaksi posting; harganya satu query ringan per pemanggilan.
  */
 final class FiscalPeriodService {
     public function __construct(private readonly SettingsService $settings) {}
@@ -133,7 +150,10 @@ final class FiscalPeriodService {
     }
 
     /**
-     * @throws ClosedPeriodException bila periode `closed` atau tidak ditemukan
+     * Pemeriksaan ketat "periode harus `open`" (tanpa jalur izin): hanya untuk pemanggil yang memang menolak soft
+     * close juga. Penegakan posting jurnal memakai `assertCanPost()`.
+     *
+     * @throws ClosedPeriodException bila periode tidak `open` atau tidak ditemukan
      */
     public function assertOpen(CarbonInterface $date, bool $lockForShare = false): FiscalPeriod {
         $day    = $this->businessDay($date);
@@ -147,6 +167,100 @@ final class FiscalPeriodService {
         }
 
         return $period;
+    }
+
+    /**
+     * Penegakan status periode untuk satu posting jurnal (Finance Fase 6, Requirement 1.4-1.5), menggantikan
+     * `assertOpen()` pada `JournalService::post()`:
+     *
+     * | status       | pengguna                                              | hasil                          |
+     * |--------------|-------------------------------------------------------|--------------------------------|
+     * | `open`       | siapa pun                                             | diizinkan                      |
+     * | `soft_closed`| `$draft->allowSoftClosed`                             | diizinkan                      |
+     * | `soft_closed`| pengguna terautentikasi dengan izin `post_in_soft_closed` | diizinkan                  |
+     * | `soft_closed`| tanpa pengguna (job/perintah) atau tanpa izin         | `ClosedPeriodException`        |
+     * | `hard_closed`| siapa pun, termasuk `allowSoftClosed`                 | `ClosedPeriodException`        |
+     * | tidak ada    | siapa pun                                             | `ClosedPeriodException`        |
+     *
+     * Izin `post_in_soft_closed` dibaca dari peran pengguna di database dan harus bukan izin hanya-pembuat. Pemanggil
+     * hanya memanggil metode ini bila penegakan (`finance_enforce_fiscal_period`) aktif. Penanda jurnal
+     * (`posted_in_soft_closed`, `posted_in_reopened_period`) dihitung `JournalService` dari periode yang dikembalikan.
+     *
+     * @throws ClosedPeriodException
+     */
+    public function assertCanPost(CarbonInterface $date, ?User $user, JournalDraft $draft, bool $lockForShare = false): FiscalPeriod {
+        $day    = $this->businessDay($date);
+        $period = $this->resolveBusinessDay($day, $lockForShare);
+
+        if ($period === null) {
+            throw ClosedPeriodException::notDefined($day);
+        }
+
+        if ($period->isHardClosed()) {
+            throw ClosedPeriodException::hardClosed($period->name, $day);
+        }
+
+        if ($period->isSoftClosed() && ! $draft->allowSoftClosed && ! ($user !== null && $this->userHolds($user, 'post_in_soft_closed'))) {
+            throw ClosedPeriodException::softClosed($period->name, $day);
+        }
+
+        return $period;
+    }
+
+    /**
+     * Apakah `$user` memegang `$action` pada `FiscalPeriod` lewat peran aktifnya (level 0, BUKAN hanya-pembuat).
+     * Dibaca dari database (`AppMiddleware::resolvePermissionsFor`), bukan sesi, agar berlaku juga di luar request web.
+     */
+    public function userHolds(User $user, string $action): bool {
+        $entries = AppMiddleware::resolvePermissionsFor((string) $user->getKey())[FiscalPeriod::class][0] ?? [];
+
+        foreach ($entries as $entry) {
+            if (($entry['only_creator'] ?? false) === false && ($entry['permissions'][$action] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Tanggal pembukuan sebuah dokumen (D-21, disetujui pemilik produk 4 Desember 2026): tanggal dokumen, bukan saat
+     * approve. Pukul 12.00 pada hari dokumen dalam zona waktu perusahaan: `businessDay()` selalu sama dengan hari
+     * dokumen (periode, laporan, dan pajak membaca hari yang sama), dan tengah hari menjaga hari kalender UTC yang
+     * tersimpan pada `transaction_date` tetap sama dengan hari itu untuk zona waktu perusahaan sampai selisih 12 jam.
+     */
+    public function bookingDate(CarbonInterface|string $documentDate): CarbonImmutable {
+        // Dokumen menyimpan `date` sebagai instan (timestamp): harinya dibaca dalam zona waktu perusahaan, sama dengan
+        // cara jurnal, periode, dan laporan menentukan hari (Q-P1-5).
+        $day = \is_string($documentDate) ? substr($documentDate, 0, 10) : $this->businessDay($documentDate);
+
+        return CarbonImmutable::parse($day, $this->companyTimezone())->setTime(12, 0);
+    }
+
+    /**
+     * Pra-pemeriksaan saat approve dokumen (D-21, Requirement 9.2): tanggal pembukuan dokumen tidak boleh jatuh pada
+     * periode tertutup atau tak terdefinisi. Tidak berbuat apa-apa bila penegakan nonaktif. Dipanggil SEBELUM efek
+     * apa pun supaya penolakan membatalkan approve dengan pesan yang jelas; `JournalService` tetap penjaga terakhir.
+     *
+     * @throws ValidationException bila periode tertutup (untuk pengguna ini) atau tak terdefinisi
+     */
+    public function assertDocumentDateCanBePosted(CarbonInterface $bookingDate, ?User $user): void {
+        if (! (bool) $this->settings->getForRead(FinanceSetting::class)->enforce_fiscal_period) {
+            return;
+        }
+
+        $draft = new JournalDraft($bookingDate, []);
+
+        try {
+            $this->assertCanPost($bookingDate, $user, $draft);
+        } catch (ClosedPeriodException $e) {
+            $day    = $this->businessDay($bookingDate);
+            $period = $this->resolveBusinessDay($day, false);
+
+            throw ValidationException::withMessages(['date' => $period === null
+                ? __('finances/journal.errors.document_period_not_defined', ['date' => $day])
+                : __('finances/journal.errors.document_period_closed', ['period' => $period->name, 'date' => $day, 'status' => __("finances/fiscalPeriod.status_labels.{$period->status}")])]);
+        }
     }
 
     /**
@@ -263,43 +377,338 @@ final class FiscalPeriodService {
     }
 
     /**
-     * Menutup periode: mencatat siapa dan kapan (kolom) serta alasan (log audit, Requirement 14.2).
-     * Menutup periode yang sudah tertutup adalah no-op.
+     * Soft close: `open` menjadi `soft_closed` (izin `close_period`). Hanya pengguna ber-izin `post_in_soft_closed`
+     * (dan layanan penutupan dengan `allowSoftClosed`) yang masih dapat memposting. Idempoten: periode yang sudah
+     * `soft_closed` dikembalikan tanpa riwayat baru.
+     *
+     * Catatan: syarat checklist soft close (Requirement 2.8) dipasang Task 4.4; sampai itu soft close tidak digerbang
+     * checklist (perilaku tutup periode Fase 1 dipertahankan).
+     *
+     * @throws AuthorizationException bila pelaku tidak berizin
+     * @throws ValidationException bila transisi tidak sah, melompati urutan (D-23), atau status sudah berubah
      */
-    public function close(FiscalPeriod $period, ?string $reason = null): FiscalPeriod {
-        return $this->changeStatus($period, FiscalPeriod::STATUS_CLOSED, 'closed', $reason);
+    public function softClose(FiscalPeriod $period, ?User $actor, ?string $reason = null): FiscalPeriod {
+        return $this->transition('soft_close', $period, FiscalPeriod::STATUS_SOFT_CLOSED, $actor, $reason, ['close_period']);
     }
 
     /**
-     * Membuka kembali periode. Membuka periode yang sudah terbuka adalah no-op.
+     * Hard close: `soft_closed` menjadi `hard_closed` (izin `close_period` DAN `hard_close_period`). Gerbang:
+     * putaran pemeriksaan terbaru ada, tidak kedaluwarsa, dan tidak gagal (Requirement 2.5 dan 2.7); tanpa putaran
+     * pemeriksaan (kerangka checklist baru ada di Task 4) hard close ditolak, gagal tertutup.
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
      */
-    public function open(FiscalPeriod $period, ?string $reason = null): FiscalPeriod {
-        return $this->changeStatus($period, FiscalPeriod::STATUS_OPEN, 'reopened', $reason);
+    public function hardClose(FiscalPeriod $period, ?User $actor, ?string $reason = null): FiscalPeriod {
+        return $this->transition('hard_close', $period, FiscalPeriod::STATUS_HARD_CLOSED, $actor, $reason, ['close_period', 'hard_close_period']);
     }
 
-    private function changeStatus(FiscalPeriod $period, string $status, string $action, ?string $reason): FiscalPeriod {
-        return DB::transaction(function () use ($period, $status, $action, $reason): FiscalPeriod {
-            $locked = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
+    /**
+     * Pembukaan kembali (izin `reopen_period`, alasan WAJIB): `hard_closed` menjadi `soft_closed`, dan `soft_closed`
+     * menjadi `open` (transisi eksplisit berikutnya, Requirement 7.4). Tujuan ditentukan dari status yang dilihat
+     * pemanggil (`$period->status`): bila baris sudah dibuka operator lain sampai tujuan itu, hasilnya idempoten;
+     * bila statusnya berubah ke hal lain, ditolak (tidak pernah membuka dua langkah sekaligus).
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function reopen(FiscalPeriod $period, ?User $actor, ?string $reason): FiscalPeriod {
+        $to = match ($period->status) {
+            FiscalPeriod::STATUS_HARD_CLOSED => FiscalPeriod::STATUS_SOFT_CLOSED,
+            FiscalPeriod::STATUS_SOFT_CLOSED => FiscalPeriod::STATUS_OPEN,
+            default                          => throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => $period->status, 'to' => FiscalPeriod::STATUS_OPEN])]),
+        };
 
-            if ($locked->status === $status) {
-                return $locked;
+        return $this->transition('reopen', $period, $to, $actor, $reason, ['reopen_period']);
+    }
+
+    /**
+     * @param  'soft_close'|'hard_close'|'reopen'  $operation
+     * @param  list<string>  $permissions  semua izin yang wajib dipegang pelaku
+     */
+    private function transition(string $operation, FiscalPeriod $period, string $to, ?User $actor, ?string $reason, array $permissions): FiscalPeriod {
+        $from = (string) $period->status;
+        $this->assertLegalTransition($operation, $from, $to);
+
+        $note = $reason === null ? null : trim($reason);
+        $note = $note === '' ? null : $note;
+        if ($operation === 'reopen' && $note === null) {
+            throw ValidationException::withMessages(['reason' => __('finances/fiscalPeriod.errors.reopen_reason_required')]);
+        }
+
+        $changed = false;
+        $result  = DB::transaction(function () use ($period, $from, $to, $actor, $note, $permissions, &$changed): FiscalPeriod {
+            // Seluruh periode tahun itu dikunci menurut urutan tanggal (anti-deadlock): dua operator pada periode
+            // bersaudara menunggu satu sama lain, sehingga pemeriksaan urutan membaca keadaan yang sudah pasti.
+            $siblings = FiscalPeriod::query()
+                ->where('fiscal_year_id', $period->fiscal_year_id)
+                ->orderBy('start_date')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var FiscalPeriod|null $locked */
+            $locked = $siblings->firstWhere('id', $period->getKey());
+            if ($locked === null) {
+                throw (new ModelNotFoundException)->setModel(FiscalPeriod::class, [$period->getKey()]);
             }
 
-            $before = ['status' => $locked->status, 'closed_at' => $locked->closed_at?->toIso8601String(), 'closed_by_id' => $locked->closed_by_id];
+            $this->assertActorHolds($actor, $permissions);
 
-            $locked->status       = $status;
-            $locked->closed_at    = $status === FiscalPeriod::STATUS_CLOSED ? now() : null;
-            $locked->closed_by_id = $status === FiscalPeriod::STATUS_CLOSED ? Auth::id() : null;
+            if ($locked->status === $to) {
+                return $locked;
+            }
+            if ($locked->status !== $from) {
+                throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.status_changed', ['period' => $locked->name, 'status' => $locked->status])]);
+            }
+
+            $runId = null;
+            if ($to === FiscalPeriod::STATUS_HARD_CLOSED) {
+                $runId = $this->assertHardCloseGate($locked);
+            }
+            $this->assertSequence($locked, $siblings, $to);
+
+            $before = $this->statusSnapshot($locked);
+            $now    = now();
+
+            match (true) {
+                $to === FiscalPeriod::STATUS_SOFT_CLOSED && $from === FiscalPeriod::STATUS_OPEN => $locked->forceFill([
+                    'status'            => $to,
+                    'soft_closed_at'    => $now,
+                    'soft_closed_by_id' => $actor?->getKey(),
+                    'closed_at'         => $now,
+                    'closed_by_id'      => $actor?->getKey(),
+                ]),
+                $to === FiscalPeriod::STATUS_HARD_CLOSED => $locked->forceFill([
+                    'status'            => $to,
+                    'hard_closed_at'    => $now,
+                    'hard_closed_by_id' => $actor?->getKey(),
+                    'closed_at'         => $now,
+                    'closed_by_id'      => $actor?->getKey(),
+                ]),
+                // hard_closed -> soft_closed: kembali bisa diposting oleh pemegang izin; jejak hard close dikosongkan
+                // (riwayatnya ada di `fiscal_period_transitions`).
+                $to === FiscalPeriod::STATUS_SOFT_CLOSED => $locked->forceFill([
+                    'status'            => $to,
+                    'hard_closed_at'    => null,
+                    'hard_closed_by_id' => null,
+                    'reopened_at'       => $now,
+                    'reopened_by_id'    => $actor?->getKey(),
+                    'reopen_reason'     => $note,
+                ]),
+                // soft_closed -> open
+                default => $locked->forceFill([
+                    'status'            => $to,
+                    'soft_closed_at'    => null,
+                    'soft_closed_by_id' => null,
+                    'closed_at'         => null,
+                    'closed_by_id'      => null,
+                    'reopened_at'       => $now,
+                    'reopened_by_id'    => $actor?->getKey(),
+                    'reopen_reason'     => $note,
+                ]),
+            };
             $locked->save();
 
-            event(new AuditableModelSaved($locked, $action, $before, [
-                'status'       => $locked->status,
-                'closed_at'    => $locked->closed_at?->toIso8601String(),
-                'closed_by_id' => $locked->closed_by_id,
-                'reason'       => $reason,
+            FiscalPeriodTransition::forceCreate([
+                'fiscal_period_id'    => $locked->id,
+                'from_status'         => $from,
+                'to_status'           => $to,
+                'user_id'             => $actor?->getKey(),
+                'reason'              => $note,
+                'period_close_run_id' => $runId,
+            ]);
+
+            event(new AuditableModelSaved($locked, $this->auditAction($from, $to), $before, [
+                ...$this->statusSnapshot($locked),
+                'from'     => $from,
+                'to'       => $to,
+                'reason'   => $note,
+                'actor_id' => $actor?->getKey(),
             ]));
+
+            $changed = true;
 
             return $locked;
         });
+
+        if ($changed && $this->isReopen($from, $to)) {
+            $this->notifyReopened($result, $actor, (string) $note, $from, $to);
+        }
+
+        return $result;
+    }
+
+    private function isReopen(string $from, string $to): bool {
+        return ($from === FiscalPeriod::STATUS_HARD_CLOSED && $to === FiscalPeriod::STATUS_SOFT_CLOSED)
+            || ($from === FiscalPeriod::STATUS_SOFT_CLOSED && $to === FiscalPeriod::STATUS_OPEN);
+    }
+
+    private function auditAction(string $from, string $to): string {
+        if ($this->isReopen($from, $to)) {
+            return 'reopened';
+        }
+
+        return $to === FiscalPeriod::STATUS_HARD_CLOSED ? 'hard_closed' : 'soft_closed';
+    }
+
+    /**
+     * Transisi sah (Requirement 1.2): soft close hanya dari `open`, hard close hanya dari `soft_closed`, pembukaan
+     * kembali `hard_closed -> soft_closed` atau `soft_closed -> open`. Operasi pada status yang sudah menjadi
+     * tujuannya diteruskan (idempoten; diputuskan di bawah kunci).
+     *
+     * @param  'soft_close'|'hard_close'|'reopen'  $operation
+     */
+    private function assertLegalTransition(string $operation, string $from, string $to): void {
+        $allowedFrom = [
+            'soft_close' => [FiscalPeriod::STATUS_OPEN],
+            'hard_close' => [FiscalPeriod::STATUS_SOFT_CLOSED],
+            'reopen'     => [FiscalPeriod::STATUS_HARD_CLOSED, FiscalPeriod::STATUS_SOFT_CLOSED],
+        ];
+
+        if (\in_array($from, $allowedFrom[$operation], true) || $from === $to && $operation !== 'reopen') {
+            return;
+        }
+
+        throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => $from, 'to' => $to])]);
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     *
+     * @throws AuthorizationException
+     */
+    private function assertActorHolds(?User $actor, array $permissions): void {
+        foreach ($permissions as $permission) {
+            if ($actor === null || ! $this->userHolds($actor, $permission)) {
+                throw new AuthorizationException(__('finances/fiscalPeriod.errors.permission_required', ['permission' => $permission]));
+            }
+        }
+    }
+
+    /**
+     * Urutan antarperiode dalam tahun fiskal yang sama (D-23, setting `finance_close_sequential`, default true):
+     * menutup menuntut semua periode sebelumnya sudah tertutup (soft atau lebih); membuka menuntut dimulai dari yang
+     * terakhir. Tidak berlaku bila setting dimatikan.
+     *
+     * @param  Collection<int, FiscalPeriod>  $siblings  periode tahun itu, terurut tanggal
+     */
+    private function assertSequence(FiscalPeriod $target, Collection $siblings, string $to): void {
+        if (! $this->closeSequential()) {
+            return;
+        }
+
+        $rank        = [FiscalPeriod::STATUS_OPEN => 0, FiscalPeriod::STATUS_SOFT_CLOSED => 1, FiscalPeriod::STATUS_HARD_CLOSED => 2];
+        $targetStart = $target->start_date->toDateString();
+        $earlier     = $siblings->filter(fn (FiscalPeriod $other) => $other->start_date->toDateString() < $targetStart);
+        $later       = $siblings->filter(fn (FiscalPeriod $other) => $other->start_date->toDateString() > $targetStart);
+
+        if ($rank[$to] > $rank[$target->status]) {
+            $blocking = $earlier->first(fn (FiscalPeriod $other) => $other->isOpen());
+            if ($blocking !== null) {
+                throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.previous_period_open', ['period' => $target->name, 'previous' => $blocking->name])]);
+            }
+
+            return;
+        }
+
+        // Pembukaan kembali: periode setelahnya tidak boleh tertutup lebih dalam (hard) atau, untuk membuka penuh
+        // ke `open`, tidak boleh tertutup sama sekali.
+        $blocking = $to === FiscalPeriod::STATUS_OPEN
+            ? $later->first(fn (FiscalPeriod $other) => $other->isClosed())
+            : $later->first(fn (FiscalPeriod $other) => $other->isHardClosed());
+        if ($blocking !== null) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.later_period_closed', ['period' => $target->name, 'later' => $blocking->name])]);
+        }
+    }
+
+    private function closeSequential(): bool {
+        return (bool) $this->settings->getForRead(FinanceSetting::class)->close_sequential;
+    }
+
+    /**
+     * Gerbang hard close (Requirement 2.5 dan 2.7): putaran pemeriksaan terbaru periode ada, selesai, tidak `fail`,
+     * dan tidak kedaluwarsa (tidak ada jurnal baru pada periode itu sesudah putaran dimulai). Mengembalikan id
+     * putaran untuk riwayat transisi.
+     *
+     * @throws ValidationException
+     */
+    private function assertHardCloseGate(FiscalPeriod $period): string {
+        $run = PeriodCloseRun::query()
+            ->where('fiscal_period_id', $period->id)
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($run === null || $run->finished_at === null) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_needs_run', ['period' => $period->name])]);
+        }
+        if ($run->status === PeriodCloseRun::STATUS_FAIL) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_failed', ['period' => $period->name])]);
+        }
+
+        $newerJournal = Journal::query()->withoutGlobalScopes()
+            ->where('fiscal_period_id', $period->id)
+            ->where('posted_at', '>', $run->started_at)
+            ->exists();
+        if ($run->stale || $newerJournal) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_stale', ['period' => $period->name])]);
+        }
+
+        return (string) $run->id;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function statusSnapshot(FiscalPeriod $period): array {
+        return [
+            'status'         => $period->status,
+            'closed_at'      => $period->closed_at?->toIso8601String(),
+            'closed_by_id'   => $period->closed_by_id,
+            'soft_closed_at' => $period->soft_closed_at?->toIso8601String(),
+            'hard_closed_at' => $period->hard_closed_at?->toIso8601String(),
+            'reopened_at'    => $period->reopened_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Notifikasi in-app ke pemegang izin `close_period` (Requirement 7.6). Dikirim SETELAH transaksi selesai dan
+     * kegagalan pengirimannya tidak membatalkan pembukaan kembali (dilaporkan saja).
+     */
+    private function notifyReopened(FiscalPeriod $period, ?User $actor, string $reason, string $from, string $to): void {
+        try {
+            $holders = $this->closePeriodHolders();
+            if ($holders->isNotEmpty()) {
+                app(NotifyUser::class)->send($holders, new PeriodReopenedNotification($period, $actor, $reason, $from, $to));
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Pengguna (yang belum dihapus) yang memegang `close_period` (bukan hanya-pembuat) lewat peran yang tidak dinonaktifkan.
+     *
+     * @return Collection<int, User>
+     */
+    private function closePeriodHolders(): Collection {
+        $roleIds = RolePermission::query()
+            ->where('model', FiscalPeriod::class)
+            ->where('level', 0)
+            ->where('only_creator', false)
+            ->get(['role_id', 'permissions'])
+            ->filter(fn ($rule) => ($rule->permissions['close_period'] ?? false) === true)
+            ->pluck('role_id')
+            ->unique()
+            ->values();
+
+        if ($roleIds->isEmpty()) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereHas('roles', fn ($roles) => $roles->whereIn('roles.id', $roleIds->all())->where('roles.is_disabled', false))
+            ->get();
     }
 }

@@ -173,10 +173,10 @@ Status: **DECIDED** = sudah ditetapkan (mis. dari spec terdahulu); **PROPOSED** 
 | D-18 | Granularitas alokasi pembayaran: per invoice (termin tetap dipelihara jalur existing) | **DISETUJUI 2026-11-28 (pemilik produk; Q-P4-D)** | 4 |
 | D-19 | Proyeksi saldo `account_balances` diperbarui dalam transaksi posting | **DISETUJUI 4 Desember 2026 (pemilik produk)**, dengan perintah hitung ulang | 5 |
 | D-20 | Klasifikasi arus kas per akun: siapa mengisi, metode tidak langsung saja atau juga langsung | **DISETUJUI 4 Desember 2026 (pemilik produk):** metode tidak langsung saja; `cash_flow_category` diisi pengguna; akun tanpa kategori menjadi peringatan | 5 |
-| D-21 | **Tanggal pembukuan**: tanggal dokumen vs tanggal approve (perilaku sekarang) | **PENDING** | 6 (berdampak ke 1–6) |
-| D-22 | Kebijakan soft close vs hard close dan pemegang izin | **PENDING** | 6 |
-| D-23 | Penutupan/pembukaan periode wajib berurutan | **PENDING** | 6 |
-| D-24 | Akun laba ditahan untuk jurnal penutup tahun (akun "Laba" pada seeder) | **PENDING** (akuntan) | 6 |
+| D-21 | **Tanggal pembukuan**: tanggal dokumen vs tanggal approve (perilaku sekarang) | **DISETUJUI 4 Desember 2026 (pemilik produk): tanggal dokumen**; diterapkan pada Sales Invoice dan Purchase Invoice di Fase 6 putaran 1 | 6 (berdampak ke 1–6) |
+| D-22 | Kebijakan soft close vs hard close dan pemegang izin | **DISETUJUI 4 Desember 2026 (pemilik produk): tutup bertahap soft lalu hard; buka kembali dengan alasan wajib; izin diberikan manual lewat peran** | 6 |
+| D-23 | Penutupan/pembukaan periode wajib berurutan | **DISETUJUI 4 Desember 2026 (pemilik produk): berurutan; buka kembali dari yang terakhir** | 6 |
+| D-24 | Akun laba ditahan untuk jurnal penutup tahun (akun "Laba" pada seeder) | **DISETUJUI 4 Desember 2026 (pemilik produk): dipilih operator atau akuntan di pemetaan sebelum tutup tahun; sistem tidak menebak** (akun "Laba" seeder adalah akun grup) | 6 |
 | D-25 | Setting keuangan (sakelar eksekusi posting, tanggal cutover, toggle periode, dll.; flag mode posting `off/shadow/on` dihapus 22 November 2026, Q-P2-23) dan setting umum yang dibaca engine disimpan di tabel setting modul bertipe dari spec `module-settings-foundation`, bukan tabel `preferences` | **DECIDED** (2026-10-18) | S, 1–6 |
 | D-26 | Akun transaksi ditentukan oleh konfigurasi saja; field akun dihapus dari form per jenis dokumen yang `on`; kolom DB dipertahankan sebagai catatan audit; kolom `accounts.is_contra` dihapus | **DECIDED** (2026-10-18) | 2 |
 | D-27 | Posting diskon ke akun terpisah, aktif lewat tanggal cutover per jenis dokumen; pembulatan di Fase 3, selisih kurs di Fase 4/6 | DECIDED 2026-11-21 (pemilik produk; perlakuan diskon pembelian stok mengikuti praktik umum ERP, Q-P2-5) | 2 |
@@ -220,11 +220,13 @@ Akuntan umumnya membutuhkan jurnal manual untuk penyesuaian dan koreksi pasca-re
 
 Backfill GL lama mengelompokkan per **dokumen sumber** (`referenceable_type` + `referenceable_id`); kelompok dipecah per **tanggal** (hari kalender) hanya bila dokumen punya posting di hari berbeda. **Keputusan pemilik produk (2026-11-04): disetujui.** Alasan: temuan N-3 (laporan audit Bagian 3.7) — `StockEntryService` dan `PostAssetDisposalGainLoss` memanggil `now()` per baris, sehingga pasangan baris satu dokumen dapat berbeda detik; pada rumusan lama (per `transaction_date` penuh) pasangan itu menjadi dua kelompok yang tampak tak seimbang. Rumusan lama (per `referenceable_type`, `referenceable_id`, `transaction_date`) tidak berlaku lagi. Detail yang juga disetujui pemilik produk 2026-11-04: `transaction_date` jurnal legacy = nilai terkecil di kelompok; dokumen yang posting-nya melintasi tengah malam terpecah per tanggal dan, bila tiap bagiannya tak seimbang, ditandai `legacy_unbalanced`. Basis "hari kalender" = hari dalam zona waktu perusahaan (`CoreSetting.timezone`, default `Asia/Jakarta`), **diputuskan pemilik produk 2026-11-04 (Q-P1-5; semula hari UTC sebagai detail desain implementer)**; alasan tidak dinyatakan, konsekuensi: pada dini hari WIB, bulan WIB mendahului bulan UTC, dan backfill mengonversi zona di PHP (`design.md` Fase 1). Aturan lain D-8 tidak berubah (kelompok tak seimbang ditandai, tidak dipaksa; backfill idempoten; angka lama tidak diubah). Detail: decision log D-8.
 
-### D-21 — Tanggal pembukuan (PENDING)
+### D-21 — Tanggal pembukuan (DISETUJUI 4 Desember 2026)
 
 **Konteks.** Posting invoice memakai `now()` saat approve sebagai `transaction_date` GL (F-19), bukan `date` pada dokumen. Faktur bertanggal 30 September yang disetujui 2 Oktober masuk periode Oktober di ledger, sementara pajak (versi aturan, Faktur Pajak) cenderung mengikuti tanggal dokumen. Penutupan periode (Fase 6) dan laporan per periode (Fase 5) baru bermakna bila kebijakan ini jelas.
 
 **Opsi.** A: tetap tanggal approve (tanpa perubahan; tambahkan peringatan ketidaksesuaian pada checklist). B (umum pada praktik akuntansi): tanggal pembukuan = tanggal dokumen; dokumen bertanggal pada periode tertutup ditolak saat approve; data historis tidak dibukukan ulang. Fase 1–5 tidak menunggu keputusan ini; Fase 6 menyiapkan titik ekstensi `bookingDate()` dan menunda perubahan perilaku.
+
+**Keputusan pemilik produk (4 Desember 2026): opsi B**, tanggal pembukuan = tanggal dokumen; periode tertutup menolak approve dokumen bertanggal di periode itu; data lama tidak dibukukan ulang. Alasan singkat: sejalan praktik akuntansi, dan pajak serta kurs invoice sudah memakai tanggal dokumen. Diterapkan pada Sales Invoice dan Purchase Invoice (termasuk retur) di Fase 6 putaran 1; titik posting lain (Delivery Note, Purchase Receipt, Stock Entry, depresiasi, scrap, penyesuaian aset) menunggu keputusan (U-6-4). Rincian: `.kiro/specs/finance-p6-closing-revaluation/task-1-findings.md`.
 
 ### D-4 — Satu perusahaan (DECIDED)
 
@@ -350,7 +352,7 @@ Setiap spec berisi `requirements.md`, `design.md`, `tasks.md`, dan `.config.kiro
 | 3 | [`finance-p3-tax-engine`](../../.kiro/specs/finance-p3-tax-engine/requirements.md) | Draft; D-12 disetujui 22 November 2026 (implementasi di fase ini), D-15 disetujui 2026-11-15 |
 | 4 | [`finance-p4-ar-ap-fx`](../../.kiro/specs/finance-p4-ar-ap-fx/requirements.md) | Berjalan; D-16, D-17, D-18 disetujui 28 November 2026 |
 | 5 | [`finance-p5-reporting`](../../.kiro/specs/finance-p5-reporting/requirements.md) | Berjalan; D-11 (versi dasar), D-19, D-20 disetujui 4 Desember 2026 |
-| 6 | [`finance-p6-closing-revaluation`](../../.kiro/specs/finance-p6-closing-revaluation/requirements.md) | Draft; menunggu D-21…D-24 |
+| 6 | [`finance-p6-closing-revaluation`](../../.kiro/specs/finance-p6-closing-revaluation/requirements.md) | Draft; D-21…D-24 disetujui 4 Desember 2026; Task 1–3 dikerjakan (putaran 1) |
 
 > Spec fase yang lebih jauh ditulis berdasarkan keadaan kode hari ini dan akan **divalidasi ulang** (Task 1 setiap spec) setelah fase sebelumnya selesai; temuan baru dapat mengubah desain. Jangan memperlakukan `design.md` Fase 3–6 sebagai final.
 

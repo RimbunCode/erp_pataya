@@ -6,14 +6,14 @@ Fase 6 (terakhir) dari program **Finance Engine** (lihat `docs/prd/finance-engin
 
 Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
-- **Tanggal pembukuan = waktu approve.** Posting invoice memakai `now()` sebagai `transaction_date` (`SalesInvoiceService` ~327, `PurchaseInvoiceService` ~351), bukan `sales_invoices.date` / tanggal invoice (F-19). Faktur tanggal 30 September yang disetujui 2 Oktober masuk ke periode Oktober di ledger. Penutupan periode hanya bermakna bila kebijakan tanggal pembukuan jelas (**D-21**, PENDING). Payment Entry memakai `date ?? now()`; depresiasi memakai tanggal yang dibawa event.
+- **Tanggal pembukuan = waktu approve (keadaan sebelum D-21).** Posting invoice memakai `now()` sebagai `transaction_date` (`SalesInvoiceService` ~327, `PurchaseInvoiceService` ~351), bukan `sales_invoices.date` / tanggal invoice (F-19). Faktur tanggal 30 September yang disetujui 2 Oktober masuk ke periode Oktober di ledger. Penutupan periode hanya bermakna bila kebijakan tanggal pembukuan jelas. **D-21 diputuskan 4 Desember 2026 (pemilik produk menyetujui): tanggal pembukuan = tanggal dokumen; diterapkan pada Sales Invoice dan Purchase Invoice (termasuk retur) di Fase 6 putaran 1 (lihat Requirement 9 dan `task-1-findings.md`).** Payment Entry memakai `date ?? now()`. Depresiasi, scrap, dan penyesuaian aset memakai `now()` (perintah depresiasi mengirim `now()`, bukan `schedule_date`); Delivery Note, Purchase Receipt, dan Stock Entry juga `now()`; keputusan atas titik-titik ini menunggu pemilik produk (U-6-4).
 - Fase 1 hanya menyediakan status periode `open`/`closed` dan penegakan di balik setting `finance_enforce_fiscal_period`; belum ada checklist, jurnal penutup, atau revaluasi.
 - Posting GL asinkron (D-1): jurnal dapat tertinggal dari dokumen. D-1 opsi B mensyaratkan penutupan **diblokir** selama ada posting `pending`/`failed`.
 - `accounts.currency_code` ada (akun bermata uang asing), jurnal piutang/utang valas membawa `foreign_*` dan kurs (Fase 4), dan `FxEngine` menyediakan kurs bertipe `closing`.
-- Seeder COA memiliki akun ekuitas "Laba" (kandidat laba ditahan); peran `retained_earnings` belum ada.
+- Seeder COA memiliki akun ekuitas "Laba" (nomor 3200), tetapi akun itu **grup** tanpa anak sehingga tidak dapat diposting dan bukan kandidat laba ditahan (Task 1.3); peran `retained_earnings` ditambahkan di Fase 6 Task 2.4 dan dipetakan operator atau akuntan (D-24), tidak pernah ditebak sistem.
 - Laporan (Fase 5) sudah menampilkan *Laba Berjalan* virtual untuk tahun yang belum ditutup dan harus tetap benar setelah penutupan.
 
-**Prasyarat:** Fase 1 (periode, reversal), Fase 4 (kurs, party ledger, selisih kurs terealisasi), Fase 5 (TB, Neraca, rekonsiliasi proyeksi dan sub-ledger). Keputusan **D-21**, **D-22**, **D-23**, dan **D-24** terjawab sebelum Task 3 (siklus status) dan Task 6 (penutupan tahun).
+**Prasyarat:** Fase 1 (periode, reversal), Fase 4 (kurs, party ledger, selisih kurs terealisasi), Fase 5 (TB, Neraca, rekonsiliasi proyeksi dan sub-ledger). Keputusan **D-21**, **D-22**, **D-23**, dan **D-24** sudah diputuskan pemilik produk pada 4 Desember 2026 (lihat "Keputusan" di bagian akhir dan decision log); Q-P6-1, Q-P6-2, dan Q-P6-3 juga sudah dijawab.
 
 **Prasyarat dari Fase 4 (keputusan 4 Desember 2026, pemilik produk menyetujui: U-7-8):** baris kas/bank pada jurnal pelunasan valas (`payment_settlement`, dan jurnal pembayaran Fase 2) belum mengisi `foreign_*`, karena spek Fase 4 hanya mewajibkannya pada baris piutang/utang. Hal ini SHALL dibahas dan diputuskan lagi sebelum revaluasi akun kas/bank valas (Requirement 4.2b) dikerjakan, termasuk perlakuan baris yang sudah terlanjur dijurnal tanpa jumlah asing.
 
@@ -46,9 +46,12 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 3. THE sistem SHALL menyimpan `soft_closed_at/by`, `hard_closed_at/by`, `reopened_at/by`, `reopen_reason` pada `fiscal_periods`, dan setiap transisi dicatat ke tabel riwayat `fiscal_period_transitions` (`from`, `to`, `user`, `reason`, `checklist_run_id`, waktu).
 4. THE `JournalService::post()` SHALL memanggil `FiscalPeriodService::assertCanPost(date, ?user, draft)`: periode `open` → diizinkan; `soft_closed` → diizinkan hanya bagi pengguna terautentikasi ber-izin `post_in_soft_closed` dan jurnal ditandai `posted_in_soft_closed = true`; `hard_closed` → selalu ditolak (`ClosedPeriodException`).
 5. THE posting tanpa pengguna terautentikasi (job/queue, perintah terjadwal) pada periode `soft_closed` atau `hard_closed` SHALL ditolak, kecuali draft menandai `allowSoftClosed` secara eksplisit (hanya dipakai oleh layanan penutupan dan revaluasi milik fase ini).
-6. THE penegakan SHALL aktif hanya bila `finance_enforce_fiscal_period` = true; aksi `soft_close`/`hard_close` pertama SHALL mensyaratkan setting itu aktif (atau mengaktifkannya dengan konfirmasi).
-7. THE transisi SHALL memerlukan izin `close_period` (soft/hard) dan `reopen_period` (pembukaan kembali); hard close dapat dibatasi ke peran lebih tinggi lewat izin terpisah `hard_close_period`.
+6. THE penegakan SHALL aktif hanya bila `finance_enforce_fiscal_period` = true; aksi `soft_close`/`hard_close` pertama SHALL mensyaratkan setting itu aktif (atau mengaktifkannya dengan konfirmasi). **Usulan belum disetujui (U-6-1), diterapkan sementara di putaran 1:** soft close tetap diizinkan walau penegakan nonaktif (perilaku tutup periode Fase 1 dipertahankan supaya merge tidak mengubah perilaku produksi); halaman Tutup Periode (Task 5) menampilkan banner konsekuensinya (Requirement 3.2) dan dapat menawarkan pengaktifan dengan konfirmasi.
+7. THE transisi SHALL memerlukan izin `close_period` (soft/hard) dan `reopen_period` (pembukaan kembali); hard close dapat dibatasi ke peran lebih tinggi lewat izin terpisah `hard_close_period`. **Diterapkan sementara (U-6-2, usulan belum disetujui):** hard close memerlukan `close_period` DAN `hard_close_period` sekaligus. Izin dibaca dari peran pengguna di database dan harus bukan izin hanya-pembuat; pelaku tanpa pengguna (job, perintah) tidak dapat bertransisi.
 8. THE `reversal` jurnal (Fase 1) pada periode tertutup SHALL mengikuti Fase 1 Req. 5.5 (tanggal pembalik pada periode terbuka); aturan ini tidak diubah.
+9. THE izin `close_period`, `hard_close_period`, `reopen_period`, `post_in_soft_closed`, dan `override_close_warning` SHALL diberikan manual lewat peran, tidak otomatis (D-22, disetujui pemilik produk 4 Desember 2026). Hanya peran berprofil `full` (System Manager) yang memperolehnya dari seeder, mengikuti perilaku `extraPermissions` yang ada (U-6-5, usulan belum disetujui); peran operator, approval, dan read-only tidak.
+10. THE transisi SHALL berurutan antarperiode dalam tahun fiskal yang sama (D-23, disetujui 4 Desember 2026; setting `finance_close_sequential`, bawaan true): menutup (soft atau hard) menuntut semua periode sebelumnya tidak lagi `open`; membuka kembali dimulai dari periode terakhir (periode setelahnya tidak boleh `hard_closed`, dan untuk membuka penuh ke `open` tidak boleh tertutup sama sekali). Berlaku per tahun fiskal; urutan lintas tahun ditangani penutupan tahun (Task 8) (U-6-3, usulan belum disetujui).
+11. THE penanda `journals.posted_in_soft_closed` dan `posted_in_reopened_period` SHALL mencerminkan keadaan periode saat jurnal diposting (periode `soft_closed`; periode yang `reopened_at`-nya terisi), baik penegakan aktif maupun tidak, termasuk jurnal layanan penutupan dengan `allowSoftClosed` (U-6-8, usulan belum disetujui).
 
 ### Requirement 2: Pemeriksaan pra-penutupan (checklist)
 
@@ -57,13 +60,13 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 #### Acceptance Criteria
 
 1. THE sistem SHALL menyediakan kerangka `PeriodCloseCheck` (kontrak: `key`, `severity` `blocking`/`warning`, `run(FiscalPeriod): CheckResult`) dan `PeriodCloseService::runChecks(period)` yang menyimpan hasil pada `period_close_runs` + `period_close_run_items`.
-2. THE pemeriksaan **blocking** minimal: (a) tidak ada `GlPostingStatus` `pending`/`failed` dengan `created_at` ≤ akhir periode (D-1 opsi B); (b) semua jurnal periode seimbang (rekonsiliasi ledger Fase 1); (c) Trial Balance seimbang sampai akhir periode; (d) rekonsiliasi proyeksi saldo hijau (Fase 5); (e) rekonsiliasi sub-ledger AR/AP hijau pada akhir periode (Fase 4); (f) semua jadwal depresiasi aset dengan `schedule_date` ≤ akhir periode telah `posted`; (g) revaluasi unrealized FX periode sudah diposting bila ada saldo valas (Requirement 4); (h) periode sebelumnya dalam tahun fiskal yang sama sudah `soft_closed` atau lebih (bila D-23 mensyaratkan berurutan).
+2. THE pemeriksaan **blocking** minimal: (a) tidak ada `GlPostingStatus` `pending`/`failed` dengan `created_at` ≤ akhir periode (D-1 opsi B); (b) semua jurnal periode seimbang (rekonsiliasi ledger Fase 1); (c) Trial Balance seimbang sampai akhir periode; (d) rekonsiliasi proyeksi saldo hijau (Fase 5); (e) rekonsiliasi sub-ledger AR/AP hijau pada akhir periode (Fase 4); (f) semua jadwal depresiasi aset dengan `schedule_date` ≤ akhir periode telah `posted`; (g) revaluasi unrealized FX periode sudah diposting bila ada saldo valas (Requirement 4); (h) periode sebelumnya dalam tahun fiskal yang sama sudah `soft_closed` atau lebih (D-23: berurutan, disetujui 4 Desember 2026; berlaku selama setting `finance_close_sequential` aktif).
 3. THE pemeriksaan **warning** minimal: (i) dokumen draft/menunggu persetujuan bertanggal dalam periode (jenis dokumen dapat dikonfigurasi); (j) pajak `unclassified` dipakai pada invoice periode; (k) selisih stok: saldo akun `stock` dengan nilai stock ledger [opsional `*`, bergantung ketersediaan nilai valuasi]; (l) jurnal `legacy_unbalanced` dalam periode.
 4. THE hasil SHALL berstatus `pass`/`warn`/`fail` per pemeriksaan dengan detail dan tautan ke daftar penyebab (mis. halaman monitoring posting, daftar dokumen draft).
-5. THE `hard_close` SHALL ditolak bila ada pemeriksaan blocking `fail` pada run terbaru; pemeriksaan blocking TIDAK dapat di-override.
+5. THE `hard_close` SHALL ditolak bila ada pemeriksaan blocking `fail` pada run terbaru; pemeriksaan blocking TIDAK dapat di-override. **Diterapkan sementara (U-6-7, usulan belum disetujui):** `FiscalPeriodService::hardClose()` menolak bila tidak ada putaran pemeriksaan terbaru yang selesai, tidak kedaluwarsa, dan tidak `fail` (gagal tertutup); kerangka putaran diisi Task 4, jadi sebelum itu hard close belum dapat dijalankan. Hard close belum punya rute atau tombol.
 6. THE pemeriksaan warning SHALL dapat di-override dengan alasan wajib dan izin `override_close_warning`; override tercatat di `period_close_run_items`.
 7. THE run SHALL kedaluwarsa bila ada jurnal baru pada periode setelah run (hasil lama tidak boleh dipakai untuk menutup); run baru diwajibkan.
-8. THE soft close SHALL mensyaratkan run terbaru tanpa blocking `fail`, kecuali pemeriksaan (g) dan (h) yang boleh ditunda hingga hard close (D-22).
+8. THE soft close SHALL mensyaratkan run terbaru tanpa blocking `fail`, kecuali pemeriksaan (g) dan (h) yang boleh ditunda hingga hard close (D-22: tutup bertahap, soft close lalu hard close; disetujui 4 Desember 2026). Gerbang ini dipasang Task 4.4; sampai itu soft close tidak digerbang checklist.
 
 ### Requirement 3: Antarmuka penutupan periode
 
@@ -81,9 +84,9 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL menyediakan `FxRevaluationService` dengan `preview(period, rateType = closing)` dan `post(period, ...)`; `preview` tidak menulis apa pun dan menampilkan baris rinci.
-2. THE cakupan pos moneter SHALL: (a) saldo piutang/utang valas per pihak dan per dokumen (open items dengan jumlah asing dan kurs asal dari ledger); (b) saldo akun kas/bank bermata uang asing (`accounts.currency_code` ≠ mata uang dasar), dengan saldo asing berasal dari kolom `foreign_*` baris jurnal; akun tanpa jejak `foreign_*` dilaporkan sebagai tidak dapat direvaluasi (bukan diabaikan).
-3. THE kurs SHALL berasal dari `FxEngine` bertipe `closing` pada tanggal akhir periode; bila kurs tidak ada → `NoExchangeRateException` dan preview menampilkan daftar mata uang tanpa kurs.
+1. THE sistem SHALL menyediakan `FxRevaluationService` dengan `preview(period, rateType = closing)` dan `post(period, ...)`; `preview` tidak menulis apa pun dan menampilkan baris rinci. Revaluasi dijalankan per bulan secara manual, bukan terjadwal (Q-P6-1, disetujui pemilik produk 4 Desember 2026).
+2. THE cakupan pos moneter SHALL (Q-P6-2, disetujui 4 Desember 2026: hanya piutang, utang, dan kas/bank valas; uang muka dan pinjaman valas belum dicakup, dan jurnal revaluasi otomatis dibalik di awal periode berikutnya): (a) saldo piutang/utang valas per pihak dan per dokumen (open items dengan jumlah asing dan kurs asal dari ledger); (b) saldo akun kas/bank bermata uang asing (`accounts.currency_code` ≠ mata uang dasar), dengan saldo asing berasal dari kolom `foreign_*` baris jurnal; akun tanpa jejak `foreign_*` dilaporkan sebagai tidak dapat direvaluasi (bukan diabaikan).
+3. THE kurs SHALL berasal dari `FxEngine` bertipe `closing` pada tanggal akhir periode; bila kurs tidak ada → `NoExchangeRateException` dan preview menampilkan daftar mata uang tanpa kurs. Kurs `closing` diisi operator di halaman Kurs beserta sumbernya (mis. BI); sistem tidak mengambilnya otomatis (Q-P6-1, disetujui 4 Desember 2026).
 4. FOR tiap pos, THE penyesuaian = (saldo asing × kurs closing, dibulatkan) − saldo dasar tercatat saat ini (termasuk revaluasi periode sebelumnya yang sudah dibalik); selisih positif/negatif diakui ke `unrealized_fx_gain` / `unrealized_fx_loss` dengan tanda mengikuti sisi aset/kewajiban.
 5. THE jurnal revaluasi SHALL satu per periode per cakupan: baris pada akun kontrol (dengan `party` dan referensi dokumen untuk piutang/utang agar sub-ledger tetap sejalan), baris pada akun kas/bank terkait, dan lawan pada `unrealized_fx_*`; `is_revaluation = true`, `postingKey = fx_revaluation:{period}:{scope}`; seimbang.
 6. THE jurnal revaluasi SHALL otomatis dibalik pada hari pertama periode berikutnya (jurnal pembalik terjadwal memakai `JournalReversalService` dengan `allowSoftClosed` bila periode tujuan `open`); `fx_revaluations.status` bergerak `posted → reversed`.
@@ -106,7 +109,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL menyediakan `YearEndClosingService::preview(FiscalYear)` dan `close(FiscalYear)`; `preview` menampilkan setiap akun laba rugi yang akan dinolkan dan laba bersih yang dipindahkan.
+1. THE sistem SHALL menyediakan `YearEndClosingService::preview(FiscalYear)` dan `close(FiscalYear)`; `preview` menampilkan setiap akun laba rugi yang akan dinolkan dan laba bersih yang dipindahkan. Tidak ada periode penyesuaian ke-13 (Q-P6-3, disetujui pemilik produk 4 Desember 2026): jurnal koreksi pasca-tutup dibuat dengan membuka kembali periode lewat Requirement 7.
 2. THE prasyarat `close`: seluruh periode tahun itu minimal `soft_closed` dan pemeriksaan pra-penutupan periode terakhir lulus; revaluasi periode terakhir telah diposting (dan pembaliknya akan jatuh ke tahun berikutnya).
 3. THE jurnal penutup SHALL: untuk setiap akun `report_type = profit_and_loss` dengan saldo tahun ≠ 0, satu baris yang menolkannya; selisih bersih dicatat pada akun peran `retained_earnings`; `is_closing = true`; tanggal = hari terakhir tahun fiskal; `postingKey = fiscal_year:{id}:closing`; melewati `JournalService` dengan `allowSoftClosed`.
 4. THE jurnal penutup SHALL dihitung dari saldo akun laba rugi **tahun fiskal itu saja** (tidak termasuk tahun lain), dan mengecualikan jurnal penutup sebelumnya.
@@ -114,7 +117,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 6. WHEN jurnal penutup diposting, THE tahun fiskal SHALL berstatus `closed` dan seluruh periodenya `hard_closed` dalam satu transaksi; kegagalan membatalkan semuanya.
 7. THE laporan Laba Rugi, Trial Balance mutasi, dan KPI laba SHALL, secara default, **mengecualikan** jurnal `is_closing` agar laba tahun tertutup tetap terlihat; Neraca dan saldo SHALL menyertakannya. Opsi filter "sertakan jurnal penutup" tersedia.
 8. THE Neraca setelah penutupan SHALL tetap seimbang dan baris Laba Berjalan/Laba Ditahan Belum Ditutup (Fase 5) SHALL hilang untuk tahun yang sudah ditutup (nol), digantikan saldo `retained_earnings`.
-9. THE peran `retained_earnings` SHALL ditambahkan ke `AccountRole` dan dipetakan di Posting Profile ke akun ekuitas yang ditetapkan akuntan (D-24); penutupan tanpa pemetaan ditolak.
+9. THE peran `retained_earnings` SHALL ditambahkan ke `AccountRole` (sudah, Task 2.4) dan dipetakan di Posting Profile ke akun ekuitas yang dipilih operator atau akuntan sebelum tutup tahun; sistem tidak menebak (D-24, disetujui 4 Desember 2026); penutupan tanpa pemetaan ditolak. Akun "Laba" pada seeder adalah akun grup dan tidak dapat dipakai apa adanya (Task 1.3).
 10. THE Laba Rugi (Fase 5) SHALL mengecualikan jurnal `is_closing` dari isinya, dan pemeriksaan konsistensinya SHALL mampu menangkap kegagalan pengecualian itu: pembanding `pl_earnings` (`LedgerEarnings`) mengecualikan `is_closing` secara mandiri, tidak lewat query yang sama dengan isi laporan, atau ada pemeriksaan lain yang gagal bila baris jurnal penutup masuk ke Laba Rugi. Bila opsi "sertakan jurnal penutup" dipilih, isi dan pembanding mengikuti pilihan itu. (Syarat dari review Fase 5, 5 Desember 2026: tanpa pengecualian, laba tahun yang ditutup terbaca nol, dan pemeriksaan Fase 5 tetap lulus karena isi dan pembandingnya membaca baris yang sama.) Syarat yang sama berlaku untuk Arus Kas (Fase 5): jurnal `is_closing` SHALL dikecualikan dari laba bersih dan dari perubahan akun ekuitas penampungnya, termasuk pada pembanding `cf_net_profit` (syarat dari Fase 5 putaran 4, berlaku; disetujui pemilik produk 5 Desember 2026 lewat pertanyaan langsung. Alasan: tanpa pengecualian, laba bersih dan perubahan akun ekuitas pada Arus Kas tahun yang ditutup salah dibaca).
 
 ### Requirement 7: Pembukaan kembali terkontrol
@@ -125,7 +128,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 1. THE pembukaan kembali SHALL memerlukan izin `reopen_period`, alasan wajib, dan tercatat di `fiscal_period_transitions`.
 2. IF tahun fiskal periode tersebut telah ditutup (ada jurnal penutup), THEN THE sistem SHALL mensyaratkan pembalikan jurnal penutup terlebih dulu (`YearEndClosingService::reopen`), lalu pembukaan periode dari yang terakhir ke yang terawal.
-3. THE pembukaan SHALL ditolak bila periode setelahnya berstatus `hard_closed` kecuali dibuka berurutan dari yang terakhir (D-23).
+3. THE pembukaan SHALL ditolak bila periode setelahnya berstatus `hard_closed` kecuali dibuka berurutan dari yang terakhir (D-23, disetujui 4 Desember 2026; lihat juga Requirement 1.10).
 4. WHEN periode `hard_closed` dibuka kembali, THE statusnya SHALL menjadi `soft_closed` (bukan `open`), dan `open` memerlukan transisi eksplisit berikutnya.
 5. THE jurnal yang diposting pada periode yang pernah dibuka kembali SHALL ditandai (`posted_in_reopened_period`) untuk kebutuhan audit.
 6. THE sistem SHALL memberi tahu (notifikasi in-app ke pemegang izin `close_period`) saat periode dibuka kembali.
@@ -140,34 +143,56 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 4. THE sistem SHALL mencatat semua aksi ke log audit aplikasi.
 5. THE characterization Fase 0 dan test Fase 1–5 SHALL tetap hijau; penegakan periode bernilai default `false` sehingga perilaku produksi tidak berubah sampai diaktifkan.
 
-### Requirement 9: Kebijakan tanggal pembukuan (GATED — D-21)
+### Requirement 9: Kebijakan tanggal pembukuan (DIPUTUSKAN: D-21)
 
 **User Story:** Sebagai akuntan, saya ingin tahu apakah faktur bertanggal September yang disetujui Oktober dibukukan di September atau Oktober, so that penutupan periode sesuai praktik.
 
+**Keputusan D-21 (4 Desember 2026, pemilik produk menyetujui lewat pertanyaan langsung):** tanggal pembukuan = tanggal dokumen, bukan tanggal approve. Alasan singkat: sejalan dengan praktik akuntansi, dan versi aturan pajak serta kurs invoice sudah memakai tanggal dokumen. Pilihan "tetap tanggal approve" ditolak.
+
 #### Acceptance Criteria
 
-1. THE spec ini SHALL TIDAK mengubah `transaction_date` posting tanpa keputusan D-21 (pemilik produk + akuntan).
-2. IF D-21 memutuskan "tanggal pembukuan = tanggal dokumen", THEN THE pabrik konteks posting (Fase 2) SHALL memakai tanggal dokumen (`date`) sebagai `transactionDate`; Payment Entry sudah demikian. Dokumen dengan tanggal dokumen pada periode tertutup SHALL ditolak saat approve (pesan jelas); data historis tidak dibukukan ulang.
-3. IF D-21 memutuskan "tanggal pembukuan = tanggal approve" (perilaku sekarang), THEN THE checklist SHALL menambah pemeriksaan warning (m): dokumen bertanggal dokumen di periode ini tetapi diposting pada periode lain, dan laporan pajak/Faktur Pajak SHALL dijelaskan perbedaannya.
-4. THE keputusan D-21 SHALL dicatat di decision log sebelum `finance_enforce_fiscal_period` diaktifkan di produksi.
+1. THE `transaction_date` posting Sales Invoice dan Purchase Invoice (termasuk retur) SHALL memakai tanggal dokumen (`date`): pukul 12.00 pada hari dokumen dalam zona waktu perusahaan (`FiscalPeriodService::bookingDate()`), sehingga hari jurnal, periode, kurs, versi aturan pajak, dan masa pajak membaca hari yang sama. Satu tanggal itu dipakai untuk jurnal invoice, event pelepasan aset (`AssetSoldViaInvoice`), pemeriksaan peran withholding, dan ulangan posting dari halaman Status Posting.
+2. WHEN `finance_enforce_fiscal_period` aktif, THE approve dokumen bertanggal pada periode `hard_closed`, periode `soft_closed` (kecuali pengguna memegang `post_in_soft_closed`), atau tanpa periode yang mencakupnya SHALL ditolak sebelum efek apa pun dengan pesan yang jelas (`ValidationException` pada `date`); `JournalService` tetap penjaga terakhir. Data historis tidak dibukukan ulang.
+3. Pemeriksaan warning (m) "tanggal pembukuan berbeda dari tanggal dokumen" tidak diperlukan karena D-21 memilih tanggal dokumen; `PostingDateMismatchCheck` (Task 4.3) tidak dibuat.
+4. THE keputusan D-21 SHALL dicatat di decision log sebelum `finance_enforce_fiscal_period` diaktifkan di produksi. **Sudah dicatat 6 Desember 2026.** Pengaktifan produksi tetap menunggu periode historis terisi dan satu siklus tutup bulan berhasil di staging (`tasks.md`, Catatan).
+5. **Cakupan (U-6-4, usulan belum disetujui):** putaran 1 hanya mengubah Sales Invoice dan Purchase Invoice (titik yang disebut keputusan). Delivery Note, Purchase Receipt, Stock Entry, depresiasi (perintah memakai `now()`, bukan `schedule_date`), scrap, dan penyesuaian nilai aset tetap memakai `now()` sampai pemilik produk memutuskan; risikonya pendapatan dan harga pokok sebuah penjualan dapat jatuh pada bulan berbeda di sekitar pergantian bulan. Alokasi pembayaran dan nota kredit memakai tanggal terlambat dari `now()` dan tanggal dokumen (keputusan Fase 4, tidak berubah).
+6. **Kasus tepi (diterapkan konservatif, dilaporkan):** dokumen bertanggal mendatang dibukukan pada tanggal itu bila periodenya ada dan terbuka; bila periodenya belum dibuat dan penegakan aktif, approve ditolak. Pada mode posting antrean, job tidak punya pengguna sehingga approve oleh pemegang `post_in_soft_closed` pada periode soft close lolos pra-pemeriksaan tetapi jurnalnya ditolak di antrean dan perlu diulang dari Status Posting (U-6-10).
 
 ### Requirement 10: Non-fungsional
 
 #### Acceptance Criteria
 
 1. THE checklist periode dengan ≥1 juta baris jurnal SHALL selesai ≤ 60 detik (komponen berat memakai proyeksi Fase 5).
-2. THE tabel/model baru SHALL mendeklarasikan kolom eksplisit di migration dan diuji terhadap `initPermissions()` (F-12); izin: `FiscalPeriod` (`close_period`, `hard_close_period`, `reopen_period`, `post_in_soft_closed`, `override_close_warning`), `FxRevaluation` (`select`, `read`, `post`), `YearEndClosing` (`close`, `reopen`).
+2. THE tabel/model baru SHALL mendeklarasikan kolom eksplisit di migration dan diuji terhadap `initPermissions()` (F-12); izin: `FiscalPeriod` (`close_period`, `hard_close_period`, `reopen_period`, `post_in_soft_closed`, `override_close_warning`), `FxRevaluation` (`select`, `read`, `post`), `YearEndClosing` (`close`, `reopen`). Putaran 1: `FiscalPeriod` dan `FxRevaluation` selesai; tabel riwayat, putaran pemeriksaan, item, dan baris revaluasi memakai model biasa tanpa `DataTable` (pola `PostingProfileAccount`); `YearEndClosing` tidak punya tabel dan izinnya ditambahkan bersama Task 8 (U-6-11, usulan belum disetujui).
 3. THE seluruh migration aditif dengan `down()`; migrasi status `closed → hard_closed` reversible.
 4. THE seluruh perubahan perilaku (penegakan) SHALL dapat dimatikan lewat setting tanpa deploy.
 
-## Pertanyaan yang Menunggu Konfirmasi
+## Keputusan dan Pertanyaan
 
-| ID | Pertanyaan | Dampak |
+### Sudah diputuskan (4 Desember 2026, pemilik produk menyetujui lewat pertanyaan langsung)
+
+| ID | Keputusan | Alasan singkat | Dampak pada spek |
+|---|---|---|---|
+| D-21 | Tanggal pembukuan = tanggal dokumen; periode tertutup menolak approve dokumen bertanggal di periode itu (pesan jelas); data lama tidak dibukukan ulang | Sejalan praktik akuntansi; pajak dan kurs sudah memakai tanggal dokumen | Requirement 9, Task 1.1; diterapkan pada Sales Invoice dan Purchase Invoice |
+| D-22 | Tutup bertahap: soft close lalu hard close; periode dapat dibuka kembali dengan alasan wajib; izin `close_period`, `hard_close_period`, `reopen_period`, `post_in_soft_closed` diberikan manual lewat peran, tidak otomatis | Kontrol dan jejak; pemilik produk mengatur siapa yang berwenang | Requirement 1, 2.8, 7 |
+| D-23 | Periode ditutup berurutan (tidak boleh melompati periode sebelumnya yang masih terbuka); buka kembali dari yang terakhir | Mencegah angka lama berubah di bawah periode yang sudah ditutup | Requirement 1.10, 2.2(h), 7.3; setting `finance_close_sequential` |
+| D-24 | Akun laba ditahan (`retained_earnings`) dipilih operator atau akuntan di pemetaan sebelum tutup tahun; sistem tidak menebak | Pemetaan COA nyata bergantung akuntan; akun "Laba" seeder adalah akun grup | Requirement 6.9, Task 1.3 |
+| Q-P6-1 | Revaluasi per bulan, dijalankan manual; kurs closing diisi di halaman Kurs beserta sumbernya (mis. BI) | Sederhana dan dapat diaudit | Requirement 4.1 dan 4.3 |
+| Q-P6-2 | Cakupan: piutang, utang, kas/bank valas; uang muka dan pinjaman valas belum; jurnal revaluasi otomatis dibalik di awal periode berikutnya | Cakupan awal yang kecil dan jelas | Requirement 4.2 dan 4.6 |
+| Q-P6-3 | Tidak ada periode penyesuaian ke-13 | Koreksi pasca-tutup lewat pembukaan kembali berjejak | Requirement 6.1 |
+
+### Usulan belum disetujui (diterapkan sementara di putaran 1 dengan perilaku paling konservatif; menunggu pemilik produk)
+
+| ID | Usulan yang diterapkan sementara | Alternatif |
 |---|---|---|
-| D-21 | Tanggal pembukuan: tanggal dokumen atau tanggal approve (sekarang)? Menentukan periode jurnal, pajak, dan makna penutupan | Requirement 9, seluruh fase |
-| D-22 | Kebijakan soft vs hard close: apa yang boleh ditunda hingga hard close; siapa memegang izin `post_in_soft_closed` dan `hard_close_period` | Requirement 1, 2.8 |
-| D-23 | Penutupan/pembukaan wajib berurutan antarperiode? | Requirement 2.2(h), 7.3 |
-| D-24 | Akun laba ditahan (dan akun "Laba" di seeder = laba tahun berjalan atau laba ditahan?) | Requirement 6.9 |
-| Q-P6-1 | Frekuensi revaluasi (bulanan/triwulan/tahunan) dan kurs closing mana yang dipakai (BI JISDOR, kurs pajak) | Requirement 4.3 |
-| Q-P6-2 | Pos moneter lain yang perlu direvaluasi (mis. pinjaman valas, uang muka valas) | Requirement 4.2 |
-| Q-P6-3 | Perlukah periode penyesuaian ke-13 untuk jurnal audit pasca-tutup? | Requirement 6 |
+| U-6-1 | Soft close tetap boleh walau `finance_enforce_fiscal_period` nonaktif (perilaku Fase 1 dipertahankan); banner di halaman Tutup Periode (Task 5) | Menolak soft close sebelum penegakan aktif (Requirement 1.6 apa adanya), atau menawarkan pengaktifan dengan konfirmasi |
+| U-6-2 | Hard close memerlukan `close_period` dan `hard_close_period` sekaligus | `hard_close_period` saja menggantikan `close_period` |
+| U-6-3 | Urutan D-23 per tahun fiskal; awal tahun tidak menuntut Desember tahun lalu tertutup | Urutan lintas tahun (memaksa seluruh riwayat tertutup lebih dulu) |
+| U-6-4 | D-21 hanya pada Sales Invoice dan Purchase Invoice; Delivery Note, Purchase Receipt, Stock Entry, depresiasi, scrap, dan penyesuaian aset tetap `now()` | Semua dokumen memakai tanggal dokumen; depresiasi pada `schedule_date` |
+| U-6-5 | Izin penutupan otomatis hanya ke profil `full` (System Manager); peran lain manual | Tidak ada pemberian otomatis sama sekali (juga untuk System Manager) |
+| U-6-6 | Tanggal pembukuan = pukul 12.00 pada hari dokumen (zona waktu perusahaan) | Awal hari atau jam saat approve |
+| U-6-7 | Hard close ditolak bila tidak ada putaran pemeriksaan terbaru yang selesai, segar, dan tidak `fail` (sebelum Task 4 berarti belum dapat dijalankan) | Menunggu Task 4 untuk menambah hard close sama sekali |
+| U-6-8 | Penanda `posted_in_soft_closed`/`posted_in_reopened_period` mencerminkan keadaan periode saat posting, juga tanpa penegakan | Hanya saat penegakan aktif |
+| U-6-9 | Dokumen bertanggal pada periode yang tidak ada ditolak saat approve bila penegakan aktif | Dibukukan pada hari approve |
+| U-6-10 | Mode posting antrean pada periode soft close: job tanpa pengguna ditolak, diulang manual dari Status Posting | Membawa pengguna approve ke job |
+| U-6-11 | Tabel riwayat/putaran/baris revaluasi memakai model biasa; izin `YearEndClosing` ditambahkan bersama Task 8 | Semua model memakai `DataTable` dan izin sendiri |

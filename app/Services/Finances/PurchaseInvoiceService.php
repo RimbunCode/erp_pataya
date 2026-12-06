@@ -36,6 +36,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
@@ -46,6 +47,7 @@ use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -355,7 +357,15 @@ class PurchaseInvoiceService implements SubmitableService {
     public function onApproved(Model $purchaseInvoice): mixed {
         DB::beginTransaction();
 
+        // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026):
+        // satu tanggal untuk jurnal Purchase Invoice dan pemeriksaan peran withholding. Dokumen bertanggal pada
+        // periode tertutup ditolak sebelum efek apa pun (hanya bila penegakan periode aktif).
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($purchaseInvoice->date ?? now());
+
         try {
+            $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+
             $purchaseInvoice->load([
                 'expenseHeadAccount',
                 'creditAccount',
@@ -377,7 +387,7 @@ class PurchaseInvoiceService implements SubmitableService {
             // Sebelum efek apa pun: versi aturan harus masih yang berlaku pada tanggal dokumen dan peran withholding
             // harus terpetakan (keputusan pemilik produk 28 November 2026). Gagal di sini membatalkan transaksi.
             app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, CarbonImmutable::parse($purchaseInvoice->date));
-            app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingPayable, (float) $items->sum('withholding_amount'), now());
+            app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingPayable, (float) $items->sum('withholding_amount'), $bookingDate);
 
             // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
@@ -457,7 +467,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 $totalStockGL,
                 $totalAmount,
                 (bool) $returnAgainst,
-                now(),
+                $bookingDate,
                 $purchaseInvoice->expenseHeadAccount?->id,
                 $purchaseInvoice->creditAccount?->id,
             ));

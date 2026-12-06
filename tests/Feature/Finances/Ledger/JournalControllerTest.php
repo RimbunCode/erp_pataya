@@ -11,6 +11,7 @@ use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\Tax;
 use App\Models\Finances\TaxRuleVersion;
+use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalDraft;
@@ -21,13 +22,14 @@ use App\Services\Finances\Tax\TaxRuleVersionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
  * Finance Fase 1, Task 10.1 (Requirement 11.1-11.2, 14.1): `JournalController` index, show, dan reverse.
  */
 class JournalControllerTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private Account $cash;
     private Account $revenue;
@@ -269,7 +271,11 @@ class JournalControllerTest extends TestCase {
 
     public function test_reverse_into_closed_period_with_enforcement_returns_date_error(): void {
         $period = app(FiscalPeriodService::class)->generateYear(2026)->periods()->where('name', '2026-12')->firstOrFail();
-        app(FiscalPeriodService::class)->close($period);
+        $this->setCloseSequential(false);
+        // Pelaku penutupan adalah pengguna lain: peran di database pengguna uji akan menggantikan izin sesi `actingWith`.
+        $closer = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($closer, ['close_period']);
+        app(FiscalPeriodService::class)->softClose($period, $closer);
         app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
 
         CarbonImmutable::setTestNow('2026-12-20 03:00:00');

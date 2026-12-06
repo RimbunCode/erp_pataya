@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ use Tests\TestCase;
  * Invarian P-1 (seimbang) diuji massal tanpa database di `JournalDraftValidatorTest`.
  */
 class JournalServiceTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private JournalService $service;
     private Account $cash;
@@ -296,7 +297,7 @@ class JournalServiceTest extends TestCase {
         $this->assertNull($undefined->fiscal_period_id);
 
         $year = app(FiscalPeriodService::class)->generateYear(2026);
-        app(FiscalPeriodService::class)->close(app(FiscalPeriodService::class)->resolve($this->date('2026-11-10')));
+        $this->softClosePeriodForTest(app(FiscalPeriodService::class)->resolve($this->date('2026-11-10')));
 
         $inClosed = $this->service->post($this->draft($this->twoLines(10), null, '2026-11-10 09:00:00'));
         $this->assertSame('2026-11', FiscalPeriod::find($inClosed->fiscal_period_id)->name);
@@ -308,7 +309,7 @@ class JournalServiceTest extends TestCase {
 
     public function test_p8_enforcement_on_rejects_closed_and_undefined_periods_but_accepts_open(): void {
         app(FiscalPeriodService::class)->generateYear(2026);
-        app(FiscalPeriodService::class)->close(app(FiscalPeriodService::class)->resolve($this->date('2026-11-10')));
+        $this->softClosePeriodForTest(app(FiscalPeriodService::class)->resolve($this->date('2026-11-10')));
         FinanceSetting::current();
         DB::table('finance_settings')->update(['enforce_fiscal_period' => true]);
 
@@ -529,7 +530,7 @@ class JournalServiceTest extends TestCase {
 
     public function test_enforcement_uses_the_company_timezone_day_for_closed_periods(): void {
         app(FiscalPeriodService::class)->generateYear(2026);
-        app(FiscalPeriodService::class)->close(app(FiscalPeriodService::class)->resolve($this->date('2026-12-10')));
+        $this->softClosePeriodForTest(app(FiscalPeriodService::class)->resolve($this->date('2026-12-10')));
         FinanceSetting::current();
         DB::table('finance_settings')->update(['enforce_fiscal_period' => true]);
 
