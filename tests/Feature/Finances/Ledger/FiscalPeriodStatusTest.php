@@ -335,6 +335,7 @@ class FiscalPeriodStatusTest extends TestCase {
                 $this->fail("Transisi tidak sah harus ditolak: {$label}");
             } catch (ValidationException $e) {
                 $this->assertArrayHasKey('status', $e->errors(), $label);
+                $this->assertNoRawStatusCode($e->errors()['status'][0], $label);
             }
         }
 
@@ -543,8 +544,41 @@ class FiscalPeriodStatusTest extends TestCase {
             $this->fail('Status yang sudah berubah harus ditolak.');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('2026-01', $e->errors()['status'][0]);
+            $this->assertStringContainsString('open', $e->errors()['status'][0], 'Label status (bukan kode) muncul pada pesan.');
+            $this->assertNoRawStatusCode($e->errors()['status'][0], 'status berubah');
         }
         $this->assertSame('open', $this->period('2026-01')->status);
+    }
+
+    private function assertNoRawStatusCode(string $message, string $context): void {
+        foreach (['soft_closed', 'hard_closed'] as $code) {
+            $this->assertStringNotContainsString($code, $message, "Kode status mentah tampil pada pesan ({$context}).");
+        }
+    }
+
+    public function test_status_labels_follow_the_active_language_in_errors_and_notifications(): void {
+        $period = $this->period('2026-01');
+
+        foreach (['en' => ['soft closed', 'hard closed'], 'id' => ['soft close', 'hard close']] as $locale => [$soft, $hard]) {
+            app()->setLocale($locale);
+
+            $this->assertSame($soft, FiscalPeriod::statusLabel('soft_closed'));
+            $this->assertSame($hard, FiscalPeriod::statusLabel('hard_closed'));
+            $this->assertSame('tidak_dikenal', FiscalPeriod::statusLabel('tidak_dikenal'));
+
+            $data = (new PeriodReopenedNotification($period, $this->holder, 'Koreksi', 'hard_closed', 'soft_closed'))->toArray($this->holder);
+            $this->assertStringContainsString($hard, $data['message'], $locale);
+            $this->assertStringContainsString($soft, $data['message'], $locale);
+            $this->assertNoRawStatusCode($data['message'], "notifikasi {$locale}");
+
+            try {
+                $this->service->hardClose($this->period('2026-01'), $this->holder);
+                $this->fail('Hard close dari open harus ditolak.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString($hard, $e->errors()['status'][0], $locale);
+                $this->assertNoRawStatusCode($e->errors()['status'][0], "galat {$locale}");
+            }
+        }
     }
 
     public function test_a_failure_in_the_middle_of_a_transition_rolls_everything_back(): void {

@@ -154,7 +154,9 @@ class FinanceSetting extends ModuleSetting {
             // Penutupan periode (Finance Fase 6, Task 2.4). Kolom NOT NULL: null ditolak validasi (422).
             'close_sequential'        => ['sometimes', 'required', 'boolean'],
             'pending_doc_check_types' => ['sometimes', 'nullable', 'array', static function (string $attribute, mixed $value, Closure $fail): void {
-                if (array_diff(\is_array($value) ? $value : [], PostingDocumentType::values()) !== []) {
+                $types = \is_array($value) ? $value : [];
+                // Elemen harus string (elemen bertingkat ditolak sebelum dibandingkan) dan jenis dokumen posting yang dikenal.
+                if (array_filter($types, static fn (mixed $type): bool => ! \is_string($type)) !== [] || array_diff($types, PostingDocumentType::values()) !== []) {
                     $fail(__('finances/setting.closing.pending_doc_check_types_invalid'));
                 }
             }],

@@ -184,8 +184,17 @@ class PeriodClosingSchemaTest extends TestCase {
         $this->assertFalse((bool) $fresh->close_sequential);
         $this->assertSame(['sales_invoice', 'purchase_invoice'], $fresh->pending_doc_check_types);
 
-        $this->expectException(ValidationException::class);
-        $settings->update(FinanceSetting::class, ['pending_doc_check_types' => ['bukan_jenis_dokumen']]);
+        // Jenis tak dikenal dan elemen yang bukan string (termasuk array bertingkat) ditolak dengan galat validasi (422),
+        // bukan galat konversi.
+        foreach ([['bukan_jenis_dokumen'], [['sales_invoice']], [[['sales_invoice']]], [1], [null], [true]] as $invalid) {
+            try {
+                $settings->update(FinanceSetting::class, ['pending_doc_check_types' => $invalid]);
+                $this->fail('Nilai tidak sah harus ditolak: ' . json_encode($invalid));
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('pending_doc_check_types', $e->errors());
+            }
+        }
+        $this->assertSame(['sales_invoice', 'purchase_invoice'], $settings->get(FinanceSetting::class)->refresh()->pending_doc_check_types);
     }
 
     public function test_currencies_table_is_still_referenced_by_revaluation_lines(): void {

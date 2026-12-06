@@ -33,4 +33,19 @@ class PeriodCloseRunItem extends Model {
     public function overriddenBy(): BelongsTo {
         return $this->belongsTo(User::class, 'overridden_by_id');
     }
+
+    /**
+     * Lookup generik (`ModelController`) wajib memeriksa izin: hasil pemeriksaan penutupan periode tidak boleh bocor lewat lookup.
+     * Model ini tidak punya entri izin sendiri, jadi mengikuti izin `select` `FiscalPeriod`.
+     */
+    public static function lookupRequiresSelectPermission(): bool {
+        return true;
+    }
+
+    /**
+     * @return class-string
+     */
+    public static function lookupPermissionModel(): string {
+        return FiscalPeriod::class;
+    }
 }

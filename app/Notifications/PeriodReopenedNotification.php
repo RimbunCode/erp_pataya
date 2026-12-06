@@ -39,8 +39,8 @@ class PeriodReopenedNotification extends Notification {
             'message' => __('notification.period_reopened.message', [
                 'period' => $this->period->name,
                 'user'   => $this->by?->name ?? '-',
-                'from'   => $this->from,
-                'to'     => $this->to,
+                'from'   => FiscalPeriod::statusLabel($this->from),
+                'to'     => FiscalPeriod::statusLabel($this->to),
                 'reason' => $this->reason,
             ]),
             'documentType' => FiscalPeriod::class,

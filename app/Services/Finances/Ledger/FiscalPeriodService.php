@@ -259,7 +259,7 @@ final class FiscalPeriodService {
 
             throw ValidationException::withMessages(['date' => $period === null
                 ? __('finances/journal.errors.document_period_not_defined', ['date' => $day])
-                : __('finances/journal.errors.document_period_closed', ['period' => $period->name, 'date' => $day, 'status' => __("finances/fiscalPeriod.status_labels.{$period->status}")])]);
+                : __('finances/journal.errors.document_period_closed', ['period' => $period->name, 'date' => $day, 'status' => FiscalPeriod::statusLabel((string) $period->status)])]);
         }
     }
 
@@ -416,7 +416,7 @@ final class FiscalPeriodService {
         $to = match ($period->status) {
             FiscalPeriod::STATUS_HARD_CLOSED => FiscalPeriod::STATUS_SOFT_CLOSED,
             FiscalPeriod::STATUS_SOFT_CLOSED => FiscalPeriod::STATUS_OPEN,
-            default                          => throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => $period->status, 'to' => FiscalPeriod::STATUS_OPEN])]),
+            default                          => throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => FiscalPeriod::statusLabel((string) $period->status), 'to' => FiscalPeriod::statusLabel(FiscalPeriod::STATUS_OPEN)])]),
         };
 
         return $this->transition('reopen', $period, $to, $actor, $reason, ['reopen_period']);
@@ -459,7 +459,7 @@ final class FiscalPeriodService {
                 return $locked;
             }
             if ($locked->status !== $from) {
-                throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.status_changed', ['period' => $locked->name, 'status' => $locked->status])]);
+                throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.status_changed', ['period' => $locked->name, 'status' => FiscalPeriod::statusLabel((string) $locked->status)])]);
             }
 
             $runId = null;
@@ -570,7 +570,7 @@ final class FiscalPeriodService {
             return;
         }
 
-        throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => $from, 'to' => $to])]);
+        throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.invalid_transition', ['from' => FiscalPeriod::statusLabel($from), 'to' => FiscalPeriod::statusLabel($to)])]);
     }
 
     /**

@@ -116,6 +116,17 @@ class FiscalPeriod extends Model {
         return ':name';
     }
 
+    /**
+     * Label status untuk pesan dan notifikasi (`finances/fiscalPeriod.status_labels`), mengikuti bahasa aktif; kode
+     * status yang tidak dikenal dikembalikan apa adanya.
+     */
+    public static function statusLabel(string $status): string {
+        $key   = "finances/fiscalPeriod.status_labels.{$status}";
+        $label = __($key);
+
+        return $label === $key ? $status : $label;
+    }
+
     public function isOpen(): bool {
         return $this->status === self::STATUS_OPEN;
     }
