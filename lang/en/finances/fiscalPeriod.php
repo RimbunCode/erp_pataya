@@ -37,7 +37,7 @@ return [
         'hard_close_needs_run'      => 'Period :period needs a finished pre-close check run before it can be hard closed.',
         'hard_close_run_failed'     => 'The latest pre-close check run for period :period has blocking failures; fix them and run the checks again.',
         'hard_close_run_incomplete' => 'The latest pre-close check run for period :period does not cover every blocking check; run the checks again.',
-        'hard_close_run_stale'      => 'The latest pre-close check run for period :period is outdated because journals were posted after it; run the checks again.',
+        'hard_close_run_stale'      => 'The latest pre-close check run for period :period is outdated because journals were posted or changed, or new pending or failed GL postings appeared, after it; run the checks again.',
     ],
     'generate' => [
         'title'   => 'Generate Fiscal Year',

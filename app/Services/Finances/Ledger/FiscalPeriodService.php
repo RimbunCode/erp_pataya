@@ -82,8 +82,10 @@ final class FiscalPeriodService {
      * berlaku (dasar kedaluwarsa putaran, Requirement 2.7): (1) jurnal periode yang diposting atau berubah (mis.
      * di-void); jurnal periode = berperiode fiskal itu atau bertanggal dalam rentangnya (jurnal yang diposting tanpa
      * penegakan dapat tidak berperiode); (2) antrean posting GL `pending`/`failed` yang dibuat sesudahnya (pemeriksaan
-     * antrean berlaku untuk seluruh antrean, bukan satu periode). Setiap syarat adalah query `EXISTS` terpisah pada kolom
-     * terindeks (tanpa OR lintas kolom) supaya tetap ringan pada ledger besar.
+     * antrean berlaku untuk seluruh antrean, bukan satu periode). Setiap syarat adalah query `EXISTS` terpisah (tanpa OR
+     * lintas kolom); tiap query memindai jurnal satu periode lewat indeks cakupan (`fiscal_period_id` atau `transaction_date`),
+     * karena `posted_at`/`updated_at` sendiri tidak berindeks. Celah sisa (U-6-16): antrean yang dibuat sebelum `$since`
+     * tetapi di-commit sesudahnya tidak terdeteksi.
      */
     public function hasLedgerActivitySince(FiscalPeriod $period, CarbonInterface $since): bool {
         [$start, $end] = $this->storageRange($period);

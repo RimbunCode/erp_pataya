@@ -536,6 +536,11 @@ class PeriodCloseChecksTest extends TestCase {
             $this->assertSame('warn', $this->check(app($class), '2026-02')->status, class_basename($class) . ': Februari.');
         }
 
+        // Tepat pada batas (00.00 WIB 1 Februari = 17.00 UTC 31 Januari, inklusif) sudah Februari.
+        $draft->forceFill(['date' => '2026-01-31 17:00:00'])->save();
+        $this->assertSame('pass', $this->check(app(PendingDocumentsCheck::class), '2026-01')->status);
+        $this->assertSame('warn', $this->check(app(PendingDocumentsCheck::class), '2026-02')->status);
+
         // Tepat sebelum batas (23.59 WIB 31 Januari = 16.59 UTC) masih Januari.
         $draft->forceFill(['date' => '2026-01-31 16:59:00'])->save();
         $this->assertSame('warn', $this->check(app(PendingDocumentsCheck::class), '2026-01')->status);

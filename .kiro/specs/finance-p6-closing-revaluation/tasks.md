@@ -82,7 +82,7 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - Putaran 3: `RunPeriodCloseChecksCommand` (`finance:run-close-checks {period} [--json]`; id atau nama periode; keluar non-nol bila blocking gagal).
 
 - [ ] 5. Antarmuka Tutup Periode
-  - [ ] 5.0 (catatan dari review Task 4, 7 Desember 2026) Pasang gerbang soft close (Req. 2.8, keputusan U-6-13) bersama tombol "Jalankan pemeriksaan"; controller membatasi frekuensi (throttle) dan mengunci per periode agar dua putaran berat tidak berjalan bersamaan; sediakan rute tujuan tautan yang belum ada (`balance_projection`, `depreciation_posted`, `fx_revaluation_posted`, `revaluation_reversal_pending`)
+  - [ ] 5.0 (catatan dari review Task 4, 7 Desember 2026) Pasang gerbang soft close (Req. 2.8, keputusan U-6-13) bersama tombol "Jalankan pemeriksaan"; controller membatasi frekuensi (throttle) dan mengunci per periode agar dua putaran berat tidak berjalan bersamaan, serta memanggil `PeriodCloseService::runChecks()` di luar transaksi lain (kunci periode singkat di dalamnya akan tertahan bila ada transaksi luar; tidak ada penjaga `DB::transactionLevel()` karena tes berjalan di dalam transaksi tes); sediakan rute tujuan tautan yang belum ada (`balance_projection`, `depreciation_posted`, `fx_revaluation_posted`, `revaluation_reversal_pending`)
     - _Requirements: 2.8, 2.9_
   - [ ] 5.1 `PeriodCloseController` + rute + izin; halaman `Finances/PeriodClose/Index.jsx` (daftar periode, jalankan pemeriksaan, hasil checklist, aksi sesuai izin/status, konfirmasi + alasan, riwayat transisi, banner enforcement)
     - _Requirements: 3.1–3.3_

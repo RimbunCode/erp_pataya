@@ -81,6 +81,10 @@ final class PeriodCloseService {
      * lolos dari penanda kedaluwarsa. Batas sisa (usulan U-6-16): tanpa penegakan posting tidak mengunci periode, jadi
      * satu-satunya pengaman adalah margin satu detik pada `started_at`.
      *
+     * Aturan pemanggil (Task 5.0): panggil di luar transaksi lain. Kunci periode dilepas saat transaksi singkat di sini
+     * selesai; bila pemanggil sudah berada di dalam transaksi, kunci tertahan sampai transaksi luar selesai. Penjaga
+     * `DB::transactionLevel()` tidak dipasang karena tes (RefreshDatabase) berjalan di dalam transaksi tes.
+     *
      * @throws LogicException bila tidak ada check blocking terdaftar (putaran seperti itu tidak membuktikan apa pun)
      */
     public function runChecks(FiscalPeriod $period, ?User $actor = null): PeriodCloseRun {
@@ -228,16 +232,17 @@ final class PeriodCloseService {
 
         $changed = null;
         $item    = DB::transaction(function () use ($period, $runId, $checkKey, $actor, $note, &$changed): PeriodCloseRunItem {
-            /** @var PeriodCloseRun|null $run */
-            $run = PeriodCloseRun::query()->where('fiscal_period_id', $period->getKey())->whereKey($runId)->lockForUpdate()->first();
-            if ($run === null) {
-                throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_not_found')]);
-            }
-
+            // Urutan kunci sama dengan `runChecks()` dan transisi periode: baris periode lebih dulu, baru baris putaran.
             // Periode yang sudah hard close mengunci hasilnya: buka kembali dan periksa ulang sebelum mengubahnya.
             $currentStatus = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->value('status');
             if ($currentStatus === FiscalPeriod::STATUS_HARD_CLOSED) {
                 throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.period_hard_closed')]);
+            }
+
+            /** @var PeriodCloseRun|null $run */
+            $run = PeriodCloseRun::query()->where('fiscal_period_id', $period->getKey())->whereKey($runId)->lockForUpdate()->first();
+            if ($run === null) {
+                throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_not_found')]);
             }
 
             $latest = $this->latestRun($period);
