@@ -57,8 +57,9 @@ const years = [
     end_date: "2026-12-31",
     status: "open",
     periods: [
-      period("p1", "2026-01", "closed", "2026-02-01T00:00:00Z"),
+      period("p1", "2026-01", "hard_closed", "2026-02-01T00:00:00Z"),
       period("p2", "2026-02", "open"),
+      period("p3", "2026-03", "soft_closed", "2026-04-01T00:00:00Z"),
     ],
   },
 ];
@@ -82,13 +83,16 @@ describe("FiscalPeriods Index", () => {
 
     expect(screen.getAllByTestId("fiscal-year")).toHaveLength(1);
     const rows = screen.getAllByTestId("fiscal-period");
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("2026-01");
     expect(rows[0]).toHaveTextContent(
-      "finances.fiscalPeriod.columns.status.options.closed",
+      "finances.fiscalPeriod.columns.status.options.hard_closed",
     );
     expect(rows[1]).toHaveTextContent(
       "finances.fiscalPeriod.columns.status.options.open",
+    );
+    expect(rows[2]).toHaveTextContent(
+      "finances.fiscalPeriod.columns.status.options.soft_closed",
     );
   });
 
@@ -100,12 +104,17 @@ describe("FiscalPeriods Index", () => {
     );
   });
 
-  it("tombol aksi mengikuti status: periode open = Tutup, closed = Buka Kembali", () => {
+  it("tombol aksi mengikuti status: open = Soft Close, soft/hard close = Buka Kembali", () => {
     render(<Index fiscalYears={years} {...allowAll} />);
 
-    const [closedRow, openRow] = screen.getAllByTestId("fiscal-period");
+    const [hardRow, openRow, softRow] = screen.getAllByTestId("fiscal-period");
     expect(
-      within(closedRow).getByRole("button", {
+      within(hardRow).getByRole("button", {
+        name: "finances.fiscalPeriod.actions.open",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(softRow).getByRole("button", {
         name: "finances.fiscalPeriod.actions.open",
       }),
     ).toBeInTheDocument();
@@ -190,6 +199,50 @@ describe("FiscalPeriods Index", () => {
 
     await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
     expect(putMock.mock.calls[0][0]).toBe("fiscalPeriods.open/p1");
+  });
+
+  it("periode soft close dapat dibuka kembali lewat route open dan dialog meminta alasan", async () => {
+    const user = userEvent.setup();
+    render(<Index fiscalYears={years} {...allowAll} />);
+
+    const [, , softRow] = screen.getAllByTestId("fiscal-period");
+    await user.click(
+      within(softRow).getByRole("button", {
+        name: "finances.fiscalPeriod.actions.open",
+      }),
+    );
+    expect(
+      await screen.findByLabelText("finances.fiscalPeriod.open.reason"),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.fiscalPeriod.open.confirm",
+      }),
+    );
+
+    await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
+    expect(putMock.mock.calls[0][0]).toBe("fiscalPeriods.open/p3");
+  });
+
+  it("galat alasan wajib dari server tampil pada dialog buka kembali", async () => {
+    reasonErrors = {
+      reason: "Alasan wajib diisi untuk membuka kembali periode.",
+    };
+    const user = userEvent.setup();
+    render(<Index fiscalYears={years} {...allowAll} />);
+
+    const [hardRow] = screen.getAllByTestId("fiscal-period");
+    await user.click(
+      within(hardRow).getByRole("button", {
+        name: "finances.fiscalPeriod.actions.open",
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Alasan wajib diisi untuk membuka kembali periode.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("form generate tahun tampil bila boleh dan memanggil POST generate", async () => {

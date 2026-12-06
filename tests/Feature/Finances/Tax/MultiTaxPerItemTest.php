@@ -639,10 +639,13 @@ class MultiTaxPerItemTest extends TestCase {
         $luxury = $this->luxury(10);
         $pph    = $this->pph(2);
 
+        // D-21 (Fase 6, 4 Desember 2026): tanggal jurnal = tanggal dokumen, dan cutover (hari ini) dibandingkan dengan
+        // tanggal jurnal; faktur ini dibuat bertanggal hari ini supaya jatuh pada atau sesudah cutover (dahulu tanggal
+        // dokumen 1 Maret 2026 tetap dijurnal pada hari approve).
         $approved = $this->approveSales($this->createSalesInvoice([
             ['taxes' => [$ppn->getKey(), $luxury->getKey(), $pph->getKey()], 'price' => 1_200_000],
             ['taxes' => [$ppn->getKey()], 'price' => 600_000],
-        ]));
+        ], app(FiscalPeriodService::class)->businessDay(now())));
         $journal = $this->journalOf($approved->id);
 
         // PPN = 132.000 + 66.000 = 198.000; PPnBM = 120.000; PPh = 24.000.

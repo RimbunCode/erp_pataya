@@ -31,5 +31,8 @@ return [
         'customer_advance'              => 'Customer Advance',
         'supplier_advance'              => 'Supplier Advance',
         'payment_difference'            => 'Payment Difference',
+        'unrealized_fx_gain'            => 'Unrealized FX Gain',
+        'unrealized_fx_loss'            => 'Unrealized FX Loss',
+        'retained_earnings'             => 'Retained Earnings',
     ],
 ];

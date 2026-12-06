@@ -14,14 +14,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
- * Finance Fase 1, Task 4.2: resolve/assertOpen/generateYear/close/open, larangan tumpang-tindih (Requirement 6.1-6.3,
+ * Finance Fase 1, Task 4.2: resolve/assertOpen/generateYear/soft close/reopen (siklus tiga status: Fase 6, Task 3), larangan tumpang-tindih (Requirement 6.1-6.3,
  * 6.5-6.7) dan perintah `finance:generate-fiscal-year`.
  */
 class FiscalPeriodServiceTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private FiscalPeriodService $service;
 
@@ -81,7 +82,11 @@ class FiscalPeriodServiceTest extends TestCase {
 
     public function test_assert_open_rejects_closed_and_undefined_periods(): void {
         $this->service->generateYear(2026);
-        $this->service->close($this->service->resolve(CarbonImmutable::parse('2026-02-10')));
+        // Alasan perubahan (D-23, 4 Desember 2026): menutup Februari tanpa Januari kini ditolak pada mode berurutan;
+        // pengujian ini hanya perlu satu periode tertutup, jadi urutan dimatikan.
+        $this->setCloseSequential(false);
+        $this->grantFiscalPeriodPermissions($this->user, ['close_period']);
+        $this->service->softClose($this->service->resolve(CarbonImmutable::parse('2026-02-10')), $this->user);
 
         $this->assertSame('2026-01', $this->service->assertOpen(CarbonImmutable::parse('2026-01-10'))->name);
 
@@ -96,37 +101,43 @@ class FiscalPeriodServiceTest extends TestCase {
         $this->service->assertOpen(CarbonImmutable::parse('2030-01-01'));
     }
 
-    public function test_close_and_open_record_who_when_and_log_the_change(): void {
+    public function test_soft_close_and_reopen_record_who_when_and_log_the_change(): void {
         Event::fake([AuditableModelSaved::class]);
         $this->service->generateYear(2026);
+        $this->grantFiscalPeriodPermissions($this->user, ['close_period', 'reopen_period']);
         $period = $this->service->resolve(CarbonImmutable::parse('2026-01-15'));
 
-        $closed = $this->service->close($period, 'Tutup Januari');
-        $this->assertSame('closed', $closed->status);
+        $closed = $this->service->softClose($period, $this->user, 'Tutup Januari');
+        $this->assertSame('soft_closed', $closed->status);
         $this->assertNotNull($closed->closed_at);
+        $this->assertNotNull($closed->soft_closed_at);
         $this->assertSame($this->user->id, $closed->closed_by_id);
-        Event::assertDispatched(AuditableModelSaved::class, fn ($event) => $event->action === 'closed'
+        $this->assertSame($this->user->id, $closed->soft_closed_by_id);
+        Event::assertDispatched(AuditableModelSaved::class, fn ($event) => $event->action === 'soft_closed'
             && $event->model->is($period)
             && $event->dataBefore['status'] === 'open'
-            && $event->dataAfter['status'] === 'closed'
+            && $event->dataAfter['status'] === 'soft_closed'
             && $event->dataAfter['reason'] === 'Tutup Januari');
 
-        $reopened = $this->service->open($period->refresh(), 'Koreksi');
+        $reopened = $this->service->reopen($period->refresh(), $this->user, 'Koreksi');
         $this->assertSame('open', $reopened->status);
         $this->assertNull($reopened->closed_at);
         $this->assertNull($reopened->closed_by_id);
+        $this->assertNotNull($reopened->reopened_at);
+        $this->assertSame('Koreksi', $reopened->reopen_reason);
         Event::assertDispatched(AuditableModelSaved::class, fn ($event) => $event->action === 'reopened' && $event->dataAfter['reason'] === 'Koreksi');
     }
 
-    public function test_closing_an_already_closed_period_is_a_noop(): void {
+    public function test_soft_closing_an_already_soft_closed_period_is_a_noop(): void {
         Event::fake([AuditableModelSaved::class]);
         $this->service->generateYear(2026);
+        $this->grantFiscalPeriodPermissions($this->user, ['close_period']);
         $period = $this->service->resolve(CarbonImmutable::parse('2026-01-15'));
 
-        $this->service->close($period);
-        $this->service->close($period->refresh());
+        $this->service->softClose($period, $this->user);
+        $this->service->softClose($period->refresh(), $this->user);
 
-        $this->assertCount(1, Event::dispatched(AuditableModelSaved::class, fn ($event) => $event->action === 'closed'));
+        $this->assertCount(1, Event::dispatched(AuditableModelSaved::class, fn ($event) => $event->action === 'soft_closed'));
     }
 
     public function test_overlapping_years_are_rejected(): void {

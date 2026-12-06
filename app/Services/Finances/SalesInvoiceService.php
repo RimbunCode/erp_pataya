@@ -41,6 +41,7 @@ use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
@@ -50,8 +51,9 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
-use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -169,7 +171,7 @@ class SalesInvoiceService implements SubmitableService {
         // Kegagalan snapshot tidak boleh memblokir approve (Q-P3-6).
         return app(DocumentTaxSnapshot::class)->buildOrDescribeFailure(
             $items,
-            CarbonImmutable::parse($salesInvoice->date),
+            app(FiscalPeriodService::class)->bookingDate($salesInvoice->date),
             DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code),
             'sales_invoice',
             (string) $salesInvoice->getKey(),
@@ -191,7 +193,7 @@ class SalesInvoiceService implements SubmitableService {
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
             $discounts,
-            CarbonImmutable::parse($data['date'] ?? 'now'),
+            app(FiscalPeriodService::class)->bookingDate($data['date'] ?? null),
             DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code),
             false,
             $itemTaxIds,
@@ -364,10 +366,16 @@ class SalesInvoiceService implements SubmitableService {
     public function onApproved(Model $salesInvoice): mixed {
         DB::beginTransaction();
 
-        // Satu waktu approve untuk jurnal Sales Invoice dan event pelepasan aset (bentuk jurnal pelepasan mengikuti tanggal ini).
-        $approvedAt = now();
+        // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026).
+        // Satu tanggal untuk jurnal Sales Invoice, event pelepasan aset (bentuk jurnal pelepasan mengikuti tanggal ini),
+        // dan pemeriksaan peran withholding, agar semuanya membaca versi profil dan cutover yang sama. Dokumen
+        // bertanggal pada periode tertutup ditolak sebelum efek apa pun (hanya bila penegakan periode aktif).
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($salesInvoice->date ?? now());
 
         try {
+            $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+
             $salesInvoice->load([
                 'debitAccount',
                 'incomeAccount',
@@ -382,10 +390,16 @@ class SalesInvoiceService implements SubmitableService {
             $returnAgainst = $salesInvoice->returnAgainst;
             $items         = $salesInvoice->items;
 
+            // Sebelum efek apa pun: penjualan aset bertanggal sebelum penyusutan terposting terakhirnya ditolak (jurnal
+            // pelepasan hanya mengakumulasi sampai tanggal faktur; keputusan pemilik produk 6 Desember 2026).
+            if (! $returnAgainst) {
+                $this->assertAssetDepreciationNotAfter($items, $bookingDate);
+            }
+
             // Sebelum efek apa pun: versi aturan harus masih yang berlaku pada tanggal dokumen dan peran withholding
             // harus terpetakan (keputusan pemilik produk 28 November 2026). Gagal di sini membatalkan transaksi.
-            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, CarbonImmutable::parse($salesInvoice->date));
-            app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingReceivable, (float) $items->sum('withholding_amount'), $approvedAt);
+            app(DocumentTaxRules::class)->assertStoredVersionsCurrent($items, app(FiscalPeriodService::class)->bookingDate($salesInvoice->date));
+            app(WithholdingRoleGuard::class)->assertMapped(AccountRole::WithholdingReceivable, (float) $items->sum('withholding_amount'), $bookingDate);
 
             // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
@@ -427,7 +441,7 @@ class SalesInvoiceService implements SubmitableService {
                         && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()) {
                         throw new \LogicException(__('sales/offSource.asset_not_active'));
                     }
-                    event(new AssetSoldViaInvoice($item, $approvedAt));
+                    event(new AssetSoldViaInvoice($item, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
                 }
             }
             // basic_amount/tax_amount item sudah net (dikurangi discount_amount) sejak
@@ -449,9 +463,10 @@ class SalesInvoiceService implements SubmitableService {
                 $salesInvoice,
                 $totalAmount,
                 (bool) $returnAgainst,
-                $approvedAt,
+                $bookingDate,
                 $debitAccount?->id,
                 $creditAccount?->id,
+                Auth::id() === null ? null : (string) Auth::id(),
             ));
 
             $salesOrder = $salesInvoice->salesOrder;
@@ -503,6 +518,32 @@ class SalesInvoiceService implements SubmitableService {
         } catch (\Exception $e) {
             DB::rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Tolak approve bila aset yang dijual punya jadwal penyusutan terposting bertanggal sesudah tanggal pembukuan faktur.
+     * Dipanggil di titik approve (sebelum efek apa pun, juga pada mode antrean); listener pelepasan memegang pemeriksaan
+     * yang sama sebagai penjaga terakhir.
+     *
+     * @param  iterable<SalesInvoiceItem>  $items
+     *
+     * @throws ValidationException
+     */
+    private function assertAssetDepreciationNotAfter(iterable $items, CarbonInterface $bookingDate): void {
+        foreach ($items as $item) {
+            if (! $item->asset_id || ! $item->asset) {
+                continue;
+            }
+
+            $latest = $item->asset->latestPostedDepreciationDateAfter($bookingDate);
+            if ($latest !== null) {
+                throw ValidationException::withMessages(['date' => __('finances/journal.errors.asset_depreciation_later', [
+                    'asset'             => $item->asset->asset_name ?? $item->asset->getKey(),
+                    'depreciation_date' => $latest,
+                    'date'              => app(FiscalPeriodService::class)->businessDay($bookingDate),
+                ])]);
+            }
         }
     }
 

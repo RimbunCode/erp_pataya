@@ -7,11 +7,13 @@ use App\Events\Asset\AssetSoldViaInvoice;
 use App\Models\Asset\Asset;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
+use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Throwable;
@@ -22,7 +24,16 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
     public int $tries     = 3;
     public array $backoff = [10, 30, 60];
 
+    /**
+     * Dijalankan sebagai pengguna yang meng-approve (`$event->approvedById`), juga pada mode antrean, agar penegakan
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`). Dibaca dengan `?? null`:
+     * event yang diserialisasi sebelum properti itu ada tidak memilikinya, dan dianggap tanpa pengguna.
+     */
     public function handle(AssetSoldViaInvoice $event): void {
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
+    }
+
+    private function process(AssetSoldViaInvoice $event): void {
         DB::transaction(function () use ($event) {
             // Kunci aset lebih dulu (sebelum pembacaan biasa apa pun) agar bergantian dengan `SalesInvoiceService::cancel`
             // yang mengunci aset yang sama: status invoice yang dibaca guard sesudahnya sudah mencakup pembatalan yang commit.
@@ -52,10 +63,19 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             // yang masih menyatu di pendapatan sampai Fase 3, F-03), bukan harga satuan. Harga perolehan dan akumulasi
             // penyusutan (jadwal terposting + saldo awal) proporsional terhadap qty baris / qty aset. Jadwal penyusutan
             // tidak dikurangi setelah penjualan sebagian (risiko terpisah, dicatat di spek).
-            $ratio       = (float) $asset->asset_quantity > 0 ? (float) $line->quantity / (float) $asset->asset_quantity : 0.0;
-            $proceeds    = (float) $line->basic_amount - (float) $line->discount_amount;
-            $cost        = (float) $asset->total_asset_cost * $ratio;
-            $accumulated = $asset->accumulatedDepreciation() * $ratio;
+            $ratio    = (float) $asset->asset_quantity > 0 ? (float) $line->quantity / (float) $asset->asset_quantity : 0.0;
+            $proceeds = (float) $line->basic_amount - (float) $line->discount_amount;
+            $cost     = (float) $asset->total_asset_cost * $ratio;
+            // Tanggal pelepasan = tanggal pembukuan Sales Invoice (tanggal dokumen, D-21; null = waktu job, perilaku lama):
+            // akumulasi penyusutan dihitung sampai tanggal itu.
+            $disposalDate = $event->invoiceDate !== null ? Carbon::instance($event->invoiceDate) : now();
+            // Penjaga terakhir (pemeriksaan utama ada di approve Sales Invoice): penyusutan yang terposting sesudah approve
+            // dan bertanggal sesudah tanggal faktur akan tertinggal sebagai akumulasi pada aset yang sudah terjual.
+            $laterDepreciation = $event->invoiceDate !== null ? $asset->latestPostedDepreciationDateAfter($event->invoiceDate) : null;
+            if ($laterDepreciation !== null) {
+                throw new LogicException("Asset {$asset->id} memiliki penyusutan terposting sampai {$laterDepreciation}, sesudah tanggal pembukuan faktur.");
+            }
+            $accumulated = $asset->accumulatedDepreciation($event->invoiceDate) * $ratio;
 
             $branchId = $asset->branch()?->id;
             $accounts = $asset->assetCategory?->accounts()
@@ -70,7 +90,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             // cancel adalah Sales Invoice sumber baris (Q-P2-13), bukan aset. Kunci idempotensi per baris invoice
             // (`disposal:{sales_invoice_item_id}`, Q-P1-6) dipegang rule engine.
             $outcome = app(PostingGateway::class)->post(
-                app(AssetPostingContextFactory::class)->disposal($line, $asset, $accounts, $proceeds, $cost, $accumulated, now(), $event->invoiceDate),
+                app(AssetPostingContextFactory::class)->disposal($line, $asset, $accounts, $proceeds, $cost, $accumulated, $disposalDate, $event->invoiceDate),
             );
 
             if ($outcome->isSkipped()) {

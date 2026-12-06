@@ -43,6 +43,10 @@ use Tests\TestCase;
  *
  * Fixture: item Sales Invoice 2 x 1.000, pajak 10% (DPP 11/12), diskon 200 -> DPP 1.650, pajak 165, bersih 1.965,
  * kotor 2.165.
+ *
+ * D-21 (Fase 6, disetujui pemilik produk 4 Desember 2026): tanggal jurnal invoice = tanggal dokumen, bukan saat approve.
+ * Pembanding cutover tetap tanggal jurnal (Requirement 14.1), jadi fixture invoice yang disetujui dibuat bertanggal HARI
+ * INI agar tanggal jurnalnya hari ini (dahulu tanggal dokumen default 3 atau 5 hari lalu tetap dijurnal hari ini).
  */
 class DiscountSplitCutoverTest extends TestCase {
     use AssertsPostingParity, BuildsFinanceFixtures, RefreshDatabase;
@@ -96,7 +100,7 @@ class DiscountSplitCutoverTest extends TestCase {
     }
 
     private function approveSalesInvoice(float $discount = 200): SalesInvoice {
-        $invoice = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['discount_amount' => $discount]);
+        $invoice = $this->makeSalesInvoice($this->receivable, $this->revenue, ['date' => now()], ['discount_amount' => $discount]);
         app(SalesInvoiceService::class)->onApproved($invoice);
 
         return $invoice->fresh();
@@ -109,7 +113,7 @@ class DiscountSplitCutoverTest extends TestCase {
      */
     private function draftPurchaseInvoice(bool $stockItem, float $discount = 200, ?\DateTimeInterface $date = null, array $attributes = []): PurchaseInvoice {
         $invoice = PurchaseInvoice::create([
-            'date'                    => $date ?? now()->subDays(3),
+            'date'                    => $date ?? now(),
             'expanse_head_account_id' => $this->srnb->id,
             'credit_account_id'       => $this->payable->id,
             'purchase_order_id'       => $this->purchaseOrder->id,
@@ -267,7 +271,7 @@ class DiscountSplitCutoverTest extends TestCase {
         $this->setCutover(PostingDocumentType::PurchaseInvoice, $this->businessToday()->toDateString());
 
         $invoice = PurchaseInvoice::create([
-            'date'                    => now()->subDays(3),
+            'date'                    => now(),
             'expanse_head_account_id' => $this->srnb->id,
             'credit_account_id'       => $this->payable->id,
             'purchase_order_id'       => $this->purchaseOrder->id,
@@ -311,23 +315,36 @@ class DiscountSplitCutoverTest extends TestCase {
         );
     }
 
-    public function test_the_cutover_compares_the_journal_date_not_the_document_date(): void {
+    public function test_the_cutover_compares_the_journal_date_which_is_now_the_document_date(): void {
         $today = $this->businessToday();
         $this->setCutover(PostingDocumentType::PurchaseInvoice, $today->toDateString());
 
-        // Tanggal dokumen 10 hari sebelum cutover, tetapi di-approve (jurnal bertanggal) hari ini: split.
-        $split = $this->approvePurchaseInvoice(stockItem: false, date: now()->subDays(10));
+        // D-21: tanggal jurnal = tanggal dokumen. Dokumen bertanggal 10 hari sebelum cutover, walau di-approve hari ini,
+        // dijurnal sebelum cutover: bersih. (Dahulu jurnal bertanggal saat approve sehingga dokumen yang sama split.)
+        $net = $this->approvePurchaseInvoice(stockItem: false, date: now()->subDays(10));
+        $this->assertSame(
+            ['2000' => [0.0, 1965.0], '2100' => [1965.0, 0.0]],
+            $this->linesOf($this->journalSignature($net), 'expense'),
+        );
+
+        // Dokumen bertanggal tepat pada cutover: split.
+        $split = $this->approvePurchaseInvoice(stockItem: false, date: now());
         $this->assertSame(
             ['2000' => [0.0, 1965.0], '2100' => [2165.0, 0.0], '5900' => [0.0, 200.0]],
             $this->linesOf($this->journalSignature($split), 'expense'),
         );
 
-        // Tanggal dokumen sesudah cutover, tetapi jurnal bertanggal sebelum cutover: bersih.
+        // Cutover digeser ke besok: dokumen bertanggal hari ini kini sebelum cutover (bersih), dan dokumen bertanggal
+        // 10 hari lagi (sesudah cutover) split.
         $this->setCutover(PostingDocumentType::PurchaseInvoice, $today->addDay()->toDateString());
-        $net = $this->approvePurchaseInvoice(stockItem: false, date: now()->addDays(10));
         $this->assertSame(
             ['2000' => [0.0, 1965.0], '2100' => [1965.0, 0.0]],
-            $this->linesOf($this->journalSignature($net), 'expense'),
+            $this->linesOf($this->journalSignature($this->approvePurchaseInvoice(stockItem: false, date: now())), 'expense'),
+        );
+        $future = $this->approvePurchaseInvoice(stockItem: false, date: now()->addDays(10));
+        $this->assertSame(
+            ['2000' => [0.0, 1965.0], '2100' => [2165.0, 0.0], '5900' => [0.0, 200.0]],
+            $this->linesOf($this->journalSignature($future), 'expense'),
         );
     }
 

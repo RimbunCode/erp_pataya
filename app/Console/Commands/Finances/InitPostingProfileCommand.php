@@ -52,7 +52,7 @@ class InitPostingProfileCommand extends Command {
     }
 
     /**
-     * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>, missing: array<string, string>, master: list<string>, tax: array{accounts: list<string>, unmapped_roles: list<string>}, settlement: array{unmapped_roles: list<string>}}  $report
+     * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>, missing: array<string, string>, master: list<string>, tax: array{accounts: list<string>, unmapped_roles: list<string>}, settlement: array{unmapped_roles: list<string>}, closing: array{unmapped_roles: list<string>, equity_candidates: list<string>}}  $report
      */
     private function renderReport(array $report): void {
         $this->info('Peran ter-resolve (tepat satu akun cocok): ' . \count($report['resolved']));
@@ -90,9 +90,10 @@ class InitPostingProfileCommand extends Command {
             static fn (AccountRole $role): string => $role->value,
             PostingRoleRequirements::settlementRolesFor(PostingDocumentType::PaymentEntry),
         );
-        $master = array_values(array_filter(
+        $closing = [AccountRole::UnrealizedFxGain->value, AccountRole::UnrealizedFxLoss->value, AccountRole::RetainedEarnings->value];
+        $master  = array_values(array_filter(
             $report['master'],
-            static fn (string $role): bool => ! str_starts_with($role, 'tax_') && ! str_starts_with($role, 'withholding_') && ! \in_array($role, $settlement, true),
+            static fn (string $role): bool => ! str_starts_with($role, 'tax_') && ! str_starts_with($role, 'withholding_') && ! \in_array($role, $settlement, true) && ! \in_array($role, $closing, true),
         ));
         $this->line('Peran akun master / tanpa padanan legacy (diisi dari master atau dilengkapi manual): ' . \count($master));
         if ($master !== []) {
@@ -101,6 +102,27 @@ class InitPostingProfileCommand extends Command {
 
         $this->renderTaxReport($report['tax']);
         $this->renderSettlementReport($report['settlement']);
+        $this->renderClosingReport($report['closing']);
+    }
+
+    /**
+     * Peran penutupan periode (Finance Fase 6, Requirement 4.10 dan 6.9): hanya dilaporkan, tidak pernah dipetakan
+     * perintah ini. `retained_earnings` dipilih operator atau akuntan (D-24); akun "Laba" bawaan seeder adalah akun
+     * grup sehingga tidak dapat diposting dan tidak pernah dijadikan usulan.
+     *
+     * @param  array{unmapped_roles: list<string>, equity_candidates: list<string>}  $closing
+     */
+    private function renderClosingReport(array $closing): void {
+        $this->newLine();
+        $this->warn('Peran penutupan periode belum dipetakan pada profil aktif yang berlaku (draft tidak dihitung): ' . \count($closing['unmapped_roles']));
+        if ($closing['unmapped_roles'] !== []) {
+            $this->line('  ' . OutputFormatter::escape(implode(', ', $closing['unmapped_roles'])));
+            $this->line('  Akun tidak diusulkan; petakan manual sebelum revaluasi FX dan penutupan tahun dipakai (D-24: laba ditahan dipilih operator atau akuntan).');
+        }
+        $this->line('  Akun ekuitas aktif non-grup yang dapat dipilih untuk retained_earnings (bukan usulan): ' . \count($closing['equity_candidates']));
+        foreach ($closing['equity_candidates'] as $label) {
+            $this->line('  - ' . OutputFormatter::escape($label));
+        }
     }
 
     /**

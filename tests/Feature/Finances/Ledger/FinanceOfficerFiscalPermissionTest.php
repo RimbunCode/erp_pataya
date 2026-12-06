@@ -48,6 +48,10 @@ class FinanceOfficerFiscalPermissionTest extends TestCase {
             $this->assertTrue($grant['select'] && $grant['read'], "Finance Officer tetap boleh melihat {$model}.");
             $this->assertFalse($grant['close_period'] ?? false);
             $this->assertFalse($grant['reopen_period'] ?? false);
+            // D-22 (4 Desember 2026): izin penutupan Fase 6 diberikan manual lewat peran, tidak otomatis ke operator.
+            foreach (['hard_close_period', 'post_in_soft_closed', 'override_close_warning'] as $action) {
+                $this->assertFalse($grant[$action] ?? false, "Finance Officer tidak boleh otomatis memegang {$action} pada {$model}.");
+            }
         }
     }
 
@@ -66,6 +70,22 @@ class FinanceOfficerFiscalPermissionTest extends TestCase {
 
         $this->assertTrue($grant['create']);
         $this->assertTrue($grant['close_period']);
+    }
+
+    public function test_only_the_full_profile_role_receives_the_phase_6_period_permissions(): void {
+        $full = $this->grantFor('System Manager', FiscalPeriod::class);
+        foreach (['close_period', 'hard_close_period', 'reopen_period', 'post_in_soft_closed', 'override_close_warning'] as $action) {
+            $this->assertTrue($full[$action] ?? false, "System Manager (profil full) memegang {$action}.");
+        }
+
+        foreach (['Approver', 'Auditor', 'Warehouse Officer'] as $role) {
+            $roleModel  = Role::where('name', $role)->first();
+            $permission = Permission::where('model', FiscalPeriod::class)->firstOrFail();
+            $grant      = $roleModel === null ? null : RolePermission::where('role_id', $roleModel->id)->where('permission_id', $permission->id)->first()?->permissions;
+            foreach (['close_period', 'hard_close_period', 'reopen_period', 'post_in_soft_closed', 'override_close_warning'] as $action) {
+                $this->assertFalse($grant[$action] ?? false, "{$role} tidak boleh otomatis memegang {$action}.");
+            }
+        }
     }
 
     public function test_reseeding_is_idempotent(): void {

@@ -10,6 +10,9 @@ return [
         'range_not_configured' => 'Range nomor seri Faktur Pajak belum dikonfigurasi. Hubungi admin untuk mengisi rentang di Pengaturan Keuangan.',
         'range_exhausted'      => 'Range nomor seri Faktur Pajak yang dialokasikan sudah habis. Hubungi admin untuk alokasi range baru dari DJP.',
     ],
+    'closing' => [
+        'pending_doc_check_types_invalid' => 'Jenis dokumen pemeriksaan dokumen tertunda harus berupa jenis dokumen posting.',
+    ],
     'aging' => [
         'title'  => 'Umur Piutang/Utang',
         'limits' => 'Batas Umur (hari)',

@@ -6,8 +6,8 @@ use App\Exceptions\Finances\NoEffectiveTaxRuleException;
 use App\Exceptions\Finances\StaleTaxRuleVersionException;
 use App\Models\Finances\Tax;
 use App\Models\Finances\TaxRuleVersion;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,6 +22,14 @@ final class DocumentTaxRules {
     public function __construct(private readonly TaxRuleResolver $resolver) {}
 
     /**
+     * Tanggal dokumen sebagai hari dalam zona waktu perusahaan (pukul 12.00), sama dengan tanggal pembukuan jurnal
+     * (keputusan 6 Desember 2026): versi aturan pajak dipilih dari hari yang sama dengan jurnal, periode, dan kurs.
+     */
+    private function documentDay(mixed $date): CarbonImmutable {
+        return app(FiscalPeriodService::class)->bookingDate($date instanceof \DateTimeInterface || \is_string($date) ? $date : null);
+    }
+
+    /**
      * @param  iterable<int|string, array<string, mixed>>  $rows  baris request; pajaknya di `taxes.*.id` (atau `tax.id` tunggal, dinormalisasi `ItemTaxSelection::rowTaxes()`)
      * @param  array<string, Tax>  $taxes  pajak yang termuat per id (pajak yang tak termuat tidak punya versi)
      * @param  mixed  $date  tanggal dokumen (string, `DateTimeInterface`) atau null untuk hari ini
@@ -31,7 +39,7 @@ final class DocumentTaxRules {
      *                             Versi SEMUA pajak semua baris di-resolve lebih dulu, sebelum penulis memulai apa pun.
      */
     public function resolveForRows(iterable $rows, array $taxes, mixed $date): array {
-        $day = $date instanceof CarbonInterface ? $date : CarbonImmutable::parse($date ?? 'now');
+        $day = $this->documentDay($date);
 
         $rules = [];
         foreach ($rows as $index => $row) {
@@ -89,7 +97,7 @@ final class DocumentTaxRules {
      * @return array<string, TaxRuleVersion>
      */
     public function resolveForRowsLeniently(iterable $rows, array $taxes, mixed $date): array {
-        $day = $date instanceof CarbonInterface ? $date : CarbonImmutable::parse($date ?? 'now');
+        $day = $this->documentDay($date);
 
         $rules = [];
         foreach ($rows as $row) {
@@ -150,7 +158,7 @@ final class DocumentTaxRules {
      * @throws StaleTaxRuleVersionException
      */
     public function assertStoredVersionsCurrent(iterable $items, mixed $date): void {
-        $day = $date instanceof CarbonInterface ? $date : CarbonImmutable::parse($date ?? 'now');
+        $day = $this->documentDay($date);
 
         $pairs = [];
         foreach ($items as $item) {

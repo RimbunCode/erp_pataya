@@ -16,5 +16,7 @@ class PurchaseInvoiceGeneralLedgerPostingRequested {
         public readonly \DateTimeInterface $transactionDate,
         public readonly ?string $expenseHeadAccountId,
         public readonly ?string $creditAccountId,
+        /** Pengguna yang meng-approve; dipakai listener (juga pada mode antrean) untuk memeriksa izin periode soft close. */
+        public readonly ?string $approvedById = null,
     ) {}
 }
