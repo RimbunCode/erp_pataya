@@ -31,6 +31,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
@@ -458,20 +459,103 @@ class PeriodCloseControllerTest extends TestCase {
     }
 
     public function test_hard_close_is_refused_without_a_fresh_passing_run_and_from_an_open_period(): void {
-        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $this->period()))->assertSessionHasErrors('status');
+        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $this->period()), ['reason' => 'Final'])->assertSessionHasErrors('status');
         $this->assertSame('open', $this->period()->status);
 
         $period = $this->softClosedWithFreshRun();
         $this->travel(2)->seconds();
         $this->postJournal('2026-01-20');
-        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $period))->assertSessionHasErrors('status');
+        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $period), ['reason' => 'Final'])->assertSessionHasErrors('status');
         $this->assertSame('soft_closed', $this->period()->status);
 
         $this->travel(2)->seconds();
         $this->pendingPosting();
         $this->runChecksVia();
-        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $period))->assertSessionHasErrors('status');
+        $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $period), ['reason' => 'Final'])->assertSessionHasErrors('status');
         $this->assertSame('soft_closed', $this->period()->status);
+    }
+
+    public function test_hard_close_requires_a_reason_on_the_page_route_only(): void {
+        $period = $this->softClosedWithFreshRun();
+
+        foreach ([[], ['reason' => ''], ['reason' => '   '], ['reason' => str_repeat('x', 1001)]] as $payload) {
+            $this->actingWith(['select', 'close_period', 'hard_close_period'])->put(route('periodClose.hardClose', $period), $payload)->assertSessionHasErrors('reason');
+        }
+        $this->assertSame('soft_closed', $this->period()->status);
+
+        // Soft close tetap opsional; API service tidak berubah (alasan opsional untuk pemanggil lain).
+        $this->assertSame('hard_closed', $this->periods->hardClose($this->period(), $this->holder)->status);
+    }
+
+    public function test_index_explains_the_closing_order_before_the_checklist_gate(): void {
+        $this->setCloseSequential(true);
+        $this->runChecksVia('2026-02');
+
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index', ['period' => $this->period('2026-02')->id]))
+            ->assertInertia(fn ($page) => $page
+                ->where('selected.gate.ready', false)
+                ->where('selected.gate.problem', 'previous_period_open')
+                ->where('selected.gate.previous', '2026-01'));
+
+        // Server tetap menolak bila dipaksa.
+        $this->actingWith(['select', 'close_period'])->put(route('periodClose.softClose', $this->period('2026-02')))->assertSessionHasErrors('status');
+        $this->assertSame('open', $this->period('2026-02')->status);
+
+        // Urutan dimatikan atau periode pertama: tidak ada keterangan urutan.
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index', ['period' => $this->period('2026-01')->id]))
+            ->assertInertia(fn ($page) => $page->where('selected.gate.previous', null)->where('selected.gate.problem', 'needs_run'));
+        $this->setCloseSequential(false);
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index', ['period' => $this->period('2026-02')->id]))
+            ->assertInertia(fn ($page) => $page->where('selected.gate.previous', null)->where('selected.gate.ready', true));
+    }
+
+    public function test_a_run_without_finished_at_is_reported_as_unfinished_and_never_counts_as_a_result(): void {
+        $period = $this->period();
+        $run    = PeriodCloseRun::forceCreate(['fiscal_period_id' => $period->id, 'started_at' => now()->subMinute(), 'stale' => false]);
+
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index'))
+            ->assertInertia(fn ($page) => $page
+                ->where('selected.run.id', $run->id)
+                ->where('selected.run.status', null)
+                ->where('selected.run.finished_at', null)
+                ->where('selected.run.items', [])
+                ->where('selected.gate.problem', 'needs_run'));
+
+        $this->actingWith(['select', 'close_period'])->put(route('periodClose.softClose', $period))->assertSessionHasErrors('status');
+
+        // Putaran baru dapat dijalankan (jeda dihitung dari awal putaran yang tidak selesai).
+        $this->runChecksVia();
+        $this->assertSame(2, PeriodCloseRun::query()->count());
+    }
+
+    public function test_the_page_has_its_own_breadcrumb_title(): void {
+        $this->actingWith(['select'])->get(route('periodClose.index'))
+            ->assertInertia(fn ($page) => $page->where('breadcrumbs.0.name', 'finances.periodClose.title'));
+    }
+
+    public function test_staleness_is_computed_once_per_page_load(): void {
+        $this->runChecksVia();
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains($query->sql, 'exists') && str_contains($query->sql, '"journals"')) {
+                $queries++;
+            }
+        });
+
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index'))->assertOk();
+
+        // `hasLedgerActivitySince` memindai jurnal lewat paling banyak empat query EXISTS; sebelumnya dua kali (gerbang dan data putaran).
+        $this->assertLessThanOrEqual(4, $queries);
+        $this->assertGreaterThan(0, $queries);
+    }
+
+    public function test_the_run_route_uses_its_own_named_limiter(): void {
+        $route = app('router')->getRoutes()->getByName('periodClose.runChecks');
+
+        $this->assertContains('throttle:periodCloseRun', $route->gatherMiddleware());
+        $this->assertNotNull(RateLimiter::limiter('periodCloseRun'));
+        // Tidak berbagi hitungan dengan rute lain yang memakai `throttle:N,M` tanpa nama.
+        $this->assertNotContains('throttle:20,1', $route->gatherMiddleware());
     }
 
     /* ------------------------------------------------------------------ 5.1: buka kembali */

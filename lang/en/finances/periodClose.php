@@ -50,7 +50,7 @@ return [
         'hard_close' => [
             'title'              => 'Hard Close Period',
             'description'        => 'Period :period will accept no postings at all. The only way afterwards is to reopen it with a reason. Hard close needs both the close_period and hard_close_period permissions.',
-            'reason'             => 'Reason (optional)',
+            'reason'             => 'Reason (required)',
             'reason_placeholder' => 'Why is this period hard closed?',
             'confirm'            => 'Hard Close Period',
         ],
@@ -80,6 +80,7 @@ return [
         'triggered_by' => 'Run by',
         'stale'        => 'These results are outdated because journals were posted or changed after them. Run the checks again before closing or overriding.',
         'hard_closed'  => 'The period is hard closed; results are locked until it is reopened and checked again.',
+        'unfinished'   => 'The latest check run is still running or did not finish (its process stopped). Its result is not used; run the checks again.',
     ],
 
     'checklist' => [
@@ -91,17 +92,24 @@ return [
 
     'gate' => [
         'soft' => [
-            'needs_run'      => 'Soft close needs a finished check run. Run the checks first.',
-            'run_failed'     => 'A blocking check failed. Fix the cause, then run the checks again.',
-            'run_incomplete' => 'The latest run does not cover every blocking check. Run the checks again.',
-            'run_stale'      => 'The latest run is outdated. Run the checks again.',
+            'needs_run'            => 'Soft close needs a finished check run. Run the checks first.',
+            'run_failed'           => 'A blocking check failed. Fix the cause, then run the checks again.',
+            'run_incomplete'       => 'The latest run does not cover every blocking check. Run the checks again.',
+            'run_stale'            => 'The latest run is outdated. Run the checks again.',
+            'previous_period_open' => 'Period :previous is still open. Close periods in order, starting from the earliest.',
         ],
         'hard' => [
-            'needs_run'      => 'Hard close needs a finished check run. Run the checks first.',
-            'run_failed'     => 'A blocking check failed. Fix the cause, then run the checks again.',
-            'run_incomplete' => 'The latest run does not cover every blocking check. Run the checks again.',
-            'run_stale'      => 'The latest run is outdated. Run the checks again.',
+            'needs_run'            => 'Hard close needs a finished check run. Run the checks first.',
+            'run_failed'           => 'A blocking check failed. Fix the cause, then run the checks again.',
+            'run_incomplete'       => 'The latest run does not cover every blocking check. Run the checks again.',
+            'run_stale'            => 'The latest run is outdated. Run the checks again.',
+            'previous_period_open' => 'Period :previous is still open. Close periods in order, starting from the earliest.',
         ],
+    ],
+
+    'http' => [
+        'too_many'  => 'Too many requests. Try again in a moment.',
+        'forbidden' => 'Your permission for this action was revoked or changed. Reload the page.',
     ],
 
     'history' => [

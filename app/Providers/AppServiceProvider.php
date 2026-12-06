@@ -25,7 +25,10 @@ use App\Services\Inventory\Accounting\DeliveryNotePanelSource;
 use App\Services\Inventory\Accounting\StockEntryPanelSource;
 use App\Services\Purchase\Accounting\PurchaseReceiptPanelSource;
 use App\Services\Sales\Accounting\SalesInvoicePanelSource;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -68,6 +71,10 @@ class AppServiceProvider extends ServiceProvider {
      */
     public function boot(): void {
         Vite::prefetch(concurrency: 3);
+
+        // Pembatas sendiri untuk pemeriksaan pra-penutupan periode (Finance Fase 6, Task 5): kunci per pengguna dengan
+        // awalan tersendiri, sehingga tidak berbagi hitungan dengan rute lain yang memakai `throttle:N,M` tanpa nama.
+        RateLimiter::for('periodCloseRun', fn (Request $request): Limit => Limit::perMinute(20)->by('period-close-run:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         // $this->app->extend(EloquentModel::class, \App\Models\Model::class);
 

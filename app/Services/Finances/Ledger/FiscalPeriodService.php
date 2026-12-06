@@ -705,6 +705,24 @@ final class FiscalPeriodService {
         }
     }
 
+    /**
+     * Periode terdekat sebelumnya (satu tahun fiskal) yang masih `open` selama urutan penutupan aktif (D-23, setting
+     * `finance_close_sequential`); null bila urutan dimatikan atau tidak ada. Dipakai halaman Tutup Periode untuk
+     * menerangkan mengapa Tutup tidak dapat dilakukan; server tetap menolak lewat `assertSequence()` bila dipaksa.
+     */
+    public function previousOpenPeriod(FiscalPeriod $period): ?FiscalPeriod {
+        if (! $this->closeSequential()) {
+            return null;
+        }
+
+        return FiscalPeriod::query()
+            ->where('fiscal_year_id', $period->fiscal_year_id)
+            ->where('status', FiscalPeriod::STATUS_OPEN)
+            ->whereDate('start_date', '<', $period->start_date->toDateString())
+            ->orderBy('start_date')
+            ->first();
+    }
+
     private function closeSequential(): bool {
         return (bool) $this->settings->getForRead(FinanceSetting::class)->close_sequential;
     }
@@ -718,9 +736,12 @@ final class FiscalPeriodService {
      * Tidak melempar dan tidak menulis apa pun: dipakai juga halaman Tutup Periode untuk mengaktifkan tombol. `problem`
      * salah satu dari `needs_run`, `run_failed`, `run_incomplete`, `run_stale` (pesan: `errors.{soft|hard}_close_{problem}`).
      *
+     * `$stale` (opsional) memakai hasil kedaluwarsa yang sudah dihitung pemanggil untuk putaran terbaru, supaya halaman
+     * tidak memindai jurnal dua kali; null = dihitung di sini.
+     *
      * @return array{run_id: string|null, problem: string|null}
      */
-    public function closeGate(FiscalPeriod $period, bool $forSoftClose): array {
+    public function closeGate(FiscalPeriod $period, bool $forSoftClose, ?bool $stale = null): array {
         $run = PeriodCloseRun::query()
             ->where('fiscal_period_id', $period->getKey())
             ->orderByDesc('started_at')
@@ -752,7 +773,7 @@ final class FiscalPeriodService {
             return ['run_id' => null, 'problem' => 'run_incomplete'];
         }
 
-        if ($run->stale || $this->hasLedgerActivitySince($period, $run->started_at)) {
+        if ($run->stale || ($stale ?? $this->hasLedgerActivitySince($period, $run->started_at))) {
             return ['run_id' => null, 'problem' => 'run_stale'];
         }
 

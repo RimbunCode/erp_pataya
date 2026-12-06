@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
 import { TriangleAlert } from "lucide-react";
 import { format } from "date-fns";
@@ -45,6 +45,22 @@ export default function Index({
   const { errors = {} } = usePage().props;
   const [target, setTarget] = useState(null);
   const [running, setRunning] = useState(false);
+  // Galat `run` dari tombol Jalankan Pemeriksaan disembunyikan sesudah dialog dipakai (props galat Inertia tidak
+  // dibersihkan oleh dialog), dan galat HTTP 403/429 tampil di halaman tanpa menggantikannya.
+  const [runErrorDismissed, setRunErrorDismissed] = useState(false);
+  const [httpError, setHttpError] = useState(null);
+
+  useEffect(
+    () =>
+      router.on("httpException", (event) => {
+        const status = event.detail?.response?.status;
+        if (status === 403 || status === 429) {
+          event.preventDefault();
+          setHttpError(status);
+        }
+      }),
+    [],
+  );
 
   const title = t("finances.periodClose.title");
   const formatDate = (value) =>
@@ -62,7 +78,14 @@ export default function Index({
     );
   };
 
+  const closeDialog = () => {
+    setTarget(null);
+    setRunErrorDismissed(true);
+  };
+
   const runChecks = () => {
+    setHttpError(null);
+    setRunErrorDismissed(false);
     router.post(
       route("periodClose.runChecks", selected.id),
       {},
@@ -79,7 +102,15 @@ export default function Index({
   const status = selected?.status;
   const hardClosed = status === "hard_closed";
   // Galat tombol Jalankan Pemeriksaan (kunci `run`); galat dialog tampil di dalam dialognya.
-  const actionError = target === null ? (errors.run ?? null) : null;
+  const actionError =
+    target === null && !runErrorDismissed ? (errors.run ?? null) : null;
+  const unfinished = run !== null && run.finished_at === null;
+  // Alasan gerbang hanya tampil bagi pengguna yang dapat melakukan aksinya.
+  const gateVisible =
+    gate !== null &&
+    !gate.ready &&
+    ((status === "open" && canSoftClose) ||
+      (status === "soft_closed" && canHardClose));
   // Override hanya pada putaran terbaru yang segar dan periode yang belum hard close.
   const overrideAllowed =
     canOverride && run !== null && !run.stale && !hardClosed;
@@ -247,15 +278,28 @@ export default function Index({
                   )}
                 </div>
 
-                {gate && !gate.ready && (
+                {gateVisible && (
                   <p
                     className="text-sm text-muted-foreground"
                     data-testid="gate-problem"
                   >
                     {t(
                       `finances.periodClose.gate.${gate.kind}.${gate.problem}`,
+                      { previous: gate.previous ?? "" },
                     )}
                   </p>
+                )}
+
+                {httpError && (
+                  <div role="alert" data-testid="http-error">
+                    <InputError
+                      message={t(
+                        httpError === 429
+                          ? "finances.periodClose.http.too_many"
+                          : "finances.periodClose.http.forbidden",
+                      )}
+                    />
+                  </div>
                 )}
 
                 {actionError && (
@@ -278,7 +322,17 @@ export default function Index({
                     </p>
                   )}
 
-                  {run !== null && (
+                  {unfinished && (
+                    <div
+                      role="alert"
+                      data-testid="run-unfinished"
+                      className="rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+                    >
+                      {t("finances.periodClose.run.unfinished")}
+                    </div>
+                  )}
+
+                  {run !== null && !unfinished && (
                     <>
                       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
                         <div className="flex items-center gap-2">
@@ -427,7 +481,7 @@ export default function Index({
       <PeriodActionDialog
         target={target}
         maxReasonLength={maxReasonLength}
-        onClose={() => setTarget(null)}
+        onClose={closeDialog}
       />
     </AppLayout>
   );

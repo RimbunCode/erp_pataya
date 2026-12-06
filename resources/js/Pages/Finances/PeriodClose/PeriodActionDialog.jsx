@@ -15,8 +15,8 @@ import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 
 /**
- * Pengaturan tiap aksi: rute, kunci terjemahan dialog, dan apakah alasan wajib. Alasan wajib pada buka kembali dan
- * override (juga divalidasi server); pada soft close dan hard close alasan opsional.
+ * Pengaturan tiap aksi: rute, kunci terjemahan dialog, dan apakah alasan wajib. Alasan wajib pada hard close, buka
+ * kembali, dan override (juga divalidasi server); pada soft close alasan opsional.
  */
 const ACTIONS = {
   softClose: {
@@ -29,7 +29,7 @@ const ACTIONS = {
     route: "periodClose.hardClose",
     method: "put",
     text: "hard_close",
-    required: false,
+    required: true,
   },
   reopen: {
     route: "periodClose.reopen",
@@ -52,12 +52,14 @@ const ACTIONS = {
  * @param {{action: keyof typeof ACTIONS, period: {id: string, name: string}, item?: {check_key: string, name: string}, runId?: string} | null} props.target
  * @param {number} [props.maxReasonLength]
  * @param {() => void} props.onClose
+ * @param {() => void} [props.onSuccess] dipanggil sesudah aksi berhasil (bawaan: onClose)
  * @returns {import("react").JSX.Element}
  */
 export default function PeriodActionDialog({
   target,
   maxReasonLength = 1000,
   onClose,
+  onSuccess = onClose,
 }) {
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
@@ -68,6 +70,7 @@ export default function PeriodActionDialog({
             target={target}
             maxReasonLength={maxReasonLength}
             onClose={onClose}
+            onSuccess={onSuccess}
           />
         )}
       </DialogContent>
@@ -75,7 +78,7 @@ export default function PeriodActionDialog({
   );
 }
 
-function ActionForm({ target, maxReasonLength, onClose }) {
+function ActionForm({ target, maxReasonLength, onClose, onSuccess }) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
   const config = ACTIONS[target.action];
@@ -94,12 +97,13 @@ function ActionForm({ target, maxReasonLength, onClose }) {
       preserveScroll: true,
       onSuccess: () => {
         form.reset();
-        onClose();
+        onSuccess();
       },
     });
   };
 
   const reasonMissing = config.required && form.data.reason.trim() === "";
+  const hasError = Object.values(form.errors ?? {}).some(Boolean);
 
   return (
     <form onSubmit={submit} className="grid gap-4">
@@ -120,17 +124,23 @@ function ActionForm({ target, maxReasonLength, onClose }) {
           required={config.required}
           maxLength={maxReasonLength}
           placeholder={t(`${base}.reason_placeholder`)}
+          aria-describedby="period-close-reason-errors"
+          aria-invalid={hasError ? "true" : undefined}
           onChange={(event) => form.setData("reason", event.target.value)}
         />
-        <InputError message={form.errors.reason} />
-        {isOverride ? (
-          <>
-            <InputError message={form.errors.run} />
-            <InputError message={form.errors.check_key} />
-          </>
-        ) : (
-          <InputError message={form.errors.status} />
-        )}
+        {/* Semua galat dialog dikumpulkan di satu wilayah yang ditautkan ke kolom alasan untuk pembaca layar. */}
+        <div id="period-close-reason-errors" className="grid gap-1">
+          <InputError message={form.errors.reason} />
+          {isOverride ? (
+            <>
+              <InputError message={form.errors.run} />
+              <InputError message={form.errors.run_id} />
+              <InputError message={form.errors.check_key} />
+            </>
+          ) : (
+            <InputError message={form.errors.status} />
+          )}
+        </div>
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

@@ -414,4 +414,15 @@ describe("Finances Journals Form", () => {
       "finances.journal.marker_notices.posted_in_reopened_period",
     );
   });
+
+  it("penjelasan lencana juga tersedia sebagai teks untuk pembaca layar", () => {
+    formPageSeed = { ...formPageSeed, posted_in_soft_closed: true };
+    render(<Form lines={[]} totals={null} minorUnit={2} />);
+
+    const markers = screen.getByTestId("journal-markers");
+    const notice = within(markers).getByText(
+      "finances.journal.marker_notices.posted_in_soft_closed",
+    );
+    expect(notice).toHaveClass("sr-only");
+  });
 });

@@ -288,7 +288,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         // Tutup Periode (Finance Fase 6, Task 5): pemeriksaan pra-penutupan, soft/hard close, buka kembali, override warning
         Route::controller(PeriodCloseController::class)->prefix('periodClose')->name('periodClose.')->group(function () {
             Route::get('/', 'index')->name('index');
-            Route::post('/{fiscalPeriod}/checks', 'runChecks')->middleware('throttle:20,1')->name('runChecks');
+            Route::post('/{fiscalPeriod}/checks', 'runChecks')->middleware('throttle:periodCloseRun')->name('runChecks');
             Route::put('/{fiscalPeriod}/softClose', 'softClose')->name('softClose');
             Route::put('/{fiscalPeriod}/hardClose', 'hardClose')->name('hardClose');
             Route::put('/{fiscalPeriod}/reopen', 'reopen')->name('reopen');

@@ -214,6 +214,10 @@ export default function Form({
               >
                 {t(`finances.journal.markers.${marker}`)}
               </Badge>
+              {/* Penjelasan juga untuk pembaca layar; `title` saja tidak terbaca di semua perangkat. */}
+              <span className="sr-only">
+                {t(`finances.journal.marker_notices.${marker}`)}
+              </span>
             </li>
           ))}
         </ul>

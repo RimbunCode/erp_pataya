@@ -50,7 +50,7 @@ return [
         'hard_close' => [
             'title'              => 'Hard Close Periode',
             'description'        => 'Periode :period tidak akan menerima posting sama sekali. Satu-satunya jalan sesudahnya adalah membukanya kembali dengan alasan. Hard close memerlukan izin close_period dan hard_close_period.',
-            'reason'             => 'Alasan (opsional)',
+            'reason'             => 'Alasan (wajib)',
             'reason_placeholder' => 'Mengapa periode ini di-hard close?',
             'confirm'            => 'Hard Close Periode',
         ],
@@ -80,6 +80,7 @@ return [
         'triggered_by' => 'Dijalankan oleh',
         'stale'        => 'Hasil ini sudah kedaluwarsa karena ada jurnal baru atau perubahan sesudahnya. Jalankan pemeriksaan lagi sebelum menutup atau meng-override.',
         'hard_closed'  => 'Periode di-hard close; hasil terkunci sampai periode dibuka kembali dan diperiksa ulang.',
+        'unfinished'   => 'Putaran pemeriksaan terakhir sedang berjalan atau tidak selesai (prosesnya terhenti). Hasilnya tidak dipakai; jalankan pemeriksaan lagi.',
     ],
 
     'checklist' => [
@@ -91,17 +92,24 @@ return [
 
     'gate' => [
         'soft' => [
-            'needs_run'      => 'Soft close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
-            'run_failed'     => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
-            'run_incomplete' => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
-            'run_stale'      => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+            'needs_run'            => 'Soft close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
+            'run_failed'           => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
+            'run_incomplete'       => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
+            'run_stale'            => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+            'previous_period_open' => 'Periode :previous masih terbuka. Tutup periode secara berurutan, mulai dari yang paling awal.',
         ],
         'hard' => [
-            'needs_run'      => 'Hard close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
-            'run_failed'     => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
-            'run_incomplete' => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
-            'run_stale'      => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+            'needs_run'            => 'Hard close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
+            'run_failed'           => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
+            'run_incomplete'       => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
+            'run_stale'            => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+            'previous_period_open' => 'Periode :previous masih terbuka. Tutup periode secara berurutan, mulai dari yang paling awal.',
         ],
+    ],
+
+    'http' => [
+        'too_many'  => 'Terlalu banyak permintaan. Coba lagi sebentar.',
+        'forbidden' => 'Izin Anda untuk aksi ini sudah dicabut atau berubah. Muat ulang halaman.',
     ],
 
     'history' => [

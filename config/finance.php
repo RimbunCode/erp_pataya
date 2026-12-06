@@ -64,7 +64,8 @@ return [
     | (Task 5.0; putaran berat tidak boleh diulang beruntun). 0 = tanpa jeda. Kunci per periode mencegah dua putaran
     | berjalan bersamaan.
     |
-    | run_lock_seconds: batas umur kunci putaran per periode bila proses mati sebelum melepasnya.
+    | run_lock_seconds: batas umur kunci putaran per periode bila proses mati sebelum melepasnya (minimal 60); juga batas
+    | waktu PHP (`set_time_limit`) jalur web saat putaran berjalan, jadi putaran terberat harus muat di dalamnya.
     */
     'closing' => [
         'checks' => [
@@ -84,6 +85,6 @@ return [
         'deferrable_for_soft_close' => ['fx_revaluation_posted', 'previous_periods_closed'],
         'sample_limit'              => 20,
         'run_cooldown_seconds'      => (int) env('FINANCE_CLOSING_RUN_COOLDOWN_SECONDS', 10),
-        'run_lock_seconds'          => 300,
+        'run_lock_seconds'          => (int) env('FINANCE_CLOSING_RUN_LOCK_SECONDS', 300),
     ],
 ];

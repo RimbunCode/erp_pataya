@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finances;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\FiscalPeriodStatusRequest;
+use App\Http\Requests\Finances\PeriodCloseHardCloseRequest;
 use App\Http\Requests\Finances\PeriodCloseOverrideRequest;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
@@ -66,7 +67,8 @@ class PeriodCloseController extends Controller {
     }
 
     public function index(Request $request, SettingsService $settings, FiscalPeriodService $periods, PeriodCloseService $closing): Response {
-        $this->setBreadcrumbs();
+        // Judul halaman sendiri (bukan judul model Periode Fiskal).
+        Inertia::share(['breadcrumbs' => [['name' => 'finances.periodClose.title']]]);
 
         $years = FiscalYear::query()->with('periods')->orderByDesc('start_date')->get();
 
@@ -107,21 +109,29 @@ class PeriodCloseController extends Controller {
         $user = $request->user();
         abort_unless($user !== null && $periods->userHolds($user, 'close_period'), 403);
 
-        if ($fiscalPeriod->isHardClosed()) {
-            throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_hard_closed')]);
-        }
-
-        $lock = Cache::lock('finance:period-close-checks:' . $fiscalPeriod->getKey(), (int) config('finance.closing.run_lock_seconds', 300));
+        $lockSeconds = max(60, (int) config('finance.closing.run_lock_seconds', 300));
+        $lock        = Cache::lock('finance:period-close-checks:' . $fiscalPeriod->getKey(), $lockSeconds);
         if (! $lock->get()) {
             throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_in_progress')]);
         }
 
         try {
+            // Status dibaca ulang sesudah kunci diambil: instance dari rute dapat sudah basi (dibuat hard close oleh operator lain).
+            if (FiscalPeriod::query()->whereKey($fiscalPeriod->getKey())->value('status') === FiscalPeriod::STATUS_HARD_CLOSED) {
+                throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_hard_closed')]);
+            }
+
             $cooldown = (int) config('finance.closing.run_cooldown_seconds', 10);
             $latest   = $closing->latestRun($fiscalPeriod);
             $last     = $latest?->finished_at ?? $latest?->started_at;
             if ($cooldown > 0 && $last !== null && $last->gt(now()->subSeconds($cooldown))) {
                 throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_too_soon', ['seconds' => $cooldown])]);
+            }
+
+            // Putaran berat tidak boleh terpotong batas waktu PHP web (proses mati meninggalkan putaran tanpa `finished_at`);
+            // batasnya selaras dengan umur kunci.
+            if (function_exists('set_time_limit')) {
+                @set_time_limit($lockSeconds);
             }
 
             $run = $closing->runChecks($fiscalPeriod, $user);
@@ -138,7 +148,7 @@ class PeriodCloseController extends Controller {
         return back()->with('success', __('finances/fiscalPeriod.close.success', ['period' => $fiscalPeriod->name]));
     }
 
-    public function hardClose(FiscalPeriodStatusRequest $request, FiscalPeriod $fiscalPeriod, FiscalPeriodService $periods): RedirectResponse {
+    public function hardClose(PeriodCloseHardCloseRequest $request, FiscalPeriod $fiscalPeriod, FiscalPeriodService $periods): RedirectResponse {
         $periods->hardClose($fiscalPeriod, $request->user(), $request->validated('reason'));
 
         return back()->with('success', __('finances/periodClose.hard_close.success', ['period' => $fiscalPeriod->name]));
@@ -184,12 +194,20 @@ class PeriodCloseController extends Controller {
      */
     private function selectedPayload(FiscalPeriod $period, FiscalPeriodService $periods, PeriodCloseService $closing): array {
         $run = $closing->latestRun($period);
+        // Kedaluwarsa dihitung sekali per muat halaman, dipakai gerbang dan data putaran.
+        $stale = $run === null ? null : $closing->isStale($run);
 
         $gate = match (true) {
-            $period->isOpen()       => ['kind' => 'soft', ...$periods->closeGate($period, forSoftClose: true)],
-            $period->isSoftClosed() => ['kind' => 'hard', ...$periods->closeGate($period, forSoftClose: false)],
+            $period->isOpen()       => ['kind' => 'soft', ...$periods->closeGate($period, forSoftClose: true, stale: $stale)],
+            $period->isSoftClosed() => ['kind' => 'hard', ...$periods->closeGate($period, forSoftClose: false, stale: $stale)],
             default                 => null,
         };
+
+        // Urutan penutupan (D-23): periode sebelumnya yang masih terbuka menahan tombol Tutup; server tetap menolak bila dipaksa.
+        $previous = $gate === null ? null : $periods->previousOpenPeriod($period);
+        if ($previous !== null) {
+            $gate = [...$gate, 'run_id' => null, 'problem' => 'previous_period_open'];
+        }
 
         return [
             'id'             => $period->id,
@@ -201,8 +219,8 @@ class PeriodCloseController extends Controller {
             'hard_closed_at' => $period->hard_closed_at?->toIso8601String(),
             'reopened_at'    => $period->reopened_at?->toIso8601String(),
             'reopen_reason'  => $period->reopen_reason,
-            'gate'           => $gate === null ? null : ['kind' => $gate['kind'], 'ready' => $gate['problem'] === null, 'problem' => $gate['problem']],
-            'run'            => $run === null ? null : $this->runPayload($run, $closing),
+            'gate'           => $gate === null ? null : ['kind' => $gate['kind'], 'ready' => $gate['problem'] === null, 'problem' => $gate['problem'], 'previous' => $previous?->name],
+            'run'            => $run === null ? null : $this->runPayload($run, $closing, (bool) $stale),
             'transitions'    => $this->transitionsPayload($period),
         ];
     }
@@ -210,7 +228,7 @@ class PeriodCloseController extends Controller {
     /**
      * @return array<string, mixed>
      */
-    private function runPayload(PeriodCloseRun $run, PeriodCloseService $closing): array {
+    private function runPayload(PeriodCloseRun $run, PeriodCloseService $closing, bool $stale): array {
         $run->loadMissing('triggeredBy:id,name');
         $items = $closing->orderedItems($run);
         $items->load('overriddenBy:id,name');
@@ -220,7 +238,7 @@ class PeriodCloseController extends Controller {
             'status'       => $run->status,
             'started_at'   => $run->started_at?->toIso8601String(),
             'finished_at'  => $run->finished_at?->toIso8601String(),
-            'stale'        => $closing->isStale($run),
+            'stale'        => $stale,
             'triggered_by' => $run->triggeredBy?->name,
             'items'        => $items->map(fn (PeriodCloseRunItem $item) => $this->itemPayload($item))->all(),
         ];

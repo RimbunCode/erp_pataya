@@ -14,11 +14,21 @@ const routerPostMock = vi.fn();
 const formSubmitMock = vi.fn();
 let pageErrors = {};
 let formErrors = {};
+let httpHandler = null;
 vi.mock("@inertiajs/react", () => ({
   Head: ({ title }) => <title>{title}</title>,
   router: {
     get: (...args) => routerGetMock(...args),
     post: (...args) => routerPostMock(...args),
+    on: (event, handler) => {
+      if (event === "httpException") {
+        httpHandler = handler;
+      }
+
+      return () => {
+        httpHandler = null;
+      };
+    },
   },
   usePage: () => ({ props: { errors: pageErrors } }),
   // Form sungguhan secara fungsi: data berubah lewat setData, dan pengiriman mencatat rute beserta datanya.
@@ -684,5 +694,196 @@ describe("Finances PeriodClose Index", () => {
         within(dialog).getByText("Ada pemeriksaan blocking yang gagal."),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("putaran tanpa finished_at: tampil sebagai belum selesai, bukan hasil, dan mengajak jalankan ulang", () => {
+    const { container } = renderPage({
+      selected: selectedPeriod({
+        run: {
+          id: "run9",
+          status: null,
+          started_at: "2026-03-01T01:00:00Z",
+          finished_at: null,
+          stale: false,
+          triggered_by: "Rina",
+          items: [],
+        },
+        gate: { kind: "soft", ready: false, problem: "needs_run" },
+      }),
+    });
+
+    expect(screen.getByTestId("run-unfinished")).toHaveTextContent(
+      "finances.periodClose.run.unfinished",
+    );
+    expect(screen.queryByTestId("run-status")).toBeNull();
+    expect(screen.queryByTestId("check-item")).toBeNull();
+    expect(container.textContent).not.toContain("status.null");
+    expect(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.run_checks",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.soft_close",
+      }),
+    ).toBeDisabled();
+  });
+
+  it("alasan gerbang hanya tampil bagi pengguna yang punya izin aksinya", () => {
+    const blocked = selectedPeriod({
+      gate: { kind: "soft", ready: false, problem: "run_failed" },
+    });
+    const { unmount } = renderPage({ selected: blocked, canSoftClose: false });
+    expect(screen.queryByTestId("gate-problem")).toBeNull();
+    unmount();
+
+    const hard = selectedPeriod({
+      id: "p3",
+      status: "soft_closed",
+      gate: { kind: "hard", ready: false, problem: "run_failed" },
+    });
+    const second = renderPage({ selected: hard, canHardClose: false });
+    expect(screen.queryByTestId("gate-problem")).toBeNull();
+    second.unmount();
+
+    renderPage({ selected: blocked });
+    expect(screen.getByTestId("gate-problem")).toBeInTheDocument();
+  });
+
+  it("urutan D-23: Tutup Sementara nonaktif dengan keterangan periode sebelumnya yang masih terbuka", () => {
+    renderPage({
+      selected: selectedPeriod({
+        gate: {
+          kind: "soft",
+          ready: false,
+          problem: "previous_period_open",
+          previous: "2026-01",
+        },
+      }),
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.soft_close",
+      }),
+    ).toBeDisabled();
+    expect(screen.getByTestId("gate-problem")).toHaveTextContent(
+      'finances.periodClose.gate.soft.previous_period_open|{"previous":"2026-01"}',
+    );
+  });
+
+  it("hard close mewajibkan alasan: tombol kirim nonaktif sampai diisi", async () => {
+    const user = userEvent.setup();
+    renderPage({
+      selected: selectedPeriod({
+        id: "p3",
+        status: "soft_closed",
+        gate: { kind: "hard", ready: true, problem: null },
+      }),
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.hard_close",
+      }),
+    );
+    const reason = await screen.findByLabelText(
+      "finances.periodClose.dialogs.hard_close.reason",
+    );
+    const confirm = screen.getByRole("button", {
+      name: "finances.periodClose.dialogs.hard_close.confirm",
+    });
+    expect(reason).toBeRequired();
+    expect(confirm).toBeDisabled();
+
+    await user.type(reason, "Final");
+    expect(confirm).toBeEnabled();
+  });
+
+  it("galat HTTP 429 dan 403 tampil inline tanpa mengganti halaman", async () => {
+    renderPage();
+    const { act } = await import("@testing-library/react");
+
+    const event = (status) => ({
+      detail: { response: { status } },
+      preventDefault: vi.fn(),
+    });
+
+    const tooMany = event(429);
+    act(() => httpHandler(tooMany));
+    expect(tooMany.preventDefault).toHaveBeenCalled();
+    expect(screen.getByTestId("http-error")).toHaveTextContent(
+      "finances.periodClose.http.too_many",
+    );
+
+    const forbidden = event(403);
+    act(() => httpHandler(forbidden));
+    expect(forbidden.preventDefault).toHaveBeenCalled();
+    expect(screen.getByTestId("http-error")).toHaveTextContent(
+      "finances.periodClose.http.forbidden",
+    );
+
+    // Status lain dibiarkan ke penanganan bawaan.
+    const other = event(500);
+    act(() => httpHandler(other));
+    expect(other.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("galat putaran dan id putaran tampil di dialog override; galat halaman dibersihkan sesudah dialog ditutup", async () => {
+    pageErrors = { run: "Putaran sudah tidak berlaku." };
+    formErrors = {
+      run: "Putaran sudah tidak berlaku.",
+      run_id: "Id putaran tidak valid.",
+    };
+    const user = userEvent.setup();
+    renderPage();
+
+    // Dialog tertutup: galat halaman tampil.
+    expect(screen.getByTestId("action-error")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /finances\.periodClose\.actions\.override/,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Id putaran tidak valid."),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Putaran sudah tidak berlaku."),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "finances.periodClose.actions.cancel",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByTestId("action-error")).toBeNull();
+  });
+
+  it("kolom alasan terhubung ke wilayah galat lewat aria-describedby", async () => {
+    formErrors = { reason: "Alasan wajib diisi." };
+    const user = userEvent.setup();
+    renderPage({
+      selected: selectedPeriod({
+        id: "p3",
+        status: "soft_closed",
+        gate: { kind: "hard", ready: true, problem: null },
+      }),
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.reopen",
+      }),
+    );
+    const reason = await screen.findByLabelText(
+      "finances.periodClose.dialogs.reopen.reason",
+    );
+    expect(reason).toHaveAttribute("aria-invalid", "true");
+    expect(reason).toHaveAccessibleDescription("Alasan wajib diisi.");
   });
 });
