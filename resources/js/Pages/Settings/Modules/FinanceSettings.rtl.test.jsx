@@ -75,12 +75,13 @@ vi.mock("@/Components/DatetimePicker", () => ({
 }));
 
 vi.mock("@/Components/NumberInput", () => ({
-  default: ({ value, disabled }) => (
+  default: ({ value, disabled, onValueChange, "aria-label": ariaLabel }) => (
     <input
       data-testid="number-input"
+      aria-label={ariaLabel}
       value={value}
       disabled={disabled}
-      onChange={() => {}}
+      onChange={(event) => onValueChange?.(event.target.value)}
     />
   ),
 }));
@@ -196,6 +197,49 @@ describe("FinanceSettings RTL", () => {
       screen.getAllByTestId("date-input").forEach((input) => {
         expect(input).toBeDisabled();
       });
+    });
+  });
+
+  describe("Tab umur piutang/utang", () => {
+    const openTab = () =>
+      userEvent.click(screen.getByRole("tab", { name: "Umur Piutang/Utang" }));
+
+    it("memakai batas bawaan selagi setting kosong", async () => {
+      render(<FinanceSettings setting={{ aging_buckets: null }} />);
+
+      await openTab();
+
+      expect(
+        screen.getAllByTestId("number-input").map((input) => input.value),
+      ).toEqual(["30", "60", "90"]);
+    });
+
+    it("mengirim seluruh batas saat satu batas diubah", async () => {
+      setDataMock.mockClear();
+      render(<FinanceSettings setting={{ aging_buckets: [7, 14, 21] }} />);
+
+      await openTab();
+      await userEvent.type(
+        screen.getByRole("textbox", { name: "Batas Umur (hari) 2" }),
+        "5",
+      );
+
+      expect(setDataMock).toHaveBeenCalledWith("aging_buckets", [7, "145", 21]);
+    });
+
+    it("tidak dapat diubah tanpa izin tulis", async () => {
+      render(
+        <FinanceSettings
+          setting={{ aging_buckets: [30, 60, 90] }}
+          canWrite={false}
+        />,
+      );
+
+      await openTab();
+
+      screen
+        .getAllByTestId("number-input")
+        .forEach((input) => expect(input).toBeDisabled());
     });
   });
 

@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,23 +27,34 @@ final class ReturnCreditAudit {
     public function candidates(int $chunk = 500): iterable {
         foreach (self::TYPES as $type) {
             $table = (new $type)->getTable();
-            $query = $type::query()
-                ->withoutGlobalScope('exclude_example_data')
-                ->withoutGlobalScope('branch')
-                ->whereNotNull("{$table}.return_against_id")
-                ->whereJsonContains("{$table}.status", FormStatus::RETURNED->value)
-                ->whereJsonDoesntContain("{$table}.status", FormStatus::CANCELED->value)
-                ->whereNotExists(fn (Builder $credits) => $credits->select(DB::raw('1'))
-                    ->from('payment_allocations as pa')
-                    ->whereColumn('pa.source_id', "{$table}.id")
-                    ->where('pa.source_type', (new $type)->getMorphClass())
-                    ->where('pa.kind', PaymentAllocation::KIND_CREDIT_NOTE)
-                    ->where('pa.status', PaymentAllocation::STATUS_ACTIVE));
 
-            foreach ($query->lazyById($chunk, "{$table}.id", 'id') as $return) {
+            foreach ($this->query($type)->lazyById($chunk, "{$table}.id", 'id') as $return) {
                 yield $return;
             }
         }
+    }
+
+    /**
+     * Retur satu jenis invoice yang disetujui tanpa nota kredit aktif.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $type
+     * @return EloquentBuilder<Model>
+     */
+    public function query(string $type): EloquentBuilder {
+        $table = (new $type)->getTable();
+
+        return $type::query()
+            ->withoutGlobalScope('exclude_example_data')
+            ->withoutGlobalScope('branch')
+            ->whereNotNull("{$table}.return_against_id")
+            ->whereJsonContains("{$table}.status", FormStatus::RETURNED->value)
+            ->whereJsonDoesntContain("{$table}.status", FormStatus::CANCELED->value)
+            ->whereNotExists(fn (Builder $credits) => $credits->select(DB::raw('1'))
+                ->from('payment_allocations as pa')
+                ->whereColumn('pa.source_id', "{$table}.id")
+                ->where('pa.source_type', (new $type)->getMorphClass())
+                ->where('pa.kind', PaymentAllocation::KIND_CREDIT_NOTE)
+                ->where('pa.status', PaymentAllocation::STATUS_ACTIVE));
     }
 
     /** Satu baris laporan: retur, faktur asalnya, dan alasannya. */

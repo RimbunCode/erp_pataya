@@ -14,18 +14,19 @@ use Illuminate\Support\Facades\Log;
  * uang secara eksak dan selalu berjalan; hasilnya tampil di halaman dan PDF.
  */
 final class FinanceConsistencyChecker {
-    public const TB_MOVEMENT = 'tb_movement';
-    public const TB_CLOSING  = 'tb_closing';
-    public const GL_CLOSING  = 'gl_closing';
-    public const BS_BALANCED = 'bs_balanced';
-    public const BS_EARNINGS = 'bs_current_earnings';
-    public const PL_EARNINGS = 'pl_earnings';
-    public const CF_CHANGE   = 'cf_cash_change';
-    public const CF_DETAIL   = 'cf_unclassified_detail';
-    public const CF_EARNINGS = 'cf_net_profit';
+    public const TB_MOVEMENT   = 'tb_movement';
+    public const TB_CLOSING    = 'tb_closing';
+    public const GL_CLOSING    = 'gl_closing';
+    public const BS_BALANCED   = 'bs_balanced';
+    public const BS_EARNINGS   = 'bs_current_earnings';
+    public const PL_EARNINGS   = 'pl_earnings';
+    public const CF_CHANGE     = 'cf_cash_change';
+    public const CF_DETAIL     = 'cf_unclassified_detail';
+    public const CF_EARNINGS   = 'cf_net_profit';
+    public const AGING_CONTROL = 'aging_control';
 
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS, self::AGING_CONTROL];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
@@ -84,6 +85,48 @@ final class FinanceConsistencyChecker {
         return [$this->result(self::GL_CLOSING, self::FAILED, (string) $expected, (string) $actual, __('report.finance.check.gl_closing.failed', [
             'count'   => \count($mismatches),
             'account' => $accountCodes[$accountId] ?? $accountId,
+        ]))];
+    }
+
+    /**
+     * Umur piutang/utang: total umur = saldo akun kontrol buku besar pada tanggal yang sama (P-6, Requirement 7.4).
+     * Dianggap berbeda bila selisih mutlaknya satu satuan terkecil mata uang dasar atau lebih, sama dengan rekonsiliasi
+     * sub-ledger Fase 4. Selisih dilaporkan beserta rinciannya, tidak pernah disembunyikan.
+     *
+     * @param  array{gl: BigDecimal, aging: BigDecimal, components: array<string, BigDecimal>}|null  $reconciliation
+     *                                                                                                                null untuk laporan per cabang: tidak diperiksa
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function aging(?array $reconciliation, int $minorUnit, bool $ledgerDetail = true): array {
+        if ($reconciliation === null) {
+            $reason = $ledgerDetail ? 'skipped' : 'no_permission';
+
+            return [$this->result(self::AGING_CONTROL, self::SKIPPED, null, null, __("report.finance.check.aging_control.{$reason}"))];
+        }
+
+        $expected   = $reconciliation['gl'];
+        $actual     = $reconciliation['aging'];
+        $difference = $expected->minus($actual);
+        $tolerance  = self::tolerance(min(4, $minorUnit));
+        if ($difference->abs()->isLessThan($tolerance)) {
+            return [$this->result(self::AGING_CONTROL, self::OK, (string) $expected, (string) $actual, null)];
+        }
+
+        $amount = fn (BigDecimal $value): string => (new ExportAmount((string) $value))->forExport(false);
+        $parts  = [];
+        foreach ($reconciliation['components'] as $key => $value) {
+            if (! $value->isZero()) {
+                $parts[] = __("report.finance.aging.component.{$key}") . ': ' . $amount($value);
+            }
+        }
+        $unexplained = $reconciliation['components']['unexplained'] ?? BigDecimal::zero();
+        if (! $unexplained->abs()->isLessThan($tolerance)) {
+            Log::warning('Laporan keuangan: umur piutang/utang berbeda dari akun kontrol tanpa penjelasan', ['expected' => (string) $expected, 'actual' => (string) $actual, 'unexplained' => (string) $unexplained]);
+        }
+
+        return [$this->result(self::AGING_CONTROL, self::FAILED, (string) $expected, (string) $actual, __('report.finance.check.aging_control.failed', [
+            'difference' => $amount($difference),
+            'components' => implode('; ', $parts),
         ]))];
     }
 

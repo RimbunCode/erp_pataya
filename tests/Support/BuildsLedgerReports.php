@@ -30,9 +30,13 @@ trait BuildsLedgerReports {
     protected Branch $north;
     protected Branch $south;
 
-    /** Fixture, cabang, tahun fiskal 2026, dan bahasa; tanpa bagan akun. */
-    protected function setUpReportContext(): void {
-        $this->setUpFinanceFixtures([FiscalYear::class, FiscalPeriod::class, GlPostingStatus::class]);
+    /**
+     * Fixture, cabang, tahun fiskal 2026, dan bahasa; tanpa bagan akun.
+     *
+     * @param  list<class-string>  $models  model tambahan untuk `setUpFinanceFixtures()`
+     */
+    protected function setUpReportContext(array $models = []): void {
+        $this->setUpFinanceFixtures([FiscalYear::class, FiscalPeriod::class, GlPostingStatus::class, ...$models]);
         DB::table('branches')->where('id', $this->branch->id)->update(['is_main_branch' => true]);
         $this->north = Branch::create(['name' => 'Utara', 'code' => 'UT']);
         $this->south = Branch::create(['name' => 'Selatan', 'code' => 'SL']);
