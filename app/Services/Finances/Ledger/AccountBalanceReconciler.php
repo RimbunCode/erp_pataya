@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Ledger;
 
+use App\Models\Finances\FiscalPeriod;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -87,6 +88,49 @@ final class AccountBalanceReconciler {
         $this->status->record($report['failed'], $report['mismatches'], $report['misaligned_period_ids'], $timezone);
 
         return $report;
+    }
+
+    /**
+     * Pembandingan proyeksi untuk SATU periode, bagi pemeriksaan pra-penutupan (Finance Fase 6, Requirement 2.2d).
+     * Hanya membaca: tidak mencatat `BalanceProjectionStatus` (hasil rekonsiliasi seluruh proyeksi tetap milik
+     * `run()`), dan selisih di periode lain tidak menghalangi periode ini. Contoh hanya berisi id (akun, cabang).
+     *
+     * @param  int  $limit  maksimum contoh selisih
+     * @param  int  $chunk  jumlah akun per potongan
+     * @return array{failed: bool, groups: int, mismatches: int, misaligned_lines: int, samples: list<array{account_id: string, branch_id: string|null}>}
+     */
+    public function forPeriod(FiscalPeriod $period, int $limit = 20, int $chunk = 200): array {
+        $timezone = $this->periods->companyTimezone();
+
+        return DB::transaction(function () use ($period, $limit, $chunk, $timezone): array {
+            $groups  = $mismatches = 0;
+            $samples = [];
+
+            $this->projector->eachAccountChunk($chunk, function (array $accountIds) use ($period, $limit, &$groups, &$mismatches, &$samples): void {
+                foreach ($this->projector->compare($accountIds, [(string) $period->getKey()]) as $group) {
+                    if ($group['actual']->fiscalPeriodId !== (string) $period->getKey()) {
+                        continue;
+                    }
+                    $groups++;
+                    if (! $group['differs']) {
+                        continue;
+                    }
+                    $mismatches++;
+                    if (\count($samples) < $limit) {
+                        $samples[] = ['account_id' => $group['actual']->accountId, 'branch_id' => $group['actual']->branchId];
+                    }
+                }
+            });
+
+            $start   = $this->periods->storageDayStart($period->start_date->toDateString(), 0, $timezone);
+            $end     = $this->periods->storageDayStart($period->end_date->toDateString(), 1, $timezone);
+            $outside = DB::table(self::VIEW)
+                ->where('fiscal_period_id', $period->getKey())
+                ->where(fn ($query) => $query->where('transaction_date', '<', $start)->orWhere('transaction_date', '>=', $end))
+                ->count();
+
+            return ['failed' => $mismatches > 0 || $outside > 0, 'groups' => $groups, 'mismatches' => $mismatches, 'misaligned_lines' => $outside, 'samples' => $samples];
+        });
     }
 
     /**

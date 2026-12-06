@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Ledger;
 
+use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
 use App\Http\Middleware\AppMiddleware;
@@ -11,13 +12,13 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalPeriodTransition;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
-use App\Models\Finances\Journal;
 use App\Models\Finances\PeriodCloseRun;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Notifications\PeriodReopenedNotification;
 use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Closing\PeriodCloseService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -74,6 +75,53 @@ final class FiscalPeriodService {
             ->startOfDay()
             ->setTimezone((string) config('app.timezone'))
             ->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Apakah ada aktivitas buku besar sesudah `$since` yang membuat hasil pemeriksaan penutupan periode tidak lagi
+     * berlaku (dasar kedaluwarsa putaran, Requirement 2.7): (1) jurnal periode yang diposting atau berubah (mis.
+     * di-void); jurnal periode = berperiode fiskal itu atau bertanggal dalam rentangnya (jurnal yang diposting tanpa
+     * penegakan dapat tidak berperiode); (2) antrean posting GL `pending`/`failed` yang dibuat sesudahnya (pemeriksaan
+     * antrean berlaku untuk seluruh antrean, bukan satu periode). Setiap syarat adalah query `EXISTS` terpisah (tanpa OR
+     * lintas kolom); tiap query memindai jurnal satu periode lewat indeks cakupan (`fiscal_period_id` atau `transaction_date`),
+     * karena `posted_at`/`updated_at` sendiri tidak berindeks. Celah sisa (U-6-16): antrean yang dibuat sebelum `$since`
+     * tetapi di-commit sesudahnya tidak terdeteksi.
+     */
+    public function hasLedgerActivitySince(FiscalPeriod $period, CarbonInterface $since): bool {
+        [$start, $end] = $this->storageRange($period);
+
+        $journals = fn () => DB::table('journals');
+        $inPeriod = fn ($query) => $query->where('fiscal_period_id', $period->getKey());
+        $dated    = fn ($query) => $query->where('transaction_date', '>=', $start)->where('transaction_date', '<', $end);
+
+        foreach ([$inPeriod, $dated] as $scope) {
+            foreach (['posted_at', 'updated_at'] as $column) {
+                if ($scope($journals())->where($column, '>', $since)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return DB::table('gl_posting_statuses')
+            ->whereIn('status', [FormStatus::PENDING->value, FormStatus::FAILED->value])
+            ->where('created_at', '>', $since)
+            ->exists();
+    }
+
+    /**
+     * Rentang penyimpanan sebuah periode: awal hari pertama (inklusif) dan awal hari sesudah hari terakhir (eksklusif),
+     * `Y-m-d H:i:s` zona penyimpanan, dibaca dalam zona waktu perusahaan. Dipakai pemeriksaan penutupan untuk menyaring
+     * `transaction_date` (bukan `fiscal_period_id`, yang kosong pada jurnal yang diposting tanpa penegakan).
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function storageRange(FiscalPeriod $period): array {
+        $timezone = $this->companyTimezone();
+
+        return [
+            $this->storageDayStart($period->start_date->toDateString(), 0, $timezone),
+            $this->storageDayStart($period->end_date->toDateString(), 1, $timezone),
+        ];
     }
 
     /**
@@ -411,8 +459,8 @@ final class FiscalPeriodService {
      * (dan layanan penutupan dengan `allowSoftClosed`) yang masih dapat memposting. Idempoten: periode yang sudah
      * `soft_closed` dikembalikan tanpa riwayat baru.
      *
-     * Catatan: syarat checklist soft close (Requirement 2.8) dipasang Task 4.4; sampai itu soft close tidak digerbang
-     * checklist (perilaku tutup periode Fase 1 dipertahankan).
+     * Catatan: syarat checklist soft close (Requirement 2.8) dipasang bersama Task 5 (usulan U-6-13, belum disetujui);
+     * sampai itu soft close tidak digerbang checklist (perilaku tutup periode Fase 1 dipertahankan).
      *
      * @throws AuthorizationException bila pelaku tidak berizin
      * @throws ValidationException bila transisi tidak sah, melompati urutan (D-23), atau status sudah berubah
@@ -424,7 +472,7 @@ final class FiscalPeriodService {
     /**
      * Hard close: `soft_closed` menjadi `hard_closed` (izin `close_period` DAN `hard_close_period`). Gerbang:
      * putaran pemeriksaan terbaru ada, tidak kedaluwarsa, dan tidak gagal (Requirement 2.5 dan 2.7); tanpa putaran
-     * pemeriksaan (kerangka checklist baru ada di Task 4) hard close ditolak, gagal tertutup.
+     * pemeriksaan (`PeriodCloseService::runChecks()`) hard close ditolak, gagal tertutup.
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -673,15 +721,20 @@ final class FiscalPeriodService {
         if ($run === null || $run->finished_at === null) {
             throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_needs_run', ['period' => $period->name])]);
         }
-        if ($run->status === PeriodCloseRun::STATUS_FAIL) {
+        // Gagal tertutup: status putaran fail, atau ada item blocking yang tidak lulus walau status putarannya menyimpang.
+        if ($run->status === PeriodCloseRun::STATUS_FAIL || $run->items()->where('severity', 'blocking')->where('status', '!=', PeriodCloseRun::STATUS_PASS)->exists()) {
             throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_failed', ['period' => $period->name])]);
         }
 
-        $newerJournal = Journal::query()->withoutGlobalScopes()
-            ->where('fiscal_period_id', $period->id)
-            ->where('posted_at', '>', $run->started_at)
-            ->exists();
-        if ($run->stale || $newerJournal) {
+        // Setiap check blocking yang terdaftar sekarang harus punya item `pass` pada putaran ini; putaran tanpa item
+        // (atau dari daftar check yang lebih lama) tidak membuktikan apa pun. Tanpa check blocking terdaftar: ditolak.
+        $required = app(PeriodCloseService::class)->blockingKeys();
+        $passed   = $run->items()->where('severity', 'blocking')->where('status', PeriodCloseRun::STATUS_PASS)->pluck('check_key')->all();
+        if ($required === [] || array_diff($required, $passed) !== []) {
+            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_incomplete', ['period' => $period->name])]);
+        }
+
+        if ($run->stale || $this->hasLedgerActivitySince($period, $run->started_at)) {
             throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_stale', ['period' => $period->name])]);
         }
 
