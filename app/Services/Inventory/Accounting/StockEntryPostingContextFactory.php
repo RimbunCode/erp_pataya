@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * - `additional_costs` = `{id, amount}` tiap biaya tambahan (semua jenis entri, T-6): satu jurnal `additional_cost:{id}`
  *   per biaya. Kolom akun dokumen (`difference_account_id`, `expense_account_id`) tidak dibaca (Requirement 7.4).
  * - Tanggal jurnal lama adalah `now()` (T-8), `branchId` null, `sourceType` FQCN.
- * - Mutasi `accounts.balance_amount` bukan urusan konteks maupun engine (Requirement 7.5): tetap di `StockEntryService`.
+ * - Mutasi `accounts.balance_amount` bukan urusan konteks maupun engine; cermin diperbarui `AccountBalanceProjector` (Finance Fase 5, Task 10.1).
  */
 final class StockEntryPostingContextFactory {
     /**

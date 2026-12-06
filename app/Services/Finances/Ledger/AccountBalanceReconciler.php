@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * Rekonsiliasi proyeksi saldo terhadap agregasi langsung ledger (Finance Fase 5, Task 2.4, Requirement 3.6-3.8).
  * Tidak mengubah data akuntansi: hanya `SELECT`, lalu mencatat hasilnya di `BalanceProjectionStatus`.
+ *
+ * Cermin `accounts.balance_amount` (Task 10.1) diperiksa terhadap ledger pada lintasan yang sama, tetapi selisihnya
+ * dilaporkan terpisah (`mirror_*`) dan TIDAK mengubah status proyeksi: laporan tidak membaca cermin, jadi cermin yang
+ * basi tidak boleh memaksa laporan kembali ke agregasi langsung.
  */
 final class AccountBalanceReconciler {
     private const VIEW = 'report_ledger_line_view';
@@ -20,7 +24,7 @@ final class AccountBalanceReconciler {
     /**
      * @param  int  $limit  maksimum contoh selisih
      * @param  int  $chunk  jumlah akun per potongan
-     * @return array{failed: bool, groups: int, mismatches: int, samples: list<array<string, mixed>>, lines_without_period: int, lines_without_journal: int, misaligned_lines: int, misaligned_period_ids: list<string>}
+     * @return array{failed: bool, groups: int, mismatches: int, samples: list<array<string, mixed>>, mirror_failed: bool, mirror_mismatches: int, mirror_samples: list<array<string, string>>, lines_without_period: int, lines_without_journal: int, misaligned_lines: int, misaligned_period_ids: list<string>}
      */
     public function run(int $limit = 20, int $chunk = 200): array {
         $timezone = $this->periods->companyTimezone();
@@ -28,10 +32,20 @@ final class AccountBalanceReconciler {
         // Satu transaksi: di MySQL (REPEATABLE READ) ledger dan proyeksi dibaca dari keadaan yang sama, sehingga posting
         // yang sedang berjalan tidak tampak sebagai selisih.
         $report = DB::transaction(function () use ($limit, $chunk, $timezone): array {
-            $groups  = $mismatches = 0;
-            $samples = [];
+            $groups  = $mismatches = $mirrorMismatches = 0;
+            $samples = $mirrorSamples = [];
 
-            $this->projector->eachAccountChunk($chunk, function (array $accountIds) use ($limit, &$groups, &$mismatches, &$samples): void {
+            $this->projector->eachAccountChunk($chunk, function (array $accountIds) use ($limit, &$groups, &$mismatches, &$samples, &$mirrorMismatches, &$mirrorSamples): void {
+                foreach ($this->projector->compareMirror($accountIds) as $accountId => $mirror) {
+                    if (! $mirror['differs']) {
+                        continue;
+                    }
+                    $mirrorMismatches++;
+                    if (\count($mirrorSamples) < $limit) {
+                        $mirrorSamples[] = ['account_id' => (string) $accountId, 'ledger_balance' => $mirror['expected'], 'balance_amount' => $mirror['actual']];
+                    }
+                }
+
                 foreach ($this->projector->compare($accountIds) as $group) {
                     $groups++;
                     if (! $group['differs']) {
@@ -60,6 +74,9 @@ final class AccountBalanceReconciler {
                 'groups'                => $groups,
                 'mismatches'            => $mismatches,
                 'samples'               => $samples,
+                'mirror_failed'         => $mirrorMismatches > 0,
+                'mirror_mismatches'     => $mirrorMismatches,
+                'mirror_samples'        => $mirrorSamples,
                 'lines_without_period'  => DB::table(self::VIEW)->whereNull('fiscal_period_id')->count(),
                 'lines_without_journal' => DB::table(self::VIEW)->whereNull('journal_id')->count(),
                 'misaligned_lines'      => $misalignedLines,

@@ -382,7 +382,7 @@ Chart of Accounts (COA). Hierarki via TreeView trait.
 | `balance_type` | varchar(255) | Debit / Credit |
 | `account_type` | varchar(255) | Tipe detail |
 | `tax_rate` | double | Rate pajak (untuk akun pajak) |
-| `balance_amount` | double | Saldo saat ini |
+| `balance_amount` | double | Cermin internal saldo (Σ debit − kredit dikali tanda `balance_type`), ditulis `AccountBalanceProjector`; tersembunyi dari serialisasi dan tidak ditampilkan; bukan sumber kebenaran (Finance Fase 5) |
 | `parent_id`, `lft`, `rgt`, `depth` | — | Auto: TreeView |
 
 ### `general_ledgers`

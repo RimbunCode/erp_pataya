@@ -21,6 +21,11 @@ use RuntimeException;
  * transaksi yang sama dengan perubahan ledger: posting (`apply`), pembatalan legacy (`void`), atau dibangun ulang dari
  * `report_ledger_line_view` (`rebuild`). Kelas ini hanya MEMBACA `general_ledgers`.
  *
+ * Penulis tunggal cermin `accounts.balance_amount` (Task 10.1, Requirement 10.1): setiap perubahan proyeksi diikuti
+ * pembaruan cermin untuk akun yang tersentuh (ditambah selisihnya), di transaksi dan di bawah kunci akun yang sama.
+ * Cermin = Σ semua waktu (debit − kredit) × tanda saldo normal (`credit` = −1, selain itu +1); `rebuild` dan
+ * `refreshMirror` menghitungnya ulang dari ledger/proyeksi.
+ *
  * Aturan kunci (semua penulis proyeksi): baris akun yang bersangkutan dikunci `FOR UPDATE` dengan urutan `id` menaik
  * sebelum menyentuh proyeksinya. `JournalService::post()` sudah memegang kunci itu, sehingga tidak ada dua transaksi
  * yang menulis kelompok proyeksi yang sama secara bersamaan.
@@ -77,10 +82,10 @@ final class AccountBalanceProjector {
      */
     public function rebuild(?CarbonInterface $from = null, ?CarbonInterface $to = null, bool $dryRun = false, int $chunk = 50): RebuildReport {
         $periodIds = $this->periodScope($from, $to);
-        $accounts  = $differences = $written = $removed = 0;
+        $accounts  = $differences = $written = $removed = $mirrorDifferences = $mirrorWritten = 0;
 
-        $this->eachAccountChunk($chunk, function (array $accountIds) use ($periodIds, $dryRun, &$accounts, &$differences, &$written, &$removed): void {
-            DB::transaction(function () use ($accountIds, $periodIds, $dryRun, &$accounts, &$differences, &$written, &$removed): void {
+        $this->eachAccountChunk($chunk, function (array $accountIds) use ($periodIds, $dryRun, &$accounts, &$differences, &$written, &$removed, &$mirrorDifferences, &$mirrorWritten): void {
+            DB::transaction(function () use ($accountIds, $periodIds, $dryRun, &$accounts, &$differences, &$written, &$removed, &$mirrorDifferences, &$mirrorWritten): void {
                 if (! $dryRun) {
                     $this->lockAccounts($accountIds);
                 }
@@ -109,10 +114,24 @@ final class AccountBalanceProjector {
                 foreach (array_chunk($fresh, 200) as $rows) {
                     DB::table(self::TABLE)->insert($rows);
                 }
+
+                // Cermin `accounts.balance_amount` diperiksa terhadap seluruh ledger (bukan hanya rentang `$from`/`$to`)
+                // dan hanya ditulis bila berbeda, jadi idempoten.
+                foreach ($this->compareMirror($accountIds, lock: ! $dryRun) as $accountId => $mirror) {
+                    if (! $mirror['differs']) {
+                        continue;
+                    }
+
+                    $mirrorDifferences++;
+                    if (! $dryRun) {
+                        DB::table('accounts')->where('id', $accountId)->update(['balance_amount' => (float) $mirror['expected']]);
+                        $mirrorWritten++;
+                    }
+                }
             });
         });
 
-        return new RebuildReport($dryRun, $accounts, $differences, $written, $removed, DB::table(self::VIEW)->whereNull('fiscal_period_id')->count());
+        return new RebuildReport($dryRun, $accounts, $differences, $written, $removed, DB::table(self::VIEW)->whereNull('fiscal_period_id')->count(), $mirrorDifferences, $mirrorWritten);
     }
 
     /**
@@ -371,6 +390,106 @@ final class AccountBalanceProjector {
             ['balance_key'],
             $update,
         );
+
+        $this->applyMirrorDelta($buckets);
+    }
+
+    /**
+     * Menghitung ulang cermin `accounts.balance_amount` dari agregasi ledger (sumber yang sama dengan `rebuild()` dan
+     * rekonsiliasi, bukan dari proyeksi yang dapat basi) untuk akun-akun ini (Task 10.1). Dipakai ketika saldo normal
+     * akun berubah (tanda cermin ikut berbalik). Mengunci akun lebih dulu seperti penulis proyeksi lain, lalu hanya
+     * menulis akun yang berbeda, tanpa menyentuh model (tanpa event dan tanpa `updated_at`).
+     *
+     * Syarat pemanggil: bila sudah berada di dalam transaksi, kunci baris akun harus diambil SEBELUM pembacaan lain di
+     * transaksi itu (mis. `AccountController::update`). Di MySQL REPEATABLE READ snapshot dibuat pada bacaan biasa
+     * pertama; bila terjadi sebelum kunci, agregasi ledger tidak melihat posting yang commit di antaranya dan cermin
+     * dapat menimpa selisihnya.
+     *
+     * @param  list<string>  $accountIds
+     */
+    public function refreshMirror(array $accountIds): void {
+        if ($accountIds === []) {
+            return;
+        }
+
+        sort($accountIds);
+        DB::transaction(function () use ($accountIds): void {
+            $this->lockAccounts($accountIds);
+
+            foreach ($this->compareMirror($accountIds, lock: true) as $accountId => $mirror) {
+                if ($mirror['differs']) {
+                    DB::table('accounts')->where('id', $accountId)->update(['balance_amount' => (float) $mirror['expected']]);
+                }
+            }
+        });
+    }
+
+    /**
+     * Menambahkan selisih (debit − kredit, bertanda menurut `balance_type`) tiap akun ke cermin, satu `UPDATE` per akun
+     * urut `id`. Dihitung di SQL dari nilai baris akun yang sedang dikunci pemanggil (UPDATE selalu membaca versi
+     * terbaru, bukan snapshot transaksi), sehingga tidak dapat menimpa pembaruan transaksi lain. Literal yang disisipkan
+     * hanyalah keluaran `BigDecimal`. Pembulatan 4 desimal menjaga galat biner double tidak menumpuk.
+     *
+     * @param  array<string, AccountBalanceBucket>  $buckets
+     */
+    private function applyMirrorDelta(array $buckets): void {
+        $net = [];
+        foreach ($buckets as $bucket) {
+            $net[$bucket->accountId] = ($net[$bucket->accountId] ?? BigDecimal::zero())->plus($bucket->debit)->minus($bucket->credit);
+        }
+        ksort($net);
+
+        foreach ($net as $accountId => $delta) {
+            if ($delta->isZero()) {
+                continue;
+            }
+
+            DB::table('accounts')->where('id', $accountId)->update([
+                'balance_amount' => DB::raw("ROUND(balance_amount + (CASE WHEN LOWER(TRIM(balance_type)) = 'credit' THEN -1 ELSE 1 END) * ({$delta->toScale(AccountBalanceBucket::SCALE)}), " . AccountBalanceBucket::SCALE . ')'),
+            ]);
+        }
+    }
+
+    /**
+     * Membandingkan cermin `accounts.balance_amount` dengan agregasi langsung ledger (Σ semua waktu, semua periode dan
+     * cabang) untuk sekumpulan akun. Dipakai `rebuild()` dan rekonsiliasi. Hanya membaca.
+     * Agregasi ledger memakai bacaan biasa (snapshot transaksi): pemanggil yang menulis hasilnya harus sudah memegang kunci
+     * akun sebelum bacaan pertama di transaksinya (lihat `refreshMirror`).
+     *
+     * @param  list<string>  $accountIds
+     * @return array<string, array{expected: string, actual: string, differs: bool}> kunci = id akun
+     */
+    public function compareMirror(array $accountIds, bool $lock = false): array {
+        $totals = DB::table(self::VIEW)
+            ->whereIn('account_id', $accountIds)
+            ->selectRaw('account_id, SUM(debit) as debit, SUM(credit) as credit')
+            ->groupBy('account_id')
+            ->get()
+            ->keyBy('account_id');
+
+        $accounts = DB::table('accounts')->whereIn('id', $accountIds)->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get(['id', 'balance_type', 'balance_amount']);
+
+        $result = [];
+        foreach ($accounts as $account) {
+            $total    = $totals->get($account->id);
+            $net      = AccountBalanceBucket::amount($total?->debit)->minus(AccountBalanceBucket::amount($total?->credit));
+            $expected = AccountBalanceBucket::isCreditNormal($account->balance_type) ? $net->negated() : $net;
+            $actual   = AccountBalanceBucket::amount($account->balance_amount);
+
+            // Kolom `double` tidak dapat menyimpan empat desimal pada nilai sangat besar, jadi selisih sebatas galat biner
+            // (relatif 1e-12) bukan selisih.
+            $tolerance = max(0.00005, abs((float) (string) $expected) * 1e-12);
+
+            $result[$account->id] = [
+                'expected' => (string) $expected,
+                'actual'   => (string) $actual,
+                'differs'  => abs((float) (string) $expected - (float) (string) $actual) > $tolerance,
+            ];
+        }
+
+        return $result;
     }
 
     /**

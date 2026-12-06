@@ -9,8 +9,6 @@ use App\Exceptions\Finances\DuplicatePostingException;
 use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
-use App\Models\Finances\Account;
-use App\Models\Finances\Journal;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
@@ -578,8 +576,7 @@ class StockEntryService implements SubmitableService {
             }
         }
 
-        // Gateway Posting Engine (Finance Fase 2, Task 8.3; closure legacy dihapus Task 14.1). Engine tidak memutasi
-        // `accounts.balance_amount` (Requirement 7.5): mutasinya dilakukan di bawah dari jurnal hasil engine.
+        // Gateway Posting Engine (Finance Fase 2, Task 8.3; closure legacy dihapus Task 14.1).
         // `UnresolvedAccountRoleException` dan sejenisnya menggulung seluruh approve.
         try {
             $outcome = app(PostingGateway::class)->post(
@@ -599,41 +596,24 @@ class StockEntryService implements SubmitableService {
             throw new DuplicatePostingException((string) $existing->getKey(), (string) $existing->posting_key);
         }
 
+        // `accounts.balance_amount` tidak dimutasi di sini (Finance Fase 5, Requirement 10.1): cermin saldonya diperbarui
+        // `AccountBalanceProjector` di dalam transaksi posting jurnal, sehingga ikut tergulung bersama approve.
+        // Penanda `have_transactions` tetap diisi di sini seperti sebelumnya (mekanisme generik tidak menandainya pada
+        // jurnal engine di lingkungan uji), tanpa menyentuh saldo.
         if ($outcome->isPosted()) {
-            $this->applyBalancesFromJournals($outcome->journals);
-        }
+            $accountIds = [];
+            foreach ($outcome->journals as $journal) {
+                foreach ($journal->lines as $line) {
+                    $accountIds[$line->account_id] = true;
+                }
+            }
 
-        return $stockEntry;
-    }
-
-    /**
-     * Mutasi `accounts.balance_amount` untuk jurnal hasil engine (Requirement 7.5: engine tidak memutasinya; sampai Fase
-     * 5 mempensiunkannya, service ini yang memutasi). Setara jalur lama: akun yang menerima debit bertambah, akun yang
-     * menerima kredit berkurang, yaitu `balance_amount += debit - kredit` per baris jurnal. Dihitung dari jurnal
-     * (akun hasil resolusi engine), bukan dari pencarian `account_type`/`difference_account_id`, sehingga saldo tetap
-     * konsisten dengan GL walau akun profil berbeda dari akun pilihan dokumen.
-     *
-     * @param  list<Journal>  $journals
-     */
-    private function applyBalancesFromJournals(array $journals): void {
-        $net = [];
-        foreach ($journals as $journal) {
-            foreach ($journal->lines as $line) {
-                $net[$line->account_id] = ($net[$line->account_id] ?? 0.0) + (float) $line->debit - (float) $line->credit;
+            if ($accountIds !== []) {
+                DB::table('accounts')->whereIn('id', array_keys($accountIds))->update(['have_transactions' => true]);
             }
         }
 
-        if ($net === []) {
-            return;
-        }
-
-        $accounts = Account::query()->whereIn('id', array_keys($net))->lockForUpdate()->get();
-        foreach ($accounts as $account) {
-            $account->update([
-                'have_transactions' => true,
-                'balance_amount'    => $account->balance_amount + $net[$account->id],
-            ]);
-        }
+        return $stockEntry;
     }
 
     public function onRejected(Model $stockEntry): mixed {

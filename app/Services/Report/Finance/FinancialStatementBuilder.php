@@ -88,7 +88,7 @@ final class FinancialStatementBuilder {
                     code: (string) $account->account_number,
                     label: (string) $account->account_name,
                     level: $level,
-                    balanceType: $account->balance_type === AccountBalanceSign::CREDIT ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
+                    balanceType: AccountBalanceBucket::isCreditNormal($account->balance_type) ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
                     amounts: $this->present($raw, $account->balance_type),
                     children: $nodes,
                     ownAmounts: $nodes !== [] && $this->hasValue($ownRaw) ? $this->present($ownRaw, $account->balance_type) : null,
@@ -171,7 +171,7 @@ final class FinancialStatementBuilder {
         $warnings = $this->classificationWarnings($accounts, array_keys($relevant));
         foreach (array_keys($values) as $id) {
             $account = $accounts[$id];
-            if ($sections[$id] === StatementSection::COGS && $account->balance_type === AccountBalanceSign::CREDIT) {
+            if ($sections[$id] === StatementSection::COGS && AccountBalanceBucket::isCreditNormal($account->balance_type)) {
                 $warnings['cogs_credit_normal'][] = (string) $account->account_number;
             }
             if (($account->account_type ?? '') === '') {
@@ -543,7 +543,7 @@ final class FinancialStatementBuilder {
             if ($account->account_type === StatementSection::COGS_ACCOUNT_TYPE && $account->report_type !== StatementSection::REPORT_PROFIT_LOSS) {
                 $warnings['cogs_outside_profit_loss'][] = $number;
             }
-            if (! \in_array($account->balance_type, [AccountBalanceSign::DEBIT, AccountBalanceSign::CREDIT], true)) {
+            if (! \in_array(strtolower(trim((string) $account->balance_type)), [AccountBalanceSign::DEBIT, AccountBalanceSign::CREDIT], true)) {
                 $warnings['missing_balance_type'][] = $number;
             }
             if ($account->deleted_at !== null) {
@@ -697,7 +697,7 @@ final class FinancialStatementBuilder {
     private function withoutBalanceType(array $accounts, array $balances): array {
         $codes = [];
         foreach (array_keys($balances) as $id) {
-            if (isset($accounts[$id]) && ! \in_array($accounts[$id]->balance_type, [AccountBalanceSign::DEBIT, AccountBalanceSign::CREDIT], true)) {
+            if (isset($accounts[$id]) && ! \in_array(strtolower(trim((string) $accounts[$id]->balance_type)), [AccountBalanceSign::DEBIT, AccountBalanceSign::CREDIT], true)) {
                 $codes[] = (string) $accounts[$id]->account_number;
             }
         }

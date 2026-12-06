@@ -16,7 +16,6 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
-use App\Services\Finances\Audit\BalanceSnapshotService;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Inventory\StockEntryService;
@@ -28,7 +27,8 @@ use Tests\TestCase;
 
 /**
  * Known-issue F-04 (PRD Lampiran A): membatalkan dokumen men-soft-delete baris GL dan SLE lewat hook `Submitable`,
- * tanpa jurnal pembalik, dan `accounts.balance_amount` tidak disesuaikan. Test menegaskan perilaku AKTUAL.
+ * tanpa jurnal pembalik. Test menegaskan perilaku AKTUAL. Bagian saldo cache (`accounts.balance_amount`) sudah bukan
+ * known-issue lagi: Finance Fase 5 Task 10.1 memperbarui cermin saat void (diuji di `Ledger/BalanceMirrorStockEntryTest`).
  */
 #[Group('known-issue')]
 class CancelSoftDeletesLedgerTest extends TestCase {
@@ -94,14 +94,12 @@ class CancelSoftDeletesLedgerTest extends TestCase {
         $this->assertSoftDeletedWithoutReversal($payment, 2);
     }
 
-    public function test_f04_cancel_stock_entry_soft_deletes_gl_and_sle_but_keeps_cached_account_balances(): void {
-        $stock                                                                      = $this->stock;
-        $difference                                                                 = $this->difference;
+    public function test_f04_cancel_stock_entry_soft_deletes_gl_and_sle(): void {
         ['warehouse' => $warehouse, 'variant' => $variant, 'itemUnit' => $itemUnit] = $this->makeInventoryFixture();
 
         $entry = StockEntry::create([
             'code'      => 'SE-F04', 'date' => now(), 'type' => 'item_receipt', 'status' => [FormStatus::DRAFT],
-            'branch_id' => $this->branch->id, 'difference_account_id' => $difference->id,
+            'branch_id' => $this->branch->id, 'difference_account_id' => $this->difference->id,
         ]);
         $entry->items()->create(['item_id' => $variant->id, 'target_warehouse_id' => $warehouse->id, 'item_unit_id' => $itemUnit->id, 'conversion_factor' => 1, 'quantity' => 5, 'basic_rate' => 2000]);
 
@@ -113,21 +111,5 @@ class CancelSoftDeletesLedgerTest extends TestCase {
         $this->assertSoftDeletedWithoutReversal($entry, 2);
         $this->assertSame(0, StockLedgerEntry::where('referenceable_id', $entry->id)->count(), 'SLE ikut di-soft-delete.');
         $this->assertGreaterThan(0, StockLedgerEntry::withTrashed()->where('referenceable_id', $entry->id)->count());
-
-        // F-09/F-04: saldo cache tidak dikoreksi, sehingga menyimpang dari GL aktif (yang kini kosong).
-        $this->assertEqualsWithDelta(10_000, Account::find($stock->id)->balance_amount, 0.01);
-        $this->assertEqualsWithDelta(-10_000, Account::find($difference->id)->balance_amount, 0.01);
-
-        $handle = fopen('php://temp', 'w+');
-        (new BalanceSnapshotService)->write($handle);
-        rewind($handle);
-        $header = fgetcsv($handle);
-        $rows   = [];
-        while (($line = fgetcsv($handle)) !== false) {
-            $rows[] = array_combine($header, $line);
-        }
-        $row = collect($rows)->firstWhere('account_id', $stock->id);
-        $this->assertSame('0.0000', $row['net']);
-        $this->assertSame('-10000.0000', $row['difference'], 'Snapshot baseline menampilkan selisih cache vs GL pada akun ini.');
     }
 }

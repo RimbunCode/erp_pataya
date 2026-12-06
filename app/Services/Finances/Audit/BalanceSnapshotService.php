@@ -2,15 +2,19 @@
 
 namespace App\Services\Finances\Audit;
 
+use App\Services\Finances\Ledger\AccountBalanceBucket;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Snapshot saldo per akun sebagai baseline rekonsiliasi Finance Fase 1 (read-only).
  *
- * Konvensi tanda (diverifikasi dari `StockEntryService`, satu-satunya penulis `accounts.balance_amount`):
- * `balance_amount` bertanda "debit − kredit" untuk semua akun, tanpa memandang `balance_type`. Maka
- * `net` = Σdebit − Σkredit dari baris GL aktif dan `difference` = `net` − `balance_amount`.
+ * Konvensi tanda `net` = Σdebit − Σkredit dari baris GL aktif untuk semua akun (DV-A). Konvensi `balance_amount` berubah
+ * pada Finance Fase 5 Task 10.1: sebelumnya bertanda "debit − kredit" untuk semua akun (ditulis `StockEntryService`),
+ * sekarang cermin yang ditulis `AccountBalanceProjector` bertanda menurut `balance_type` (`credit` = −1, selain itu +1,
+ * termasuk `balance_type` kosong). Maka `difference` = `net` × tanda − `balance_amount`; pada akun bersaldo normal debit
+ * rumusnya sama dengan sebelumnya. CSV baseline lama (sebelum Task 10.1) tetap berisi `balance_amount` bertanda lama,
+ * jadi selisihnya pada akun bersaldo normal kredit harus dibaca dengan konvensi lama.
  */
 final class BalanceSnapshotService {
     public const HEADER = [
@@ -80,7 +84,7 @@ final class BalanceSnapshotService {
             $this->number($sumCredit),
             $this->number($net),
             $this->number($balance),
-            $this->number($net - $balance),
+            $this->number($net * (AccountBalanceBucket::isCreditNormal($account->balance_type) ? -1 : 1) - $balance),
             implode('; ', $notes),
         ];
     }

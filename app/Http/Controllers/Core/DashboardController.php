@@ -97,7 +97,13 @@ class DashboardController extends Controller {
             ? 'created_at'
             : ($hasKeyCol ? $keyName : null);
 
-        $sortBy = ($config['sort_by'] ?? null) && Schema::hasColumn($table, $config['sort_by'])
+        // Kolom `$hidden` model (mis. cermin internal `accounts.balance_amount`, password) tidak pernah boleh dibaca,
+        // diurutkan, atau disaring lewat widget: `$hidden` hanya berlaku pada serialisasi, sedangkan widget membaca
+        // atribut mentah.
+        $hiddenColumns = $instance->getHidden();
+        $isExposed     = fn ($col): bool => \is_string($col) && ! \in_array($col, $hiddenColumns, true) && Schema::hasColumn($table, $col);
+
+        $sortBy = ($config['sort_by'] ?? null) && $isExposed($config['sort_by'])
             ? $config['sort_by']
             : $defaultSort;
 
@@ -118,7 +124,7 @@ class DashboardController extends Controller {
         $requested  = collect($config['columns'] ?? []);
 
         $physicalColumns = $requested
-            ->filter(fn ($col) => Schema::hasColumn($table, $col))
+            ->filter(fn ($col) => $isExposed($col))
             ->values();
 
         $relationColumns = $requested
@@ -143,7 +149,7 @@ class DashboardController extends Controller {
         }
 
         foreach ($config['filters'] ?? [] as [$field, $operator, $value]) {
-            if (! Schema::hasColumn($table, $field)) {
+            if (! $isExposed($field)) {
                 continue;
             }
             $method = self::FILTER_OPERATORS[$operator] ?? null;

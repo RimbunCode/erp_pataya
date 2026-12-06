@@ -195,7 +195,7 @@ class PostingParityGroup2Test extends TestCase {
                 $this->receivable,
                 $this->revenue,
                 ['return_against_id' => $original->id],
-                ['quantity' => 1, 'return_against_item_id' => $originalItem->id],
+                ['quantity'          => 1, 'return_against_item_id' => $originalItem->id],
             );
             $return = $this->approveSalesInvoice($return);
 
@@ -382,7 +382,7 @@ class PostingParityGroup2Test extends TestCase {
         foreach (['receipt', 'issue', 'transfer'] as $case) {
             $this->assertSignaturesIdentical($case, $signatures[$case]);
         }
-        // `balance_amount` (F-09): engine tidak memutasinya, service yang memutasi dari jurnal hasil engine.
+        // `balance_amount` (F-09): cermin diperbarui `AccountBalanceProjector` dari jurnal hasil engine (Task 10.1).
         $this->assertEqualsWithDelta(10_000 + 300 - 4_000 + 120, $deltas['on']['1300'], 0.01);
         $this->assertEqualsWithDelta(-10_000 + 4_000, $deltas['on']['5900'], 0.01);
         $this->assertEqualsWithDelta(-300 - 120, $deltas['on']['5800'], 0.01);
