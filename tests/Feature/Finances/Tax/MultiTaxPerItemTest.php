@@ -645,7 +645,7 @@ class MultiTaxPerItemTest extends TestCase {
         $approved = $this->approveSales($this->createSalesInvoice([
             ['taxes' => [$ppn->getKey(), $luxury->getKey(), $pph->getKey()], 'price' => 1_200_000],
             ['taxes' => [$ppn->getKey()], 'price' => 600_000],
-        ], now()->toDateString()));
+        ], app(FiscalPeriodService::class)->businessDay(now())));
         $journal = $this->journalOf($approved->id);
 
         // PPN = 132.000 + 66.000 = 198.000; PPnBM = 120.000; PPh = 24.000.

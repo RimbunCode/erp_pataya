@@ -142,7 +142,7 @@ class PartyLineTaxDiscountTest extends TestCase {
             'customer'        => ['id' => $customer->id],
             'customer_branch' => ['id' => $branch->id],
             'branch'          => ['code' => 'HQ', 'name' => 'Head Office'],
-            'date'            => now()->toDateString(),
+            'date'            => app(FiscalPeriodService::class)->businessDay(now()),
             'items'           => [$this->itemPayload($this->taxes(), 'price')],
             // Diskon tingkat dokumen; service membaginya ke `discount_amount` tiap item.
             'discount_on'     => 'net_total',
@@ -167,7 +167,7 @@ class PartyLineTaxDiscountTest extends TestCase {
             'purchase_order' => ['id' => $order->id],
             'supplier'       => ['id' => $supplier->id],
             'branch'         => ['code' => 'HQ', 'name' => 'Head Office'],
-            'date'           => now()->toDateString(),
+            'date'           => app(FiscalPeriodService::class)->businessDay(now()),
             'items'          => [$this->itemPayload($this->taxes(), 'rate')],
             // Diskon tingkat dokumen; service membaginya ke `discount_amount` tiap item.
             'discount_on'     => 'net_total',
