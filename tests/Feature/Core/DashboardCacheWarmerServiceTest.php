@@ -8,6 +8,7 @@ use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Model as AppModel;
+use App\Models\User\User;
 use App\Services\Core\ChartService;
 use App\Services\Core\DashboardCacheWarmerService;
 use App\Services\Core\NumberCardService;
@@ -189,7 +190,7 @@ class DashboardCacheWarmerServiceTest extends TestCase {
             ->withCookie('lang', 'en')
             ->withHeader('Accept', 'application/json')
             ->withHeader('X-Inertia', 'true')
-            ->actingAs(\App\Models\User\User::factory()->create())
+            ->actingAs(User::factory()->create())
             ->post(route('numberCards.getValue', $card), ['filters' => $card->filters]);
         $aggregates = collect(DB::getQueryLog())->filter(fn ($q) => str_contains(strtolower((string) $q['query']), 'warmer_test_records') && str_contains(strtolower((string) $q['query']), 'count('));
         DB::disableQueryLog();

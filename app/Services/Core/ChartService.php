@@ -215,7 +215,7 @@ class ChartService {
             . ':' . $year . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year, $creatorId) {
-            $query   = $modelClass::query();
+            $query = $modelClass::query();
             WidgetSourceAccess::constrainToCreator($query, $creatorId);
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
@@ -258,8 +258,8 @@ class ChartService {
                 'yearly', 'year'       => 'year',
                 default                => 'month',
             };
-            $locale      = $config['locale'] ?? app()->getLocale();
-            $query       = $modelClass::query();
+            $locale = $config['locale'] ?? app()->getLocale();
+            $query  = $modelClass::query();
             WidgetSourceAccess::constrainToCreator($query, $creatorId);
             $grammar     = $query->getQuery()->getGrammar();
             $timeBasedOn = $grammar->wrap($chart->based_on);

@@ -37,13 +37,9 @@ class DeskDashboardSourceAccessTest extends TestCase {
     use RefreshDatabase;
 
     private User $user;
-
     private Desk $desk;
-
     private Dashboard $dashboard;
-
     private NumberCard $hiddenCard;
-
     private Chart $hiddenChart;
 
     /** @var array<string, DashboardWidget> */

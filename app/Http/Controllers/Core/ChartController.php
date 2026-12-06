@@ -124,10 +124,10 @@ class ChartController extends Controller {
         $timeColumns  = ['based_on', 'value_based_on', 'time_interval', 'timespan', 'from_date', 'to_date', 'heatmap_year'];
 
         return array_fill_keys(match ($sourceType) {
-            'group_by'      => $timeColumns,
-            'count'         => [...$groupColumns, 'value_based_on'],
+            'group_by'       => $timeColumns,
+            'count'          => [...$groupColumns, 'value_based_on'],
             'sum', 'average' => $groupColumns,
-            default         => [...$groupColumns, ...$timeColumns],
+            default          => [...$groupColumns, ...$timeColumns],
         }, null);
     }
 
@@ -206,15 +206,15 @@ class ChartController extends Controller {
         // Lihat NumberCardController::getValue(): model terjaga mengikuti izin dan cabang aktif pengguna.
         LookupGuard::activate($request);
 
-        $filters = $request->input('filters') ?? [];
-        $config  = $request->input('config') ?? [];
+        $filters   = $request->input('filters') ?? [];
+        $config    = $request->input('config') ?? [];
         $scope     = '';
         $creatorId = null;
         if ($class !== null) {
             ['tree' => $filters, 'relational' => $relational, 'denied' => $denied] = FilterAccess::sanitize($class, $filters, $request);
             abort_if($denied, 403);
-            $scope                                            = WidgetSourceAccess::cacheScope($request, $class, $relational);
-            $creatorId                                        = WidgetSourceAccess::creatorScope($request, $class);
+            $scope     = WidgetSourceAccess::cacheScope($request, $class, $relational);
+            $creatorId = WidgetSourceAccess::creatorScope($request, $class);
         }
 
         $checker = PermissionChecker::forUser($request);

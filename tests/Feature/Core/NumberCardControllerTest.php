@@ -10,6 +10,8 @@ use App\Models\User\User;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -115,15 +117,15 @@ class NumberCardControllerTest extends TestCase {
      * Vite manifest). Requirement 8.1: izin `select` atas model sumber membuat kartu terlihat tanpa share.
      *
      * @param  list<class-string>  $selectOn
-     * @return \Illuminate\Support\Collection<int, string>
+     * @return Collection<int, string>
      */
-    private function visibleCardIds(array $selectOn): \Illuminate\Support\Collection {
+    private function visibleCardIds(array $selectOn): Collection {
         $permissions = [];
         foreach ($selectOn as $class) {
             $permissions[$class] = [0 => [['model' => $class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]];
         }
 
-        $request = \Illuminate\Http\Request::create('/');
+        $request = Request::create('/');
         $request->setUserResolver(fn () => $this->user);
         $session = app('session.store');
         $session->put('permissions', $permissions);
@@ -158,6 +160,7 @@ class NumberCardControllerTest extends TestCase {
         $this->assertTrue($withoutPermission->contains($custom->id));
         $this->assertTrue($withPermission->contains($shared->id));
     }
+
     /**
      * Requirement 8.4: endpoint value WAJIB re-cek gate per request — card
      * yang tidak visible (tanpa permission target & tanpa share) ditolak 403,

@@ -183,14 +183,14 @@ class NumberCardController extends Controller {
         // aktif pengguna, juga bila terjangkau lewat relasi pada filter.
         LookupGuard::activate($request);
 
-        $filters = $request->input('filters') ?? [];
+        $filters   = $request->input('filters') ?? [];
         $scope     = '';
         $creatorId = null;
         if ($class !== null) {
             ['tree' => $filters, 'relational' => $relational, 'denied' => $denied] = FilterAccess::sanitize($class, $filters, $request);
             abort_if($denied, 403);
-            $scope                                            = WidgetSourceAccess::cacheScope($request, $class, $relational);
-            $creatorId                                        = WidgetSourceAccess::creatorScope($request, $class);
+            $scope     = WidgetSourceAccess::cacheScope($request, $class, $relational);
+            $creatorId = WidgetSourceAccess::creatorScope($request, $class);
         }
 
         $value = $service->getValue($numberCard, $filters, $scope, $creatorId);
