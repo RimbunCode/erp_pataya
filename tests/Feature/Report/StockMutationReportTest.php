@@ -34,6 +34,7 @@ class StockMutationReportTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'id');
     }
 
@@ -131,7 +132,9 @@ class StockMutationReportTest extends TestCase {
         $this->reportLedgerEntry(['warehouse_id' => $warehouseOther, 'quantity_change' => 1]);
 
         // Pengguna berada di cabang non-utama: hanya baris cabang itu yang boleh muncul.
-        $response = $this->actingAs($this->user)
+        $user = User::factory()->create();
+        $this->affiliateWithBranch($user, $branchOther);
+        $response = $this->actingAs($user)
             ->withInventoryAccess()
             ->withSession(['currentBranch' => $branchOther])
             ->get(route('reports.stockMutation'));

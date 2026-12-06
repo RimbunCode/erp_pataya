@@ -2,6 +2,8 @@
 
 namespace App\Services\Core;
 
+use Illuminate\Database\Eloquent\Model;
+
 /**
  * Resolusi kolom untuk filter (dukung dot-notation relasi) dengan LAZY-LOAD
  * kolom anak relasi. Dipakai bersama oleh FilterEvaluator (query-time) dan
@@ -169,7 +171,8 @@ class FilterColumnResolver {
         if ($isMorph) {
             $morphType = $this->morphTypeFromValue($itemValue);
 
-            return $this->isValidColumnModel($morphType) ? $morphType : null;
+            // Kelas morph datang dari nilai filter (request atau saved filter): hanya model Eloquent yang dipanggil.
+            return $this->isValidColumnModel($morphType) && is_subclass_of($morphType, Model::class) ? $morphType : null;
         }
 
         $related = $column['related'] ?? null;

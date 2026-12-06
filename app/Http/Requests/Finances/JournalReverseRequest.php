@@ -15,7 +15,13 @@ use Illuminate\Validation\Validator;
  * `branch_id` dari sesi.
  */
 class JournalReverseRequest extends FormRequest {
+    /**
+     * Jurnal cabang lain dijawab 404 sebelum validasi, supaya pesan galat batas tanggal tidak membocorkan tanggalnya.
+     */
     public function authorize(): bool {
+        $journal = $this->route('journal');
+        abort_if($journal instanceof Journal && ! $journal->isInActiveBranch(), 404);
+
         return true;
     }
 

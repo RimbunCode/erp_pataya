@@ -131,6 +131,7 @@ class ControllerPrintPreferencesDocInfoTest extends TestCase {
             Schema::create('branches', function (Blueprint $table): void {
                 $table->char('id', 26)->primary();
                 $table->string('name');
+                $table->nullableUlidMorphs('branchable');
                 $table->boolean('is_main_branch')->default(false);
                 $table->boolean('is_example')->default(false);
                 $table->timestamps();

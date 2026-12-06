@@ -49,6 +49,9 @@ class JournalController extends Controller {
     }
 
     public function show(Journal $journal, JournalReversalService $reversals, FiscalPeriodService $periods): Response {
+        // Aturan cabang yang sama dengan daftar: jurnal cabang lain tidak bisa dibuka lewat id.
+        abort_unless($journal->isInActiveBranch(), 404);
+
         $this->setBreadcrumbs($journal);
         $journal->showDetail();
 

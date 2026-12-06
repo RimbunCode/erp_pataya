@@ -102,6 +102,7 @@ class WarehouseBranchScopeTest extends TestCase {
     }
 
     public function test_index_only_shows_warehouses_from_current_branch_when_not_main_branch(): void {
+        $this->user->branches()->attach($this->branchA->id);
         WarehouseFactory::new()->create(['branch_id' => $this->branchA->id, 'name' => 'Warehouse A']);
         WarehouseFactory::new()->create(['branch_id' => $this->branchB->id, 'name' => 'Warehouse B']);
 
@@ -120,6 +121,7 @@ class WarehouseBranchScopeTest extends TestCase {
     }
 
     public function test_index_shows_all_warehouses_when_current_branch_is_main_branch(): void {
+        $this->user->branches()->attach($this->mainBranch->id);
         WarehouseFactory::new()->create(['branch_id' => $this->branchA->id, 'name' => 'Warehouse A']);
         WarehouseFactory::new()->create(['branch_id' => $this->branchB->id, 'name' => 'Warehouse B']);
 

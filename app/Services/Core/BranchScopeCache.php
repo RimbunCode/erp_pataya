@@ -22,8 +22,16 @@ class BranchScopeCache {
     /** @var array<string, string|null> */
     private static array $branchId = [];
 
+    /** @var array<string, list<string>> */
+    private static array $userBranchIds = [];
+
     public static function userIsMainBranch(string $userId, callable $resolve): bool {
         return self::$userIsMainBranch[$userId] ??= $resolve();
+    }
+
+    /** @return list<string> */
+    public static function userBranchIds(string $userId, callable $resolve): array {
+        return self::$userBranchIds[$userId] ??= $resolve();
     }
 
     public static function branchId(string $sessionBranchId, callable $resolve): ?string {
@@ -36,5 +44,6 @@ class BranchScopeCache {
     public static function forget(): void {
         self::$userIsMainBranch = [];
         self::$branchId         = [];
+        self::$userBranchIds    = [];
     }
 }

@@ -186,6 +186,26 @@ trait LinkModel {
         return [];
     }
 
+    /**
+     * Relasi yang dideklarasikan developer di luar `configColumns`, dipakai daftar-izin `LookupRelations`. Hanya
+     * membaca daftar; tidak ada method relasi yang dipanggil.
+     *
+     * @return list<string>
+     */
+    public static function developerRelationPaths(): array {
+        $paths = [];
+        foreach (static::loadRelationsOnShow() ?? [] as $key => $relation) {
+            $paths[] = \is_int($key) ? $relation : $key;
+        }
+
+        return \array_values(\array_filter([
+            ...$paths,
+            ...\array_values((new static)->with),
+            ...((static::$is_submitable ?? false) ? ['approvalable', 'amendedFrom'] : []),
+            static::$parentRelation ?? null,
+        ], 'is_string'));
+    }
+
     public static function getRelationKeys(bool $filterCustomRelation = true, array $relations = []) {
         $defaultRelations = [
             ...static::loadRelationsOnShow() ?? [],

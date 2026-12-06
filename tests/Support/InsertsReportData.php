@@ -6,6 +6,7 @@ use App\Models\Core\Branch;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Models\User\User;
 use Database\Factories\Purchase\PurchaseOrderFactory;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,14 @@ use Illuminate\Support\Str;
  * tentu ikut tersedia di setiap tes.
  */
 trait InsertsReportData {
+    /**
+     * SEC-5: listing cabang gagal-tertutup, jadi user uji wajib terafiliasi. Tanpa `$branchId` dipakai cabang utama
+     * (melihat semua cabang).
+     */
+    protected function affiliateWithBranch(User $user, ?string $branchId = null): void {
+        $user->branches()->attach($branchId ?? $this->reportBranch(true));
+    }
+
     /**
      * Izin select pada Stock (modul Inventory) untuk user uji.
      */

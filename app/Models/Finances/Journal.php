@@ -7,8 +7,10 @@ use App\Models\Core\Branch;
 use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
 use App\Models\Model;
+use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 
 /**
@@ -24,7 +26,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
  * langsung (Requirement 4.4, D-7).
  */
 class Journal extends Model {
-    use DataTable, HasUlids;
+    use DataTable, GuardsGenericLookup, HasUlids;
 
     /**
      * Kolom integritas (status, kunci idempotensi, total, tautan reversal, asal legacy, jejak posting) tidak dapat
@@ -166,6 +168,28 @@ class Journal extends Model {
 
     public static function loadRelationsOnShow() {
         return ['fiscalPeriod', 'branch', 'source', 'reverses', 'reversedBy', 'postedBy'];
+    }
+
+    /** Aturan cabang yang sama dengan daftar, untuk akses satu jurnal lewat id (detail dan pembalikan). */
+    public function isInActiveBranch(): bool {
+        $query = static::query()->whereKey($this->getKey());
+        DataTableScope::applyBranchFilter($query);
+
+        return $query->exists();
+    }
+
+    /*
+     * Header jurnal setara data buku besar, jadi aturannya sama dengan `GeneralLedger`: `GuardsGenericLookup` untuk
+     * endpoint lookup, pembatasan cabang listing lewat macro `dataTable` dan `JournalController::show`. Sengaja tidak
+     * memakai `HasBranch`: global scope-nya akan ikut menyaring proses tulis (posting, pembalikan).
+     */
+    public static function getBranchColumn(): string {
+        return 'branch_id';
+    }
+
+    /** Jurnal tanpa cabang (posting otomatis belum mengisinya) tetap terlihat oleh cabang mana pun. */
+    public static function branchFilterIncludesUnassigned(): bool {
+        return true;
     }
 
     public function lines() {

@@ -59,6 +59,11 @@ class User extends Authenticatable {
         ];
     }
 
+    /** Diundang dan belum punya kredensial: hanya tautan undangan yang boleh mengaktifkannya (SEC-12). */
+    public function isAwaitingActivation(): bool {
+        return $this->status === FormStatus::INVITED && $this->password === null;
+    }
+
     public static function templateLink() {
         return ':name';
     }

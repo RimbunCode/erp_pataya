@@ -27,6 +27,11 @@ class UserMigrator extends BaseMigrator {
     protected array $usedUsernames = [];
 
     /**
+     * Pengguna hasil migrasi yang cabangnya harus diisi manual.
+     */
+    protected int $usersWithoutBranch = 0;
+
+    /**
      * Execute the migration logic.
      */
     public function migrate(): void {
@@ -64,12 +69,25 @@ class UserMigrator extends BaseMigrator {
                     $this->mapId($this->sourceTable, $record->id, $newUlid);
 
                     $this->recordModelLog($this->targetModel, $newUlid, $mappedData);
+
+                    $this->reportMissingAffiliation((string) $mappedData['username']);
                 }
 
                 $this->log('Berhasil memproses ' . count($records) . ' baris...');
             });
 
+        $this->log("{$this->usersWithoutBranch} pengguna belum punya afiliasi cabang dan tidak melihat data di daftar sampai cabangnya diisi lewat menu Pengguna.", 'warning');
         $this->log("Migrasi {$this->sourceTable} selesai sepenuhnya.");
+    }
+
+    /**
+     * Migrator ini tidak membaca kolom cabang apa pun dari `users` legacy, dan `default_branch_id` yang diisinya hanya
+     * cadangan ke cabang utama. Karena itu pivot `user_branch` tidak diisi otomatis (afiliasi cabang utama berarti
+     * akses ke semua cabang); penggunanya dilaporkan untuk diisi manual (SEC-8 di decision log).
+     */
+    protected function reportMissingAffiliation(string $username): void {
+        $this->usersWithoutBranch++;
+        $this->log("Isi cabang manual untuk pengguna '{$username}': migrator tidak mendapat data cabang dari sumber.", 'warning');
     }
 
     /**

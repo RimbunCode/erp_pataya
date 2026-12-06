@@ -4,6 +4,7 @@ namespace Tests\Feature\Report\Finance;
 
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\GeneralLedger;
@@ -11,6 +12,7 @@ use App\Models\Finances\Journal;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Model;
 use App\Models\Report\LedgerLineRow;
+use App\Models\Sales\Customer;
 use App\Models\User\Role;
 use App\Models\User\User;
 use App\Services\Report\Finance\BalanceReader;
@@ -360,6 +362,43 @@ class TrialBalanceReportTest extends TestCase {
             $this->actingWithAccess(current: $current, branches: $branches)->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'csv']))->assertForbidden();
             $this->actingWithAccess(current: $current, branches: $branches)->get(route('reports.export', ['report' => 'general_ledger', 'format' => 'pdf']))->assertForbidden();
         }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function unusableDefaultKinds(): array {
+        return ['nonaktif' => ['disabled'], 'alamat pelanggan' => ['customer'], 'bukan miliknya' => ['foreign']];
+    }
+
+    /**
+     * SEC-16: cabang bawaan yang nonaktif, alamat pelanggan/pemasok, atau bukan milik pengguna tidak dihitung sebagai
+     * cabang terpilih; laporan ditolak seperti aksi pelunasan, walau middleware memasang cabang cadangan.
+     */
+    #[DataProvider('unusableDefaultKinds')]
+    public function test_an_unusable_default_branch_does_not_open_the_report(string $kind): void {
+        $this->seedBasicEntries();
+        [$default, $members] = match ($kind) {
+            'disabled' => [Branch::create(['name' => 'Nonaktif', 'code' => 'NA', 'is_disabled' => true]), [$this->north]],
+            'customer' => [Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]), [$this->north]],
+            default    => [$this->south, [$this->north]],
+        };
+        if ($kind !== 'foreign') {
+            $members[] = $default;
+        }
+        $this->user->forceFill(['default_branch_id' => $default->id])->save();
+
+        $this->actingWithAccess(current: null, branches: $members)->get(route('reports.trialBalance'))->assertForbidden();
+        $this->assertSame($this->north->id, session('currentBranch'));
+    }
+
+    public function test_a_usable_default_branch_opens_the_report_for_its_branch(): void {
+        $this->seedBasicEntries();
+        $this->user->forceFill(['default_branch_id' => $this->north->id])->save();
+
+        $props = $this->actingWithAccess(current: null, branches: [$this->north, $this->south])->props();
+
+        $this->assertSame('1400.0000', $props['totals']['debit']);
     }
 
     public function test_invalid_filter_values_are_rejected_and_not_remembered(): void {

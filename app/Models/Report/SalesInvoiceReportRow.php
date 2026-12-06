@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Finances\SalesInvoice;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Invoice Penjualan: pembacaan read-only atas view report_sales_invoices,
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class SalesInvoiceReportRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_sales_invoices';
     protected $guarded                      = ['*'];
@@ -113,5 +116,14 @@ class SalesInvoiceReportRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return SalesInvoice::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

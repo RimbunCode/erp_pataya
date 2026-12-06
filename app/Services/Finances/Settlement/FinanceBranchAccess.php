@@ -4,6 +4,8 @@ namespace App\Services\Finances\Settlement;
 
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
@@ -21,13 +23,16 @@ use WeakMap;
  * cabang yang dipilih di sesi, sedangkan `UserHasBranchAccess` melihat cabang MILIK pengguna (`user_branch`).
  * Yang dipakai irisan keduanya (paling ketat):
  *
- * - belum memilih cabang (`currentBranch` kosong): cabang bawaan pengguna dipakai sebagai cabang terpilih, hanya bila
- *   miliknya; tanpa itu pengguna cabang utama mengakses semua dan pengguna lain ditolak (keputusan pemilik produk
+ * - belum memilih cabang (`currentBranch` kosong, atau hanya cadangan otomatis bagi pengguna bukan cabang utama, lihat
+ *   `BranchAccess::chosenBranch()`): cabang bawaan pengguna dipakai sebagai cabang terpilih, hanya bila cabang
+ *   perusahaan aktif miliknya (`BranchAccess::usableDefault()`; nonaktif, alamat pelanggan/pemasok, atau bukan miliknya
+ *   tidak dipakai, SEC-16); tanpa itu pengguna cabang utama mengakses semua dan pengguna lain ditolak (keputusan pemilik produk
  *   5 Desember 2026, P2);
- * - cabang terpilih cabang utama: pengguna cabang utama mengakses semua, pengguna lain hanya cabang miliknya;
+ * - cabang terpilih cabang utama: pengguna cabang utama mengakses semua, pengguna lain ditolak (gagal-tertutup,
+ *   sama dengan listing, SEC-5; ia tidak mungkin memiliki cabang utama);
  * - cabang terpilih bukan cabang utama: hanya cabang itu, dan hanya bila miliknya atau ia pengguna cabang utama.
  *
- * Pilihan cabang di sesi saja tidak dipercaya (`BranchController::switch` menerima id apa pun). Cabang utama = cabang
+ * Pilihan cabang di sesi saja tidak dipercaya (nilainya bisa basi, lihat SEC-9 dan SEC-10). Cabang utama = cabang
  * perusahaan (`is_main_branch` tanpa `branchable`), bukan cabang utama pelanggan/pemasok. Dokumen tanpa cabang hanya
  * dapat diakses saat tidak ada pembatasan. Tanpa pengguna login (queue, perintah server) tidak ada pembatasan.
  */
@@ -69,14 +74,18 @@ final class FinanceBranchAccess {
         if ($user === null) {
             return [$selected, null];
         }
-        $default = $user->getAttribute('default_branch_id');
-        $default = \is_string($default) && $default !== '' ? $default : null;
+        // Tanpa model pengguna aplikasi tidak ada dasar kepemilikan cabang: gagal-tertutup.
+        if (! $user instanceof User) {
+            return [$selected, []];
+        }
+        // Cadangan otomatis SEC-9 bukan pilihan pengguna: berlaku aturan "belum memilih cabang" (P2, U-10-7, SEC-16).
+        $selected = BranchAccess::chosenBranch($user);
 
         $request = request();
         $known   = $this->resolved[$request] ?? [];
-        $key     = "{$user->getAuthIdentifier()}|{$selected}|{$default}";
+        $key     = "{$user->getAuthIdentifier()}|{$selected}|{$user->default_branch_id}";
         if (! \array_key_exists($key, $known)) {
-            $known[$key]              = $this->resolve((string) $user->getAuthIdentifier(), $selected, $default);
+            $known[$key]              = $this->resolve($user, $selected);
             $this->resolved[$request] = $known;
         }
 
@@ -84,29 +93,23 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Kepemilikan, status cabang utama, dan cabang bawaan yang sah semuanya dari `BranchAccess`, sama dengan listing dan
+     * laporan keuangan (`FinanceBranchScope`), supaya aksi dan laporan tidak bisa berbeda.
+     *
      * @return array{0: ?string, 1: list<string>|null}
      */
-    private function resolve(string $userId, ?string $selected, ?string $default): array {
-        $owned = DB::table('user_branch')
-            ->join('branches', 'branches.id', '=', 'user_branch.branch_id')
-            ->where('user_branch.user_id', $userId)
-            ->whereNull('branches.deleted_at')
-            ->get(['branches.id', 'branches.is_main_branch', 'branches.branchable_type']);
-
-        $isMainUser = $owned->contains(fn (object $branch): bool => (bool) $branch->is_main_branch && $branch->branchable_type === null);
-        $ownedIds   = $owned->pluck('id')->map(fn (mixed $id): string => (string) $id)->values()->all();
+    private function resolve(User $user, ?string $selected): array {
+        $isMainUser = BranchAccess::isMainBranchUser($user);
+        $selected ??= BranchAccess::usableDefault($user);
 
         if ($selected === null) {
-            if ($default === null || ! \in_array($default, $ownedIds, true)) {
-                return [null, $isMainUser ? null : []];
-            }
-            $selected = $default;
+            return [null, $isMainUser ? null : []];
         }
         if ($this->isMainBranch($selected)) {
-            return [$selected, $isMainUser ? null : $ownedIds];
+            return [$selected, $isMainUser ? null : []];
         }
 
-        return [$selected, $isMainUser || \in_array($selected, $ownedIds, true) ? [$selected] : []];
+        return [$selected, $isMainUser || BranchAccess::owns($user, $selected) ? [$selected] : []];
     }
 
     public function canAccess(mixed $branchId): bool {
@@ -187,6 +190,7 @@ final class FinanceBranchAccess {
             ->where('id', $branchId)
             ->where('is_main_branch', true)
             ->whereNull('branchable_type')
+            ->whereNull('branchable_id')
             ->whereNull('deleted_at')
             ->exists();
     }

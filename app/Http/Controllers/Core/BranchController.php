@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\BranchRequest;
 use App\Models\Core\Branch;
+use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,8 +35,10 @@ class BranchController extends Controller {
     }
 
     public function switch(Request $request, string $id) {
-        $request->session()->forget('currentBranch');
+        abort_unless(BranchAccess::canSwitchTo($request->user(), $id), 403);
+
         $request->session()->put('currentBranch', $id);
+        $request->session()->forget(BranchAccess::FALLBACK_SESSION_KEY);
 
         return back();
     }

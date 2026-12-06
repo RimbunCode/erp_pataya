@@ -52,8 +52,9 @@ return [
     'user_invited' => [
         'subject'  => 'You Have Been Invited',
         'greeting' => 'Hello :name,',
-        'line'     => 'You have been invited to join. Please complete your account setup.',
-        'action'   => 'Complete Account',
+        'line'     => 'You have been invited to join. Open the link below to activate your account.',
+        'action'   => 'Activate Account',
+        'expiry'   => 'This link is valid for :days days and can only be used once.',
     ],
     'panel' => [
         'title'            => 'Notifications',
