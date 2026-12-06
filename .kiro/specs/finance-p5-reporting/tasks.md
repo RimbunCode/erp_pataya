@@ -97,7 +97,9 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 - [ ] 9. Kinerja
   - [ ] 9.1 Seed ≥1 juta baris jurnal di MySQL staging; ukur TB/Buku Besar/Neraca; optimasi indeks/query; catat hasil vs target Req. 12.1–12.3
+    - **Putaran 8 (6 Desember 2026): diukur di MySQL sementara lokal (1,1 juta baris), dioptimalkan sebagian, belum dicentang.** Target 12.1 (hangat), 12.2, 12.3, 12.4 terpenuhi; 12.1 tanpa proyeksi di batas; Buku Besar setahun penuh, Rekap Pajak, dan Umur Piutang/Utang melewati target kerja usulan dan menunggu keputusan pemilik produk (U-5-47 sampai U-5-51). Hasil: bagian "Putaran 8: Task 9.1" di bawah.
     - _Requirements: 12.1–12.3_
+    - Hasil putaran 8 untuk keempat catatan di bawah: Buku Besar setahun semua akun 340 ribu baris: ringkasan 2,5 sampai 4,4 detik per halaman (tetap dihitung ulang; U-5-48), baris halaman diurutkan per akun sehingga halaman 1 turun 23 menjadi 7 detik; `LedgerEarnings::net` 1,0 sampai 1,6 detik per pembanding; umur piutang 77 sampai 132 detik dan Rekap Pajak 6 sampai 7 detik (dari 16 sampai 17).
     - Yang wajib diukur (catatan putaran 2): Buku Besar menjumlahkan seluruh populasi filter pada **setiap halaman** (ringkasan per akun, saldo awal, pemeriksaan terhadap Neraca Saldo, dan mutasi sebelum baris pertama halaman); bila melewati target, simpan ringkasannya antar halaman atau hitung dari proyeksi
     - Yang wajib diukur (putaran 6): Rekap Pajak membaca per faktur dengan `EXISTS` pada `journals` dan `general_ledgers` (rekonsiliasi Faktur Pajak dan blok faktur tidak terpisah) dan menggabungkan view dengan `sales_invoices`/`purchase_invoices` untuk sisi dan cabang; belum diukur pada data besar maupun di MySQL. Pembacaan dilakukan per potongan 500 dokumen, jadi memori terbatas tetapi waktu naik sebanding jumlah faktur satu masa
     - Yang wajib diukur (putaran 5): umur piutang/utang memanggil `PartyLedgerService::openItems` untuk **setiap pihak** pada setiap permintaan halaman dan ekspor, dan `openItems` memuat seluruh dokumen pihak yang masih bersaldo pada buku besar (termasuk invoice lunas) sebelum menyaringnya. Pihak dengan sangat banyak dokumen atau jumlah pihak yang besar dapat melewati target; bila begitu, tambah pembacaan per kelompok pihak di layanan. Ekspor umur juga menahan satu baris teragregasi per pihak (beserta baris mata uang asingnya) di memori; bila jumlah pihak membuatnya terlalu besar, alirkan baris dan pindahkan KPI serta pencocokan ke putaran pertama
@@ -308,6 +310,140 @@ Berkas yang berubah:
 
 - N-1b: sebab `reversal` dikoreksi mengikuti maksud keputusan yang sama: hanya jurnal pembalik yang memicunya; jurnal asal berstatus `reversed` yang pembaliknya di bulan lain dihitung aktif pada bulan asalnya. Tes bulan asal dan bulan pembalik ditambah; requirements (U-5-44), design, dan decision log dikoreksi.
 - M-1: jatah pembulatan menghitung W hanya dari komponen potong bernilai positif (tes ditambah). M-2: tes jatah untuk retur valas, jurnal pembalik valas, dan faktur pembelian valas dengan dua pajak potong (mesin posting sungguhan). M-3: dicatat di design (dua sebab pada satu faktur terjumlah menjadi satu sebab `reversal`).
+
+### Putaran 8: Task 9.1, kinerja di MySQL sementara lokal (6 Desember 2026)
+
+**Hasil: Task 9.1 belum dicentang.** Requirement 12.1 (dengan proyeksi, bacaan hangat), 12.2, 12.3, dan 12.4 terpenuhi. Requirement 12.1 tanpa proyeksi berada di batas (9 sampai 17 detik terhadap batas 15). Beberapa laporan melewati target kerja usulan (U-5-47): Buku Besar setahun penuh semua akun, Rekap Pajak, dan terutama Umur Piutang/Utang. Itu menunggu keputusan pemilik produk (U-5-47 sampai U-5-51, requirements "Putaran 8"). Tidak ada perubahan perilaku posting dan tidak ada migration baru.
+
+**Cara ukur dan asumsi**
+
+- Mesin: Windows 11, RAM 8 GB dengan sisa sekitar 200 MB dan banyak proses lain; MySQL 8.0.45 lokal sementara (datadir di folder sementara, port 33999, `innodb_buffer_pool_size` 1 GB, tanpa binlog, `innodb_flush_log_at_trx_commit=2`), PHP 8.4. Data dan indeks `general_ledgers` 1,1 GB, jadi buffer pool lebih kecil dari data dan bacaan pertama ("dingin") berat. Sisa disk 3 GB. **Angka bersifat pesimistis dan berfluktuasi sampai dua kali pada kode yang tidak berubah** (contoh: Neraca Saldo tanpa proyeksi 9, 15, dan 21 detik pada tiga sesi). Karena itu tabel memakai "tercepat dari 3 kali jalan" dan, untuk kode yang diubah, jalan berpasangan (kode lama dan baru berurutan pada sesi yang sama).
+- Diukur pada lapisan layanan (`TrialBalanceReport::build`, `GeneralLedgerReport::page/summary/export`, dan seterusnya) sebagai pengguna cabang utama; tidak termasuk middleware, render Inertia, dan pembuatan PDF. Skrip pengisi dan pengukur ada di folder sementara, bukan di repo.
+- Data buatan (pengisi massal berpotongan, bukan lewat service posting; urutan waktu mengikuti tanggal): **1.097.078 baris `general_ledgers`**, 407.164 jurnal (99% `posted`, 0,6% `reversed` dengan jurnal pembalik, 0,4% `voided` dengan baris soft-delete), 996 akun (bagan bawaan ditambah sekitar 950 akun, sebaran Zipf), 4 tahun fiskal (2023 sampai 2026, 48 periode bulanan), 5 cabang (baris jurnal otomatis tanpa cabang seperti G1, jurnal manual berpecah menurut cabang), 4.000 pelanggan dan 1.200 pemasok (Zipf; pelanggan terbesar 6.078 baris, pemasok 4.414), 97.501 faktur penjualan, 52.001 faktur pembelian, 107.250 Payment Entry, 101.890 alokasi, 110.348 termin. USD 6% (penjualan) dan 10% (pembelian); 70% faktur penjualan bernomor Faktur Pajak; 3% penjualan dan 5% pembelian tanpa baris pajak (tidak dipisah); 5% pembayaran berupa uang muka; sekitar 35% faktur masih terbuka. Debit sama dengan kredit per jurnal (diperiksa), proyeksi `account_balances` 126.897 kelompok dibangun `finance:rebuild-balances` (62 detik) dan lolos `finance:reconcile-balances` (50 detik).
+- **Tidak ada pada data**: retur dan nota kredit, jurnal legacy tak seimbang, pembalikan jurnal faktur, pembatalan legacy atas faktur, kurs pembayaran valas berbeda dari kurs faktur. Hasil Umur dan Rekap Pajak pada data nyata dengan hal-hal itu dapat berbeda.
+
+**Hasil terhadap target Requirement 12**
+
+| Butir | Hasil | Status |
+|---|---|---|
+| 12.1 Neraca Saldo setahun dari proyeksi, paling lama 3 detik | 1,2 detik hangat (sampai 1,9 saat mesin berat); bacaan pertama 5,6 sampai 7,4 detik karena buffer pool lebih kecil dari data; 17 query, 0,66 juta baris dibaca, memori 36 MB | Terpenuhi (hangat) |
+| 12.1 tanpa proyeksi, paling lama 15 detik dan ada peringatan | Setahun 9,1 detik (tercepat), 15 sampai 17 detik saat mesin berat (pertama 20 sampai 26); jalur ini membaca seluruh riwayat lewat view (2,59 juta baris dibaca); peringatan proyeksi sudah tampil | Di batas |
+| 12.2 paginasi dan ekspor tanpa memuat seluruh baris | Memori puncak 38 sampai 64 MB pada semua laporan keuangan (160 sampai 180 MB pada Umur dan Rekap Pajak yang menahan satu kelompok dokumen); ekspor 49.435 baris 60 MB. Tidak tumbuh bersama jumlah baris | Terpenuhi |
+| 12.3 overhead proyeksi paling banyak 10% | 1,9% (jurnal 3 baris) dan 1,2% (jurnal 8 baris); `apply()` rata-rata 4,8 dan 5,9 ms terhadap posting 258 dan 504 ms. Cara ukur: 150 `JournalService::post()` per ukuran jurnal, tiap kali `apply()` dijalankan ulang dalam transaksi yang digulung untuk mengukur biayanya; overhead = apply / (posting - apply) | Terpenuhi |
+| 12.4 migration aditif dengan `down()` | Seluruh 281 migration berjalan dari nol di MySQL; keenam migration Fase 4 dan 5 (`account_balances`, view, `cash_flow_category`, `aging_buckets`, dan dua milik Fase 4) di-rollback lalu dijalankan lagi tanpa galat; `up()` view dan `account_balances` dijalankan dua kali berturut-turut tanpa galat (idempoten) | Terpenuhi |
+
+**Hasil terhadap target kerja usulan (U-5-47, belum disetujui)**; untuk kode yang tidak berubah angkanya tercepat dari seluruh sesi ukur
+
+| Laporan | Sekarang (tercepat, detik) | Target kerja | Status |
+|---|---|---|---|
+| Buku Besar halaman 1, setahun semua akun (340 ribu baris) | 7,0 (sebelumnya 23) | 5 | Belum |
+| Buku Besar halaman tengah, setahun semua akun | sekitar 8 (sebelumnya sekitar 70) | 5 | Belum |
+| Buku Besar tanpa filter tanggal (1,1 juta baris) | 14,2 (sebelumnya gagal: ruang disk sementara habis) | 5 | Belum |
+| Buku Besar satu bulan, semua akun | 2,5 | 5 | Terpenuhi |
+| Buku Besar satu akun terbesar (49 ribu baris), halaman 1 dan tengah | 1,6 dan 3,3 | 5 | Terpenuhi |
+| Buku Besar filter pihak | 0,4 | 5 | Terpenuhi |
+| Ekspor Buku Besar satu akun setahun (49.435 baris) | 29 (sebelumnya 64 sampai 75) | tanpa angka | Dicatat: sekitar 1.700 baris per detik, memori 60 MB |
+| Ekspor Buku Besar satu bulan semua akun (34.580 baris) | 23 (sebelumnya 23) | tanpa angka | Dicatat: biaya per akun (996 akun) dominan |
+| Laba Rugi setahun / dengan pembanding / rentang tanpa awal | 2,4 / 4,8 / 3,8 | 5 | Terpenuhi |
+| Neraca per tanggal / dengan pembanding | 3,4 / 4,5 | 5 | Terpenuhi |
+| Arus Kas setahun / dengan pembanding | 2,2 / 4,8 | 5 | Terpenuhi |
+| Rekap Pajak satu bulan (2,3 sampai 2,9 ribu faktur penjualan dan sekitar 1,5 ribu pembelian) | 5,8 sampai 7,4 (sebelumnya 10 sampai 17) | 5 | Belum |
+| Buku Besar Pihak (pelanggan terbesar, 6.078 baris) halaman 1, tengah, ekspor | 1,0 / 1,0 / 3,0 | 3 | Terpenuhi |
+| Umur Piutang halaman 1 (4.000 pelanggan, 97 ribu faktur) | 77 sampai 139 (tidak berubah berarti; sebelum perbaikan 77 sampai 132) | 15 | Belum, jauh |
+| Umur Utang halaman 1 (1.200 pemasok, 52 ribu faktur) | 46 sampai 88 (sebelum perbaikan 46 sampai 68) | 15 | Belum, jauh |
+| Umur Piutang dibatasi satu cabang | 60 | 15 | Belum |
+
+**Pembanding sebelum dan sesudah untuk kode yang diubah** (jalan berpasangan pada sesi yang sama; "tercepat (pertama)" dalam detik)
+
+| Skenario | Lama | Baru | Query | Baris dibaca (juta) |
+|---|---|---|---|---|
+| Buku Besar halaman 1, setahun semua akun | 23,0 (23,0) | 7,0 (16,3) | 26 -> 30 | 2,02 -> 1,34 |
+| Buku Besar halaman tengah, setahun semua akun (angka ini memuat satu ringkasan tambahan karena pengukur memanggil `summary()` terpisah) | 74,6 (83,5) | 14,9 (14,9) | 43 -> 47 | 2,97 -> 2,34 |
+| Buku Besar satu bulan, halaman 1 | 2,5 (3,1) | 2,5 (2,5) | 26 -> 30 | 0,67 -> 0,61 |
+| Buku Besar satu akun, halaman tengah | 2,6 (2,9) | 3,3 (3,3) | 44 -> 48 | 0,75 -> 0,75 |
+| Ekspor satu akun setahun (49.435 baris) | 63,6 | 28,9 | 414 -> 711 | 2,67 -> 0,48 |
+| Rekap Pajak November 2026 | 16,8 (18,2) | 7,4 (14,7) | 117 -> 92 | 0,89 -> 0,80 |
+| Rekap Pajak Juni 2025 | 16,5 (20,3) | 6,7 (7,0) | 98 -> 79 | 1,25 -> 0,83 |
+| Umur Utang halaman 1 | 63,7 (67,9) | 59,6 (87,8) | 226 -> 293 | 6,91 -> 4,23 |
+
+Satu-satunya yang melambat adalah Buku Besar satu akun pada halaman tengah (2,6 menjadi 3,3 detik): dua langkah (urutan atas id, lalu baris lengkap) lebih mahal daripada satu query bila populasinya hanya satu akun. Dibiarkan karena kasus banyak akun membaik jauh dan selisihnya kecil.
+
+**Seluruh skenario, sebelum dan sesudah** (sesi berbeda; kode yang tidak diubah selisihnya adalah fluktuasi mesin: Neraca Saldo, Laba Rugi, Neraca, Arus Kas, Buku Besar Pihak)
+
+| Skenario | Sebelum: tercepat (pertama), detik | Sesudah: tercepat (pertama), detik | Query | Baris dibaca (juta) | Memori puncak (MB) |
+|---|---|---|---|---|---|
+| `aging.receivable_p1` | 77,4 (131,9) | 107,9 (107,9) | 588 -> 689 | 16.04 -> 9.03 | 180 -> 180 |
+| `aging.receivable_export` | 115,3 (115,3) | 116,3 (116,3) | 588 -> 580 | 16.04 -> 19.00 | 180 -> 170 |
+| `aging.payable_p1` | 45,7 (48,6) | 54,2 (58,7) | 226 -> 293 | 6.90 -> 4.23 | 178 -> 176 |
+| `aging.receivable_branch` | 60,2 (60,2) | 60,5 (60,5) | 639 -> 631 | 8.38 -> 8.38 | 184 -> 170 |
+| `party.big_p1` | 1,2 (2,3) | 1,0 (1,4) | 31 -> 31 | 0.25 -> 0.25 | 176 -> 164 |
+| `party.big_pmid` | 0,8 (1,0) | 1,0 (1,1) | 32 -> 32 | 0.25 -> 0.25 | 176 -> 164 |
+| `party.big_year` | 1,0 (1,1) | 0,9 (1,0) | 33 -> 33 | 0.24 -> 0.24 | 176 -> 164 |
+| `party.mid_p1` | 0,6 (0,8) | 0,7 (0,7) | 31 -> 31 | 0.22 -> 0.22 | 176 -> 164 |
+| `party.supplier_big_p1` | 0,8 (1,7) | 0,9 (1,0) | 31 -> 31 | 0.24 -> 0.24 | 176 -> 164 |
+| `party.big_export` | 3,0 (3,0) | 3,6 (3,6) | 66 -> 66 | 0.26 -> 0.26 | 176 -> 164 |
+| `tax.2026_11` | 5,4 (22,9) | 7,7 (16,4) | 117 -> 92 | 0.88 -> 0.80 | 176 -> 172 |
+| `tax.2025_06` | 9,6 (12,9) | 7,2 (7,7) | 98 -> 79 | 1.25 -> 0.83 | 176 -> 172 |
+| `tax.2023_03` | 10,1 (15,3) | 5,8 (6,1) | 68 -> 58 | 1.38 -> 0.85 | 176 -> 172 |
+| `tb.year` | 1,2 (6,1) | 1,7 (7,4) | 17 -> 17 | 0.66 -> 0.66 | 36 -> 36 |
+| `tb.alltime` | 0,7 (0,8) | 1,1 (1,2) | 13 -> 13 | 0.54 -> 0.54 | 36 -> 36 |
+| `tb.year_branch` | 0,7 (5,3) | 0,8 (4,9) | 18 -> 18 | 0.11 -> 0.11 | 36 -> 36 |
+| `tb.year_nolegacy_view` | 9,1 (19,7) | 17,5 (25,6) | 14 -> 14 | 2.59 -> 2.59 | 36 -> 36 |
+| `tb.month` | 0,8 (1,0) | 1,2 (1,3) | 17 -> 17 | 0.54 -> 0.54 | 36 -> 36 |
+| `gl.year_p1` | 13,4 (15,1) | 6,9 (7,3) | 26 -> 30 | 2.01 -> 1.34 | 38 -> 38 |
+| `gl.year_pmid` | 65,4 (65,4) | 16,1 (16,4) | 43 -> 47 | 2.96 -> 2.37 | 40 -> 40 |
+| `gl.alltime_p1` | gagal, disk penuh | 14,2 (21,7) | - -> 20 | - -> 2.72 | - -> 40 |
+| `gl.month_p1` | 3,1 (6,2) | 2,6 (2,7) | 26 -> 30 | 0.67 -> 0.61 | 38 -> 40 |
+| `gl.account_p1` | 1,6 (1,8) | 1,6 (2,1) | 31 -> 35 | 0.60 -> 0.60 | 38 -> 40 |
+| `gl.account_pmid` | 3,1 (3,1) | 4,5 (4,6) | 44 -> 48 | 0.75 -> 0.80 | 38 -> 40 |
+| `gl.party_p1` | 0,4 (1,4) | 0,4 (0,5) | 26 -> 30 | 0.42 -> 0.42 | 38 -> 40 |
+| `gl.export_account_year` | 74,7 (74,7) | 29,0 (29,0) | 414 -> 711 | 2.66 -> 0.48 | 60 -> 60 |
+| `gl.export_month_all` | 22,6 (22,6) | 23,9 (23,9) | 4752 -> 4831 | 0.32 -> 0.34 | 64 -> 64 |
+| `is.year` | 2,4 (3,7) | 3,3 (4,0) | 20 -> 20 | 0.88 -> 0.88 | 64 -> 64 |
+| `is.year_compare` | 4,8 (7,5) | 6,3 (8,3) | 33 -> 33 | 1.74 -> 1.74 | 64 -> 64 |
+| `is.open_ended_to` | 3,8 (9,4) | 5,8 (12,1) | 19 -> 19 | 1.25 -> 1.25 | 64 -> 64 |
+| `bs.asof` | 3,4 (3,4) | 3,4 (3,8) | 24 -> 24 | 0.89 -> 0.89 | 64 -> 64 |
+| `bs.asof_compare` | 4,5 (9,2) | 6,4 (6,4) | 33 -> 33 | 1.35 -> 1.35 | 64 -> 64 |
+| `cf.year` | 2,2 (2,3) | 3,4 (3,7) | 20 -> 20 | 0.88 -> 0.88 | 64 -> 64 |
+| `cf.year_compare` | 4,8 (4,8) | 6,8 (12,6) | 33 -> 33 | 1.74 -> 1.74 | 64 -> 64 |
+
+**Yang dioptimalkan** (tanpa mengubah angka atau perilaku; penjelasan teknis di design, "Kinerja (Task 9.1)")
+
+1. **Buku Besar, halaman**: sebelumnya satu `ORDER BY` atas seluruh populasi (filesort `select *` atas 340 ribu baris: 12 sampai 15 detik per halaman, 65 detik halaman tengah, dan gagal pada 1,1 juta baris karena berkas sementara MySQL melebihi 3 GB). Sekarang offset dipetakan ke akun lewat jumlah baris per akun dari ringkasan, dan hanya akun yang tersentuh yang diurutkan (urutan atas id saja, lalu baris lengkap). `GeneralLedgerReport::{slice,accountRows,hydrate,movementBefore}`.
+2. **Buku Besar, ekspor**: tiap potongan 1.000 baris mengurutkan seluruh sisa akun (kuadratik). Sekarang tanggal baris ke-1.001 membatasi potongan; akun kecil dibaca satu query. `exportChunk`.
+3. **Rekap Pajak**: himpunan faktur untuk rekonsiliasi Faktur Pajak dibaca sekali dari sisi jurnal, bukan `OR EXISTS` per faktur penjualan; id jurnal bermuatan pajak dibaca sekali, bukan satu query berkunci per potongan. `TaxSummaryBuilder::{fakturCandidates,ppnLedgerLines,documentPass}`.
+4. **Umur piutang/utang**: daftar pihak satu potongan 5.000 (sebelumnya sembilan query yang masing-masing memindai ulang baris akun kontrol); pembacaan dokumen menurut kunci utama dibatasi 1.000 id (di atas sekitar 2.000 id MySQL melepas pembacaan rentang dan membaca seluruh tabel); query alokasi menurut dokumen sumber memaksa indeks `payment_allocations_source_status_index` (statistik indeksnya menyesatkan karena kolomnya hampir selalu kosong). Baris dibaca turun dari 16 menjadi 9 juta per halaman piutang, tetapi waktu tidak turun berarti: sisanya didominasi pemeriksaan akun kontrol dan pembacaan acak. `AgingReport`, `AgingBuilder`, `PartyLedgerService`.
+5. **Tes kesetaraan baru**: `GeneralLedgerPagingEquivalenceTest` (3 tes, 2.621 pernyataan) membandingkan setiap halaman (urutan baris, saldo berjalan, `continuesBefore/After`, blok akun) dan seluruh ekspor dengan urutan acuan yang dihitung terpisah, pada akun yang berakhir tepat di batas halaman, lebih dari satu potongan ekspor berbaris tanggal sama, baris tanpa jurnal, filter akun, filter pihak. Lulus pada kode lama maupun baru (diuji dengan mengganti sementara berkas ke versi `HEAD`), jadi memang menjaga perilaku. `AgingGroupingTest::test_the_party_list_is_the_same_for_any_chunk_size`. Tes yang sudah ada (`GeneralLedgerReportTest`, `TaxSummaryReportTest` termasuk ukuran potongan 5 dan 100, `Aging*`, `PartyOpenItemsTest`, `AdvanceApplicationTest`) tetap hijau di SQLite.
+
+**Diukur dan tidak dipakai (tidak ada migration baru)**
+
+- Indeks tutup `general_ledgers (account_id, transaction_date, partyable_type, partyable_id, journal_id, debit, credit, deleted_at)`: 153 MB (14% dari tabel dan indeksnya). Neraca Saldo tanpa proyeksi 9,2 turun ke 7,2 detik, ringkasan Buku Besar tidak berubah (optimizer tidak memakainya sebagai rentang), pemeriksaan akun kontrol umur hanya cepat bila dipaksa dengan petunjuk optimizer. Tidak sebanding dengan biaya tulis pada tabel terbesar.
+- Indeks `general_ledgers (transaction_date)`: Buku Besar satu bulan dua kali lebih cepat (1,3 menjadi 0,7 detik), tetapi query Rekap Pajak menjadi dua kali lebih lambat (1,1 menjadi 2,1 detik) karena rencana join berubah.
+- Indeks tutup `account_balances (fiscal_period_id, account_id, branch_id, debit_total, credit_total)`: tidak dipakai optimizer (memilih memindai `account_balances_dimension_unique`); tanpa perubahan waktu.
+- Petunjuk optimizer `JOIN_ORDER(gl, j)` pada query akun kontrol `PartyLedgerService` (5,5 menjadi 2,2 detik per jumlah) dan `INDEX(...)`: terbukti membantu, tidak diterapkan karena mengikat kode ke optimizer MySQL dan hanya menurunkan umur sekitar 10%. Petunjuk tidak menjangkau tabel di dalam view (`Unresolved name`).
+
+**EXPLAIN query terberat (sebelum)**
+
+- Buku Besar halaman: `Sort: account_number, account_id, transaction_date, coalesce(code), coalesce(line_no), id` di atas `Stream results` 339.024 baris (join akun, baris jurnal per indeks `(account_id, transaction_date)`, `journals` per kunci utama), `actual time` 15.062 ms untuk 51 baris.
+- Ringkasan Buku Besar dan Neraca Saldo tanpa proyeksi: `Aggregate using temporary table` di atas `Nested loop` akun -> `general_ledgers` (indeks `(account_id, transaction_date)`, rentang tanggal sebagai kondisi indeks) -> `journals` (kunci utama, `LEFT JOIN` dalam view sehingga urutan join tetap); 339.024 baris, 2,5 sampai 3,3 detik (setahun) dan 9 sampai 21 detik untuk seluruh riwayat.
+- Pemeriksaan akun kontrol umur: optimizer memulai dari `journals` (memindai ratusan ribu jurnal, `Filter: status in (posted, reversed)`) lalu mencari baris buku besar per `journal_id`: 9 detik per jumlah untuk 256.752 baris, padahal memulai dari `general_ledgers` memakan 2 sampai 3 detik.
+- Pembacaan dokumen umur: `type=ALL` (seluruh `sales_invoices`, `payment_entries`, `payment_allocations`) untuk daftar `IN` lebih dari sekitar 2.000 id atau kolom `source_id` yang hampir selalu kosong; sesudah perbaikan `type=range`.
+- Rekap Pajak, `faktur()`: `Filter: (serial and date) OR EXISTS(...)` atas pemindaian kunci utama `sales_invoices`; 17 dari 30 detik.
+
+**Perbedaan SQLite dan MySQL** (tes Fase 5 dijalankan juga terhadap MySQL sementara pada database terpisah)
+
+- Dijalankan di MySQL 8.0.45 sementara (database `erp_phpunit` terpisah dari data ukur, `DB_*` lewat variabel lingkungan proses): `GeneralLedgerPagingEquivalenceTest` (3 tes) dan `BalanceReaderTest` (8 tes): 11 tes, 2.930 pernyataan, **hijau** (1.264 detik). `ReportTimeSeriesTest` dan `ReportViewSchemaTest`: 3 tes, 11 pernyataan, **hijau**, jadi jalur time-series Chart (`DATE_FORMAT`, alias `lines`) dan view berfungsi di MySQL. `LedgerLineViewTest` dan sebagian `AccountBalanceProjectorTest` (upsert MySQL, proyeksi = ledger acak, rebuild) dimulai tetapi dihentikan sebelum selesai karena lambat (lebih dari 45 menit); keduanya dibuktikan di jalur lain di MySQL: migration view dan `account_balances` dari nol, `down()`, dan `up()` dua kali; `finance:rebuild-balances` dan `finance:reconcile-balances` pada 1,1 juta baris (0 selisih); 300 posting nyata lewat `JournalService::post()` (upsert proyeksi).
+- Tidak ditemukan perbedaan perilaku atau galat pada tes yang dijalankan. Tes lain (Neraca Saldo, Buku Besar, Umur, Buku Besar Pihak, Rekap Pajak, Laba Rugi/Neraca, Arus Kas) hanya dijalankan di SQLite karena waktunya.
+- Perbedaan nyata: (1) tes di MySQL sekitar 30 sampai 100 kali lebih lambat: `initPermissions()` menjalankan `ALTER TABLE` pada tiap setup (DDL berkomit implisit, MySQL menyalin tabel), dan karena komit itu transaksi `RefreshDatabase` tidak mengisolasi sepenuhnya (terlihat satu baris `users` tertinggal); suite Fase 5 penuh di MySQL tidak praktis. (2) Rencana query: `report_ledger_line_view` memakai `LEFT JOIN journals` sehingga urutan join tetap dan petunjuk optimizer tidak menjangkau tabel di dalamnya; daftar `IN` panjang membuat MySQL membaca seluruh tabel (SQLite tidak punya batas ini); statistik indeks pada kolom yang hampir selalu kosong menyesatkan MySQL. (3) `forceIndex` pada `payment_allocations_source_status_index` berjalan di SQLite (tes hijau) dan MySQL; di MySQL nama indeks yang tidak ada adalah galat.
+
+**Yang tidak dijalankan**
+
+- Waktu HTTP penuh (middleware, render Inertia dan React, SSR) dan pembuatan PDF; verifikasi browser; beban pengguna bersamaan (posting dan laporan bersamaan, kunci akun pada baris panas).
+- Ekspor seluruh Buku Besar 1,1 juta baris (dua potongan nyata diukur: 49 ribu dan 34 ribu baris; perkiraan sekitar 10 menit pada 1.700 baris per detik, memori tetap sekitar 60 MB).
+- Data dengan retur dan nota kredit, uang muka dalam jumlah besar, jurnal legacy tak seimbang, pembalikan atau pembatalan faktur, kurs pembayaran valas berbeda; dan Umur/Rekap Pajak pada cabang lain selain cabang jurnal manual.
+- Staging asli (hanya MySQL sementara di mesin lokal, sesuai arahan); MySQL dev dan MySQL80 lokal tidak disentuh.
+
+**Berkas yang berubah**: `app/Services/Report/Finance/{GeneralLedgerReport,TaxSummaryBuilder,AgingReport,AgingBuilder}`, `app/Services/Finances/Settlement/PartyLedgerService`; tes `Report/Finance/GeneralLedgerPagingEquivalenceTest` (baru), `AgingGroupingTest`; spek (tasks, design, requirements) dan decision log.
 
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 

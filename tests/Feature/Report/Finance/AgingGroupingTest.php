@@ -106,6 +106,27 @@ class AgingGroupingTest extends TestCase {
     }
 
     /**
+     * Task 9.1: laporan umur membaca seluruh daftar pihak dalam satu potongan besar (bukan 500 per query); isinya harus
+     * sama untuk ukuran potongan berapa pun.
+     */
+    public function test_the_party_list_is_the_same_for_any_chunk_size(): void {
+        $this->mixedData();
+        $ledger = app(PartyLedgerService::class);
+
+        foreach (PartySide::cases() as $side) {
+            $ids = $this->partyIds($side);
+            $this->assertNotEmpty($ids);
+            foreach ([1, 2, 3, 500, 5000] as $chunk) {
+                $found = [];
+                foreach ($ledger->partiesWithEntries('2026-12-01', $chunk, $side->morphClass()) as $party) {
+                    $found[] = $party['id'];
+                }
+                $this->assertSame($ids, $found, "{$side->value} potongan {$chunk}");
+            }
+        }
+    }
+
+    /**
      * Angka tetap, dihitung tangan dari data `mixedData()` (bukan dari keluaran kode): sisi piutang dan utang, tanggal
      * lampau, valas, uang muka, retur, dokumen yang dibayar lintas cabang, dan dokumen yang tampil pada dua pihak.
      */

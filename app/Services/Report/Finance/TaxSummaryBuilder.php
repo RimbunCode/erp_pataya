@@ -133,23 +133,15 @@ final class TaxSummaryBuilder {
         ];
         $tolerance = FinanceConsistencyChecker::tolerance($this->minor());
 
-        $last = '';
-        while (true) {
+        foreach (array_chunk($this->fakturCandidates($filter, $morph, $start, $end), $this->chunk) as $ids) {
             $documents = DB::table('sales_invoices as si')
                 ->whereNull('si.deleted_at')
-                ->when($filter->branchId() !== null, fn (Builder $q) => $q->where('si.branch_id', $filter->branchId()))
-                ->where(fn (Builder $q) => $q
-                    ->where(fn (Builder $f) => $f->whereNotNull('si.tax_invoice_serial_number')->where('si.tax_invoice_serial_number', '!=', '')
-                        ->where('si.date', '>=', $start)->where('si.date', '<', $end))
-                    ->orWhereExists(fn (Builder $e) => $this->ppnLedgerExists($e, $morph, 'si.id', $start, $end)))
-                ->where('si.id', '>', $last)
+                ->whereIn('si.id', $ids)
                 ->orderBy('si.id')
-                ->limit($this->chunk)
                 ->get(['si.id', 'si.date', 'si.status', 'si.tax_invoice_serial_number', 'si.tax_invoice_ppn_amount', 'si.exchange_rate', 'si.currency_code', 'si.return_against_id']);
             if ($documents->isEmpty()) {
-                break;
+                continue;
             }
-            $last = (string) $documents->last()->id;
 
             $ledger = DB::table('general_ledgers as gl')
                 ->join('journals as j', 'j.id', '=', 'gl.journal_id')
@@ -215,6 +207,41 @@ final class TaxSummaryBuilder {
         }
 
         return $result;
+    }
+
+    /**
+     * Id faktur penjualan yang menjadi populasi rekonsiliasi (belum dihapus, sesuai cabang): faktur bernomor seri Faktur
+     * Pajak yang bertanggal pada masa pajak, ditambah faktur yang jurnalnya memuat PPN pada masa pajak. Himpunan kedua
+     * dibaca dari sisi jurnal (satu query atas baris pajak masa itu), bukan dengan `EXISTS` per faktur yang membuat waktu
+     * naik sebanding seluruh faktur penjualan (kinerja, Task 9.1). Himpunannya sama dengan syarat `EXISTS` sebelumnya.
+     *
+     * @return list<string> terurut
+     */
+    private function fakturCandidates(TaxSummaryFilter $filter, string $morph, string $start, string $end): array {
+        $documents = fn (): Builder => DB::table('sales_invoices as si')
+            ->whereNull('si.deleted_at')
+            ->when($filter->branchId() !== null, fn (Builder $q) => $q->where('si.branch_id', $filter->branchId()));
+
+        $ids = [];
+        foreach ($documents()
+            ->whereNotNull('si.tax_invoice_serial_number')->where('si.tax_invoice_serial_number', '!=', '')
+            ->where('si.date', '>=', $start)->where('si.date', '<', $end)
+            ->pluck('si.id') as $id) {
+            $ids[(string) $id] = true;
+        }
+
+        $booked = $this->ppnLedgerLines($morph, $start, $end)->distinct()->pluck('j.source_id')->all();
+        // Paling banyak 1.000 id per query: di atas itu MySQL melepas pembacaan rentang kunci utama (lihat `PartyLedgerService::DOCUMENT_ROW_BATCH`).
+        foreach (array_chunk($booked, 1000) as $batch) {
+            foreach ($documents()->whereIn('si.id', $batch)->pluck('si.id') as $id) {
+                $ids[(string) $id] = true;
+            }
+        }
+
+        $ids = array_keys($ids);
+        sort($ids, SORT_STRING);
+
+        return $ids;
     }
 
     /**
@@ -335,30 +362,25 @@ final class TaxSummaryBuilder {
      */
     private function documentPass(TaxSummaryFilter $filter, array $sides, array &$groups, array $stats): array {
         $tolerance = FinanceConsistencyChecker::tolerance($this->minor());
-        $last      = '';
 
-        while (true) {
-            $ids = $this->lineQuery($filter)
-                ->whereNotNull('l.journal_id')
-                ->where('l.journal_id', '>', $last)
-                ->where(function (Builder $q) use ($sides): void {
-                    if ($sides['sales']) {
-                        $q->orWhereNotNull('si.id');
-                    }
-                    if ($sides['purchase']) {
-                        $q->orWhereNotNull('pi.id');
-                    }
-                })
-                ->groupBy('l.journal_id')
-                ->orderBy('l.journal_id')
-                ->limit($this->chunk)
-                ->pluck('l.journal_id')
-                ->all();
-            if ($ids === []) {
-                break;
-            }
-            $last = (string) end($ids);
+        // Id jurnal bermuatan pajak pada masa itu dibaca sekali (bukan satu query berkunci per potongan yang membaca ulang
+        // seluruh baris pajak masa itu setiap kali); baris dan dokumennya tetap dibaca per potongan.
+        $journalIds = $this->lineQuery($filter)
+            ->whereNotNull('l.journal_id')
+            ->where(function (Builder $q) use ($sides): void {
+                if ($sides['sales']) {
+                    $q->orWhereNotNull('si.id');
+                }
+                if ($sides['purchase']) {
+                    $q->orWhereNotNull('pi.id');
+                }
+            })
+            ->groupBy('l.journal_id')
+            ->orderBy('l.journal_id')
+            ->pluck('l.journal_id')
+            ->all();
 
+        foreach (array_chunk($journalIds, $this->chunk) as $ids) {
             $lines = $this->lineQuery($filter)
                 ->join('journals as j', 'j.id', '=', 'l.journal_id')
                 ->whereIn('l.journal_id', $ids)
@@ -671,13 +693,15 @@ final class TaxSummaryBuilder {
         return false;
     }
 
-    /** Subquery `EXISTS`: faktur punya baris PPN pada jurnal aktif dalam masa pajak. */
-    private function ppnLedgerExists(Builder $query, string $morph, string $documentColumn, string $start, string $end): Builder {
-        return $query->selectRaw('1')->from('general_ledgers as gl')
+    /**
+     * Baris PPN penambah pada jurnal aktif (`posted`/`reversed`) bersumber faktur jenis `$morph` dan bertanggal pada masa
+     * pajak.
+     */
+    private function ppnLedgerLines(string $morph, string $start, string $end): Builder {
+        return DB::table('general_ledgers as gl')
             ->join('journals as j', 'j.id', '=', 'gl.journal_id')
             ->join('tax_rule_versions as v', 'v.id', '=', 'gl.tax_rule_version_id')
             ->join('taxes as t', 't.id', '=', 'v.tax_id')
-            ->whereColumn('j.source_id', $documentColumn)
             ->where('j.source_type', $morph)
             ->whereNull('gl.deleted_at')
             ->whereIn('j.status', ['posted', 'reversed'])

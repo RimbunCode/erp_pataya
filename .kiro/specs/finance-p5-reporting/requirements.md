@@ -162,6 +162,18 @@ Keterbatasan yang diketahui (tidak dikerjakan di putaran ini):
 - **Penerbitan Faktur Pajak belum ada di antarmuka (Task 16):** `SalesInvoiceService::assignTaxInvoice` tidak punya pemanggil pada rute atau controller mana pun, jadi di produksi `tax_invoice_ppn_amount` tidak pernah terisi dan semua faktur penjualan tampil dengan sebab "Faktur Pajak belum diterbitkan". Kemungkinan perlu aksi penerbitan Faktur Pajak di antarmuka; tidak dikerjakan di putaran ini.
 - **Faktur Pajak Masukan (pembelian):** ditunda, Task 15.
 
+## Putaran 8: Kinerja (Task 9.1, 6 Desember 2026)
+
+Ukuran kinerja pada MySQL 8.0.45 sementara dengan 1,1 juta baris `general_ledgers` ada di `tasks.md` ("Putaran 8"). Butir di bawah adalah **usulan implementer yang belum disetujui pemilik produk**; kolom terakhir menyebut apa yang berlaku sementara. Pemilik produk perlu memilih.
+
+| # | Topik | Usulan | Berlaku sementara | Requirement |
+|---|---|---|---|---|
+| U-5-47 | Target waktu laporan selain Neraca Saldo | Requirement 12.1 hanya memberi angka untuk Neraca Saldo. Usulan target kerja pada 1 juta baris jurnal atau lebih, bacaan hangat: halaman Buku Besar, Laba Rugi, Neraca, Arus Kas, dan Rekap Pajak paling lama 5 detik; Umur Piutang/Utang paling lama 15 detik (sama dengan batas Neraca Saldo tanpa proyeksi); Buku Besar Pihak paling lama 3 detik | Hanya dipakai untuk menilai hasil ukuran; tidak ada kode yang bergantung padanya | 12.1 |
+| U-5-48 | Buku Besar menghitung ulang ringkasan seluruh populasi di setiap halaman | Halaman pertama setahun penuh semua akun memakan sekitar 6 sampai 7 detik, hampir semuanya untuk menjumlah ulang 340 ribu baris. Pilihan A: simpan ringkasan (jumlah baris dan mutasi per akun) selama beberapa menit supaya halaman berikutnya cepat; risikonya angka halaman 2 dan seterusnya bisa tertinggal bila ada posting baru di antara dua halaman. Pilihan B: tambah kolom jumlah baris pada proyeksi `account_balances`; cepat dan tanpa risiko basi, tetapi mengubah proyeksi dan perhitungan ulangnya, dan pemeriksaan "Buku Besar = Neraca Saldo" tidak lagi mandiri. Pilihan C: biarkan, dan sarankan filter tanggal atau akun. Rekomendasi: C untuk sekarang, B bila pengguna mengeluh | C: tiap halaman tetap menghitung ulang | 2.4, 12.2 |
+| U-5-49 | Umur Piutang/Utang pada ratusan ribu faktur | Pada 4.000 pelanggan dan 97 ribu faktur penjualan, halaman pertama memakan satu sampai dua menit (utang: sekitar satu menit); bukan target yang wajar untuk dibuka pengguna. Waktu naik sebanding jumlah dokumen karena seluruh pihak dihitung ulang pada setiap permintaan (halaman maupun ekspor). Pilihan A: simpan ringkasan umur per pihak yang diperbarui saat posting dan pelunasan; cepat, tetapi menambah pekerjaan pada transaksi posting dan satu sumber angka lagi yang harus dicocokkan. Pilihan B: untuk data besar, jalankan laporan sebagai pekerjaan latar belakang dan kirim sebagai unduhan. Pilihan C: batasi halaman ke satu kelompok pihak atau cabang lebih dulu. Rekomendasi: B, lalu A bila umur sering dibuka | Hanya perbaikan query (tidak mengubah angka) | 7, 12.1 |
+| U-5-50 | Indeks tambahan pada `general_ledgers` dan `account_balances` | Tidak ditambah. Tiga kandidat diuji di MySQL dan tidak memberi manfaat berarti, sedangkan tabel buku besar adalah yang terbesar dan tiap indeks menambah waktu posting dan ruang: indeks tutup `(account_id, transaction_date, ...)` (153 MB, pengurangan sekitar 20% pada jalur tanpa proyeksi), indeks `transaction_date` (bulanan 2 kali lebih cepat, tetapi query Rekap Pajak menjadi 2 kali lebih lambat), dan indeks tutup pada `account_balances` (tidak dipakai optimizer) | Tidak ada migration baru pada putaran ini | 12.4 |
+| U-5-51 | Pembanding mandiri `LedgerEarnings::net` | Tetap membaca view langsung (sekitar 1 sampai 1,6 detik per pembanding). Memindahkannya ke proyeksi mempercepat, tetapi menghilangkan arti pemeriksaan sebagai pembanding bebas (Requirement 4.4 dan 9.2) | Tetap membaca view | 4.4, 9.2 |
+
 ## Requirements
 
 ### Requirement 1: View dasar baris jurnal dan landasan laporan
@@ -317,6 +329,7 @@ Cara mewujudkan butir 1 sampai 7 (izin, cabang, dasar tanggal, filter, pengelomp
 3. THE rilis laporan SHALL tidak mengubah perilaku posting selain penambahan proyeksi dalam transaksi posting; overhead proyeksi ≤ 10% waktu posting rata-rata.
 4. THE seluruh migration aditif dengan `down()`; view dibuat ulang idempoten.
 5. THE characterization Fase 0, test Fase 1–4, dan test laporan existing (`tests/Feature/Report/*`) SHALL tetap hijau.
+6. (Catatan hasil ukur Task 9.1, 6 Desember 2026; bukan butir baru.) Pada MySQL 8.0.45 sementara dengan 1,1 juta baris `general_ledgers`: butir 1 terpenuhi dari proyeksi pada bacaan hangat (1,2 detik; bacaan pertama 5,6 sampai 7,4 detik di mesin uji dengan buffer pool lebih kecil dari data) dan berada di batas tanpa proyeksi (9 sampai 17 detik); butir 2 terpenuhi (memori puncak 38 sampai 64 MB, ekspor per potongan); butir 3 terpenuhi (overhead 1,2 sampai 1,9%); butir 4 terpenuhi (migration dari nol dan `down()` di MySQL). Target waktu laporan lain dan keputusan terkait: U-5-47 sampai U-5-51 (bagian "Putaran 8").
 
 ## Pertanyaan yang Menunggu Konfirmasi
 

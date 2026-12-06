@@ -49,6 +49,9 @@ final class AgingBuilder {
     /** Panjang daftar id dokumen per query. */
     private const BATCH = 5000;
 
+    /** Panjang daftar id per query atas kunci utama dokumen; alasannya pada `PartyLedgerService::DOCUMENT_ROW_BATCH`. */
+    private const DOCUMENT_BATCH = 1000;
+
     public function __construct(private readonly FiscalPeriodService $periods) {}
 
     /**
@@ -195,7 +198,7 @@ final class AgingBuilder {
             if ($table === null) {
                 continue;
             }
-            foreach (array_chunk($ids, self::BATCH) as $batch) {
+            foreach (array_chunk($ids, self::DOCUMENT_BATCH) as $batch) {
                 foreach (DB::table($table)->whereIn('id', $batch)->where('branch_id', $branchId)->pluck('id') as $id) {
                     $owned[$type][(string) $id] = true;
                 }

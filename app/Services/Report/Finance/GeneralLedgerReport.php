@@ -10,6 +10,7 @@ use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -49,9 +50,11 @@ final class GeneralLedgerReport {
             $summary = $this->summary($filter);
             $offset  = ($page - 1) * self::PER_PAGE;
             // Satu baris lebih untuk mengetahui apakah akun terakhir berlanjut ke halaman berikutnya.
-            $fetched = $offset >= $summary['total'] ? collect() : $this->ordered($this->lines($filter))->offset($offset)->limit(self::PER_PAGE + 1)->get();
-            $rows    = $fetched->take(self::PER_PAGE)->values();
-            $next    = $fetched->get(self::PER_PAGE);
+            ['rows' => $fetched, 'prior' => $prior] = $offset >= $summary['total']
+                ? ['rows' => collect(), 'prior' => $this->emptyMovement()]
+                : $this->slice($filter, $summary, $offset, self::PER_PAGE + 1);
+            $rows = $fetched->take(self::PER_PAGE)->values();
+            $next = $fetched->get(self::PER_PAGE);
 
             $accountIds = $rows->pluck('account_id')->unique()->values()->all();
             if ($summary['total'] === 0 && $filter->accountId() !== null) {
@@ -59,7 +62,6 @@ final class GeneralLedgerReport {
             }
             $accounts = $this->accounts($accountIds);
             $first    = $rows->first();
-            $prior    = $first === null || $offset === 0 ? $this->emptyMovement() : $this->before($filter, $first);
 
             $running = [];
             foreach ($accountIds as $accountId) {
@@ -177,20 +179,14 @@ final class GeneralLedgerReport {
 
             $last = null;
             do {
-                $query = $this->lines($filter)->where('account_id', $accountId);
-                if ($last !== null) {
-                    // Syarat tanggal terpisah supaya indeks (account_id, transaction_date) terpakai.
-                    $query->where('transaction_date', '>=', $last->transaction_date)
-                        ->whereRaw(self::SORT_KEY . ' > (?, ?, ?, ?)', $this->position($last));
-                }
-                $rows       = $this->ordered($query)->limit(self::CHUNK)->get();
-                $references = $this->references->resolve($rows, $permissions);
+                ['rows' => $rows, 'more' => $more] = $this->exportChunk($filter, $accountId, $last, $summary['movements'][$accountId]['rows'] ?? self::CHUNK + 1);
+                $references                        = $this->references->resolve($rows, $permissions);
                 foreach ($rows as $row) {
                     $running = $running->plus(AccountBalanceBucket::amount($row->debit))->minus(AccountBalanceBucket::amount($row->credit));
                     $last    = $row;
                     yield ['kind' => 'line', 'account' => $block, 'line' => $this->line($row, $running, $account->balance_type, $timezone) + $references[$row->id]];
                 }
-            } while ($rows->count() === self::CHUNK);
+            } while ($more && $rows->isNotEmpty());
 
             yield ['kind' => 'total', 'account' => $block];
         }
@@ -240,13 +236,140 @@ final class GeneralLedgerReport {
         return $query->toBase();
     }
 
-    private function ordered(Builder $query): Builder {
-        return $query->orderBy('account_number')
-            ->orderBy('account_id')
-            ->orderBy('transaction_date')
+    /**
+     * Urutan baris di dalam satu akun (`SORT_KEY` + `id`). Dipakai hanya pada query yang sudah dibatasi ke satu akun:
+     * mengurutkan seluruh populasi sekaligus (akun, lalu kunci ini) memaksa filesort atas semua baris setiap halaman.
+     */
+    private function withinAccount(Builder $query): Builder {
+        return $query->orderBy('transaction_date')
             ->orderByRaw("COALESCE(journal_code, '')")
             ->orderByRaw('COALESCE(line_no, 0)')
             ->orderBy('id');
+    }
+
+    /**
+     * Baris halaman (`$limit` baris mulai dari `$offset`) menurut urutan laporan: nomor akun, id akun, lalu urutan di
+     * dalam akun. Jumlah baris per akun diambil dari ringkasan populasi yang sama, sehingga offset dipetakan ke akun
+     * dan posisinya di akun itu, dan hanya baris akun yang tersentuh halaman yang diurutkan. Mutasi sebelum halaman dihitung dari baris pertama halaman.
+     *
+     * @param  array{movements: array<string, array{rows: int, debit: BigDecimal, credit: BigDecimal}>}  $summary
+     * @return array{rows: Collection<int, stdClass>, prior: array{rows: int, debit: BigDecimal, credit: BigDecimal}} `prior`: mutasi baris akun pertama halaman yang berada sebelum halaman
+     */
+    private function slice(LedgerFilter $filter, array $summary, int $offset, int $limit): array {
+        $order = DB::table('accounts')
+            ->whereIn('id', array_keys($summary['movements']))
+            ->orderBy('account_number')
+            ->orderBy('id')
+            ->pluck('id');
+
+        $rows  = collect();
+        $prior = $this->emptyMovement();
+        $skip  = $offset;
+        foreach ($order as $accountId) {
+            $count = $summary['movements'][$accountId]['rows'] ?? 0;
+            if ($skip >= $count) {
+                $skip -= $count;
+
+                continue;
+            }
+
+            $chunk = $this->accountRows($filter, (string) $accountId, $skip, $limit - $rows->count());
+            if ($rows->isEmpty() && $skip > 0 && $chunk->isNotEmpty()) {
+                $prior = $this->movementBefore($filter, $chunk->first());
+            }
+            $rows = $rows->concat($chunk);
+            $skip = 0;
+            if ($rows->count() >= $limit) {
+                break;
+            }
+        }
+
+        return ['rows' => $rows->values(), 'prior' => $prior];
+    }
+
+    /**
+     * `$take` baris satu akun mulai dari baris ke-`$skip` menurut urutan laporan. Dua langkah: urutan ditentukan atas id
+     * saja (baris sempit), baru barisnya dibaca lengkap per id.
+     *
+     * @return Collection<int, stdClass>
+     */
+    private function accountRows(LedgerFilter $filter, string $accountId, int $skip, int $take): Collection {
+        $ids = $this->withinAccount($this->lines($filter)->where('account_id', $accountId)->select('id'))
+            ->offset($skip)
+            ->limit($take)
+            ->pluck('id')
+            ->all();
+
+        return $this->hydrate($filter, $ids);
+    }
+
+    /**
+     * Baris lengkap menurut `$ids`, dalam urutan `$ids`.
+     *
+     * @param  list<string>  $ids
+     * @return Collection<int, stdClass>
+     */
+    private function hydrate(LedgerFilter $filter, array $ids): Collection {
+        if ($ids === []) {
+            return collect();
+        }
+
+        $rows = $this->lines($filter)->whereIn('id', $ids)->get()->keyBy('id');
+
+        return collect($ids)->map(fn (string $id) => $rows->get($id))->filter()->values();
+    }
+
+    /**
+     * Potongan ekspor berikutnya (paling banyak `CHUNK` baris) satu akun, sesudah baris `$last` menurut urutan laporan.
+     *
+     * Urutan laporan berawal dari `transaction_date`, jadi tanggal baris ke-(`CHUNK` + 1) (dibaca lewat indeks, tanpa
+     * mengurutkan) membatasi potongan: baris yang bertanggal lebih awal pasti paling banyak `CHUNK` dan pasti
+     * mendahului sisanya. Dengan begitu pengurutan hanya mengerjakan satu potongan, bukan seluruh sisa akun pada setiap
+     * potongan (waktu ekspor tumbuh linear, bukan kuadratik). Bila lebih dari `CHUNK` baris memiliki tanggal yang sama
+     * dengan baris pertama sisa, potongannya diambil dari kelompok tanggal itu saja. `$accountRows`: jumlah baris akun
+     * pada populasi filter (dari ringkasan); akun yang muat dalam satu potongan dibaca dengan satu query.
+     *
+     * @return array{rows: Collection<int, stdClass>, more: bool} `more`: masih ada baris sesudah potongan ini
+     */
+    private function exportChunk(LedgerFilter $filter, string $accountId, ?stdClass $last, int $accountRows): array {
+        $remaining = function () use ($filter, $accountId, $last): Builder {
+            $query = $this->lines($filter)->where('account_id', $accountId);
+            if ($last !== null) {
+                // Syarat tanggal terpisah supaya indeks (account_id, transaction_date) terpakai.
+                $query->where('transaction_date', '>=', $last->transaction_date)
+                    ->whereRaw(self::SORT_KEY . ' > (?, ?, ?, ?)', $this->position($last));
+            }
+
+            return $query;
+        };
+
+        // Akun kecil (jumlah barisnya sudah diketahui dari ringkasan) dibaca sekaligus: tanpa query batas.
+        $bound = $last === null && $accountRows <= self::CHUNK ? null : $remaining()->orderBy('transaction_date')->offset(self::CHUNK)->limit(1)->value('transaction_date');
+        if ($bound === null) {
+            return ['rows' => $this->withinAccount($remaining())->get(), 'more' => false];
+        }
+
+        $before = $this->withinAccount($remaining()->where('transaction_date', '<', $bound)->select('id'))->limit(self::CHUNK)->pluck('id')->all();
+        if ($before === []) {
+            $before = $this->withinAccount($remaining()->where('transaction_date', '=', $bound)->select('id'))->limit(self::CHUNK)->pluck('id')->all();
+        }
+
+        return ['rows' => $this->hydrate($filter, $before), 'more' => true];
+    }
+
+    /**
+     * Mutasi baris akun yang sama sebelum `$row` menurut urutan laporan. Perbandingan posisi (tuple) dipakai, bukan
+     * pengurutan ulang: query ini hanya membaca rentang indeks `(account_id, transaction_date)` sampai tanggal `$row`.
+     *
+     * @return array{rows: int, debit: BigDecimal, credit: BigDecimal}
+     */
+    private function movementBefore(LedgerFilter $filter, stdClass $row): array {
+        $query = $this->lines($filter)
+            ->where('account_id', $row->account_id)
+            ->where('transaction_date', '<=', $row->transaction_date)
+            ->whereRaw(self::SORT_KEY . ' < (?, ?, ?, ?)', $this->position($row));
+
+        return $this->movements($query)[$row->account_id] ?? $this->emptyMovement();
     }
 
     /**
@@ -254,20 +377,6 @@ final class GeneralLedgerReport {
      */
     private function position(stdClass $row): array {
         return [(string) $row->transaction_date, (string) ($row->journal_code ?? ''), (int) ($row->line_no ?? 0), (string) $row->id];
-    }
-
-    /**
-     * Mutasi baris akun yang sama sebelum `$row` menurut urutan laporan.
-     *
-     * @return array{rows: int, debit: BigDecimal, credit: BigDecimal}
-     */
-    private function before(LedgerFilter $filter, stdClass $row): array {
-        $query = $this->lines($filter)
-            ->where('account_id', $row->account_id)
-            ->where('transaction_date', '<=', $row->transaction_date)
-            ->whereRaw(self::SORT_KEY . ' < (?, ?, ?, ?)', $this->position($row));
-
-        return $this->movements($query)[$row->account_id] ?? $this->emptyMovement();
     }
 
     /**
