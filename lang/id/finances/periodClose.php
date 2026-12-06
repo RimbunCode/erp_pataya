@@ -1,6 +1,151 @@
 <?php
 
 return [
+    'title'       => 'Tutup Periode',
+    'name'        => 'Tutup Periode',
+    'description' => 'Jalankan pemeriksaan pra-penutupan, lalu tutup periode bertahap: soft close, kemudian hard close. Periode yang sudah ditutup dapat dibuka kembali dengan alasan.',
+
+    'status' => [
+        'pass' => 'Lulus',
+        'warn' => 'Peringatan',
+        'fail' => 'Gagal',
+    ],
+    'severity' => [
+        'blocking' => 'Blocking',
+        'warning'  => 'Peringatan',
+    ],
+
+    'banner' => [
+        'enforcement_title'       => 'Penegakan periode fiskal belum aktif',
+        'enforcement_description' => 'Soft close dan hard close tetap dicatat, tetapi selama penegakan nonaktif sistem masih menerima posting ke periode yang sudah ditutup. Aktifkan penegakan di halaman Periode Fiskal agar penutupan berlaku.',
+        'enforcement_link'        => 'Buka halaman Periode Fiskal',
+    ],
+
+    'periods' => [
+        'title'  => 'Periode',
+        'empty'  => 'Belum ada tahun fiskal. Buat satu di halaman Periode Fiskal.',
+        'select' => 'Pilih periode :period',
+        'none'   => 'Pilih satu periode untuk melihat hasil pemeriksaannya.',
+        'range'  => ':start s.d. :end',
+    ],
+
+    'actions' => [
+        'run_checks'  => 'Jalankan Pemeriksaan',
+        'soft_close'  => 'Soft Close',
+        'hard_close'  => 'Hard Close',
+        'reopen'      => 'Buka Kembali',
+        'override'    => 'Override',
+        'cancel'      => 'Batal',
+        'close_panel' => 'Tutup',
+    ],
+
+    'dialogs' => [
+        'soft_close' => [
+            'title'              => 'Soft Close Periode',
+            'description'        => 'Periode :period ditutup untuk posting biasa. Hanya pengguna dengan izin posting saat soft close yang masih dapat memposting jurnal ke periode ini.',
+            'reason'             => 'Alasan (opsional)',
+            'reason_placeholder' => 'Mengapa periode ini ditutup?',
+            'confirm'            => 'Soft Close Periode',
+        ],
+        'hard_close' => [
+            'title'              => 'Hard Close Periode',
+            'description'        => 'Periode :period tidak akan menerima posting sama sekali. Satu-satunya jalan sesudahnya adalah membukanya kembali dengan alasan. Hard close memerlukan izin close_period dan hard_close_period.',
+            'reason'             => 'Alasan (opsional)',
+            'reason_placeholder' => 'Mengapa periode ini di-hard close?',
+            'confirm'            => 'Hard Close Periode',
+        ],
+        'reopen' => [
+            'title'              => 'Buka Kembali Periode',
+            'description'        => 'Periode hard close menjadi soft close; periode soft close menjadi terbuka. Pemegang izin close_period diberi tahu. Alasan wajib diisi.',
+            'reason'             => 'Alasan (wajib)',
+            'reason_placeholder' => 'Mengapa periode ini dibuka kembali?',
+            'confirm'            => 'Buka Kembali Periode',
+        ],
+        'override' => [
+            'title'              => 'Override Peringatan',
+            'description'        => 'Peringatan ":check" diakui dan dicatat bersama alasan Anda. Hanya peringatan yang dapat di-override; pemeriksaan blocking tidak.',
+            'reason'             => 'Alasan (wajib)',
+            'reason_placeholder' => 'Mengapa peringatan ini dapat diabaikan?',
+            'confirm'            => 'Override Peringatan',
+        ],
+    ],
+
+    'run' => [
+        'title'        => 'Hasil Pemeriksaan',
+        'success'      => 'Pemeriksaan selesai: :status.',
+        'none'         => 'Belum ada pemeriksaan untuk periode ini. Jalankan pemeriksaan untuk melihat kesiapan penutupan.',
+        'status'       => 'Hasil putaran',
+        'started_at'   => 'Dimulai',
+        'finished_at'  => 'Selesai',
+        'triggered_by' => 'Dijalankan oleh',
+        'stale'        => 'Hasil ini sudah kedaluwarsa karena ada jurnal baru atau perubahan sesudahnya. Jalankan pemeriksaan lagi sebelum menutup atau meng-override.',
+        'hard_closed'  => 'Periode di-hard close; hasil terkunci sampai periode dibuka kembali dan diperiksa ulang.',
+    ],
+
+    'checklist' => [
+        'details'         => 'Rincian',
+        'overridden'      => 'Di-override oleh :user: :reason',
+        'overridden_anon' => 'Di-override: :reason',
+        'open_link'       => 'Buka daftar penyebab',
+    ],
+
+    'gate' => [
+        'soft' => [
+            'needs_run'      => 'Soft close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
+            'run_failed'     => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
+            'run_incomplete' => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
+            'run_stale'      => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+        ],
+        'hard' => [
+            'needs_run'      => 'Hard close memerlukan satu putaran pemeriksaan yang sudah selesai. Jalankan pemeriksaan lebih dulu.',
+            'run_failed'     => 'Ada pemeriksaan blocking yang gagal. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.',
+            'run_incomplete' => 'Putaran terbaru tidak mencakup semua pemeriksaan blocking. Jalankan pemeriksaan lagi.',
+            'run_stale'      => 'Putaran terbaru sudah kedaluwarsa. Jalankan pemeriksaan lagi.',
+        ],
+    ],
+
+    'history' => [
+        'title'   => 'Riwayat Transisi',
+        'empty'   => 'Belum ada transisi status untuk periode ini.',
+        'when'    => 'Waktu',
+        'from'    => 'Dari',
+        'to'      => 'Ke',
+        'user'    => 'Oleh',
+        'reason'  => 'Alasan',
+        'no_user' => '-',
+    ],
+
+    'hard_close' => [
+        'success' => 'Periode :period di-hard close.',
+    ],
+    'override' => [
+        'success' => 'Peringatan di-override dan dicatat.',
+    ],
+
+    'links' => [
+        'default'                     => 'Buka daftar',
+        'journals_index'              => 'Jurnal',
+        'gl_posting_statuses_index'   => 'Status Posting',
+        'reports_trialBalance'        => 'Neraca Saldo',
+        'reports_receivableAging'     => 'Umur Piutang',
+        'reports_payableAging'        => 'Umur Utang',
+        'fiscalPeriods_index'         => 'Periode Fiskal',
+        'salesInvoices_index'         => 'Faktur Penjualan',
+        'purchaseInvoices_index'      => 'Faktur Pembelian',
+        'paymentEntries_index'        => 'Pembayaran',
+        'deliveryNotes_index'         => 'Surat Jalan',
+        'purchaseReceipts_index'      => 'Penerimaan Pembelian',
+        'stockEntries_index'          => 'Pergerakan Stok',
+        'assetValueAdjustments_index' => 'Penyesuaian Nilai Aset',
+        'taxes_index'                 => 'Pajak',
+        'assets_index'                => 'Aset',
+        'exchangeRates_index'         => 'Kurs',
+    ],
+
+    'hints' => [
+        'balance_projection' => 'Perbaikannya adalah membangun ulang proyeksi saldo dengan perintah finance:rebuild-balances (dijalankan administrator), lalu jalankan pemeriksaan lagi.',
+    ],
+
     'checks' => [
         'posting_queue' => [
             'name' => 'Antrean posting',
@@ -75,6 +220,9 @@ return [
         'item_not_found'           => 'Pemeriksaan tidak ditemukan pada putaran ini.',
         'period_hard_closed'       => 'Periode sudah di-hard close; buka kembali dan jalankan pemeriksaan lagi sebelum mengubah hasil.',
         'not_overridable'          => 'Hanya peringatan yang perlu perhatian yang dapat di-override; pemeriksaan blocking tidak dapat di-override.',
+        'run_hard_closed'          => 'Periode sudah di-hard close; buka kembali lebih dulu sebelum menjalankan pemeriksaan.',
+        'run_in_progress'          => 'Pemeriksaan untuk periode ini sedang berjalan; tunggu sampai selesai.',
+        'run_too_soon'             => 'Pemeriksaan baru saja dijalankan; tunggu :seconds detik sebelum menjalankannya lagi.',
     ],
 
     'command' => [

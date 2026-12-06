@@ -460,6 +460,10 @@ class DeskSeeder extends Seeder {
         // Core. Bukan halaman registry `settings.pages` (itu pola show/update singleton), jadi didaftarkan langsung.
         $this->menuItem('Fiscal Periods', 'CalendarRange', 'fiscalPeriods.*', FiscalPeriod::class, [Domain::Core, Domain::Finances], 32, group: 'Module Settings');
 
+        // Finance Fase 6 (Task 5): halaman Tutup Periode, grup dan desk yang sama dengan Periode Fiskal (izin `select`
+        // FiscalPeriod). Setelah deploy jalankan `php artisan db:seed --class=DeskSeeder` (idempoten) agar menunya muncul.
+        $this->menuItem('Period Close', 'CalendarCheck', 'periodClose.*', FiscalPeriod::class, [Domain::Core, Domain::Finances], 35, group: 'Module Settings');
+
         // Finance Fase 2 (Requirement 8.5): Posting Profile dan Parity Log pada grup yang sama di desk Core dan Finances.
         $this->menuItem('Posting Profiles', 'ListTree', 'postingProfiles.*', PostingProfile::class, [Domain::Core, Domain::Finances], 33, group: 'Module Settings');
         $this->menuItem('Posting Parity Logs', 'GitCompare', 'postingParityLogs.*', PostingParityLog::class, [Domain::Core, Domain::Finances], 34, group: 'Module Settings');

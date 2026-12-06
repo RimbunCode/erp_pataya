@@ -233,7 +233,7 @@ class JournalVoucherFlowTest extends TestCase {
         $this->setCloseSequential(false);
         $closer = User::factory()->create();
         $this->grantFiscalPeriodPermissions($closer, ['close_period']);
-        $periods->softClose($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
+        $this->softClosePeriodForTest($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
         $this->enforceFiscalPeriods();
 
         $this->http()->postJson(route('journalVouchers.store'), $this->payload())
@@ -436,7 +436,7 @@ class JournalVoucherFlowTest extends TestCase {
         $this->setCloseSequential(false);
         $closer = User::factory()->create();
         $this->grantFiscalPeriodPermissions($closer, ['close_period']);
-        $periods->softClose($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
+        $this->softClosePeriodForTest($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
 
         $approval = ApprovalInstance::query()->where('document_id', $voucher->id)->firstOrFail();
         $this->actingAs($approver)

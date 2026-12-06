@@ -86,7 +86,9 @@ class FiscalPeriodServiceTest extends TestCase {
         // pengujian ini hanya perlu satu periode tertutup, jadi urutan dimatikan.
         $this->setCloseSequential(false);
         $this->grantFiscalPeriodPermissions($this->user, ['close_period']);
-        $this->service->softClose($this->service->resolve(CarbonImmutable::parse('2026-02-10')), $this->user);
+        $februaryPeriod = $this->service->resolve(CarbonImmutable::parse('2026-02-10'));
+        $this->givePassingCheckRun($februaryPeriod);
+        $this->service->softClose($februaryPeriod, $this->user);
 
         $this->assertSame('2026-01', $this->service->assertOpen(CarbonImmutable::parse('2026-01-10'))->name);
 
@@ -107,6 +109,7 @@ class FiscalPeriodServiceTest extends TestCase {
         $this->grantFiscalPeriodPermissions($this->user, ['close_period', 'reopen_period']);
         $period = $this->service->resolve(CarbonImmutable::parse('2026-01-15'));
 
+        $this->givePassingCheckRun($period);
         $closed = $this->service->softClose($period, $this->user, 'Tutup Januari');
         $this->assertSame('soft_closed', $closed->status);
         $this->assertNotNull($closed->closed_at);
@@ -134,6 +137,7 @@ class FiscalPeriodServiceTest extends TestCase {
         $this->grantFiscalPeriodPermissions($this->user, ['close_period']);
         $period = $this->service->resolve(CarbonImmutable::parse('2026-01-15'));
 
+        $this->givePassingCheckRun($period);
         $this->service->softClose($period, $this->user);
         $this->service->softClose($period->refresh(), $this->user);
 

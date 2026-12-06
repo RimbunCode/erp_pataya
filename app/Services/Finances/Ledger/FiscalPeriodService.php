@@ -37,7 +37,8 @@ use Throwable;
  * `reopen()`, masing-masing satu transaksi dengan `lockForUpdate` pada baris periode, memeriksa izin pelaku (peran di
  * database, bukan sesi; izin hanya-pembuat tidak cukup), urutan (D-23, setting `finance_close_sequential`), mencatat
  * riwayat `fiscal_period_transitions` dan log audit; pembukaan kembali memberi tahu pemegang izin `close_period`.
- * Checklist pra-penutupan (Requirement 2) dan antarmuka penutupan adalah Task 4-5.
+ * Soft close dan hard close digerbang putaran pemeriksaan pra-penutupan (`closeGate()`, Requirement 2); antarmukanya
+ * adalah halaman Tutup Periode (`PeriodCloseController`).
  *
  * "Hari" sebuah jurnal ditentukan dalam zona waktu perusahaan (`CoreSetting.timezone`, default `Asia/Jakarta`;
  * keputusan pemilik produk Q-P1-5, 2026-11-04), bukan zona penyimpanan `transaction_date` (APP_TIMEZONE, UTC).
@@ -459,8 +460,9 @@ final class FiscalPeriodService {
      * (dan layanan penutupan dengan `allowSoftClosed`) yang masih dapat memposting. Idempoten: periode yang sudah
      * `soft_closed` dikembalikan tanpa riwayat baru.
      *
-     * Catatan: syarat checklist soft close (Requirement 2.8) dipasang bersama Task 5 (usulan U-6-13, belum disetujui);
-     * sampai itu soft close tidak digerbang checklist (perilaku tutup periode Fase 1 dipertahankan).
+     * Gerbang checklist (Requirement 2.8, U-6-13, Task 5): soft close dari `open` mensyaratkan putaran pemeriksaan
+     * terbaru yang selesai, segar, dan tanpa blocking yang gagal (kecuali check yang boleh ditunda sampai hard close).
+     * Berlaku untuk semua pemanggil (halaman Tutup Periode dan tombol Soft Close pada halaman Periode Fiskal).
      *
      * @throws AuthorizationException bila pelaku tidak berizin
      * @throws ValidationException bila transisi tidak sah, melompati urutan (D-23), atau status sudah berubah
@@ -540,9 +542,12 @@ final class FiscalPeriodService {
                 throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.status_changed', ['period' => $locked->name, 'status' => FiscalPeriod::statusLabel((string) $locked->status)])]);
             }
 
+            // Gerbang checklist (Requirement 2.5 dan 2.8): hard close, dan soft close dari `open` (bukan pembukaan kembali).
             $runId = null;
             if ($to === FiscalPeriod::STATUS_HARD_CLOSED) {
-                $runId = $this->assertHardCloseGate($locked);
+                $runId = $this->assertCloseGate($locked, forSoftClose: false);
+            } elseif ($to === FiscalPeriod::STATUS_SOFT_CLOSED && $from === FiscalPeriod::STATUS_OPEN) {
+                $runId = $this->assertCloseGate($locked, forSoftClose: true);
             }
             $this->assertSequence($locked, $siblings, $to);
 
@@ -705,40 +710,70 @@ final class FiscalPeriodService {
     }
 
     /**
-     * Gerbang hard close (Requirement 2.5 dan 2.7): putaran pemeriksaan terbaru periode ada, selesai, tidak `fail`,
-     * dan tidak kedaluwarsa (tidak ada jurnal baru pada periode itu sesudah putaran dimulai). Mengembalikan id
-     * putaran untuk riwayat transisi.
+     * Gerbang soft close (Requirement 2.8, U-6-13) dan hard close (Requirement 2.5 dan 2.7): putaran pemeriksaan terbaru
+     * periode ada, selesai, tanpa blocking yang tidak lulus, mencakup setiap check blocking terdaftar, dan tidak
+     * kedaluwarsa (tidak ada jurnal baru pada periode itu sesudah putaran dimulai). Pada soft close, check yang boleh
+     * ditunda sampai hard close (`closing.deferrable_for_soft_close`) tidak dihitung. Gagal tertutup di semua cabang.
      *
-     * @throws ValidationException
+     * Tidak melempar dan tidak menulis apa pun: dipakai juga halaman Tutup Periode untuk mengaktifkan tombol. `problem`
+     * salah satu dari `needs_run`, `run_failed`, `run_incomplete`, `run_stale` (pesan: `errors.{soft|hard}_close_{problem}`).
+     *
+     * @return array{run_id: string|null, problem: string|null}
      */
-    private function assertHardCloseGate(FiscalPeriod $period): string {
+    public function closeGate(FiscalPeriod $period, bool $forSoftClose): array {
         $run = PeriodCloseRun::query()
-            ->where('fiscal_period_id', $period->id)
+            ->where('fiscal_period_id', $period->getKey())
             ->orderByDesc('started_at')
             ->orderByDesc('id')
             ->first();
 
         if ($run === null || $run->finished_at === null) {
-            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_needs_run', ['period' => $period->name])]);
-        }
-        // Gagal tertutup: status putaran fail, atau ada item blocking yang tidak lulus walau status putarannya menyimpang.
-        if ($run->status === PeriodCloseRun::STATUS_FAIL || $run->items()->where('severity', 'blocking')->where('status', '!=', PeriodCloseRun::STATUS_PASS)->exists()) {
-            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_failed', ['period' => $period->name])]);
+            return ['run_id' => null, 'problem' => 'needs_run'];
         }
 
-        // Setiap check blocking yang terdaftar sekarang harus punya item `pass` pada putaran ini; putaran tanpa item
-        // (atau dari daftar check yang lebih lama) tidak membuktikan apa pun. Tanpa check blocking terdaftar: ditolak.
-        $required = app(PeriodCloseService::class)->blockingKeys();
+        $deferrable = $forSoftClose ? (array) config('finance.closing.deferrable_for_soft_close', []) : [];
+
+        // Gagal tertutup: status putaran fail (hard close), atau ada item blocking yang tidak lulus walau status putarannya menyimpang.
+        $failing = $run->items()
+            ->where('severity', 'blocking')
+            ->where('status', '!=', PeriodCloseRun::STATUS_PASS)
+            ->when($deferrable !== [], fn ($items) => $items->whereNotIn('check_key', $deferrable))
+            ->exists();
+        if ($failing || (! $forSoftClose && $run->status === PeriodCloseRun::STATUS_FAIL)) {
+            return ['run_id' => null, 'problem' => 'run_failed'];
+        }
+
+        // Setiap check blocking yang terdaftar sekarang (selain yang boleh ditunda) harus punya item `pass` pada putaran
+        // ini; putaran tanpa item (atau dari daftar check yang lebih lama) tidak membuktikan apa pun. Tanpa check
+        // blocking terdaftar: ditolak.
+        $required = array_values(array_diff(app(PeriodCloseService::class)->blockingKeys(), $deferrable));
         $passed   = $run->items()->where('severity', 'blocking')->where('status', PeriodCloseRun::STATUS_PASS)->pluck('check_key')->all();
         if ($required === [] || array_diff($required, $passed) !== []) {
-            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_incomplete', ['period' => $period->name])]);
+            return ['run_id' => null, 'problem' => 'run_incomplete'];
         }
 
         if ($run->stale || $this->hasLedgerActivitySince($period, $run->started_at)) {
-            throw ValidationException::withMessages(['status' => __('finances/fiscalPeriod.errors.hard_close_run_stale', ['period' => $period->name])]);
+            return ['run_id' => null, 'problem' => 'run_stale'];
         }
 
-        return (string) $run->id;
+        return ['run_id' => (string) $run->id, 'problem' => null];
+    }
+
+    /**
+     * Menolak transisi tutup bila gerbangnya tidak lolos; mengembalikan id putaran untuk riwayat transisi.
+     *
+     * @throws ValidationException
+     */
+    private function assertCloseGate(FiscalPeriod $period, bool $forSoftClose): string {
+        $gate = $this->closeGate($period, $forSoftClose);
+
+        if ($gate['problem'] !== null) {
+            $kind = $forSoftClose ? 'soft' : 'hard';
+
+            throw ValidationException::withMessages(['status' => __("finances/fiscalPeriod.errors.{$kind}_close_{$gate['problem']}", ['period' => $period->name])]);
+        }
+
+        return (string) $gate['run_id'];
     }
 
     /**

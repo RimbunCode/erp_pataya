@@ -4,11 +4,14 @@ namespace Tests\Support;
 
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\PeriodCloseRun;
+use App\Models\Finances\PeriodCloseRunItem;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Closing\PeriodCloseService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 
 /**
@@ -73,8 +76,39 @@ trait GrantsFiscalPeriodPermissions {
             $closer = User::factory()->create();
             $this->grantFiscalPeriodPermissions($closer, ['close_period']);
         }
+        $this->givePassingCheckRun($period);
 
         return app(FiscalPeriodService::class)->softClose($period, $closer);
+    }
+
+    /**
+     * Putaran pemeriksaan terbaru yang selesai, segar, dan lulus untuk `$period` (gerbang soft close dan hard close,
+     * Finance Fase 6 Requirement 2.5 dan 2.8): satu item `pass` untuk setiap check blocking terdaftar, ditulis langsung
+     * (tanpa menjalankan check). Dimulai pada detik ini: jurnal yang diposting lebih dulu pada detik yang sama atau
+     * sebelumnya tidak membuatnya kedaluwarsa, dan transisi sesudahnya memakainya. Pemanggil yang menguji gerbangnya
+     * sendiri tidak memakai ini.
+     */
+    protected function givePassingCheckRun(FiscalPeriod $period, string $status = PeriodCloseRun::STATUS_PASS): PeriodCloseRun {
+        $run = PeriodCloseRun::forceCreate([
+            'fiscal_period_id' => $period->getKey(),
+            'started_at'       => now(),
+            'finished_at'      => now(),
+            'status'           => $status,
+            'stale'            => false,
+        ]);
+
+        foreach (app(PeriodCloseService::class)->blockingKeys() as $key) {
+            PeriodCloseRunItem::forceCreate([
+                'period_close_run_id' => $run->getKey(),
+                'check_key'           => $key,
+                'severity'            => 'blocking',
+                'status'              => PeriodCloseRun::STATUS_PASS,
+                'message'             => 'ok',
+                'details'             => [],
+            ]);
+        }
+
+        return $run;
     }
 
     protected function setCloseSequential(bool $sequential): void {

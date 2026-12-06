@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances\Posting;
 
 use App\Models\Core\MenuItem;
+use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\PostingParityLog;
 use App\Models\Finances\PostingProfile;
 use Database\Seeders\DeskSeeder;
@@ -24,6 +25,9 @@ class PostingMenuItemsTest extends TestCase {
         return [
             'posting profiles' => ['postingProfiles.*', PostingProfile::class],
             'parity logs'      => ['postingParityLogs.*', PostingParityLog::class],
+            // Finance Fase 6, Task 5: halaman Tutup Periode, grup dan desk yang sama dengan Periode Fiskal.
+            'fiscal periods' => ['fiscalPeriods.*', FiscalPeriod::class],
+            'period close'   => ['periodClose.*', FiscalPeriod::class],
         ];
     }
 

@@ -38,8 +38,13 @@ return [
         'hard_close_run_failed'     => 'Putaran pemeriksaan pra-penutupan terbaru periode :period memuat kegagalan yang menghalangi; perbaiki lalu jalankan pemeriksaan lagi.',
         'hard_close_run_incomplete' => 'Putaran pemeriksaan pra-penutupan terbaru periode :period tidak mencakup semua pemeriksaan blocking; jalankan pemeriksaan lagi.',
         'hard_close_run_stale'      => 'Putaran pemeriksaan pra-penutupan terbaru periode :period sudah usang karena ada jurnal baru atau berubah, atau antrean posting GL pending/gagal baru, sesudahnya; jalankan pemeriksaan lagi.',
+        'soft_close_needs_run'      => 'Periode :period perlu satu putaran pemeriksaan pra-penutupan yang sudah selesai sebelum di-soft close. Jalankan pemeriksaan di halaman Tutup Periode.',
+        'soft_close_run_failed'     => 'Putaran pemeriksaan pra-penutupan terbaru periode :period memuat kegagalan yang menghalangi; perbaiki lalu jalankan pemeriksaan lagi di halaman Tutup Periode.',
+        'soft_close_run_incomplete' => 'Putaran pemeriksaan pra-penutupan terbaru periode :period tidak mencakup semua pemeriksaan blocking; jalankan pemeriksaan lagi di halaman Tutup Periode.',
+        'soft_close_run_stale'      => 'Putaran pemeriksaan pra-penutupan terbaru periode :period sudah usang karena ada jurnal baru atau berubah, atau antrean posting GL pending/gagal baru, sesudahnya; jalankan pemeriksaan lagi di halaman Tutup Periode.',
     ],
-    'generate' => [
+    'period_close_link' => 'Buka halaman Tutup Periode',
+    'generate'          => [
         'title'   => 'Buat Tahun Fiskal',
         'year'    => 'Tahun Kalender',
         'submit'  => 'Buat',

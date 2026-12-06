@@ -393,7 +393,10 @@ class PeriodCloseServiceTest extends TestCase {
     private function softClosed(string $name = '2026-01'): FiscalPeriod {
         $this->setCloseSequential(false);
 
-        return $this->periods->softClose($this->period($name), $this->holder);
+        $period = $this->period($name);
+        $this->givePassingCheckRun($period);
+
+        return $this->periods->softClose($period, $this->holder);
     }
 
     public function test_hard_close_accepts_a_real_passing_run_and_records_it_on_the_transition(): void {
@@ -441,7 +444,8 @@ class PeriodCloseServiceTest extends TestCase {
     public function test_hard_close_allows_unresolved_warnings_because_only_blocking_failures_hold_it(): void {
         $this->draftInvoice();
         $period = $this->softClosed();
-        $run    = $this->service->runChecks($period, $this->holder);
+        $this->travel(3)->seconds();
+        $run = $this->service->runChecks($period, $this->holder);
         $this->assertSame('warn', $run->status);
 
         $this->assertSame('hard_closed', $this->periods->hardClose($period->refresh(), $this->holder)->status);
