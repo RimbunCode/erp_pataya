@@ -25,7 +25,7 @@ use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
 
 /**
- * Finance Fase 5, Task 10.1, keputusan U-5-39 (6 Desember 2026): `accounts.balance_amount` adalah cermin internal saldo
+ * Finance Fase 5, Task 10.1, keputusan U-5-48 (6 Desember 2026): `accounts.balance_amount` adalah cermin internal saldo
  * buku besar dan tidak boleh terkirim ke klien: tidak lewat relasi akun pada halaman dokumen lain, tidak lewat daftar
  * atau tampilan Akun, tidak lewat kartu dasbor, dan tidak masuk log audit baru.
  */

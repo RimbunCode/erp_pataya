@@ -934,7 +934,7 @@ class DeskSeeder extends Seeder {
             'label'       => 'Purchase Invoice Bulan Ini', 'function' => 'sum', 'aggregate_function_based_on' => 'amount',
             'model_class' => PurchaseInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date')]),
         ], null, 2);
-        // Kartu "Total Saldo Account" dihapus (Finance Fase 5, U-5-39): `accounts.balance_amount` kini cermin internal yang
+        // Kartu "Total Saldo Account" dihapus (Finance Fase 5, U-5-48): `accounts.balance_amount` kini cermin internal yang
         // memuat saldo buku besar dan tidak ditampilkan. Kartu lama dihapus migration `remove_total_saldo_account_number_card`.
 
         $this->chart($dashboard, [

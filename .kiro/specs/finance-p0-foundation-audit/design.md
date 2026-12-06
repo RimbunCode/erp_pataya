@@ -113,7 +113,7 @@ Satu query agregat: `accounts` di-`LEFT JOIN` ke `general_ledgers` (hanya baris 
 
 - Nilai valid `accounts.balance_type`: `debit`, `credit`, atau null (`AccountRequest`: `nullable|in:debit,credit`; `AccountSeeder`).
 - Satu-satunya penulis `accounts.balance_amount` di `app/` adalah `StockEntryService` (~562–640): sisi debit `+ jumlah`, sisi kredit `− jumlah`. Jadi `balance_amount` bertanda **debit − kredit untuk semua akun**, tanpa memandang `balance_type`. Jalur posting lain (invoice, receipt, delivery note, payment, aset) tidak menyentuhnya.
-- _Catatan Fase 5 (6 Desember 2026, Task 10.1, U-5-38 disetujui pemilik produk): konvensi tanda `balance_amount` berubah mengikuti `balance_type`; `net` tetap sama dan `difference = net × tanda − balance_amount` (tanda `credit` = −1). Isi bagian ini menggambarkan keadaan sampai Fase 5 Task 10.1._
+- _Catatan Fase 5 (6 Desember 2026, Task 10.1, U-5-47 disetujui pemilik produk): konvensi tanda `balance_amount` berubah mengikuti `balance_type`; `net` tetap sama dan `difference = net × tanda − balance_amount` (tanda `credit` = −1). Isi bagian ini menggambarkan keadaan sampai Fase 5 Task 10.1._
 - Maka `net = Σdebit − Σkredit` (baris aktif) dan `difference = net − balance_amount`. Menyesuaikan arah `net` menurut `balance_type` (rumus awal) akan membuat akun berjenis kredit tampak selisih `2 × (debit − kredit)` padahal konsisten.
 - `balance_type` tetap dicetak sebagai informasi; `note` menandai akun dengan `balance_type` kosong dan akun soft-deleted.
 - **terkonfirmasi sebagian (2026-11-03):** sesuai untuk akun ber-`balance_type` debit yang ditulis `StockEntryService` (5110, 1241); akun ber-`balance_type` kredit tidak punya cache di staging, sehingga belum teruji data.

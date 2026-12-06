@@ -19,7 +19,7 @@ class Account extends Model {
     protected $guarded           = ['id'];
 
     /**
-     * `balance_amount` adalah cermin internal saldo buku besar (Finance Fase 5, Task 10.1, keputusan U-5-39): tidak ikut
+     * `balance_amount` adalah cermin internal saldo buku besar (Finance Fase 5, Task 10.1, keputusan U-5-48): tidak ikut
      * `toArray()`/JSON, sehingga tidak terkirim ke klien lewat relasi akun pada halaman dokumen lain, daftar Akun, atau
      * log audit. Pembacaan internal memakai atribut atau query langsung.
      *
@@ -61,7 +61,7 @@ class Account extends Model {
     }
 
     /**
-     * Kolom yang dicatat di log audit: tanpa cermin saldo (U-5-39).
+     * Kolom yang dicatat di log audit: tanpa cermin saldo (U-5-48).
      */
     public function logableFields() {
         return $this->getDefaultLogableField(['balance_amount']);

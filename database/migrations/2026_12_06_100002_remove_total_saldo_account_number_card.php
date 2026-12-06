@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Menghapus kartu dasbor "Total Saldo Account" (Finance Fase 5, Task 10.1, keputusan U-5-39, 6 Desember 2026):
+     * Menghapus kartu dasbor "Total Saldo Account" (Finance Fase 5, Task 10.1, keputusan U-5-48, 6 Desember 2026):
      * kartu itu menjumlahkan `accounts.balance_amount`, yang kini memuat saldo buku besar semua akun dan tidak boleh
      * terbaca tanpa izin Buku Besar. Hanya kartu yang cocok persis (nama, model Akun, jumlahkan `balance_amount`) yang
      * dihapus, berikut widget dasbor yang menunjuknya. Idempoten dan aman bila kartu tidak ada.
