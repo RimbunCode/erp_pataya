@@ -3,20 +3,26 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
+use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LegacySsoController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
-use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\SetupUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Middleware\NoReferrer;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['guest', 'lang'])->group(function () {
-    Route::get('register', [RegisteredUserController::class, 'create'])
-        ->name('register');
+    // Tidak ada pendaftaran bebas: akun hanya diaktifkan lewat tautan bertanda tangan di email undangan.
+    Route::middleware(NoReferrer::class)->group(function () {
+        Route::get('invitation/{user}/{hash}', [InvitationController::class, 'show'])
+            ->name('invitation.show');
 
-    Route::post('register', [RegisteredUserController::class, 'store']);
+        Route::post('invitation/{user}/{hash}', [InvitationController::class, 'store'])
+            ->middleware('throttle:6,1')
+            ->name('invitation.accept');
+    });
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');

@@ -80,6 +80,18 @@ describe("Auth Login", () => {
     errorSpy.mockRestore();
   });
 
+  it("tidak menawarkan pendaftaran: route register sudah tidak ada", () => {
+    const route = vi.spyOn(window, "route");
+
+    render(<Login errors={{}} />);
+
+    expect(route).not.toHaveBeenCalledWith("register");
+    expect(
+      screen.queryByText("auth.login.registerLink"),
+    ).not.toBeInTheDocument();
+    route.mockRestore();
+  });
+
   it("checkbox remember tetap ter-render dengan label & bisa dicentang", async () => {
     const user = userEvent.setup({ delay: null });
     const { setData } = setupUseForm();

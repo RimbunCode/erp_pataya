@@ -3,6 +3,7 @@
 namespace App\Services\Core\PrintTemplate;
 
 use App\Models\Core\PrintTemplate;
+use App\Services\Core\Lookup\LookupRelations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
@@ -236,7 +237,7 @@ class ExampleDataService {
 
         foreach ($parts as $relation) {
             // Check if method exists on current model
-            if (! \method_exists($currentModel, $relation)) {
+            if (! LookupRelations::isDeclared($currentModel::class, $relation) || ! \method_exists($currentModel, $relation)) {
                 return false;
             }
 

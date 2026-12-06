@@ -24,6 +24,7 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Settlement\PartyLineBackfillLog;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Database\Eloquent\Model;
@@ -88,6 +89,16 @@ trait BuildsFinanceFixtures {
         Auth::login($this->user);
 
         $this->isolateBackfillLogDirectory();
+    }
+
+    /**
+     * Untuk test aturan cabang: `$this->branch` menjadi cabang biasa dan pengguna belum terafiliasi ke cabang mana pun,
+     * sehingga test sendiri yang menentukan kepemilikan cabangnya.
+     */
+    protected function useUnaffiliatedUser(): void {
+        $this->user->branches()->detach();
+        $this->branch->update(['is_main_branch' => false]);
+        BranchScopeCache::forget();
     }
 
     /**

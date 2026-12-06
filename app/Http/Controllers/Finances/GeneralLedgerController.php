@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finances;
 
 use App\Http\Controllers\Controller;
 use App\Models\Finances\GeneralLedger;
+use App\Models\Scopes\DataTableScope;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -21,6 +22,11 @@ class GeneralLedgerController extends Controller {
     }
 
     public function show(GeneralLedger $generalLedger) {
+        // Aturan cabang yang sama dengan daftar: baris cabang lain tidak bisa dibuka lewat id.
+        $visible = GeneralLedger::query()->whereKey($generalLedger->getKey());
+        DataTableScope::applyBranchFilter($visible);
+        abort_unless($visible->exists(), 404);
+
         $this->setBreadcrumbs($generalLedger);
         $generalLedger->showDetail();
 

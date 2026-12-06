@@ -15,11 +15,14 @@ use App\Models\Model as AppModel;
 use App\Models\User\User;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CreatesModuleSettingTables;
 use Tests\TestCase;
 
@@ -29,11 +32,16 @@ use Tests\TestCase;
  * kompleksitas model produksi seperti SalesOrder::items dll).
  */
 class EmailPreviewTestDocument extends AppModel {
-    use DataTable, HasUlids;
+    use DataTable, HasUlids, SoftDeletes;
 
-    protected $table            = 'email_preview_test_documents';
-    protected $guarded          = ['id'];
-    public string $translateKey = 'test.emailPreviewTestDocument';
+    protected $table               = 'email_preview_test_documents';
+    protected $guarded             = ['id'];
+    public string $translateKey    = 'test.emailPreviewTestDocument';
+    protected array $configColumns = ['customer'];
+
+    public function customer() {
+        return $this->belongsTo(User::class, 'customer_id');
+    }
 }
 
 class EmailPreviewTestDocumentController extends Controller {
@@ -321,6 +329,61 @@ class EmailPreviewControllerTest extends TestCase {
 
         $response->assertOk();
         $response->assertJson(['recipient' => null]);
+    }
+
+    private function previewRecipient(EmailPreviewTestDocument $document, string $path): TestResponse {
+        $emailTemplate = EmailTemplate::create([
+            'name'           => 'Notif Doc',
+            'model'          => EmailPreviewTestDocument::class,
+            'name_model'     => 'EmailPreviewTestDocument',
+            'subject'        => 'Halo',
+            'body_html'      => '<p>Halo</p>',
+            'recipient_path' => $path,
+        ]);
+
+        return $this->actingAs(User::factory()->create())
+            ->withSession(['permissions' => $this->makePermissions()])
+            ->getJson(route('_test.emailPreviewDoc.email.preview', ['id' => $document->id, 'emailTemplate' => $emailTemplate->id]));
+    }
+
+    public function test_preview_reads_recipient_through_a_declared_relation(): void {
+        $customer = User::factory()->create(['email' => 'pelanggan@example.test']);
+        $document = $this->createDocument(['customer_id' => $customer->id]);
+
+        $this->previewRecipient($document, 'customer.email')->assertOk()->assertJson(['recipient' => 'pelanggan@example.test']);
+    }
+
+    /**
+     * Perbaikan keamanan 5 Desember 2026: `recipient_path` buatan pengguna tidak boleh memanggil method model.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function methodRecipientPaths(): array {
+        return [
+            'delete dokumen'                => ['delete'],
+            'hapus permanen dokumen'        => ['forceDeleteQuietly'],
+            'hapus permanen lewat relasi'   => ['customer.forceDeleteQuietly'],
+            'hapus permanen lewat wildcard' => ['customer.*.forceDeleteQuietly'],
+            'segmen khusus data_get'        => ['customer.{first}.forceDeleteQuietly'],
+        ];
+    }
+
+    #[DataProvider('methodRecipientPaths')]
+    public function test_recipient_path_never_calls_a_model_method(string $path): void {
+        $customer = User::factory()->create();
+        $document = $this->createDocument(['customer_id' => $customer->id]);
+
+        $this->previewRecipient($document, $path)->assertOk()->assertJson(['recipient' => null]);
+
+        $this->assertTrue(DB::table('email_preview_test_documents')->where('id', $document->id)->whereNull('deleted_at')->exists());
+        $this->assertTrue(DB::table('users')->where('id', $customer->id)->whereNull('deleted_at')->exists());
+    }
+
+    public function test_recipient_path_never_returns_a_hidden_column(): void {
+        $customer = User::factory()->create();
+        $document = $this->createDocument(['customer_id' => $customer->id]);
+
+        $this->previewRecipient($document, 'customer.password')->assertOk()->assertJson(['recipient' => null]);
     }
 
     public function test_preview_reports_has_generated_pdf_when_fileable_marked(): void {

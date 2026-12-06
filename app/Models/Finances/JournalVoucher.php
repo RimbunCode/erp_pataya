@@ -5,6 +5,7 @@ namespace App\Models\Finances;
 use App\Models\Model;
 use App\Services\Finances\JournalVoucherService;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -21,7 +22,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * penulisan lewat relasi bernama `lines` di `app/` sebagai penulisan GL.
  */
 class JournalVoucher extends Model {
-    use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
+    // `GuardsGenericLookup`: baris jurnal manual (akun dan nilai) setara buku besar pada endpoint lookup.
+    use DataTable, GuardsGenericLookup, HasFactory, HasUlids, SoftDeletes, Submitable;
 
     public static string $service              = JournalVoucherService::class;
     public string $formComponent               = 'Finances/JournalVouchers/Form';

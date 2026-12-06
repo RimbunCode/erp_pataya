@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Support\Carbon;
 
 /**
@@ -12,6 +14,7 @@ use Illuminate\Support\Carbon;
  */
 class WorkOrderMonitoringRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_work_orders';
     protected $guarded                      = ['*'];
@@ -113,5 +116,14 @@ class WorkOrderMonitoringRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return AssetService::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

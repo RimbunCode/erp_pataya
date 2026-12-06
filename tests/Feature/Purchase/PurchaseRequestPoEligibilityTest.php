@@ -7,6 +7,7 @@ use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\Branch;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
@@ -36,7 +37,10 @@ class PurchaseRequestPoEligibilityTest extends TestCase {
         }
 
         PurchaseRequest::initPermissions();
-        $this->actingAs(User::factory()->create());
+        // SEC-5: listing cabang gagal-tertutup; baris uji tanpa cabang, jadi user uji berafiliasi ke cabang utama.
+        $user = User::factory()->create();
+        $user->branches()->attach(Branch::create(['name' => 'Kantor Pusat', 'code' => 'PUSAT', 'is_main_branch' => true])->id);
+        $this->actingAs($user);
     }
 
     private function makeRequest(FormStatus $status, float $quantity = 10, float $orderedQuantity = 0): PurchaseRequest {

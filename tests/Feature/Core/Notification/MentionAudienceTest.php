@@ -205,6 +205,19 @@ class MentionAudienceTest extends TestCase {
         $this->assertSame([], $allowed);
     }
 
+    /** Alamat pelanggan yang bertanda `is_main_branch` (mis. hasil `CustomerMigrator`) bukan cabang utama perusahaan. */
+    public function test_resolver_ignores_a_customer_address_flagged_as_main_branch(): void {
+        $documentBranch = $this->makeBranch();
+        $customerMain   = $this->makeBranch(isMain: true);
+        DB::table('branches')->where('id', $customerMain)->update(['branchable_type' => 'App\\Models\\Sales\\Customer', 'branchable_id' => (string) Str::ulid()]);
+        $user = $this->userInBranch($customerMain);
+        $this->grantWarehouseAccess($user);
+
+        $warehouse = $this->makeWarehouse($documentBranch, 'WH-BRANCH-3');
+
+        $this->assertSame([], app(MentionAudienceResolver::class)->readableBy(Warehouse::class, $warehouse, [(string) $user->id]));
+    }
+
     /**
      * Model tanpa HasBranch (AssetService) tidak boleh ikut tersaring filter cabang:
      * tidak ada kolom cabang untuk dibandingkan, jadi kandidat dari cabang mana pun

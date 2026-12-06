@@ -11,6 +11,7 @@ use App\Models\User\User;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -53,6 +54,22 @@ class LegacySsoControllerTest extends TestCase {
 
         $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    public function test_invited_user_cannot_sign_in_through_legacy_sso(): void {
+        Notification::fake();
+
+        User::factory()->create([
+            'email'    => 'invited@example.com',
+            'password' => null,
+            'status'   => FormStatus::INVITED,
+        ]);
+
+        $response = $this->post('/auth/legacy-sso', ['token' => $this->signedToken('invited@example.com')]);
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('status');
+        $this->assertGuest();
     }
 
     public function test_token_can_only_be_used_once(): void {

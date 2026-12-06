@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,7 +48,8 @@ class LegacySsoController extends Controller {
 
         $user = User::where('email', $email)->first();
 
-        if (! $user || $user->status === FormStatus::INACTIVE) {
+        // Akun undangan hanya aktif lewat tautan undangan (SEC-12), jadi SSO tidak boleh memasukkannya.
+        if (! $user || \in_array($user->status, [FormStatus::INACTIVE, FormStatus::INVITED], true)) {
             return redirect()->route('login')->withErrors([
                 'status' => __('auth.failed'),
             ]);
@@ -57,7 +59,7 @@ class LegacySsoController extends Controller {
 
         $request->session()->regenerate();
 
-        $request->session()->put('currentBranch', $user->default_branch_id);
+        BranchAccess::activate($request->session(), $user);
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

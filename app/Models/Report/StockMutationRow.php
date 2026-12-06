@@ -2,9 +2,11 @@
 
 namespace App\Models\Report;
 
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Services\Report\StockMutation\TransactionTypeLabeler;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\HasBranch;
 
 /**
@@ -16,6 +18,7 @@ use App\Traits\HasBranch;
  */
 class StockMutationRow extends Model {
     use DataTable, HasBranch;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_stock_mutations';
     protected $guarded                      = ['*'];
@@ -92,5 +95,14 @@ class StockMutationRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return StockLedgerEntry::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

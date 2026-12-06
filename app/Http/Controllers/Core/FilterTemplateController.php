@@ -9,6 +9,8 @@ use App\Http\Requests\Core\UpdateFilterTemplateRequest;
 use App\Models\Core\SavedFilter;
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\Lookup\LookupGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +123,8 @@ class FilterTemplateController extends Controller {
      * BOLEH draft/belum tersimpan. Murni read, tidak menyimpan/mengubah apa pun.
      */
     public function preview(PreviewFilterTemplateRequest $request): JsonResponse {
+        // Preview membaca baris model mana pun: izin dan cabang model terjaga berlaku seperti endpoint lookup.
+        LookupGuard::activate($request);
         /** @var class-string $model */
         $model   = $request->input('model');
         $columns = $model::getColumns(1);
@@ -130,8 +134,11 @@ class FilterTemplateController extends Controller {
         (new FilterEvaluator($columns))->apply($query, $tree);
 
         if ($sort = $request->input('sort')) {
-            $desc = str_starts_with($sort, '-');
-            $query->orderBy($desc ? substr($sort, 1) : $sort, $desc ? 'desc' : 'asc');
+            $desc   = str_starts_with($sort, '-');
+            $column = $desc ? substr($sort, 1) : $sort;
+            if (LookupColumns::match($model, $column) !== null) {
+                $query->orderBy($column, $desc ? 'desc' : 'asc');
+            }
         }
 
         // Kolom dibatasi show=true di getColumns (kolom yg memang tampil di

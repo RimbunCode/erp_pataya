@@ -2,8 +2,10 @@
 
 namespace App\Models\Report;
 
+use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 
 /**
  * Baris Laporan Anggota Tim: pembacaan read-only atas view report_team_activities, satu baris
@@ -11,6 +13,7 @@ use App\Traits\DataTable;
  */
 class TeamActivityRow extends Model {
     use DataTable;
+    use GuardsGenericLookup;
 
     protected $table                        = 'report_team_activities';
     protected $guarded                      = ['*'];
@@ -85,5 +88,14 @@ class TeamActivityRow extends Model {
 
     public function canDelete() {
         return false;
+    }
+
+    /** Aturan akses endpoint lookup sama dengan halaman laporannya (`ReportAccess` pada modul sumber). */
+    public static function lookupPermissionModel(): string {
+        return AssetService::class;
+    }
+
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
     }
 }

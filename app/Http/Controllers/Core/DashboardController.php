@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Core\Dashboard;
 use App\Models\Model;
+use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -59,6 +61,8 @@ class DashboardController extends Controller {
      * bisa difilter/diurutkan dari sini).
      */
     public function quickList(Request $request) {
+        // Pembatasan cabang model terjaga (mis. buku besar) sama dengan endpoint lookup.
+        LookupGuard::activate($request);
         // Feedback user: model class di BODY (bukan URL segment) — pola
         // umum REST utk data request, dan tak perlu whitelist regex `.*`
         // route hanya utk menampung backslash namespace PHP.
@@ -97,7 +101,11 @@ class DashboardController extends Controller {
             ? 'created_at'
             : ($hasKeyCol ? $keyName : null);
 
-        $sortBy = ($config['sort_by'] ?? null) && Schema::hasColumn($table, $config['sort_by'])
+        // Kolom dari request hanya kolom model yang tidak `$hidden` (password, token tidak bisa dibaca, disaring,
+        // maupun diurutkan).
+        $allowedColumns = LookupColumns::of($modelClass);
+
+        $sortBy = \in_array($config['sort_by'] ?? null, $allowedColumns, true)
             ? $config['sort_by']
             : $defaultSort;
 
@@ -118,7 +126,7 @@ class DashboardController extends Controller {
         $requested  = collect($config['columns'] ?? []);
 
         $physicalColumns = $requested
-            ->filter(fn ($col) => Schema::hasColumn($table, $col))
+            ->filter(fn ($col) => \in_array($col, $allowedColumns, true))
             ->values();
 
         $relationColumns = $requested
@@ -143,7 +151,7 @@ class DashboardController extends Controller {
         }
 
         foreach ($config['filters'] ?? [] as [$field, $operator, $value]) {
-            if (! Schema::hasColumn($table, $field)) {
+            if (! \in_array($field, $allowedColumns, true)) {
                 continue;
             }
             $method = self::FILTER_OPERATORS[$operator] ?? null;

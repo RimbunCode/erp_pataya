@@ -3,6 +3,7 @@
 namespace App\Models\Finances;
 
 use App\Models\Model;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * saat voucher disetujui dan diposting `JournalService`.
  */
 class JournalVoucherItem extends Model {
-    use HasFactory, HasUlids, SoftDeletes;
+    use GuardsGenericLookup, HasFactory, HasUlids, SoftDeletes;
 
     public static $parentRelation = 'journalVoucher';
 
@@ -48,6 +49,15 @@ class JournalVoucherItem extends Model {
             'order' => 3,
         ],
     ];
+
+    /**
+     * Tanpa entri izin sendiri, jadi mengikuti izin `select` dokumen induk.
+     *
+     * @return class-string
+     */
+    public static function lookupPermissionModel(): string {
+        return JournalVoucher::class;
+    }
 
     public static function templateLink() {
         return ':account';
