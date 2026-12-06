@@ -968,6 +968,23 @@ class TaxSummaryReportTest extends TestCase {
         }
     }
 
+    public function test_a_soft_deleted_invoice_with_a_ppn_line_stays_out_of_the_faktur_reconciliation(): void {
+        // Perilaku sebelum optimasi (Task 9.1): populasi rekonsiliasi hanya faktur yang belum dihapus (`deleted_at` null),
+        // baik yang masuk lewat nomor seri Faktur Pajak maupun yang masuk lewat baris PPN jurnalnya.
+        $this->salesInvoice('2026-12-02', 1_200_000, faktur: 'F-OK');
+        $withSerial = $this->salesInvoice('2026-12-03', 2_400_000, faktur: 'F-DEL');
+        $booked     = $this->salesInvoice('2026-12-04', 600_000);
+        DB::table('sales_invoices')->whereIn('id', [$withSerial->id, $booked->id])->update(['deleted_at' => now()]);
+
+        $faktur = $this->summary()['faktur'];
+
+        $this->assertSame('132000.0000', $faktur['faktur'], 'Hanya faktur yang belum dihapus.');
+        $this->assertSame('462000.0000', $faktur['ledger'], 'PPN keluaran bagian jurnal tetap memuat jurnal faktur yang dihapus.');
+        $this->assertSame(1, $faktur['documents']);
+        $this->assertSame('-330000.0000', $faktur['difference']);
+        $this->assertSame(['other' => '-330000.0000'], array_column($faktur['components'], 'amount', 'key'), 'Selisihnya tampil sebagai faktur yang tidak lagi ada, bukan sebagai sebab faktur lain.');
+    }
+
     public function test_the_report_does_not_depend_on_the_chunk_size_with_every_kind_of_difference_present(): void {
         $this->salesInvoice('2026-12-02', 1_200_000, faktur: 'F-OK');
         $this->salesInvoice('2026-12-03', 2_400_000);
