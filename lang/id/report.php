@@ -217,8 +217,9 @@ return [
             'invalid_buckets' => 'Batas umur harus :count bilangan bulat yang naik, dari 1 sampai :max hari.',
         ],
         'party_statement' => [
-            'choose_party' => 'Pilih pihak lebih dulu.',
-            'kpi'          => [
+            'choose_party'  => 'Pilih pihak lebih dulu.',
+            'party_limited' => ':label (hanya :limit pertama menurut nama)',
+            'kpi'           => [
                 'total_line' => 'Jumlah Baris',
                 'opening'    => 'Saldo Awal',
                 'debit'      => 'Total Debit',
@@ -383,9 +384,10 @@ return [
         ],
         'check' => [
             'aging_control' => [
-                'name'    => 'Total umur sama dengan saldo akun kontrol buku besar',
-                'skipped' => 'Tidak diperiksa pada laporan per cabang: saldo akun kontrol per cabang tidak lengkap karena jurnal otomatis belum membawa cabang. Buka laporan semua cabang untuk mencocokkan.',
-                'failed'  => 'Saldo akun kontrol dikurangi total umur: :difference. Rincian: :components',
+                'name'          => 'Total umur sama dengan saldo akun kontrol buku besar',
+                'skipped'       => 'Tidak diperiksa pada laporan per cabang: saldo akun kontrol per cabang tidak lengkap karena jurnal otomatis belum membawa cabang. Buka laporan semua cabang untuk mencocokkan.',
+                'no_permission' => 'Pencocokan dengan akun kontrol hanya ditampilkan bagi pengguna dengan izin melihat Buku Besar.',
+                'failed'        => 'Saldo akun kontrol dikurangi total umur: :difference. Rincian: :components',
             ],
             'status' => [
                 'ok'      => 'sesuai',
@@ -438,6 +440,7 @@ return [
         'notice' => [
             'aging_branch'           => 'Laporan per cabang memakai cabang pada dokumen (faktur, retur, dan pembayaran). Dokumen tanpa cabang serta jurnal di luar dokumen itu tidak termasuk. Laporan semua cabang lengkap.',
             'aging_no_control'       => 'Belum ada akun kontrol untuk sisi ini. Periksa peran akun pada Posting Profile.',
+            'aging_terms_current'    => 'Jatuh tempo dan jumlah termin dibaca menurut keadaan sekarang. Termin yang diubah sesudah tanggal laporan membuat pembagian umur berbeda dari keadaan saat itu.',
             'legacy_payments'        => ':count pembayaran lama belum punya alokasi, sehingga pembagian umur bergantung pada pemindahan data (finance:backfill-allocations): tagihannya dapat tampil belum dikurangi dan pembayarannya tampil sebagai uang muka.',
             'returns_without_credit' => ':count retur belum punya nota kredit. Bila retur itu mengurangi faktur asalnya, faktur tersebut di sini tampil belum dikurangi dan returnya tampil sebagai kredit terbuka.',
             'settlement_off'         => 'Sakelar jurnal pelunasan masih mati.',

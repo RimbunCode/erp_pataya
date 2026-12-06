@@ -40,7 +40,7 @@ use Tests\TestCase;
 class AgingReportTest extends TestCase {
     use BuildsFinanceFixtures, BuildsLedgerReports, BuildsPartyReports, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
 
-    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class];
+    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class, GeneralLedger::class];
 
     protected function setUp(): void {
         parent::setUp();
@@ -146,8 +146,90 @@ class AgingReportTest extends TestCase {
 
         $this->assertSame('150.0000', $totals['total']);
         $this->assertSame('150.0000', $this->aging()['reconciliation']['gl']);
-        // Kelebihan 30 dipangkas dari termin tertua: 10 (lewat) dan 40 (belum).
-        $this->assertSame(['43.3333', '33.3333', '73.3334'], [$totals['bucket_3'], $totals['bucket_1'], $totals['not_due']]);
+        // Faktur pertama: kurang 0,0001 (sisa pembulatan, U-5-36) masuk termin terakhir. Faktur kedua: kelebihan 30
+        // dipangkas dari termin terakhir (belum jatuh tempo tinggal 10, termin Oktober utuh 40).
+        $this->assertSame(['73.3333', '33.3333', '43.3334'], [$totals['bucket_3'], $totals['bucket_1'], $totals['not_due']]);
+    }
+
+    /**
+     * @return array<string, array{0: float, 1: bool}> kekurangan jumlah termin, dan apakah ia masuk termin terakhir
+     */
+    public static function shortfalls(): array {
+        return [
+            'seperumpama sen'         => [0.0001, true],
+            'setengah sen'            => [0.005, true],
+            'tepat di bawah satu sen' => [0.0099, true],
+            'tepat satu sen'          => [0.01, false],
+            'dua sen'                 => [0.02, false],
+        ];
+    }
+
+    #[DataProvider('shortfalls')]
+    public function test_a_term_shortfall_below_one_cent_joins_the_last_term(float $shortfall, bool $rounding): void {
+        // Faktur 1 September (91 hari) dengan termin 50 (20 Oktober, lewat 42 hari) dan 50 dikurangi kekurangan (15 Desember).
+        $this->invoice(100, '2026-09-01', [['2026-10-20', 50], ['2026-12-15', 50 - $shortfall]]);
+
+        $totals = $this->aging()['totals'];
+
+        $this->assertSame('100.0000', $totals['total']);
+        $this->assertSame('50.0000', $totals['bucket_2']);
+        // Sisa pembulatan masuk termin terakhir (belum jatuh tempo); kekurangan sen penuh jatuh tempo pada tanggal faktur.
+        $this->assertSame($rounding ? ['0.0000', '50.0000'] : [number_format($shortfall, 4, '.', ''), number_format(50 - $shortfall, 4, '.', '')], [$totals['bucket_over'], $totals['not_due']]);
+    }
+
+    #[DataProvider('shortfalls')]
+    public function test_a_term_shortfall_is_judged_by_what_is_left_after_a_partial_payment(float $shortfall, bool $rounding): void {
+        $invoice = $this->invoice(100, '2026-09-01', [['2026-10-20', 50], ['2026-12-15', 50 - $shortfall]]);
+        // Pembayaran 60: termin pertama lunas dan 10 dari termin kedua; kekurangan tidak tersentuh.
+        $this->receive($invoice, 60, '2026-11-05');
+
+        $totals = $this->aging()['totals'];
+
+        $this->assertSame('40.0000', $totals['total']);
+        $this->assertSame($rounding ? ['0.0000', '40.0000'] : [number_format($shortfall, 4, '.', ''), number_format(40 - $shortfall, 4, '.', '')], [$totals['bucket_over'], $totals['not_due']]);
+
+        // Pembayaran 39,99 melunasi semua termin (49,99 atau kurang); yang tersisa 0,01 itu seluruhnya dari sisa pembulatan
+        // atau dari kekurangan menurut besarnya.
+        $this->receive($invoice->fresh(), 39.99, '2026-11-20');
+        $left = $this->aging()['totals'];
+        $this->assertSame('0.0100', $left['total']);
+        $this->assertSame($rounding ? ['0.0000', '0.0100'] : ['0.0100', '0.0000'], [$left['bucket_over'], $left['not_due']]);
+    }
+
+    public function test_excess_terms_are_cut_from_the_last_term_while_partly_paid(): void {
+        $invoice = $this->invoice(100, '2026-08-01', [['2026-08-10', 60], ['2026-10-20', 30], ['2026-12-15', 30]]);
+        $this->receive($invoice, 70, '2026-11-10');
+        $buckets = fn (array $totals): array => [$totals['bucket_over'], $totals['bucket_2'], $totals['bucket_1'], $totals['not_due'], $totals['total']];
+
+        // Termin pertama lunas, termin kedua tersisa 20, termin terakhir 30 dipangkas kelebihan 20.
+        $this->assertSame(['0.0000', '20.0000', '0.0000', '10.0000', '30.0000'], $buckets($this->aging()['totals']));
+
+        // Kelebihan melebihi termin terakhir: pemangkasan mundur ke termin sebelumnya.
+        $this->terms($invoice, [['2026-08-10', 80], ['2026-10-20', 40], ['2026-12-15', 30]]);
+        $this->assertSame(['10.0000', '20.0000', '0.0000', '0.0000', '30.0000'], $buckets($this->aging()['totals']));
+    }
+
+    public function test_the_part_without_a_term_falls_due_on_the_invoice_date_while_partly_paid(): void {
+        // 100 dengan termin 30 + 50: 20 tidak bertermin, jatuh tempo pada tanggal faktur (1 September, lewat 91 hari).
+        $invoice = $this->invoice(100, '2026-09-01', [['2026-10-20', 30], ['2026-12-15', 50]]);
+        $this->receive($invoice, 45, '2026-11-05');
+        $buckets = fn (array $totals): array => [$totals['bucket_over'], $totals['bucket_3'], $totals['bucket_2'], $totals['not_due'], $totals['total']];
+
+        // Pembayaran mengisi termin tersimpan dulu: termin pertama lunas, termin kedua tersisa 35.
+        $this->assertSame(['20.0000', '0.0000', '0.0000', '35.0000', '55.0000'], $buckets($this->aging()['totals']));
+        $this->assertSame(['0.0000', '20.0000', '0.0000', '35.0000', '55.0000'], $buckets($this->aging(['as_of' => '2026-11-10'])['totals']));
+
+        // Sesudah semua termin penuh, pembayaran berikutnya baru mengurangi bagian tak bertermin.
+        $this->receive($invoice->fresh(), 45, '2026-11-20');
+        $this->assertSame(['10.0000', '0.0000', '0.0000', '0.0000', '10.0000'], $buckets($this->aging()['totals']));
+    }
+
+    public function test_a_past_date_warns_that_terms_are_read_as_they_are_now(): void {
+        $this->assertContains('aging_terms_current', array_column($this->aging(['as_of' => '2026-11-30'])['notices'], 'key'));
+        $this->assertNotContains('aging_terms_current', array_column($this->aging()['notices'], 'key'));
+        $this->assertNotContains('aging_terms_current', array_column($this->aging(['as_of' => '2026-12-31'])['notices'], 'key'));
+        $csv = $this->actingWithAccess(self::GRANTS)->downloadCsv('receivable_aging', ['as_of' => '2026-11-30', 'fiscal_period_id' => '', 'branch_id' => '']);
+        $this->assertStringContainsString(__('report.finance.notice.aging_terms_current'), $this->csvText($csv));
     }
 
     public function test_the_bucket_limits_come_from_the_finance_setting(): void {
@@ -280,7 +362,7 @@ class AgingReportTest extends TestCase {
         Notification::fake();
         $payload = ['report' => 'receivable_aging', 'kpi_rows' => 1, 'table_rows' => 1, 'check' => 'aging_control', 'url' => 'http://localhost/reports/receivable-aging'];
 
-        $this->actingWithAccess([SalesInvoice::class])->post(route('reports.issues.store'), $payload, ['Accept' => 'application/json'])->assertCreated();
+        $this->actingWithAccess([SalesInvoice::class, GeneralLedger::class])->post(route('reports.issues.store'), $payload, ['Accept' => 'application/json'])->assertCreated();
     }
 
     public function test_data_without_allocations_is_flagged_and_still_totals_the_control_account(): void {

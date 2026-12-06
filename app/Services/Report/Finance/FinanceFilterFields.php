@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
  * modul pemiliknya; pilihan cabang hanya ada bila pengguna memang bebas memilih (U-5-2).
  */
 final class FinanceFilterFields {
+    /** Jumlah pilihan pihak pada filter buku besar pihak; pihak lain tetap terbuka lewat tautan. */
+    public const PARTY_OPTION_LIMIT = 500;
+
     public function __construct(
         private readonly FinanceBranchScope $branches,
         private readonly LedgerReferenceResolver $references,
@@ -99,8 +102,14 @@ final class FinanceFilterFields {
         $side     = $filter->side();
         $selected = $filter->partyId();
         $options  = [];
+        $label    = __("report.filter.{$side->value}_party");
         if ($this->references->allowed($permissions, $side->partyClass(), Permission::Select)) {
-            $options = $this->parties($side->partyClass(), $filter->branchId());
+            // Satu lebih banyak dari batas, untuk mengetahui apakah daftarnya terpotong.
+            $options = $this->parties($side->partyClass(), $filter->branchId(), self::PARTY_OPTION_LIMIT + 1);
+            if (\count($options) > self::PARTY_OPTION_LIMIT) {
+                array_pop($options);
+                $label = __('report.finance.party_statement.party_limited', ['label' => $label, 'limit' => self::PARTY_OPTION_LIMIT]);
+            }
         }
         if ($selected !== null && ! \in_array($selected, array_column($options, 'value'), true)) {
             $name      = app(PartyDirectory::class)->names($side, [$selected], $permissions)[$selected] ?? $selected;
@@ -108,7 +117,7 @@ final class FinanceFilterFields {
         }
 
         return [
-            $this->select('party_id', __("report.filter.{$side->value}_party"), $options),
+            $this->select('party_id', $label, $options),
             ...$this->withDefaults($this->period(), $filter->defaults(), ['date_from' => ['date_to'], 'date_to' => ['date_from']]),
             ...$this->branch(),
         ];
@@ -260,16 +269,19 @@ final class FinanceFilterFields {
      * Pihak yang muncul di buku besar pada cabang efektif.
      *
      * @param  class-string  $model  salah satu `LedgerReferenceResolver::PARTY_MODELS`
-     * @return list<array{value: string, label: string}>
+     * @param  int|null  $limit  null = semua
+     * @return list<array{value: string, label: string}> urut nama
      */
-    private function parties(string $model, ?string $branchId): array {
+    private function parties(string $model, ?string $branchId, ?int $limit = null): array {
         $inLedger = DB::table('general_ledgers')
             ->select('partyable_id')
             ->whereNull('deleted_at')
             ->where('partyable_type', $model)
             ->when($branchId !== null, fn (Builder $query) => $query->where('branch_id', $branchId));
 
-        return $model::query()->whereIn('id', $inLedger)->orderBy('name')->get()
+        return $model::query()->whereIn('id', $inLedger)->orderBy('name')->orderBy('id')
+            ->when($limit !== null, fn ($query) => $query->limit($limit))
+            ->get()
             ->map(fn ($party) => ['value' => (string) $party->getKey(), 'label' => (string) $party->name])->values()->all();
     }
 

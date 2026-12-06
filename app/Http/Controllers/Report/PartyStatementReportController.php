@@ -41,15 +41,16 @@ class PartyStatementReportController extends Controller {
     private function statement(PartySide $side, Request $request, ReportFilterStore $filterStore, PartyStatementReport $report, FinanceFilterFields $fields): Response {
         $this->authorizePartyReport($request, $side);
 
+        $permissions = PermissionChecker::forUser($request);
+
         [$values, $filter] = $this->resolveFinanceFilter(
             $request,
             $filterStore,
             $side->statementKey(),
             PartyStatementFilter::KEYS,
-            fn (array $values) => PartyStatementFilter::fromValues($values, $side),
+            fn (array $values) => PartyStatementFilter::fromValues($values, $side, $permissions),
         );
 
-        $permissions = PermissionChecker::forUser($request);
         // Dibatasi agar offset tidak melampaui bilangan bulat.
         $page = $request->query('page');
         $page = min(max(1, \is_string($page) ? (int) $page : 1), 1_000_000);

@@ -2,9 +2,11 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Models\Finances\Journal;
 use App\Services\Core\PermissionChecker;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\PartyLedgerService;
+use App\Services\Report\ReportAccess;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Generator;
@@ -16,8 +18,10 @@ use stdClass;
  * dengan saldo berjalan, dari `PartyLedgerService`. Halaman berukuran tetap dan ekspor berjalan per potongan.
  *
  * Saldo disajikan positif = masih terutang. Cabang menyaring cabang BARIS jurnal, seperti Buku Besar, sehingga laporan
- * per cabang tidak memuat jurnal otomatis (G1) dan memperingatkannya. Nomor dan tautan jurnal serta dokumen sumber
- * mengikuti izin modul pemiliknya, begitu pula nama pihak (U-5-7). Izin laporan dan cabang sudah diperiksa pemanggil.
+ * per cabang tidak memuat jurnal otomatis (G1) dan memperingatkannya. Nomor dan nama akun, kode dan tautan jurnal, serta
+ * deskripsi baris hanya dikirim bagi yang boleh melihat Buku Besar (U-5-30); tautan jurnal tetap mensyaratkan `read`
+ * Journal. Nomor dan tautan dokumen sumber serta nama pihak mengikuti izin modul pemiliknya (U-5-7). Izin modul faktur
+ * dan cabang sudah diperiksa pemanggil.
  */
 final class PartyStatementReport {
     public const PER_PAGE = 50;
@@ -34,27 +38,29 @@ final class PartyStatementReport {
      * @return array<string, mixed>
      */
     public function page(PartyStatementFilter $filter, int $page, PermissionChecker $permissions): array {
-        $page = max(1, $page);
+        $page         = max(1, $page);
+        $ledgerDetail = ReportAccess::canReadLedger($permissions);
         if ($filter->partyId() === null) {
             return [
-                'party'   => null,
-                'rows'    => [],
-                'opening' => null,
-                'carried' => null,
-                'closing' => null,
-                'debit'   => null,
-                'credit'  => null,
-                'page'    => 1,
-                'perPage' => self::PER_PAGE,
-                'total'   => 0,
-                'kpi'     => [],
-                'checks'  => [],
-                'notices' => $this->reportNotices($filter, $permissions),
+                'ledgerDetail' => $ledgerDetail,
+                'party'        => null,
+                'rows'         => [],
+                'opening'      => null,
+                'carried'      => null,
+                'closing'      => null,
+                'debit'        => null,
+                'credit'       => null,
+                'page'         => 1,
+                'perPage'      => self::PER_PAGE,
+                'total'        => 0,
+                'kpi'          => [],
+                'checks'       => [],
+                'notices'      => $this->reportNotices($filter, $permissions),
             ];
         }
 
         // Satu transaksi agar saldo awal, baris, dan total berasal dari keadaan yang sama.
-        return DB::transaction(function () use ($filter, $page, $permissions): array {
+        return DB::transaction(function () use ($filter, $page, $permissions, $ledgerDetail): array {
             $ledger  = app(PartyLedgerService::class);
             $totals  = $this->totals($ledger, $filter);
             $offset  = ($page - 1) * self::PER_PAGE;
@@ -62,19 +68,20 @@ final class PartyStatementReport {
             $current = $ledger->statementPage($this->party($filter), $range->from, $range->to, $filter->branchId(), min($offset, $totals['count']), self::PER_PAGE);
 
             return [
-                'party'   => $this->partyInfo($filter, $permissions),
-                'rows'    => $this->lines($filter->side(), $current['rows'], $permissions),
-                'opening' => $totals['opening'],
-                'carried' => $this->present($filter->side(), $current['carried']),
-                'closing' => $totals['closing'],
-                'debit'   => $totals['total_debit'],
-                'credit'  => $totals['total_credit'],
-                'page'    => $page,
-                'perPage' => self::PER_PAGE,
-                'total'   => $totals['count'],
-                'kpi'     => $this->kpi($totals),
-                'checks'  => [],
-                'notices' => $this->reportNotices($filter, $permissions),
+                'ledgerDetail' => $ledgerDetail,
+                'party'        => $this->partyInfo($filter, $permissions),
+                'rows'         => $this->lines($filter->side(), $current['rows'], $permissions),
+                'opening'      => $totals['opening'],
+                'carried'      => $this->present($filter->side(), $current['carried']),
+                'closing'      => $totals['closing'],
+                'debit'        => $totals['total_debit'],
+                'credit'       => $totals['total_credit'],
+                'page'         => $page,
+                'perPage'      => self::PER_PAGE,
+                'total'        => $totals['count'],
+                'kpi'          => $this->kpi($totals),
+                'checks'       => [],
+                'notices'      => $this->reportNotices($filter, $permissions),
             ];
         });
     }
@@ -167,14 +174,15 @@ final class PartyStatementReport {
 
     /**
      * @param  list<array<string, mixed>>  $rows  baris statement `PartyLedgerService`
-     * @return list<array<string, mixed>>
+     * @return list<array<string, mixed>> tanpa izin Buku Besar: tanpa kunci akun, jurnal, dan deskripsi
      */
     private function lines(PartySide $side, array $rows, PermissionChecker $permissions): array {
         if ($rows === []) {
             return [];
         }
 
-        $accounts = DB::table('accounts')
+        $ledgerDetail = ReportAccess::canReadLedger($permissions);
+        $accounts     = ! $ledgerDetail ? collect() : DB::table('accounts')
             ->whereIn('id', array_values(array_unique(array_column($rows, 'account_id'))))
             ->get(['id', 'account_number', 'account_name'])
             ->keyBy('id');
@@ -186,23 +194,36 @@ final class PartyStatementReport {
             'partyable_type' => null,
             'partyable_id'   => null,
         ], $rows), $permissions);
+        $journal  = (new Journal)->getMorphClass();
         $timezone = $this->periods->companyTimezone();
 
-        return array_map(function (array $row) use ($side, $accounts, $references, $timezone): array {
+        return array_map(function (array $row) use ($side, $accounts, $references, $timezone, $ledgerDetail, $journal): array {
+            $source = $references[$row['id']]['source'];
+            // Baris yang sumbernya jurnal itu sendiri: id, nomor, dan tautannya mengenali jurnal itu.
+            if (! $ledgerDetail && $source !== null && $source['type'] === $journal) {
+                $source = [...$source, 'id' => null, 'code' => null, 'url' => null];
+            }
+
+            $line = [
+                'id'      => $row['id'],
+                'date'    => CarbonImmutable::parse($row['transaction_date'], (string) config('app.timezone'))->setTimezone($timezone)->format('Y-m-d H:i'),
+                'source'  => $source,
+                'debit'   => $row['debit'],
+                'credit'  => $row['credit'],
+                'balance' => $this->present($side, $row['running_balance']),
+            ];
+            if (! $ledgerDetail) {
+                return $line;
+            }
+
             $account = $accounts->get($row['account_id']);
 
-            return [
-                'id'            => $row['id'],
-                'date'          => CarbonImmutable::parse($row['transaction_date'], (string) config('app.timezone'))->setTimezone($timezone)->format('Y-m-d H:i'),
+            return $line + [
                 'journalCode'   => $row['journal_code'],
                 'journalUrl'    => $references[$row['id']]['journalUrl'],
-                'source'        => $references[$row['id']]['source'],
                 'accountNumber' => (string) ($account->account_number ?? ''),
                 'accountName'   => (string) ($account->account_name ?? ''),
                 'description'   => $row['description'],
-                'debit'         => $row['debit'],
-                'credit'        => $row['credit'],
-                'balance'       => $this->present($side, $row['running_balance']),
             ];
         }, $rows);
     }

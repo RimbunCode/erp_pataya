@@ -10,6 +10,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Finances\Settlement\PartyLedgerService;
+use App\Services\Report\Finance\FinanceFilterFields;
 use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\Finance\PartyStatementReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +30,7 @@ use Tests\TestCase;
 class PartyStatementReportTest extends TestCase {
     use BuildsFinanceFixtures, BuildsLedgerReports, BuildsPartyReports, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
 
-    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class];
+    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class, GeneralLedger::class];
 
     protected function setUp(): void {
         parent::setUp();
@@ -189,7 +190,7 @@ class PartyStatementReportTest extends TestCase {
     public function test_names_links_and_choices_follow_the_permission_of_their_module(): void {
         $this->invoice(100, '2026-11-01');
 
-        $bare   = $this->statement(grants: [SalesInvoice::class]);
+        $bare   = $this->statement(grants: [SalesInvoice::class, GeneralLedger::class]);
         $fields = collect($bare['filterFields'])->keyBy('key');
         $this->assertNull($bare['party']['name']);
         $this->assertNull($bare['rows'][0]['journalUrl']);
@@ -203,6 +204,51 @@ class PartyStatementReportTest extends TestCase {
 
         $csv = $this->actingWithAccess([SalesInvoice::class])->downloadCsv('customer_statement', $this->query());
         $this->assertStringNotContainsString('Andalas', $csv);
+    }
+
+    public function test_a_party_without_ledger_lines_is_only_recognised_with_the_party_permission(): void {
+        $quiet = $this->namedCustomer('Tanpa Transaksi');
+
+        foreach ([$quiet, (string) Str::ulid()] as $party) {
+            $this->actingWithAccess([SalesInvoice::class, GeneralLedger::class])->get(route('reports.customerStatement', $this->query(['party_id' => $party])))
+                ->assertSessionHasErrors('party_id');
+        }
+        $this->assertSame([], $this->statement(['party_id' => $quiet])['rows']);
+    }
+
+    public function test_the_party_choices_are_limited_but_a_linked_party_still_opens(): void {
+        $this->book(null, $this->receivable, 1, [Customer::class, $this->customerId], '2026-11-01');
+        $line      = (array) DB::table('general_ledgers')->where('partyable_id', $this->customerId)->first();
+        $customers = [];
+        $lines     = [];
+        for ($i = 1; $i <= FinanceFilterFields::PARTY_OPTION_LIMIT; $i++) {
+            $id          = (string) Str::ulid();
+            $customers[] = ['id' => $id, 'name' => sprintf('Z%04d', $i), 'created_at' => now(), 'updated_at' => now()];
+            $lines[]     = [...$line, 'id' => (string) Str::ulid(), 'code' => "Z{$i}", 'line_no' => $i + 10, 'partyable_id' => $id];
+        }
+        foreach (array_chunk($customers, 100) as $batch) {
+            DB::table('customers')->insert($batch);
+        }
+        foreach (array_chunk($lines, 50) as $batch) {
+            DB::table('general_ledgers')->insert($batch);
+        }
+        $last = $customers[array_key_last($customers)]['id'];
+
+        // Andalas dan Z0001 sampai Z0499 masuk daftar; Z0500 di luar batas.
+        $field = collect($this->statement(['party_id' => ''])['filterFields'])->firstWhere('key', 'party_id');
+        $this->assertCount(FinanceFilterFields::PARTY_OPTION_LIMIT, $field['options']);
+        $this->assertNotContains($last, array_column($field['options'], 'value'));
+        $this->assertSame(__('report.finance.party_statement.party_limited', ['label' => __('report.filter.receivable_party'), 'limit' => FinanceFilterFields::PARTY_OPTION_LIMIT]), $field['label']);
+
+        $props = $this->statement(['party_id' => $last]);
+        $field = collect($props['filterFields'])->firstWhere('key', 'party_id');
+        $this->assertSame(['id' => $last, 'name' => 'Z0500'], $props['party']);
+        $this->assertSame(['value' => $last, 'label' => 'Z0500'], $field['options'][array_key_last($field['options'])]);
+
+        // Tepat pada batas: tidak ditandai terpotong.
+        DB::table('general_ledgers')->where('partyable_id', $last)->delete();
+        $field = collect($this->statement(['party_id' => ''])['filterFields'])->firstWhere('key', 'party_id');
+        $this->assertSame(__('report.filter.receivable_party'), $field['label']);
     }
 
     public function test_user_text_is_neutralised_in_the_export(): void {

@@ -2,6 +2,7 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Services\Core\PermissionChecker;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +23,7 @@ final class PartyStatementFilter extends FinanceReportFilter {
     /**
      * @param  array<string, string|null>  $values
      */
-    protected function __construct(array $values, private readonly PartySide $side) {
+    protected function __construct(array $values, private readonly PartySide $side, PermissionChecker $permissions) {
         $this->defaultRange = self::value($values, 'fiscal_period_id') === null && self::value($values, 'date_from') === null && self::value($values, 'date_to') === null;
         if ($this->defaultRange) {
             $today               = app(FiscalPeriodService::class)->businessDay(now());
@@ -32,7 +33,7 @@ final class PartyStatementFilter extends FinanceReportFilter {
         parent::__construct(array_replace($values, ['include_legacy' => null]));
 
         $this->partyId = self::value($values, 'party_id');
-        if ($this->partyId !== null && ! app(PartyDirectory::class)->exists($side, $this->partyId)) {
+        if ($this->partyId !== null && ! app(PartyDirectory::class)->exists($side, $this->partyId, $permissions)) {
             throw ValidationException::withMessages(['party_id' => __('validation.exists', ['attribute' => 'party_id'])]);
         }
     }
@@ -40,8 +41,8 @@ final class PartyStatementFilter extends FinanceReportFilter {
     /**
      * @param  array<string, string|null>  $values  nilai dari ReportFilterStore
      */
-    public static function fromValues(array $values, PartySide $side): self {
-        return new self($values, $side);
+    public static function fromValues(array $values, PartySide $side, PermissionChecker $permissions): self {
+        return new self($values, $side, $permissions);
     }
 
     public function side(): PartySide {

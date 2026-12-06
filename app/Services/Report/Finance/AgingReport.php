@@ -15,15 +15,17 @@ use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Services\Finances\Settlement\ReturnCreditAudit;
+use App\Services\Report\ReportAccess;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Isi laporan umur piutang/utang (Finance Fase 5, Task 7.2, Requirement 7 dan 9), dipakai halaman dan ekspor. Izin dan
- * cabang sudah diperiksa pemanggil (controller/`ReportExportController` dan pembuatan filter).
+ * Isi laporan umur piutang/utang (Finance Fase 5, Task 7.2, Requirement 7 dan 9), dipakai halaman dan ekspor. Izin modul
+ * faktur dan cabang sudah diperiksa pemanggil (controller/`ReportExportController` dan pembuatan filter). Pencocokan
+ * dengan akun kontrol hanya dihitung bagi yang juga boleh melihat Buku Besar (U-5-30).
  *
- * Satu pihak dihitung pada satu waktu; halaman hanya menyimpan barisnya sendiri, sedangkan total dan pencocokan dengan
- * akun kontrol mencakup seluruh pihak. Setiap permintaan menghitung seluruh pihak (lihat Task 9.1).
+ * Pihak dihitung per kelompok (`AgingBuilder::GROUP`); halaman hanya menyimpan barisnya sendiri, sedangkan total dan
+ * pencocokan dengan akun kontrol mencakup seluruh pihak. Setiap permintaan menghitung seluruh pihak (lihat Task 9.1).
  */
 final class AgingReport {
     public const PER_PAGE = 50;
@@ -98,7 +100,8 @@ final class AgingReport {
         }
         ksort($currencyTotals);
 
-        $controlIds     = $filter->branchId() === null ? app(ControlAccountSet::class)->idsForParty($side->partyClass()) : null;
+        $ledgerDetail   = ReportAccess::canReadLedger($permissions);
+        $controlIds     = $ledgerDetail && $filter->branchId() === null ? app(ControlAccountSet::class)->idsForParty($side->partyClass()) : null;
         $reconciliation = $controlIds === null ? null : $this->reconcile($ledger, $side, $filter->asOf(), $controlIds, $totals->get(AgingAmounts::TOTAL));
 
         return [
@@ -114,7 +117,7 @@ final class AgingReport {
             'total'          => $count,
             'kpi'            => $this->kpi($totals, $reconciliation),
             'reconciliation' => $reconciliation === null ? null : $this->presentReconciliation($reconciliation),
-            'checks'         => $this->checker->aging($reconciliation, $minor),
+            'checks'         => $this->checker->aging($reconciliation, $minor, $ledgerDetail),
             'notices'        => $this->reportNotices($filter, $side, $permissions, $controlIds),
         ];
     }
@@ -227,13 +230,16 @@ final class AgingReport {
     }
 
     /**
-     * @param  list<string>|null  $controlIds  akun kontrol sisi ini; null untuk laporan per cabang
+     * @param  list<string>|null  $controlIds  akun kontrol sisi ini; null bila pencocokan tidak dihitung
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
     private function reportNotices(AgingFilter $filter, PartySide $side, PermissionChecker $permissions, ?array $controlIds): array {
         $notices = [];
         if ($filter->branchId() !== null) {
             $notices[] = $this->notices->notice('aging_branch', __('report.finance.notice.aging_branch'));
+        }
+        if ($filter->asOf() < $this->periods->businessDay(now())) {
+            $notices[] = $this->notices->notice('aging_terms_current', __('report.finance.notice.aging_terms_current'));
         }
         if ($controlIds === []) {
             $notices[] = $this->notices->notice('aging_no_control', __('report.finance.notice.aging_no_control'));

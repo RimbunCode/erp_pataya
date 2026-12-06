@@ -51,6 +51,7 @@ const setProps = (props = {}) =>
       filterValues: {},
       kpi: [],
       party: { id: "c1", name: "Andalas" },
+      ledgerDetail: true,
       rows: [line],
       carried: "1000.0000",
       closing: "1500.0000",
@@ -91,6 +92,45 @@ describe("Report/PartyStatement", () => {
     );
     expect(
       within(section).getByRole("row", { name: /statement\.total/ }),
+    ).toHaveTextContent("500,00");
+  });
+
+  it("tanpa izin Buku Besar tidak menampilkan kolom jurnal, akun, dan deskripsi", () => {
+    // Server tidak mengirim kuncinya sama sekali.
+    const {
+      journalCode: _journalCode,
+      journalUrl: _journalUrl,
+      accountNumber: _accountNumber,
+      accountName: _accountName,
+      description: _description,
+      ...bare
+    } = line;
+    setProps({ ledgerDetail: false, rows: [bare] });
+    render(<PartyStatement />);
+
+    expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual([
+      "report.finance.columns.date",
+      "report.finance.columns.source",
+      "report.finance.columns.debit",
+      "report.finance.columns.credit",
+      "report.finance.columns.balance",
+    ]);
+    const row = screen.getByRole("row", { name: /Sales Invoice SI-1/ });
+    expect(within(row).getAllByRole("cell")).toHaveLength(5);
+    expect(row).toHaveTextContent("1.500,00");
+    expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Andalas" })).queryByRole(
+        "link",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("row", { name: /report\.finance\.page\.opening/ }),
+    ).toHaveTextContent("1.000,00");
+    expect(
+      screen.getByRole("row", { name: /statement\.total/ }),
     ).toHaveTextContent("500,00");
   });
 

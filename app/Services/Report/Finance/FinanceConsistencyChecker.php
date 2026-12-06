@@ -97,9 +97,11 @@ final class FinanceConsistencyChecker {
      *                                                                                                                null untuk laporan per cabang: tidak diperiksa
      * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
      */
-    public function aging(?array $reconciliation, int $minorUnit): array {
+    public function aging(?array $reconciliation, int $minorUnit, bool $ledgerDetail = true): array {
         if ($reconciliation === null) {
-            return [$this->result(self::AGING_CONTROL, self::SKIPPED, null, null, __('report.finance.check.aging_control.skipped'))];
+            $reason = $ledgerDetail ? 'skipped' : 'no_permission';
+
+            return [$this->result(self::AGING_CONTROL, self::SKIPPED, null, null, __("report.finance.check.aging_control.{$reason}"))];
         }
 
         $expected   = $reconciliation['gl'];

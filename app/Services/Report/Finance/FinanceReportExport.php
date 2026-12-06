@@ -7,6 +7,7 @@ use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Report\Export\ExportAmount;
 use App\Services\Report\Export\ExportFileResponse;
 use App\Services\Report\Export\ExportText;
+use App\Services\Report\ReportAccess;
 use App\Services\Report\ReportDefinition;
 use App\Services\Report\ReportExporter;
 use Generator;
@@ -24,6 +25,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FinanceReportExport {
     public const MAX_PDF_ROWS = 2000;
+
+    /** Kolom buku besar pihak yang hanya ada dengan izin lihat Buku Besar (U-5-30). */
+    private const LEDGER_COLUMNS = ['journal_code', 'account_number', 'description'];
 
     public function __construct(
         private readonly TrialBalanceReport $trialBalance,
@@ -139,7 +143,8 @@ final class FinanceReportExport {
     }
 
     /**
-     * Buku besar pihak (Requirement 7.5): saldo awal, baris dengan saldo berjalan, total. CSV dibaca per potongan.
+     * Buku besar pihak (Requirement 7.5): saldo awal, baris dengan saldo berjalan, total. CSV dibaca per potongan. Tanpa
+     * izin lihat Buku Besar, kolom kode jurnal, nomor akun, dan deskripsi tidak ikut (U-5-30).
      *
      * @throws ValidationException bila pihak belum dipilih, atau PDF diminta untuk lebih dari `MAX_PDF_ROWS` baris
      */
@@ -148,8 +153,13 @@ final class FinanceReportExport {
             throw ValidationException::withMessages(['export' => __('report.finance.party_statement.choose_party')]);
         }
 
+        $ledgerDetail = ReportAccess::canReadLedger($permissions);
+        if (! $ledgerDetail) {
+            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
+        }
+
         // Satu transaksi agar ringkasan dan baris yang dibaca per potongan berasal dari keadaan yang sama.
-        return DB::transaction(function () use ($filter, $format, $definition, $permissions): Response {
+        return DB::transaction(function () use ($filter, $format, $definition, $permissions, $ledgerDetail): Response {
             $ledger = app(PartyLedgerService::class);
             $totals = $this->partyStatement->totals($ledger, $filter);
             if ($format === 'pdf') {
@@ -163,7 +173,7 @@ final class FinanceReportExport {
             foreach ($this->partyStatement->kpi($totals) as $item) {
                 $kpi[$item['label']] = $item['type'] === 'amount' ? new ExportAmount((string) $item['value']) : $item['value'];
             }
-            $rows  = $this->statementRows($totals, $this->partyStatement->export($ledger, $filter, $permissions));
+            $rows  = $this->statementRows($totals, $this->partyStatement->export($ledger, $filter, $permissions), $ledgerDetail);
             $notes = $this->notes($this->partyStatement->reportNotices($filter, $permissions), []);
 
             if ($format === 'csv') {
@@ -177,31 +187,42 @@ final class FinanceReportExport {
     /**
      * @param  array{opening: string, closing: string, total_debit: string, total_credit: string}  $totals
      * @param  Generator<int, array<string, mixed>>  $lines
+     * @param  bool  $ledgerDetail  false: kolom buku besar tidak ada, label saldo awal dan total pindah ke kolom sumber
      * @return Generator<int, object>
      */
-    private function statementRows(array $totals, Generator $lines): Generator {
-        $empty = ['date' => null, 'journal_code' => null, 'account_number' => null, 'source' => null, 'description' => null, 'debit' => null, 'credit' => null, 'balance' => null];
+    private function statementRows(array $totals, Generator $lines, bool $ledgerDetail): Generator {
+        $empty = ['date' => null, 'source' => null, 'debit' => null, 'credit' => null, 'balance' => null];
+        if ($ledgerDetail) {
+            $empty += ['journal_code' => null, 'account_number' => null, 'description' => null];
+        }
+        $label = $ledgerDetail ? 'description' : 'source';
 
-        yield (object) [...$empty, 'description' => __('report.finance.general_ledger.opening_row'), 'balance' => new ExportAmount($totals['opening'])];
+        yield (object) [...$empty, $label => __('report.finance.general_ledger.opening_row'), 'balance' => new ExportAmount($totals['opening'])];
         foreach ($lines as $line) {
             $source = $line['source'];
-            yield (object) [
-                'date'           => $line['date'],
-                'journal_code'   => new ExportText($line['journalCode']),
-                'account_number' => new ExportText($line['accountNumber']),
-                'source'         => $source === null ? null : new ExportText(trim($source['typeLabel'] . ' ' . $source['code'])),
-                'description'    => new ExportText((string) $line['description']),
-                'debit'          => new ExportAmount($line['debit']),
-                'credit'         => new ExportAmount($line['credit']),
-                'balance'        => new ExportAmount($line['balance']),
+            $row    = [
+                'date'    => $line['date'],
+                'source'  => $source === null ? null : new ExportText(trim($source['typeLabel'] . ' ' . $source['code'])),
+                'debit'   => new ExportAmount($line['debit']),
+                'credit'  => new ExportAmount($line['credit']),
+                'balance' => new ExportAmount($line['balance']),
             ];
+            if ($ledgerDetail) {
+                $row += [
+                    'journal_code'   => new ExportText($line['journalCode']),
+                    'account_number' => new ExportText($line['accountNumber']),
+                    'description'    => new ExportText((string) $line['description']),
+                ];
+            }
+
+            yield (object) $row;
         }
         yield (object) [
             ...$empty,
-            'description' => __('report.finance.total'),
-            'debit'       => new ExportAmount($totals['total_debit']),
-            'credit'      => new ExportAmount($totals['total_credit']),
-            'balance'     => new ExportAmount($totals['closing']),
+            $label    => __('report.finance.total'),
+            'debit'   => new ExportAmount($totals['total_debit']),
+            'credit'  => new ExportAmount($totals['total_credit']),
+            'balance' => new ExportAmount($totals['closing']),
         ];
     }
 
@@ -211,6 +232,13 @@ final class FinanceReportExport {
      * @param  array<string, string>  $labels
      */
     private function withColumnLabels(ReportDefinition $definition, array $labels): ReportDefinition {
+        return $this->withColumns($definition, array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
+    }
+
+    /**
+     * @param  array<string, string>  $columns  atribut baris => label kolom
+     */
+    private function withColumns(ReportDefinition $definition, array $columns): ReportDefinition {
         return new ReportDefinition(
             key: $definition->key,
             title: $definition->title,
@@ -221,7 +249,7 @@ final class FinanceReportExport {
             kpi: $definition->kpi,
             recount: $definition->recount,
             kpiLabels: $definition->kpiLabels,
-            columns: array_replace($definition->columns, array_intersect_key($labels, $definition->columns)),
+            columns: $columns,
             download: $definition->download,
         );
     }

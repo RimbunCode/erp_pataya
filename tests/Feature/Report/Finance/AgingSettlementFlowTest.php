@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report\Finance;
 
+use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
@@ -24,7 +25,7 @@ use Tests\TestCase;
 class AgingSettlementFlowTest extends TestCase {
     use BuildsFinanceFixtures, BuildsLedgerReports, BuildsSettlementScenarios, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
 
-    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class];
+    private const GRANTS = [SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class, GeneralLedger::class];
 
     protected function setUp(): void {
         parent::setUp();

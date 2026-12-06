@@ -217,8 +217,9 @@ return [
             'invalid_buckets' => 'Aging limits must be :count increasing whole numbers between 1 and :max days.',
         ],
         'party_statement' => [
-            'choose_party' => 'Choose a party first.',
-            'kpi'          => [
+            'choose_party'  => 'Choose a party first.',
+            'party_limited' => ':label (first :limit by name only)',
+            'kpi'           => [
                 'total_line' => 'Lines',
                 'opening'    => 'Opening Balance',
                 'debit'      => 'Total Debit',
@@ -383,9 +384,10 @@ return [
         ],
         'check' => [
             'aging_control' => [
-                'name'    => 'Aging total equals the general ledger control account balance',
-                'skipped' => 'Not checked on a branch report: the control account balance per branch is incomplete because automatic journals do not carry a branch yet. Open the all-branches report to compare.',
-                'failed'  => 'Control account balance minus aging total: :difference. Breakdown: :components',
+                'name'          => 'Aging total equals the general ledger control account balance',
+                'skipped'       => 'Not checked on a branch report: the control account balance per branch is incomplete because automatic journals do not carry a branch yet. Open the all-branches report to compare.',
+                'no_permission' => 'The control account reconciliation is only shown to users who are allowed to view the General Ledger.',
+                'failed'        => 'Control account balance minus aging total: :difference. Breakdown: :components',
             ],
             'status' => [
                 'ok'      => 'passed',
@@ -438,6 +440,7 @@ return [
         'notice' => [
             'aging_branch'           => 'The branch report uses the branch on the documents (invoices, returns, and payments). Documents without a branch and journals outside those documents are not included. The all-branches report is complete.',
             'aging_no_control'       => 'There is no control account for this side yet. Check the account roles on the Posting Profile.',
+            'aging_terms_current'    => 'Term due dates and amounts are read as they are now. Terms changed after the report date make the aging breakdown differ from what it was then.',
             'legacy_payments'        => ':count old payments have no allocation yet, so the age split depends on the data migration (finance:backfill-allocations): their invoices may appear unreduced and the payments appear as advances.',
             'returns_without_credit' => ':count returns have no credit note yet. Where a return reduces its original invoice, that invoice appears unreduced here and the return appears as an open credit.',
             'settlement_off'         => 'The settlement journal switch is still off.',

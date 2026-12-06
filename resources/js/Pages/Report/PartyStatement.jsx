@@ -20,6 +20,8 @@ const COLUMNS = [
   "balance",
 ];
 const NUMERIC = ["debit", "credit", "balance"];
+// Isi buku besar: server hanya mengirimnya dengan izin lihat Buku Besar (`ledgerDetail`).
+const LEDGER_ONLY = ["journal_code", "account", "description"];
 
 // Semua nilai filter ikut dikirim (kosong = tidak dipakai), supaya pindah halaman tidak menghilangkan filter.
 function visit(values, changes) {
@@ -40,6 +42,7 @@ export default function PartyStatement() {
     report,
     side,
     party,
+    ledgerDetail = false,
     kpi,
     rows = [],
     carried,
@@ -61,6 +64,10 @@ export default function PartyStatement() {
     party &&
     (party.name ??
       t(`report.finance.page.aging.unnamed_${side}`, { id: party.id }));
+  const columns = ledgerDetail
+    ? COLUMNS
+    : COLUMNS.filter((column) => !LEDGER_ONLY.includes(column));
+  const labelSpan = columns.length - NUMERIC.length;
   const columnLabel = (column) =>
     column === "account"
       ? t("report.finance.page.statement.account")
@@ -93,7 +100,7 @@ export default function PartyStatement() {
             <table className="w-full text-sm">
               <thead className="border-b">
                 <tr>
-                  {COLUMNS.map((column) => (
+                  {columns.map((column) => (
                     <th
                       key={column}
                       className={`px-3 py-2 ${NUMERIC.includes(column) ? "text-right" : "text-left"}`}
@@ -105,7 +112,7 @@ export default function PartyStatement() {
               </thead>
               <tbody>
                 <tr className="border-b italic">
-                  <td className="px-3 py-1.5" colSpan={7}>
+                  <td className="px-3 py-1.5" colSpan={columns.length - 1}>
                     {t(
                       page > 1
                         ? "report.finance.page.carried"
@@ -121,18 +128,22 @@ export default function PartyStatement() {
                     <td className="whitespace-nowrap px-3 py-1.5">
                       {row.date}
                     </td>
-                    <td className="px-3 py-1.5">
-                      {row.journalUrl ? (
-                        <Link href={row.journalUrl} className="underline">
-                          {row.journalCode}
-                        </Link>
-                      ) : (
-                        row.journalCode
-                      )}
-                    </td>
-                    <td className="px-3 py-1.5">
-                      {`${row.accountNumber} - ${row.accountName}`}
-                    </td>
+                    {ledgerDetail && (
+                      <>
+                        <td className="px-3 py-1.5">
+                          {row.journalUrl ? (
+                            <Link href={row.journalUrl} className="underline">
+                              {row.journalCode}
+                            </Link>
+                          ) : (
+                            row.journalCode
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {`${row.accountNumber} - ${row.accountName}`}
+                        </td>
+                      </>
+                    )}
                     <td className="px-3 py-1.5">
                       {row.source &&
                         (row.source.url ? (
@@ -143,7 +154,9 @@ export default function PartyStatement() {
                           `${row.source.typeLabel} ${row.source.code ?? ""}`
                         ))}
                     </td>
-                    <td className="px-3 py-1.5">{row.description}</td>
+                    {ledgerDetail && (
+                      <td className="px-3 py-1.5">{row.description}</td>
+                    )}
                     {NUMERIC.map((column) => (
                       <td
                         key={column}
@@ -157,7 +170,7 @@ export default function PartyStatement() {
               </tbody>
               <tfoot className="font-semibold">
                 <tr>
-                  <td className="px-3 py-2" colSpan={5}>
+                  <td className="px-3 py-2" colSpan={labelSpan}>
                     {t("report.finance.page.statement.total")}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">

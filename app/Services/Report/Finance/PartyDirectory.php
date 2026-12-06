@@ -39,11 +39,16 @@ final class PartyDirectory {
         return $names;
     }
 
-    /** True bila pihak jenis sisi ini dikenal: tercatat pada tabelnya atau pada buku besar. */
-    public function exists(PartySide $side, string $id): bool {
+    /**
+     * True bila pihak jenis sisi ini tercatat pada buku besar, atau ada pada tabelnya dan pengguna boleh `select`
+     * modulnya: tanpa izin itu filter tidak dapat dipakai menebak keberadaan data master.
+     */
+    public function exists(PartySide $side, string $id, PermissionChecker $permissions): bool {
+        if (DB::table('general_ledgers')->where('partyable_type', $side->morphClass())->where('partyable_id', $id)->exists()) {
+            return true;
+        }
         $class = $side->partyClass();
 
-        return DB::table((new $class)->getTable())->where('id', $id)->exists()
-            || DB::table('general_ledgers')->where('partyable_type', $side->morphClass())->where('partyable_id', $id)->exists();
+        return $this->canName($side, $permissions) && DB::table((new $class)->getTable())->where('id', $id)->exists();
     }
 }

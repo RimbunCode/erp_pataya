@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
+use App\Models\Finances\GeneralLedger;
 use App\Services\Report\Finance\FinanceConsistencyChecker;
 use App\Services\Report\ReportAccess;
 use App\Services\Report\ReportCatalog;
@@ -40,6 +41,8 @@ class ReportIssueController extends Controller {
 
         $definition = $catalog->find($validated['report']);
         abort_unless(ReportAccess::canRead($request, $definition->permissionModel), 403);
+        // Pencocokan akun kontrol pada umur piutang/utang hanya ada bagi yang boleh melihat Buku Besar (U-5-30).
+        abort_if(($validated['check'] ?? null) === FinanceConsistencyChecker::AGING_CONTROL && ! ReportAccess::canRead($request, GeneralLedger::class), 403);
 
         $ticket = $reporter->report(
             reportName: $definition->title,

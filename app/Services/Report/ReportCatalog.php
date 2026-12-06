@@ -444,7 +444,7 @@ final class ReportCatalog {
                 key: $side->statementKey(),
                 title: __("report.finance.{$side->statementKey()}.title"),
                 filterKeys: PartyStatementFilter::KEYS,
-                makeFilter: fn (array $values) => PartyStatementFilter::fromValues($values, $side),
+                makeFilter: fn (array $values) => PartyStatementFilter::fromValues($values, $side, PermissionChecker::forUser(request())),
                 columns: ['date', 'journal_code', 'account_number', 'source', 'description', 'debit', 'credit', 'balance'],
                 download: fn (PartyStatementFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
                     ->partyStatement($filter, $format, $definition, PermissionChecker::forUser(request())),

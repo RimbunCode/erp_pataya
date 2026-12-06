@@ -120,9 +120,15 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
-  - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5
+  - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5. U-5-27 (cabang pada buku besar pihak) ikut selesai bersama tugas ini
   - Exit criteria: P-1…P-10 hijau; rekonsiliasi `account_balances` nol selisih di staging; TB cocok dengan baseline (selisih terklasifikasi); laporan ditinjau akuntan; keputusan D-11/D-19/D-20 terdokumentasi
   - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 13. Tugas lanjutan: termin otomatis dihitung dari tanggal faktur (U-5-29, disetujui pemilik produk 6 Desember 2026)
+  - Perbaiki `SalesInvoiceService::submit` dan `PurchaseInvoiceService::submit` agar jatuh tempo termin otomatis dihitung dari tanggal faktur, bukan dari waktu pengajuan; mengubah perilaku dokumen, jadi tidak dikerjakan di putaran 5
+
+- [ ] 14. Tugas lanjutan: pencarian pihak di server pada filter buku besar pihak (U-5-37, disetujui pemilik produk 6 Desember 2026)
+  - Ganti pilihan pihak yang dibatasi 500 dengan pencarian di server, agar pihak yang tidak punya tagihan terbuka dan berada di luar 500 pertama dapat dibuka dari filter; perlu pekerjaan antarmuka (isian filter bertipe pencarian)
 
 ## Catatan
 
@@ -235,7 +241,7 @@ Berkas yang berubah: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceR
 
 - Task `*` 7.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026).
 - Entri menu empat laporan ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
-- U-5-26 sampai U-5-34 (requirements) adalah usulan belum disetujui.
+- U-5-26 sampai U-5-34 (requirements) diputuskan pemilik produk 6 Desember 2026 (lihat putaran perbaikan 5).
 - Sesudah deploy: `migrate`, `db:seed` (menu). Sebelum dipakai: rekonsiliasi sub-ledger Fase 4 hijau (design Rollout 5), termasuk backfill pihak dan alokasi bila ada data lama.
 - Verifikasi browser dan uji MySQL belum dilakukan.
 
@@ -247,6 +253,23 @@ Berkas yang berubah:
 - Diubah: `FinanceConsistencyChecker`, `FinanceFilterFields`, `FinanceReportExport`, `FinanceReportNotices`, `ReportCatalog`, `DeskSeeder`, `routes/web.php`, `lang/{id,en}/report.php`, `lang/{id,en}/finances/setting.php`.
 - Frontend: `Pages/Report/{Aging,PartyStatement}.jsx` beserta `.rtl.test.jsx`; `Pages/Settings/Modules/FinanceSettings.jsx` beserta test-nya.
 - Test: `Report/Finance/{AgingReportTest,AgingSettlementFlowTest,PartyStatementReportTest}`, `Support/BuildsPartyReports` (baru); `Support/BuildsLedgerReports`, `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 14 menjadi 18), `ReportArrayFilterTest`.
+### Putaran perbaikan 5: keputusan 6 Desember 2026 dan temuan review Task 7
+
+- U-5-26, U-5-27, U-5-29, U-5-31 sampai U-5-34 disetujui seperti yang diterapkan; U-5-28 dan U-5-30 diubah (disetujui pemilik produk 6 Desember 2026 lewat pertanyaan langsung). Tugas lanjutan: Task 13; U-5-27 ikut selesai bersama G1b (Task 12).
+- Izin buku besar (U-5-30): pencocokan akun kontrol, akun, kode jurnal, dan deskripsi hanya dikirim dengan `select` `GeneralLedger`, di halaman, ekspor, banner, pemeriksaan, dan laporan masalah.
+- Kinerja: umur dihitung per kelompok 100 pihak (`PartyLedgerService::openItemsByParty`); `openItems` dan `balance` tidak berubah perilakunya.
+- Termin (U-5-28): kelebihan dipangkas dari termin terakhir, bagian tak tercakup jatuh tempo pada tanggal faktur; Requirement 7.2 diperbarui. Urutan pelunasan (U-5-35, disetujui) dan sisa pembulatan di bawah 0,01 ke termin terakhir (U-5-36, diubah pemilik produk) dicatat pada putaran perbaikan 6.
+- Temuan Minor: peringatan termin keadaan sekarang pada tanggal lampau, pilihan pihak dibatasi 500, pengenalan pihak diperketat.
+- Verifikasi browser dan uji MySQL belum dilakukan.
+
+Berkas: `Settlement/PartyLedgerService`, `Report/ReportAccess`, `Report/Finance/{AgingBuilder,AgingReport,FinanceConsistencyChecker,FinanceFilterFields,FinanceReportExport,PartyDirectory,PartyStatementFilter,PartyStatementReport}`, `ReportIssueController`, `lang/{id,en}/report.php`, `Pages/Report/PartyStatement.jsx` beserta test-nya, `Report/Finance/{AgingGroupingTest,PartyReportLedgerAccessTest}` (baru), `AgingReportTest`, `AgingSettlementFlowTest`, `PartyStatementReportTest`, spek, decision log.
+
+### Putaran perbaikan 6: hasil review dan keputusan 6 Desember 2026
+
+- U-5-35 disetujui, U-5-36 diubah, U-5-37 disetujui (requirements); pertanyaan terbuka tentang urutan pelunasan, sisa pembulatan, dan batas 500 pilihan ditutup. Tugas lanjutan: Task 14.
+- `source.id` pada baris yang sumbernya jurnal dikosongkan tanpa izin Buku Besar; `PartyStatementFilter` menerima `PermissionChecker` lewat parameter (tanpa `request()` di konstruktor); tes angka tetap hasil hitungan tangan pada `AgingGroupingTest`.
+- Berkas: `Finance/{AgingBuilder,PartyStatementFilter,PartyStatementReport}`, `PartyStatementReportController`, `ReportCatalog`, `Report/Finance/{AgingGroupingTest,AgingReportTest,PartyReportLedgerAccessTest}`, spek, decision log.
+
 ### Berkas yang berubah (putaran 1: Task 1.1-1.3, 2, 3)
 
 - Migration: `2026_12_04_100010_create_account_balances_table`, `2026_12_04_100011_create_report_ledger_line_view`.
