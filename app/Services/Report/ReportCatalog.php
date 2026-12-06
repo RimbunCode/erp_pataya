@@ -33,6 +33,8 @@ use App\Services\Report\Finance\IncomeStatementReport;
 use App\Services\Report\Finance\LedgerFilter;
 use App\Services\Report\Finance\PartySide;
 use App\Services\Report\Finance\PartyStatementFilter;
+use App\Services\Report\Finance\TaxSummaryFilter;
+use App\Services\Report\Finance\TaxSummaryReport;
 use App\Services\Report\Finance\TrialBalanceFilter;
 use App\Services\Report\Finance\TrialBalanceReport;
 use App\Services\Report\Purchase\PurchaseFilter;
@@ -414,6 +416,16 @@ final class ReportCatalog {
 
             ...$this->partyReports(PartySide::Receivable),
             ...$this->partyReports(PartySide::Payable),
+
+            TaxSummaryReport::KEY => $this->ledgerReport(
+                key: TaxSummaryReport::KEY,
+                title: __('report.finance.tax_summary.title'),
+                filterKeys: TaxSummaryFilter::KEYS,
+                makeFilter: fn (array $values) => TaxSummaryFilter::fromValues($values),
+                columns: ['section', 'tax', 'version', 'dpp', 'ledger', 'document', 'difference', 'note'],
+                download: fn (TaxSummaryFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
+                    ->taxSummary($filter, $format, $definition, PermissionChecker::forUser(request())),
+            ),
         ];
     }
 

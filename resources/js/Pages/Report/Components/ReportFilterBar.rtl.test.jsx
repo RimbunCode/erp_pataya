@@ -110,6 +110,21 @@ describe("ReportFilterBar", () => {
     expect(routerGet.mock.calls[0][1].date_to).toBe("2026-03-31");
   });
 
+  it("isian bulan (masa pajak) memakai input bulan, menampilkan nilai bawaan, dan mengirim YYYY-MM", () => {
+    const monthFields = [
+      { key: "month", label: "Masa pajak", type: "month", default: "2026-12" },
+    ];
+    render(<ReportFilterBar fields={monthFields} values={{}} />);
+
+    const input = screen.getByLabelText("Masa pajak");
+    expect(input).toHaveAttribute("type", "month");
+    expect(input).toHaveValue("2026-12");
+
+    fireEvent.change(input, { target: { value: "2026-11" } });
+
+    expect(routerGet.mock.calls[0][1]).toEqual({ month: "2026-11" });
+  });
+
   it("isian tanpa `clears` mempertahankan nilai lain", () => {
     render(
       <ReportFilterBar fields={fields} values={{ fiscal_period_id: "p1" }} />,
