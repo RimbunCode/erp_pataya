@@ -1,5 +1,18 @@
 <?php
 
+use App\Services\Finances\Closing\Checks\BalanceProjectionCheck;
+use App\Services\Finances\Closing\Checks\DepreciationPostedCheck;
+use App\Services\Finances\Closing\Checks\FxRevaluationPostedCheck;
+use App\Services\Finances\Closing\Checks\LedgerIntegrityCheck;
+use App\Services\Finances\Closing\Checks\LegacyUnbalancedCheck;
+use App\Services\Finances\Closing\Checks\PendingDocumentsCheck;
+use App\Services\Finances\Closing\Checks\PostingQueueCheck;
+use App\Services\Finances\Closing\Checks\PreviousPeriodsClosedCheck;
+use App\Services\Finances\Closing\Checks\RevaluationReversalPendingCheck;
+use App\Services\Finances\Closing\Checks\SubledgerCheck;
+use App\Services\Finances\Closing\Checks\TrialBalanceCheck;
+use App\Services\Finances\Closing\Checks\UnclassifiedTaxCheck;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -32,5 +45,37 @@ return [
     'posting' => [
         'legacy_account_fallback' => (bool) env('FINANCE_POSTING_LEGACY_ACCOUNT_FALLBACK', false),
         'parity_retention_days'   => (int) env('FINANCE_POSTING_PARITY_RETENTION_DAYS', 90),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Penutupan periode (Finance Fase 6, Task 4)
+    |--------------------------------------------------------------------------
+    |
+    | checks: daftar kelas `PeriodCloseCheck` yang dijalankan `PeriodCloseService::runChecks()`, berurutan. Check baru
+    | cukup didaftarkan di sini. Kunci (`key()`) harus unik.
+    |
+    | deferrable_for_soft_close: kunci check blocking yang boleh belum lulus saat soft close dan baru wajib lulus saat
+    | hard close (Requirement 2.8, D-22: tutup bertahap).
+    |
+    | sample_limit: jumlah id contoh per check yang disimpan pada detail hasil (hanya id, tanpa kode atau jumlah).
+    */
+    'closing' => [
+        'checks' => [
+            PostingQueueCheck::class,
+            LedgerIntegrityCheck::class,
+            TrialBalanceCheck::class,
+            BalanceProjectionCheck::class,
+            SubledgerCheck::class,
+            DepreciationPostedCheck::class,
+            FxRevaluationPostedCheck::class,
+            PreviousPeriodsClosedCheck::class,
+            RevaluationReversalPendingCheck::class,
+            PendingDocumentsCheck::class,
+            UnclassifiedTaxCheck::class,
+            LegacyUnbalancedCheck::class,
+        ],
+        'deferrable_for_soft_close' => ['fx_revaluation_posted', 'previous_periods_closed'],
+        'sample_limit'              => 20,
     ],
 ];
