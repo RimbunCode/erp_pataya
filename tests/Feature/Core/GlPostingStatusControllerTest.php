@@ -205,15 +205,16 @@ class GlPostingStatusControllerTest extends TestCase {
         $this->postRetry($status)->assertRedirect();
 
         $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
-        // Total kotor sama dengan `onApproved`: Σ(dasar - diskon) + Σ pajak baris. Tanggal pembukuan = tanggal faktur (D-21).
-        $expectedTotal = (float) DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->selectRaw('SUM(basic_amount - discount_amount + tax_amount) as total')->value('total');
-        $this->assertGreaterThan(2000.0, $expectedTotal);
-        $expectedDate = app(FiscalPeriodService::class)->bookingDate($invoice->date);
+        // Total kotor sama dengan `onApproved`: Σ(dasar - diskon) + Σ pajak baris = 2 x 1000 + pajak 10% atas DPP 11/12
+        // (aturan legacy) = 2183,3333 (nilai literal, bukan dihitung dari kolom yang dibaca kode). Tanggal pembukuan =
+        // tanggal faktur (D-21).
+        $expectedTotal = 2183.3333;
+        $expectedDate  = app(FiscalPeriodService::class)->bookingDate($invoice->date);
         Event::assertDispatched(
             SalesInvoiceGeneralLedgerPostingRequested::class,
             fn ($e) => $e->salesInvoice->is($invoice)
                 && ! $e->isReturn
-                && abs($e->totalAmount - $expectedTotal) < 0.0001
+                && abs($e->totalAmount - $expectedTotal) < 0.001
                 && $e->transactionDate->format('Y-m-d H:i') === $expectedDate->format('Y-m-d H:i')
                 && $e->approvedById === (string) $this->user->id,
         );

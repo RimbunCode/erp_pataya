@@ -156,6 +156,7 @@ class PurchaseInvoiceReportTest extends TestCase {
         $this->reportPayment($invoice, 222, '2026-10-21 09:00:00', ['need_approval']);
         $this->reportPayment($invoice, 333, '2026-10-22 09:00:00', ['rejected']);
         $this->reportPayment($invoice, 444, '2026-10-23 09:00:00', ['canceled']);
+        $this->reportPayment($invoice, 555, '2026-10-24 09:00:00', ['partially_paid']);
 
         $row = PurchaseInvoiceReportRow::query()->whereKey($invoice)->firstOrFail();
 
