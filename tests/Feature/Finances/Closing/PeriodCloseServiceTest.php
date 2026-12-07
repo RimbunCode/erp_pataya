@@ -129,6 +129,22 @@ class PeriodCloseServiceTest extends TestCase {
         $this->assertSame($run->id, data_get($log->data_after, 'run_id'));
     }
 
+    public function test_run_checks_refuses_a_hard_closed_period_under_the_lock_and_stores_nothing(): void {
+        // Instance pemanggil basi (masih terbuka), baris di database sudah hard close.
+        $stale = $this->period();
+        DB::table('fiscal_periods')->where('id', $stale->id)->update(['status' => FiscalPeriod::STATUS_HARD_CLOSED]);
+
+        try {
+            $this->service->runChecks($stale, $this->holder);
+            $this->fail('Periode hard close tidak boleh diperiksa.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('finances/periodClose.errors.run_hard_closed')], $e->errors()['run']);
+        }
+
+        $this->assertSame(0, PeriodCloseRun::query()->count());
+        $this->assertSame(0, Log::query()->where('action', 'close_checks_run')->count());
+    }
+
     public function test_run_status_follows_blocking_failures_then_unresolved_warnings(): void {
         $this->draftInvoice();
         $this->assertSame('warn', $this->service->runChecks($this->period())->status, 'Hanya warning: warn.');

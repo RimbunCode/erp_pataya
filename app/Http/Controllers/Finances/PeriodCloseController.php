@@ -40,6 +40,9 @@ use Throwable;
 class PeriodCloseController extends Controller {
     private const TRANSITION_LIMIT = 50;
 
+    /** Tambahan umur kunci pemeriksaan di atas `run_lock_seconds`. */
+    private const LOCK_MARGIN_SECONDS = 60;
+
     /**
      * Tautan cadangan untuk check yang tidak menyertakan tautan sendiri (nama rute yang ada saat ini). Perbaikan
      * `balance_projection` adalah perintah pembangunan ulang saldo (tidak ada halaman); revaluasi dan pembalikannya
@@ -60,9 +63,9 @@ class PeriodCloseController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'runChecks', 'softClose', 'hardClose' => 'close_period',
-            'reopen'          => 'reopen_period',
-            'overrideWarning' => 'override_close_warning',
-            default           => parent::enforcePermission($method),
+            'reopen'                              => 'reopen_period',
+            'overrideWarning'                     => 'override_close_warning',
+            default                               => parent::enforcePermission($method),
         };
     }
 
@@ -109,11 +112,16 @@ class PeriodCloseController extends Controller {
         $user = $request->user();
         abort_unless($user !== null && $periods->userHolds($user, 'close_period'), 403);
 
+        // Umur kunci = batas waktu putaran ditambah margin: waktu tunggu database tidak dihitung batas PHP di Linux, dan
+        // kunci tidak boleh habis selagi putaran yang sah masih berjalan. Timeout web server atau proxy di luar kendali PHP.
         $lockSeconds = max(60, (int) config('finance.closing.run_lock_seconds', 300));
-        $lock        = Cache::lock('finance:period-close-checks:' . $fiscalPeriod->getKey(), $lockSeconds);
+        $lock        = Cache::lock('finance:period-close-checks:' . $fiscalPeriod->getKey(), $lockSeconds + self::LOCK_MARGIN_SECONDS);
         if (! $lock->get()) {
             throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_in_progress')]);
         }
+
+        $previousLimit = 0;
+        $raisedLimit   = false;
 
         try {
             // Status dibaca ulang sesudah kunci diambil: instance dari rute dapat sudah basi (dibuat hard close oleh operator lain).
@@ -128,14 +136,20 @@ class PeriodCloseController extends Controller {
                 throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_too_soon', ['seconds' => $cooldown])]);
             }
 
-            // Putaran berat tidak boleh terpotong batas waktu PHP web (proses mati meninggalkan putaran tanpa `finished_at`);
-            // batasnya selaras dengan umur kunci.
-            if (function_exists('set_time_limit')) {
+            // Putaran berat tidak boleh terpotong batas waktu PHP web (proses mati meninggalkan putaran tanpa `finished_at`).
+            // Batas hanya dinaikkan bila ada dan lebih kecil (0 = tanpa batas, tidak disentuh) dan dipulihkan di `finally`,
+            // supaya worker yang dipakai ulang (CLI, antrean, tes) tidak mewarisi batas baru.
+            $previousLimit = (int) ini_get('max_execution_time');
+            if ($previousLimit > 0 && $previousLimit < $lockSeconds && function_exists('set_time_limit')) {
                 @set_time_limit($lockSeconds);
+                $raisedLimit = true;
             }
 
             $run = $closing->runChecks($fiscalPeriod, $user);
         } finally {
+            if ($raisedLimit) {
+                @set_time_limit($previousLimit);
+            }
             $lock->release();
         }
 
@@ -197,10 +211,12 @@ class PeriodCloseController extends Controller {
         // Kedaluwarsa dihitung sekali per muat halaman, dipakai gerbang dan data putaran.
         $stale = $run === null ? null : $closing->isStale($run);
 
+        // Gerbang (alasan penolakan dan nama periode sebelumnya) hanya dihitung dan dikirim bagi pengguna yang dapat
+        // melakukan aksinya; yang lain tidak menerima alasan (keputusan 7 Desember 2026: tidak dibocorkan).
         $gate = match (true) {
-            $period->isOpen()       => ['kind' => 'soft', ...$periods->closeGate($period, forSoftClose: true, stale: $stale)],
-            $period->isSoftClosed() => ['kind' => 'hard', ...$periods->closeGate($period, forSoftClose: false, stale: $stale)],
-            default                 => null,
+            $period->isOpen() && $this->hasPermission('close_period')                                                    => ['kind' => 'soft', ...$periods->closeGate($period, forSoftClose: true, stale: $stale)],
+            $period->isSoftClosed() && $this->hasPermission('close_period') && $this->hasPermission('hard_close_period') => ['kind' => 'hard', ...$periods->closeGate($period, forSoftClose: false, stale: $stale)],
+            default                                                                                                      => null,
         };
 
         // Urutan penutupan (D-23): periode sebelumnya yang masih terbuka menahan tombol Tutup; server tetap menolak bila dipaksa.

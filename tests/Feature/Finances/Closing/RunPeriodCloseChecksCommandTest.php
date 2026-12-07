@@ -51,6 +51,16 @@ class RunPeriodCloseChecksCommandTest extends TestCase {
         $this->assertSame(12, $run->items()->count());
     }
 
+    public function test_it_refuses_a_hard_closed_period_without_storing_a_run(): void {
+        DB::table('fiscal_periods')->where('name', '2026-01')->update(['status' => FiscalPeriod::STATUS_HARD_CLOSED]);
+
+        $this->artisan('finance:run-close-checks', ['period' => '2026-01'])
+            ->expectsOutputToContain(__('finances/periodClose.errors.run_hard_closed'))
+            ->assertExitCode(1);
+
+        $this->assertSame(0, PeriodCloseRun::query()->count());
+    }
+
     public function test_it_accepts_the_period_id(): void {
         $period = FiscalPeriod::query()->where('name', '2026-01')->firstOrFail();
 

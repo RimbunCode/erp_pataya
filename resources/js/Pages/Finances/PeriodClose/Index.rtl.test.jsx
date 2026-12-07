@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key, vars) =>
@@ -14,21 +14,13 @@ const routerPostMock = vi.fn();
 const formSubmitMock = vi.fn();
 let pageErrors = {};
 let formErrors = {};
-let httpHandler = null;
+const routerOnMock = vi.fn(() => () => {});
 vi.mock("@inertiajs/react", () => ({
   Head: ({ title }) => <title>{title}</title>,
   router: {
     get: (...args) => routerGetMock(...args),
     post: (...args) => routerPostMock(...args),
-    on: (event, handler) => {
-      if (event === "httpException") {
-        httpHandler = handler;
-      }
-
-      return () => {
-        httpHandler = null;
-      };
-    },
+    on: (...args) => routerOnMock(...args),
   },
   usePage: () => ({ props: { errors: pageErrors } }),
   // Form sungguhan secara fungsi: data berubah lewat setData, dan pengiriman mencatat rute beserta datanya.
@@ -801,33 +793,92 @@ describe("Finances PeriodClose Index", () => {
     expect(confirm).toBeEnabled();
   });
 
-  it("galat HTTP 429 dan 403 tampil inline tanpa mengganti halaman", async () => {
+  it("tombol Jalankan Pemeriksaan: 429 dan 403 tampil inline lewat opsi per-visit yang mengembalikan false", async () => {
+    const user = userEvent.setup();
     renderPage();
-    const { act } = await import("@testing-library/react");
 
-    const event = (status) => ({
-      detail: { response: { status } },
-      preventDefault: vi.fn(),
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.run_checks",
+      }),
+    );
+    const { onHttpException } = routerPostMock.mock.calls[0][2];
+
+    let result;
+    act(() => {
+      result = onHttpException({ status: 429 });
     });
-
-    const tooMany = event(429);
-    act(() => httpHandler(tooMany));
-    expect(tooMany.preventDefault).toHaveBeenCalled();
+    expect(result).toBe(false);
     expect(screen.getByTestId("http-error")).toHaveTextContent(
       "finances.periodClose.http.too_many",
     );
 
-    const forbidden = event(403);
-    act(() => httpHandler(forbidden));
-    expect(forbidden.preventDefault).toHaveBeenCalled();
+    act(() => {
+      result = onHttpException({ status: 403 });
+    });
+    expect(result).toBe(false);
     expect(screen.getByTestId("http-error")).toHaveTextContent(
       "finances.periodClose.http.forbidden",
     );
 
-    // Status lain dibiarkan ke penanganan bawaan.
-    const other = event(500);
-    act(() => httpHandler(other));
-    expect(other.preventDefault).not.toHaveBeenCalled();
+    // Status lain dibiarkan ke penanganan bawaan (toast).
+    act(() => {
+      result = onHttpException({ status: 500 });
+    });
+    expect(result).toBeUndefined();
+  });
+
+  it("halaman tidak memasang listener global httpException: galat 403 dari visit lain (mis. tautan) tidak memunculkan pesan izin dicabut", () => {
+    renderPage();
+
+    expect(routerOnMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("http-error")).toBeNull();
+  });
+
+  it("galat 403/429 dari dialog tampil di dalam dialog, bukan di halaman di belakangnya", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.periodClose.actions.soft_close",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "finances.periodClose.dialogs.soft_close.confirm",
+      }),
+    );
+    const { onHttpException } = formSubmitMock.mock.calls[0][3];
+
+    let result;
+    act(() => {
+      result = onHttpException({ status: 403 });
+    });
+    expect(result).toBe(false);
+    expect(within(dialog).getByTestId("dialog-http-error")).toHaveTextContent(
+      "finances.periodClose.http.forbidden",
+    );
+    expect(screen.queryByTestId("http-error")).toBeNull();
+
+    act(() => {
+      onHttpException({ status: 429 });
+    });
+    expect(within(dialog).getByTestId("dialog-http-error")).toHaveTextContent(
+      "finances.periodClose.http.too_many",
+    );
+    expect(screen.queryByTestId("http-error")).toBeNull();
+  });
+
+  it("tanpa izin aksi, gerbang tidak dikirim server (gate null): halaman tetap tampil tanpa alasan", () => {
+    renderPage({
+      selected: selectedPeriod({ gate: null }),
+      canSoftClose: false,
+    });
+
+    expect(screen.queryByTestId("gate-problem")).toBeNull();
+    expect(screen.getByTestId("run-section")).toBeInTheDocument();
   });
 
   it("galat putaran dan id putaran tampil di dialog override; galat halaman dibersihkan sesudah dialog ditutup", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
 import { TriangleAlert } from "lucide-react";
 import { format } from "date-fns";
@@ -12,6 +12,7 @@ import Link from "@/Components/Link";
 import { cn, getLocaleDate } from "@/lib/utils";
 import CheckItem, { STATUS_CLASS } from "./CheckItem";
 import PeriodActionDialog from "./PeriodActionDialog";
+import { httpErrorKey, inlineHttpErrorHandler } from "./httpError";
 
 /**
  * Halaman Tutup Periode (Finance Fase 6, Requirement 3, Task 5). Daftar periode di kiri; periode terpilih (query
@@ -46,21 +47,10 @@ export default function Index({
   const [target, setTarget] = useState(null);
   const [running, setRunning] = useState(false);
   // Galat `run` dari tombol Jalankan Pemeriksaan disembunyikan sesudah dialog dipakai (props galat Inertia tidak
-  // dibersihkan oleh dialog), dan galat HTTP 403/429 tampil di halaman tanpa menggantikannya.
+  // dibersihkan oleh dialog). Galat HTTP 403/429 dari tombol itu tampil di halaman lewat opsi per-visit (bukan
+  // listener global); galat dari dialog tampil di dalam dialog.
   const [runErrorDismissed, setRunErrorDismissed] = useState(false);
   const [httpError, setHttpError] = useState(null);
-
-  useEffect(
-    () =>
-      router.on("httpException", (event) => {
-        const status = event.detail?.response?.status;
-        if (status === 403 || status === 429) {
-          event.preventDefault();
-          setHttpError(status);
-        }
-      }),
-    [],
-  );
 
   const title = t("finances.periodClose.title");
   const formatDate = (value) =>
@@ -91,6 +81,7 @@ export default function Index({
       {},
       {
         preserveScroll: true,
+        onHttpException: inlineHttpErrorHandler(setHttpError),
         onStart: () => setRunning(true),
         onFinish: () => setRunning(false),
       },
@@ -292,13 +283,7 @@ export default function Index({
 
                 {httpError && (
                   <div role="alert" data-testid="http-error">
-                    <InputError
-                      message={t(
-                        httpError === 429
-                          ? "finances.periodClose.http.too_many"
-                          : "finances.periodClose.http.forbidden",
-                      )}
-                    />
+                    <InputError message={t(httpErrorKey(httpError))} />
                   </div>
                 )}
 

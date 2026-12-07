@@ -65,7 +65,10 @@ return [
     | berjalan bersamaan.
     |
     | run_lock_seconds: batas umur kunci putaran per periode bila proses mati sebelum melepasnya (minimal 60); juga batas
-    | waktu PHP (`set_time_limit`) jalur web saat putaran berjalan, jadi putaran terberat harus muat di dalamnya.
+    | waktu PHP (`set_time_limit`) jalur web saat putaran berjalan (hanya dinaikkan bila batas sekarang > 0 dan lebih kecil;
+    | dipulihkan sesudahnya); umur kunci ditambah margin 60 detik. Di Linux waktu tunggu database tidak dihitung batas PHP,
+    | dan timeout web server atau proxy (mis. `fastcgi_read_timeout`, batas proxy) tetap dapat memotong putaran di luar
+    | kendali PHP: sesuaikan di server, atau jalankan lewat `finance:run-close-checks` untuk periode yang sangat besar.
     */
     'closing' => [
         'checks' => [
