@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\DB;
  * mengecualikan baris jurnal penutup tahun buku. Definisi lain sama dengan migration pembuatnya
  * (`2026_12_04_100011_create_report_ledger_line_view`); kolom baru ditambahkan di akhir. Jurnal tanpa baris `journals`
  * (pra-backfill) bukan jurnal penutup (`0`).
+ *
+ * Klausa WHERE view disalin oleh `GeneralLedgerReport::baseMovements` (ringkasan Buku Besar dari tabel dasar). Bila
+ * klausa itu diubah di sini, ubah juga `baseMovements`; `GeneralLedgerPagingEquivalenceTest` gagal bila keduanya berbeda.
  */
 return new class extends Migration
 {

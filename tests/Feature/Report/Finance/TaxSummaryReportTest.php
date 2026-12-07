@@ -1010,6 +1010,60 @@ class TaxSummaryReportTest extends TestCase {
         }
     }
 
+    /**
+     * Task 9.2: id faktur penjualan bermuatan PPN dibaca `groups()` dari baris pajak yang sama dengan `documentPass`, tidak lagi
+     * lewat query tersendiri di `faktur()`. Acuannya `faktur()` tanpa id itu, yang masih membaca sendiri (jalur lama): hasilnya
+     * harus identik pada populasi campuran (nomor seri tanpa jurnal, jurnal tanpa nomor seri, faktur masa lain, pembalikan,
+     * pembelian, faktur dihapus lunak, cabang lain).
+     */
+    public function test_the_faktur_sources_read_with_the_tax_lines_give_the_same_reconciliation_as_the_stand_alone_read(): void {
+        $this->salesInvoice('2026-12-02', 1_200_000, faktur: 'F-OK');
+        $this->salesInvoice('2026-12-03', 2_400_000);
+        $this->embeddedInvoice('2026-12-06', 132_000);
+        $this->salesDocument('2026-12-04', [[$this->ppn, 1_100_000, 132_000]], ['tax_invoice_serial_number' => 'F-WAIT', 'tax_invoice_ppn_amount' => 132_000, 'tax_invoice_dpp_amount' => 1_100_000]);
+        $late = $this->salesDocument('2026-12-05', [[$this->ppn, 2_200_000, 264_000]], ['tax_invoice_serial_number' => 'F-LATE', 'tax_invoice_ppn_amount' => 264_000, 'tax_invoice_dpp_amount' => 2_200_000]);
+        $this->separatedJournal($late, '2027-01-05', 2_400_000, 264_000, $this->ppn);
+        $this->salesInvoice('2026-12-07', 600_000, faktur: 'F-NOV', invoiceDate: '2026-11-28');
+        $this->salesInvoice('2026-12-08', 1_200_000, faktur: 'F-DIFF', fakturAmount: 130_000);
+        $this->salesInvoice('2026-12-09', 1_200_000, faktur: 'F-NORTH', branch: $this->north);
+        $this->salesInvoice('2026-12-09', 2_400_000, branch: $this->south);
+        $this->purchaseInvoice('2026-12-02', 600_000);
+        $november = $this->salesInvoice('2026-11-10', 1_200_000, faktur: 'F-REV');
+        app(JournalReversalService::class)->reverse(Journal::query()->where('source_id', $november->id)->firstOrFail(), CarbonImmutable::parse('2026-12-02 08:00:00', 'UTC'));
+        $deleted = $this->salesInvoice('2026-12-04', 600_000);
+        DB::table('sales_invoices')->where('id', $deleted->id)->update(['deleted_at' => now()]);
+
+        $builder = app(TaxSummaryBuilder::class);
+        foreach ([['month' => '2026-12'], ['month' => '2026-11'], ['month' => '2027-01'], ['month' => '2026-12', 'branch_id' => $this->north->id]] as $values) {
+            $filter  = TaxSummaryFilter::fromValues($values);
+            $groups  = $builder->groups($filter, ['sales' => true, 'purchase' => true]);
+            $sources = $groups['fakturSources'];
+
+            $this->assertIsArray($sources);
+            $this->assertSame($sources, array_values(array_unique($sources)), 'Tanpa duplikat.');
+            $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $sources), 'Bulan dan cabang: ' . json_encode($values));
+        }
+
+        // Id yang dibaca hanya faktur penjualan bermuatan PPN penambah pada masa itu (bukan pembelian, bukan masa lain).
+        $december = $builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => true, 'purchase' => true])['fakturSources'];
+        $this->assertContains($november->id, $december, 'Jurnal pembalik faktur November jatuh pada Desember.');
+        $this->assertNotContains(SalesInvoice::query()->where('tax_invoice_serial_number', 'F-WAIT')->value('id'), $december, 'Belum dijurnal.');
+        $this->assertNotContains($late->id, $december, 'Jurnalnya Januari.');
+        $this->assertSame([], array_intersect($december, DB::table('purchase_invoices')->pluck('id')->all()));
+
+        // Tanpa izin dokumen penjualan, id tidak dibaca untuk rekonsiliasi; tanpa izin dokumen sama sekali, tidak ada bagian dokumen.
+        $this->assertNull($builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => false])['fakturSources']);
+        $purchaseOnly = $builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => true])['fakturSources'];
+        $this->assertNull($purchaseOnly, 'Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak; tanpa sisi itu daftarnya null, bukan [].');
+        // `[]` berarti "tidak ada faktur ber-PPN pada masa itu" dan dipercaya apa adanya: faktur tanpa nomor seri yang hanya
+        // terjangkau lewat himpunan jurnal (mis. 2026-12-03) terbuang, jadi hasilnya berbeda dari pembacaan mandiri (`null`).
+        // Karena itu `groups()` mengembalikan null, bukan `[]`, bila sisi penjualan tidak dibaca.
+        $filter = TaxSummaryFilter::fromValues(['month' => '2026-12']);
+        $stand  = $builder->faktur($filter);
+        $this->assertNotEquals($stand, $builder->faktur($filter, []), 'Himpunan jurnal memuat faktur yang tidak terjangkau lewat nomor seri.');
+        $this->assertEquals($stand, $builder->faktur($filter, null));
+    }
+
     // ---------------------------------------------------------------- pembantu
 
     /**
