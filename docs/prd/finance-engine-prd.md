@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v1.1 — menunggu konfirmasi keputusan bertanda **PENDING** atau **DITUNDA** (Bagian 7); keputusan proses Fase 0 disahkan 2026-11-03; **Fase 0 selesai 2026-11-04**; D-3, D-8 (diubah), dan D-14 diputuskan 2026-11-04 |
+| **Status** | Draft v1.1 — menunggu konfirmasi keputusan bertanda **PENDING** atau **DITUNDA** (Bagian 7); keputusan proses Fase 0 disahkan 2026-11-03; **Fase 0 selesai 2026-11-04**; D-3, D-8 (diubah), dan D-14 diputuskan 2026-11-04; **per 7 Desember 2026 Fase 0 sampai 6 sudah dikerjakan di kode, tetapi program belum dinyatakan selesai penuh** (checkpoint akhir, verifikasi staging, dan beberapa tugas lanjutan masih terbuka; lihat Bagian 18) |
 | **Revisi v1.1** | 2026-10-18 — keputusan pemilik produk: satu perusahaan, akun hanya dari konfigurasi, aturan akun bersyarat, setting keuangan dipindah dari `preferences` (D-4, D-25, D-26, D-27) |
 | **Tanggal** | 2026-10-18 |
 | **Cakupan** | Fondasi keuangan seluruh ERP: Journal/GL, Posting, Pajak, Mata Uang/FX, AR/AP, Pelaporan, Penutupan Periode |
@@ -347,12 +347,12 @@ Setiap spec berisi `requirements.md`, `design.md`, `tasks.md`, dan `.config.kiro
 | S | [`module-settings-foundation`](../../.kiro/specs/module-settings-foundation/requirements.md) | Draft lengkap; spec lintas modul, prasyarat Fase 1. Program induknya: [`module-settings-prd.md`](module-settings-prd.md) |
 | 0 | [`finance-p0-foundation-audit`](../../.kiro/specs/finance-p0-foundation-audit/requirements.md) | **Selesai 2026-11-04** — Task 1–6.4 (PR #271); 6.5 (pemilik produk, staging, 2026-11-03); draft Task 7 (PR #272); laporan audit dan decision log disetujui 2026-11-03 (PR #273/#274); Task 2.6 selesai 2026-11-04 (PR #275); skema staging Req 6.2 dan `APP_ENV` diterima 2026-11-04 (Task 7.1); checkpoint akhir Task 8 lulus 2026-11-04 |
 | H | [`finance-payment-entry-hotfix`](../../.kiro/specs/finance-payment-entry-hotfix/requirements.md) | Requirements, design, dan tasks selesai; implementasi selesai (Task 1–10, 2026-11-04); PR ke `feat/finance-engine` menyusul. Mencakup N-4, F-10, bagian `paid_amount` F-04, N-10, N-11, Q2, Q9b, dan N-12 (Q12); dikerjakan sebelum Fase 1; tidak mengoreksi data GL staging secara otomatis |
-| 1 | [`finance-p1-journal-core`](../../.kiro/specs/finance-p1-journal-core/requirements.md) | Draft lengkap; Fase 0 selesai 2026-11-04 sehingga siap dieksekusi. Keputusan 2026-11-04 sudah diterapkan ke spec: D-3, D-8 (per dokumen), D-14 (task opsional), Q-P1-1 (tanpa jendela pemeliharaan), Q-P1-2 (penegakan periode nonaktif dulu), Q-P1-3 s.d. Q-P1-6 (`against_account_id` nullable di migration Fase 1; `minor_unit` ISO 4217 lengkap; zona waktu hari/periode = `CoreSetting.timezone`; `posting_key` Asset: scrap `Asset:{id}:write_off`, disposal per baris invoice `Asset:{id}:disposal:{sales_invoice_item_id}`; semuanya disetujui pemilik produk 2026-11-04), BR-7 (dua rilis: Rilis 1 tabel jurnal + `journal_id` nullable + backfill; Rilis 2 migration NOT NULL di PR/tahapan terpisah) |
-| 2 | [`finance-p2-posting-engine`](../../.kiro/specs/finance-p2-posting-engine/requirements.md) | Sedang berjalan: Sprint A–D selesai (peta rule `[TODO]` sudah dilengkapi, Task 1.1); semua 10 jenis dokumen dinyalakan ke `on` di staging 2026-11-21 dan Task 7.4/8.5 dinyatakan selesai oleh pemilik produk (Q-P2-1); D-13 diputuskan 2026-11-21 (opsi A, Task 11 dikeluarkan). Sisa: 10 (gated D-1), 12, 13 (Q-P2-5 diputuskan 2026-11-21; Task 13.1-13.3 diimplementasikan 22 November 2026 di branch `feat/finance-p2-discount-split`, belum merge), 14; Task 1.3 tidak berlaku sekarang (2026-12-02, pemilik produk: produksi belum punya data; dijalankan saat COA produksi dibuat, sebelum Posting Profile produksi diaktifkan) |
-| 3 | [`finance-p3-tax-engine`](../../.kiro/specs/finance-p3-tax-engine/requirements.md) | Draft; D-12 disetujui 22 November 2026 (implementasi di fase ini), D-15 disetujui 2026-11-15 |
-| 4 | [`finance-p4-ar-ap-fx`](../../.kiro/specs/finance-p4-ar-ap-fx/requirements.md) | Berjalan; D-16, D-17, D-18 disetujui 28 November 2026 |
-| 5 | [`finance-p5-reporting`](../../.kiro/specs/finance-p5-reporting/requirements.md) | Berjalan; D-11 (versi dasar), D-19, D-20 disetujui 4 Desember 2026 |
-| 6 | [`finance-p6-closing-revaluation`](../../.kiro/specs/finance-p6-closing-revaluation/requirements.md) | Draft; D-21…D-24 disetujui 4 Desember 2026; Task 1–3 dikerjakan (putaran 1) |
+| 1 | [`finance-p1-journal-core`](../../.kiro/specs/finance-p1-journal-core/requirements.md) | Draft lengkap; Fase 0 selesai 2026-11-04 sehingga siap dieksekusi. Keputusan 2026-11-04 sudah diterapkan ke spec: D-3, D-8 (per dokumen), D-14 (task opsional), Q-P1-1 (tanpa jendela pemeliharaan), Q-P1-2 (penegakan periode nonaktif dulu), Q-P1-3 s.d. Q-P1-6 (`against_account_id` nullable di migration Fase 1; `minor_unit` ISO 4217 lengkap; zona waktu hari/periode = `CoreSetting.timezone`; `posting_key` Asset: scrap `Asset:{id}:write_off`, disposal per baris invoice `Asset:{id}:disposal:{sales_invoice_item_id}`; semuanya disetujui pemilik produk 2026-11-04), BR-7 (dua rilis: Rilis 1 tabel jurnal + `journal_id` nullable + backfill; Rilis 2 migration NOT NULL di PR/tahapan terpisah). **Status 7 Desember 2026:** seluruh task kode selesai, termasuk Task 9 (Rilis 2) dan Task 11 opsional; backfill staging dan `finance:reconcile-ledger` hijau 2026-11-21; Task 12 (checkpoint akhir) belum dicentang |
+| 2 | [`finance-p2-posting-engine`](../../.kiro/specs/finance-p2-posting-engine/requirements.md) | **Status 7 Desember 2026: selesai di kode** (semua task dicentang kecuali Task 1.3, menunggu COA produksi). Riwayat: Sprint A–D selesai (peta rule `[TODO]` sudah dilengkapi, Task 1.1); semua 10 jenis dokumen dinyalakan ke `on` di staging 2026-11-21 dan Task 7.4/8.5 dinyatakan selesai oleh pemilik produk (Q-P2-1); D-13 diputuskan 2026-11-21 (opsi A, Task 11 dikeluarkan). Sisa: 10 (gated D-1), 12, 13 (Q-P2-5 diputuskan 2026-11-21; Task 13.1-13.3 diimplementasikan 22 November 2026 di branch `feat/finance-p2-discount-split`, belum merge), 14; Task 1.3 tidak berlaku sekarang (2026-12-02, pemilik produk: produksi belum punya data; dijalankan saat COA produksi dibuat, sebelum Posting Profile produksi diaktifkan) |
+| 3 | [`finance-p3-tax-engine`](../../.kiro/specs/finance-p3-tax-engine/requirements.md) | **Status 7 Desember 2026: selesai di kode** (Bagian A dan Bagian B; checkpoint Task 10 dicentang 2026-11-28, PR #334); tersisa Task 6.6 (verifikasi manual di staging) dan uji migrasi pada data nyata di staging. D-12 disetujui 22 November 2026, D-15 disetujui 2026-11-15 |
+| 4 | [`finance-p4-ar-ap-fx`](../../.kiro/specs/finance-p4-ar-ap-fx/requirements.md) | **Status 7 Desember 2026: kode Task 2–10 ada, belum ditutup.** Task 10.1 dan 10.2 (antarmuka) masih bertanda berjalan, verifikasi browser dan MySQL belum dilakukan; Task 9.4 (manual di staging) dan Task 11 (checkpoint) belum; sakelar `finance_payment_allocation_enabled` tetap `false` sampai ada keputusan. D-16, D-17, D-18 disetujui 28 November 2026 |
+| 5 | [`finance-p5-reporting`](../../.kiro/specs/finance-p5-reporting/requirements.md) | **Status 7 Desember 2026: laporan dan proyeksi saldo selesai di kode, belum ditutup.** Terbuka: Task 1.4, 4.5, 9.1, 9.2 (ukur dan optimasi kinerja), peninjauan akuntan atas 5.4 dan 6.3, 6.4, 10.3 (menunggu dua siklus tutup bulan hijau), 12 (checkpoint), serta tugas lanjutan 13 sampai 16. D-11 (versi dasar), D-19, D-20 disetujui 4 Desember 2026 |
+| 6 | [`finance-p6-closing-revaluation`](../../.kiro/specs/finance-p6-closing-revaluation/requirements.md) | **Status 7 Desember 2026: Task 1–6, 8, dan 9 selesai di kode**; Task 10 (checkpoint) dikerjakan sebatas dokumen dan pemeriksaan per berkas, suite penuh oleh CI; Task 7 (satu siklus tutup bulan di staging bersama akuntan) belum dilakukan; Task 11 menunggu akuntan. D-21…D-24 disetujui 4 Desember 2026 |
 
 > Spec fase yang lebih jauh ditulis berdasarkan keadaan kode hari ini dan akan **divalidasi ulang** (Task 1 setiap spec) setelah fase sebelumnya selesai; temuan baru dapat mengubah desain. Jangan memperlakukan `design.md` Fase 3–6 sebagai final.
 
@@ -366,7 +366,7 @@ Setiap spec berisi `requirements.md`, `design.md`, `tasks.md`, dan `.config.kiro
 | 3 | PPN/PPh terpisah di jurnal; perubahan tarif cukup dengan menambah versi aturan; golden test tarif lama/baru lulus |
 | 4 | Saldo AR/AP per pihak cocok dengan ledger; alokasi N:M berfungsi; realized FX tercatat |
 | 5 | Neraca seimbang dan cocok dengan Trial Balance; rekonsiliasi `account_balances` nol selisih |
-| 6 | Periode dapat ditutup/dibuka dengan audit; jurnal penutup & revaluasi benar pada skenario uji |
+| 6 | Periode dapat ditutup/dibuka dengan audit; jurnal penutup & revaluasi benar pada skenario uji. _**Status 7 Desember 2026 (Task 10):** bagian "skenario uji" terpenuhi di tes (properti P-1 sampai P-10 dipetakan ke tes di `tasks.md` Task 10.1, golden G1 sampai G5 hijau per berkas). Belum terpenuhi: satu siklus tutup bulan penuh di staging bersama akuntan (Task 7, manual) dan suite penuh pada CI untuk PR checkpoint._ |
 
 ### Aturan branch per tahapan
 
@@ -442,6 +442,8 @@ Catatan lingkungan: test suite memakai SQLite `:memory:` sedangkan dev DB MySQL 
 - Waktu tutup buku bulanan menurun secara terukur setelah Fase 6.
 - 0 posting `failed` yang tidak terselesaikan lebih dari 1 hari kerja.
 
+_Status pengukuran per 7 Desember 2026: lihat Bagian 18.2. Yang belum bisa dibuktikan dari repo ditulis "belum diukur"._
+
 ## 16. Pertanyaan Terbuka
 
 | # | Pertanyaan | Dibutuhkan sebelum |
@@ -468,6 +470,83 @@ Catatan lingkungan: test suite memakai SQLite `:memory:` sedangkan dev DB MySQL 
 - **DPP (Dasar Pengenaan Pajak):** basis perhitungan PPN; **DPP Nilai Lain** = 11/12 × harga jual untuk skema tertentu.
 - **Strangler:** pola migrasi menggantikan sistem lama bagian demi bagian.
 - **Parity test:** test yang membuktikan output sistem baru identik dengan sistem lama.
+
+## 18. Penutupan Program (status 7 Desember 2026)
+
+Bagian ini menutup dokumen dengan status yang jujur, berdasarkan isi repo pada branch `feat/finance-p6-checkpoint` (7 Desember 2026). **"Selesai di kode"** berarti tugas kode dan tesnya ada dan hijau di SQLite/CI. **"Belum"** berarti masih butuh staging, akuntan, pemilik produk, atau pengukuran. **Program belum dinyatakan selesai penuh:** satu siklus tutup bulan di staging bersama akuntan (Fase 6 Task 7), suite penuh pada CI untuk PR checkpoint, dan checkpoint akhir Fase 1, 4, dan 5 masih terbuka. Dokumen ini tidak menambah keputusan baru; keputusan ada di [`finance-decision-log.md`](finance-decision-log.md) dan spec tiap fase.
+
+### 18.1 Status per fase
+
+| Fase | Selesai di kode | Tertunda dan alasannya |
+|---|---|---|
+| 0 | Selesai 2026-11-04 (audit, characterization test, decision log, baseline) | Tidak ada; query SQL tambahan paparan bersifat opsional |
+| H (hotfix Payment Entry) | Task 1–10 selesai 2026-11-04 (PR #277) | Tidak ada |
+| 1 | Journal header + baris, `JournalService`, immutability, reversal, periode fiskal dasar, backfill, `journal_id` NOT NULL (Rilis 2), Journal Voucher opsional | Task 12 (checkpoint akhir) belum dicentang; backfill dan `finance:reconcile-ledger` hijau di staging 2026-11-21; GL produksi masih kosong (Q1) |
+| 2 | Posting Profile global, aturan akun bersyarat, semua jenis dokumen lewat engine (mode dihapus 22 November 2026), posting diskon, pembersihan jalur legacy | Task 1.3 (audit COA produksi) menunggu COA produksi dibuat |
+| 3 | Aturan pajak berversi, pemisahan baris pajak di jurnal, Faktur Pajak, konversi kolom hitung (Bagian B); checkpoint Task 10 dicentang 2026-11-28 | Task 6.6 (verifikasi manual di staging); uji migrasi pada data nyata di staging; klasifikasi pajak `unclassified` menunggu akuntan |
+| 4 | Master kurs dan `FxEngine`, jejak kurs pada dokumen, pihak pada baris jurnal, `PartyLedgerService`, alokasi pembayaran N:M, realized FX, retur dan uang muka, rekonsiliasi sub-ledger, backfill, antarmuka | Sakelar `finance_payment_allocation_enabled` tetap `false`; Task 9.4 (manual di staging), Task 10.1 dan 10.2 (verifikasi browser dan MySQL), Task 11 (checkpoint); U-7-8 (lihat 18.3) |
+| 5 | Proyeksi saldo `account_balances`, Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur Piutang/Utang, buku besar pihak, Rekap Pajak, pensiun `balance_amount` tahap 10.1 dan 10.2 | Task 1.4, 4.5, 9.1, 9.2 (ukur kinerja pada data besar); peninjauan akuntan atas 5.4 dan 6.3; 6.4 (susunan penjualan aset pada Arus Kas); 10.3 (menunggu dua siklus tutup bulan hijau dan persetujuan); 12 (checkpoint); tugas lanjutan 13 sampai 16 |
+| 6 | Status periode tiga nilai dan penegakan, checklist pra-penutupan (12 pemeriksaan), halaman Tutup Periode, revaluasi unrealized FX dengan pembalikan otomatis, penutupan tahun buku, penyesuaian pelaporan jurnal penutup | Task 7 (satu siklus tutup bulan di staging bersama akuntan, manual); Task 10 (suite penuh oleh CI pada PR checkpoint); Task 11 (tanggal pembukuan titik posting lain, menunggu akuntan); penegakan periode tetap `false` di produksi sampai Task 7 berhasil |
+
+### 18.2 Metrik keberhasilan: yang terbukti dan yang belum diukur
+
+Hanya hal yang dapat dibuktikan dari repo, tes, atau ukuran yang tertulis. Angka lain sengaja tidak diisi.
+
+| Metrik (Bagian 15) | Yang dapat dibuktikan sekarang | Status |
+|---|---|---|
+| 100% jurnal terposting seimbang | Satu pintu `JournalService::post()` menolak jurnal tak seimbang (`JournalServiceTest`, `JournalDraftValidatorTest`); rekonsiliasi `finance:reconcile-ledger` dijadwalkan harian 03:00 WIB; `TrialBalanceCheck` dan `LedgerIntegrityCheck` menahan penutupan periode | Mekanisme terbukti di tes; **angka di staging/produksi belum diukur** (GL produksi kosong; staging sudah hijau 2026-11-21) |
+| 0 jalur penulisan GL di luar `JournalService` | `LedgerWriteAllowlistTest` (tes arsitektur) mengunci daftar penulis; `LedgerImmutabilityTest` menolak ubah/hapus jurnal terposting lewat model | Terbukti di tes |
+| Selisih Σ journal lines vs `account_balances` = 0 | `finance:reconcile-balances` (harian 03:15 WIB) dan `AccountBalanceReconciler`; proyeksi diuji (`AccountBalanceProjectorTest`, termasuk 120 langkah acak dengan seed tetap) | Mekanisme terbukti di tes; **hasil di staging/produksi belum diukur** (butuh `finance:rebuild-balances` lebih dulu, lihat 18.4) |
+| Waktu menambah tarif pajak baru ≤ 1 jam tanpa perubahan kode | Tarif berversi (`tax_rule_versions`); golden test tarif lama dan baru (Fase 3) | **Belum diukur** (waktu nyata butuh pengguna di staging) |
+| Waktu tutup buku bulanan menurun | Alur tutup bulan dan checklist tersedia (`finance:run-close-checks`, halaman Tutup Periode, revaluasi) | **Belum diukur**; baseline tidak ada dan menunggu Fase 6 Task 7 |
+| 0 posting `failed` yang tidak terselesaikan lebih dari 1 hari kerja | Halaman monitoring `GlPostingStatuses`; `PostingQueueCheck` menahan penutupan selama ada posting `pending`/`failed` | Alat ada; **belum diukur** (sejak D-1 opsi C posting berjalan sinkron) |
+| NFR-5 dan Requirement 10.1 Fase 6 (kinerja pada ≥1 juta baris; checklist ≤ 60 detik) | Tidak ada pengukuran | **Belum diukur** (Fase 5 Task 9.1 dan 9.2 terbuka) |
+| Ukuran basis tes (hitungan statis metode `test_*` per 7 Desember 2026) | `tests/Feature/Finances`: 174 berkas, 2.053 metode; `tests/Feature/Report/Finance`: 21 berkas, 275 metode; `tests/Unit/Finances`: 21 berkas, 147 metode; seluruh `tests`: 665 berkas `*Test.php` (baseline Fase 0: 389 berkas) | Hitungan metode, bukan hasil lari; hasil lari ada di CI |
+
+### 18.3 Utang teknis dan tugas lanjutan yang tersisa
+
+| # | Butir | Keadaan dan rujukan |
+|---|---|---|
+| 1 | Kolom uang `double` pada tabel operasional | Hanya tabel jurnal yang `decimal(20,4)` (D-3, R-5). Konversi tabel operasional adalah program terpisah dan belum direncanakan; pembulatan dilakukan di batas posting |
+| 2 | Penghapusan `balance_amount` sebagai sumber | Fase 5 Task 10.3 menunggu dua siklus tutup bulan hijau dan persetujuan pemilik produk; sementara itu kolom jadi cermin internal yang tersembunyi (U-5-48) |
+| 3 | `legacy_account_fallback` | Lapis terakhir `AccountRoleResolver`; bawaan `false` (`config/finance.php`, env `FINANCE_POSTING_LEGACY_ACCOUNT_FALLBACK`); kode dan `AccountRole::legacyPair()` masih ada. Hapus bila tidak dibutuhkan lagi (Fase 2 Task 14) |
+| 4 | G1b: isi cabang pada jurnal posting otomatis | Butuh spek tersendiri; sampai selesai laporan per cabang mengikuti cabang dokumen dan menampilkan peringatan (Fase 5 Requirement 9.5, U-5-39) |
+| 5 | Fase 5 Task 13 sampai 16 | 13 termin otomatis dari tanggal faktur (U-5-29); 14 pencarian pihak di server pada buku besar pihak (U-5-37); 15 rekonsiliasi Faktur Pajak Masukan pada Rekap Pajak (U-5-44, ditunda pemilik produk); 16 aksi penerbitan Faktur Pajak di antarmuka (belum diputuskan) |
+| 6 | Kinerja laporan | Fase 5 Task 9.1 (ukur ≥1 juta baris di MySQL staging), 9.2 (Buku Besar dan Rekap Pajak ≤ 5 detik), tugas lanjutan Umur Piutang/Utang ≤ 15 detik (U-5-54, ditunda), Task 1.4 (ukuran `general_ledgers`) |
+| 7 | Fase 6 Task 11 | 11.1 Delivery Note, Purchase Receipt, Stock Entry ikut tanggal dokumen; 11.2 depresiasi pada `schedule_date`, scrap dan penyesuaian aset; 11.3 tanggal Faktur Pajak (`tax_invoice_date`, pertanyaan terbuka). Menunggu akuntan melihat dampak ke harga pokok |
+| 8 | Pemetaan akun COA nyata | `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings` dipilih akuntan (D-24; akun "Laba" seeder adalah akun grup); peran `tax_*` dan `withholding_*` juga belum dipetakan di COA produksi |
+| 9 | U-7-8 (Fase 4): jejak jumlah asing pada baris kas/bank pelunasan valas | Baris kas/bank pada jurnal pelunasan valas belum mengisi `foreign_*`; akibatnya banyak akun bank valas tercatat "tidak dapat direvaluasi" (U-6-30). Harus dibahas sebelum revaluasi kas/bank valas dipakai sungguhan; kueri audit Fase 6 Task 1.2 juga belum dijalankan di staging |
+| 10 | `StockValuationCheck` (U-6-17) | Pemeriksaan warning opsional belum dibuat (butuh pemetaan akun `stock` per cabang dan nilai stock ledger) |
+| 11 | Usulan U-6-x yang belum disetujui pemilik produk | U-6-17, U-6-27, U-6-28, U-6-29, U-6-31, U-6-32, U-6-34, U-6-35, U-6-36 (tabel "Usulan belum disetujui" di `requirements.md` Fase 6). Semuanya sudah diterapkan di kode dengan pilihan paling aman (gagal tertutup) dan tinggal dikonfirmasi; bila ditolak, kodenya diubah |
+| 12 | Pekerjaan manual di staging | Fase 6 Task 7 dan 1.2; Fase 4 Task 9.4; Fase 3 Task 6.6; Fase 5 Task 4.5; peninjauan akuntan atas golden test laporan (Fase 5 Task 5.4 dan 6.3) |
+| 13 | Keputusan akuntan yang masih menunggu | D-11 (SAK/PSAK atau IFRS, Q2), klasifikasi pajak `unclassified`, kategori arus kas dan klasifikasi akun (D-20, Q-P5-3) |
+| 14 | Batas yang diketahui pada Fase 6 | Tes konkurensi MySQL dua koneksi tidak ada di suite (SQLite tanpa snapshot REPEATABLE READ); batas sisa kedaluwarsa putaran (U-6-16); penutupan tahun dijalankan di luar jam sibuk |
+| 15 | Tugas lanjutan keamanan | Decision log, bagian "Keputusan Keamanan Endpoint Lookup": SEC-10 (pembatasan daftar dan rincian per cabang) dan "kebocoran data lewat dropdown/id" belum diperbaiki |
+
+### 18.4 Daftar langkah deploy gabungan Fase 4 sampai 6
+
+Disusun dari catatan deploy di spec dan decision log. Skrip deploy (`.scripts/deploy-staging.sh`, `.scripts/deploy-production.sh`) menjalankan `migrate --force` dan `db:seed --force` otomatis; langkah artisan lain dikerjakan manual. Langkah bertanda (M) dijalankan pada jendela pemeliharaan atau di luar jam sibuk. Rincian dan urutan lengkap ada pada bagian Rollout `design.md` tiap fase.
+
+1. **Persiapan.** Pastikan prasyarat Fase 1 sampai 3 terpenuhi (backfill jurnal dan `finance:reconcile-ledger` hijau; `finance:init-tax-rules` sudah dijalankan sebelum kode Fase 3 Task 5). Tahan deploy otomatis dengan label `skip-deploy` bila perlu jendela pemeliharaan (migration Fase 4 `2026_12_04_100003` dan indeks `gl_party_account_date_index` pada data besar; migrasi Fase 4 Task 10 dan Fase 6 `2026_12_08_100001`).
+2. **`php artisan migrate`** (otomatis oleh skrip). Migrasi Fase 6 mengubah status periode `closed` menjadi `hard_closed` dan menambah kolom `is_closing` pada view laporan.
+3. **`php artisan db:seed`** (otomatis oleh skrip): `DatabaseSeeder` memanggil `PermissionSeeder` (`initPermissions`), `AdministratorSeeder`, dan `DeskSeeder`. Hasilnya izin baru (`FiscalPeriod`, `FxRevaluation`, `YearEndClosing`, `PaymentAllocation`, dan `override_exchange_rate` pada Payment Entry) dan menu (Period Close, FX Revaluations, Year End Closing, laporan Fase 5). Peran System Manager memperoleh izin penutupan otomatis; **peran lain diberi manual** (D-22).
+4. **`php artisan finance:rebuild-balances`, lalu `finance:reconcile-balances` sampai hijau** (Fase 5; sebelum itu cermin `balance_amount` bercampur dua konvensi dan rekonsiliasi malam gagal). Ulangi bila `finance:backfill-journals` dijalankan lagi. Jalankan juga `finance:reconcile-ledger` dan `finance:reconcile-subledger` sampai hijau.
+5. **Data lama Fase 4 (M)** bila ada: `finance:backfill-party-lines --dry-run` lalu nyata; `finance:backfill-allocations` (dry-run, lalu nyata, dua kali sesuai urutan); `finance:payment-allocation status` tanpa penghalang; baru `finance:payment-allocation enable`. Ikuti "Urutan perintah operator (Task 9)" dan "Daftar periksa sebelum deploy Task 10" di `design.md` Fase 4 (termasuk kueri pengguna finance tanpa cabang yang sah dan izin `override_exchange_rate`). Sakelar tetap `false` sampai diputuskan.
+6. **Pemetaan peran akun** di Posting Profile aktif, dipilih akuntan: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings` (akun ekuitas neraca yang dapat diposting; D-24), serta peran `tax_*` dan `withholding_*`. `finance:init-posting-profile` hanya melaporkan, tidak memetakan.
+7. **Bagan akun (Fase 5):** isi kategori arus kas (`cash_flow_category`, D-20) dan periksa klasifikasi akun laba rugi dan neraca; selama kosong perubahan tampil sebagai "belum terklasifikasi". Isi cutover pemisahan pajak (`finance_tax_split_from.*`) bila Rekap Pajak akan dipakai.
+8. **Periode dan kurs (Fase 6):** buat tahun fiskal dan periodenya (termasuk periode historis), isi kurs `closing` bertanggal tepat akhir bulan di halaman Kurs (sumber dicatat, mis. BI) sebelum revaluasi, dan isi kurs historis penting bila perlu.
+9. **Scheduler dan antrean:** cron `schedule:run` tiap menit dan queue worker harus jalan. Jadwal: `finance:auto-reverse-revaluations` 00.30, `finance:reconcile-ledger` 03.00, `finance:reconcile-balances` 03.15, `finance:reconcile-subledger` 04.00 (WIB), `assets:post-depreciation`, dan `queue:work --stop-when-empty`. Pemeriksaan penutupan besar: sesuaikan `FINANCE_CLOSING_RUN_LOCK_SECONDS` dan timeout web server, atau jalankan `finance:run-close-checks`.
+10. **Konfigurasi dan rilis keamanan yang berjalan bersamaan:** `APP_URL` sama persis dengan alamat publik (tautan undangan ditandatangani atas URL itu); build frontend lalu muat ulang cache config dan route; `users:backfill-branches` (dry-run lalu nyata) dan kirim ulang undangan sesuai "Langkah deploy SEC-8 dan SEC-9" serta "SEC-12 dan SEC-13" di decision log.
+11. **Pemeriksaan data lama sebelum tutup tahun:** `SELECT name FROM fiscal_years WHERE status = 'closed' AND closing_journal_id IS NULL`; tahun seperti itu perlu diperiksa dengan akuntan karena pembukaan kembalinya ditolak (`closed_without_journal`).
+12. **Mengaktifkan penegakan periode (`finance_enforce_fiscal_period`)** di produksi hanya setelah periode historis terisi dan satu siklus tutup bulan berhasil di staging bersama akuntan (Fase 6 Task 7). Mulai dengan soft close periode terkini; hard close sesudah satu siklus berjalan baik; penutupan tahun pertama (M) dengan pendampingan akuntan dan cadangan basis data. Mengubah setting ini memerlukan izin `close_period`, dan penegakan tidak dapat dimatikan selama ada tahun yang ditutup (U-6-43).
+
+### 18.5 Pertanyaan yang masih terbuka bagi pemilik produk
+
+1. Konfirmasi usulan U-6-17, U-6-27, U-6-28, U-6-29, U-6-31, U-6-32, U-6-34, U-6-35, U-6-36 (18.3 butir 11).
+2. Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur.
+3. Jadwal Task 7 (siklus tutup bulan di staging bersama akuntan) dan penunjukan akuntan (Q2).
+4. Pembahasan U-7-8 sebelum revaluasi kas/bank valas dipakai di produksi.
+
 
 ---
 

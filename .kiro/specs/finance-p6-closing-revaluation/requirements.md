@@ -177,7 +177,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 1. THE checklist periode dengan ≥1 juta baris jurnal SHALL selesai ≤ 60 detik (komponen berat memakai proyeksi Fase 5).
 2. THE tabel/model baru SHALL mendeklarasikan kolom eksplisit di migration dan diuji terhadap `initPermissions()` (F-12); izin: `FiscalPeriod` (`close_period`, `hard_close_period`, `reopen_period`, `post_in_soft_closed`, `override_close_warning`), `FxRevaluation` (`select`, `read`, `post`), `YearEndClosing` (`close`, `reopen`). Putaran 1: `FiscalPeriod` dan `FxRevaluation` selesai; tabel riwayat, putaran pemeriksaan, item, dan baris revaluasi memakai model biasa tanpa `DataTable` (pola `PostingProfileAccount`); `YearEndClosing` tidak punya tabel dan izinnya ditambahkan bersama Task 8 (diputuskan 6 Desember 2026, pemilik produk menyetujui; alasan: tabel pendukung tidak perlu entri izin sendiri, dan lookup generiknya dijaga lewat izin induk). Putaran 6 (Task 8): izin `YearEndClosing` (`select`, `read`, `close`, `reopen`) dipasang lewat model `YearEndClosing`, jangkar izin di atas tabel `fiscal_years` (tanpa tabel sendiri, tanpa izin `write`, `create`, atau `delete`).
 3. THE seluruh migration aditif dengan `down()`; migrasi status `closed → hard_closed` reversible.
-4. THE seluruh perubahan perilaku (penegakan) SHALL dapat dimatikan lewat setting tanpa deploy.
+4. THE seluruh perubahan perilaku (penegakan) SHALL dapat dimatikan lewat setting tanpa deploy, kecuali selama ada tahun fiskal berstatus `closed`: penegakan periode tidak dapat dimatikan sampai tahun itu dibuka kembali (U-6-43, disetujui pemilik produk 7 Desember 2026; alasan: tanpa penegakan, `hard_closed` tidak menahan posting dan P-7 tidak terjamin). Penjaganya ada pada model `FinanceSetting`.
 
 ## Keputusan dan Pertanyaan
 
@@ -281,6 +281,8 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 ### Masih terbuka
 
 - Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (menunggu pemilik produk).
+- Usulan yang belum disetujui (tabel "Usulan belum disetujui" di atas): U-6-17, U-6-27, U-6-28, U-6-29, U-6-31, U-6-32, U-6-34, U-6-35, U-6-36. Semuanya sudah diterapkan di kode dengan pilihan paling aman (gagal tertutup); catatan penutupan program ada di `docs/prd/finance-engine-prd.md` Bagian 18 (7 Desember 2026).
+- Satu siklus tutup bulan di staging bersama akuntan (Task 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
 
 ### Catatan rilis (perubahan perilaku produksi)
 
