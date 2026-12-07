@@ -2,9 +2,12 @@
 
 namespace App\Services\Report\PurchaseInvoice;
 
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Filter dasar Laporan Invoice Pembelian (Req 13.2): rentang tanggal invoice, supplier,
@@ -37,11 +40,27 @@ final class PurchaseInvoiceFilter extends ReportFilter {
     }
 
     public function applyTo(Builder $query): Builder {
+        $this->limitToUserBranches($query);
+
         return $query
             ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
             ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
             ->when($this->supplierId, fn (Builder $q, string $value) => $q->where('supplier_id', $value))
             ->when($this->paymentStatus, fn (Builder $q, string $value) => $q->where('payment_status', $value));
+    }
+
+    /**
+     * Laporan dan ekspornya hanya memuat faktur dari cabang yang boleh diakses pengguna (P3). View laporan tidak punya
+     * kolom cabang, jadi dibatasi lewat subselect pada tabel faktur; pengguna cabang utama tidak dibatasi. Satu titik
+     * ini dipakai tabel, KPI, dan ekspor.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function limitToUserBranches(Builder $query): void {
+        $allowed = app(FinanceBranchAccess::class)->allowedBranchIds();
+        if ($allowed !== null) {
+            $query->whereIn('id', DB::table('purchase_invoices')->whereIn('branch_id', $allowed)->select('id'));
+        }
     }
 
     public function toSummary(): array {
