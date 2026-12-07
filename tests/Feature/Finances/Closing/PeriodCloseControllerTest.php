@@ -188,7 +188,7 @@ class PeriodCloseControllerTest extends TestCase {
         $this->pendingPosting();
         $run = $this->runChecksVia();
 
-        $this->actingWith(['select'])->get(route('periodClose.index'))
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index'))
             ->assertInertia(fn ($page) => $page
                 ->where('selected.run.id', $run->id)
                 ->where('selected.run.status', 'fail')
@@ -243,13 +243,13 @@ class PeriodCloseControllerTest extends TestCase {
 
         $this->softClosePeriodForTest($this->period('2026-02'));
 
-        $this->actingWith(['select'])->get(route('periodClose.index', ['period' => $this->period()->id]))
+        $this->actingWith(['select', 'close_period'])->get(route('periodClose.index', ['period' => $this->period()->id]))
             ->assertInertia(fn ($page) => $page
                 ->where('selected.run.id', $run->id)
                 ->where('selected.run.stale', true)
                 ->where('selected.gate.problem', 'run_stale'));
 
-        $this->actingWith(['select'])->get(route('periodClose.index', ['period' => $this->period('2026-02')->id]))
+        $this->actingWith(['select', 'close_period', 'hard_close_period'])->get(route('periodClose.index', ['period' => $this->period('2026-02')->id]))
             ->assertInertia(fn ($page) => $page
                 ->has('selected.transitions', 1)
                 ->where('selected.transitions.0.from', 'open')
@@ -483,7 +483,8 @@ class PeriodCloseControllerTest extends TestCase {
         }
         $this->assertSame('soft_closed', $this->period()->status);
 
-        // Soft close tetap opsional; API service tidak berubah (alasan opsional untuk pemanggil lain).
+        // Hanya rute hard close yang mewajibkan alasan: API service tetap menerima alasan opsional untuk pemanggil lain
+        // (soft close lewat rute tanpa alasan diuji di `test_a_warning_alone_does_not_stop_soft_close`).
         $this->assertSame('hard_closed', $this->periods->hardClose($this->period(), $this->holder)->status);
     }
 
@@ -526,6 +527,44 @@ class PeriodCloseControllerTest extends TestCase {
         // Putaran baru dapat dijalankan (jeda dihitung dari awal putaran yang tidak selesai).
         $this->runChecksVia();
         $this->assertSame(2, PeriodCloseRun::query()->count());
+    }
+
+    public function test_the_gate_is_only_sent_to_users_who_can_perform_the_action(): void {
+        $this->runChecksVia();
+
+        // Hanya `select`: tidak ada alasan penolakan atau nama periode sebelumnya di props.
+        $this->actingWith(['select'])->get(route('periodClose.index'))
+            ->assertInertia(fn ($page) => $page->where('selected.gate', null)->where('selected.run.id', fn ($id) => $id !== null));
+
+        // Periode soft close: gerbang hard hanya bagi pemegang kedua izin.
+        $this->softClosePeriodForTest($this->period('2026-02'));
+        $soft = route('periodClose.index', ['period' => $this->period('2026-02')->id]);
+        $this->actingWith(['select', 'close_period'])->get($soft)->assertInertia(fn ($page) => $page->where('selected.gate', null));
+        $this->actingWith(['select', 'close_period', 'hard_close_period'])->get($soft)->assertInertia(fn ($page) => $page->where('selected.gate.kind', 'hard'));
+
+        // Periode terbuka: gerbang soft bagi pemegang `close_period`; urutan D-23 tidak bocor ke yang lain.
+        $this->setCloseSequential(true);
+        $open = route('periodClose.index', ['period' => $this->period('2026-03')->id]);
+        $this->actingWith(['select'])->get($open)->assertInertia(fn ($page) => $page->where('selected.gate', null));
+        $this->actingWith(['select', 'close_period'])->get($open)->assertInertia(fn ($page) => $page->where('selected.gate.previous', '2026-01'));
+    }
+
+    public function test_the_run_does_not_leave_the_php_time_limit_changed(): void {
+        $original = ini_get('max_execution_time');
+
+        try {
+            // Batas kecil dan > 0: dinaikkan selama putaran lalu dipulihkan.
+            ini_set('max_execution_time', '30');
+            $this->runChecksVia('2026-01');
+            $this->assertSame('30', ini_get('max_execution_time'));
+
+            // 0 = tanpa batas: tidak disentuh.
+            ini_set('max_execution_time', '0');
+            $this->runChecksVia('2026-02');
+            $this->assertSame('0', ini_get('max_execution_time'));
+        } finally {
+            ini_set('max_execution_time', (string) $original);
+        }
     }
 
     public function test_the_page_has_its_own_breadcrumb_title(): void {

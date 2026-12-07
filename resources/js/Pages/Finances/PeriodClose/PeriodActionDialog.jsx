@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -13,6 +14,7 @@ import {
 import InputError from "@/Components/InputError";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
+import { httpErrorKey, inlineHttpErrorHandler } from "./httpError";
 
 /**
  * Pengaturan tiap aksi: rute, kunci terjemahan dialog, dan apakah alasan wajib. Alasan wajib pada hard close, buka
@@ -95,6 +97,8 @@ function ActionForm({ target, maxReasonLength, onClose, onSuccess }) {
     event.preventDefault();
     form[config.method](route(config.route, target.period.id), {
       preserveScroll: true,
+      onHttpException: inlineHttpErrorHandler(setHttpError),
+      onStart: () => setHttpError(null),
       onSuccess: () => {
         form.reset();
         onSuccess();
@@ -103,7 +107,7 @@ function ActionForm({ target, maxReasonLength, onClose, onSuccess }) {
   };
 
   const reasonMissing = config.required && form.data.reason.trim() === "";
-  const hasError = Object.values(form.errors ?? {}).some(Boolean);
+  const [httpError, setHttpError] = useState(null);
 
   return (
     <form onSubmit={submit} className="grid gap-4">
@@ -125,7 +129,7 @@ function ActionForm({ target, maxReasonLength, onClose, onSuccess }) {
           maxLength={maxReasonLength}
           placeholder={t(`${base}.reason_placeholder`)}
           aria-describedby="period-close-reason-errors"
-          aria-invalid={hasError ? "true" : undefined}
+          aria-invalid={form.errors.reason ? "true" : undefined}
           onChange={(event) => form.setData("reason", event.target.value)}
         />
         {/* Semua galat dialog dikumpulkan di satu wilayah yang ditautkan ke kolom alasan untuk pembaca layar. */}
@@ -139,6 +143,13 @@ function ActionForm({ target, maxReasonLength, onClose, onSuccess }) {
             </>
           ) : (
             <InputError message={form.errors.status} />
+          )}
+          {httpError && (
+            <InputError
+              role="alert"
+              data-testid="dialog-http-error"
+              message={t(httpErrorKey(httpError))}
+            />
           )}
         </div>
       </div>

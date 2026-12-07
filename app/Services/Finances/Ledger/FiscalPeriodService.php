@@ -706,7 +706,7 @@ final class FiscalPeriodService {
     }
 
     /**
-     * Periode terdekat sebelumnya (satu tahun fiskal) yang masih `open` selama urutan penutupan aktif (D-23, setting
+     * Periode paling awal sebelumnya (satu tahun fiskal) yang masih `open` selama urutan penutupan aktif (D-23, setting
      * `finance_close_sequential`); null bila urutan dimatikan atau tidak ada. Dipakai halaman Tutup Periode untuk
      * menerangkan mengapa Tutup tidak dapat dilakukan; server tetap menolak lewat `assertSequence()` bila dipaksa.
      */
