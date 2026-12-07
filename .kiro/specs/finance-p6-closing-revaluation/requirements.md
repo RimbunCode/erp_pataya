@@ -281,7 +281,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 ### Masih terbuka
 
 - Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (menunggu pemilik produk).
-- Usulan yang belum disetujui (tabel "Usulan belum disetujui" di atas): U-6-17, U-6-27, U-6-28, U-6-29, U-6-31, U-6-32, U-6-34, U-6-35, U-6-36. Semuanya sudah diterapkan di kode dengan pilihan paling aman (gagal tertutup); catatan penutupan program ada di `docs/prd/finance-engine-prd.md` Bagian 18 (7 Desember 2026).
+- Usulan yang belum disetujui (tabel "Usulan belum disetujui" di atas): U-6-17, U-6-27, U-6-28, U-6-29, U-6-31, U-6-32, U-6-34, U-6-35, U-6-36. Semuanya kecuali U-6-17 sudah diterapkan di kode dengan pilihan paling aman (gagal tertutup); U-6-17 (`StockValuationCheck`) belum dibuat; catatan penutupan program ada di `docs/prd/finance-engine-prd.md` Bagian 18 (7 Desember 2026).
 - Satu siklus tutup bulan di staging bersama akuntan (Task 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
 
 ### Catatan rilis (perubahan perilaku produksi)

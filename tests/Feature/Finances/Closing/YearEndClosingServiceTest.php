@@ -490,18 +490,24 @@ class YearEndClosingServiceTest extends TestCase {
     public function test_p7_random_profit_and_loss_activity_closes_to_zero_and_leaves_the_next_year_alone(): void {
         $random = new Randomizer(new Mt19937(20261207));
         $this->periods->generateYear(2027);
-        $net = 0;
+        $net      = 0;
+        $expenses = 0;
+        $revenues = 0;
         for ($step = 0; $step < 16; $step++) {
             $cents = $random->getInt(1, 5_000_000);
             $date  = sprintf('2026-%02d-%02d', $random->getInt(1, 12), $random->getInt(1, 28));
             if ($random->getInt(0, 2) === 0) {
                 $this->book($date, $this->expense, $this->cash, number_format($cents / 100, 2, '.', ''));
                 $net -= $cents;
+                $expenses++;
             } else {
                 $this->book($date, $this->cash, $this->revenue, number_format($cents / 100, 2, '.', ''));
                 $net += $cents;
+                $revenues++;
             }
         }
+        $this->assertGreaterThan(0, $expenses, 'Seed atau jumlah langkah harus menghasilkan minimal satu baris beban.');
+        $this->assertGreaterThan(0, $revenues, 'Seed atau jumlah langkah harus menghasilkan minimal satu baris pendapatan.');
         $this->book('2027-01-05', $this->cash, $this->revenue, '777.00');
         $before2026 = $this->profitAndLoss('2026-01-01', '2026-12-31', includeClosing: false);
         $before2027 = $this->profitAndLoss('2027-01-01', '2027-12-31', includeClosing: true);

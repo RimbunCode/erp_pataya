@@ -267,10 +267,15 @@ class FxRevaluationServiceTest extends TestCase {
         }
         $this->assertSame(1, Journal::query()->where('is_revaluation', true)->whereNull('reverses_journal_id')->count());
 
-        // Net nol sesudah pembalikan.
-        $this->service->reverse($revaluation, $this->user, 'uji properti');
+        // Jurnal sama dengan penyesuaian pratinjau: bank pada nilai penutupan, selisihnya di akun untung atau rugi belum terealisasi.
         $net = fn (Account $account): float => (float) DB::table('general_ledgers')->where('account_id', $account->id)->whereNull('deleted_at')->sum('debit')
             - (float) DB::table('general_ledgers')->where('account_id', $account->id)->whereNull('deleted_at')->sum('credit');
+        $this->assertEqualsWithDelta((float) ($foreign * $closing), $net($this->usdBank), 0.005, 'Saldo bank sesudah revaluasi = jumlah asing x kurs penutupan.');
+        $this->assertEqualsWithDelta((float) -$expected, $net($this->unrealizedGain) + $net($this->unrealizedLoss), 0.005, 'Selisih revaluasi masuk ke akun belum terealisasi.');
+        $this->assertEqualsWithDelta(0.0, $expected > 0 ? $net($this->unrealizedLoss) : $net($this->unrealizedGain), 0.005, 'Sisi akun yang tidak sesuai arah selisih tetap nol.');
+
+        // Net nol sesudah pembalikan.
+        $this->service->reverse($revaluation, $this->user, 'uji properti');
         $this->assertEqualsWithDelta(0.0, $net($this->unrealizedGain), 0.005);
         $this->assertEqualsWithDelta(0.0, $net($this->unrealizedLoss), 0.005);
         $this->assertEqualsWithDelta((float) $carry, $net($this->usdBank), 0.005, 'Saldo bank kembali ke nilai tercatat semula.');
