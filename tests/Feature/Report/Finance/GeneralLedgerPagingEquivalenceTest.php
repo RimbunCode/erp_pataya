@@ -291,7 +291,9 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
     private function aggregatesFromBaseTables(array $queries): bool {
         foreach ($queries as $sql) {
             if (stripos($sql, 'count(*) as line_count') !== false) {
-                return str_contains($sql, 'from "general_ledgers" as "gl"') && ! str_contains($sql, 'report_ledger_line_view');
+                $plain = str_replace(['"', '`'], '', $sql);
+
+                return str_contains($plain, 'from general_ledgers as gl') && ! str_contains($plain, 'report_ledger_line_view');
             }
         }
 
