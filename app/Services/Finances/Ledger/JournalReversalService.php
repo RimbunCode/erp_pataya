@@ -37,14 +37,16 @@ final class JournalReversalService {
      *
      * `$allowSoftClosed` hanya diisi layanan penutupan milik Fase 6 (pembalikan revaluasi unrealized FX; tidak pernah
      * dari input pengguna): izin memposting pembalik pada periode `soft_closed`. Periode `hard_closed` tetap menolak.
+     * `$allowClosingJournal` hanya diisi `YearEndClosingService::reopen()`: jurnal penutup tahun tidak dapat dibalik
+     * lewat jalur lain (`InvalidJournalException::closingJournal()`); penanda `is_closing` ikut disalin ke pembaliknya.
      * Penanda `is_revaluation` jurnal asal disalin ke pembaliknya, supaya jurnal revaluasi dan pembaliknya dikenali
      * bersama.
      */
-    public function reverse(Journal $journal, ?CarbonInterface $date = null, ?string $reason = null, bool $allowSoftClosed = false): Journal {
-        return DB::transaction(function () use ($journal, $date, $reason, $allowSoftClosed): Journal {
+    public function reverse(Journal $journal, ?CarbonInterface $date = null, ?string $reason = null, bool $allowSoftClosed = false, bool $allowClosingJournal = false): Journal {
+        return DB::transaction(function () use ($journal, $date, $reason, $allowSoftClosed, $allowClosingJournal): Journal {
             $original = Journal::query()->withoutGlobalScopes()->whereKey($journal->getKey())->lockForUpdate()->firstOrFail();
 
-            $this->assertReversible($original);
+            $this->assertReversible($original, $allowClosingJournal);
 
             $lines = GeneralLedger::query()->where('journal_id', $original->id)->orderBy('line_no')->get();
             if ($lines->isEmpty()) {
@@ -77,6 +79,7 @@ final class JournalReversalService {
                 sourceId: $original->source_id,
                 allowSoftClosed: $allowSoftClosed,
                 isRevaluation: (bool) $original->is_revaluation,
+                isClosing: (bool) $original->is_closing,
             ));
 
             Journal::query()->withoutGlobalScopes()->whereKey($original->id)->update([
@@ -118,7 +121,13 @@ final class JournalReversalService {
         return true;
     }
 
-    private function assertReversible(Journal $original): void {
+    private function assertReversible(Journal $original, bool $allowClosingJournal = false): void {
+        // Jurnal penutup tahun hanya dibalik oleh `YearEndClosingService::reopen()` (tahun, periode, dan jurnal berubah
+        // bersama); pembalikan lewat halaman Jurnal akan meninggalkan tahun `closed` tanpa jurnal penutup yang berlaku.
+        if ($original->is_closing && $original->reverses_journal_id === null && ! $allowClosingJournal) {
+            throw InvalidJournalException::closingJournal();
+        }
+
         if ($original->reverses_journal_id !== null) {
             throw InvalidJournalException::reversalOfReversal();
         }

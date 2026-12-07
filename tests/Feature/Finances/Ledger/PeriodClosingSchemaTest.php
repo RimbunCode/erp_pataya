@@ -30,6 +30,7 @@ class PeriodClosingSchemaTest extends TestCase {
         '2026_12_07_100002_add_closing_flags_to_journals_table',
         '2026_12_07_100003_create_period_closing_tables',
         '2026_12_07_100004_add_closing_settings_to_finance_settings_table',
+        '2026_12_08_100001_add_is_closing_to_report_ledger_line_view',
     ];
 
     /**

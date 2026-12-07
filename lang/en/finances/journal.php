@@ -72,6 +72,7 @@ return [
         'not_reversible'              => 'A journal with status :status cannot be reversed.',
         'reversal_of_reversal'        => 'A reversing journal cannot be reversed again.',
         'legacy_unbalanced'           => 'An unbalanced legacy journal cannot be reversed automatically; correct it manually.',
+        'closing_journal'             => 'A year-end closing journal cannot be reversed from here; reopen the fiscal year on the Year End Closing page.',
         'no_active_lines'             => 'The journal has no active lines to reverse.',
     ],
 
