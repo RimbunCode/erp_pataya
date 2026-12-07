@@ -57,6 +57,23 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Cabang yang boleh diakses `$user` (null = semua cabang). Pengguna yang sedang login pada request ini dinilai seperti
+     * `allowedBranchIds()` (memakai pilihan cabang sesinya). Pengguna lain (mis. pelaku yang dikirim ke job atau perintah)
+     * tidak punya sesi di request ini, jadi dinilai sebagai "belum memilih cabang": cabang bawaannya yang sah dipakai,
+     * dan bila tidak ada hanya pengguna cabang utama yang tanpa batas (gagal-tertutup bila cabang bawaannya cabang biasa).
+     *
+     * @return list<string>|null
+     */
+    public function allowedBranchIdsFor(User $user): ?array {
+        $current = Auth::user();
+        if ($current !== null && (string) $current->getAuthIdentifier() === (string) $user->getKey()) {
+            return $this->allowedBranchIds();
+        }
+
+        return $this->resolve($user, null)[1];
+    }
+
+    /**
      * Cabang yang berlaku bagi pengguna: yang dipilih, atau bila belum memilih cabang bawaannya yang memang miliknya
      * (P2). Dipakai sebagai cabang Payment Entry baru.
      */

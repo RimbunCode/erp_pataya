@@ -38,7 +38,10 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -236,6 +239,20 @@ final class FxRevaluationService {
             throw RevaluationException::because('scope_unsupported');
         }
 
+        try {
+            return $this->postUnderLock($period, $actor, $fingerprint, $scope);
+        } catch (DeadlockException|QueryException $e) {
+            // Deadlock atau lock wait timeout dengan posting lain yang sedang berjalan (transaksi dicoba ulang satu kali oleh
+            // `DB::transaction`): penolakan bisnis yang jelas, bukan 500. Tidak ada yang tertulis (transaksi dibatalkan).
+            if ($e instanceof DeadlockException || (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)) {
+                throw RevaluationException::because('lock_conflict');
+            }
+
+            throw $e;
+        }
+    }
+
+    private function postUnderLock(FiscalPeriod $period, ?User $actor, ?string $fingerprint, string $scope): FxRevaluation {
         // Di luar transaksi dan tanpa kunci: peran dan akun yang akan dipakai. Hanya akun itu yang dikunci (bukan seluruh
         // akun kontrol dan kas/bank valas); isinya dihitung ulang di bawah kunci dan tidak boleh keluar dari himpunan ini.
         [$gain, $loss] = $this->resolveRolePair($period);
@@ -361,7 +378,7 @@ final class FxRevaluationService {
             ]));
 
             return $revaluation->refresh();
-        });
+        }, 2);
     }
 
     /**
@@ -521,20 +538,20 @@ final class FxRevaluationService {
      * Pelaku boleh memposting dan membalik revaluasi (U-6-33, disetujui pemilik produk 7 Desember 2026): memegang izin
      * `post` pada `FxRevaluation` (dibaca dari peran di database, bukan hanya-pembuat) dan tidak berbatas cabang.
      * Jurnal revaluasi bersifat lintas cabang, jadi pengguna berbatas cabang hanya melihat ringkasan. Batas cabang dibaca
-     * dari pengguna yang sedang login pada request ini (`FinanceBranchAccess`); tanpa pengguna login (perintah server)
-     * tidak ada batas.
+     * untuk `$actor` sendiri (`FinanceBranchAccess::allowedBranchIdsFor()`): pelaku yang sedang login memakai pilihan
+     * cabang sesinya, pelaku lain (job atau perintah dengan pelaku tertentu) dinilai dari cabang bawaannya.
      */
     public function mayPost(?User $actor): bool {
         return $actor !== null
             && $this->periods->userHolds($actor, 'post', FxRevaluation::class)
-            && app(FinanceBranchAccess::class)->allowedBranchIds() === null;
+            && app(FinanceBranchAccess::class)->allowedBranchIdsFor($actor) === null;
     }
 
     private function assertActorHolds(?User $actor): void {
         if ($actor === null || ! $this->periods->userHolds($actor, 'post', FxRevaluation::class)) {
             throw new AuthorizationException(__('finances/fxRevaluation.errors.permission_required'));
         }
-        if (app(FinanceBranchAccess::class)->allowedBranchIds() !== null) {
+        if (app(FinanceBranchAccess::class)->allowedBranchIdsFor($actor) !== null) {
             throw new AuthorizationException(__('finances/fxRevaluation.errors.branch_limited'));
         }
     }
@@ -730,7 +747,7 @@ final class FxRevaluationService {
             $documents[$key]['revaluation'] = (string) BigDecimal::of($documents[$key]['revaluation'])->plus($this->amount($row->total));
         }
 
-        $this->attachControlLines($documents, $controlIds);
+        $this->attachControlLines($documents, $controlIds, $end);
         foreach ($documents as &$document) {
             $document['carrying']      = (string) BigDecimal::of($document['base'])->plus($document['revaluation'])->toScale(self::SCALE);
             $outstandingBase           = BigDecimal::of($document['base']);
@@ -769,12 +786,18 @@ final class FxRevaluationService {
      * akun kontrol (bukan baris revaluasi). Menurut nilai bersih (U-6-30): baris penyerapan pembulatan pelunasan
      * (Requirement 7.9 Fase 4, jurnal `settlement` dan pembaliknya) tidak dihitung, dan pasangan baris yang saling
      * meniadakan tidak membuat dokumen tidak dapat direvaluasi; jumlah barisnya baru dilaporkan bila nilai bersih baris
-     * tanpa jumlah asing pada satu akun tidak nol.
+     * tanpa jumlah asing pada satu akun tidak nol. Hanya baris bertanggal sebelum `$end` (eksklusif) yang dibaca, sama
+     * dengan nilai tercatat dokumen dan `accountTotals()`: pasangan yang saling meniadakan baru pada periode berikutnya tetap
+     * dihitung tidak nol, dan baris yang baru bertanggal sesudahnya tidak mempengaruhi periode ini.
+     *
+     * Pengecualian baris pembulatan dikenali dari akhiran `posting_key` `:settlement` (dan `:settlement:reversal`), dengan
+     * asumsi `PaymentSettlementRule` hanya membuat baris akun kontrol tanpa kolom asing untuk penyerapan pembulatan (baris
+     * per alokasi selalu membawa `foreign`); ubah keduanya bersama.
      *
      * @param  array<string, array<string, mixed>>  $documents
      * @param  list<string>  $controlIds
      */
-    private function attachControlLines(array &$documents, array $controlIds): void {
+    private function attachControlLines(array &$documents, array $controlIds, string $end): void {
         $byType = [];
         foreach ($documents as $key => $document) {
             $documents[$key]['missing_foreign']   = 0;
@@ -794,6 +817,7 @@ final class FxRevaluationService {
                     ->whereNull('gl.deleted_at')
                     ->whereIn('j.status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
                     ->where('j.is_revaluation', false)
+                    ->where('gl.transaction_date', '<', $end)
                     ->where('gl.referenceable_type', $type)
                     ->whereIn('gl.referenceable_id', $batch)
                     ->whereIn('gl.account_id', $controlIds)

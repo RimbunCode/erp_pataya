@@ -3,7 +3,9 @@
 namespace Tests\Feature\Finances\Closing;
 
 use App\Enums\RateType;
+use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
+use App\Models\Core\Branch;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FxRevaluation;
@@ -39,8 +41,10 @@ use App\Services\Report\Finance\PartySide;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Feature\Finances\Settlement\BuildsSettlementScenarios;
 use Tests\Support\BuildsFinanceFixtures;
@@ -561,6 +565,13 @@ class FxRevaluationServiceTest extends TestCase {
         foreach (range(1, 3) as $ignored) {
             $this->approve($this->receipt($invoice, 1, '100.0049', ['date' => '2026-01-20']));
         }
+        // Prasyarat (sekaligus kontrak dengan `PaymentSettlementRule`): satu-satunya baris piutang tanpa jumlah asing pada
+        // jurnal `settlement` adalah baris penyerapan pembulatan, dan kunci jurnalnya berakhiran `:settlement`.
+        $untraced = DB::table('general_ledgers as gl')->join('journals as j', 'j.id', '=', 'gl.journal_id')
+            ->where('gl.account_id', $this->receivable->id)->whereNull('gl.foreign_currency_code')->where('j.posting_key', 'like', '%:settlement')
+            ->get(['gl.debit', 'gl.credit']);
+        $this->assertCount(1, $untraced, 'Baris penyerapan pembulatan harus terbentuk pada pelunasan terakhir.');
+        $this->assertSame('0.01', number_format((float) $untraced[0]->debit + (float) $untraced[0]->credit, 2, '.', ''));
 
         // Lunas tetapi masih membawa revaluasi aktif: sasaran nol, bukan "tidak dapat direvaluasi".
         $preview = $this->service->preview($period);
@@ -583,9 +594,9 @@ class FxRevaluationServiceTest extends TestCase {
     /**
      * Jurnal manual tanpa kolom asing yang merujuk `$invoice` pada akun piutang (sisi lawan: akun selisih, tanpa pihak).
      */
-    private function postUntracedDocumentLine(SalesInvoice $invoice, string $amount, string $postingKey): Journal {
+    private function postUntracedDocumentLine(SalesInvoice $invoice, string $amount, string $postingKey, string $date = '2026-01-20'): Journal {
         return app(JournalService::class)->post(new JournalDraft(
-            transactionDate: CarbonImmutable::parse('2026-01-20 05:00:00', 'UTC'),
+            transactionDate: CarbonImmutable::parse($date . ' 05:00:00', 'UTC'),
             lines: [
                 new JournalLineDraft($this->receivable->id, credit: $amount),
                 new JournalLineDraft($this->difference->id, debit: $amount),
@@ -716,5 +727,66 @@ class FxRevaluationServiceTest extends TestCase {
             }
         }
         $this->assertSame(FxRevaluation::STATUS_POSTED, $revaluation->fresh()->status);
+    }
+
+    public function test_untraced_lines_are_read_as_of_the_period_end_not_over_all_time(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+
+        // Baris tanpa jumlah asing di Januari yang baru dibalik pada Februari: per akhir Januari nilai bersihnya tidak nol.
+        $stray = $this->postUntracedDocumentLine($invoice, '1.00', 'tes:stray-jan');
+        app(JournalReversalService::class)->reverse($stray, CarbonImmutable::parse('2026-02-03 05:00:00', 'UTC'));
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->positions);
+        $this->assertSame(['lines_without_foreign', 1], [$preview->nonRevaluable[0]['reason'], $preview->nonRevaluable[0]['count']]);
+    }
+
+    public function test_an_untraced_line_dated_after_the_period_does_not_skip_the_document(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $this->postUntracedDocumentLine($invoice, '1.00', 'tes:stray-feb', '2026-02-10');
+
+        $preview = $this->service->preview($this->period('2026-01'));
+
+        $this->assertSame([], $preview->nonRevaluable);
+        $this->assertSame('200000.0000', $this->sole($preview->positions)['adjustment']);
+    }
+
+    public function test_the_branch_limit_is_read_for_the_given_actor_not_for_the_logged_in_user(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        // Pelaku lain: hanya terafiliasi ke cabang biasa yang menjadi cabang bawaannya (berbatas cabang).
+        $limited = User::factory()->create();
+        $other   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $limited->branches()->attach($other->id);
+        $limited->forceFill(['default_branch_id' => $other->id])->save();
+        $this->grantModelPermissions($limited, FxRevaluation::class, ['post']);
+        BranchScopeCache::forget();
+
+        // Pengguna login ($this->user) tanpa batas cabang, tetapi pelaku yang dikirim berbatas cabang.
+        $this->assertTrue($this->service->mayPost($this->user));
+        $this->assertFalse($this->service->mayPost($limited));
+        try {
+            $this->service->post($this->period('2026-01'), $limited);
+            $this->fail('Harus ditolak.');
+        } catch (AuthorizationException $e) {
+            $this->assertSame(__('finances/fxRevaluation.errors.branch_limited'), $e->getMessage());
+        }
+        $this->assertSame(0, FxRevaluation::query()->count());
+    }
+
+    public function test_a_deadlock_while_posting_is_a_clear_refusal_not_a_server_error(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        // Deadlock disimulasikan di akhir transaksi (sesudah penulisan, sebelum commit).
+        Event::listen(AuditableModelSaved::class, fn () => throw new DeadlockException('Deadlock found when trying to get lock; try restarting transaction'));
+
+        try {
+            $this->service->post($this->period('2026-01'), $this->user);
+            $this->fail('Harus ditolak.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('lock_conflict', $e->reason);
+        }
     }
 }

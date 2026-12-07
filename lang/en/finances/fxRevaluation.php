@@ -143,9 +143,10 @@ return [
 
     'errors' => [
         'permission_required'       => 'You do not have permission to post or reverse FX revaluations.',
-        'branch_limited'            => 'FX revaluation spans all branches, so only users without a branch limit can post or reverse it.',
+        'branch_limited'            => 'FX revaluation spans all branches, so only users without a branch limit can post or reverse it. Select the main branch (all branches) in the branch switcher, or ask a user without a branch limit to do it.',
         'scope_unsupported'         => 'This revaluation scope is not supported yet.',
         'already_posted'            => 'The revaluation of period :period is already posted. Reverse the previous one first if you need to revalue again.',
+        'lock_conflict'             => 'The revaluation collided with another posting running on the same accounts. Nothing was saved; try posting again shortly.',
         'preview_changed'           => 'The revaluation changed since the preview was loaded. Reload the preview and post again.',
         'nothing_to_post'           => 'There is no adjustment to post.',
         'missing_rates'             => 'The closing rate dated :date is missing for: :currencies. Enter it on the Exchange Rates page.',

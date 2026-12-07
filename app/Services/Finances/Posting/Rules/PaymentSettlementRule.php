@@ -21,7 +21,10 @@ use LogicException;
  *   `supplier_advance` (`pay`) untuk bagian tak teralokasi (`amounts['advance_base']`, kolom asing `controlForeign`);
  *   `payment_difference` untuk selisih dalam toleransi (`amounts['difference_base']`, tanpa pihak).
  * - Penyerapan pembulatan pelunasan terakhir (Requirement 7.9) pada baris tersendiri akun yang sama tanpa kolom asing,
- *   sehingga baris berkolom asing tetap = jumlah asing x kurs (Requirement 3.4).
+ *   sehingga baris berkolom asing tetap = jumlah asing x kurs (Requirement 3.4). KONTRAK: inilah satu-satunya baris akun
+ *   kontrol tanpa kolom asing pada jurnal ini; revaluasi unrealized FX (`FxRevaluationService::attachControlLines()`)
+ *   mengecualikannya dari aturan "baris tanpa jumlah asing" lewat akhiran `posting_key` `:settlement` (dan
+ *   `:settlement:reversal`), jadi ubah keduanya bersama.
  * - Selisih kurs: Σ untung dikredit pada `fx_gain`, Σ rugi didebit pada `fx_loss`; keduanya tidak saling dihapuskan.
  *
  * Peran lawan mengikuti dokumen yang dilunasi dan sisi mengikuti `payment_type`, sama dengan tabel Fase 2. Pada

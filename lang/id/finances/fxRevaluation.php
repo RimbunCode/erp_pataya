@@ -143,9 +143,10 @@ return [
 
     'errors' => [
         'permission_required'       => 'Anda tidak memiliki izin untuk memposting atau membalik revaluasi kurs.',
-        'branch_limited'            => 'Revaluasi kurs bersifat lintas cabang, jadi hanya pengguna tanpa batas cabang yang dapat memposting atau membaliknya.',
+        'branch_limited'            => 'Revaluasi kurs bersifat lintas cabang, jadi hanya pengguna tanpa batas cabang yang dapat memposting atau membaliknya. Pilih cabang utama (semua cabang) di pemilih cabang, atau minta pengguna tanpa batas cabang melakukannya.',
         'scope_unsupported'         => 'Cakupan revaluasi ini belum didukung.',
         'already_posted'            => 'Revaluasi periode :period sudah diposting. Balik revaluasi sebelumnya lebih dulu bila perlu merevaluasi ulang.',
+        'lock_conflict'             => 'Revaluasi bertabrakan dengan posting lain yang sedang berjalan pada akun yang sama. Tidak ada yang tersimpan; coba posting lagi sebentar lagi.',
         'preview_changed'           => 'Isi revaluasi berubah sejak pratinjau dimuat. Muat ulang pratinjau lalu posting lagi.',
         'nothing_to_post'           => 'Tidak ada penyesuaian yang perlu diposting.',
         'missing_rates'             => 'Kurs closing bertanggal :date belum diisi untuk: :currencies. Isi di halaman Kurs.',
