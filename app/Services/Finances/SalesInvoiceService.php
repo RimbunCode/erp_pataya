@@ -43,6 +43,7 @@ use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Returns\ReturnedQuantityRestorer;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
@@ -773,6 +774,10 @@ class SalesInvoiceService implements SubmitableService {
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
+
+            // Retur yang dibatalkan mengembalikan kuantitas teretur baris faktur asal (dan status pembayarannya), setelah
+            // semua pemeriksaan penolakan di atas lolos.
+            app(ReturnedQuantityRestorer::class)->restoreOnCancel($salesInvoice, 'sales_invoice_items', 'sales_invoice_id');
 
             $salesInvoice->update([
                 'status' => FormStatus::CANCELED,
