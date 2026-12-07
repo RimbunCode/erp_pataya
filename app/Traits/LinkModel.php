@@ -959,9 +959,9 @@ trait LinkModel {
             }
 
             $newColumns[$newKey] = [
-                'name'           => $newKey,
-                'type'           => $type,
-                'typeRelation'   => $typeRelation,
+                'name'         => $newKey,
+                'type'         => $type,
+                'typeRelation' => $typeRelation,
                 ...($morphType !== null ? ['morphType' => $morphType] : []),
                 'nameOfFunction' => $key,
                 'related'        => $classRelation,
