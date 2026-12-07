@@ -21,9 +21,11 @@ use Illuminate\Support\Facades\Schema;
  *
  * Jalur tiap baris dipilih dengan aturan yang sama dengan persetujuan (relasi Eloquent yang menghormati soft-delete):
  * baris SO/PO yang sudah dihapus dilewati dan jatuh ke baris receipt; baris faktur asal atau receipt yang sudah dihapus
- * tidak disentuh. Satu-satunya pengecualian simetri: bila persetujuan terpotong di 0 (`billed_quantity` receipt lebih
- * kecil dari kuantitas retur, mis. akibat selisih konversi satuan), pembatalan tidak dapat mengetahui selisih yang
- * sebenarnya terpotong.
+ * tidak disentuh. Batas yang diketahui (belum ada catatan jalur dan selisih saat persetujuan, usulan belum disetujui):
+ * (1) bila persetujuan terpotong di 0 (`billed_quantity` receipt lebih kecil dari kuantitas retur, mis. akibat selisih
+ * konversi satuan), pembatalan tidak dapat mengetahui selisih yang sebenarnya terpotong; (2) jalur dipilih dari keadaan
+ * saat pembatalan, jadi bila PO Item di-soft-delete di antara persetujuan dan pembatalan (mis. `PurchaseOrderService::
+ * syncItems` memecah item), pembatalan jatuh ke baris receipt yang tidak pernah dikurangi persetujuan.
  *
  * Hanya retur yang sudah disetujui (`returned`, belum `canceled`) yang pernah mengubah kolom-kolom itu (di `onApproved`),
  * sehingga hanya retur itu yang dikembalikan. Status dibaca ulang dari basis data di bawah kunci baris: pembatalan kedua
@@ -37,13 +39,41 @@ use Illuminate\Support\Facades\Schema;
 final class ReturnedQuantityRestorer {
     private const float EPSILON = 0.000001;
 
+    /** @var array<string, bool> tabel => punya kolom `deleted_at` (diperiksa sekali per tabel) */
+    private array $softDeleteTables = [];
+
     /**
-     * Mengunci baris item faktur asal yang ditunjuk retur (urut id). Dipanggil sesudah
-     * `PaymentAllocationService::lockReturnDocuments` dan sebelum `reverseReturnCredits`: urutan kunci global persetujuan
-     * dan pembatalan retur adalah faktur asal (beserta retur), item faktur asal, item SO/PO atau baris receipt, lalu
-     * SO/PO, sehingga kedua jalur tidak saling menunggu terbalik. Tidak mengubah data.
+     * Mengunci semua baris yang disentuh persetujuan dan pembatalan retur dalam urutan global: baris item faktur asal
+     * (urut id), lalu baris SO/PO Item (urut id), lalu baris Purchase Receipt (urut id). Dipanggil sesudah
+     * `PaymentAllocationService::lockReturnDocuments` (faktur lebih dulu), baik oleh persetujuan (sebelum loop baris)
+     * maupun pembatalan (sebelum `reverseReturnCredits`), sehingga retur multi-baris dan retur dari faktur asal berbeda
+     * tidak saling menunggu terbalik. Jalur tiap baris dipilih dengan aturan yang sama dengan pembalikannya
+     * (`billingTargets`). Tidak mengubah data.
      */
-    public function lockSourceItems(Model $return, string $itemsTable, string $documentKey): void {
+    public function lockBillingTargets(Model $return, string $itemsTable, string $documentKey, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows = false): void {
+        if ($return->getAttribute('return_against_id') === null) {
+            return;
+        }
+
+        $this->lockSourceItems($return, $itemsTable, $documentKey);
+
+        $columns = ['return_against_item_id', 'quantity', $orderItemColumn];
+        if ($reverseReceiptRows) {
+            $columns[] = 'purchase_receipt_item_id';
+        }
+        $rows                    = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->get($columns);
+        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        foreach ([[$orderItemsTable, $orderItems], ['purchase_receipt_items', $receipts]] as [$table, $targets]) {
+            if ($targets !== []) {
+                DB::table($table)->whereIn('id', array_keys($targets))->orderBy('id')->lockForUpdate()->get(['id']);
+            }
+        }
+    }
+
+    /**
+     * Mengunci baris item faktur asal yang ditunjuk retur (urut id). Bagian dari `lockBillingTargets`.
+     */
+    private function lockSourceItems(Model $return, string $itemsTable, string $documentKey): void {
         if ($return->getAttribute('return_against_id') === null) {
             return;
         }
@@ -113,6 +143,39 @@ final class ReturnedQuantityRestorer {
      *                                  `purchase_receipt_item_id` untuk Purchase Invoice)
      */
     private function restoreBilling(iterable $rows, string $itemsTable, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows): void {
+        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+
+        $hasDeletedAt = $this->hasSoftDeletes($orderItemsTable);
+        foreach ($orderItems as $id => $quantity) {
+            $query = DB::table($orderItemsTable)->where('id', $id);
+            if ($hasDeletedAt) {
+                $query->whereNull('deleted_at');
+            }
+            $locked = (clone $query)->lockForUpdate()->first(['billed_quantity']);
+            if ($locked !== null) {
+                $query->update(['billed_quantity' => round((float) $locked->billed_quantity + $quantity, 6), 'updated_at' => now()]);
+            }
+        }
+
+        foreach ($receipts as $id => $quantity) {
+            $locked = DB::table('purchase_receipt_items')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first(['billed_quantity']);
+            if ($locked !== null) {
+                DB::table('purchase_receipt_items')->where('id', $id)->update([
+                    'billed_quantity' => round((float) $locked->billed_quantity + $quantity, 6),
+                    'updated_at'      => now(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Baris SO/PO Item dan baris receipt yang disentuh persetujuan retur, dengan jumlah yang dikembalikan: baris SO/PO
+     * yang masih ada dipakai lebih dulu, selebihnya (hanya Purchase Invoice) baris receipt (`receiptRowOf`).
+     *
+     * @param  iterable<object>  $rows
+     * @return array{0: array<string, float>, 1: array<string, float>} [SO/PO Item id => jumlah, receipt id => jumlah], urut id
+     */
+    private function billingTargets(iterable $rows, string $itemsTable, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows): array {
         $orderItems = [];
         $receipts   = [];
         foreach ($rows as $row) {
@@ -132,30 +195,10 @@ final class ReturnedQuantityRestorer {
                 $receipts[$receiptId] = ($receipts[$receiptId] ?? 0.0) + $quantity;
             }
         }
-
         ksort($orderItems);
-        $hasDeletedAt = Schema::hasColumn($orderItemsTable, 'deleted_at');
-        foreach ($orderItems as $id => $quantity) {
-            $query = DB::table($orderItemsTable)->where('id', $id);
-            if ($hasDeletedAt) {
-                $query->whereNull('deleted_at');
-            }
-            $locked = (clone $query)->lockForUpdate()->first(['billed_quantity']);
-            if ($locked !== null) {
-                $query->update(['billed_quantity' => round((float) $locked->billed_quantity + $quantity, 6), 'updated_at' => now()]);
-            }
-        }
-
         ksort($receipts);
-        foreach ($receipts as $id => $quantity) {
-            $locked = DB::table('purchase_receipt_items')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first(['billed_quantity']);
-            if ($locked !== null) {
-                DB::table('purchase_receipt_items')->where('id', $id)->update([
-                    'billed_quantity' => round((float) $locked->billed_quantity + $quantity, 6),
-                    'updated_at'      => now(),
-                ]);
-            }
-        }
+
+        return [$orderItems, $receipts];
     }
 
     /**
@@ -179,11 +222,15 @@ final class ReturnedQuantityRestorer {
     /** Baris ada dan belum soft-delete: setara relasi Eloquent `belongsTo` ke model ber-`SoftDeletes`. */
     private function rowExists(string $table, string $id): bool {
         $query = DB::table($table)->where('id', $id);
-        if (Schema::hasColumn($table, 'deleted_at')) {
+        if ($this->hasSoftDeletes($table)) {
             $query->whereNull('deleted_at');
         }
 
         return $query->exists();
+    }
+
+    private function hasSoftDeletes(string $table): bool {
+        return $this->softDeleteTables[$table] ??= Schema::hasColumn($table, 'deleted_at');
     }
 
     /**

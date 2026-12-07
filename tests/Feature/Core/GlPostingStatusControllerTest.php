@@ -214,7 +214,7 @@ class GlPostingStatusControllerTest extends TestCase {
             SalesInvoiceGeneralLedgerPostingRequested::class,
             fn ($e) => $e->salesInvoice->is($invoice)
                 && ! $e->isReturn
-                && abs($e->totalAmount - $expectedTotal) < 0.001
+                && abs($e->totalAmount - $expectedTotal) < 0.0001
                 && $e->transactionDate->format('Y-m-d H:i') === $expectedDate->format('Y-m-d H:i')
                 && $e->approvedById === (string) $this->user->id,
         );

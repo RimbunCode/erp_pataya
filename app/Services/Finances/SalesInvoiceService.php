@@ -406,6 +406,9 @@ class SalesInvoiceService implements SubmitableService {
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($salesInvoice);
 
+            // Retur: kunci item faktur asal lalu item SO (urut id) sebelum loop baris, sama dengan pembatalan retur.
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
+
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
@@ -774,7 +777,7 @@ class SalesInvoiceService implements SubmitableService {
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
             // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item SO, lalu SO.
             app(PaymentAllocationService::class)->lockReturnDocuments($salesInvoice);
-            app(ReturnedQuantityRestorer::class)->lockSourceItems($salesInvoice, 'sales_invoice_items', 'sales_invoice_id');
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 

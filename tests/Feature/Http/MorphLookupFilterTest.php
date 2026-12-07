@@ -28,6 +28,7 @@ class MorphDocStub extends AppModel {
     protected array $configColumns = [
         'price'  => [], // non-linkable → tak pernah keluar
         'secret' => ['linkable' => true, 'visibleFor' => [MorphDocStub::class, 'update']], // butuh izin
+        'note'   => ['linkable' => true], // linkable tanpa izin khusus: keluar bila diminta
     ];
 
     public static function templateLink() {
@@ -153,6 +154,7 @@ class MorphLookupFilterTest extends TestCase {
             $t->string('code')->nullable();
             $t->string('price')->nullable();
             $t->string('secret')->nullable();
+            $t->string('note')->nullable();
         });
         Schema::create('morph_aliens', function ($t): void {
             $t->ulid('id')->primary();
@@ -275,12 +277,13 @@ class MorphLookupFilterTest extends TestCase {
     }
 
     public function test_morph_relation_with_other_prefixed_type_column_respects_visible_for(): void {
-        $doc = MorphDocStub::create(['code' => 'DOC-3', 'price' => '9999', 'secret' => 'RAHASIA']);
+        $doc = MorphDocStub::create(['code' => 'DOC-3', 'price' => '9999', 'secret' => 'RAHASIA', 'note' => 'CATATAN']);
         MorphScheduleStub::create(['name' => 'Jadwal3', 'scheduleable_type' => MorphDocStub::class, 'scheduleable_id' => $doc->id]);
 
-        $row = $this->lookupSchedule(['fields' => ['reference_to', 'reference_to.secret']])->json('data.0') ?? [];
+        $row = $this->lookupSchedule(['fields' => ['reference_to', 'reference_to.secret', 'reference_to.note']])->json('data.0') ?? [];
 
         $this->assertArrayHasKey('code', $row['reference_to']);
+        $this->assertSame('CATATAN', $row['reference_to']['note'], 'kontrol positif: kolom linkable yang diminta keluar');
         $this->assertArrayNotHasKey('secret', $row['reference_to']);
         $this->assertArrayNotHasKey('price', $row['reference_to']);
     }

@@ -392,9 +392,12 @@ final class PaymentAllocationService {
     }
 
     /**
-     * Langkah pertama urutan kunci persetujuan dan pembatalan retur: mengunci retur dan faktur asalnya (urut jenis lalu
-     * id), tanpa bergantung pada sakelar pelunasan. Urutan global kedua jalur: faktur asal (beserta retur), item faktur
-     * asal, item SO/PO atau baris receipt, lalu SO/PO. Tidak menulis apa pun. Harus dipanggil di dalam transaksi.
+     * Langkah pertama urutan kunci persetujuan dan pembatalan retur: mengunci retur, faktur asalnya, dan faktur lain yang
+     * menjadi target alokasi aktif kredit retur itu, dalam satu urutan jenis lalu id (sama dengan jalur alokasi
+     * pembayaran dan kredit), tanpa bergantung pada sakelar pelunasan. Urutan global kedua jalur: faktur (beserta retur),
+     * item faktur asal, item SO/PO atau baris receipt, lalu SO/PO. Target alokasi dibaca tanpa kunci hanya untuk
+     * menentukan dokumen yang dikunci; `reverseReturnCredits` membaca ulang alokasinya di bawah kunci. Tidak menulis
+     * apa pun. Harus dipanggil di dalam transaksi.
      *
      * @return array{0: Model|null, 1: Model|null}|null [retur, faktur asal] (null bila tidak ditemukan); null bila
      *                                                  dokumennya bukan retur yang dikenal
@@ -405,8 +408,17 @@ final class PaymentAllocationService {
             return null;
         }
 
-        $type      = $return::class;
-        $documents = $this->lockExisting([[$type, (string) $return->getKey()], [$type, (string) $originalId]]);
+        $type       = $return::class;
+        $references = [[$type, (string) $return->getKey()], [$type, (string) $originalId]];
+        $targets    = PaymentAllocation::query()->withoutGlobalScopes()
+            ->where('source_type', $return->getMorphClass())
+            ->where('source_id', $return->getKey())
+            ->where('status', PaymentAllocation::STATUS_ACTIVE)
+            ->get(['allocatable_type', 'allocatable_id']);
+        foreach ($targets as $target) {
+            $references[] = [(string) $target->allocatable_type, (string) $target->allocatable_id];
+        }
+        $documents = $this->lockExisting($references);
 
         return [$documents[$this->documentKey($type, $return->getKey())], $documents[$this->documentKey($type, $originalId)]];
     }

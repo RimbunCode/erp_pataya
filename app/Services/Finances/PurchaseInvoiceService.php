@@ -393,6 +393,9 @@ class PurchaseInvoiceService implements SubmitableService {
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($purchaseInvoice);
 
+            // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
+
             if (! $returnAgainst) {
                 $this->assertRateChanges($purchaseInvoice, $items);
                 $this->assertBillingTolerance($purchaseInvoice, $items);
@@ -1041,7 +1044,7 @@ class PurchaseInvoiceService implements SubmitableService {
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
             // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item PO/receipt, lalu PO.
             app(PaymentAllocationService::class)->lockReturnDocuments($purchaseInvoice);
-            app(ReturnedQuantityRestorer::class)->lockSourceItems($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id');
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
 

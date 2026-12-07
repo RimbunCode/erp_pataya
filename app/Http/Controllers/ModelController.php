@@ -49,6 +49,7 @@ class ModelController extends Controller {
 
     private array $safeColumnsCache     = [];
     private array $relatedModelMapCache = [];
+    private array $morphTypeMapCache    = [];
 
     /**
      * Satu operator pada kondisi `joins.on`. `$value` selalu nilai ber-binding, kecuali operator `column` yang nama
@@ -401,18 +402,20 @@ class ModelController extends Controller {
      * @return array<string,string>
      */
     private function morphTypeMap(string $model): array {
-        if (! \method_exists($model, 'getColumns')) {
-            return [];
+        if (isset($this->morphTypeMapCache[$model])) {
+            return $this->morphTypeMapCache[$model];
         }
 
         $map = [];
-        foreach ($model::getColumns(1) as $col) {
-            if (($col['typeRelation'] ?? null) === 'morph' && ! empty($col['name'])) {
-                $map[$col['name']] = (string) ($col['morphType'] ?? '');
+        if (\method_exists($model, 'getColumns')) {
+            foreach ($model::getColumns(1) as $col) {
+                if (($col['typeRelation'] ?? null) === 'morph' && ! empty($col['name'])) {
+                    $map[$col['name']] = (string) ($col['morphType'] ?? '');
+                }
             }
         }
 
-        return $map;
+        return $this->morphTypeMapCache[$model] = $map;
     }
 
     /**

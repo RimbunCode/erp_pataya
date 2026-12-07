@@ -3,11 +3,15 @@
 namespace Tests\Feature\Finances\Settlement;
 
 use App\Enums\FormStatus;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Model as BaseModel;
 use App\Models\Sales\SalesOrder;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\Settlement\AllocationInput;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\Grammars\SQLiteGrammar;
@@ -15,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -446,16 +451,21 @@ class ReturnQuantityOnCancelTest extends TestCase {
 
     /** @param list<array{table: string, bindings: array<int, mixed>}> $log */
     private function firstTouch(array $log, string $table, string $id): int {
+        return $this->findTouch($log, $table, $id) ?? $this->fail("Tidak ada kunci/penulisan pada {$table} untuk {$id}.");
+    }
+
+    /** @param list<array{table: string, bindings: array<int, mixed>}> $log */
+    private function findTouch(array $log, string $table, string $id): ?int {
         foreach ($log as $index => $entry) {
             if ($entry['table'] === $table && \in_array($id, $entry['bindings'], true)) {
                 return $index;
             }
         }
 
-        $this->fail("Tidak ada kunci/penulisan pada {$table} untuk {$id}.");
+        return null;
     }
 
-    /** @return array{0: SalesInvoice, 1: string, 2: string, 3: SalesOrder, 4: string} faktur asal, id baris asal, id SO Item */
+    /** @return array{0: SalesInvoice, 1: string, 2: string, 3: SalesOrder, 4: string} retur, id faktur asal, id baris asal, SO, id SO Item */
     private function salesReturnScenario(bool $switchOn): array {
         if ($switchOn) {
             $this->enableSettlement();
@@ -487,7 +497,7 @@ class ReturnQuantityOnCancelTest extends TestCase {
         return ['sakelar mati' => [false], 'sakelar nyala' => [true]];
     }
 
-    /** @dataProvider switchModes */
+    #[DataProvider('switchModes')]
     public function test_approving_a_sales_return_locks_documents_in_the_global_order(bool $switchOn): void {
         [$return, $originId, $originItemId, $order, $orderItemId] = $this->salesReturnScenario($switchOn);
 
@@ -496,7 +506,7 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $this->assertSalesLockOrder($log, $originId, $originItemId, $orderItemId, $order->id);
     }
 
-    /** @dataProvider switchModes */
+    #[DataProvider('switchModes')]
     public function test_canceling_a_sales_return_locks_documents_in_the_global_order(bool $switchOn): void {
         [$return, $originId, $originItemId, $order, $orderItemId] = $this->salesReturnScenario($switchOn);
         app(SalesInvoiceService::class)->onApproved($return->fresh());
@@ -506,7 +516,7 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $this->assertSalesLockOrder($log, $originId, $originItemId, $orderItemId, $order->id);
     }
 
-    /** @dataProvider switchModes */
+    #[DataProvider('switchModes')]
     public function test_approving_and_canceling_a_purchase_return_lock_documents_in_the_global_order(bool $switchOn): void {
         if ($switchOn) {
             $this->enableSettlement();
@@ -532,9 +542,95 @@ class ReturnQuantityOnCancelTest extends TestCase {
             $invoice   = $this->firstTouch($log, 'purchase_invoices', $original->id);
             $item      = $this->firstTouch($log, 'purchase_invoice_items', $originItemId);
             $orderItem = $this->firstTouch($log, 'purchase_order_items', $poItemId);
+            // Status PO hanya ditulis (dan baru terkunci) bila berubah; bila tersentuh, harus sesudah item PO.
+            $order = $this->findTouch($log, 'purchase_orders', $this->purchaseOrder->id);
 
             $this->assertLessThan($item, $invoice, "{$name}: faktur asal dikunci sebelum item asal");
             $this->assertLessThan($orderItem, $item, "{$name}: item asal dikunci sebelum item PO");
+            if ($order !== null) {
+                $this->assertLessThan($order, $orderItem, "{$name}: item PO dikunci sebelum PO");
+            }
         }
+    }
+
+    public function test_canceling_a_return_locks_the_original_and_every_credit_target_invoice_in_one_ordered_batch(): void {
+        $this->enableSettlement();
+        $other    = $this->bookedSalesInvoice(250, null, null);
+        $original = $this->bookedSalesInvoice(1000, null, null);
+        $this->assertLessThan($original->id, $other->id, 'faktur target kredit dibuat lebih dulu, id-nya lebih kecil');
+        $this->approve($this->receipt($original, 1000));
+        $return = $this->bookedSalesReturn($original->fresh(), 300);
+        app(PaymentAllocationService::class)->allocateCredit($return->fresh(), [AllocationInput::for($other, 250)]);
+        $this->assertSame(250.0, $other->fresh()->credited_amount);
+        $itemId = $original->items()->sole()->id;
+
+        $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $otherLock    = $this->firstTouch($log, 'sales_invoices', $other->id);
+        $originalLock = $this->firstTouch($log, 'sales_invoices', $original->id);
+        $item         = $this->firstTouch($log, 'sales_invoice_items', $itemId);
+        $this->assertLessThan($originalLock, $otherLock, 'faktur diurut menurut id');
+        $this->assertLessThan($item, $originalLock, 'semua faktur dikunci sebelum item asal');
+        $this->assertSame(0.0, $other->fresh()->credited_amount);
+    }
+
+    /**
+     * Retur dua baris yang urutan barisnya terbalik terhadap urutan id: baris pertama menunjuk item asal B dan item SO D
+     * (id lebih besar), baris kedua item asal A dan item SO C. Persetujuan dan pembatalan sama-sama mengunci semua item
+     * asal (urut id) sebelum semua item SO (urut id).
+     *
+     * @return array{0: SalesInvoice, 1: string, 2: string, 3: string, 4: string} retur, id item asal A dan B, id item SO C dan D
+     */
+    private function twoLineSalesReturnScenario(): array {
+        $original         = $this->bookedSalesInvoice(1000, null, null);
+        $itemA            = $original->items()->sole();
+        $itemB            = SalesInvoiceItem::factory()->create(['sales_invoice_id' => $original->id, 'quantity' => 1, 'price' => 500, 'tax_rate' => 0]);
+        [$order, $orderC] = $this->billedSalesOrderItem();
+        $orderD           = (string) Str::ulid();
+        DB::table('sales_order_items')->insert([
+            'id'       => $orderD, 'sales_order_id' => $order->id, 'item_id' => ItemVariant::factory()->create()->id,
+            'quantity' => 1, 'billed_quantity' => 1, 'price' => 500, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertLessThan($itemB->id, $itemA->id);
+        $this->assertLessThan($orderD, $orderC);
+
+        $return = $this->draftSalesReturn($original->fresh(), 1000);
+        $this->linkSalesReturn($return, $order, $orderC);
+        // Baris pertama retur (draftSalesReturn menunjuk item A): arahkan ke B dan D; baris kedua ke A dan C.
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $return->id)->update(['return_against_item_id' => $itemB->id, 'sales_order_item_id' => $orderD, 'quantity' => 1, 'price' => 500]);
+        SalesInvoiceItem::factory()->create([
+            'sales_invoice_id'       => $return->id, 'quantity' => 1, 'price' => 1000, 'tax_rate' => 0,
+            'return_against_item_id' => $itemA->id, 'sales_order_item_id' => $orderC,
+        ]);
+
+        return [$return, $itemA->id, $itemB->id, $orderC, $orderD];
+    }
+
+    private function assertTwoLineLockOrder(array $log, string $a, string $b, string $c, string $d): void {
+        $itemA  = $this->firstTouch($log, 'sales_invoice_items', $a);
+        $itemB  = $this->firstTouch($log, 'sales_invoice_items', $b);
+        $orderC = $this->firstTouch($log, 'sales_order_items', $c);
+        $orderD = $this->firstTouch($log, 'sales_order_items', $d);
+
+        $this->assertLessThanOrEqual($itemB, $itemA, 'item asal urut id');
+        $this->assertLessThanOrEqual($orderD, $orderC, 'item SO urut id');
+        $this->assertLessThan($orderC, max($itemA, $itemB), 'semua item asal dikunci sebelum item SO');
+    }
+
+    public function test_approving_a_multi_line_return_locks_origin_items_then_order_items_in_id_order(): void {
+        [$return, $a, $b, $c, $d] = $this->twoLineSalesReturnScenario();
+
+        $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->onApproved($return->fresh()));
+
+        $this->assertTwoLineLockOrder($log, $a, $b, $c, $d);
+    }
+
+    public function test_canceling_a_multi_line_return_locks_origin_items_then_order_items_in_id_order(): void {
+        [$return, $a, $b, $c, $d] = $this->twoLineSalesReturnScenario();
+        app(SalesInvoiceService::class)->onApproved($return->fresh());
+
+        $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertTwoLineLockOrder($log, $a, $b, $c, $d);
     }
 }
