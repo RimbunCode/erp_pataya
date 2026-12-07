@@ -1,6 +1,159 @@
 <?php
 
 return [
+    'title'       => 'Period Close',
+    'name'        => 'Period Close',
+    'description' => 'Run the pre-close checks, then close the period in steps: soft close, then hard close. A closed period can be reopened with a reason.',
+
+    'status' => [
+        'pass' => 'Passed',
+        'warn' => 'Warning',
+        'fail' => 'Failed',
+    ],
+    'severity' => [
+        'blocking' => 'Blocking',
+        'warning'  => 'Warning',
+    ],
+
+    'banner' => [
+        'enforcement_title'       => 'Fiscal period enforcement is off',
+        'enforcement_description' => 'Soft close and hard close are still recorded, but while enforcement is off the system still accepts postings into closed periods. Turn enforcement on in the Fiscal Periods page so closing takes effect.',
+        'enforcement_link'        => 'Open the Fiscal Periods page',
+    ],
+
+    'periods' => [
+        'title'  => 'Periods',
+        'empty'  => 'No fiscal years yet. Generate one in the Fiscal Periods page.',
+        'select' => 'Select period :period',
+        'none'   => 'Select a period to see its check results.',
+        'range'  => ':start to :end',
+    ],
+
+    'actions' => [
+        'run_checks'  => 'Run Checks',
+        'soft_close'  => 'Soft Close',
+        'hard_close'  => 'Hard Close',
+        'reopen'      => 'Reopen',
+        'override'    => 'Override',
+        'cancel'      => 'Cancel',
+        'close_panel' => 'Close',
+    ],
+
+    'dialogs' => [
+        'soft_close' => [
+            'title'              => 'Soft Close Period',
+            'description'        => 'Period :period is closed to regular posting. Only users with the post-in-soft-closed permission can still post journals into this period.',
+            'reason'             => 'Reason (optional)',
+            'reason_placeholder' => 'Why is this period closed?',
+            'confirm'            => 'Soft Close Period',
+        ],
+        'hard_close' => [
+            'title'              => 'Hard Close Period',
+            'description'        => 'Period :period will accept no postings at all. The only way afterwards is to reopen it with a reason. Hard close needs both the close_period and hard_close_period permissions.',
+            'reason'             => 'Reason (required)',
+            'reason_placeholder' => 'Why is this period hard closed?',
+            'confirm'            => 'Hard Close Period',
+        ],
+        'reopen' => [
+            'title'              => 'Reopen Period',
+            'description'        => 'A hard closed period becomes soft closed; a soft closed period becomes open. Holders of the close_period permission are notified. A reason is required.',
+            'reason'             => 'Reason (required)',
+            'reason_placeholder' => 'Why is this period reopened?',
+            'confirm'            => 'Reopen Period',
+        ],
+        'override' => [
+            'title'              => 'Override Warning',
+            'description'        => 'The ":check" warning is acknowledged and recorded together with your reason. Only warnings can be overridden; blocking checks cannot.',
+            'reason'             => 'Reason (required)',
+            'reason_placeholder' => 'Why can this warning be ignored?',
+            'confirm'            => 'Override Warning',
+        ],
+    ],
+
+    'run' => [
+        'title'        => 'Check Results',
+        'success'      => 'Checks finished: :status.',
+        'none'         => 'No checks have been run for this period. Run the checks to see whether it is ready to close.',
+        'status'       => 'Run result',
+        'started_at'   => 'Started',
+        'finished_at'  => 'Finished',
+        'triggered_by' => 'Run by',
+        'stale'        => 'These results are outdated because journals were posted or changed after them. Run the checks again before closing or overriding.',
+        'hard_closed'  => 'The period is hard closed; results are locked until it is reopened and checked again.',
+        'unfinished'   => 'The latest check run is still running or did not finish (its process stopped). Its result is not used; run the checks again.',
+    ],
+
+    'checklist' => [
+        'details'         => 'Details',
+        'overridden'      => 'Overridden by :user: :reason',
+        'overridden_anon' => 'Overridden: :reason',
+        'open_link'       => 'Open the list of causes',
+    ],
+
+    'gate' => [
+        'soft' => [
+            'needs_run'            => 'Soft close needs a finished check run. Run the checks first.',
+            'run_failed'           => 'A blocking check failed. Fix the cause, then run the checks again.',
+            'run_incomplete'       => 'The latest run does not cover every blocking check. Run the checks again.',
+            'run_stale'            => 'The latest run is outdated. Run the checks again.',
+            'previous_period_open' => 'Period :previous is still open. Close periods in order, starting from the earliest.',
+        ],
+        'hard' => [
+            'needs_run'            => 'Hard close needs a finished check run. Run the checks first.',
+            'run_failed'           => 'A blocking check failed. Fix the cause, then run the checks again.',
+            'run_incomplete'       => 'The latest run does not cover every blocking check. Run the checks again.',
+            'run_stale'            => 'The latest run is outdated. Run the checks again.',
+            'previous_period_open' => 'Period :previous is still open. Close periods in order, starting from the earliest.',
+        ],
+    ],
+
+    'http' => [
+        'too_many'  => 'Too many requests. Try again in a moment.',
+        'forbidden' => 'Your permission for this action was revoked or changed. Reload the page.',
+    ],
+
+    'history' => [
+        'title'   => 'Transition History',
+        'empty'   => 'No status transitions for this period yet.',
+        'when'    => 'When',
+        'from'    => 'From',
+        'to'      => 'To',
+        'user'    => 'By',
+        'reason'  => 'Reason',
+        'no_user' => '-',
+    ],
+
+    'hard_close' => [
+        'success' => 'Period :period was hard closed.',
+    ],
+    'override' => [
+        'success' => 'The warning was overridden and recorded.',
+    ],
+
+    'links' => [
+        'default'                     => 'Open the list',
+        'journals_index'              => 'Journals',
+        'gl_posting_statuses_index'   => 'Posting Status',
+        'reports_trialBalance'        => 'Trial Balance',
+        'reports_receivableAging'     => 'Receivable Aging',
+        'reports_payableAging'        => 'Payable Aging',
+        'fiscalPeriods_index'         => 'Fiscal Periods',
+        'salesInvoices_index'         => 'Sales Invoices',
+        'purchaseInvoices_index'      => 'Purchase Invoices',
+        'paymentEntries_index'        => 'Payment Entries',
+        'deliveryNotes_index'         => 'Delivery Notes',
+        'purchaseReceipts_index'      => 'Purchase Receipts',
+        'stockEntries_index'          => 'Stock Entries',
+        'assetValueAdjustments_index' => 'Asset Value Adjustments',
+        'taxes_index'                 => 'Taxes',
+        'assets_index'                => 'Assets',
+        'exchangeRates_index'         => 'Exchange Rates',
+    ],
+
+    'hints' => [
+        'balance_projection' => 'The fix is to rebuild the balance projection with the finance:rebuild-balances command (run by an administrator), then run the checks again.',
+    ],
+
     'checks' => [
         'posting_queue' => [
             'name' => 'Posting queue',
@@ -75,6 +228,9 @@ return [
         'item_not_found'           => 'The check was not found in this run.',
         'period_hard_closed'       => 'The period is hard closed; reopen it and run the checks again before changing results.',
         'not_overridable'          => 'Only a warning that needs attention can be overridden; blocking checks cannot be overridden.',
+        'run_hard_closed'          => 'The period is hard closed; reopen it before running the checks.',
+        'run_in_progress'          => 'The checks for this period are already running; wait for them to finish.',
+        'run_too_soon'             => 'The checks were just run; wait :seconds seconds before running them again.',
     ],
 
     'command' => [

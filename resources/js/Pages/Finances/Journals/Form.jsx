@@ -15,6 +15,9 @@ const STATUS_VARIANT = {
   voided: "destructive",
 };
 
+// Penanda audit posting pada periode soft close atau periode yang pernah dibuka kembali (Finance Fase 6, Requirement 3.4).
+const PERIOD_MARKERS = ["posted_in_soft_closed", "posted_in_reopened_period"];
+
 function Field({ label, children, testId }) {
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
@@ -195,6 +198,29 @@ export default function Form({
         <p className="mt-4 text-sm text-muted-foreground" role="note">
           {t("finances.journal.voided_notice")}
         </p>
+      )}
+      {PERIOD_MARKERS.some((marker) => data?.[marker]) && (
+        <ul
+          className="mt-4 flex flex-wrap gap-2"
+          data-testid="journal-markers"
+          aria-label={t("finances.journal.markers.title")}
+        >
+          {PERIOD_MARKERS.filter((marker) => data?.[marker]).map((marker) => (
+            <li key={marker}>
+              <Badge
+                variant="outline"
+                data-testid={`journal-marker-${marker}`}
+                title={t(`finances.journal.marker_notices.${marker}`)}
+              >
+                {t(`finances.journal.markers.${marker}`)}
+              </Badge>
+              {/* Penjelasan juga untuk pembaca layar; `title` saja tidak terbaca di semua perangkat. */}
+              <span className="sr-only">
+                {t(`finances.journal.marker_notices.${marker}`)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       <h3 className="mt-6 mb-2 text-sm font-semibold">

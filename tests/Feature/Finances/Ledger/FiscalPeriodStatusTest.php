@@ -124,6 +124,16 @@ class FiscalPeriodStatusTest extends TestCase {
         return $run;
     }
 
+    /**
+     * Soft close yang lolos gerbang checklist (Requirement 2.8, Task 5): putaran lulus yang segar diberikan tepat sebelumnya.
+     * Tes gerbang itu sendiri memakai `service->softClose()` langsung.
+     */
+    private function softCloseWithRun(FiscalPeriod $period, ?User $actor, ?string $reason = null): FiscalPeriod {
+        $this->givePassingCheckRun($period);
+
+        return $this->service->softClose($period, $actor, $reason);
+    }
+
     /* ------------------------------------------------------------------ P-1: matriks penegakan */
 
     public function test_assert_can_post_matrix_over_status_user_permission_and_allow_soft_closed(): void {
@@ -301,7 +311,7 @@ class FiscalPeriodStatusTest extends TestCase {
         $period = $this->period('2026-01');
         $run    = $this->finishedRun($period);
 
-        $soft = $this->service->softClose($period, $this->holder, 'Tutup Januari');
+        $soft = $this->softCloseWithRun($period, $this->holder, 'Tutup Januari');
         $this->assertSame('soft_closed', $soft->status);
         $this->assertSame($this->holder->id, $soft->soft_closed_by_id);
         $this->assertNotNull($soft->soft_closed_at);
@@ -330,7 +340,8 @@ class FiscalPeriodStatusTest extends TestCase {
         $this->assertSame(['Tutup Januari', 'Final', 'Koreksi', 'Koreksi lanjutan'], $history->pluck('reason')->all());
         $this->assertSame([$this->holder->id], $history->pluck('user_id')->unique()->values()->all());
         $this->assertSame($run->id, $history[1]->period_close_run_id, 'Hard close mencatat putaran pemeriksaan yang dipakai.');
-        $this->assertNull($history[0]->period_close_run_id);
+        $this->assertSame($run->id, $history[0]->period_close_run_id, 'Soft close mencatat putaran pemeriksaan yang dipakai gerbangnya.');
+        $this->assertNull($history[2]->period_close_run_id, 'Pembukaan kembali tidak digerbang putaran.');
     }
 
     public function test_illegal_transitions_are_rejected_and_leave_no_trace(): void {
@@ -340,7 +351,7 @@ class FiscalPeriodStatusTest extends TestCase {
 
         $illegal = [
             'hard close dari open'       => fn () => $this->service->hardClose($this->period('2026-01'), $this->holder),
-            'soft close dari hard close' => fn () => $this->service->softClose($this->period('2026-03'), $this->holder),
+            'soft close dari hard close' => fn () => $this->softCloseWithRun($this->period('2026-03'), $this->holder),
             'reopen dari open'           => fn () => $this->service->reopen($this->period('2026-01'), $this->holder, 'alasan'),
         ];
         foreach ($illegal as $label => $attempt) {
@@ -387,7 +398,7 @@ class FiscalPeriodStatusTest extends TestCase {
 
         foreach ([null, $this->nobody, $reopenOnly, $creatorOnly, $disabledRole] as $user) {
             try {
-                $this->service->softClose($this->period('2026-01'), $user);
+                $this->softCloseWithRun($this->period('2026-01'), $user);
                 $this->fail('Soft close tanpa close_period harus ditolak.');
             } catch (AuthorizationException) {
                 $this->assertSame('open', $this->period('2026-01')->status);
@@ -395,7 +406,7 @@ class FiscalPeriodStatusTest extends TestCase {
         }
 
         // Hard close menuntut close_period DAN hard_close_period.
-        $this->service->softClose($this->period('2026-01'), $this->closer);
+        $this->softCloseWithRun($this->period('2026-01'), $this->closer);
         foreach ([$this->closer, $hardOnly] as $user) {
             try {
                 $this->service->hardClose($this->period('2026-01'), $user);
@@ -423,15 +434,15 @@ class FiscalPeriodStatusTest extends TestCase {
     public function test_closing_must_follow_the_order_and_reopening_must_start_from_the_latest(): void {
         // Menutup Februari saat Januari masih terbuka ditolak.
         try {
-            $this->service->softClose($this->period('2026-02'), $this->holder);
+            $this->softCloseWithRun($this->period('2026-02'), $this->holder);
             $this->fail('Melompati periode sebelumnya harus ditolak.');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('2026-01', $e->errors()['status'][0]);
         }
 
-        $this->service->softClose($this->period('2026-01'), $this->holder);
-        $this->service->softClose($this->period('2026-02'), $this->holder);
-        $this->service->softClose($this->period('2026-03'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-01'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-02'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-03'), $this->holder);
 
         // Membuka Januari penuh saat Februari dan Maret masih tertutup ditolak; dari yang terakhir diperbolehkan.
         try {
@@ -466,19 +477,19 @@ class FiscalPeriodStatusTest extends TestCase {
         $this->assertCount(12, $next->periods);
 
         // Awal tahun berikutnya tidak menuntut penutupan Desember tahun lalu (urutan per tahun fiskal).
-        $this->assertSame('soft_closed', $this->service->softClose(FiscalPeriod::query()->where('name', '2027-01')->firstOrFail(), $this->holder)->status);
+        $this->assertSame('soft_closed', $this->softCloseWithRun(FiscalPeriod::query()->where('name', '2027-01')->firstOrFail(), $this->holder)->status);
 
         $this->setCloseSequential(false);
-        $this->assertSame('soft_closed', $this->service->softClose($this->period('2026-05'), $this->holder)->status, 'Setting dimatikan: urutan tidak diperiksa.');
+        $this->assertSame('soft_closed', $this->softCloseWithRun($this->period('2026-05'), $this->holder)->status, 'Setting dimatikan: urutan tidak diperiksa.');
         $this->assertSame('open', $this->service->reopen($this->period('2026-05'), $this->holder, 'alasan')->status);
     }
 
     /* ------------------------------------------------------------------ transisi: gerbang hard close */
 
     public function test_hard_close_requires_a_fresh_passing_check_run(): void {
-        $period = $this->period('2026-01');
-        $this->service->softClose($period, $this->holder);
-        $at = fn (string $time): CarbonImmutable => CarbonImmutable::parse("2026-01-10 {$time}");
+        // Status soft close dipasang langsung: tes ini mengamati gerbang hard close tanpa putaran apa pun sebelumnya.
+        $period = $this->setStatus('2026-01', FiscalPeriod::STATUS_SOFT_CLOSED);
+        $at     = fn (string $time): CarbonImmutable => CarbonImmutable::parse("2026-01-10 {$time}");
 
         // Tanpa putaran pemeriksaan: gagal tertutup.
         $this->assertHardCloseRejected($period, 'hard_close_needs_run');
@@ -510,6 +521,79 @@ class FiscalPeriodStatusTest extends TestCase {
         $this->assertSame($good->id, FiscalPeriodTransition::query()->where('to_status', 'hard_closed')->firstOrFail()->period_close_run_id);
     }
 
+    /* ------------------------------------------------------------------ transisi: gerbang soft close (Requirement 2.8, U-6-13) */
+
+    public function test_soft_close_requires_a_fresh_run_without_blocking_failures_but_lets_deferrable_checks_wait(): void {
+        $period = $this->period('2026-01');
+        $past   = CarbonImmutable::now()->subMinutes(5);
+
+        // Tanpa putaran, atau putaran yang belum selesai: gagal tertutup.
+        $this->assertSoftCloseRejected($period, 'soft_close_needs_run');
+        PeriodCloseRun::forceCreate(['fiscal_period_id' => $period->id, 'started_at' => $past->addSeconds(1), 'stale' => false]);
+        $this->assertSoftCloseRejected($period, 'soft_close_needs_run');
+
+        // Putaran terbaru gagal pada check blocking biasa.
+        $this->finishedRun($period, PeriodCloseRun::STATUS_FAIL, $past->addSeconds(2));
+        $this->assertSoftCloseRejected($period, 'soft_close_run_failed');
+
+        // Putaran lulus tanpa item (tidak membuktikan apa pun): tidak lengkap.
+        PeriodCloseRun::forceCreate(['fiscal_period_id' => $period->id, 'started_at' => $past->addSeconds(3), 'finished_at' => $past->addSeconds(4), 'status' => PeriodCloseRun::STATUS_PASS, 'stale' => false]);
+        $this->assertSoftCloseRejected($period, 'soft_close_run_incomplete');
+
+        // Putaran lulus, lalu jurnal baru diposting pada periode itu: kedaluwarsa.
+        $this->finishedRun($period, PeriodCloseRun::STATUS_PASS, $past->addSeconds(5));
+        $this->journals->post($this->draft('2026-01-20'));
+        $this->assertSoftCloseRejected($period, 'soft_close_run_stale');
+
+        // Putaran yang ditandai kedaluwarsa tetap ditolak.
+        $marked = $this->finishedRun($period, PeriodCloseRun::STATUS_PASS, CarbonImmutable::now()->addMinute());
+        $marked->forceFill(['stale' => true])->save();
+        $this->assertSoftCloseRejected($period, 'soft_close_run_stale');
+
+        // Hanya check yang boleh ditunda (revaluasi FX, periode sebelumnya) yang gagal: soft close diterima, dan putaran
+        // tercatat pada riwayat. Putaran yang sama tetap menolak hard close.
+        $deferrable = (array) config('finance.closing.deferrable_for_soft_close');
+        $deferred   = $this->finishedRun($period, PeriodCloseRun::STATUS_PASS, CarbonImmutable::now()->addMinutes(2));
+        PeriodCloseRunItem::query()->where('period_close_run_id', $deferred->id)->whereIn('check_key', $deferrable)->update(['status' => PeriodCloseRun::STATUS_FAIL]);
+        $deferred->forceFill(['status' => PeriodCloseRun::STATUS_FAIL])->save();
+        $this->assertSame(\count($deferrable), PeriodCloseRunItem::query()->where('period_close_run_id', $deferred->id)->where('status', PeriodCloseRun::STATUS_FAIL)->count());
+
+        $this->assertSame('soft_closed', $this->service->softClose($period->refresh(), $this->holder)->status);
+        $this->assertSame($deferred->id, FiscalPeriodTransition::query()->where('to_status', 'soft_closed')->firstOrFail()->period_close_run_id);
+        $this->assertHardCloseRejected($period, 'hard_close_run_failed');
+    }
+
+    public function test_the_gate_applies_to_soft_close_only_not_to_reopening(): void {
+        $this->setStatus('2026-01', FiscalPeriod::STATUS_SOFT_CLOSED);
+        $this->setStatus('2026-02', FiscalPeriod::STATUS_HARD_CLOSED);
+
+        // Tanpa putaran apa pun, pembukaan kembali tetap berjalan (hard -> soft, soft -> open).
+        $this->assertSame('soft_closed', $this->service->reopen($this->period('2026-02'), $this->holder, 'koreksi')->status);
+        $this->assertSame('open', $this->service->reopen($this->period('2026-02'), $this->holder, 'koreksi lanjutan')->status);
+        $this->assertSame(0, PeriodCloseRun::query()->count());
+    }
+
+    public function test_close_gate_reports_the_problem_without_throwing_or_writing(): void {
+        $period = $this->period('2026-01');
+
+        $this->assertSame(['run_id' => null, 'problem' => 'needs_run'], $this->service->closeGate($period, true));
+        $this->assertSame(['run_id' => null, 'problem' => 'needs_run'], $this->service->closeGate($period, false));
+
+        $run = $this->finishedRun($period);
+        $this->assertSame(['run_id' => $run->id, 'problem' => null], $this->service->closeGate($period, true));
+        $this->assertSame(0, FiscalPeriodTransition::query()->count());
+    }
+
+    private function assertSoftCloseRejected(FiscalPeriod $period, string $messageKey): void {
+        try {
+            $this->service->softClose($period->refresh(), $this->holder);
+            $this->fail('Soft close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__("finances/fiscalPeriod.errors.{$messageKey}", ['period' => $period->name])], $e->errors()['status']);
+            $this->assertSame('open', $this->period($period->name)->status);
+        }
+    }
+
     /**
      * @param  string  $messageKey  kunci pesan di `finances/fiscalPeriod.errors` yang harus muncul (alasan penolakan)
      */
@@ -529,8 +613,8 @@ class FiscalPeriodStatusTest extends TestCase {
         $first  = $this->period('2026-01');
         $second = $this->period('2026-01');
 
-        $this->service->softClose($first, $this->holder, 'operator 1');
-        $result = $this->service->softClose($second, $this->closer, 'operator 2');
+        $this->softCloseWithRun($first, $this->holder, 'operator 1');
+        $result = $this->softCloseWithRun($second, $this->closer, 'operator 2');
 
         $this->assertSame('soft_closed', $result->status);
         $this->assertSame(1, FiscalPeriodTransition::query()->where('fiscal_period_id', $first->id)->count());
@@ -539,7 +623,7 @@ class FiscalPeriodStatusTest extends TestCase {
 
     public function test_two_operators_reopening_a_hard_closed_period_never_open_it_two_steps(): void {
         $this->finishedRun($this->period('2026-01'));
-        $this->service->softClose($this->period('2026-01'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-01'), $this->holder);
         $this->service->hardClose($this->period('2026-01'), $this->holder);
 
         $first  = $this->period('2026-01');
@@ -601,7 +685,7 @@ class FiscalPeriodStatusTest extends TestCase {
         });
 
         try {
-            $this->service->softClose($this->period('2026-01'), $this->holder, 'alasan');
+            $this->softCloseWithRun($this->period('2026-01'), $this->holder, 'alasan');
             $this->fail('Kegagalan harus diteruskan.');
         } catch (RuntimeException $e) {
             $this->assertSame('suntikan kegagalan', $e->getMessage());
@@ -620,7 +704,7 @@ class FiscalPeriodStatusTest extends TestCase {
         $this->finishedRun($this->period('2026-01'));
         $this->actingAs($this->holder);
 
-        $this->service->softClose($this->period('2026-01'), $this->holder, 'a');
+        $this->softCloseWithRun($this->period('2026-01'), $this->holder, 'a');
         $this->service->hardClose($this->period('2026-01'), $this->holder, 'b');
         $this->service->reopen($this->period('2026-01'), $this->holder, 'c');
 
@@ -649,8 +733,8 @@ class FiscalPeriodStatusTest extends TestCase {
     public function test_closing_and_idempotent_repeats_do_not_notify(): void {
         Notification::fake();
 
-        $this->service->softClose($this->period('2026-01'), $this->holder);
-        $this->service->softClose($this->period('2026-01'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-01'), $this->holder);
+        $this->softCloseWithRun($this->period('2026-01'), $this->holder);
 
         Notification::assertNothingSent();
     }

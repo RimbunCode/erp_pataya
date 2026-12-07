@@ -180,7 +180,7 @@ class InvoiceBookingDateTest extends TestCase {
         $date = $this->pastDate();
         $this->grantFiscalPeriodPermissions($closer = User::factory()->create(), ['close_period']);
         $this->setCloseSequential(false);
-        $this->periods->softClose($this->periodOf($date), $closer);
+        $this->softClosePeriodForTest($this->periodOf($date), $closer);
 
         $this->assertFalse((bool) FinanceSetting::current()->enforce_fiscal_period);
         $invoice = $this->approveSales($this->salesInvoice($date));

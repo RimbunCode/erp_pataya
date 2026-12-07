@@ -5,8 +5,11 @@ namespace Tests\Feature\Finances\Ledger;
 use App\Models\Core\Log;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FiscalPeriodTransition;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\Journal;
+use App\Models\Finances\PeriodCloseRun;
+use App\Models\Finances\PeriodCloseRunItem;
 use App\Models\Inventory\StockEntry;
 use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
@@ -68,6 +71,7 @@ class FiscalPeriodControllerTest extends TestCase {
 
     public function test_index_lists_years_periods_and_flags(): void {
         $this->periods->generateYear(2026);
+        $this->givePassingCheckRun($this->period('2026-01'));
         $this->periods->softClose($this->period('2026-01'), $this->admin);
 
         $this->actingWith(['select', 'close_period'], ['write'])->get(route('fiscalPeriods.index'))
@@ -140,9 +144,26 @@ class FiscalPeriodControllerTest extends TestCase {
         $this->assertSame('open', $this->period('2026-03')->status);
     }
 
+    public function test_close_is_subject_to_the_soft_close_gate_like_the_period_close_page(): void {
+        $this->periods->generateYear(2026);
+        $period = $this->period('2026-03');
+
+        // Tanpa putaran pemeriksaan: ditolak dengan galat `status` (U-6-13), periode tetap terbuka.
+        $this->actingWith(['select', 'close_period'])->put(route('fiscalPeriods.close', $period))->assertSessionHasErrors('status');
+        $this->assertSame('open', $this->period('2026-03')->status);
+        $this->assertSame(0, FiscalPeriodTransition::query()->count());
+
+        // Putaran yang gagal pada check blocking: tetap ditolak.
+        $failed = $this->givePassingCheckRun($period, PeriodCloseRun::STATUS_FAIL);
+        PeriodCloseRunItem::query()->where('period_close_run_id', $failed->id)->first()->forceFill(['status' => PeriodCloseRun::STATUS_FAIL])->save();
+        $this->actingWith(['select', 'close_period'])->put(route('fiscalPeriods.close', $period))->assertSessionHasErrors('status');
+        $this->assertSame('open', $this->period('2026-03')->status);
+    }
+
     public function test_close_and_reopen_record_status_actor_and_audit_reason(): void {
         $this->periods->generateYear(2026);
         $period = $this->period('2026-03');
+        $this->givePassingCheckRun($period);
 
         $this->actingWith(['select', 'close_period', 'reopen_period'])
             ->put(route('fiscalPeriods.close', $period), ['reason' => 'Tutup buku Maret'])
@@ -175,6 +196,7 @@ class FiscalPeriodControllerTest extends TestCase {
 
     public function test_reopen_requires_reopen_period_permission(): void {
         $this->periods->generateYear(2026);
+        $this->givePassingCheckRun($this->period('2026-03'));
         $this->periods->softClose($this->period('2026-03'), $this->admin);
 
         $this->actingWith(['select', 'close_period'])->put(route('fiscalPeriods.open', $this->period('2026-03')))->assertForbidden();
@@ -184,6 +206,7 @@ class FiscalPeriodControllerTest extends TestCase {
 
     public function test_reopen_requires_a_reason(): void {
         $this->periods->generateYear(2026);
+        $this->givePassingCheckRun($this->period('2026-03'));
         $this->periods->softClose($this->period('2026-03'), $this->admin);
 
         $this->actingWith(['select', 'reopen_period'])->put(route('fiscalPeriods.open', $this->period('2026-03')), ['reason' => '  '])
@@ -214,6 +237,7 @@ class FiscalPeriodControllerTest extends TestCase {
     public function test_status_actions_ignore_attributes_other_than_reason(): void {
         $this->periods->generateYear(2026);
         $period = $this->period('2026-03');
+        $this->givePassingCheckRun($period);
 
         $this->actingWith(['select', 'close_period'])->put(route('fiscalPeriods.close', $period), [
             'reason'         => 'ok',

@@ -21,6 +21,7 @@ use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\Tax\TaxRuleVersionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
@@ -108,6 +109,20 @@ class JournalControllerTest extends TestCase {
                 ->where('totals.balanced', true)
                 ->where('minorUnit', 2)
                 ->where('canReverse', false));
+    }
+
+    public function test_show_exposes_the_soft_close_and_reopened_period_markers(): void {
+        $this->actingWith(['select', 'read'])->get(route('journals.show', $this->journal))
+            ->assertInertia(fn ($page) => $page
+                ->where('journal.posted_in_soft_closed', false)
+                ->where('journal.posted_in_reopened_period', false));
+
+        DB::table('journals')->where('id', $this->journal->id)->update(['posted_in_soft_closed' => true, 'posted_in_reopened_period' => true]);
+
+        $this->actingWith(['select', 'read'])->get(route('journals.show', $this->journal))
+            ->assertInertia(fn ($page) => $page
+                ->where('journal.posted_in_soft_closed', true)
+                ->where('journal.posted_in_reopened_period', true));
     }
 
     public function test_show_exposes_the_tax_rule_version_of_tax_lines_and_link_permission(): void {
@@ -275,7 +290,7 @@ class JournalControllerTest extends TestCase {
         // Pelaku penutupan adalah pengguna lain: peran di database pengguna uji akan menggantikan izin sesi `actingWith`.
         $closer = User::factory()->create();
         $this->grantFiscalPeriodPermissions($closer, ['close_period']);
-        app(FiscalPeriodService::class)->softClose($period, $closer);
+        $this->softClosePeriodForTest($period, $closer);
         app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
 
         CarbonImmutable::setTestNow('2026-12-20 03:00:00');

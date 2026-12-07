@@ -59,6 +59,16 @@ return [
     | hard close (Requirement 2.8, D-22: tutup bertahap).
     |
     | sample_limit: jumlah id contoh per check yang disimpan pada detail hasil (hanya id, tanpa kode atau jumlah).
+    |
+    | run_cooldown_seconds: jeda minimum antara dua putaran pemeriksaan pada periode yang sama dari halaman Tutup Periode
+    | (Task 5.0; putaran berat tidak boleh diulang beruntun). 0 = tanpa jeda. Kunci per periode mencegah dua putaran
+    | berjalan bersamaan.
+    |
+    | run_lock_seconds: batas umur kunci putaran per periode bila proses mati sebelum melepasnya (minimal 60); juga batas
+    | waktu PHP (`set_time_limit`) jalur web saat putaran berjalan (hanya dinaikkan bila batas sekarang > 0 dan lebih kecil;
+    | dipulihkan sesudahnya); umur kunci ditambah margin 60 detik. Di Linux waktu tunggu database tidak dihitung batas PHP,
+    | dan timeout web server atau proxy (mis. `fastcgi_read_timeout`, batas proxy) tetap dapat memotong putaran di luar
+    | kendali PHP: sesuaikan di server, atau jalankan lewat `finance:run-close-checks` untuk periode yang sangat besar.
     */
     'closing' => [
         'checks' => [
@@ -77,5 +87,7 @@ return [
         ],
         'deferrable_for_soft_close' => ['fx_revaluation_posted', 'previous_periods_closed'],
         'sample_limit'              => 20,
+        'run_cooldown_seconds'      => (int) env('FINANCE_CLOSING_RUN_COOLDOWN_SECONDS', 10),
+        'run_lock_seconds'          => (int) env('FINANCE_CLOSING_RUN_LOCK_SECONDS', 300),
     ],
 ];

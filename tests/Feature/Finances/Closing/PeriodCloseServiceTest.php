@@ -129,6 +129,22 @@ class PeriodCloseServiceTest extends TestCase {
         $this->assertSame($run->id, data_get($log->data_after, 'run_id'));
     }
 
+    public function test_run_checks_refuses_a_hard_closed_period_under_the_lock_and_stores_nothing(): void {
+        // Instance pemanggil basi (masih terbuka), baris di database sudah hard close.
+        $stale = $this->period();
+        DB::table('fiscal_periods')->where('id', $stale->id)->update(['status' => FiscalPeriod::STATUS_HARD_CLOSED]);
+
+        try {
+            $this->service->runChecks($stale, $this->holder);
+            $this->fail('Periode hard close tidak boleh diperiksa.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('finances/periodClose.errors.run_hard_closed')], $e->errors()['run']);
+        }
+
+        $this->assertSame(0, PeriodCloseRun::query()->count());
+        $this->assertSame(0, Log::query()->where('action', 'close_checks_run')->count());
+    }
+
     public function test_run_status_follows_blocking_failures_then_unresolved_warnings(): void {
         $this->draftInvoice();
         $this->assertSame('warn', $this->service->runChecks($this->period())->status, 'Hanya warning: warn.');
@@ -393,7 +409,10 @@ class PeriodCloseServiceTest extends TestCase {
     private function softClosed(string $name = '2026-01'): FiscalPeriod {
         $this->setCloseSequential(false);
 
-        return $this->periods->softClose($this->period($name), $this->holder);
+        $period = $this->period($name);
+        $this->givePassingCheckRun($period);
+
+        return $this->periods->softClose($period, $this->holder);
     }
 
     public function test_hard_close_accepts_a_real_passing_run_and_records_it_on_the_transition(): void {
@@ -441,7 +460,8 @@ class PeriodCloseServiceTest extends TestCase {
     public function test_hard_close_allows_unresolved_warnings_because_only_blocking_failures_hold_it(): void {
         $this->draftInvoice();
         $period = $this->softClosed();
-        $run    = $this->service->runChecks($period, $this->holder);
+        $this->travel(3)->seconds();
+        $run = $this->service->runChecks($period, $this->holder);
         $this->assertSame('warn', $run->status);
 
         $this->assertSame('hard_closed', $this->periods->hardClose($period->refresh(), $this->holder)->status);

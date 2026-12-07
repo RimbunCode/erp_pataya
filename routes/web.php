@@ -50,6 +50,7 @@ use App\Http\Controllers\Finances\PaymentAllocationController;
 use App\Http\Controllers\Finances\PaymentEntryController;
 use App\Http\Controllers\Finances\PaymentMethodController;
 use App\Http\Controllers\Finances\PaymentTermTemplateController;
+use App\Http\Controllers\Finances\PeriodCloseController;
 use App\Http\Controllers\Finances\PostingParityLogController;
 use App\Http\Controllers\Finances\PostingProfileController;
 use App\Http\Controllers\Finances\PurchaseInvoiceController;
@@ -283,6 +284,15 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
             Route::put('/{fiscalPeriod}/close', 'close')->name('close');
             Route::put('/{fiscalPeriod}/open', 'open')->name('open');
             Route::get('/{fiscalPeriod}', 'show')->name('show');
+        });
+        // Tutup Periode (Finance Fase 6, Task 5): pemeriksaan pra-penutupan, soft/hard close, buka kembali, override warning
+        Route::controller(PeriodCloseController::class)->prefix('periodClose')->name('periodClose.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{fiscalPeriod}/checks', 'runChecks')->middleware('throttle:periodCloseRun')->name('runChecks');
+            Route::put('/{fiscalPeriod}/softClose', 'softClose')->name('softClose');
+            Route::put('/{fiscalPeriod}/hardClose', 'hardClose')->name('hardClose');
+            Route::put('/{fiscalPeriod}/reopen', 'reopen')->name('reopen');
+            Route::post('/{fiscalPeriod}/override', 'overrideWarning')->name('override');
         });
         // Posting Profile dan Parity Log (Finance Fase 2, Requirement 8)
         Route::controller(PostingProfileController::class)->prefix('postingProfiles')->name('postingProfiles.')->group(function () {

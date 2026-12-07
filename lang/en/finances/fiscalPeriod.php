@@ -38,8 +38,13 @@ return [
         'hard_close_run_failed'     => 'The latest pre-close check run for period :period has blocking failures; fix them and run the checks again.',
         'hard_close_run_incomplete' => 'The latest pre-close check run for period :period does not cover every blocking check; run the checks again.',
         'hard_close_run_stale'      => 'The latest pre-close check run for period :period is outdated because journals were posted or changed, or new pending or failed GL postings appeared, after it; run the checks again.',
+        'soft_close_needs_run'      => 'Period :period needs a finished pre-close check run before it can be soft closed. Run the checks on the Period Close page.',
+        'soft_close_run_failed'     => 'The latest pre-close check run for period :period has blocking failures; fix them and run the checks again on the Period Close page.',
+        'soft_close_run_incomplete' => 'The latest pre-close check run for period :period does not cover every blocking check; run the checks again on the Period Close page.',
+        'soft_close_run_stale'      => 'The latest pre-close check run for period :period is outdated because journals were posted or changed, or new pending or failed GL postings appeared, after it; run the checks again on the Period Close page.',
     ],
-    'generate' => [
+    'period_close_link' => 'Open the Period Close page',
+    'generate'          => [
         'title'   => 'Generate Fiscal Year',
         'year'    => 'Calendar Year',
         'submit'  => 'Generate',

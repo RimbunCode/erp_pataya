@@ -86,6 +86,7 @@ final class PeriodCloseService {
      * `DB::transactionLevel()` tidak dipasang karena tes (RefreshDatabase) berjalan di dalam transaksi tes.
      *
      * @throws LogicException bila tidak ada check blocking terdaftar (putaran seperti itu tidak membuktikan apa pun)
+     * @throws ValidationException bila periode `hard_closed` (hasilnya terkunci sampai dibuka kembali)
      */
     public function runChecks(FiscalPeriod $period, ?User $actor = null): PeriodCloseRun {
         $checks = $this->checks();
@@ -97,6 +98,11 @@ final class PeriodCloseService {
             // Tanggal dan status dibaca ulang dari database (di bawah kunci), bukan dari instance pemanggil.
             /** @var FiscalPeriod $locked */
             $locked = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
+
+            // Hasil periode hard close terkunci: ditolak di bawah kunci (status instance pemanggil dapat sudah basi).
+            if ($locked->isHardClosed()) {
+                throw ValidationException::withMessages(['run' => __('finances/periodClose.errors.run_hard_closed')]);
+            }
 
             // Mulai satu detik lebih awal: jurnal yang diposting pada detik yang sama tidak boleh lolos dari penanda kedaluwarsa.
             $run = PeriodCloseRun::forceCreate([

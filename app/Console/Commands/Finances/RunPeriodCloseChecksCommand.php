@@ -6,6 +6,7 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\PeriodCloseRun;
 use App\Services\Finances\Closing\PeriodCloseService;
 use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
 use JsonException;
 
 /**
@@ -39,7 +40,14 @@ class RunPeriodCloseChecksCommand extends Command {
             $this->line(__('finances/periodClose.command.running', ['period' => $period->name]));
         }
 
-        $run   = $service->runChecks($period);
+        try {
+            $run = $service->runChecks($period);
+        } catch (ValidationException $e) {
+            // Periode hard_closed: hasilnya terkunci sampai dibuka kembali; tanpa putaran dan tanpa jejak panggilan.
+            $this->error(collect($e->errors())->flatten()->first() ?? $e->getMessage());
+
+            return self::FAILURE;
+        }
         $items = $service->orderedItems($run);
 
         if ($this->option('json')) {
