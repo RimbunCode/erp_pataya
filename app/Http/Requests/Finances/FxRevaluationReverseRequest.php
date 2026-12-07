@@ -2,20 +2,17 @@
 
 namespace App\Http\Requests\Finances;
 
-use App\Models\Finances\FxRevaluation;
-use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Closing\FxRevaluationService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * Masukan pembalikan manual revaluasi kurs (Finance Fase 6, Task 6.6): alasan wajib, maksimal 1000 karakter. Izin `post`
- * dibaca dari peran di database sebelum validasi.
+ * dibaca dari peran di database dan pengguna tidak boleh berbatas cabang (U-6-33), keduanya sebelum validasi.
  */
 class FxRevaluationReverseRequest extends FormRequest {
     public function authorize(): bool {
-        $user = $this->user();
-
-        return $user !== null && app(FiscalPeriodService::class)->userHolds($user, 'post', FxRevaluation::class);
+        return app(FxRevaluationService::class)->mayPost($this->user());
     }
 
     /**

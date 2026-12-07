@@ -441,8 +441,12 @@ export default function Index({
                                 )}
                               </td>
                               <td className="px-3 py-2">{position.account}</td>
-                              <td className="px-3 py-2">{position.party}</td>
-                              <td className="px-3 py-2">{position.document}</td>
+                              <td className="px-3 py-2">
+                                {position.party ?? "-"}
+                              </td>
+                              <td className="px-3 py-2">
+                                {position.document ?? "-"}
+                              </td>
                               <td className="px-3 py-2">{position.currency}</td>
                               <td className="px-3 py-2 text-right tabular-nums">
                                 {money(position.foreign_amount)}

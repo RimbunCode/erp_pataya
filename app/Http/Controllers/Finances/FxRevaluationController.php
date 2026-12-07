@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Finances;
 
+use App\Enums\Permission;
 use App\Exceptions\Finances\ClosedPeriodException;
+use App\Exceptions\Finances\DuplicatePostingException;
 use App\Exceptions\Finances\InvalidJournalException;
 use App\Exceptions\Finances\NoExchangeRateException;
 use App\Exceptions\Finances\UnbalancedJournalException;
@@ -12,6 +14,8 @@ use App\Http\Requests\Finances\FxRevaluationReverseRequest;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\FxRevaluation;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Core\PermissionChecker;
@@ -19,6 +23,7 @@ use App\Services\Finances\Closing\Exceptions\RevaluationException;
 use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Closing\RevaluationPreview;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Report\Finance\LedgerReferenceResolver;
 use App\Services\Report\Finance\PartyDirectory;
 use App\Services\Report\Finance\PartySide;
 use Brick\Math\BigDecimal;
@@ -39,8 +44,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *
  * Tidak ada nilai uang, akun, atau kurs dari request: yang diterima hanya id periode atau revaluasi (diverifikasi
  * server), sidik jari pratinjau, dan alasan (maksimal 1000 karakter). Rincian per dokumen dan pihak (nama pihak, kode
- * dokumen) hanya dikirim bila pengguna tanpa batas cabang; nama pihak juga memerlukan izin `select` modul pihaknya.
- * Selain itu halaman hanya menerima ringkasan per jenis pos.
+ * dokumen) hanya dikirim bila pengguna tanpa batas cabang; nama pihak juga memerlukan izin `select` modul pihaknya, dan
+ * kode dokumen izin `select` modul dokumennya (Sales Invoice atau Purchase Invoice); tanpa izin itu kolomnya kosong
+ * (placeholder netral di halaman). Posting dan pembalikan hanya untuk pengguna tanpa batas cabang (U-6-33, disetujui
+ * pemilik produk 7 Desember 2026), diperiksa di server; pengguna berbatas cabang hanya melihat ringkasan per jenis pos.
  */
 class FxRevaluationController extends Controller {
     private const HISTORY_LIMIT = 50;
@@ -56,14 +63,14 @@ class FxRevaluationController extends Controller {
         };
     }
 
-    public function index(Request $request, FxRevaluationService $service, FinanceBranchAccess $branches, PartyDirectory $directory): Response {
+    public function index(Request $request, FxRevaluationService $service, FinanceBranchAccess $branches, PartyDirectory $directory, LedgerReferenceResolver $references): Response {
         Inertia::share(['breadcrumbs' => [['name' => 'finances.fxRevaluation.title']]]);
 
         $years   = FiscalYear::query()->with('periods')->orderByDesc('start_date')->get();
         $canRead = $this->hasPermission('read');
 
         $period  = $this->resolveSelected($request->query('period'), $years);
-        $preview = $canRead && $period !== null ? $this->previewPayload($service->preview($period), $branches, $directory, PermissionChecker::forUser($request)) : null;
+        $preview = $canRead && $period !== null ? $this->previewPayload($service->preview($period), $branches, $directory, $references, PermissionChecker::forUser($request)) : null;
 
         return Inertia::render('Finances/FxRevaluations/Index', [
             'fiscalYears' => $years->map(fn (FiscalYear $year) => [
@@ -81,7 +88,7 @@ class FxRevaluationController extends Controller {
             'preview'         => $preview,
             'history'         => $this->history(),
             'canPreview'      => $canRead,
-            'canPost'         => $this->hasPermission('post'),
+            'canPost'         => $this->hasPermission('post') && $service->mayPost($request->user()),
             'maxReasonLength' => 1000,
         ]);
     }
@@ -89,7 +96,7 @@ class FxRevaluationController extends Controller {
     public function postRevaluation(FxRevaluationPostRequest $request, FiscalPeriod $fiscalPeriod, FxRevaluationService $service): RedirectResponse {
         try {
             $service->post($fiscalPeriod, $request->user(), $request->validated('fingerprint'));
-        } catch (RevaluationException|ClosedPeriodException|InvalidJournalException|UnbalancedJournalException|NoExchangeRateException $e) {
+        } catch (RevaluationException|ClosedPeriodException|InvalidJournalException|UnbalancedJournalException|NoExchangeRateException|DuplicatePostingException $e) {
             throw ValidationException::withMessages(['revaluation' => $e->getMessage()]);
         }
 
@@ -99,7 +106,7 @@ class FxRevaluationController extends Controller {
     public function reverse(FxRevaluationReverseRequest $request, FxRevaluation $fxRevaluation, FxRevaluationService $service): RedirectResponse {
         try {
             $service->reverse($fxRevaluation, $request->user(), $request->validated('reason'));
-        } catch (RevaluationException|ClosedPeriodException|InvalidJournalException|UnbalancedJournalException $e) {
+        } catch (RevaluationException|ClosedPeriodException|InvalidJournalException|UnbalancedJournalException|DuplicatePostingException $e) {
             throw ValidationException::withMessages(['reason' => $e->getMessage()]);
         }
 
@@ -130,7 +137,7 @@ class FxRevaluationController extends Controller {
     /**
      * @return array<string, mixed>
      */
-    private function previewPayload(RevaluationPreview $preview, FinanceBranchAccess $branches, PartyDirectory $directory, PermissionChecker $permissions): array {
+    private function previewPayload(RevaluationPreview $preview, FinanceBranchAccess $branches, PartyDirectory $directory, LedgerReferenceResolver $references, PermissionChecker $permissions): array {
         $detail  = $branches->allowedBranchIds() === null;
         $pending = $preview->pending();
 
@@ -149,6 +156,12 @@ class FxRevaluationController extends Controller {
         $names      = $detail ? $this->partyNames($pending, $preview->nonRevaluable, $directory, $permissions) : [];
 
         $label = fn (?string $id): ?string => $id === null ? null : ($accounts[$id] ?? null);
+        // Kode dokumen butuh `select` modul dokumennya (piutang: Sales Invoice, utang: Purchase Invoice), selain aturan cabang.
+        $documentVisible = [
+            'receivable' => $references->allowed($permissions, SalesInvoice::class, Permission::Select),
+            'payable'    => $references->allowed($permissions, PurchaseInvoice::class, Permission::Select),
+        ];
+        $document = fn (string $kind, ?string $code): ?string => ($documentVisible[$kind] ?? false) ? $code : null;
 
         return [
             'period'             => ['id' => $preview->period->getKey(), 'name' => $preview->period->name, 'status' => $preview->period->status],
@@ -174,7 +187,7 @@ class FxRevaluationController extends Controller {
                 'kind'           => $position['kind'],
                 'account'        => $label($position['account_id']),
                 'party'          => $position['party_id'] === null ? null : ($names[$position['party_type']][$position['party_id']] ?? null),
-                'document'       => $position['document_code'],
+                'document'       => $document($position['kind'], $position['document_code']),
                 'currency'       => $position['currency'],
                 'foreign_amount' => $position['foreign_amount'],
                 'carrying_base'  => $position['carrying_base'],
@@ -188,7 +201,7 @@ class FxRevaluationController extends Controller {
                 'count'    => $row['count'],
                 'currency' => $row['currency'],
                 'account'  => $label($row['account_id']),
-                'document' => $detail ? $row['document_code'] : null,
+                'document' => $detail ? $document($row['kind'], $row['document_code']) : null,
                 'party'    => $detail && $row['party_id'] !== null ? ($names[$row['party_type']][$row['party_id']] ?? null) : null,
             ], $preview->nonRevaluable),
         ];

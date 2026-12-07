@@ -3,11 +3,10 @@
 namespace App\Services\Finances\Closing\Checks;
 
 use App\Models\Finances\FiscalPeriod;
-use App\Models\Finances\FxRevaluation;
 use App\Services\Finances\Closing\CheckResult;
 use App\Services\Finances\Closing\CheckSeverity;
+use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Closing\PeriodCloseCheck;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Blocking (design Fase 6, auto-reversal): revaluasi periode sebelumnya yang jadwal pembaliknya (`reverse_on`) sudah jatuh
@@ -16,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Selaras dengan `FxRevaluationService::autoReverseDue()` (Task 6.3): revaluasi yang jurnalnya sudah dibalik lewat
  * halaman Jurnal (`journals.reversed_by_journal_id` terisi) tidak dihitung walau barisnya belum disamakan; pembalikan
- * otomatis hanya berjalan bila periode tujuan `open`, selebihnya dibalik manual di halaman Revaluasi.
+ * otomatis hanya berjalan bila periode tujuan `open`, selebihnya dibalik manual di halaman Revaluasi. Query yang sama
+ * dipakai penghalang `previous_reversal_pending` pada `FxRevaluationService::preview()`.
  */
 final class RevaluationReversalPendingCheck implements PeriodCloseCheck {
     public function key(): string {
@@ -28,12 +28,7 @@ final class RevaluationReversalPendingCheck implements PeriodCloseCheck {
     }
 
     public function run(FiscalPeriod $period): CheckResult {
-        $query = DB::table('fx_revaluations as r')
-            ->join('journals as j', 'j.id', '=', 'r.journal_id')
-            ->where('r.status', FxRevaluation::STATUS_POSTED)
-            ->whereNull('j.reversed_by_journal_id')
-            ->whereNotNull('r.reverse_on')
-            ->whereDate('r.reverse_on', '<=', $period->end_date->toDateString());
+        $query = app(FxRevaluationService::class)->pendingReversals($period->end_date->toDateString());
 
         $count = (clone $query)->count();
         if ($count === 0) {

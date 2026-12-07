@@ -364,8 +364,8 @@ class PeriodCloseChecksTest extends TestCase {
         $this->postForeignBankLine('2026-01-11', '1000', '15500', credit: true);
         $this->assertSame('pass', $this->check($check)->status, 'Saldo asing bersih nol dan nilai dasar nol.');
 
-        // Akun bermata uang dasar bukan saldo valas.
-        Account::query()->where('account_number', '1110')->update(['currency_code' => 'IDR']);
+        // Akun bermata uang dasar bukan saldo valas: saldo asing ada (10 USD), tetapi akunnya lalu diubah ke mata uang dasar
+        // (`postForeignBankLine()` selalu mengisi USD, jadi pengubahan harus sesudah posting).
         $this->postForeignBankLine('2026-01-12', '10', '15500');
         Account::query()->where('account_number', '1110')->update(['currency_code' => 'IDR']);
         $this->assertSame('pass', $this->check($check)->status);
