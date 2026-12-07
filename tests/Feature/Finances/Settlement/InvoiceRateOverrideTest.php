@@ -295,6 +295,57 @@ class InvoiceRateOverrideTest extends TestCase {
     }
 
     /**
+     * Catatan pelaku melekat pada satu transaksi (N-1): pihak, dokumen asal, dan faktur yang diretur. Pengguna tanpa izin
+     * hanya mempertahankan catatan bila ketiganya tidak berubah.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_the_recorded_rate_actor_belongs_to_one_transaction(string $class, string $url): void {
+        $this->enableSettlement();
+        $this->http($class, true)->post($url, [...$this->payload($class), 'exchange_rate_override_reason' => 'Kurs bank'])->assertSessionHasNoErrors();
+        $existing = $this->only($class);
+        $isSales  = $class === SalesInvoice::class;
+        $party    = $isSales ? 'customer_id' : 'supplier_id';
+        $order    = $isSales ? 'sales_order_id' : 'purchase_order_id';
+        $stored   = $existing->only([$party, $order, 'return_against_id']);
+        $rate     = [
+            'exchange_rate' => '9000', 'exchange_rate_source' => 'manual_input', 'exchange_rate_date' => $existing->exchange_rate_date,
+            'currency_code' => 'USD', 'exchange_rate_override_reason' => 'Kurs bank',
+        ];
+
+        $this->http($class, false);
+        $overrider = app(InvoiceRateOverride::class);
+        $actorFor  = fn (array $change): ?string => $overrider->recordedActor($existing, $class, [...$rate, ...$stored, ...$change]);
+
+        $this->assertSame($this->user->id, $actorFor([]), 'transaksi sama');
+        $this->assertNull($actorFor([$party => (string) Str::ulid()]), 'pihak diganti');
+        $this->assertNull($actorFor([$order => (string) Str::ulid()]), 'dokumen asal diganti');
+        $this->assertNull($actorFor(['return_against_id' => (string) Str::ulid()]), 'faktur yang diretur diganti');
+        $this->assertNull($actorFor(['exchange_rate' => '8000']), 'kurs diganti');
+    }
+
+    /**
+     * Pengguna tanpa izin yang menyimpan ulang draft tetap mengirim alasan tersimpan: form harus menerimanya dari rincian.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_the_detail_page_carries_the_stored_reason_and_the_permission_flag(string $class, string $url): void {
+        $this->enableSettlement();
+        $this->http($class, true)->post($url, [...$this->payload($class), 'exchange_rate_override_reason' => 'Kurs bank'])->assertSessionHasNoErrors();
+        $invoice = $this->only($class);
+        $prop    = $class === SalesInvoice::class ? 'salesInvoice' : 'purchaseInvoice';
+
+        $this->http($class, true)->get("{$url}/{$invoice->id}")->assertOk()->assertInertia(fn ($page) => $page
+            ->where("{$prop}.exchange_rate_override_reason", 'Kurs bank')
+            ->where('rateSettings.canOverrideRate', true));
+        $this->http($class, false)->get("{$url}/{$invoice->id}")->assertOk()->assertInertia(fn ($page) => $page
+            ->where("{$prop}.exchange_rate_override_reason", 'Kurs bank')
+            ->where('rateSettings.canOverrideRate', false));
+    }
+
+    /**
      * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
      */
     #[DataProvider('invoiceTypes')]

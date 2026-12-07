@@ -184,7 +184,8 @@ class PurchaseInvoiceReportTest extends TestCase {
         $response->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Report/PurchaseInvoice')
             ->where('kpi.0.value', 1)
-            ->where('kpi.4.value', 1000));
+            ->where('kpi.4.value', 1000)
+            ->where('consistency', null));
 
         // Ekspor memakai filter yang sama dengan tabel dan KPI.
         $exported = PurchaseInvoiceFilter::fromValues([])->applyTo(PurchaseInvoiceReportRow::query())->pluck('id')->all();

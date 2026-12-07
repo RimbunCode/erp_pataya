@@ -169,7 +169,8 @@ class SalesInvoiceReportTest extends TestCase {
         $response->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Report/SalesInvoice')
             ->where('kpi.0.value', 1)
-            ->where('kpi.2.value', 1000));
+            ->where('kpi.2.value', 1000)
+            ->where('consistency', null));
 
         // Ekspor memakai filter yang sama dengan tabel dan KPI.
         $exported = SalesInvoiceFilter::fromValues([])->applyTo(SalesInvoiceReportRow::query())->pluck('id')->all();
