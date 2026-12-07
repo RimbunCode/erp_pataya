@@ -63,9 +63,9 @@ class PeriodCloseController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'runChecks', 'softClose', 'hardClose' => 'close_period',
-            'reopen'          => 'reopen_period',
-            'overrideWarning' => 'override_close_warning',
-            default           => parent::enforcePermission($method),
+            'reopen'                              => 'reopen_period',
+            'overrideWarning'                     => 'override_close_warning',
+            default                               => parent::enforcePermission($method),
         };
     }
 
