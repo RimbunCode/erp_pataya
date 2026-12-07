@@ -741,6 +741,33 @@ export default function Form() {
                   />
                 </FormInput>
               )}
+
+            {/* Alasan kurs ketikan: hanya untuk pengguna berizin selagi sakelar pelunasan nyala (U-10-2); server yang memutuskan. */}
+            {pageProps.rateSettings?.canOverrideRate &&
+              data?.currency?.code &&
+              data.currency.code !== default_currency_id && (
+                <FormInput
+                  label={t(
+                    "finances.salesInvoice.exchange_rate_override_reason",
+                  )}
+                  name="exchange_rate_override_reason"
+                >
+                  <Textarea
+                    aria-label={t(
+                      "finances.salesInvoice.exchange_rate_override_reason",
+                    )}
+                    rows={2}
+                    maxLength={500}
+                    value={data.exchange_rate_override_reason ?? ""}
+                    onChange={(event) =>
+                      setData(
+                        "exchange_rate_override_reason",
+                        event.target.value,
+                      )
+                    }
+                  />
+                </FormInput>
+              )}
           </div>
           <div>
             <FormCheckbox

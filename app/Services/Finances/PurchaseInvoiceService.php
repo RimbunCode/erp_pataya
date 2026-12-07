@@ -38,6 +38,7 @@ use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
@@ -55,7 +56,7 @@ use Symfony\Component\Uid\Ulid;
 class PurchaseInvoiceService implements SubmitableService {
     use HasDefaultDelete;
 
-    private function fillRelations(array $data) {
+    private function fillRelations(array $data, ?PurchaseInvoice $existing = null) {
         // `tax_breakdown` hanya ditulis `onApproved()` dan immutable sesudahnya (Requirement 5.3).
         unset($data['tax_breakdown']);
 
@@ -76,6 +77,12 @@ class PurchaseInvoiceService implements SubmitableService {
         // Kurs dan jejak kurs dari FxEngine (tipe `transaction`, tanggal dokumen; Finance Fase 4, Requirement 3.2/3.5).
         // Selalu menimpa kolom jejak dari input; mata uang dasar: kurs 1 dan jejak null.
         $data = [...$data, ...app(DocumentExchangeRateResolver::class)->resolve($data['currency_code'], $data['date'] ?? null, $data['exchange_rate'] ?? null)];
+
+        // Alasan hanya disimpan bila kursnya memang diketik berbeda dari master; pelakunya ditentukan server dan nilai dari
+        // input selalu ditimpa (U-10-2). Dinilai sesudah pihak, dokumen asal, dan faktur yang diretur terbentuk (N-1).
+        $reason                                = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
+        $data['exchange_rate_override_reason'] = ($data['exchange_rate_source'] ?? null) === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
+        $data['exchange_rate_override_by_id']  = app(InvoiceRateOverride::class)->recordedActor($existing, PurchaseInvoice::class, $data);
 
         return $data;
     }
@@ -253,7 +260,7 @@ class PurchaseInvoiceService implements SubmitableService {
         unset($data['branch_id'], $data['branch']);
         $taxRules = $this->resolveTaxRules($data);
 
-        $purchaseInvoice->fillForUpdate($this->fillRelations($data));
+        $purchaseInvoice->fillForUpdate($this->fillRelations($data, $purchaseInvoice));
 
         $purchaseInvoice->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))
@@ -328,6 +335,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
     public function submit(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
+        app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
         DB::beginTransaction();
 
         $purchaseInvoice->update([
@@ -367,6 +375,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
     public function onApproved(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
+        app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
         DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026):

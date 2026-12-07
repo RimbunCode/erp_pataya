@@ -11,6 +11,7 @@ use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Utils;
@@ -153,6 +154,7 @@ class SalesInvoiceController extends Controller {
         $this->setBreadcrumbs('finances.salesInvoice.new');
 
         return Inertia::render('Finances/SalesInvoice/Show', [
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(SalesInvoice::class),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'defaultData'     => $defaultData ?? [],
             'defaults'        => app(DocumentDefaultsResolver::class)->defaultsFor(DefaultsDocumentType::SalesInvoice),
@@ -188,6 +190,7 @@ class SalesInvoiceController extends Controller {
 
         return Inertia::render('Finances/SalesInvoice/Show', [
             ...app(AllocationPanel::class)->pageProps($salesInvoice),
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(SalesInvoice::class, $salesInvoice),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesInvoice'    => function () use ($salesInvoice) {
                 $salesInvoice->loadRelations();

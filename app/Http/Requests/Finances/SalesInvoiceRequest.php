@@ -22,6 +22,7 @@ use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -78,6 +79,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                  => ExchangeRateInputRules::make(),
+            'exchange_rate_override_reason'  => ['nullable', 'string', 'max:500'],
             'external_note'                  => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),
@@ -89,6 +91,8 @@ class SalesInvoiceRequest extends BaseFormRequest {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
+
+            $this->validateRateOverride($validator);
 
             $rows     = (array) $this->input('items', []);
             $assetIds = $this->sourceAssetIdsOf($rows);
@@ -142,6 +146,30 @@ class SalesInvoiceRequest extends BaseFormRequest {
      * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
      * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
      */
+    /**
+     * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
+     * dikelola `InvoiceRateOverride`.
+     */
+    private function validateRateOverride(Validator $validator): void {
+        $existing = $this->route('salesInvoice');
+        $problem  = app(InvoiceRateOverride::class)->check(
+            $existing instanceof SalesInvoice ? $existing : null,
+            SalesInvoice::class,
+            $this->input('currency.code'),
+            $this->input('date'),
+            $this->input('exchange_rate'),
+            $this->input('exchange_rate_override_reason'),
+            [
+                'customer_id'       => $this->input('customer.id'),
+                'return_against_id' => $this->input('return_against.id'),
+                'sales_order_id'    => $this->input('sales_order.id'),
+            ],
+        );
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], $problem[1]);
+        }
+    }
+
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {

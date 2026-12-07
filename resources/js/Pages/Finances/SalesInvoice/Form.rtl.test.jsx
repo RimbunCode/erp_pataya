@@ -2036,4 +2036,51 @@ describe("SalesInvoice Form", () => {
       );
     });
   });
+  describe("alasan kurs ketikan (U-10-2)", () => {
+    const LABEL = "finances.salesInvoice.exchange_rate_override_reason";
+    const mount = ({ canOverrideRate, currency = "usd", setData }) => {
+      usePageMock.mockReturnValue({
+        props: {
+          preferences: { default_currency_id: "idr" },
+          taxRuleVersions: TAX_RULE_VERSIONS,
+          rateSettings: { canOverrideRate },
+        },
+      });
+      formPageState = makeFormPageState({
+        data: { items: [], currency: { code: currency }, exchange_rate: 15000 },
+        setData,
+      });
+      render(<Form />);
+    };
+
+    it("menampilkan isian alasan untuk pengguna berizin pada mata uang asing", () => {
+      mount({ canOverrideRate: true });
+
+      expect(screen.getByRole("textbox", { name: LABEL })).toBeInTheDocument();
+    });
+
+    it("menyembunyikan isian alasan tanpa izin", () => {
+      mount({ canOverrideRate: false });
+
+      expect(screen.queryByRole("textbox", { name: LABEL })).toBeNull();
+    });
+
+    it("menyembunyikan isian alasan pada mata uang dasar", () => {
+      mount({ canOverrideRate: true, currency: "idr" });
+
+      expect(screen.queryByRole("textbox", { name: LABEL })).toBeNull();
+    });
+
+    it("menulis alasan ke exchange_rate_override_reason", async () => {
+      const setData = vi.fn();
+      mount({ canOverrideRate: true, setData });
+
+      await userEvent.type(screen.getByRole("textbox", { name: LABEL }), "K");
+
+      expect(setData).toHaveBeenCalledWith(
+        "exchange_rate_override_reason",
+        "K",
+      );
+    });
+  });
 });

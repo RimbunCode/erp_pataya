@@ -12,6 +12,7 @@ use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -130,6 +131,7 @@ class PurchaseInvoiceController extends Controller {
         $this->setBreadcrumbs('finances.purchaseInvoice.new');
 
         return Inertia::render('Finances/PurchaseInvoice/Show', [
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(PurchaseInvoice::class),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'defaultData'     => $defaultData ?? [],
             'defaults'        => app(DocumentDefaultsResolver::class)->defaultsFor(DefaultsDocumentType::PurchaseInvoice),
@@ -171,6 +173,7 @@ class PurchaseInvoiceController extends Controller {
 
         return Inertia::render('Finances/PurchaseInvoice/Show', [
             ...app(AllocationPanel::class)->pageProps($purchaseInvoice),
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(PurchaseInvoice::class, $purchaseInvoice),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'purchaseInvoice' => function () use ($purchaseInvoice) {
                 $purchaseInvoice->loadRelations();
