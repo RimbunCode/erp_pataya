@@ -1,10 +1,12 @@
 <?php
 
 return [
-    'title'            => 'GL Posting Status',
-    'name'             => 'GL Posting Status',
-    'retry'            => 'Retry',
-    'zero_total_retry' => 'The posting value of this receipt is 0, so no journal can be created. Check the receipt line values and the stock valuation first.',
+    'title'                => 'GL Posting Status',
+    'name'                 => 'GL Posting Status',
+    'retry'                => 'Retry',
+    'zero_total_retry'     => 'The posting value of this receipt is 0, so no journal can be created. Check the receipt line values and the stock valuation first.',
+    'source_missing_retry' => 'The source document of this posting no longer exists, so it cannot be retried.',
+    'unsupported_retry'    => 'This document type cannot be retried from here.',
 
     'columns' => [
         'referenceable_type' => 'Document Type',

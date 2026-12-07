@@ -49,6 +49,9 @@ use Illuminate\Support\Facades\Schema;
  *      `2026_10_15_100500_create_report_purchase_invoice_view.php` (`(require $path)->up();` lewat tinker; migrasi itu
  *      sudah tercatat sehingga tidak dijalankan ulang oleh `migrate`), lalu `DROP VIEW IF EXISTS` dahulu bila sebagian
  *      sudah terbentuk.
+ *      CATATAN (Desember 2026): definisi terbaru kedua view ada di migrasi `2026_12_09_100001_count_only_posted_payments_in_report_invoice_views.php`
+ *      (hanya Payment Entry terposting, `payment_status` yang menghitung kredit retur). Pemulihan sesudah migrasi itu memakai `up()`-nya,
+ *      bukan migrasi 2026-10-15, yang membuat definisi lama.
  *   d. IZIN/PERAN BARU. Tidak ada izin pengguna baru. Peran akun `withholding_receivable` (penjualan) dan
  *      `withholding_payable` (pembelian) kini wajib dipetakan pada Posting Profile aktif sebelum menyetujui invoice
  *      yang memuat pajak potong (approve ditolak dengan pesan jelas bila belum). Peran ini tampil di peringatan halaman

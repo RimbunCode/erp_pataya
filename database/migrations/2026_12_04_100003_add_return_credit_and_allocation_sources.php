@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Schema;
  * dilewati dan view dibuat ulang.
  *
  * Migrasi berikutnya yang membuat ulang view laporan invoice wajib memakai definisi di sini, bukan migrasi 2026-10-15.
+ * CATATAN (Desember 2026): `2026_12_09_100001_count_only_posted_payments_in_report_invoice_views` sudah membuat ulang kedua view dengan
+ * definisi ini ditambah syarat Payment Entry terposting; sumber definisi terbaru ada di sana, bukan di sini.
  *
  * `down()` ditolak bila sudah ada alokasi bersumber retur atau `credited_amount` selain 0: nilainya tidak dapat
  * direpresentasikan skema lama.

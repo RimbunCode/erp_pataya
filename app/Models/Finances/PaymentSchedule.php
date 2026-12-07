@@ -108,8 +108,12 @@ class PaymentSchedule extends Model {
         return $this->belongsTo(PaymentMethod::class);
     }
 
+    /**
+     * Nama relasi harus sama dengan nama method: `MorphTo` memasang hasil eager load di bawah nama ini, dan `refresh()`
+     * memuat ulang setiap relasi yang terpasang lewat nama itu. Kolomnya tetap `payment_scheduleable_type`/`_id`.
+     */
     public function referenceTo() {
-        return $this->morphTo('payment_scheduleable');
+        return $this->morphTo('referenceTo', 'payment_scheduleable_type', 'payment_scheduleable_id');
     }
 
     /**
