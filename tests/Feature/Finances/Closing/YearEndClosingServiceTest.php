@@ -674,24 +674,37 @@ class YearEndClosingServiceTest extends TestCase {
         $this->service->close($this->year(), $this->user);
         $this->travelTo(now()->addMinute());
         $this->service->reopen($this->year(), $this->user, 'koreksi');
-        $opener = $this->closerWith(['close_period', 'reopen_period']);
+        $opener  = $this->closerWith(['close_period', 'reopen_period']);
+        $period  = fn (string $name): FiscalPeriod => FiscalPeriod::query()->where('name', $name)->firstOrFail();
+        $refused = function (string $name, string $laterName) use ($opener, $period): void {
+            try {
+                $this->periods->reopen($period($name), $opener, 'terlalu cepat');
+                $this->fail("Periode {$name} tidak boleh dibuka sebelum urutannya.");
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString($laterName, $e->errors()['status'][0]);
+            }
+        };
 
-        $last = $this->lastPeriod();
-        $this->periods->reopen($last, $opener, 'buka terakhir');
-        $this->assertSame('open', $last->fresh()->status);
+        // Sesudah tahun dibuka: periode 12 soft close, 1 sampai 11 tetap hard close.
+        $this->assertSame(['soft_closed', 'hard_closed', 'hard_closed'], [$period('2026-12')->status, $period('2026-11')->status, $period('2026-10')->status]);
 
-        // Periode ke-11 masih hard close: tidak dapat dibuka sebelum urutannya (dari yang terakhir ke yang terawal).
-        $eleventh = $this->year()->periods()->reorder('end_date', 'desc')->get()[1];
-        $this->assertSame('hard_closed', $eleventh->status);
-        $this->periods->reopen($eleventh, $opener, 'buka ke-11');
-        $this->assertSame('soft_closed', $eleventh->fresh()->status);
-        $this->periods->reopen($eleventh->fresh(), $opener, 'buka ke-11 lagi');
-        $this->assertSame('open', $eleventh->fresh()->status);
+        // Periode ke-10 tidak dapat dibuka selagi periode ke-11 masih hard close.
+        $refused('2026-10', '2026-11');
+        $this->assertSame('hard_closed', $period('2026-10')->status);
 
-        // Periode ke-10 tidak dapat dibuka sebelum yang ke-11 dan ke-12 tidak lagi menghalangi; urutan dijaga.
-        $tenth = $this->year()->periods()->reorder('end_date', 'desc')->get()[2];
-        $this->periods->reopen($tenth, $opener, 'buka ke-10');
-        $this->assertSame('soft_closed', $tenth->fresh()->status);
+        // Periode ke-11 ke soft close boleh (periode ke-12 hanya soft close), tetapi menjadi terbuka penuh menunggu periode ke-12.
+        $this->periods->reopen($period('2026-11'), $opener, 'buka ke-11');
+        $this->assertSame('soft_closed', $period('2026-11')->status);
+        $refused('2026-11', '2026-12');
+        $this->assertSame('soft_closed', $period('2026-11')->status);
+
+        // Urutan yang benar: terakhir dulu, lalu ke-11, lalu ke-10.
+        $this->periods->reopen($period('2026-12'), $opener, 'buka terakhir');
+        $this->assertSame('open', $period('2026-12')->status);
+        $this->periods->reopen($period('2026-11'), $opener, 'buka ke-11 penuh');
+        $this->assertSame('open', $period('2026-11')->status);
+        $this->periods->reopen($period('2026-10'), $opener, 'buka ke-10');
+        $this->assertSame('soft_closed', $period('2026-10')->status);
     }
 
     public function test_a_retained_earnings_account_that_cannot_be_used_has_its_own_blocker(): void {
@@ -802,7 +815,7 @@ class YearEndClosingServiceTest extends TestCase {
         $this->assertLessThan(0.005, abs($residue));
     }
 
-    public function test_the_audit_log_of_the_closing_keeps_the_company_wide_profit_out(): void {
+    public function test_the_audit_log_of_the_closing_keeps_the_company_wide_figures_out(): void {
         $this->bookProfitYear();
         $this->softCloseAll();
         $journal = $this->service->close($this->year(), $this->user);
@@ -810,6 +823,7 @@ class YearEndClosingServiceTest extends TestCase {
         $log = Log::query()->where('action', YearEndClosingService::ACTION_CLOSED)->where('loggable_id', $this->year()->id)->firstOrFail();
 
         $this->assertStringNotContainsString('net_profit', json_encode($log->getAttributes(), JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('"accounts"', json_encode($log->getAttributes(), JSON_THROW_ON_ERROR), 'Jumlah akun seluruh perusahaan juga tidak masuk log.');
         $this->assertStringContainsString($journal->id, json_encode($log->getAttributes(), JSON_THROW_ON_ERROR));
     }
 

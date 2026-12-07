@@ -273,13 +273,12 @@ final class YearEndClosingService {
                 'closed_by_id'       => $actor?->getKey(),
             ])->save();
 
-            // Angka laba rugi seluruh perusahaan sengaja tidak masuk log: riwayat aktivitas tahun fiskal dapat terbaca
-            // pengguna yang dibatasi cabang; angkanya dapat dibaca dari jurnal penutup (id tersimpan di sini).
+            // Angka dan jumlah akun laba rugi seluruh perusahaan sengaja tidak masuk log: riwayat aktivitas tahun fiskal
+            // dapat terbaca pengguna yang dibatasi cabang; semuanya dapat dibaca dari jurnal penutup (id tersimpan di sini).
             event(new AuditableModelSaved($locked, self::ACTION_CLOSED, ['status' => FiscalYear::STATUS_OPEN], [
                 'status'             => FiscalYear::STATUS_CLOSED,
                 'fiscal_year_id'     => $locked->getKey(),
                 'closing_journal_id' => $journal?->getKey(),
-                'accounts'           => $preview->accountCount(),
                 'actor_id'           => $actor?->getKey(),
             ]));
 
