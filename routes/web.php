@@ -43,6 +43,7 @@ use App\Http\Controllers\CRM\QuotationController;
 use App\Http\Controllers\Finances\AccountController;
 use App\Http\Controllers\Finances\ExchangeRateController;
 use App\Http\Controllers\Finances\FiscalPeriodController;
+use App\Http\Controllers\Finances\FxRevaluationController;
 use App\Http\Controllers\Finances\GeneralLedgerController;
 use App\Http\Controllers\Finances\JournalController;
 use App\Http\Controllers\Finances\JournalVoucherController;
@@ -536,6 +537,12 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::post('/import', 'import')->name('import');
         Route::put('/{exchangeRate}', 'correct')->name('correct');
         Route::delete('/{exchangeRate}', 'remove')->name('remove');
+    });
+    // Revaluasi Kurs (Finance Fase 6, Task 6.6): pratinjau, posting, riwayat, dan pembalikan manual revaluasi unrealized FX. Izin: select, read, post.
+    Route::controller(FxRevaluationController::class)->prefix('fxRevaluations')->name('fxRevaluations.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/periods/{fiscalPeriod}', 'postRevaluation')->name('post');
+        Route::post('/{fxRevaluation}/reverse', 'reverse')->name('reverse');
     });
     // Payment Methods
     Route::resourceDetail('paymentMethod', PaymentMethodController::class);

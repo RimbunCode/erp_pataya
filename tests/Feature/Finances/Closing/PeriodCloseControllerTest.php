@@ -230,7 +230,7 @@ class PeriodCloseControllerTest extends TestCase {
         $this->assertSame([['label' => 'Trial Balance', 'url' => route('reports.trialBalance', ['a' => 'b'], false)]], $items['posting_queue']['links']);
         $this->assertSame([], $items['balance_projection']['links']);
         $this->assertStringContainsString('finance:rebuild-balances', $items['balance_projection']['hint']);
-        $this->assertSame(route('exchangeRates.index', absolute: false), $items['fx_revaluation_posted']['links'][0]['url']);
+        $this->assertSame(route('fxRevaluations.index', absolute: false), $items['fx_revaluation_posted']['links'][0]['url']);
         $this->assertSame(route('assets.index', absolute: false), $items['depreciation_posted']['links'][0]['url']);
         $this->assertArrayNotHasKey('nested', $items['depreciation_posted']['details'], 'Detail bersarang dalam dibuang.');
         $this->assertNull($items['posting_queue']['hint']);

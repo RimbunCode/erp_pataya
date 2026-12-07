@@ -14,6 +14,7 @@ use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\Tax;
 use App\Models\Finances\TaxRuleVersion;
+use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\MinorUnit;
@@ -48,7 +49,7 @@ class JournalController extends Controller {
         return Inertia::render('Finances/Journals/Index');
     }
 
-    public function show(Journal $journal, JournalReversalService $reversals, FiscalPeriodService $periods): Response {
+    public function show(Journal $journal, JournalReversalService $reversals, FiscalPeriodService $periods, FxRevaluationService $revaluations): Response {
         // Aturan cabang yang sama dengan daftar: jurnal cabang lain tidak bisa dibuka lewat id.
         abort_unless($journal->isInActiveBranch(), 404);
 
@@ -57,6 +58,8 @@ class JournalController extends Controller {
 
         $minorUnit = $this->minorUnit($journal);
         $lines     = $this->lines($journal);
+        // Jurnal revaluasi FX juga butuh izin `post` FxRevaluation dan tanpa batas cabang (lihat `JournalReverseRequest`).
+        $canReverse = $this->hasPermission('reverse') && $reversals->canReverse($journal) && (! $journal->is_revaluation || $revaluations->mayPost(request()->user()));
 
         return Inertia::render('Finances/Journals/Show', [
             'journal' => function () use ($journal) {
@@ -67,7 +70,7 @@ class JournalController extends Controller {
             'lines'      => $lines->map(fn (GeneralLedger $line) => $this->linePayload($line))->all(),
             'totals'     => $this->totals($lines, $minorUnit),
             'minorUnit'  => $minorUnit,
-            'canReverse' => $this->hasPermission('reverse') && $reversals->canReverse($journal),
+            'canReverse' => $canReverse,
             'reversal'   => $this->reversalBounds($journal, $periods->companyTimezone()),
             // Tautan versi aturan pajak pada baris pajak (Finance Fase 3, Requirement 10.3) menuju halaman Pajak.
             'canViewTaxRules' => $this->canRead(Tax::class) && $this->canRead(TaxRuleVersion::class),

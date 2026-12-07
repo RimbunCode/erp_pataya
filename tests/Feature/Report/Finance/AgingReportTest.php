@@ -61,7 +61,7 @@ class AgingReportTest extends TestCase {
         $props = $this->aging();
 
         $this->assertSame(
-            ['not_due' => '500.0000', 'bucket_1' => '0.0000', 'bucket_2' => '600.0000', 'bucket_3' => '0.0000', 'bucket_over' => '0.0000', 'advance' => '150.0000', 'credit' => '80.0000', 'total' => '870.0000'],
+            ['not_due' => '500.0000', 'bucket_1' => '0.0000', 'bucket_2' => '600.0000', 'bucket_3' => '0.0000', 'bucket_over' => '0.0000', 'advance' => '150.0000', 'credit' => '80.0000', 'revaluation' => '0.0000', 'total' => '870.0000'],
             $props['totals'],
         );
         $this->assertSame(['gl' => '870.0000', 'aging' => '870.0000', 'difference' => '0.0000', 'components' => []], $props['reconciliation']);
@@ -470,10 +470,10 @@ class AgingReportTest extends TestCase {
         $csv  = $this->actingWithAccess(self::GRANTS)->downloadCsv('receivable_aging');
         $rows = $this->tableRows($csv);
 
-        $this->assertSame(['Pihak', 'Mata Uang', 'Tampilan', 'Belum Jatuh Tempo', '1–30 Hari', '31–60 Hari', '61–90 Hari', '> 90 Hari', 'Uang Muka', 'Kredit Terbuka', 'Neto'], $this->header($csv));
+        $this->assertSame(['Pihak', 'Mata Uang', 'Tampilan', 'Belum Jatuh Tempo', '1–30 Hari', '31–60 Hari', '61–90 Hari', '> 90 Hari', 'Uang Muka', 'Kredit Terbuka', 'Penyesuaian Revaluasi', 'Neto'], $this->header($csv));
         $this->assertSame(['\'=HYPERLINK("x")', 'IDR', 'Nilai dasar'], \array_slice($rows[0], 0, 3));
-        $this->assertSame(['USD', 'Mata uang asli', '100.00'], [$rows[1][1], $rows[1][2], $rows[1][10]]);
-        $this->assertSame(['USD', 'Nilai dasar', '1500000.00'], [$rows[2][1], $rows[2][2], $rows[2][10]]);
+        $this->assertSame(['USD', 'Mata uang asli', '100.00'], [$rows[1][1], $rows[1][2], $rows[1][11]]);
+        $this->assertSame(['USD', 'Nilai dasar', '1500000.00'], [$rows[2][1], $rows[2][2], $rows[2][11]]);
         $this->assertSame('Total', $rows[3][0]);
         $this->assertStringContainsString('tanpa pihak', $this->csvText($csv));
 

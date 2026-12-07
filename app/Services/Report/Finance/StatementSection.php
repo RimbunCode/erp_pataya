@@ -12,6 +12,7 @@ final class StatementSection {
     public const COGS                 = 'cogs';
     public const EXPENSE              = 'expense';
     public const PL_UNCLASSIFIED      = 'pl_unclassified';
+    public const UNREALIZED_FX        = 'unrealized_fx';
     public const ASSET                = 'asset';
     public const LIABILITY            = 'liability';
     public const EQUITY               = 'equity';
@@ -30,7 +31,7 @@ final class StatementSection {
     ];
 
     /** Bagian yang disajikan kredit - debit; sisanya debit - kredit. */
-    private const CREDIT_SIDE = [self::REVENUE, self::PL_UNCLASSIFIED, self::LIABILITY, self::EQUITY];
+    private const CREDIT_SIDE = [self::REVENUE, self::PL_UNCLASSIFIED, self::UNREALIZED_FX, self::LIABILITY, self::EQUITY];
 
     /**
      * Bagian Laba Rugi; null bila akun bukan akun laba rugi.

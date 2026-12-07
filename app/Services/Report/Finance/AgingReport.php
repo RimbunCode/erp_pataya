@@ -295,9 +295,10 @@ final class AgingReport {
      */
     private function columns(AgingBuckets $buckets): array {
         $labels = $buckets->labels() + [
-            AgingAmounts::ADVANCE => __('report.finance.columns.advance'),
-            AgingAmounts::CREDIT  => __('report.finance.columns.credit_open'),
-            AgingAmounts::TOTAL   => __('report.finance.columns.net'),
+            AgingAmounts::ADVANCE     => __('report.finance.columns.advance'),
+            AgingAmounts::CREDIT      => __('report.finance.columns.credit_open'),
+            AgingAmounts::REVALUATION => __('report.finance.columns.revaluation'),
+            AgingAmounts::TOTAL       => __('report.finance.columns.net'),
         ];
 
         return array_map(fn (string $key) => ['key' => $key, 'label' => $labels[$key]], AgingAmounts::COLUMNS);

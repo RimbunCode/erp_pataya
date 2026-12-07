@@ -5,16 +5,17 @@ namespace App\Services\Report\Finance;
 use Brick\Math\BigDecimal;
 
 /**
- * Jumlah umur satu baris: lima kelompok umur, uang muka, kredit terbuka, dan netonya (kelompok umur dikurangi uang muka
- * dan kredit). Uang muka dan kredit disimpan positif sebagai pengurang.
+ * Jumlah umur satu baris: lima kelompok umur, uang muka, kredit terbuka, penyesuaian revaluasi, dan netonya (kelompok umur
+ * dikurangi uang muka dan kredit, ditambah penyesuaian revaluasi). Uang muka dan kredit disimpan positif sebagai pengurang.
  */
 final class AgingAmounts {
-    public const ADVANCE = 'advance';
-    public const CREDIT  = 'credit';
-    public const TOTAL   = 'total';
+    public const ADVANCE     = 'advance';
+    public const CREDIT      = 'credit';
+    public const REVALUATION = 'revaluation';
+    public const TOTAL       = 'total';
 
     /** Urutan kolom pada halaman dan ekspor. */
-    public const COLUMNS = [...AgingBuckets::COLUMNS, self::ADVANCE, self::CREDIT, self::TOTAL];
+    public const COLUMNS = [...AgingBuckets::COLUMNS, self::ADVANCE, self::CREDIT, self::REVALUATION, self::TOTAL];
 
     private const SCALE = 4;
 
@@ -31,6 +32,15 @@ final class AgingAmounts {
     public function addDeduction(string $column, BigDecimal $amount): void {
         $this->plus($column, $amount);
         $this->plus(self::TOTAL, $amount->negated());
+    }
+
+    /**
+     * Penyesuaian revaluasi unrealized FX (Finance Fase 6, Requirement 4.9): penyesuaian nilai dasar bertanda sesuai
+     * sisi penyajian (positif = menambah yang terutang), terpisah dari kelompok umur; ikut neto.
+     */
+    public function addRevaluation(BigDecimal $amount): void {
+        $this->plus(self::REVALUATION, $amount);
+        $this->plus(self::TOTAL, $amount);
     }
 
     public function add(self $other): void {

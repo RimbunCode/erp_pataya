@@ -2,8 +2,10 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Enums\AccountRole;
 use App\Enums\CashFlowCategory;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
+use App\Services\Finances\Settlement\ControlAccountSet;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -126,6 +128,14 @@ final class FinancialStatementBuilder {
     public function incomeStatement(array $columns, bool $onlyActive = false): FinancialStatement {
         $accounts = $this->statementAccounts();
         $sections = array_map(fn (stdClass $account) => StatementSection::profitAndLoss($account->report_type, $account->root_type, $account->account_type), $accounts);
+        // Akun selisih kurs belum terealisasi (peran `unrealized_fx_gain`/`unrealized_fx_loss` pada profil mana pun) tampil
+        // pada bagian tersendiri (Finance Fase 6, Requirement 5.1), terpisah dari selisih kurs terealisasi.
+        $unrealized = array_flip(app(ControlAccountSet::class)->profileAccountIdsFor(AccountRole::UnrealizedFxGain, AccountRole::UnrealizedFxLoss));
+        foreach ($sections as $id => $section) {
+            if ($section !== null && isset($unrealized[$id])) {
+                $sections[$id] = StatementSection::UNREALIZED_FX;
+            }
+        }
 
         // Bernilai = punya mutasi pada salah satu kolom.
         $moved = [];
@@ -143,16 +153,17 @@ final class FinancialStatementBuilder {
 
         $values = array_filter($moved, fn (string $id) => ($sections[$id] ?? null) !== null, ARRAY_FILTER_USE_KEY);
         $tree   = new SectionTree($accounts, $sections, $values, $onlyActive, \count($columns));
-        $raw    = $this->sectionSums($sections, $values, [StatementSection::REVENUE, StatementSection::COGS, StatementSection::EXPENSE, StatementSection::PL_UNCLASSIFIED], \count($columns));
+        $raw    = $this->sectionSums($sections, $values, [StatementSection::REVENUE, StatementSection::COGS, StatementSection::EXPENSE, StatementSection::PL_UNCLASSIFIED, StatementSection::UNREALIZED_FX], \count($columns));
 
         $totals = [
-            'revenue'      => $this->presentColumns($raw[StatementSection::REVENUE], StatementSection::REVENUE),
-            'cogs'         => $this->presentColumns($raw[StatementSection::COGS], StatementSection::COGS),
-            'expense'      => $this->presentColumns($raw[StatementSection::EXPENSE], StatementSection::EXPENSE),
-            'unclassified' => $this->presentColumns($raw[StatementSection::PL_UNCLASSIFIED], StatementSection::PL_UNCLASSIFIED),
+            'revenue'       => $this->presentColumns($raw[StatementSection::REVENUE], StatementSection::REVENUE),
+            'cogs'          => $this->presentColumns($raw[StatementSection::COGS], StatementSection::COGS),
+            'expense'       => $this->presentColumns($raw[StatementSection::EXPENSE], StatementSection::EXPENSE),
+            'unclassified'  => $this->presentColumns($raw[StatementSection::PL_UNCLASSIFIED], StatementSection::PL_UNCLASSIFIED),
+            'unrealized_fx' => $this->presentColumns($raw[StatementSection::UNREALIZED_FX], StatementSection::UNREALIZED_FX),
         ];
         $totals['gross_profit'] = $this->combine($totals['revenue'], $totals['cogs'], subtract: true);
-        $totals['net_profit']   = $this->combine($this->combine($totals['gross_profit'], $totals['expense'], subtract: true), $totals['unclassified']);
+        $totals['net_profit']   = $this->combine($this->combine($this->combine($totals['gross_profit'], $totals['expense'], subtract: true), $totals['unclassified']), $totals['unrealized_fx']);
 
         $lines = [];
         $this->appendSection($lines, $tree, StatementSection::REVENUE, $totals['revenue']);
@@ -161,6 +172,9 @@ final class FinancialStatementBuilder {
         $this->appendSection($lines, $tree, StatementSection::EXPENSE, $totals['expense']);
         if ($tree->section(StatementSection::PL_UNCLASSIFIED) !== []) {
             $this->appendSection($lines, $tree, StatementSection::PL_UNCLASSIFIED, $totals['unclassified']);
+        }
+        if ($tree->section(StatementSection::UNREALIZED_FX) !== []) {
+            $this->appendSection($lines, $tree, StatementSection::UNREALIZED_FX, $totals['unrealized_fx']);
         }
         $lines[] = $this->resultLine('net_profit', $totals['net_profit']);
 

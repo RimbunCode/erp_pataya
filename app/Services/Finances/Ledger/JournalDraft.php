@@ -19,6 +19,10 @@ use Illuminate\Database\Eloquent\Model;
  * `allowSoftClosed` (Finance Fase 6, Requirement 1.5): izin eksplisit memposting pada periode `soft_closed` tanpa
  * pengguna ber-izin. Hanya diisi layanan penutupan dan revaluasi milik Fase 6 (revaluasi, jurnal penutup tahun,
  * pembalikan terjadwal); tidak pernah dari input pengguna. Periode `hard_closed` tetap menolak.
+ *
+ * `isRevaluation` (Finance Fase 6, Requirement 4.5): penanda `journals.is_revaluation` untuk jurnal revaluasi unrealized
+ * FX dan pembaliknya. Hanya diisi `FxRevaluationService` dan `JournalReversalService` (yang menyalinnya dari jurnal asal);
+ * tidak pernah dari input pengguna.
  */
 final readonly class JournalDraft {
     /**
@@ -35,6 +39,7 @@ final readonly class JournalDraft {
         public ?string $sourceId = null,
         public ?bool $discountSplit = null,
         public bool $allowSoftClosed = false,
+        public bool $isRevaluation = false,
     ) {}
 
     /**
@@ -53,6 +58,7 @@ final readonly class JournalDraft {
             sourceId: $this->sourceId,
             discountSplit: $this->discountSplit,
             allowSoftClosed: $this->allowSoftClosed,
+            isRevaluation: $this->isRevaluation,
         );
     }
 }

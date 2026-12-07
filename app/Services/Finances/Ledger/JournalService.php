@@ -261,6 +261,7 @@ final class JournalService {
                 'legacy_origin'     => false,
                 'legacy_unbalanced' => false,
                 'discount_split'    => $draft->discountSplit,
+                'is_revaluation'    => $draft->isRevaluation,
                 'posted_at'         => now(),
                 'posted_by_id'      => Auth::id(),
                 // Penanda audit (Finance Fase 6, Requirement 1.4 dan 7.5): mencerminkan keadaan periode saat posting,

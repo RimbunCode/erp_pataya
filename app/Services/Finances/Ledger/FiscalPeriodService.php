@@ -271,11 +271,11 @@ final class FiscalPeriodService {
     }
 
     /**
-     * Apakah `$user` memegang `$action` pada `FiscalPeriod` lewat peran aktifnya (level 0, BUKAN hanya-pembuat).
+     * Apakah `$user` memegang `$action` pada `$model` (bawaan `FiscalPeriod`; revaluasi FX memakai `FxRevaluation`) lewat peran aktifnya (level 0, BUKAN hanya-pembuat).
      * Dibaca dari database (`AppMiddleware::resolvePermissionsFor`), bukan sesi, agar berlaku juga di luar request web.
      */
-    public function userHolds(User $user, string $action): bool {
-        $entries = AppMiddleware::resolvePermissionsFor((string) $user->getKey())[FiscalPeriod::class][0] ?? [];
+    public function userHolds(User $user, string $action, string $model = FiscalPeriod::class): bool {
+        $entries = AppMiddleware::resolvePermissionsFor((string) $user->getKey())[$model][0] ?? [];
 
         foreach ($entries as $entry) {
             if (($entry['only_creator'] ?? false) === false && ($entry['permissions'][$action] ?? false) === true) {

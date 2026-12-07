@@ -164,10 +164,14 @@ final class SubledgerReconciliationService {
         }
 
         $outside = $ledger->balancesOutsideSubledger($asOf);
+        // Penyesuaian revaluasi unrealized FX (Fase 6) adalah penyesuaian nilai dasar atas open item, bukan jurnal di luar
+        // sub-ledger; saldo pihak dikurangi keduanya sebelum dibandingkan dengan open item (jumlah asing tidak berubah).
+        $revaluation = $ledger->revaluationAdjustments($asOf);
         foreach ($ledger->partiesWithEntries($asOf) as $party) {
-            $balance = $this->amount($ledger->balance($party, $asOf));
-            $other   = $this->amount($outside[$party['type']][$party['id']] ?? 0);
-            $open    = collect($ledger->openItems($party, $asOf))
+            $revalued = $this->amount($revaluation[$party['type']][$party['id']] ?? 0);
+            $balance  = $this->amount($ledger->balance($party, $asOf))->minus($revalued);
+            $other    = $this->amount($outside[$party['type']][$party['id']] ?? 0);
+            $open     = collect($ledger->openItems($party, $asOf))
                 ->reduce(fn (BigDecimal $sum, array $item): BigDecimal => $sum->plus($item['outstanding_base']), BigDecimal::zero()->toScale(self::SCALE));
             if (! $other->isZero()) {
                 $note(fn (): string => __('finances/paymentAllocation.reconciliation.outside_line', [

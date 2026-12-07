@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Finances;
 
 use App\Models\Finances\Journal;
+use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -17,12 +18,16 @@ use Illuminate\Validation\Validator;
 class JournalReverseRequest extends FormRequest {
     /**
      * Jurnal cabang lain dijawab 404 sebelum validasi, supaya pesan galat batas tanggal tidak membocorkan tanggalnya.
+     *
+     * Jurnal revaluasi unrealized FX (Finance Fase 6, U-6-33, disetujui pemilik produk 7 Desember 2026) hanya boleh dibalik
+     * lewat halaman Jurnal oleh pengguna yang juga memegang izin `post` pada `FxRevaluation` (dibaca dari peran di
+     * database) dan tidak berbatas cabang; izin `reverse` Journal saja tidak cukup (403).
      */
     public function authorize(): bool {
         $journal = $this->route('journal');
         abort_if($journal instanceof Journal && ! $journal->isInActiveBranch(), 404);
 
-        return true;
+        return ! ($journal instanceof Journal && $journal->is_revaluation && ! app(FxRevaluationService::class)->mayPost($this->user()));
     }
 
     /**
