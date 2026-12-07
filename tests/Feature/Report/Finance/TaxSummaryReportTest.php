@@ -1054,7 +1054,11 @@ class TaxSummaryReportTest extends TestCase {
         // Tanpa izin dokumen penjualan, id tidak dibaca untuk rekonsiliasi; tanpa izin dokumen sama sekali, tidak ada bagian dokumen.
         $this->assertNull($builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => false])['fakturSources']);
         $purchaseOnly = $builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => true])['fakturSources'];
-        $this->assertSame([], $purchaseOnly, 'Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak.');
+        $this->assertNull($purchaseOnly, 'Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak; tanpa sisi itu daftarnya null, bukan [].');
+        // Null berarti `faktur()` membaca sendiri himpunan fakturnya: tidak ada faktur ber-PPN yang terbuang diam-diam.
+        $filter = TaxSummaryFilter::fromValues(['month' => '2026-12']);
+        $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $purchaseOnly));
+        $this->assertGreaterThan(0, $builder->faktur($filter)['documents']);
     }
 
     // ---------------------------------------------------------------- pembantu

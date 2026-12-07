@@ -8,10 +8,12 @@ use App\Services\Finances\Ledger\AccountBalanceBucket;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use stdClass;
 
 /**
@@ -28,6 +30,15 @@ final class GeneralLedgerReport {
     public const PER_PAGE = 50;
     public const CHUNK    = 1000;
     private const VIEW    = 'report_ledger_line_view';
+
+    /**
+     * Rentang tanggal yang selisih hari kedua ujungnya sampai batas ini dihitung dari view, bukan dari tabel dasar. Tanpa indeks
+     * yang berawal dari `transaction_date` (U-5-55), jalur tabel dasar memindai seluruh `general_ledgers` berapa pun rentangnya
+     * (biaya mengikuti ukuran tabel), sedangkan view mengikuti ukuran rentang. Pada 1,25 juta baris: satu hari 0,63 detik
+     * (tabel dasar) lawan 0,54 (view), satu minggu 0,64 lawan 0,54, satu bulan 0,69 lawan 0,71 (sama), satu kuartal 0,78 lawan
+     * 1,03. Batasnya 30 hari selisih (31 hari kalender, kedua ujung inklusif) di titik impas itu; hasilnya sama di kedua jalur.
+     */
+    private const NARROW_RANGE_DAYS = 30;
 
     /** Kolom view yang dapat dipetakan ke kolom `general_ledgers` (alias `gl`) pada `baseMovements`. */
     private const BASE_COLUMNS = [
@@ -122,7 +133,7 @@ final class GeneralLedgerReport {
      * @return array{total: int, debit: string, credit: string, movements: array<string, array{rows: int, debit: BigDecimal, credit: BigDecimal}>, openings: array<string, BigDecimal>, checks: list<array<string, mixed>>}
      */
     public function summary(LedgerFilter $filter): array {
-        $movements = $this->populationMovements($this->lines($filter));
+        $movements = $this->populationMovements($this->lines($filter), $filter->range());
         $accountId = $filter->accountId();
         $total     = 0;
         $debit     = AccountBalanceBucket::amount(null);
@@ -305,33 +316,38 @@ final class GeneralLedgerReport {
      * `$skip` dan tanggal baris terakhir halaman menurut urutan tanggal saja (dua tanggal itu dibaca lewat indeks
      * `(account_id, transaction_date)`, tanpa mengurutkan). Hanya baris pada rentang tanggal itu yang diurutkan penuh
      * (kunci `withinAccount`), dan baris dengan tanggal yang sama dengan salah satu batas ikut seluruhnya, jadi urutan di
-     * antara baris bertanggal sama tetap menurut kunci penuh. Baris sebelum rentang itu tidak perlu diurutkan: hanya
+     * antara baris bertanggal sama tetap menurut kunci penuh. Halaman diiris di SQL (`offset`/`limit` pada urutan penuh
+     * rentang itu), dan mutasi sebelum halaman dijumlahkan di SQL: tidak ada baris rentang yang dimuat ke PHP selain
+     * baris halaman, berapa pun banyaknya baris yang bertanggal sama (akun hasil impor atau backfill bisa memuat ratusan
+     * ribu baris bertanggal sama; seluruh akun menjadi rentangnya). Baris sebelum rentang tidak perlu diurutkan: hanya
      * jumlahnya yang dibutuhkan (satu agregasi, atau selisih terhadap total akun bila halaman berada di paruh kedua akun,
-     * supaya pembacaan paling banyak setengah akun). Sebelumnya seluruh baris akun diurutkan penuh pada setiap halaman
-     * (1,5 detik untuk akun 159 ribu baris pada 1,1 juta baris data uji).
+     * supaya pembacaan paling banyak setengah akun). Biaya terburuknya (satu tanggal untuk seluruh akun) sama dengan
+     * mengurutkan seluruh akun satu kali per halaman, tetapi memorinya tetap sebesar satu halaman.
+     *
+     * Hitungan baris akun berasal dari ringkasan (`$account`) yang dibaca dalam transaksi yang sama. Bila pembacaan baris
+     * tidak sesuai dengan hitungan itu (mis. view berubah tanpa `baseMovements` ikut berubah), halaman tidak dikosongkan
+     * diam-diam: dicatat lewat `Log::warning` dan dibaca dari depan menurut urutan penuh akun (`accountRowsInFullOrder`).
      *
      * @param  array{rows: int, debit: BigDecimal, credit: BigDecimal}  $account  ringkasan akun pada populasi filter
      * @return array{rows: Collection<int, stdClass>, prior: array{rows: int, debit: BigDecimal, credit: BigDecimal}}
      */
     private function accountRows(LedgerFilter $filter, string $accountId, array $account, int $skip, int $take): array {
-        $empty      = ['rows' => collect(), 'prior' => $this->emptyMovement()];
         $population = fn (): Builder => $this->lines($filter)->where('account_id', $accountId);
         $count      = min($take, $account['rows'] - $skip);
         if ($count < 1) {
-            return $empty;
+            return ['rows' => collect(), 'prior' => $this->emptyMovement()];
         }
         $fromEnd = $skip > intdiv($account['rows'], 2);
 
         $dates = $fromEnd
             ? $population()->orderByDesc('transaction_date')->offset($account['rows'] - $skip - $count)->limit($count)->pluck('transaction_date')
             : $population()->orderBy('transaction_date')->offset($skip)->limit($count)->pluck('transaction_date');
-        if ($dates->isEmpty()) {
-            return $empty;
+        if ($dates->count() < $count) {
+            return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'tanggal halaman kurang dari hitungan ringkasan');
         }
-        $first = (string) ($fromEnd ? $dates->last() : $dates->first());
-        $last  = (string) ($fromEnd ? $dates->first() : $dates->last());
-
-        $window = $this->withinAccount($population()->where('transaction_date', '>=', $first)->where('transaction_date', '<=', $last)->select('id', 'debit', 'credit'))->get();
+        $first  = (string) ($fromEnd ? $dates->last() : $dates->first());
+        $last   = (string) ($fromEnd ? $dates->first() : $dates->last());
+        $window = fn (): Builder => $population()->where('transaction_date', '>=', $first)->where('transaction_date', '<=', $last);
 
         // Mutasi baris akun yang bertanggal lebih awal dari rentang (semuanya mendahului baris rentang menurut urutan penuh).
         if ($skip === 0) {
@@ -339,40 +355,76 @@ final class GeneralLedgerReport {
         } elseif (! $fromEnd) {
             $before = $this->movements($population()->where('transaction_date', '<', $first))[$accountId] ?? $this->emptyMovement();
         } else {
-            $after  = $this->movements($population()->where('transaction_date', '>', $last))[$accountId] ?? $this->emptyMovement();
+            $from   = $this->movements($population()->where('transaction_date', '>=', $first))[$accountId] ?? $this->emptyMovement();
             $before = [
-                'rows'   => $account['rows'] - $after['rows'] - $window->count(),
-                'debit'  => $account['debit']->minus($after['debit'])->minus($this->windowSum($window, 'debit')),
-                'credit' => $account['credit']->minus($after['credit'])->minus($this->windowSum($window, 'credit')),
+                'rows'   => $account['rows'] - $from['rows'],
+                'debit'  => $account['debit']->minus($from['debit']),
+                'credit' => $account['credit']->minus($from['credit']),
             ];
         }
 
         $start = $skip - $before['rows'];
-        if ($start < 0 || $start >= $window->count()) {
-            return $empty;
+        if ($start < 0) {
+            return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'posisi halaman sebelum rentang tanggalnya');
         }
-        $head = $window->slice(0, $start);
+        $ids  = $this->withinAccount($window()->select('id'))->offset($start)->limit($count)->pluck('id')->map(fn ($id): string => (string) $id)->all();
+        $rows = $this->hydrate($filter, $ids);
+        if ($rows->count() < $count) {
+            return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'baris rentang kurang dari hitungan ringkasan');
+        }
+        if ($skip === 0) {
+            return ['rows' => $rows, 'prior' => $this->emptyMovement()];
+        }
+
+        // Baris rentang yang mendahului baris pertama halaman: tanggalnya paling lambat tanggal baris itu.
+        $head = $start === 0 ? $this->emptyMovement() : $this->movementsBefore($window(), $rows->first());
+        if ($skip !== $before['rows'] + $head['rows']) {
+            return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'jumlah baris sebelum halaman tidak sama dengan posisinya');
+        }
 
         return [
-            'rows'  => $this->hydrate($filter, $window->slice($start, $count)->pluck('id')->all()),
-            'prior' => $skip === 0 ? $this->emptyMovement() : [
+            'rows'  => $rows,
+            'prior' => [
                 'rows'   => $skip,
-                'debit'  => $before['debit']->plus($this->windowSum($head, 'debit')),
-                'credit' => $before['credit']->plus($this->windowSum($head, 'credit')),
+                'debit'  => $before['debit']->plus($head['debit']),
+                'credit' => $before['credit']->plus($head['credit']),
             ],
         ];
     }
 
     /**
-     * @param  Collection<int, stdClass>  $rows
+     * Cadangan `accountRows` bila pembacaan lewat rentang tanggal tidak sesuai dengan ringkasan: halaman dibaca dari depan
+     * menurut urutan penuh akun (diurutkan seluruhnya, jadi lebih lambat), tanpa bergantung pada hitungan ringkasan.
+     *
+     * @return array{rows: Collection<int, stdClass>, prior: array{rows: int, debit: BigDecimal, credit: BigDecimal}}
      */
-    private function windowSum(Collection $rows, string $column): BigDecimal {
-        $sum = AccountBalanceBucket::amount(null);
-        foreach ($rows as $row) {
-            $sum = $sum->plus(AccountBalanceBucket::amount($row->{$column}));
+    private function accountRowsInFullOrder(LedgerFilter $filter, string $accountId, int $skip, int $count, string $reason): array {
+        Log::warning('Buku Besar: pembacaan halaman lewat rentang tanggal tidak sesuai dengan ringkasan, dibaca ulang menurut urutan penuh akun.', [
+            'account_id' => $accountId, 'skip' => $skip, 'count' => $count, 'reason' => $reason,
+        ]);
+
+        $population = fn (): Builder => $this->lines($filter)->where('account_id', $accountId);
+        $ids        = $this->withinAccount($population()->select('id'))->offset($skip)->limit($count)->pluck('id')->map(fn ($id): string => (string) $id)->all();
+        $rows       = $this->hydrate($filter, $ids);
+        if ($rows->isEmpty()) {
+            return ['rows' => $rows, 'prior' => $this->emptyMovement()];
         }
 
-        return $sum;
+        return ['rows' => $rows, 'prior' => $skip === 0 ? $this->emptyMovement() : $this->movementsBefore($population(), $rows->first())];
+    }
+
+    /**
+     * Mutasi baris `$population` (satu akun) yang mendahului `$row` menurut urutan penuh. Syarat tanggal terpisah dari
+     * perbandingan kunci supaya indeks `(account_id, transaction_date)` terpakai dan hanya baris sampai tanggal `$row` yang
+     * dibaca; perbandingannya dihitung di SQL tanpa memuat barisnya.
+     *
+     * @return array{rows: int, debit: BigDecimal, credit: BigDecimal}
+     */
+    private function movementsBefore(Builder $population, stdClass $row): array {
+        $query = $population->where('transaction_date', '<=', $row->transaction_date)
+            ->whereRaw(self::SORT_KEY . ' < (?, ?, ?, ?)', $this->position($row));
+
+        return $this->movements($query)[(string) $row->account_id] ?? $this->emptyMovement();
     }
 
     /**
@@ -438,13 +490,16 @@ final class GeneralLedgerReport {
 
     /**
      * Jumlah baris, debit, dan kredit per akun untuk seluruh populasi filter. Dibaca dari tabel dasar bila syarat
-     * query-nya seluruhnya dapat dipetakan (`baseMovements`), selain itu dari view; hasilnya sama.
+     * query-nya seluruhnya dapat dipetakan (`baseMovements`) dan rentangnya bukan rentang sempit (`NARROW_RANGE_DAYS`),
+     * selain itu dari view; hasilnya sama.
      *
      * @param  Builder  $lines  keluaran `lines()`
      * @return array<string, array{rows: int, debit: BigDecimal, credit: BigDecimal}>
      */
-    private function populationMovements(Builder $lines): array {
-        $movements = $this->baseMovements($lines) ?? $this->movements($lines);
+    private function populationMovements(Builder $lines, DateRange $range): array {
+        $narrow = $range->from !== null && $range->to !== null
+            && (new DateTimeImmutable($range->from))->diff(new DateTimeImmutable($range->to))->days <= self::NARROW_RANGE_DAYS;
+        $movements = ($narrow ? null : $this->baseMovements($lines)) ?? $this->movements($lines);
         ksort($movements);
 
         return $movements;
@@ -462,7 +517,14 @@ final class GeneralLedgerReport {
      *
      * Syarat `$lines` (termasuk batas cabang pengguna dari global scope `HasBranch`) diambil apa adanya dari query-nya dan
      * dipetakan kolom demi kolom (`BASE_COLUMNS`). Bentuk syarat atau kolom yang tidak dikenal (mis. `legacy_unbalanced`,
-     * `source_type`, kolom milik jurnal) membuat hasilnya null dan pemanggil memakai view: syarat tidak pernah dibuang.
+     * `source_type`, kolom milik jurnal, atau nama kolom yang bukan string) membuat hasilnya null dan pemanggil memakai
+     * view: syarat tidak pernah dibuang.
+     *
+     * Syarat `deleted_at` dan `NOT EXISTS` jurnal di bawah adalah salinan klausa WHERE `report_ledger_line_view` (migration
+     * `2026_12_04_100011` dan pembuatan ulangnya `2026_12_08_100001`). Bila klausa view berubah, ubah juga di sini;
+     * `GeneralLedgerPagingEquivalenceTest::test_the_base_table_conditions_still_mirror_the_view_definition` gagal bila
+     * keduanya tidak lagi sama. Akun tidak digabungkan (lihat di atas), jadi baris yang `account_id`-nya tidak ada di
+     * `accounts` (tidak mungkin selama kunci asing berlaku) dihitung di sini tetapi tidak muncul di view.
      *
      * @return array<string, array{rows: int, debit: BigDecimal, credit: BigDecimal}>|null
      */
@@ -477,7 +539,10 @@ final class GeneralLedgerReport {
             if (($where['boolean'] ?? null) !== 'and' || $where['type'] !== 'Basic') {
                 return null;
             }
-            $column = self::BASE_COLUMNS[str_replace(self::VIEW . '.', '', (string) $where['column'])] ?? null;
+            if (! \is_string($where['column'])) {
+                return null;
+            }
+            $column = self::BASE_COLUMNS[str_replace(self::VIEW . '.', '', $where['column'])] ?? null;
             if ($column === null) {
                 return null;
             }

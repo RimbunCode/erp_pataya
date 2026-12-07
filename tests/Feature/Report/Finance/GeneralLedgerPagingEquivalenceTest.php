@@ -15,6 +15,7 @@ use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\BuildsLedgerReports;
@@ -239,6 +240,8 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
         DB::table('general_ledgers')->where('journal_id', $journals[29]->id)->orderBy('id')->limit(1)->update(['deleted_at' => '2026-03-01 00:00:00']);
         DB::table('general_ledgers')->where('journal_id', $journals[41]->id)->update(['deleted_at' => '2026-03-01 00:00:00']);
         $this->insertLegacyLines('5100', [[2.5, 0.0, '2026-02-01 05:00:00'], [0.0, 1.5, '2026-03-01 05:00:00'], [4.0, 0.0, '2026-02-02 05:00:00']]);
+        // Akun yang dihapus lunak tetap punya baris buku besar (kunci asing RESTRICT) dan tetap muncul di view dan laporan.
+        DB::table('accounts')->where('id', $this->coa['5100']->id)->update(['deleted_at' => '2026-03-01 00:00:00']);
 
         return ['customer' => $customer];
     }
@@ -304,6 +307,8 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
         ['customer' => $customer] = $this->seedMixedLedger();
         $this->assertSame(['posted', 'reversed', 'voided'], DB::table('journals')->distinct()->orderBy('status')->pluck('status')->all(), 'Fixture memuat jurnal batal dan dibalik.');
         $this->assertGreaterThan(0, DB::table('general_ledgers')->whereNotNull('deleted_at')->count());
+        $this->assertNotNull(DB::table('accounts')->where('id', $this->coa['5100']->id)->value('deleted_at'), 'Fixture memuat akun yang dihapus lunak.');
+        $this->assertArrayHasKey($this->coa['5100']->id, $this->referenceMovements(fn (object $r) => true), 'Akun yang dihapus lunak tetap ada di view.');
 
         $range = ['date_from' => '2026-02-02', 'date_to' => '2026-03-15'];
         $cases = [
@@ -312,6 +317,7 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
             'akun'                => [['account_id' => $this->coa['1100']->id], fn (object $r) => $r->account_id === $this->coa['1100']->id],
             'pihak'               => [['party_type' => Customer::class, 'party_id' => $customer->id], fn (object $r) => $r->partyable_id === $customer->id],
             'cabang'              => [['branch_id' => $this->north->id], fn (object $r) => $r->branch_id === $this->north->id],
+            'rentang sempit'      => [['date_from' => '2026-02-02', 'date_to' => '2026-03-04'], fn (object $r) => $r->transaction_date >= '2026-02-02 00:00:00' && $r->transaction_date < '2026-03-05 00:00:00'],
             'rentang dan cabang'  => [$range + ['branch_id' => $this->south->id], fn (object $r) => $r->branch_id === $this->south->id && $r->transaction_date >= '2026-02-02 00:00:00' && $r->transaction_date < '2026-03-16 00:00:00'],
             'tanpa jurnal legacy' => [['include_legacy' => '0'], fn (object $r) => (int) $r->legacy_unbalanced === 0],
         ];
@@ -324,6 +330,10 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
         // Jalur tabel dasar benar-benar dipakai bila syaratnya dapat dipetakan, dan view dipakai bila tidak (syarat tidak dibuang).
         $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries([])));
         $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries($range + ['branch_id' => $this->north->id, 'account_id' => $this->coa['1100']->id])));
+        // Rentang sempit (paling banyak 31 hari kalender) dibaca dari view: biayanya mengikuti rentang, bukan ukuran tabel; lebih lebar memakai tabel dasar.
+        $this->assertFalse($this->aggregatesFromBaseTables($this->summaryQueries(['date_from' => '2026-02-02', 'date_to' => '2026-03-04'])), '31 hari kalender masih sempit.');
+        $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries(['date_from' => '2026-02-02', 'date_to' => '2026-03-05'])), '32 hari kalender sudah lebar.');
+        $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries(['date_from' => '2026-02-02'])), 'Rentang terbuka tidak sempit.');
         $this->assertFalse($this->aggregatesFromBaseTables($this->summaryQueries(['include_legacy' => '0'])), 'legacy_unbalanced hanya ada di view.');
         $this->assertFalse($this->aggregatesFromBaseTables($this->summaryQueries(['source_type' => Journal::class])), 'source_type hanya ada di view.');
     }
@@ -383,5 +393,149 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
             }
             $this->assertSame((string) AccountBalanceSign::present($opening, 'debit')->toScale(4), (string) $this->decimal($result['accounts'][0]['carried']), "Saldo bawaan halaman {$page}");
         }
+    }
+
+    // ---------------------------------------------------------------- perbaikan review Task 9.2: jendela tanggal diiris di SQL
+
+    /**
+     * Akun dengan seluruh barisnya bertanggal sama (hasil impor atau backfill): seluruh akun menjadi jendela tanggalnya.
+     * Satu akun lain bertanggal beragam supaya batas akun ikut teruji.
+     */
+    private function seedSingleDateAccount(): void {
+        $date = '2026-02-02 05:00:00';
+        for ($i = 0; $i < 110; $i++) {
+            $this->postEntry('1100', '4100', 5 + $i, $date);
+        }
+        $legacy = [];
+        for ($i = 0; $i < 90; $i++) {
+            $legacy[] = [$i % 3 === 0 ? 0.0 : 1.0 + $i % 5, $i % 3 === 0 ? 2.0 + $i % 4 : 0.0, $date];
+        }
+        $this->insertLegacyLines('1100', $legacy);
+        foreach (['2026-02-01 05:00:00', '2026-02-02 05:00:00', '2026-03-01 05:00:00'] as $i => $other) {
+            for ($j = 0; $j < 6; $j++) {
+                $this->postEntry('1259', '4100', 3 + $i + $j, $other);
+            }
+        }
+    }
+
+    /**
+     * @param  callable(): mixed  $run
+     * @return list<string> SQL (huruf kecil, tanpa tanda kutip) yang membaca view dan dijalankan `$run`
+     */
+    private function viewQueries(callable $run): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $run();
+        DB::disableQueryLog();
+
+        $queries = [];
+        foreach (array_column(DB::getQueryLog(), 'query') as $sql) {
+            $plain = strtolower(str_replace(['"', '`'], '', $sql));
+            if (str_contains($plain, 'report_ledger_line_view')) {
+                $queries[] = $plain;
+            }
+        }
+
+        return $queries;
+    }
+
+    public function test_every_page_of_an_account_with_one_date_for_all_its_lines_matches_the_reference(): void {
+        $this->seedSingleDateAccount();
+        $account = ['account_id' => $this->coa['1100']->id];
+
+        // Dua halaman pertama di paruh awal akun, dua terakhir di paruh akhir; keduanya memotong kelompok tanggal yang sama.
+        $this->assertEveryPageMatchesTheReference($account, $account, minimum: 3 * GeneralLedgerReport::PER_PAGE);
+        $this->assertEveryPageMatchesTheReference([], minimum: 4 * GeneralLedgerReport::PER_PAGE);
+        $this->assertEveryPageMatchesTheReference(['date_from' => '2026-01-01', 'date_to' => '2026-02-02'], window: ['2026-01-01 00:00:00', '2026-02-03 00:00:00'], minimum: 4 * GeneralLedgerReport::PER_PAGE);
+    }
+
+    public function test_a_page_never_loads_the_rows_of_its_date_window_into_memory(): void {
+        $this->seedSingleDateAccount();
+        $report = app(GeneralLedgerReport::class);
+        $filter = LedgerFilter::fromValues(['account_id' => $this->coa['1100']->id]);
+        $total  = $report->summary($filter)['total'];
+        $this->assertSame(200, $total);
+
+        // Tengah dari kedua ujung akun: halaman 2 dibaca dari depan, halaman 3 dari belakang.
+        foreach ([1, 2, 3, 4] as $page) {
+            $queries = $this->viewQueries(fn () => $report->page($filter, $page, $this->permissions));
+            $this->assertNotSame([], $queries);
+            foreach ($queries as $sql) {
+                // Setiap query pada view hanya mengembalikan satu halaman paling banyak: agregasi, `limit`, atau daftar id halaman.
+                $this->assertTrue(
+                    str_contains($sql, 'count(*)') || str_contains($sql, ' limit ') || str_contains($sql, 'id in ('),
+                    "Halaman {$page} membaca baris tanpa batas: {$sql}",
+                );
+            }
+        }
+
+        // Acuan mandiri untuk saldo awal halaman tengah dan terakhir (bukti `prior` dari jumlah di SQL).
+        $reference = $this->reference(['account_id' => $this->coa['1100']->id]);
+        foreach ([2, 3, 4] as $page) {
+            $opening = BigDecimal::zero();
+            foreach (\array_slice($reference, 0, ($page - 1) * GeneralLedgerReport::PER_PAGE) as $row) {
+                $opening = $opening->plus($this->decimal((string) $row->debit))->minus($this->decimal((string) $row->credit));
+            }
+            $result = $report->page($filter, $page, $this->permissions);
+            $this->assertSame((string) $opening->toScale(4), (string) $this->decimal($result['accounts'][0]['carried']), "Saldo bawaan halaman {$page}");
+            $this->assertTrue($result['accounts'][0]['continuesBefore']);
+        }
+    }
+
+    public function test_a_page_that_disagrees_with_the_summary_is_logged_and_read_in_full_order_instead_of_coming_back_empty(): void {
+        for ($i = 0; $i < 120; $i++) {
+            $this->postEntry('1100', '4100', 5 + $i, ['2026-02-01 05:00:00', '2026-02-02 05:00:00', '2026-02-03 05:00:00'][$i % 3]);
+        }
+        $filter    = LedgerFilter::fromValues(['account_id' => $this->coa['1100']->id]);
+        $reference = $this->reference(['account_id' => $this->coa['1100']->id]);
+        $this->assertCount(120, $reference);
+
+        $report  = app(GeneralLedgerReport::class);
+        $method  = new \ReflectionMethod($report, 'accountRows');
+        $summary = $report->summary($filter)['movements'][$this->coa['1100']->id];
+        // Ringkasan basi: hitungan baris akun (200) lebih besar daripada isi view (120), sehingga halaman terakhir lebih pendek dari yang dikira.
+        $stale = ['rows' => 200] + $summary;
+
+        Log::spy();
+        ['rows' => $rows, 'prior' => $prior] = $method->invoke($report, $filter, $this->coa['1100']->id, $stale, 100, 50);
+
+        Log::shouldHaveReceived('warning')->once();
+        $this->assertSame(array_column(\array_slice($reference, 100, 20), 'id'), $rows->pluck('id')->all(), 'Baris sisa tetap dikembalikan, bukan halaman kosong.');
+        $expectedPrior = BigDecimal::zero();
+        foreach (\array_slice($reference, 0, 100) as $row) {
+            $expectedPrior = $expectedPrior->plus($this->decimal((string) $row->debit));
+        }
+        $this->assertSame(100, $prior['rows']);
+        $this->assertSame((string) $expectedPrior->toScale(4), (string) $prior['debit']->toScale(4));
+    }
+
+    public function test_the_population_summary_falls_back_to_the_view_when_a_condition_column_is_not_a_string(): void {
+        $this->seedMixedLedger();
+        $report = app(GeneralLedgerReport::class);
+        $method = new \ReflectionMethod($report, 'baseMovements');
+
+        $mappable = DB::table('report_ledger_line_view')->where('account_id', $this->coa['1100']->id);
+        $this->assertNotNull($method->invoke($report, $mappable));
+        $expression = DB::table('report_ledger_line_view')->where(DB::raw('account_id'), '=', $this->coa['1100']->id);
+        $this->assertNull($method->invoke($report, $expression), 'Kolom berbentuk ekspresi tidak dipetakan, dan tidak melempar galat.');
+    }
+
+    /**
+     * Kontrak dengan `GeneralLedgerReport::baseMovements`: syarat yang disalin ke sana (baris belum dihapus, jurnal `posted`
+     * atau `reversed`, atau tanpa jurnal) harus sama dengan klausa WHERE view. Bila tes ini gagal setelah view diubah, ubah
+     * `baseMovements` agar sama dengan klausa baru (atau jatuhkan jalur tabel dasarnya), baru sesuaikan tes ini.
+     */
+    public function test_the_base_table_conditions_still_mirror_the_view_definition(): void {
+        $definition = DB::connection()->getDriverName() === 'sqlite'
+            ? (string) DB::table('sqlite_master')->where('name', 'report_ledger_line_view')->value('sql')
+            : (string) (((array) DB::selectOne('SHOW CREATE VIEW report_ledger_line_view'))['Create View'] ?? '');
+        $this->assertNotSame('', $definition);
+
+        // Bentuk pembanding: huruf kecil, tanpa spasi, kutip, tanda kurung, dan penanda set karakter (cetakan MySQL berbeda dari sumbernya).
+        $normalized = str_replace(['`', '"', '(', ')', ' ', "\n", "\r", "\t", '_utf8mb4'], '', strtolower($definition));
+        $where      = substr($normalized, (int) strrpos($normalized, 'where'));
+
+        $this->assertSame("wheregl.deleted_atisnullandj.idisnullorj.statusin'posted','reversed'", $where, 'Klausa WHERE view berubah: sesuaikan GeneralLedgerReport::baseMovements.');
+        $this->assertStringContainsString('leftjoinjournalsjonj.id=gl.journal_id', $normalized, 'Jurnal digabung dengan LEFT JOIN pada id jurnal.');
     }
 }

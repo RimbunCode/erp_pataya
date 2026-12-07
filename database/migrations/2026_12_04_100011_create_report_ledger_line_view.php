@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\DB;
  * muncul (`journal_missing` = 1) agar laporan tidak kehilangan data; jurnal `legacy_unbalanced` bertanda. Periode
  * berasal dari jurnal, cabang dari baris. Data contoh tidak disaring (sama dengan definisi saldo `PartyLedgerService`).
  *
+ * Klausa WHERE view ini (baris belum dihapus; jurnal tidak ada, `posted`, atau `reversed`) disalin oleh
+ * `GeneralLedgerReport::baseMovements`, yang menghitung ringkasan Buku Besar langsung dari `general_ledgers` tanpa
+ * melewati view. Bila klausa ini berubah (di sini atau pada migration yang membuat ulang view), ubah juga
+ * `baseMovements`; `GeneralLedgerPagingEquivalenceTest::test_the_base_table_conditions_still_mirror_the_view_definition`
+ * gagal bila keduanya berbeda.
+ *
  * Hanya kolom yang dibuat migration yang boleh dirujuk di sini: kolom runtime `DataTable::initPermissions()`
  * (mis. `is_example`, `lft`/`rgt`) belum ada saat migrasi dijalankan.
  */

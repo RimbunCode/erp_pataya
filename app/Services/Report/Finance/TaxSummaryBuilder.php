@@ -69,7 +69,7 @@ final class TaxSummaryBuilder {
     /**
      * @param  array{sales: bool, purchase: bool}  $documentSides  sisi yang dokumennya boleh dibaca pemanggil
      * @return array{groups: list<array<string, mixed>>, stats: array<string, mixed>, fakturSources: list<string>|null} `fakturSources`: id faktur penjualan yang
-     *                                                                                                                  jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`), null bila sisi dokumen tidak dibaca
+     *                                                                                                                  jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`), null bila sisi dokumen penjualan tidak dibaca
      */
     public function groups(TaxSummaryFilter $filter, array $documentSides): array {
         $groups = [];
@@ -118,7 +118,9 @@ final class TaxSummaryBuilder {
      * jurnal (`groups()`) dan mencatat sisanya sebagai sebab tersendiri, supaya angka kedua blok tidak pernah berbeda diam-diam.
      *
      * @param  list<string>|null  $ppnSources  id faktur penjualan yang jurnalnya memuat PPN penambah pada masa pajak, sudah dibaca
-     *                                         `groups()` (keluarannya `fakturSources`); null = dibaca di sini
+     *                                         `groups()` (keluarannya `fakturSources`); null = dibaca di sini. Daftar kosong
+     *                                         berarti "tidak ada faktur ber-PPN pada masa itu" dan dipercaya apa adanya: hanya
+     *                                         berikan keluaran `groups()` dengan filter yang sama, jangan `[]` sebagai pengganti null
      * @return array{faktur: BigDecimal, ledger: BigDecimal, components: array<string, BigDecimal>, documents: int, amountDocuments: int, amountAbsolute: BigDecimal}
      */
     public function faktur(TaxSummaryFilter $filter, ?array $ppnSources = null): array {
@@ -392,9 +394,13 @@ final class TaxSummaryBuilder {
             ->groupByRaw(self::SIDE_SQL . ', l.journal_id, l.source_id')
             ->orderBy('l.journal_id')
             ->get();
-        $journalIds    = $journals->pluck('journal_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
-        $fakturSources = $journals->filter(fn (object $row): bool => $row->side === self::SIDE_SALES && (int) $row->ppn_additive === 1)
-            ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
+        $journalIds = $journals->pluck('journal_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
+        // Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak. Bila sisi itu tidak dibaca, daftarnya null (bukan
+        // `[]`): `faktur()` memperlakukan `[]` sebagai "tidak ada faktur ber-PPN" dan akan membuang semuanya.
+        $fakturSources = $sides['sales']
+            ? $journals->filter(fn (object $row): bool => $row->side === self::SIDE_SALES && (int) $row->ppn_additive === 1)
+                ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all()
+            : null;
 
         foreach (array_chunk($journalIds, $this->chunk) as $ids) {
             $lines = $this->lineQuery($filter)
