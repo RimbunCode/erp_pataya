@@ -75,6 +75,9 @@ class QueuedPostingApproverTest extends TestCase {
         $this->privileged = User::factory()->create();
         $this->grantFiscalPeriodPermissions($this->privileged, ['post_in_soft_closed']);
         $this->plain = User::factory()->create();
+        // Penyetuju terafiliasi ke cabang utama: aksi service faktur berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $this->privileged->branches()->attach($this->branch->id);
+        $this->plain->branches()->attach($this->branch->id);
 
         $this->switchPeriodEnforcement();
         $this->setCloseSequential(false);

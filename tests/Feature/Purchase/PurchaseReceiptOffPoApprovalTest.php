@@ -11,6 +11,7 @@ use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
@@ -104,7 +105,9 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
             PurchaseOrderBillStatusRecalculationRequested::class,
         ]);
 
-        $this->user      = User::factory()->create();
+        $this->user = User::factory()->create();
+        // Pengguna cabang utama: aksi service faktur berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->warehouse = WarehouseFactory::new()->create();
         $this->actingAs($this->user);
 
