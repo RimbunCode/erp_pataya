@@ -6,12 +6,12 @@ use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
 use App\Models\Asset\Asset;
-use App\Models\Core\Branch;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -85,6 +85,8 @@ class PurchaseInvoiceController extends Controller {
 
                     case 'purchaseInvoice':
                         $purchaseInvoice = PurchaseInvoice::find($split[1]);
+                        // Retur atas faktur cabang lain tidak boleh menyalin isinya (P3); dijawab 404 seperti faktur yang tidak ada.
+                        abort_unless($purchaseInvoice === null || app(FinanceBranchAccess::class)->canAccessDocument(PurchaseInvoice::class, $purchaseInvoice->id), 404);
                         if ($purchaseInvoice) {
                             $purchaseInvoiceTarget = PurchaseInvoice::where('return_against_id', $purchaseInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -139,10 +141,11 @@ class PurchaseInvoiceController extends Controller {
      */
     public function store(PurchaseInvoiceRequest $request) {
         $data = $request->validated();
+        // Cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih; pengguna berbatas tanpa cabang yang boleh
+        // diakses ditolak sebelum apa pun ditulis (P2 dan P3).
+        $data['branch_id'] = app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/purchaseInvoice.validation.branch_forbidden'));
         DB::beginTransaction();
 
-        // branch dari session
-        $data['branch_id']     = $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
 
         // create SO
@@ -183,6 +186,8 @@ class PurchaseInvoiceController extends Controller {
      */
     public function update(PurchaseInvoiceRequest $request, PurchaseInvoice $purchaseInvoice) {
         $data = $request->validated();
+        // Cabang dokumen tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
+        unset($data['branch_id'], $data['branch']);
         DB::beginTransaction();
 
         $so = $this->service->update($purchaseInvoice, $data);

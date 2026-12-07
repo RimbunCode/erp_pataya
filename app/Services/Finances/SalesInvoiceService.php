@@ -43,6 +43,7 @@ use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
@@ -247,7 +248,17 @@ class SalesInvoiceService implements SubmitableService {
         return $salesInvoice;
     }
 
+    /**
+     * Aksi atas dokumen cabang lain ditolak sebelum efek apa pun (P3); persetujuan tidak lewat controller dokumen, jadi
+     * pemeriksaan ada di service.
+     */
+    private function assertBranch(Model $salesInvoice): void {
+        app(FinanceBranchAccess::class)->assertCanActOn($salesInvoice, 'status', __('finances/salesInvoice.validation.branch_forbidden'));
+    }
+
     public function update(Model $salesInvoice, array $data): Model {
+        $this->assertBranch($salesInvoice);
+        unset($data['branch_id'], $data['branch']);
         $taxRules = $this->resolveTaxRules($data);
 
         $salesInvoice->fillForUpdate($this->fillRelations($data), true);
@@ -324,6 +335,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function submit(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         DB::beginTransaction();
 
         $salesInvoice->update([
@@ -364,6 +376,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function onApproved(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026).
@@ -750,6 +763,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function onRejected(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         $salesInvoice->update([
             'status' => FormStatus::REJECTED,
         ]);
@@ -758,6 +772,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function cancel(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         DB::transaction(function () use ($salesInvoice): void {
             $assetLines = $this->assetLinesOf($salesInvoice);
             ApprovalInstance::lockForDocument($salesInvoice);

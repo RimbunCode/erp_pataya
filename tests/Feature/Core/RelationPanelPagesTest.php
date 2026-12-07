@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core;
 
 use App\Models\Asset\AssetService;
+use App\Models\Core\Branch;
 use App\Models\Core\ModelConnection;
 use App\Models\CRM\Opportunity;
 use App\Models\CRM\Quotation;
@@ -20,6 +21,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\Connection\RelationPanelService;
 use App\Services\Core\PermissionChecker;
 use App\Traits\Submitable;
@@ -40,6 +42,7 @@ class RelationPanelPagesTest extends TestCase {
     use RefreshDatabase;
 
     private User $user;
+    private Branch $mainBranch;
 
     protected function setUp(): void {
         parent::setUp();
@@ -75,7 +78,10 @@ class RelationPanelPagesTest extends TestCase {
             $model::initPermissions();
         }
 
-        $this->user = User::factory()->create();
+        // Pengguna cabang utama: tanpa batas cabang. Dokumen finance berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $this->user       = User::factory()->create();
+        $this->mainBranch = Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true]);
+        $this->user->branches()->attach($this->mainBranch->id);
         $this->actingAs($this->user);
     }
 
@@ -228,6 +234,34 @@ class RelationPanelPagesTest extends TestCase {
             $refPrefix . '/' . $source->getKey(),
             urldecode($panel['action']['url']),
         );
+    }
+
+    /**
+     * Dokumen finance cabang lain tidak ikut panel pengguna berbatas cabang (P3); pengguna cabang utama melihat semuanya.
+     */
+    #[Test]
+    public function panel_hides_finance_documents_of_branches_the_user_does_not_own(): void {
+        $own   = Branch::create(['name' => 'Cabang Sendiri', 'code' => 'CS']);
+        $other = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL']);
+        $this->grant(SalesInvoice::class);
+        $order   = $this->make(SalesOrder::class);
+        $mine    = $this->make(SalesInvoice::class, ['branch_id' => $own->id]);
+        $foreign = $this->make(SalesInvoice::class, ['branch_id' => $other->id]);
+        foreach ([$mine, $foreign] as $invoice) {
+            $this->connect($order, $invoice);
+        }
+        $rowIds = fn (): array => array_column($this->panelFor((new RelationPanelService)->build($order), SalesInvoice::class)['rows'], 'id');
+
+        $this->assertEqualsCanonicalizing([$mine->getKey(), $foreign->getKey()], $rowIds());
+
+        $limited = User::factory()->create();
+        $limited->branches()->attach($own->id);
+        $limited->forceFill(['default_branch_id' => $own->id])->save();
+        BranchScopeCache::forget();
+        $this->actingAs($limited);
+        session(['currentBranch' => $own->id]);
+
+        $this->assertSame([$mine->getKey()], $rowIds());
     }
 
     /**

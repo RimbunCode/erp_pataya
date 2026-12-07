@@ -55,6 +55,10 @@ class PaymentEntryController extends Controller {
                 switch ($modelOri) {
                     case 'paymentSchedule':
                         $paymentSchedule = PaymentSchedule::find($id);
+                        // Jadwal milik faktur cabang lain tidak boleh dibaca (P3); jadwal yang tidak ada dijawab sama.
+                        abort_unless($paymentSchedule !== null
+                            && \in_array($paymentSchedule->payment_scheduleable_type, [SalesInvoice::class, PurchaseInvoice::class], true)
+                            && app(FinanceBranchAccess::class)->canAccessDocument($paymentSchedule->payment_scheduleable_type, $paymentSchedule->payment_scheduleable_id), 403);
 
                         $modelReference = $paymentSchedule->payment_scheduleable_type;
 
@@ -237,7 +241,9 @@ class PaymentEntryController extends Controller {
      * Update the specified resource in storage.
      */
     public function update(PaymentEntryRequest $request, PaymentEntry $paymentEntry) {
-        $data         = $request->validated();
+        $data = $request->validated();
+        // Cabang pembayaran tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
+        unset($data['branch_id'], $data['branch']);
         $paymentEntry = $this->service->update($paymentEntry, $data);
 
         return back();

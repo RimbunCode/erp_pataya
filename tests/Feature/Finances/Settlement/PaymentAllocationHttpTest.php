@@ -299,16 +299,21 @@ class PaymentAllocationHttpTest extends TestCase {
         // Pengguna cabang lain: cabang aktifnya diisi cabang miliknya (SEC-9), sehingga draf cabang lain tidak ditemukan.
         $this->http(user: $outside)->put("/paymentEntries/{$draft->id}", $transfer)->assertNotFound();
         $this->http(user: $outside)->put("/paymentEntries/{$draft->id}/submit")->assertNotFound();
-        // Tanpa cabang sama sekali drafnya terikat, lalu ditolak aturan finance pada isian jenis pembayaran.
+        // Tanpa cabang sama sekali drafnya tidak terbaca: sejak batas cabang P3 (4-5 Desember 2026) dokumen yang cabangnya tidak
+        // boleh diakses dijawab 404 sebelum validasi, bukan galat isian jenis pembayaran. Penolakan galat isian itu tetap
+        // berlaku di service (diuji pada pembuatan transfer di atas).
         $unaffiliated = User::factory()->create();
-        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}", $transfer)->assertSessionHasErrors($error);
-        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasErrors($error);
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}", $transfer)->assertNotFound();
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$draft->id}/submit")->assertNotFound();
+        $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
 
         Auth::login($this->user);
         session(['currentBranch' => null]);
         $paid = $this->approve($this->receipt($this->bookedSalesInvoice(700, null, null), 700));
         $this->http(user: $outside)->put("/paymentEntries/{$paid->id}/cancel")->assertNotFound();
-        $this->http(user: $unaffiliated)->put("/paymentEntries/{$paid->id}/cancel")->assertSessionHasErrors($error);
+        // Sama alasannya: pengguna tanpa cabang tidak mencapai aksi pembatalan (404, bukan galat isian dari service).
+        $this->http(user: $unaffiliated)->put("/paymentEntries/{$paid->id}/cancel")->assertNotFound();
+        $this->assertNotContains(FormStatus::CANCELED, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($paid->id)->status);
         Auth::login($this->user);
         session(['currentBranch' => null]);
         $this->assertSame('receive', $draft->fresh()->payment_type);
@@ -631,8 +636,9 @@ class PaymentAllocationHttpTest extends TestCase {
         $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
         $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['paymentable.id']);
         $submit = $this->http(user: $user)->put("/paymentEntries/{$draft->id}/submit");
-        // Middleware mengisi sesi dengan cabang miliknya sebagai cadangan (SEC-9): drafnya terlihat, aksinya tetap ditolak.
-        $submit->assertSessionHasErrors($error);
+        // Tanpa cabang bawaan yang sah pengguna ini tidak boleh mengakses cabang mana pun (batas cabang P3): draf dijawab 404
+        // seperti dokumen yang tidak ada, bukan lagi galat isian jenis pembayaran dari service.
+        $submit->assertNotFound();
         $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
         $this->assertSame(1, PaymentEntry::query()->withoutGlobalScopes()->count());
     }
@@ -986,7 +992,8 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertNull($withoutJournal['journals']);
         $this->assertNull($withoutJournal['rows'][0]['journal']);
 
-        $this->assertPanelRegistered("/paymentEntries/{$payment->id}", false, user: $this->branchUser($this->otherBranch));
+        // Pembayaran cabang utama tidak terbaca pengguna cabang lain (batas cabang P3): halamannya dijawab 404.
+        $this->http(user: $this->branchUser($this->otherBranch))->get("/paymentEntries/{$payment->id}")->assertNotFound();
     }
 
     public function test_the_panel_is_registered_with_the_switch_off_only_when_rows_exist(): void {

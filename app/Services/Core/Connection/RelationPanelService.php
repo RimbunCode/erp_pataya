@@ -193,6 +193,11 @@ class RelationPanelService {
 
         $query->with($eager);
 
+        // Dokumen finance berbatas cabang milik pengguna (P3): baris dokumen cabang lain tidak ikut panel.
+        if (method_exists($referenceType, 'constrainFinanceBranch')) {
+            $referenceType::constrainFinanceBranch($query);
+        }
+
         if ($checker->isOnlyCreator($referenceType, Permission::Read)) {
             $query->where('created_by_id', $user->getKey());
         } elseif ($model->isSubmitable()) {

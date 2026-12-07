@@ -11,13 +11,14 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Finances\SalesInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\LimitsFinanceBranch;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesInvoice extends Model {
-    use DataTable, ExposesInvoicePrintTax, HasFactory, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, HasFactory, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
 
     public static string $service = SalesInvoiceService::class;
     public string $formComponent  = 'Finances/SalesInvoice/Form';

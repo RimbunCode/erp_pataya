@@ -27,6 +27,7 @@ use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\TodoService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Utils;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
@@ -147,22 +148,22 @@ abstract class Controller {
                         abort(403);
                     }
                     $keyPermission = match ($method) {
-                        'index'                  => 'select',
-                        'create'                 => 'create',
-                        'store'                  => 'create',
-                        'show'                   => 'read',
-                        'update'                 => 'write',
+                        'index'  => 'select',
+                        'create' => 'create',
+                        'store'  => 'create',
+                        'show'   => 'read',
+                        'update' => 'write',
                         'destroy', 'destroyMany' => 'delete',
-                        'import'                 => 'import',
-                        'export'                 => 'export',
-                        'share'                  => 'share',
-                        'submit'                 => 'submit',
-                        'cancel'                 => 'cancel',
-                        'print'                  => 'print',
-                        'printPdf'               => 'print',
-                        'emailPreview'           => 'print',
-                        'sendEmail'              => 'print',
-                        'amend'                  => 'amend',
+                        'import'       => 'import',
+                        'export'       => 'export',
+                        'share'        => 'share',
+                        'submit'       => 'submit',
+                        'cancel'       => 'cancel',
+                        'print'        => 'print',
+                        'printPdf'     => 'print',
+                        'emailPreview' => 'print',
+                        'sendEmail'    => 'print',
+                        'amend'        => 'amend',
                         'addComment',
                         'editComment',
                         'addTag',
@@ -200,6 +201,39 @@ abstract class Controller {
                         abort(403);
                     }
                 }
+            }
+        }
+
+        $this->guardFinanceBranch($request);
+    }
+
+    /**
+     * Dokumen finance berbatas cabang milik pengguna (`LimitsFinanceBranch`; P3): setiap route yang menunjuk satu dokumen
+     * (rincian, ubah, hapus, ajukan, batalkan, revisi, cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus
+     * massal diperiksa di sini, sebelum validasi request dan sebelum apa pun dibaca dari dokumen. Cabang dibaca langsung
+     * dari tabel (bukan dari model hasil route-binding yang tersaring cabang sesi), dan dokumen cabang lain dijawab 404
+     * seperti dokumen yang tidak ada, supaya keberadaannya tidak bocor.
+     */
+    private function guardFinanceBranch(Request $request): void {
+        if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
+            return;
+        }
+        $route = Route::getCurrentRoute();
+        if ($route === null) {
+            return;
+        }
+
+        $access    = app(FinanceBranchAccess::class);
+        $parameter = Str::camel(class_basename($this->model));
+        if ($route->hasParameter($parameter)) {
+            $value = $route->parameter($parameter);
+            $id    = $value instanceof Model ? $value->getKey() : $value;
+            abort_unless($access->canAccessDocument($this->model, is_scalar($id) ? (string) $id : null), 404);
+        }
+
+        if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
+            foreach ($request->input('ids') as $id) {
+                abort_unless($access->canAccessDocument($this->model, is_scalar($id) ? (string) $id : null), 404);
             }
         }
     }

@@ -14,6 +14,7 @@ return [
     'total'                                            => 'Total Harga',
     'source'                                           => 'Gudang Asal',
     'exchange_rate'                                    => 'Nilai Tukar',
+    'exchange_rate_override_reason'                    => 'Alasan Mengganti Kurs',
     'currency'                                         => 'Mata Uang',
     'currency.placeholder'                             => 'Pilih Mata Uang',
     'actions'                                          => [
@@ -115,5 +116,9 @@ return [
         'purchase_order_required'   => 'Purchase Order wajib untuk menagih item di luar PO.',
         'item_already_in_po'        => 'Item ini sudah ada di Purchase Order; pilih dari daftar item PO.',
         'receipt_item_not_billable' => 'Baris Purchase Receipt harus baris receipt di luar PO yang sudah di-approve, dari receipt Purchase Order ini.',
+        'branch_forbidden'          => 'Anda tidak punya akses ke cabang purchase invoice ini. Pilih cabang yang boleh Anda akses.',
+        'override_forbidden'        => 'Anda tidak berizin memakai kurs yang berbeda dari kurs master pada tanggal dokumen. Pakai kurs master atau minta pengguna yang berwenang.',
+        'override_reason_required'  => 'Isi alasan mengganti kurs.',
+        'override_unrecorded'       => 'Kurs ketikan pada dokumen ini belum tercatat disimpan pengguna berizin beserta alasannya. Pengguna yang berizin mengganti kurs harus menyimpan ulang draft ini (atau pakai kurs master).',
     ],
 ];

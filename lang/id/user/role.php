@@ -43,6 +43,7 @@ return [
         'manage_roles'            => 'Kelola Peran',
         'manage_branches'         => 'Kelola Cabang',
         'manage_off_source_items' => 'Kelola Item di Luar Dokumen Sumber',
+        'override_exchange_rate'  => 'Ganti Kurs Dokumen',
         'manage_rule_versions'    => 'Kelola Versi Aturan Pajak',
     ],
 ];

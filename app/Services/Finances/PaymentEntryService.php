@@ -284,6 +284,8 @@ class PaymentEntryService implements SubmitableService {
 
             // Cabang tersimpan dan yang diminta: pembayaran yang menunjuk cabang lain tidak boleh diubah maupun dialihkan.
             $this->assertBranchAccess([$locked->branch_id, \array_key_exists('branch_id', $data) ? $data['branch_id'] : $locked->branch_id], []);
+            // Cabang pembayaran tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak memindahkannya (P3).
+            unset($data['branch_id'], $data['branch']);
             $this->assertStoredLinesVisible($locked);
             $this->assertStoredBranchAccess($locked);
             $this->assertBranchAccess([], $this->inputDocuments($data));
@@ -477,6 +479,8 @@ class PaymentEntryService implements SubmitableService {
     }
 
     public function onRejected(Model $paymentEntry): mixed {
+        // Penolakan lewat endpoint persetujuan tidak melewati controller dokumen: cabang diperiksa di sini (P3).
+        app(FinanceBranchAccess::class)->assertCanActOn($paymentEntry, 'status', __('finances/paymentEntry.errors.branch_forbidden'));
         DB::beginTransaction();
         $paymentEntry->update([
             'status' => [
