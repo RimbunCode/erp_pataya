@@ -38,7 +38,7 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -230,6 +230,10 @@ final class FxRevaluationService {
      * peran di database); id periode dan isi penyesuaian dihitung di server dari buku besar dan kurs, bukan dari input.
      * `$fingerprint` (dari `preview()`) bila diberikan harus masih sama: yang diposting adalah yang dilihat operator.
      *
+     * Prasyarat: jangan dipanggil di dalam transaksi luar bila penolakan `lock_conflict` (deadlock atau lock wait timeout,
+     * dicoba ulang satu kali) harus menjamin tidak ada yang tersimpan; di dalam transaksi luar galat konkurensi aslinya
+     * dilempar ulang dan pemanggil bertanggung jawab membatalkan transaksinya.
+     *
      * @throws AuthorizationException bila pelaku tidak berhak
      * @throws RevaluationException bila revaluasi ganda, ada penghalang, kurs kurang, atau tidak ada penyesuaian
      */
@@ -239,12 +243,17 @@ final class FxRevaluationService {
             throw RevaluationException::because('scope_unsupported');
         }
 
+        // Pemetaan `lock_conflict` hanya benar bila `post()` memiliki transaksinya sendiri: di dalam transaksi luar Laravel
+        // tidak me-rollback savepoint saat deadlock, jadi data setengah tertulis bisa ikut tersimpan bila pemanggil menangkap
+        // penolakan lalu commit. Karena itu di dalam transaksi luar galat aslinya dilempar ulang.
+        $ownsTransaction = DB::transactionLevel() === 0;
+
         try {
             return $this->postUnderLock($period, $actor, $fingerprint, $scope);
         } catch (DeadlockException|QueryException $e) {
             // Deadlock atau lock wait timeout dengan posting lain yang sedang berjalan (transaksi dicoba ulang satu kali oleh
             // `DB::transaction`): penolakan bisnis yang jelas, bukan 500. Tidak ada yang tertulis (transaksi dibatalkan).
-            if ($e instanceof DeadlockException || (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)) {
+            if ($ownsTransaction && ($e instanceof DeadlockException || app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e))) {
                 throw RevaluationException::because('lock_conflict');
             }
 

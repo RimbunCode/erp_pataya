@@ -776,17 +776,18 @@ class FxRevaluationServiceTest extends TestCase {
         $this->assertSame(0, FxRevaluation::query()->count());
     }
 
-    public function test_a_deadlock_while_posting_is_a_clear_refusal_not_a_server_error(): void {
+    /**
+     * Keterbatasan: tes ini berjalan di dalam transaksi pembungkus `RefreshDatabase`, jadi `post()` berada di dalam transaksi
+     * luar: Laravel tidak mencoba ulang dan tidak me-rollback savepoint, dan `post()` melempar ulang galat konkurensi aslinya
+     * (pemetaan `lock_conflict` dan retry diuji di `FxRevaluationLockConflictTest`, tanpa transaksi pembungkus). Deadlock
+     * disimulasikan saat posting jurnal (event audit jurnal revaluasi), bukan di akhir transaksi `post()`.
+     */
+    public function test_a_deadlock_inside_an_outer_transaction_is_rethrown_unchanged(): void {
         $this->bookedSalesInvoice(1000, '15500');
         $this->closingRate('15700');
-        // Deadlock disimulasikan di akhir transaksi (sesudah penulisan, sebelum commit).
         Event::listen(AuditableModelSaved::class, fn () => throw new DeadlockException('Deadlock found when trying to get lock; try restarting transaction'));
 
-        try {
-            $this->service->post($this->period('2026-01'), $this->user);
-            $this->fail('Harus ditolak.');
-        } catch (RevaluationException $e) {
-            $this->assertSame('lock_conflict', $e->reason);
-        }
+        $this->expectException(DeadlockException::class);
+        $this->service->post($this->period('2026-01'), $this->user);
     }
 }

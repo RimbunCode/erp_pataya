@@ -34,7 +34,7 @@ use WeakMap;
  *
  * Pilihan cabang di sesi saja tidak dipercaya (nilainya bisa basi, lihat SEC-9 dan SEC-10). Cabang utama = cabang
  * perusahaan (`is_main_branch` tanpa `branchable`), bukan cabang utama pelanggan/pemasok. Dokumen tanpa cabang hanya
- * dapat diakses saat tidak ada pembatasan. Tanpa pengguna login (queue, perintah server) tidak ada pembatasan.
+ * dapat diakses saat tidak ada pembatasan. Tanpa pengguna login (queue, perintah server) tidak ada pembatasan (`allowedBranchIds()`); `allowedBranchIdsFor()` untuk pelaku lain yang diberikan sengaja TIDAK mengikuti aturan itu dan gagal-tertutup (dinilai dari cabang bawaannya; pengguna cabang utama dengan cabang bawaan biasa ikut berbatas).
  */
 final class FinanceBranchAccess {
     /**
