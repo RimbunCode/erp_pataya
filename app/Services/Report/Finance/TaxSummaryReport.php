@@ -60,9 +60,9 @@ final class TaxSummaryReport {
         ];
         $anyDocuments = $sides[TaxSummaryBuilder::SIDE_SALES] || $sides[TaxSummaryBuilder::SIDE_PURCHASE];
 
-        ['groups' => $groups, 'stats' => $stats] = $this->builder->groups($filter, $sides);
-        $faktur                                  = $sides[TaxSummaryBuilder::SIDE_SALES] ? $this->builder->faktur($filter) : null;
-        $unsplit                                 = [];
+        ['groups' => $groups, 'stats' => $stats, 'fakturSources' => $fakturSources] = $this->builder->groups($filter, $sides);
+        $faktur                                                                     = $sides[TaxSummaryBuilder::SIDE_SALES] ? $this->builder->faktur($filter, $fakturSources) : null;
+        $unsplit                                                                    = [];
         foreach ([TaxSummaryBuilder::SIDE_SALES, TaxSummaryBuilder::SIDE_PURCHASE] as $side) {
             $unsplit[$side] = $sides[$side] ? $this->presentUnsplit($this->builder->unsplit($filter, $side), $side) : null;
         }
