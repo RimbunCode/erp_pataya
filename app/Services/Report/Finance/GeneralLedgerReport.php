@@ -363,6 +363,8 @@ final class GeneralLedgerReport {
             ];
         }
 
+        // `$start < 0` tidak terjangkau selama tanggal halaman cukup (baris dari tanggal pertama halaman sampai akhir akun paling sedikit
+        // sebanyak baris sesudah posisi halaman); penjaga ini hanya pengaman.
         $start = $skip - $before['rows'];
         if ($start < 0) {
             return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'posisi halaman sebelum rentang tanggalnya');
@@ -376,7 +378,10 @@ final class GeneralLedgerReport {
             return ['rows' => $rows, 'prior' => $this->emptyMovement()];
         }
 
-        // Baris rentang yang mendahului baris pertama halaman: tanggalnya paling lambat tanggal baris itu.
+        // Baris rentang yang mendahului baris pertama halaman: tanggalnya paling lambat tanggal baris itu. Pemeriksaan sesudahnya
+        // (`$skip` = sebelum rentang + head) secara aritmetika selalu benar selama `ORDER BY` dan perbandingan tuple sepakat, jadi
+        // ia hanya menjaga kesepakatan urutan itu (collation, NULL); ia tidak mendeteksi hitungan ringkasan yang basi pada
+        // halaman paruh akhir (diakui di design).
         $head = $start === 0 ? $this->emptyMovement() : $this->movementsBefore($window(), $rows->first());
         if ($skip !== $before['rows'] + $head['rows']) {
             return $this->accountRowsInFullOrder($filter, $accountId, $skip, $count, 'jumlah baris sebelum halaman tidak sama dengan posisinya');

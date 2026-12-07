@@ -1055,10 +1055,13 @@ class TaxSummaryReportTest extends TestCase {
         $this->assertNull($builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => false])['fakturSources']);
         $purchaseOnly = $builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => true])['fakturSources'];
         $this->assertNull($purchaseOnly, 'Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak; tanpa sisi itu daftarnya null, bukan [].');
-        // Null berarti `faktur()` membaca sendiri himpunan fakturnya: tidak ada faktur ber-PPN yang terbuang diam-diam.
+        // `[]` berarti "tidak ada faktur ber-PPN pada masa itu" dan dipercaya apa adanya: faktur tanpa nomor seri yang hanya
+        // terjangkau lewat himpunan jurnal (mis. 2026-12-03) terbuang, jadi hasilnya berbeda dari pembacaan mandiri (`null`).
+        // Karena itu `groups()` mengembalikan null, bukan `[]`, bila sisi penjualan tidak dibaca.
         $filter = TaxSummaryFilter::fromValues(['month' => '2026-12']);
-        $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $purchaseOnly));
-        $this->assertGreaterThan(0, $builder->faktur($filter)['documents']);
+        $stand  = $builder->faktur($filter);
+        $this->assertNotEquals($stand, $builder->faktur($filter, []), 'Himpunan jurnal memuat faktur yang tidak terjangkau lewat nomor seri.');
+        $this->assertEquals($stand, $builder->faktur($filter, null));
     }
 
     // ---------------------------------------------------------------- pembantu

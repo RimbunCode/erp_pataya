@@ -443,7 +443,7 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
         $this->seedSingleDateAccount();
         $account = ['account_id' => $this->coa['1100']->id];
 
-        // Dua halaman pertama di paruh awal akun, dua terakhir di paruh akhir; keduanya memotong kelompok tanggal yang sama.
+        // Akun 200 baris: halaman 1 sampai 3 (skip 0, 50, 100) dibaca dari depan dan hanya halaman 4 (skip 150 > 100) dari belakang; semuanya memotong kelompok tanggal yang sama.
         $this->assertEveryPageMatchesTheReference($account, $account, minimum: 3 * GeneralLedgerReport::PER_PAGE);
         $this->assertEveryPageMatchesTheReference([], minimum: 4 * GeneralLedgerReport::PER_PAGE);
         $this->assertEveryPageMatchesTheReference(['date_from' => '2026-01-01', 'date_to' => '2026-02-02'], window: ['2026-01-01 00:00:00', '2026-02-03 00:00:00'], minimum: 4 * GeneralLedgerReport::PER_PAGE);
@@ -456,7 +456,7 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
         $total  = $report->summary($filter)['total'];
         $this->assertSame(200, $total);
 
-        // Tengah dari kedua ujung akun: halaman 2 dibaca dari depan, halaman 3 dari belakang.
+        // Akun 200 baris: halaman 1 sampai 3 dibaca dari depan (skip 0, 50, 100; 100 > intdiv(200, 2) salah), hanya halaman 4 dari belakang (skip 150).
         foreach ([1, 2, 3, 4] as $page) {
             $queries = $this->viewQueries(fn () => $report->page($filter, $page, $this->permissions));
             $this->assertNotSame([], $queries);
@@ -521,6 +521,12 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
     }
 
     /**
+     * Batas tes ini: (a) tanda kurung dibuang saat normalisasi (cetakan SQLite dan MySQL berbeda), jadi perubahan prioritas
+     * `AND`/`OR` tidak terdeteksi; (b) syarat pada `ON` gabungan `accounts` tidak diperiksa (fixture akun dihapus lunak di tes
+     * kesetaraan menutup sebagian bentuknya); (c) cabang MySQL bergantung pada format `SHOW CREATE VIEW` MySQL 8 dan tidak
+     * berjalan di CI (phpunit.xml memakai SQLite), jadi bila format itu berubah penyimpangannya baru terlihat saat tes dijalankan
+     * manual di MySQL. Tes kesetaraan dengan acuan dari view tetap menjadi jaring kedua.
+     *
      * Kontrak dengan `GeneralLedgerReport::baseMovements`: syarat yang disalin ke sana (baris belum dihapus, jurnal `posted`
      * atau `reversed`, atau tanpa jurnal) harus sama dengan klausa WHERE view. Bila tes ini gagal setelah view diubah, ubah
      * `baseMovements` agar sama dengan klausa baru (atau jatuhkan jalur tabel dasarnya), baru sesuaikan tes ini.
