@@ -13,6 +13,7 @@ use App\Models\Finances\FiscalYear;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\YearEndClosing;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Finances\Closing\ClosingPreview;
 use App\Services\Finances\Closing\Exceptions\YearClosingException;
@@ -528,6 +529,20 @@ class YearEndClosingServiceTest extends TestCase {
         $this->assertSame('posted', $journal->fresh()->status);
         $this->assertSame('hard_closed', $this->lastPeriod()->status);
         $this->assertSame(0, Journal::query()->whereNotNull('reverses_journal_id')->count());
+    }
+
+    public function test_year_end_closing_permissions_are_registered_without_destructive_actions(): void {
+        YearEndClosing::initPermissions();
+        YearEndClosing::initPermissions();
+
+        $permission = Permission::query()->where('model', YearEndClosing::class)->sole();
+
+        foreach (['select', 'read', 'close', 'reopen'] as $action) {
+            $this->assertContains($action, $permission->permissions, "YearEndClosing harus memiliki izin {$action}.");
+        }
+        foreach (['create', 'write', 'delete'] as $action) {
+            $this->assertNotContains($action, $permission->permissions, "YearEndClosing tidak boleh memiliki izin {$action}.");
+        }
     }
 
     private function closerWith(array $permissions): User {

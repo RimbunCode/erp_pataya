@@ -43,13 +43,19 @@ final class BalanceReader {
      * Saldo awal (seluruh baris sebelum `from`, bukan hanya tahun fiskal berjalan), mutasi, dan saldo akhir per akun.
      * Hanya akun yang punya nilai; semua angka string 4 desimal.
      *
+     * `$excludeClosing` (Finance Fase 6, Requirement 6.7): baris jurnal penutup tahun buku tidak dihitung sebagai MUTASI pada
+     * rentang (Laba Rugi, mutasi Neraca Saldo, Arus Kas); baris penutup SEBELUM awal rentang tetap membentuk saldo awal,
+     * sehingga saldo awal tahun berikutnya benar (akun laba rugi nol, laba ditahan terisi) dan saldo awal + mutasi = saldo akhir.
+     * Bawaan false (Neraca dan pembaca saldo lain menyertakan jurnal penutup). Jalur proyeksi tidak memisahkan jurnal
+     * penutup, jadi baris penutup (sedikit, satu jurnal per tahun) dikurangkan dari mutasi hasil proyeksi.
+     *
      * @param  string|null  $branchId  null = semua cabang
      * @param  list<string>|null  $accountIds  null = semua akun
      * @return array<string, array{account_id: string, opening_debit: string, opening_credit: string, opening_balance: string, debit: string, credit: string, closing_balance: string}>
      */
-    public function trialBalance(DateRange $range, ?string $branchId, bool $includeLegacyUnbalanced = true, ?array $accountIds = null): array {
+    public function trialBalance(DateRange $range, ?string $branchId, bool $includeLegacyUnbalanced = true, ?array $accountIds = null, bool $excludeClosing = false): array {
         // Satu transaksi agar pembacaan proyeksi dan view berasal dari keadaan yang sama (MySQL REPEATABLE READ).
-        return DB::transaction(function () use ($range, $branchId, $includeLegacyUnbalanced, $accountIds): array {
+        return DB::transaction(function () use ($range, $branchId, $includeLegacyUnbalanced, $accountIds, $excludeClosing): array {
             $timezone = $this->periods->companyTimezone();
             $start    = $range->from === null ? null : $this->periods->storageDayStart($range->from, 0, $timezone);
             $end      = $range->to === null ? null : $this->periods->storageDayStart($range->to, 1, $timezone);
@@ -58,8 +64,11 @@ final class BalanceReader {
             // Proyeksi tidak memisahkan jurnal legacy tak seimbang, jadi tanpa baris itu hanya view yang bisa menjawab.
             if ($includeLegacyUnbalanced && $this->status->state($timezone) === BalanceProjectionStatus::STATE_OK) {
                 $this->fromProjection($totals, $range, $start, $end, $branchId, $accountIds);
+                if ($excludeClosing) {
+                    $this->subtractClosingMovement($totals, $start, $end, $branchId, $accountIds);
+                }
             } else {
-                $this->fromView($totals, $this->viewQuery($end, $branchId, $accountIds, $includeLegacyUnbalanced), $start);
+                $this->fromView($totals, $this->viewQuery($end, $branchId, $accountIds, $includeLegacyUnbalanced), $start, $excludeClosing);
             }
 
             return $this->present($totals);
@@ -165,16 +174,22 @@ final class BalanceReader {
      * @param  array<string, array<string, BigDecimal>>  $totals
      * @param  Builder  $query  baris view yang sudah dibatasi sampai akhir rentang
      */
-    private function fromView(array &$totals, Builder $query, ?string $start): void {
+    private function fromView(array &$totals, Builder $query, ?string $start, bool $excludeClosing = false): void {
+        // Mutasi: baris jurnal penutup dilewati bila dikecualikan; saldo awal selalu memuatnya.
+        $movement = $excludeClosing ? ' AND is_closing = 0' : '';
         if ($start === null) {
-            $query->selectRaw('account_id, 0 as opening_debit, 0 as opening_credit, SUM(debit) as debit, SUM(credit) as credit');
+            $query->selectRaw(
+                'account_id, 0 as opening_debit, 0 as opening_credit,'
+                . " SUM(CASE WHEN 1 = 1{$movement} THEN debit ELSE 0 END) as debit,"
+                . " SUM(CASE WHEN 1 = 1{$movement} THEN credit ELSE 0 END) as credit",
+            );
         } else {
             $query->selectRaw(
                 'account_id,'
                 . ' SUM(CASE WHEN transaction_date < ? THEN debit ELSE 0 END) as opening_debit,'
                 . ' SUM(CASE WHEN transaction_date < ? THEN credit ELSE 0 END) as opening_credit,'
-                . ' SUM(CASE WHEN transaction_date >= ? THEN debit ELSE 0 END) as debit,'
-                . ' SUM(CASE WHEN transaction_date >= ? THEN credit ELSE 0 END) as credit',
+                . " SUM(CASE WHEN transaction_date >= ?{$movement} THEN debit ELSE 0 END) as debit,"
+                . " SUM(CASE WHEN transaction_date >= ?{$movement} THEN credit ELSE 0 END) as credit",
                 [$start, $start, $start, $start],
             );
         }
@@ -182,6 +197,33 @@ final class BalanceReader {
         foreach ($query->groupBy('account_id')->get() as $row) {
             $this->add($totals, $row->account_id, 'opening', $row->opening_debit, $row->opening_credit);
             $this->add($totals, $row->account_id, 'movement', $row->debit, $row->credit);
+        }
+    }
+
+    /**
+     * Mengurangkan baris jurnal penutup dari mutasi hasil proyeksi (proyeksi menyimpan semua jurnal): hanya baris penutup
+     * pada rentang mutasi (tanggal dari awal rentang sampai akhir rentang) yang dikurangkan, sama dengan jalur view.
+     *
+     * @param  array<string, array<string, BigDecimal>>  $totals
+     * @param  list<string>|null  $accountIds
+     */
+    private function subtractClosingMovement(array &$totals, ?string $start, ?string $end, ?string $branchId, ?array $accountIds): void {
+        $rows = $this->viewQuery($end, $branchId, $accountIds, true)
+            ->where('is_closing', 1)
+            ->when($start !== null, fn (Builder $query) => $query->where('transaction_date', '>=', $start))
+            ->selectRaw('account_id, SUM(debit) as debit, SUM(credit) as credit')
+            ->groupBy('account_id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $totals[$row->account_id] ??= [
+                'opening_debit'   => AccountBalanceBucket::amount(null),
+                'opening_credit'  => AccountBalanceBucket::amount(null),
+                'movement_debit'  => AccountBalanceBucket::amount(null),
+                'movement_credit' => AccountBalanceBucket::amount(null),
+            ];
+            $totals[$row->account_id]['movement_debit']  = $totals[$row->account_id]['movement_debit']->minus(AccountBalanceBucket::amount($row->debit));
+            $totals[$row->account_id]['movement_credit'] = $totals[$row->account_id]['movement_credit']->minus(AccountBalanceBucket::amount($row->credit));
         }
     }
 

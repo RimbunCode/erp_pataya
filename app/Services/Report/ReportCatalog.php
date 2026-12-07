@@ -407,7 +407,7 @@ final class ReportCatalog {
             CashFlowReport::KEY => $this->ledgerReport(
                 key: CashFlowReport::KEY,
                 title: __('report.finance.cash_flow.title'),
-                filterKeys: CashFlowFilter::KEYS,
+                filterKeys: CashFlowFilter::REQUEST_KEYS,
                 makeFilter: fn (array $values) => CashFlowFilter::fromValues($values),
                 columns: self::STATEMENT_COLUMNS,
                 download: fn (CashFlowFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)

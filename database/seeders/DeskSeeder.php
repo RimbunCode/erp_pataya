@@ -46,6 +46,7 @@ use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\Tax;
+use App\Models\Finances\YearEndClosing;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Inventory\Attribute;
 use App\Models\Inventory\Category;
@@ -326,6 +327,9 @@ class DeskSeeder extends Seeder {
         $this->menuItem('General Ledgers', 'Calculator', 'generalLedgers.*', GeneralLedger::class, [Domain::Finances], 4, group: 'Accounting');
         $this->menuItem('Exchange Rates', 'Coins', 'exchangeRates.*', ExchangeRate::class, [Domain::Finances], 5, group: 'Accounting');
         $this->menuItem('FX Revaluations', 'Scale', 'fxRevaluations.*', FxRevaluation::class, [Domain::Finances], 6, group: 'Accounting');
+        // Finance Fase 6 (Task 8.5): halaman Tutup Tahun (izin `select` YearEndClosing). Setelah deploy jalankan
+        // `php artisan db:seed --class=DeskSeeder` (idempoten) agar menunya muncul.
+        $this->menuItem('Year End Closing', 'CalendarCheck', 'yearEndClosings.*', YearEndClosing::class, [Domain::Finances], 7, group: 'Accounting');
 
         // Finances: Payments
         $this->menuItem('Payment Methods', 'CreditCard', 'paymentMethods.*', PaymentMethod::class, [Domain::Finances], 3, group: 'Payments');

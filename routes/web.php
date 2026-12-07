@@ -58,6 +58,7 @@ use App\Http\Controllers\Finances\PurchaseInvoiceController;
 use App\Http\Controllers\Finances\SalesInvoiceController;
 use App\Http\Controllers\Finances\TaxesController;
 use App\Http\Controllers\Finances\TaxRuleVersionController;
+use App\Http\Controllers\Finances\YearEndClosingController;
 use App\Http\Controllers\Helpdesk\TicketController;
 use App\Http\Controllers\Inventory\AttributeController;
 use App\Http\Controllers\Inventory\CategoryController;
@@ -543,6 +544,12 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/', 'index')->name('index');
         Route::post('/periods/{fiscalPeriod}', 'postRevaluation')->name('post');
         Route::post('/{fxRevaluation}/reverse', 'reverse')->name('reverse');
+    });
+    // Tutup Tahun (Finance Fase 6, Task 8.5): pratinjau, penutupan, dan pembukaan kembali tahun buku. Izin: select, read, close, reopen.
+    Route::controller(YearEndClosingController::class)->prefix('yearEndClosings')->name('yearEndClosings.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/{fiscalYear}/close', 'close')->middleware('throttle:yearEndClosing')->name('close');
+        Route::post('/{fiscalYear}/reopen', 'reopen')->middleware('throttle:yearEndClosing')->name('reopen');
     });
     // Payment Methods
     Route::resourceDetail('paymentMethod', PaymentMethodController::class);

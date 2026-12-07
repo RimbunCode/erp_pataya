@@ -37,6 +37,8 @@ return [
         'currency'          => 'Mata uang',
         'legacy_unbalanced' => 'Jurnal legacy tak seimbang',
         'excluded'          => 'Tidak disertakan',
+        'closing_journals'  => 'Jurnal penutup tahun buku',
+        'included'          => 'Disertakan',
         'account_id'        => 'Akun',
         'party_type'        => 'Jenis pihak',
         'party_id'          => 'Pihak',

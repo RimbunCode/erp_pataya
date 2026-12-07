@@ -37,6 +37,8 @@ return [
         'currency'          => 'Currency',
         'legacy_unbalanced' => 'Unbalanced legacy journals',
         'excluded'          => 'Excluded',
+        'closing_journals'  => 'Year end closing journals',
+        'included'          => 'Included',
         'account_id'        => 'Account',
         'party_type'        => 'Party type',
         'party_id'          => 'Party',
