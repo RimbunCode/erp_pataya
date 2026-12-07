@@ -59,7 +59,7 @@ class FxRevaluationController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'postRevaluation', 'reverse' => 'post',
-            default => parent::enforcePermission($method),
+            default                      => parent::enforcePermission($method),
         };
     }
 
