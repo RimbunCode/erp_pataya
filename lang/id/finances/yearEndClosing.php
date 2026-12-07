@@ -128,5 +128,11 @@ return [
         'accounts_unavailable'           => 'Akun laba rugi ini punya saldo tetapi tidak dapat diposting (terhapus, nonaktif, atau grup): :accounts.',
         'next_year_closed'               => 'Tahun buku :year sesudah tahun ini sudah ditutup; buka kembali dulu.',
         'closing_journal_not_reversible' => 'Jurnal penutup sudah dibalik atau tidak dapat dibalik. Periksa jurnalnya sebelum membuka kembali tahun itu.',
+        'retained_earnings_unavailable'  => 'Akun yang dipetakan ke peran laba ditahan tidak dapat dipakai (terhapus, nonaktif, atau akun grup). Petakan akun ekuitas lain pada profil posting yang aktif.',
+        'accounts_unavailable_hidden'    => 'Ada akun laba rugi bersaldo yang tidak dapat diposting (terhapus, nonaktif, atau grup). Minta pengguna tanpa batas cabang memeriksanya.',
+        'closing_journal_missing'        => 'Jurnal penutup tahun ini tidak ditemukan. Periksa datanya sebelum membuka kembali tahun itu.',
+        'closed_without_journal'         => 'Tahun ini berstatus ditutup tanpa jurnal penutup, padahal akun laba rugi tahun ini masih bersaldo (kemungkinan data lama). Periksa dengan akuntan sebelum membuka kembali tahunnya.',
+        'year_changed'                   => 'Status tahun buku ini berubah saat diproses. Muat ulang halaman, lalu coba lagi.',
+        'lock_conflict'                  => 'Ada posting atau penutupan lain yang sedang berjalan pada data yang sama, sehingga proses ini dibatalkan dan tidak ada yang tersimpan. Coba lagi sebentar lagi.',
     ],
 ];

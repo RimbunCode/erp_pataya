@@ -11,7 +11,10 @@ import { formatAmount } from "./Components/formatAmount";
 import ReportFilterBar from "./Components/ReportFilterBar";
 import ReportLayout from "./Components/ReportLayout";
 
-const AMOUNT_COLUMNS = ["opening", "debit", "credit", "closing"];
+const BASE_COLUMNS = ["opening", "debit", "credit", "closing"];
+// Jurnal penutup tahun buku dipisah dari mutasi dan tampil hanya bila rentang memuatnya (saldo awal + mutasi + penutup
+// = saldo akhir).
+const CLOSING_ENTRY_COLUMNS = ["closing_entry_debit", "closing_entry_credit"];
 
 // Baris disembunyikan bila salah satu induknya diciutkan. Server mengirim induk selalu sebelum anaknya.
 function visibleRows(rows, collapsed) {
@@ -35,6 +38,7 @@ export default function TrialBalance() {
     kpi,
     rows = [],
     totals,
+    hasClosingEntries = false,
     checks,
     notices,
     filterFields,
@@ -43,6 +47,9 @@ export default function TrialBalance() {
     preferences,
   } = usePage().props;
   const numberFormat = preferences?.default_number_format;
+  const amountColumns = hasClosingEntries
+    ? ["opening", "debit", "credit", ...CLOSING_ENTRY_COLUMNS, "closing"]
+    : BASE_COLUMNS;
   const [collapsed, setCollapsed] = useState(() => new Set());
   const shown = useMemo(() => visibleRows(rows, collapsed), [rows, collapsed]);
 
@@ -110,7 +117,7 @@ export default function TrialBalance() {
                 <th className="px-3 py-2 text-left">
                   {t("report.finance.columns.balance_type")}
                 </th>
-                {AMOUNT_COLUMNS.map((column) => (
+                {amountColumns.map((column) => (
                   <th key={column} className="px-3 py-2 text-right">
                     {t(`report.finance.columns.${column}`)}
                   </th>
@@ -121,7 +128,7 @@ export default function TrialBalance() {
               {shown.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={2 + amountColumns.length}
                     className="px-3 py-6 text-center text-muted-foreground"
                   >
                     {t("report.finance.page.empty")}
@@ -181,7 +188,7 @@ export default function TrialBalance() {
                           {t(
                             "report.finance.page.own_balance",
                             Object.fromEntries(
-                              AMOUNT_COLUMNS.map((column) => [
+                              BASE_COLUMNS.map((column) => [
                                 column,
                                 formatAmount(row.own[column], numberFormat),
                               ]),
@@ -198,7 +205,7 @@ export default function TrialBalance() {
                     <td className="px-3 py-1.5">
                       {t(`report.finance.balance_type.${row.balanceType}`)}
                     </td>
-                    {AMOUNT_COLUMNS.map((column) => (
+                    {amountColumns.map((column) => (
                       <td
                         key={column}
                         className="px-3 py-1.5 text-right tabular-nums"
@@ -222,6 +229,15 @@ export default function TrialBalance() {
                   <td className="px-3 py-2 text-right tabular-nums">
                     {formatAmount(totals.credit, numberFormat)}
                   </td>
+                  {hasClosingEntries &&
+                    CLOSING_ENTRY_COLUMNS.map((column) => (
+                      <td
+                        key={column}
+                        className="px-3 py-2 text-right tabular-nums"
+                      >
+                        {formatAmount(totals[column], numberFormat)}
+                      </td>
+                    ))}
                   <td />
                 </tr>
               </tfoot>

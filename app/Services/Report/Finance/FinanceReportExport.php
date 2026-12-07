@@ -50,6 +50,11 @@ final class FinanceReportExport {
             $kpi[__("report.finance.trial_balance.kpi.{$key}")] = new ExportAmount($value);
         }
 
+        // Kolom jurnal penutup tahun buku (D-4) hanya ada bila rentang memuat jurnal penutup yang dipisah dari mutasi.
+        if (! $statement->hasClosingEntries()) {
+            $definition = $definition->withColumns(array_diff_key($definition->columns, ['closing_entry_debit' => true, 'closing_entry_credit' => true]));
+        }
+
         $rows = collect($statement->nodes())->flatMap(function (StatementNode $node): array {
             $rows = [$this->trialBalanceRow($node, $node->label, $node->level, $node->amounts)];
             if ($node->ownAmounts !== null) {
@@ -60,14 +65,16 @@ final class FinanceReportExport {
 
             return $rows;
         })->push((object) [
-            'account_number' => null,
-            'account_name'   => __('report.finance.total'),
-            'level'          => null,
-            'balance_type'   => null,
-            'opening'        => null,
-            'debit'          => new ExportAmount($statement->totals['debit']),
-            'credit'         => new ExportAmount($statement->totals['credit']),
-            'closing'        => null,
+            'account_number'       => null,
+            'account_name'         => __('report.finance.total'),
+            'level'                => null,
+            'balance_type'         => null,
+            'opening'              => null,
+            'debit'                => new ExportAmount($statement->totals['debit']),
+            'credit'               => new ExportAmount($statement->totals['credit']),
+            'closing_entry_debit'  => new ExportAmount($statement->totals['closing_entry_debit'] ?? '0'),
+            'closing_entry_credit' => new ExportAmount($statement->totals['closing_entry_credit'] ?? '0'),
+            'closing'              => null,
         ]);
 
         if ($format === 'csv') {
@@ -381,14 +388,16 @@ final class FinanceReportExport {
      */
     private function trialBalanceRow(StatementNode $node, string $name, int $level, array $amounts): object {
         return (object) [
-            'account_number' => new ExportText($node->code),
-            'account_name'   => new ExportText($name, $level),
-            'level'          => $level,
-            'balance_type'   => __("report.finance.balance_type.{$node->balanceType}"),
-            'opening'        => new ExportAmount($amounts['opening']),
-            'debit'          => new ExportAmount($amounts['debit']),
-            'credit'         => new ExportAmount($amounts['credit']),
-            'closing'        => new ExportAmount($amounts['closing']),
+            'account_number'       => new ExportText($node->code),
+            'account_name'         => new ExportText($name, $level),
+            'level'                => $level,
+            'balance_type'         => __("report.finance.balance_type.{$node->balanceType}"),
+            'opening'              => new ExportAmount($amounts['opening']),
+            'debit'                => new ExportAmount($amounts['debit']),
+            'credit'               => new ExportAmount($amounts['credit']),
+            'closing_entry_debit'  => new ExportAmount($amounts['closing_entry_debit'] ?? '0'),
+            'closing_entry_credit' => new ExportAmount($amounts['closing_entry_credit'] ?? '0'),
+            'closing'              => new ExportAmount($amounts['closing']),
         ];
     }
 

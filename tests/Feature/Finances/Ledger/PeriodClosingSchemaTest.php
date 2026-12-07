@@ -8,6 +8,7 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\Journal;
+use App\Models\Finances\YearEndClosing;
 use App\Models\User\Permission;
 use App\Services\Core\Setting\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +62,21 @@ class PeriodClosingSchemaTest extends TestCase {
         $this->assertSame($before, $this->snapshot($table), 'initPermissions() mengubah skema fx_revaluations.');
         $this->assertSame(['is_example'], $before['indexes']['fx_revaluations_is_example_index']['columns']);
         $this->assertArrayHasKey('have_transactions', $before['columns']);
+        foreach (['code', 'submitted_at', 'canceled_at', 'parent_id', 'lft', 'rgt', 'depth'] as $forbidden) {
+            $this->assertArrayNotHasKey($forbidden, $before['columns']);
+        }
+    }
+
+    public function test_year_end_closing_init_permissions_does_not_change_the_shared_fiscal_years_table(): void {
+        $before = $this->snapshot('fiscal_years');
+
+        YearEndClosing::initPermissions();
+        YearEndClosing::initPermissions();
+
+        $this->assertSame($before, $this->snapshot('fiscal_years'), 'initPermissions() mengubah skema fiscal_years (tabel dipakai bersama FiscalYear).');
+        foreach (['closing_journal_id', 'closed_at', 'closed_by_id'] as $column) {
+            $this->assertArrayHasKey($column, $before['columns']);
+        }
         foreach (['code', 'submitted_at', 'canceled_at', 'parent_id', 'lft', 'rgt', 'depth'] as $forbidden) {
             $this->assertArrayNotHasKey($forbidden, $before['columns']);
         }
@@ -128,6 +144,8 @@ class PeriodClosingSchemaTest extends TestCase {
         $this->assertSame(['2026-01' => 'closed', '2026-02' => 'closed', '2026-03' => 'open'], DB::table('fiscal_periods')->orderBy('name')->pluck('status', 'name')->all());
         $this->assertFalse(Schema::hasColumn('fiscal_periods', 'hard_closed_at'));
         $this->assertFalse(Schema::hasColumn('journals', 'is_closing'));
+        $this->assertFalse(Schema::hasColumn('report_ledger_line_view', 'is_closing'), 'Mundur memulihkan view tanpa kolom is_closing.');
+        $this->assertTrue(Schema::hasColumn('report_ledger_line_view', 'legacy_unbalanced'));
         $this->assertFalse(Schema::hasTable('fx_revaluations'));
         $this->assertFalse(Schema::hasColumn('finance_settings', 'close_sequential'));
 
@@ -139,6 +157,7 @@ class PeriodClosingSchemaTest extends TestCase {
         $this->assertSame('2026-02-01 00:00:00', $periods['2026-01']->hard_closed_at);
         $this->assertSame('open', $periods['2026-03']->status);
         $this->assertTrue(Schema::hasColumns('journals', ['is_closing', 'is_revaluation', 'posted_in_soft_closed', 'posted_in_reopened_period']));
+        $this->assertTrue(Schema::hasColumn('report_ledger_line_view', 'is_closing'), 'Maju menambahkan kolom is_closing pada view.');
         $this->assertTrue(Schema::hasTable('fx_revaluation_lines'));
         $this->assertTrue(Schema::hasColumns('finance_settings', ['close_sequential', 'pending_doc_check_types']));
     }

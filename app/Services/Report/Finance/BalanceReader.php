@@ -43,15 +43,18 @@ final class BalanceReader {
      * Saldo awal (seluruh baris sebelum `from`, bukan hanya tahun fiskal berjalan), mutasi, dan saldo akhir per akun.
      * Hanya akun yang punya nilai; semua angka string 4 desimal.
      *
-     * `$excludeClosing` (Finance Fase 6, Requirement 6.7): baris jurnal penutup tahun buku tidak dihitung sebagai MUTASI pada
-     * rentang (Laba Rugi, mutasi Neraca Saldo, Arus Kas); baris penutup SEBELUM awal rentang tetap membentuk saldo awal,
-     * sehingga saldo awal tahun berikutnya benar (akun laba rugi nol, laba ditahan terisi) dan saldo awal + mutasi = saldo akhir.
-     * Bawaan false (Neraca dan pembaca saldo lain menyertakan jurnal penutup). Jalur proyeksi tidak memisahkan jurnal
-     * penutup, jadi baris penutup (sedikit, satu jurnal per tahun) dikurangkan dari mutasi hasil proyeksi.
+     * `$excludeClosing` (Finance Fase 6, Requirement 6.7 dan keputusan D-4, 7 Desember 2026): baris jurnal penutup tahun
+     * buku tidak dihitung sebagai MUTASI pada rentang (Laba Rugi, mutasi Neraca Saldo, Arus Kas), tetapi dikembalikan
+     * terpisah per akun sebagai `closing_entry_debit` dan `closing_entry_credit` (hanya ada pada keluaran bila
+     * `$excludeClosing` true), dan `closing_balance` SELALU saldo buku besar yang sebenarnya: saldo awal + mutasi +
+     * jurnal penutup. Baris penutup SEBELUM awal rentang tetap membentuk saldo awal, sehingga saldo awal tahun berikutnya
+     * benar (akun laba rugi nol, laba ditahan terisi). Bawaan false (Neraca dan pembaca saldo lain menyertakan jurnal
+     * penutup pada mutasi; kolom penutup tidak ada). Jalur proyeksi tidak memisahkan jurnal penutup, jadi baris penutup
+     * (sedikit, satu jurnal per tahun) dibaca langsung dari `journals` lalu dikurangkan dari mutasi hasil proyeksi.
      *
      * @param  string|null  $branchId  null = semua cabang
      * @param  list<string>|null  $accountIds  null = semua akun
-     * @return array<string, array{account_id: string, opening_debit: string, opening_credit: string, opening_balance: string, debit: string, credit: string, closing_balance: string}>
+     * @return array<string, array{account_id: string, opening_debit: string, opening_credit: string, opening_balance: string, debit: string, credit: string, closing_balance: string, closing_entry_debit?: string, closing_entry_credit?: string}>
      */
     public function trialBalance(DateRange $range, ?string $branchId, bool $includeLegacyUnbalanced = true, ?array $accountIds = null, bool $excludeClosing = false): array {
         // Satu transaksi agar pembacaan proyeksi dan view berasal dari keadaan yang sama (MySQL REPEATABLE READ).
@@ -65,13 +68,13 @@ final class BalanceReader {
             if ($includeLegacyUnbalanced && $this->status->state($timezone) === BalanceProjectionStatus::STATE_OK) {
                 $this->fromProjection($totals, $range, $start, $end, $branchId, $accountIds);
                 if ($excludeClosing) {
-                    $this->subtractClosingMovement($totals, $start, $end, $branchId, $accountIds);
+                    $this->separateClosingMovement($totals, $start, $end, $branchId, $accountIds);
                 }
             } else {
                 $this->fromView($totals, $this->viewQuery($end, $branchId, $accountIds, $includeLegacyUnbalanced), $start, $excludeClosing);
             }
 
-            return $this->present($totals);
+            return $this->present($totals, $excludeClosing);
         });
     }
 
@@ -175,13 +178,17 @@ final class BalanceReader {
      * @param  Builder  $query  baris view yang sudah dibatasi sampai akhir rentang
      */
     private function fromView(array &$totals, Builder $query, ?string $start, bool $excludeClosing = false): void {
-        // Mutasi: baris jurnal penutup dilewati bila dikecualikan; saldo awal selalu memuatnya.
+        // Mutasi: baris jurnal penutup dilewati bila dikecualikan dan dijumlahkan terpisah (`entry_*`); saldo awal selalu
+        // memuatnya.
         $movement = $excludeClosing ? ' AND is_closing = 0' : '';
+        $entry    = $excludeClosing ? ' AND is_closing = 1' : ' AND 1 = 0';
         if ($start === null) {
             $query->selectRaw(
                 'account_id, 0 as opening_debit, 0 as opening_credit,'
                 . " SUM(CASE WHEN 1 = 1{$movement} THEN debit ELSE 0 END) as debit,"
-                . " SUM(CASE WHEN 1 = 1{$movement} THEN credit ELSE 0 END) as credit",
+                . " SUM(CASE WHEN 1 = 1{$movement} THEN credit ELSE 0 END) as credit,"
+                . " SUM(CASE WHEN 1 = 1{$entry} THEN debit ELSE 0 END) as entry_debit,"
+                . " SUM(CASE WHEN 1 = 1{$entry} THEN credit ELSE 0 END) as entry_credit",
             );
         } else {
             $query->selectRaw(
@@ -189,41 +196,49 @@ final class BalanceReader {
                 . ' SUM(CASE WHEN transaction_date < ? THEN debit ELSE 0 END) as opening_debit,'
                 . ' SUM(CASE WHEN transaction_date < ? THEN credit ELSE 0 END) as opening_credit,'
                 . " SUM(CASE WHEN transaction_date >= ?{$movement} THEN debit ELSE 0 END) as debit,"
-                . " SUM(CASE WHEN transaction_date >= ?{$movement} THEN credit ELSE 0 END) as credit",
-                [$start, $start, $start, $start],
+                . " SUM(CASE WHEN transaction_date >= ?{$movement} THEN credit ELSE 0 END) as credit,"
+                . " SUM(CASE WHEN transaction_date >= ?{$entry} THEN debit ELSE 0 END) as entry_debit,"
+                . " SUM(CASE WHEN transaction_date >= ?{$entry} THEN credit ELSE 0 END) as entry_credit",
+                [$start, $start, $start, $start, $start, $start],
             );
         }
 
         foreach ($query->groupBy('account_id')->get() as $row) {
             $this->add($totals, $row->account_id, 'opening', $row->opening_debit, $row->opening_credit);
             $this->add($totals, $row->account_id, 'movement', $row->debit, $row->credit);
+            $this->add($totals, $row->account_id, 'entry', $row->entry_debit, $row->entry_credit);
         }
     }
 
     /**
-     * Mengurangkan baris jurnal penutup dari mutasi hasil proyeksi (proyeksi menyimpan semua jurnal): hanya baris penutup
-     * pada rentang mutasi (tanggal dari awal rentang sampai akhir rentang) yang dikurangkan, sama dengan jalur view.
+     * Memindahkan baris jurnal penutup pada rentang mutasi dari mutasi hasil proyeksi (proyeksi menyimpan semua jurnal)
+     * ke kolom `entry_*`: hanya baris penutup bertanggal dari awal rentang sampai akhir rentang, sama dengan jalur view.
+     * Query dimulai dari `journals.is_closing = 1` (indeks; hanya beberapa jurnal per tahun) lalu menjoin barisnya, dengan
+     * saringan yang sama dengan `report_ledger_line_view` (jurnal `posted`/`reversed`, baris tidak terhapus, akun ada).
      *
      * @param  array<string, array<string, BigDecimal>>  $totals
      * @param  list<string>|null  $accountIds
      */
-    private function subtractClosingMovement(array &$totals, ?string $start, ?string $end, ?string $branchId, ?array $accountIds): void {
-        $rows = $this->viewQuery($end, $branchId, $accountIds, true)
-            ->where('is_closing', 1)
-            ->when($start !== null, fn (Builder $query) => $query->where('transaction_date', '>=', $start))
-            ->selectRaw('account_id, SUM(debit) as debit, SUM(credit) as credit')
-            ->groupBy('account_id')
+    private function separateClosingMovement(array &$totals, ?string $start, ?string $end, ?string $branchId, ?array $accountIds): void {
+        $rows = DB::table('journals as j')
+            ->join('general_ledgers as gl', 'gl.journal_id', '=', 'j.id')
+            ->join('accounts as a', 'a.id', '=', 'gl.account_id')
+            ->where('j.is_closing', 1)
+            ->whereIn('j.status', ['posted', 'reversed'])
+            ->whereNull('gl.deleted_at')
+            ->when($end !== null, fn (Builder $query) => $query->where('gl.transaction_date', '<', $end))
+            ->when($start !== null, fn (Builder $query) => $query->where('gl.transaction_date', '>=', $start))
+            ->when($branchId !== null, fn (Builder $query) => $query->where('gl.branch_id', $branchId))
+            ->when($accountIds !== null, fn (Builder $query) => $query->whereIn('gl.account_id', $accountIds))
+            ->selectRaw('gl.account_id as account_id, SUM(gl.debit) as debit, SUM(gl.credit) as credit')
+            ->groupBy('gl.account_id')
             ->get();
 
         foreach ($rows as $row) {
-            $totals[$row->account_id] ??= [
-                'opening_debit'   => AccountBalanceBucket::amount(null),
-                'opening_credit'  => AccountBalanceBucket::amount(null),
-                'movement_debit'  => AccountBalanceBucket::amount(null),
-                'movement_credit' => AccountBalanceBucket::amount(null),
-            ];
+            $this->add($totals, $row->account_id, 'movement', 0, 0);
             $totals[$row->account_id]['movement_debit']  = $totals[$row->account_id]['movement_debit']->minus(AccountBalanceBucket::amount($row->debit));
             $totals[$row->account_id]['movement_credit'] = $totals[$row->account_id]['movement_credit']->minus(AccountBalanceBucket::amount($row->credit));
+            $this->add($totals, $row->account_id, 'entry', $row->debit, $row->credit);
         }
     }
 
@@ -236,6 +251,8 @@ final class BalanceReader {
             'opening_credit'  => AccountBalanceBucket::amount(null),
             'movement_debit'  => AccountBalanceBucket::amount(null),
             'movement_credit' => AccountBalanceBucket::amount(null),
+            'entry_debit'     => AccountBalanceBucket::amount(null),
+            'entry_credit'    => AccountBalanceBucket::amount(null),
         ];
         $totals[$accountId]["{$side}_debit"]  = $totals[$accountId]["{$side}_debit"]->plus(AccountBalanceBucket::amount($debit));
         $totals[$accountId]["{$side}_credit"] = $totals[$accountId]["{$side}_credit"]->plus(AccountBalanceBucket::amount($credit));
@@ -243,24 +260,30 @@ final class BalanceReader {
 
     /**
      * @param  array<string, array<string, BigDecimal>>  $totals
+     * @param  bool  $withClosingEntries  sertakan `closing_entry_*` (jurnal penutup dipisah dari mutasi)
      * @return array<string, array<string, string>>
      */
-    private function present(array $totals): array {
+    private function present(array $totals, bool $withClosingEntries): array {
         $rows = [];
         foreach ($totals as $accountId => $total) {
-            if ($total['opening_debit']->isZero() && $total['opening_credit']->isZero() && $total['movement_debit']->isZero() && $total['movement_credit']->isZero()) {
+            if ($total['opening_debit']->isZero() && $total['opening_credit']->isZero() && $total['movement_debit']->isZero() && $total['movement_credit']->isZero() && $total['entry_debit']->isZero() && $total['entry_credit']->isZero()) {
                 continue;
             }
-            $opening          = $total['opening_debit']->minus($total['opening_credit']);
-            $rows[$accountId] = [
+            $opening = $total['opening_debit']->minus($total['opening_credit']);
+            $row     = [
                 'account_id'      => (string) $accountId,
                 'opening_debit'   => (string) $total['opening_debit'],
                 'opening_credit'  => (string) $total['opening_credit'],
                 'opening_balance' => (string) $opening,
                 'debit'           => (string) $total['movement_debit'],
                 'credit'          => (string) $total['movement_credit'],
-                'closing_balance' => (string) $opening->plus($total['movement_debit'])->minus($total['movement_credit']),
+                'closing_balance' => (string) $opening->plus($total['movement_debit'])->minus($total['movement_credit'])->plus($total['entry_debit'])->minus($total['entry_credit']),
             ];
+            if ($withClosingEntries) {
+                $row['closing_entry_debit']  = (string) $total['entry_debit'];
+                $row['closing_entry_credit'] = (string) $total['entry_credit'];
+            }
+            $rows[$accountId] = $row;
         }
         ksort($rows);
 

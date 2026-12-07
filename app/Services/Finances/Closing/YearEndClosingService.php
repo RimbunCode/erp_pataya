@@ -26,8 +26,11 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,18 +44,32 @@ use Illuminate\Support\Facades\DB;
  * `FiscalPeriodService::bookingDate()`), tanpa cabang (lintas cabang), dan diposting dengan `allowSoftClosed`.
  *
  * Prasyarat (gagal tertutup; semuanya dikembalikan `preview()` sebagai penghalang dan diperiksa ulang `close()` di bawah
- * kunci): penegakan periode aktif (U-6-38); seluruh periode minimal `soft_closed` dan periode terakhir tepat
- * `soft_closed` (jurnal penutup diposting di sana; `hard_closed` menolak posting apa pun, jadi periode terakhir yang
- * sudah hard close dibuka kembali lebih dulu), dengan putaran pemeriksaan segar yang lulus pada gerbang hard close
- * periode terakhir (Requirement 6.2: pemeriksaan pra-penutupan dan revaluasi periode terakhir); tahun fiskal sebelumnya
- * sudah `closed` selama `finance_close_sequential` aktif (D-23); peran `retained_earnings` dipetakan ke akun ekuitas
- * neraca (D-24); semua akun laba rugi bersaldo masih dapat diposting. Tahun tanpa saldo laba rugi ditutup tanpa jurnal
- * (U-6-40).
+ * kunci dari baris yang terkunci): penegakan periode aktif (U-6-38); seluruh periode minimal `soft_closed` dan periode
+ * terakhir tepat `soft_closed` (jurnal penutup diposting di sana; `hard_closed` menolak posting apa pun, jadi periode
+ * terakhir yang sudah hard close dibuka kembali lebih dulu), dengan putaran pemeriksaan segar yang lulus pada gerbang
+ * hard close periode terakhir (Requirement 6.2: pemeriksaan pra-penutupan dan revaluasi periode terakhir); tahun fiskal
+ * sebelumnya sudah `closed` selama `finance_close_sequential` aktif (D-23); peran `retained_earnings` dipetakan ke akun
+ * ekuitas neraca yang dapat diposting (D-24); semua akun laba rugi bersaldo masih dapat diposting. Tahun tanpa saldo laba
+ * rugi ditutup tanpa jurnal (U-6-40).
  *
- * Urutan kunci (anti-deadlock; sama dengan posting biasa, yang mengunci akun lalu periode): akun laba rugi dan akun laba
- * ditahan menurut id menaik, lalu seluruh baris `fiscal_years` (tetangga untuk urutan antartahun) menurut tanggal mulai,
- * lalu periode tahun itu menurut tanggal. Pratinjau dihitung ulang di bawah kunci dan dicocokkan dengan sidik jari yang
- * dilihat operator. Kegagalan di tengah membatalkan semuanya.
+ * Konkurensi (MySQL REPEATABLE READ): pembacaan biasa pertama dalam transaksi menetapkan snapshot, jadi pernyataan pertama
+ * transaksi selalu pembacaan terkunci. Akun yang akan dipakai (akun laba rugi bersaldo dan akun laba ditahan) ditentukan
+ * SEBELUM transaksi dari pratinjau tanpa kunci, lalu di dalam transaksi dikunci menurut id menaik, disusul seluruh
+ * baris `fiscal_years` menurut tanggal mulai dan periode tahun itu menurut tanggal (urutan yang sama dengan posting
+ * biasa: akun, lalu periode). Sesudah semua kunci dipegang, status, urutan antartahun, gerbang, dan saldo dibaca ulang
+ * (snapshot baru, sesudah kunci), dicocokkan dengan sidik jari yang dilihat operator, dan akun yang dipakai tidak boleh
+ * keluar dari himpunan yang dikunci (bila bertambah: `preview_changed`). Periode tahun itu dikunci selama agregasi,
+ * sehingga posting ke tahun itu menunggu sampai penutupan selesai lalu ditolak karena periodenya `hard_closed`; akun laba
+ * rugi yang tidak punya saldo tidak dikunci. Kegagalan di tengah membatalkan semuanya.
+ *
+ * Batas: `close()` dan `reopen()` tidak boleh dipanggil di dalam transaksi luar bila hasilnya harus pasti tanpa data
+ * setengah tertulis (pemetaan `lock_conflict` hanya berlaku bila layanan ini memiliki transaksinya sendiri; di dalam
+ * transaksi luar galat konkurensi aslinya dilempar ulang), dan snapshot sebelum kunci hanya terhindar bila transaksi
+ * luar belum membaca apa pun. Tes konkurensi MySQL tidak ada di suite (SQLite tidak punya snapshot seperti itu): urutan
+ * kunci dan pembacaan sesudah kunci dijaga oleh bentuk kode dan tes perilaku. Residu pembulatan: saldo per akun
+ * dibulatkan ke minor unit mata uang dasar, sedangkan baris jurnal yang diposting layanan sudah pada minor unit; hanya
+ * baris lama (legacy) yang dapat bernilai di bawah minor unit, dan residu itu (kurang dari setengah minor unit per akun)
+ * tersisa pada akunnya sesudah penutupan.
  */
 final class YearEndClosingService {
     public const ACTION_CLOSED   = 'year_end_closed';
@@ -70,7 +87,19 @@ final class YearEndClosingService {
      * (`blockers`). Tahun yang sudah `closed` dikembalikan tanpa penghalang dan bertanda `alreadyClosed`.
      */
     public function preview(FiscalYear $year): ClosingPreview {
-        $current     = FiscalYear::query()->whereKey($year->getKey())->first() ?? $year;
+        return $this->build($year);
+    }
+
+    /**
+     * Isi pratinjau. `$lockedYears` dan `$lockedPeriods` (hasil pembacaan terkunci milik `close()`) bila diberikan menjadi
+     * sumber status periode dan urutan antartahun, bukan query ulang: yang menentukan penghalang adalah baris yang
+     * terkunci. Saldo, gerbang putaran, dan peran dibaca dari database pada saat ini.
+     *
+     * @param  Collection<int, FiscalYear>|null  $lockedYears
+     * @param  Collection<int, FiscalPeriod>|null  $lockedPeriods
+     */
+    private function build(FiscalYear $year, ?Collection $lockedYears = null, ?Collection $lockedPeriods = null): ClosingPreview {
+        $current     = $lockedYears === null ? (FiscalYear::query()->whereKey($year->getKey())->first() ?? $year) : $year;
         $minor       = $this->journals->baseCurrency()[1];
         $closingDay  = $current->end_date->toDateString();
         $closingDate = $this->periods->bookingDate($closingDay);
@@ -78,7 +107,7 @@ final class YearEndClosingService {
         $blockers    = [];
 
         /** @var Collection<int, FiscalPeriod> $periods */
-        $periods = FiscalPeriod::query()->where('fiscal_year_id', $current->getKey())->orderBy('start_date')->orderBy('id')->get();
+        $periods = $lockedPeriods ?? FiscalPeriod::query()->where('fiscal_year_id', $current->getKey())->orderBy('start_date')->orderBy('id')->get();
         $last    = $periods->last();
         $gateRun = null;
 
@@ -112,7 +141,7 @@ final class YearEndClosingService {
             }
 
             if ($this->periods->closeSequential()) {
-                $previous = FiscalYear::query()->whereDate('start_date', '<', $current->start_date->toDateString())->orderByDesc('start_date')->orderByDesc('id')->first();
+                $previous = $this->previousYear($current, $lockedYears);
                 if ($previous !== null && $previous->status !== FiscalYear::STATUS_CLOSED) {
                     $blockers[] = $this->blocker('previous_year_open', ['year' => $previous->name]);
                 }
@@ -145,25 +174,66 @@ final class YearEndClosingService {
     }
 
     /**
+     * Tahun fiskal tepat sebelum `$current` (menurut tanggal mulai), dari baris terkunci bila ada, atau dari database.
+     *
+     * @param  Collection<int, FiscalYear>|null  $lockedYears
+     */
+    private function previousYear(FiscalYear $current, ?Collection $lockedYears): ?FiscalYear {
+        $startDay = $current->start_date->toDateString();
+
+        if ($lockedYears !== null) {
+            return $lockedYears->filter(fn (FiscalYear $other): bool => $other->start_date->toDateString() < $startDay)->last();
+        }
+
+        return FiscalYear::query()->whereDate('start_date', '<', $startDay)->orderByDesc('start_date')->orderByDesc('id')->first();
+    }
+
+    /**
      * Menutup tahun buku. Hanya pelaku dengan izin `close` pada `YearEndClosing` (dibaca dari peran di database); id tahun
-     * berasal dari rute dan isi jurnal dihitung di server dari buku besar, bukan dari input. `$fingerprint` (dari
-     * `preview()`) bila diberikan harus masih sama: yang ditutup adalah yang dilihat operator. Idempoten: tahun yang sudah
-     * `closed` mengembalikan jurnal penutup yang ada tanpa menulis apa pun.
+     * berasal dari rute dan isi jurnal dihitung di server dari buku besar, bukan dari input. Izin itu SAJA yang
+     * dibutuhkan: penutupan sudah mensyaratkan seluruh periode lolos pemeriksaan dan sekaligus meng-hard-close periode
+     * lain tanpa izin `hard_close_period` (keputusan pemilik produk 7 Desember 2026). `$fingerprint` (dari `preview()`)
+     * bila diberikan harus masih sama: yang ditutup adalah yang dilihat operator. Idempoten: tahun yang sudah `closed`
+     * mengembalikan jurnal penutup yang ada tanpa menulis apa pun.
+     *
+     * Prasyarat: jangan dipanggil di dalam transaksi luar bila penolakan `lock_conflict` (deadlock atau lock wait timeout,
+     * dicoba ulang satu kali) harus menjamin tidak ada yang tersimpan; di dalam transaksi luar galat konkurensi aslinya
+     * dilempar ulang dan pemanggil bertanggung jawab membatalkan transaksinya.
      *
      * @return Journal|null jurnal penutup; null bila tahun itu tidak punya saldo laba rugi untuk dinolkan
      *
      * @throws AuthorizationException bila pelaku tidak berhak
-     * @throws YearClosingException bila ada penghalang atau pratinjau berubah
+     * @throws YearClosingException bila ada penghalang, pratinjau berubah, atau terjadi konflik kunci
      */
     public function close(FiscalYear $year, ?User $actor, ?string $fingerprint = null): ?Journal {
         $this->assertActorHolds($actor, 'close');
 
-        return DB::transaction(function () use ($year, $actor, $fingerprint): ?Journal {
-            $closingDate = $this->periods->bookingDate($year->end_date->toDateString());
-            $retained    = $this->retainedAccount($closingDate)[0];
+        // Pemetaan `lock_conflict` hanya benar bila layanan ini memiliki transaksinya sendiri: di dalam transaksi luar Laravel
+        // tidak me-rollback savepoint saat deadlock, jadi data setengah tertulis bisa ikut tersimpan bila pemanggil menangkap
+        // penolakan lalu commit. Karena itu di dalam transaksi luar galat aslinya dilempar ulang.
+        $ownsTransaction = DB::transactionLevel() === 0;
 
-            // 1. Akun laba rugi dan laba ditahan, 2. tahun fiskal, 3. periode tahun itu (urutan kunci kelas ini).
-            $this->lockAccounts($this->profitAndLossAccountIds(), $retained === null ? [] : [(string) $retained->getKey()]);
+        try {
+            return $this->closeUnderLock($year, $actor, $fingerprint);
+        } catch (DeadlockException|QueryException $e) {
+            if ($ownsTransaction && $this->isConcurrencyError($e)) {
+                throw YearClosingException::because('lock_conflict');
+            }
+
+            throw $e;
+        }
+    }
+
+    private function closeUnderLock(FiscalYear $year, ?User $actor, ?string $fingerprint): ?Journal {
+        // Di luar transaksi dan tanpa kunci: akun yang akan dipakai. Isinya dihitung ulang di bawah kunci dan tidak boleh
+        // keluar dari himpunan ini.
+        $outside = $this->build($year);
+        $lockIds = $outside->alreadyClosed ? [] : $this->accountIdsToLock($outside);
+
+        return DB::transaction(function () use ($year, $actor, $fingerprint, $lockIds): ?Journal {
+            // Pernyataan pertama transaksi adalah kunci (akun, lalu tahun, lalu periode), jadi pembacaan sesudahnya melihat
+            // data terbaru, bukan snapshot sebelum kunci didapat.
+            $this->lockAccounts($lockIds);
             $years  = FiscalYear::query()->orderBy('start_date')->orderBy('id')->lockForUpdate()->get();
             $locked = $years->firstWhere('id', $year->getKey()) ?? throw (new ModelNotFoundException)->setModel(FiscalYear::class, [$year->getKey()]);
             /** @var Collection<int, FiscalPeriod> $periods */
@@ -173,15 +243,20 @@ final class YearEndClosingService {
                 return $locked->closing_journal_id === null ? null : Journal::query()->withoutGlobalScopes()->whereKey($locked->closing_journal_id)->first();
             }
 
-            $preview = $this->preview($locked);
+            $preview = $this->build($locked, $years, $periods);
             foreach ($preview->blockers as $blocker) {
                 throw YearClosingException::because($blocker['code'], $blocker['replace']);
             }
             if ($fingerprint !== null && ! hash_equals($preview->fingerprint(), $fingerprint)) {
                 throw YearClosingException::because('preview_changed');
             }
+            if (array_diff($this->accountIdsToLock($preview), $lockIds) !== []) {
+                // Akun yang dipakai bertambah sejak akun dikunci (posting baru atau pemetaan berubah): muat ulang pratinjau.
+                throw YearClosingException::because('preview_changed');
+            }
 
-            $journal = $preview->needsJournal() ? $this->postClosingJournal($locked, $preview, $retained) : null;
+            $retained = $preview->retainedAccountId === null ? null : Account::query()->withoutGlobalScopes()->find($preview->retainedAccountId);
+            $journal  = $preview->needsJournal() ? $this->postClosingJournal($locked, $preview, $retained) : null;
 
             // Periode `hard_closed` menolak posting apa pun, jadi jurnal diposting lebih dulu, baru periode dikunci mati.
             $reason = __('finances/yearEndClosing.transition_reason', ['year' => $locked->name]);
@@ -198,25 +273,29 @@ final class YearEndClosingService {
                 'closed_by_id'       => $actor?->getKey(),
             ])->save();
 
+            // Angka laba rugi seluruh perusahaan sengaja tidak masuk log: riwayat aktivitas tahun fiskal dapat terbaca
+            // pengguna yang dibatasi cabang; angkanya dapat dibaca dari jurnal penutup (id tersimpan di sini).
             event(new AuditableModelSaved($locked, self::ACTION_CLOSED, ['status' => FiscalYear::STATUS_OPEN], [
                 'status'             => FiscalYear::STATUS_CLOSED,
                 'fiscal_year_id'     => $locked->getKey(),
                 'closing_journal_id' => $journal?->getKey(),
                 'accounts'           => $preview->accountCount(),
-                'net_profit'         => $preview->netProfit,
                 'actor_id'           => $actor?->getKey(),
             ]));
 
             return $journal;
-        });
+        }, 2);
     }
 
     /**
      * Membuka kembali tahun buku yang sudah ditutup (izin `reopen`, alasan WAJIB, Requirement 7.2-7.3): periode terakhir
      * `hard_closed` menjadi `soft_closed` (supaya jurnal pembalik dapat diposting), jurnal penutup dibalik pada tanggal
      * yang sama lewat `JournalReversalService`, dan tahun menjadi `open`. Periode lain tetap `hard_closed`; operator
-     * membukanya satu per satu dari yang terakhir lewat halaman Tutup Periode (D-23). Ditolak bila tahun berikutnya sudah
-     * ditutup. Idempoten: tahun yang tidak `closed` tidak diubah. Pemegang izin `close_period` diberi tahu (Requirement 7.6).
+     * membukanya satu per satu dari yang terakhir lewat halaman Tutup Periode (D-23). Izin `reopen` pada `YearEndClosing`
+     * SAJA yang dibutuhkan, tanpa `reopen_period` (keputusan pemilik produk 7 Desember 2026). Ditolak bila ada tahun
+     * SESUDAHNYA yang sudah ditutup, apa pun setting urutan, dan bila tahun itu tertutup tanpa jurnal penutup padahal akun
+     * laba rugi tahun itu masih bersaldo (data lama; periksa dengan akuntan). Idempoten: tahun yang tidak `closed` tidak
+     * diubah. Pemegang izin `close_period` diberi tahu (Requirement 7.6). Prasyarat transaksi luar: sama dengan `close()`.
      *
      * @throws AuthorizationException
      * @throws YearClosingException
@@ -228,10 +307,33 @@ final class YearEndClosingService {
             throw YearClosingException::because('reason_invalid', ['max' => self::MAX_REASON]);
         }
 
-        $notify = null;
-        DB::transaction(function () use ($year, $actor, $note, &$notify): void {
-            $journalId = FiscalYear::query()->whereKey($year->getKey())->value('closing_journal_id');
-            $this->lockAccounts($journalId === null ? [] : DB::table('general_ledgers')->where('journal_id', $journalId)->pluck('account_id')->map(fn ($id): string => (string) $id)->all(), []);
+        $ownsTransaction = DB::transactionLevel() === 0;
+
+        try {
+            $notify = $this->reopenUnderLock($year, $actor, $note);
+        } catch (DeadlockException|QueryException $e) {
+            if ($ownsTransaction && $this->isConcurrencyError($e)) {
+                throw YearClosingException::because('lock_conflict');
+            }
+
+            throw $e;
+        }
+
+        if ($notify instanceof FiscalPeriod) {
+            $this->periods->notifyReopened($notify->refresh(), $actor, $note, FiscalPeriod::STATUS_HARD_CLOSED, FiscalPeriod::STATUS_SOFT_CLOSED);
+        }
+    }
+
+    private function reopenUnderLock(FiscalYear $year, ?User $actor, string $note): ?FiscalPeriod {
+        // Di luar transaksi dan tanpa kunci: id jurnal penutup yang dilihat sekarang dan akun-akunnya. Di bawah kunci, id
+        // itu harus masih sama (bila berubah: pengulangan oleh operator), dan jurnalnya wajib ditemukan.
+        $seenJournalId = FiscalYear::query()->whereKey($year->getKey())->value('closing_journal_id');
+        $accountIds    = $seenJournalId === null ? [] : DB::table('general_ledgers')->where('journal_id', $seenJournalId)->pluck('account_id')->map(fn ($id): string => (string) $id)->all();
+        $notify        = null;
+
+        DB::transaction(function () use ($year, $actor, $note, $seenJournalId, $accountIds, &$notify): void {
+            $notify = null;
+            $this->lockAccounts($accountIds);
             $years  = FiscalYear::query()->orderBy('start_date')->orderBy('id')->lockForUpdate()->get();
             $locked = $years->firstWhere('id', $year->getKey()) ?? throw (new ModelNotFoundException)->setModel(FiscalYear::class, [$year->getKey()]);
             /** @var Collection<int, FiscalPeriod> $periods */
@@ -241,10 +343,22 @@ final class YearEndClosingService {
                 return;
             }
 
+            if ((string) $locked->closing_journal_id !== (string) $seenJournalId) {
+                throw YearClosingException::because('year_changed');
+            }
+
             $startDay = $locked->start_date->toDateString();
-            $next     = $years->first(fn (FiscalYear $other): bool => $other->start_date->toDateString() > $startDay);
-            if ($next !== null && $next->status === FiscalYear::STATUS_CLOSED) {
-                throw YearClosingException::because('next_year_closed', ['year' => $next->name]);
+            $later    = $years->first(fn (FiscalYear $other): bool => $other->start_date->toDateString() > $startDay && $other->status === FiscalYear::STATUS_CLOSED);
+            if ($later !== null) {
+                throw YearClosingException::because('next_year_closed', ['year' => $later->name]);
+            }
+
+            $journal = null;
+            if ($locked->closing_journal_id !== null) {
+                $journal = Journal::query()->withoutGlobalScopes()->whereKey($locked->closing_journal_id)->lockForUpdate()->first()
+                    ?? throw YearClosingException::because('closing_journal_missing');
+            } elseif ($this->closingRows($locked, $this->journals->baseCurrency()[1])[0] !== []) {
+                throw YearClosingException::because('closed_without_journal');
             }
 
             $last = $periods->last();
@@ -253,7 +367,6 @@ final class YearEndClosingService {
                 $notify = $last;
             }
 
-            $journal = $locked->closing_journal_id === null ? null : Journal::query()->withoutGlobalScopes()->whereKey($locked->closing_journal_id)->first();
             if ($journal !== null) {
                 try {
                     $this->reversals->reverse($journal, CarbonImmutable::instance($journal->transaction_date), $note, allowSoftClosed: true, allowClosingJournal: true);
@@ -275,11 +388,27 @@ final class YearEndClosingService {
                 'reason'         => $note,
                 'actor_id'       => $actor?->getKey(),
             ]));
-        });
+        }, 2);
 
-        if ($notify instanceof FiscalPeriod) {
-            $this->periods->notifyReopened($notify->refresh(), $actor, $note, FiscalPeriod::STATUS_HARD_CLOSED, FiscalPeriod::STATUS_SOFT_CLOSED);
+        return $notify;
+    }
+
+    /**
+     * Akun yang dipakai jurnal penutup menurut pratinjau: akun laba rugi bersaldo dan akun laba ditahan.
+     *
+     * @return list<string>
+     */
+    private function accountIdsToLock(ClosingPreview $preview): array {
+        $ids = array_column($preview->rows, 'account_id');
+        if ($preview->retainedAccountId !== null) {
+            $ids[] = $preview->retainedAccountId;
         }
+
+        return array_values(array_unique(array_map('strval', $ids)));
+    }
+
+    private function isConcurrencyError(DeadlockException|QueryException $e): bool {
+        return $e instanceof DeadlockException || app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e);
     }
 
     /**
@@ -385,16 +514,17 @@ final class YearEndClosingService {
     }
 
     /**
-     * Akun peran `retained_earnings` pada profil yang berlaku di hari penutupan, dan penghalangnya bila belum dipetakan
-     * atau bukan akun ekuitas neraca (D-24: operator atau akuntan yang memilih akunnya; sistem tidak menebak).
+     * Akun peran `retained_earnings` pada profil yang berlaku di hari penutupan, dan penghalangnya bila belum dipetakan,
+     * akunnya tidak dapat dipakai (terhapus, nonaktif, atau grup), atau bukan akun ekuitas neraca (D-24: operator atau
+     * akuntan yang memilih akunnya; sistem tidak menebak).
      *
      * @return array{0: Account|null, 1: string|null}
      */
     private function retainedAccount(CarbonImmutable $closingDate): array {
         try {
             $account = app(AccountRoleResolver::class)->resolveClosingRole(AccountRole::RetainedEarnings, $closingDate);
-        } catch (UnresolvedAccountRoleException) {
-            return [null, 'role_unmapped'];
+        } catch (UnresolvedAccountRoleException $e) {
+            return [null, $e->accountProblem === null ? 'role_unmapped' : 'retained_earnings_unavailable'];
         }
 
         if ($account->root_type !== 'equity' || $account->report_type !== StatementSection::REPORT_BALANCE_SHEET) {
@@ -424,25 +554,12 @@ final class YearEndClosingService {
     }
 
     /**
-     * @return list<string>
-     */
-    private function profitAndLossAccountIds(): array {
-        return DB::table('accounts')
-            ->where('report_type', StatementSection::REPORT_PROFIT_LOSS)
-            ->where('is_group', false)
-            ->pluck('id')
-            ->map(fn ($id): string => (string) $id)
-            ->all();
-    }
-
-    /**
      * Kunci akun menurut id menaik (urutan yang sama dengan `JournalService`).
      *
-     * @param  list<string>  $first
-     * @param  list<string>  $second
+     * @param  list<string>  $accountIds
      */
-    private function lockAccounts(array $first, array $second): void {
-        $ids = array_values(array_unique([...$first, ...$second]));
+    private function lockAccounts(array $accountIds): void {
+        $ids = array_values(array_unique($accountIds));
         sort($ids, SORT_STRING);
         foreach (array_chunk($ids, InListLimit::PRIMARY_KEY) as $batch) {
             DB::table('accounts')->whereIn('id', $batch)->orderBy('id')->lockForUpdate()->get(['id']);

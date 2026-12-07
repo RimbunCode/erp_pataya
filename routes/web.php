@@ -547,7 +547,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     });
     // Tutup Tahun (Finance Fase 6, Task 8.5): pratinjau, penutupan, dan pembukaan kembali tahun buku. Izin: select, read, close, reopen.
     Route::controller(YearEndClosingController::class)->prefix('yearEndClosings')->name('yearEndClosings.')->group(function () {
-        Route::get('/', 'index')->name('index');
+        Route::get('/', 'index')->middleware('throttle:yearEndClosingPreview')->name('index');
         Route::post('/{fiscalYear}/close', 'close')->middleware('throttle:yearEndClosing')->name('close');
         Route::post('/{fiscalYear}/reopen', 'reopen')->middleware('throttle:yearEndClosing')->name('reopen');
     });

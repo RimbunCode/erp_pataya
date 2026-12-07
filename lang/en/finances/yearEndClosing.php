@@ -128,5 +128,11 @@ return [
         'accounts_unavailable'           => 'These profit and loss accounts have a balance but cannot be posted (deleted, disabled, or group): :accounts.',
         'next_year_closed'               => 'Fiscal year :year after this one is closed; reopen it first.',
         'closing_journal_not_reversible' => 'The closing journal was already reversed or cannot be reversed. Check the journal before reopening the year.',
+        'retained_earnings_unavailable'  => 'The account mapped to the retained earnings role cannot be used (deleted, disabled, or a group account). Map another equity account on the active posting profile.',
+        'accounts_unavailable_hidden'    => 'Some profit and loss accounts with a balance cannot be posted (deleted, disabled, or group). Ask a user without a branch limit to check them.',
+        'closing_journal_missing'        => 'The closing journal of this year was not found. Check the data before reopening the year.',
+        'closed_without_journal'         => 'This year is marked closed without a closing journal, yet its profit and loss accounts still have a balance (probably legacy data). Check with an accountant before reopening the year.',
+        'year_changed'                   => 'The status of this fiscal year changed while it was being processed. Reload the page, then try again.',
+        'lock_conflict'                  => 'Another posting or closing is running on the same data, so this operation was cancelled and nothing was saved. Try again shortly.',
     ],
 ];

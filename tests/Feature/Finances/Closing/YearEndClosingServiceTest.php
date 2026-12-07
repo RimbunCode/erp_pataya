@@ -545,6 +545,311 @@ class YearEndClosingServiceTest extends TestCase {
         }
     }
 
+    // ------------------------------------------------------------------ putaran perbaikan review (7 Desember 2026)
+
+    public function test_closing_and_reopening_need_only_the_year_end_permissions(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $only = User::factory()->create();
+        $this->grantModelPermissions($only, YearEndClosing::class, ['select', 'read', 'close', 'reopen']);
+        foreach (['close_period', 'hard_close_period', 'reopen_period'] as $permission) {
+            $this->assertFalse($this->periods->userHolds($only, $permission), "Pengguna uji tidak boleh memegang {$permission}.");
+        }
+
+        $journal = $this->service->close($this->year(), $only);
+
+        $this->assertSame(FiscalYear::STATUS_CLOSED, $this->year()->status);
+        $this->assertSame(['hard_closed'], $this->year()->periods->pluck('status')->unique()->values()->all());
+        $this->travelTo(now()->addMinute());
+
+        $this->service->reopen($this->year(), $only, 'koreksi');
+
+        $this->assertSame(FiscalYear::STATUS_OPEN, $this->year()->status);
+        $this->assertSame('soft_closed', $this->lastPeriod()->status);
+        $this->assertSame('reversed', $journal->fresh()->status);
+    }
+
+    public function test_a_year_closed_without_a_journal_can_be_reopened_and_closed_again(): void {
+        $this->softCloseAll();
+        $this->assertNull($this->service->close($this->year(), $this->user));
+
+        $this->service->reopen($this->year(), $this->user, 'tidak ada saldo');
+
+        $year = $this->year();
+        $this->assertSame([FiscalYear::STATUS_OPEN, null, null], [$year->status, $year->closing_journal_id, $year->closed_at]);
+        $this->assertSame('soft_closed', $this->lastPeriod()->status);
+        $this->assertSame(0, Journal::query()->whereNotNull('reverses_journal_id')->count(), 'Tidak ada jurnal penutup yang dibalik.');
+
+        $this->givePassingCheckRun($this->lastPeriod());
+        $this->assertNull($this->service->close($this->year(), $this->user));
+        $this->assertSame(FiscalYear::STATUS_CLOSED, $this->year()->status);
+    }
+
+    public function test_reopening_is_refused_for_a_year_closed_without_a_journal_while_its_profit_and_loss_still_has_a_balance(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->service->close($this->year(), $this->user);
+        // Keadaan data lama: tahun berstatus closed, jurnal penutupnya tidak tercatat pada tahun itu.
+        $this->year()->forceFill(['closing_journal_id' => null])->save();
+
+        try {
+            $this->service->reopen($this->year(), $this->user, 'koreksi');
+            $this->fail('Tahun tertutup tanpa jurnal penutup tetapi bersaldo laba rugi harus ditolak.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('closed_without_journal', $e->reason);
+        }
+
+        $this->assertSame(FiscalYear::STATUS_CLOSED, $this->year()->status);
+        $this->assertSame('hard_closed', $this->lastPeriod()->status);
+        $this->assertSame(0, Journal::query()->whereNotNull('reverses_journal_id')->count());
+    }
+
+    public function test_reopening_fails_closed_when_the_closing_journal_cannot_be_found(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->service->close($this->year(), $this->user);
+        // Kunci asing ditunda sampai commit (yang tidak pernah terjadi di dalam transaksi pembungkus tes).
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        DB::table('fiscal_years')->where('id', $this->year()->id)->update(['closing_journal_id' => '01JNONEXISTENT0000000000000']);
+
+        try {
+            $this->service->reopen($this->year(), $this->user, 'koreksi');
+            $this->fail('Jurnal penutup yang tidak ditemukan harus menolak pembukaan kembali.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('closing_journal_missing', $e->reason);
+        }
+
+        $this->assertSame(FiscalYear::STATUS_CLOSED, $this->year()->status);
+        $this->assertSame('hard_closed', $this->lastPeriod()->status);
+    }
+
+    public function test_reopening_is_refused_when_the_closing_journal_changes_under_the_lock(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $first = $this->service->close($this->year(), $this->user);
+        $this->travelTo(now()->addMinute());
+        $other = Journal::query()->whereKeyNot($first->id)->firstOrFail();
+        $this->fireOnceAfterAccountLock(function () use ($other): void {
+            // Keadaan yang berubah di sela waktu: id jurnal penutup tahun itu berbeda dari yang dilihat sebelum kunci.
+            DB::table('fiscal_years')->where('id', $this->year()->id)->update(['closing_journal_id' => $other->id]);
+        });
+
+        try {
+            $this->service->reopen($this->year(), $this->user, 'koreksi');
+            $this->fail('Id jurnal penutup yang berubah harus menolak pembukaan kembali.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('year_changed', $e->reason);
+        }
+        $this->assertSame('hard_closed', $this->lastPeriod()->status);
+    }
+
+    public function test_reopening_is_refused_while_any_later_year_is_closed_even_when_the_next_one_is_open(): void {
+        $this->periods->generateYear(2025);
+        $this->periods->generateYear(2027);
+        $this->bookProfitYear('2025');
+        $this->softCloseAll('2025');
+        $this->service->close($this->year('2025'), $this->user);
+        // 2026 tetap terbuka; 2027 ditutup tanpa urutan (setting urutan dimatikan sementara).
+        $this->setCloseSequential(false);
+        foreach ($this->year('2027')->periods as $period) {
+            $this->softClosePeriodForTest($period);
+        }
+        $this->givePassingCheckRun($this->lastPeriod('2027'));
+        $this->service->close($this->year('2027'), $this->user);
+        $this->assertSame(FiscalYear::STATUS_OPEN, $this->year('2026')->status);
+
+        try {
+            $this->service->reopen($this->year('2025'), $this->user, 'koreksi');
+            $this->fail('Tahun 2027 yang sudah ditutup seharusnya menahan pembukaan kembali 2025.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('next_year_closed', $e->reason);
+            $this->assertStringContainsString('2027', $e->getMessage());
+        }
+        $this->assertSame(FiscalYear::STATUS_CLOSED, $this->year('2025')->status);
+    }
+
+    public function test_after_reopening_the_remaining_periods_open_one_by_one_from_the_last(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->service->close($this->year(), $this->user);
+        $this->travelTo(now()->addMinute());
+        $this->service->reopen($this->year(), $this->user, 'koreksi');
+        $opener = $this->closerWith(['close_period', 'reopen_period']);
+
+        $last = $this->lastPeriod();
+        $this->periods->reopen($last, $opener, 'buka terakhir');
+        $this->assertSame('open', $last->fresh()->status);
+
+        // Periode ke-11 masih hard close: tidak dapat dibuka sebelum urutannya (dari yang terakhir ke yang terawal).
+        $eleventh = $this->year()->periods()->reorder('end_date', 'desc')->get()[1];
+        $this->assertSame('hard_closed', $eleventh->status);
+        $this->periods->reopen($eleventh, $opener, 'buka ke-11');
+        $this->assertSame('soft_closed', $eleventh->fresh()->status);
+        $this->periods->reopen($eleventh->fresh(), $opener, 'buka ke-11 lagi');
+        $this->assertSame('open', $eleventh->fresh()->status);
+
+        // Periode ke-10 tidak dapat dibuka sebelum yang ke-11 dan ke-12 tidak lagi menghalangi; urutan dijaga.
+        $tenth = $this->year()->periods()->reorder('end_date', 'desc')->get()[2];
+        $this->periods->reopen($tenth, $opener, 'buka ke-10');
+        $this->assertSame('soft_closed', $tenth->fresh()->status);
+    }
+
+    public function test_a_retained_earnings_account_that_cannot_be_used_has_its_own_blocker(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+
+        $this->retained->forceFill(['is_disabled' => true])->save();
+        $codes = $this->blockerCodes($this->service->preview($this->year()));
+        $this->assertContains('retained_earnings_unavailable', $codes);
+        $this->assertNotContains('role_unmapped', $codes);
+
+        $this->retained->forceFill(['is_disabled' => false, 'is_group' => true])->save();
+        $this->assertContains('retained_earnings_unavailable', $this->blockerCodes($this->service->preview($this->year())));
+
+        $this->retained->forceFill(['is_group' => false])->save();
+        $this->retained->delete();
+        $codes = $this->blockerCodes($this->service->preview($this->year()));
+        $this->assertContains('retained_earnings_unavailable', $codes);
+        $this->assertNotContains('role_unmapped', $codes);
+    }
+
+    public function test_the_accounts_to_close_cannot_grow_after_the_locks_are_taken(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $extra = $this->makeAccount('5100', 'Beban Lain', 'expense', 'debit');
+        $this->grantFiscalPeriodPermissions($this->user, ['post_in_soft_closed']);
+        $this->fireOnceAfterAccountLock(function () use ($extra): void {
+            // Posting baru ke akun laba rugi yang belum punya saldo, pada periode yang bukan periode terakhir.
+            $this->book('2026-06-20', $extra, $this->cash, '75');
+        });
+
+        try {
+            $this->service->close($this->year(), $this->user);
+            $this->fail('Akun yang bertambah sesudah kunci harus menolak penutupan.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('preview_changed', $e->reason);
+        }
+
+        $this->assertSame(FiscalYear::STATUS_OPEN, $this->year()->status);
+        $this->assertSame(0, Journal::query()->where('is_closing', true)->count());
+        $this->assertSame(['soft_closed'], $this->year()->periods->pluck('status')->unique()->values()->all());
+    }
+
+    public function test_a_period_reopened_after_the_locks_fails_the_closing_closed(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->fireOnceAfterAccountLock(function (): void {
+            DB::table('fiscal_periods')->where('id', $this->year()->periods()->reorder('start_date')->firstOrFail()->id)->update(['status' => 'open']);
+        });
+
+        try {
+            $this->service->close($this->year(), $this->user);
+            $this->fail('Status periode yang dibaca di bawah kunci harus menahan penutupan.');
+        } catch (YearClosingException $e) {
+            $this->assertSame('period_open', $e->reason);
+        }
+
+        $this->assertSame(FiscalYear::STATUS_OPEN, $this->year()->status);
+        $this->assertSame(0, Journal::query()->where('is_closing', true)->count());
+    }
+
+    public function test_the_year_close_does_not_lock_profit_and_loss_accounts_without_a_balance(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $idle   = $this->makeAccount('5200', 'Beban Tidak Dipakai', 'expense', 'debit');
+        $locked = [];
+        DB::listen(function ($query) use (&$locked): void {
+            if (preg_match('/^select\s+["`]id["`]\s+from\s+["`]accounts["`]\s+where\s+["`]id["`]\s+in/i', $query->sql) === 1) {
+                $locked = [...$locked, ...$query->bindings];
+            }
+        });
+
+        $this->service->close($this->year(), $this->user);
+
+        $this->assertNotContains($idle->id, $locked, 'Akun laba rugi tanpa saldo tidak dikunci.');
+        $this->assertContains($this->revenue->id, $locked);
+        $this->assertContains($this->expense->id, $locked);
+        $this->assertContains($this->retained->id, $locked);
+    }
+
+    public function test_an_account_whose_activity_nets_to_zero_is_not_a_row_of_the_closing_journal(): void {
+        $this->bookProfitYear();
+        $other = $this->makeAccount('5300', 'Beban Dikoreksi', 'expense', 'debit');
+        $this->book('2026-04-01', $other, $this->cash, '100');
+        $this->book('2026-04-02', $this->cash, $other, '100');
+        $this->softCloseAll();
+
+        $preview = $this->service->preview($this->year());
+        $this->assertSame(['4000', '5000'], array_column($preview->rows, 'account_number'));
+
+        $journal = $this->service->close($this->year(), $this->user);
+        $this->assertSame([['3100', '0.00', '1100.00'], ['4000', '1500.00', '0.00'], ['5000', '0.00', '400.00']], $this->lines($journal));
+    }
+
+    public function test_a_balance_below_the_minor_unit_leaves_a_residue_but_the_journal_stays_balanced(): void {
+        $this->book('2026-03-15', $this->cash, $this->revenue, '1000');
+        $revenueLine = DB::table('general_ledgers')->where('account_id', $this->revenue->id)->first();
+        // Baris lama dengan pecahan di bawah minor unit (layanan jurnal sendiri selalu membulatkan ke minor unit).
+        DB::table('general_ledgers')->where('id', $revenueLine->id)->update(['credit' => '1000.0040']);
+        $this->softCloseAll();
+
+        $journal = $this->service->close($this->year(), $this->user);
+
+        $this->assertSame([['3100', '0.00', '1000.00'], ['4000', '1000.00', '0.00']], $this->lines($journal));
+        $this->assertSame((float) $journal->total_debit, (float) $journal->total_credit);
+        $residue = (float) DB::table('report_ledger_line_view')->where('report_type', 'profit_and_loss')->where('account_number', '4000')->selectRaw('SUM(debit) - SUM(credit) as balance')->value('balance');
+        $this->assertEqualsWithDelta(-0.004, $residue, 0.00001, 'Batas yang diketahui: residu di bawah minor unit tersisa pada akunnya.');
+        $this->assertLessThan(0.005, abs($residue));
+    }
+
+    public function test_the_audit_log_of_the_closing_keeps_the_company_wide_profit_out(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $journal = $this->service->close($this->year(), $this->user);
+
+        $log = Log::query()->where('action', YearEndClosingService::ACTION_CLOSED)->where('loggable_id', $this->year()->id)->firstOrFail();
+
+        $this->assertStringNotContainsString('net_profit', json_encode($log->getAttributes(), JSON_THROW_ON_ERROR));
+        $this->assertStringContainsString($journal->id, json_encode($log->getAttributes(), JSON_THROW_ON_ERROR));
+    }
+
+    public function test_turning_off_period_enforcement_is_refused_while_a_year_is_closed(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->service->close($this->year(), $this->user);
+
+        try {
+            $this->switchPeriodEnforcement(false);
+            $this->fail('Penegakan tidak boleh dimatikan selama ada tahun tertutup.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('enforce_fiscal_period', $e->errors());
+            $this->assertStringContainsString('2026', $e->errors()['enforce_fiscal_period'][0]);
+        }
+        $this->assertTrue($this->periods->enforcesPeriods());
+
+        // Menyimpan nilai yang sama tetap boleh, dan setelah tahunnya dibuka kembali penegakan boleh dimatikan.
+        $this->switchPeriodEnforcement(true);
+        $this->travelTo(now()->addMinute());
+        $this->service->reopen($this->year(), $this->user, 'koreksi');
+        $this->switchPeriodEnforcement(false);
+        $this->assertFalse($this->periods->enforcesPeriods());
+    }
+
+    /**
+     * Menjalankan `$callback` sekali, tepat sesudah pernyataan pengunci akun pertama milik layanan (tiruan sela waktu antara
+     * kunci akun dan pembacaan sesudahnya; SQLite hanya satu koneksi, jadi tiruan ini menguji bentuk kodenya).
+     */
+    private function fireOnceAfterAccountLock(callable $callback): void {
+        $fired = false;
+        DB::listen(function ($query) use (&$fired, $callback): void {
+            if ($fired || preg_match('/^select\s+["`]id["`]\s+from\s+["`]accounts["`]\s+where\s+["`]id["`]\s+in/i', $query->sql) !== 1) {
+                return;
+            }
+            $fired = true;
+            $callback();
+        });
+    }
+
     private function closerWith(array $permissions): User {
         $user = User::factory()->create();
         $this->grantFiscalPeriodPermissions($user, $permissions);

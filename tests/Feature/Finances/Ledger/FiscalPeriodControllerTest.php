@@ -290,6 +290,19 @@ class FiscalPeriodControllerTest extends TestCase {
         $this->assertTrue((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
     }
 
+    public function test_enforcement_cannot_be_turned_off_while_a_fiscal_year_is_closed(): void {
+        $year = $this->periods->generateYear(2026);
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => true])->assertRedirect();
+        $year->forceFill(['status' => FiscalYear::STATUS_CLOSED])->save();
+
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertSessionHasErrors('enforce_fiscal_period');
+        $this->assertTrue((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
+
+        $year->forceFill(['status' => FiscalYear::STATUS_OPEN])->save();
+        $this->actingWith(['select', 'close_period'], ['write'])->put(route('fiscalPeriods.enforcement'), ['enforce_fiscal_period' => false])->assertRedirect();
+        $this->assertFalse((bool) app(SettingsService::class)->getForRead(FinanceSetting::class)->enforce_fiscal_period);
+    }
+
     public function test_index_reports_can_enforce_only_with_both_write_and_close_period(): void {
         $this->actingWith(['select'], ['write'])->get(route('fiscalPeriods.index'))
             ->assertInertia(fn ($page) => $page->where('canEnforce', false));

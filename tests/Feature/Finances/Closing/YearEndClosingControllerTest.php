@@ -10,6 +10,7 @@ use App\Models\Finances\FiscalYear;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\YearEndClosing;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Closing\YearEndClosingService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalDraft;
@@ -18,6 +19,9 @@ use App\Services\Finances\Ledger\JournalService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DeskSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -151,10 +155,36 @@ class YearEndClosingControllerTest extends TestCase {
         $this->assertNull($preview['net_profit']);
         $this->assertNull($preview['fingerprint']);
         $this->assertSame([false, false], [$props['canClose'], $props['canReopen']]);
-        $this->assertSame(2, $preview['account_count']);
+        $this->assertNull($preview['account_count'], 'Jumlah akun mencakup semua cabang.');
+        $this->assertNull($preview['retained_account'], 'Nomor akun laba ditahan mencakup semua cabang.');
 
         $this->post(route('yearEndClosings.close', $this->year()->id), ['fingerprint' => str_repeat('a', 64)])->assertForbidden();
         $this->post(route('yearEndClosings.reopen', $this->year()->id), ['reason' => 'x'])->assertForbidden();
+    }
+
+    public function test_branch_limited_users_do_not_receive_account_numbers_in_blockers(): void {
+        $this->actingWith(['select', 'read', 'close', 'reopen']);
+        $this->makeClosable();
+        $this->expense->forceFill(['is_disabled' => true])->save();
+
+        $unrestricted = collect($this->props('?year=' . $this->year()->id)['preview']['blockers'])->firstWhere('code', 'accounts_unavailable');
+        $this->assertStringContainsString('5000', $unrestricted['message']);
+
+        $this->user->branches()->detach();
+        BranchScopeCache::forget();
+        $limited = collect($this->props('?year=' . $this->year()->id)['preview']['blockers'])->firstWhere('code', 'accounts_unavailable');
+
+        $this->assertNotNull($limited);
+        $this->assertStringNotContainsString('5000', $limited['message']);
+        $this->assertNotSame($unrestricted['message'], $limited['message']);
+    }
+
+    public function test_the_preview_page_is_rate_limited_per_user(): void {
+        $route = Route::getRoutes()->getByName('yearEndClosings.index');
+
+        $this->assertContains('throttle:yearEndClosingPreview', $route->gatherMiddleware());
+        $limit = RateLimiter::limiter('yearEndClosingPreview')(Request::create('/yearEndClosings'));
+        $this->assertSame(30, $limit->maxAttempts);
     }
 
     public function test_closing_needs_the_close_permission_and_a_valid_fingerprint(): void {

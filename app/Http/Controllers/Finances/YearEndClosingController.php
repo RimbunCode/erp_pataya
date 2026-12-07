@@ -34,7 +34,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * Tidak ada nilai uang, akun, atau status dari request: yang diterima hanya id tahun (diverifikasi server lewat rute),
  * sidik jari pratinjau, dan alasan (maksimal 1000 karakter). Penutupan memuat saldo seluruh cabang, jadi angka per akun
  * dan laba bersih hanya dikirim bagi pengguna tanpa batas cabang, dan aksi tutup dan buka kembali hanya untuk mereka
- * (usulan U-6-41); pengguna berbatas cabang hanya melihat status, periode, dan penghalang.
+ * (U-6-41, disetujui pemilik produk 7 Desember 2026); pengguna berbatas cabang hanya melihat status, periode, dan
+ * penghalang tanpa nomor akun. Pratinjau menjumlahkan seluruh baris laba rugi tahun itu, jadi halaman dibatasi lajunya
+ * (`throttle:yearEndClosingPreview`).
  */
 class YearEndClosingController extends Controller {
     private const HISTORY_LIMIT = 50;
@@ -54,7 +56,7 @@ class YearEndClosingController extends Controller {
     public function index(Request $request, YearEndClosingService $service, FinanceBranchAccess $branches): Response {
         Inertia::share(['breadcrumbs' => [['name' => 'finances.yearEndClosing.title']]]);
 
-        $years    = FiscalYear::query()->with('periods')->orderByDesc('start_date')->get();
+        $years    = FiscalYear::query()->orderByDesc('start_date')->get();
         $canRead  = $this->hasPermission('read');
         $detail   = $branches->allowedBranchIds() === null;
         $selected = $this->resolveSelected($request->query('year'), $years);
@@ -121,13 +123,14 @@ class YearEndClosingController extends Controller {
      */
     private function previewPayload(ClosingPreview $preview, bool $detail): array {
         return [
-            'year'             => ['id' => $preview->year->getKey(), 'name' => $preview->year->name, 'status' => $preview->year->status],
-            'closing_date'     => $preview->closingDate,
-            'already_closed'   => $preview->alreadyClosed,
-            'needs_journal'    => $preview->needsJournal(),
-            'account_count'    => $preview->accountCount(),
-            'retained_account' => $preview->retainedAccountLabel,
-            'blockers'         => array_map(fn (array $blocker): array => ['code' => $blocker['code'], 'message' => __("finances/yearEndClosing.errors.{$blocker['code']}", $blocker['replace'])], $preview->blockers),
+            'year'           => ['id' => $preview->year->getKey(), 'name' => $preview->year->name, 'status' => $preview->year->status],
+            'closing_date'   => $preview->closingDate,
+            'already_closed' => $preview->alreadyClosed,
+            'needs_journal'  => $preview->needsJournal(),
+            // Jumlah dan nomor akun mencakup semua cabang: hanya bagi pengguna tanpa batas cabang (U-6-41).
+            'account_count'    => $detail ? $preview->accountCount() : null,
+            'retained_account' => $detail ? $preview->retainedAccountLabel : null,
+            'blockers'         => array_map(fn (array $blocker): array => $this->blockerPayload($blocker, $detail), $preview->blockers),
             'can_close'        => $preview->canClose(),
             'periods'          => array_map(fn (array $period): array => ['id' => $period['id'], 'name' => $period['name'], 'status' => $period['status']], $preview->periods),
             'detail_visible'   => $detail,
@@ -143,6 +146,18 @@ class YearEndClosingController extends Controller {
             // Sidik jari hanya bagi pengguna yang dapat menutup tahun itu; yang lain tidak membutuhkannya.
             'fingerprint' => $detail && $this->hasPermission('close') ? $preview->fingerprint() : null,
         ];
+    }
+
+    /**
+     * Satu penghalang untuk tampilan. Bagi pengguna berbatas cabang, daftar nomor akun tidak ikut (lintas cabang).
+     *
+     * @param  array{code: string, replace: array<string, scalar>}  $blocker
+     * @return array{code: string, message: string}
+     */
+    private function blockerPayload(array $blocker, bool $detail): array {
+        $key = $blocker['code'] === 'accounts_unavailable' && ! $detail ? 'accounts_unavailable_hidden' : $blocker['code'];
+
+        return ['code' => $blocker['code'], 'message' => __("finances/yearEndClosing.errors.{$key}", $blocker['replace'])];
     }
 
     /**

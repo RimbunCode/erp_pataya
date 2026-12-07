@@ -190,11 +190,16 @@ describe("Finances/YearEndClosing/Index", () => {
         net_profit: null,
         rows: null,
         fingerprint: null,
+        account_count: null,
+        retained_account: null,
         blockers: [{ code: "period_open", message: "Periode masih terbuka" }],
       }),
     });
 
     expect(screen.getByTestId("detail-hidden")).toBeInTheDocument();
+    // Jumlah dan nomor akun mencakup semua cabang: tidak tampil (juga bukan "belum dipetakan").
+    expect(screen.queryByTestId("account-count")).toBeNull();
+    expect(screen.queryByTestId("retained-account")).toBeNull();
     expect(screen.queryByTestId("account-row")).toBeNull();
     expect(screen.queryByTestId("net-result")).toBeNull();
     expect(screen.queryByTestId("actions")).toBeNull();

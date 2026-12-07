@@ -53,6 +53,21 @@ class FinanceSetting extends ModuleSetting {
     protected static function booted(): void {
         parent::booted();
 
+        // Penegakan periode tidak boleh dimatikan selama ada tahun buku yang `closed` (keputusan pemilik produk 7 Desember
+        // 2026): tanpa penegakan, `hard_closed` tidak menahan posting dan saldo laba rugi tahun tertutup dapat bergeser.
+        static::saving(function (self $setting): void {
+            if (! $setting->exists || ! $setting->isDirty('enforce_fiscal_period') || $setting->enforce_fiscal_period || ! (bool) $setting->getOriginal('enforce_fiscal_period')) {
+                return;
+            }
+
+            $closed = FiscalYear::query()->where('status', FiscalYear::STATUS_CLOSED)->orderBy('start_date')->pluck('name');
+            if ($closed->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'enforce_fiscal_period' => __('finances/fiscalPeriod.errors.enforcement_year_closed', ['years' => $closed->take(5)->implode(', ')]),
+                ]);
+            }
+        });
+
         static::saving(function (self $setting): void {
             if (! $setting->isDirty('payment_tolerance')) {
                 return;

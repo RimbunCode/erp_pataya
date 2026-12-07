@@ -35,6 +35,7 @@ return [
         'previous_period_open'      => 'Period :previous is still open; close periods in order before closing :period.',
         'later_period_closed'       => 'Period :later after :period is still closed; reopen periods starting from the latest one.',
         'year_closed'               => 'Fiscal year :year is closed; reopen the year on the Year End Closing page before reopening period :period.',
+        'enforcement_year_closed'   => 'Fiscal period enforcement cannot be turned off while a fiscal year is closed (:years). Reopen that year on the Year End Closing page first.',
         'hard_close_needs_run'      => 'Period :period needs a finished pre-close check run before it can be hard closed.',
         'hard_close_run_failed'     => 'The latest pre-close check run for period :period has blocking failures; fix them and run the checks again.',
         'hard_close_run_incomplete' => 'The latest pre-close check run for period :period does not cover every blocking check; run the checks again.',

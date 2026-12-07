@@ -198,6 +198,86 @@ describe("Report/TrialBalance", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("tanpa jurnal penutup pada rentang, kolom jurnal penutup tidak tampil", () => {
+    render(<TrialBalance />);
+
+    expect(
+      screen.queryByText("report.finance.columns.closing_entry_debit"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("report.finance.columns.closing_entry_credit"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("dengan jurnal penutup pada rentang, kolom dan totalnya tampil di antara mutasi dan saldo akhir", () => {
+    setProps({
+      hasClosingEntries: true,
+      rows: [
+        {
+          ...row("d", null, 0, "4100", "Penjualan", false, "0.0000"),
+          balanceType: "credit",
+          debit: "0.0000",
+          credit: "500.0000",
+          closing_entry_debit: "500.0000",
+          closing_entry_credit: "0.0000",
+        },
+        {
+          ...row("e", null, 0, "3100", "Laba Ditahan", false, "350.0000"),
+          balanceType: "credit",
+          debit: "0.0000",
+          closing_entry_debit: "0.0000",
+          closing_entry_credit: "350.0000",
+        },
+      ],
+      totals: {
+        debit: "0.0000",
+        credit: "500.0000",
+        closing_entry_debit: "500.0000",
+        closing_entry_credit: "350.0000",
+      },
+    });
+    render(<TrialBalance />);
+
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      "report.finance.columns.account_name",
+      "report.finance.columns.balance_type",
+      "report.finance.columns.opening",
+      "report.finance.columns.debit",
+      "report.finance.columns.credit",
+      "report.finance.columns.closing_entry_debit",
+      "report.finance.columns.closing_entry_credit",
+      "report.finance.columns.closing",
+    ]);
+    const penjualan = screen.getByText("4100 - Penjualan").closest("tr");
+    const cells = within(penjualan)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+    expect(cells.slice(2)).toEqual([
+      "0,00",
+      "0,00",
+      "500,00",
+      "500,00",
+      "0,00",
+      "0,00",
+    ]);
+    const footer = screen.getAllByRole("row").at(-1);
+    expect(
+      within(footer)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      "report.finance.total",
+      "0,00",
+      "500,00",
+      "500,00",
+      "350,00",
+      "",
+    ]);
+  });
+
   it("dapat dirender di server tanpa window", () => {
     vi.stubGlobal("route", (name, params) =>
       params?.account_id ? `/server/${params.account_id}` : `/server/${name}`,

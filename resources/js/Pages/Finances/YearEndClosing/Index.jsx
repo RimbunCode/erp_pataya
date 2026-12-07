@@ -185,21 +185,27 @@ export default function Index({
                     </dt>
                     <dd>{preview.closing_date}</dd>
                   </div>
-                  <div className="flex gap-2">
-                    <dt className="text-muted-foreground">
-                      {t("finances.yearEndClosing.preview.retained")}
-                    </dt>
-                    <dd data-testid="retained-account">
-                      {preview.retained_account ??
-                        t("finances.yearEndClosing.preview.retained_none")}
-                    </dd>
-                  </div>
-                  <div className="flex gap-2">
-                    <dt className="text-muted-foreground">
-                      {t("finances.yearEndClosing.preview.accounts")}
-                    </dt>
-                    <dd data-testid="account-count">{preview.account_count}</dd>
-                  </div>
+                  {preview.detail_visible && (
+                    <>
+                      <div className="flex gap-2">
+                        <dt className="text-muted-foreground">
+                          {t("finances.yearEndClosing.preview.retained")}
+                        </dt>
+                        <dd data-testid="retained-account">
+                          {preview.retained_account ??
+                            t("finances.yearEndClosing.preview.retained_none")}
+                        </dd>
+                      </div>
+                      <div className="flex gap-2">
+                        <dt className="text-muted-foreground">
+                          {t("finances.yearEndClosing.preview.accounts")}
+                        </dt>
+                        <dd data-testid="account-count">
+                          {preview.account_count}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   {netKey !== null && (
                     <div className="flex gap-2">
                       <dt className="text-muted-foreground">

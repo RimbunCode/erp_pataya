@@ -61,9 +61,11 @@ class TrialBalanceReportController extends Controller {
                 'own'         => $node->ownAmounts,
                 ...$node->amounts,
             ], $statement->nodes()),
-            'totals'  => $statement->totals,
-            'checks'  => $result['checks'],
-            'notices' => $result['notices'],
+            'totals' => $statement->totals,
+            // Kolom jurnal penutup tahun buku (D-4) tampil bila rentang memuatnya.
+            'hasClosingEntries' => $statement->hasClosingEntries(),
+            'checks'            => $result['checks'],
+            'notices'           => $result['notices'],
         ]);
     }
 }

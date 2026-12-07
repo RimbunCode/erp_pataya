@@ -7,7 +7,6 @@ use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
 use App\Traits\HasBranch;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Baris jurnal untuk laporan keuangan (Finance Fase 5, Requirement 1): pembacaan read-only atas view
@@ -95,14 +94,6 @@ class LedgerLineRow extends Model {
             'ignore' => true,
         ],
     ];
-
-    /**
-     * Baris jurnal penutup tahun buku dikecualikan (Finance Fase 6, Requirement 6.7): isi Laba Rugi, mutasi Neraca Saldo,
-     * dan Arus Kas tidak memuatnya secara bawaan.
-     */
-    public function scopeExcludeClosing(Builder $query, bool $exclude = true): Builder {
-        return $exclude ? $query->where($query->getModel()->qualifyColumn('is_closing'), 0) : $query;
-    }
 
     public static function getDefaultSortColumn(): string {
         return 'transaction_date';

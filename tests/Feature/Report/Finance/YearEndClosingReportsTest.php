@@ -209,6 +209,75 @@ class YearEndClosingReportsTest extends TestCase {
         $this->assertSame('350.0000', $included[$this->id('3100')]['credit']);
     }
 
+    public function test_trial_balance_closing_column_is_the_real_ledger_balance_with_the_closing_journal_in_its_own_columns(): void {
+        $this->closeYear2026();
+
+        $props = $this->props('reports.trialBalance', self::YEAR_2026);
+        $rows  = $this->rows($props);
+
+        $this->assertTrue($props['hasClosingEntries']);
+        $this->assertSame([], $this->failures($props));
+        // Pendapatan: mutasi tanpa penutup 500 kredit, penutup 500 debit, saldo akhir nol (saldo buku besar sebenarnya).
+        $this->assertSame(['500.0000', '0.0000', '500.0000', '0.0000'], [$rows[$this->id('4100')]['credit'], $rows[$this->id('4100')]['debit'], $rows[$this->id('4100')]['closing_entry_debit'], $rows[$this->id('4100')]['closing_entry_credit']]);
+        $this->assertSame('0.0000', $rows[$this->id('4100')]['closing']);
+        $this->assertSame('0.0000', $rows[$this->id('5100')]['closing']);
+        // Laba ditahan: tanpa mutasi, penutup 350 kredit, saldo akhir 350.
+        $this->assertSame(['0.0000', '0.0000', '0.0000', '350.0000', '350.0000'], [$rows[$this->id('3100')]['opening'], $rows[$this->id('3100')]['debit'], $rows[$this->id('3100')]['closing_entry_debit'], $rows[$this->id('3100')]['closing_entry_credit'], $rows[$this->id('3100')]['closing']]);
+        $this->assertSame(['500.0000', '500.0000'], [$props['totals']['closing_entry_debit'], $props['totals']['closing_entry_credit']]);
+        $this->assertContains('closing_entry_debit', array_column($props['kpi'], 'key'));
+    }
+
+    public function test_the_trial_balance_balance_sheet_and_ledger_agree_on_the_closing_balance_of_a_closed_year(): void {
+        $this->closeYear2026();
+
+        $trial   = $this->rows($this->props('reports.trialBalance', self::YEAR_2026));
+        $balance = $this->rows($this->props('reports.balanceSheet', ['as_of' => '2026-12-31']));
+
+        $this->assertSame($balance[$this->id('3100')]['amount'], $trial[$this->id('3100')]['closing']);
+        $this->assertSame($balance[$this->id('1100')]['amount'], $trial[$this->id('1100')]['closing']);
+    }
+
+    public function test_trial_balance_rows_satisfy_opening_plus_movement_plus_closing_entries_equals_closing_balance(): void {
+        $this->closeYear2026();
+        $reader = app(BalanceReader::class);
+
+        foreach ([new DateRange('2026-01-01', '2026-12-31'), new DateRange('2026-12-01', '2027-03-31'), new DateRange('2027-01-01', '2027-12-31'), new DateRange(null, null)] as $range) {
+            foreach ($reader->trialBalance($range, null, true, null, true) as $row) {
+                $expected = bcsub(bcadd(bcadd($row['opening_balance'], $row['debit'], 4), $row['closing_entry_debit'], 4), bcadd($row['credit'], $row['closing_entry_credit'], 4), 4);
+                $this->assertSame($expected, $row['closing_balance'], "{$range->from} s.d. {$range->to}, akun {$row['account_id']}");
+            }
+        }
+    }
+
+    public function test_the_closing_columns_are_absent_without_a_closing_journal_in_the_range_or_when_it_is_included(): void {
+        $this->closeYear2026();
+
+        $next = $this->props('reports.trialBalance', self::YEAR_2027);
+        $this->assertFalse($next['hasClosingEntries']);
+        $this->assertNotContains('closing_entry_debit', array_column($next['kpi'], 'key'));
+
+        $included = $this->props('reports.trialBalance', [...self::YEAR_2026, 'include_closing' => '1']);
+        $this->assertFalse($included['hasClosingEntries']);
+        $this->assertSame('350.0000', $this->rows($included)[$this->id('3100')]['closing']);
+
+        $this->assertArrayNotHasKey('closing_entry_debit', array_values(app(BalanceReader::class)->trialBalance(new DateRange('2026-01-01', '2026-12-31'), null, true, null, false))[0]);
+    }
+
+    public function test_the_trial_balance_export_carries_the_closing_columns_only_when_the_range_has_them(): void {
+        $this->closeYear2026();
+
+        $with  = $this->actingWithAccess()->downloadCsv('trial_balance', self::YEAR_2026);
+        $table = array_values(array_filter($this->csvRows($with), fn (array $cells) => \count($cells) === 10));
+        $this->assertStringContainsString(__('report.finance.columns.closing_entry_debit'), $with);
+        $this->assertNotSame([], $table);
+        $retained = array_values(array_filter($table, fn (array $cells) => $cells[0] === '3100'));
+        $this->assertSame(['3100', 'Laba Ditahan', '0', 'Kredit', '0.00', '0.00', '0.00', '0.00', '350.00', '350.00'], \count($retained) === 1 ? $retained[0] : []);
+
+        $without = $this->actingWithAccess()->downloadCsv('trial_balance', self::YEAR_2027);
+        $this->assertStringNotContainsString(__('report.finance.columns.closing_entry_debit'), $without);
+        $this->assertSame([], array_filter($this->csvRows($without), fn (array $cells) => \count($cells) === 10));
+    }
+
     public function test_the_next_year_trial_balance_opens_with_zero_profit_and_loss_and_the_retained_profit(): void {
         $this->closeYear2026();
 
@@ -256,6 +325,27 @@ class YearEndClosingReportsTest extends TestCase {
         $this->assertSame(FinanceConsistencyChecker::FAILED, $compare(false), 'Laba tahun tertutup terbaca nol pada isi, tetapi pembanding mandiri membacanya 350.');
     }
 
+    public function test_the_cash_flow_consistency_check_fails_when_the_exclusion_on_the_report_content_is_dropped(): void {
+        $this->closeYear2026();
+        $range    = new DateRange('2026-01-01', '2026-12-31');
+        $balances = app(BalanceReader::class);
+
+        $compare = function (bool $excludeInContent) use ($range, $balances): string {
+            // Isi Arus Kas dibangun dari saldo yang pengecualiannya dilepas (atau dipasang); pembanding mengecualikan sendiri.
+            $statement = app(FinancialStatementBuilder::class)->cashFlow([$balances->trialBalance($range, null, true, null, $excludeInContent)], false);
+            $results   = app(FinanceConsistencyChecker::class)->cashFlowEarnings([[
+                'label'    => '2026',
+                'expected' => app(LedgerEarnings::class)->net($range, null, true, true),
+                'actual'   => $statement->total('net_profit', 0),
+            ]]);
+
+            return $results[0]['status'];
+        };
+
+        $this->assertSame(FinanceConsistencyChecker::OK, $compare(true));
+        $this->assertSame(FinanceConsistencyChecker::FAILED, $compare(false), 'Laba bersih Arus Kas tahun tertutup terbaca nol pada isi, tetapi pembanding mandiri membacanya 350.');
+    }
+
     // ------------------------------------------------------------------ view laporan
 
     public function test_the_ledger_line_view_flags_closing_journal_lines_only(): void {
@@ -264,6 +354,16 @@ class YearEndClosingReportsTest extends TestCase {
 
         $this->assertSame([1], DB::table('report_ledger_line_view')->where('journal_id', $journal->id)->pluck('is_closing')->map(fn ($flag): int => (int) $flag)->unique()->values()->all());
         $this->assertSame([0], DB::table('report_ledger_line_view')->where('journal_id', '!=', $journal->id)->pluck('is_closing')->map(fn ($flag): int => (int) $flag)->unique()->values()->all());
+    }
+
+    public function test_the_ledger_line_view_gets_and_loses_the_closing_column_with_its_migration(): void {
+        $this->assertTrue(Schema::hasColumn('report_ledger_line_view', 'is_closing'));
+        $migration = require base_path('database/migrations/2026_12_08_100001_add_is_closing_to_report_ledger_line_view.php');
+
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('report_ledger_line_view', 'is_closing'));
+        $migration->up();
+        $this->assertTrue(Schema::hasColumn('report_ledger_line_view', 'is_closing'));
     }
 
     // ------------------------------------------------------------------ jalur proyeksi
