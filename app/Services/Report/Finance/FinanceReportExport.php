@@ -50,6 +50,11 @@ final class FinanceReportExport {
             $kpi[__("report.finance.trial_balance.kpi.{$key}")] = new ExportAmount($value);
         }
 
+        // Kolom jurnal penutup tahun buku (D-4) hanya ada bila rentang memuat jurnal penutup yang dipisah dari mutasi.
+        if (! $statement->hasClosingEntries()) {
+            $definition = $definition->withColumns(array_diff_key($definition->columns, ['closing_entry_debit' => true, 'closing_entry_credit' => true]));
+        }
+
         $rows = collect($statement->nodes())->flatMap(function (StatementNode $node): array {
             $rows = [$this->trialBalanceRow($node, $node->label, $node->level, $node->amounts)];
             if ($node->ownAmounts !== null) {
@@ -60,14 +65,16 @@ final class FinanceReportExport {
 
             return $rows;
         })->push((object) [
-            'account_number' => null,
-            'account_name'   => __('report.finance.total'),
-            'level'          => null,
-            'balance_type'   => null,
-            'opening'        => null,
-            'debit'          => new ExportAmount($statement->totals['debit']),
-            'credit'         => new ExportAmount($statement->totals['credit']),
-            'closing'        => null,
+            'account_number'       => null,
+            'account_name'         => __('report.finance.total'),
+            'level'                => null,
+            'balance_type'         => null,
+            'opening'              => null,
+            'debit'                => new ExportAmount($statement->totals['debit']),
+            'credit'               => new ExportAmount($statement->totals['credit']),
+            'closing_entry_debit'  => new ExportAmount($statement->totals['closing_entry_debit'] ?? '0'),
+            'closing_entry_credit' => new ExportAmount($statement->totals['closing_entry_credit'] ?? '0'),
+            'closing'              => null,
         ]);
 
         if ($format === 'csv') {
@@ -152,7 +159,7 @@ final class FinanceReportExport {
     public function taxSummary(TaxSummaryFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
         $report = $this->taxSummary->build($filter, $permissions);
         if (! $report['documentAccess']['sales'] && ! $report['documentAccess']['purchase']) {
-            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(['dpp', 'document'])));
+            $definition = $definition->withColumns(array_diff_key($definition->columns, array_flip(['dpp', 'document'])));
         }
 
         $amount = fn (?string $value): ?ExportAmount => $value === null ? null : new ExportAmount($value);
@@ -224,7 +231,7 @@ final class FinanceReportExport {
 
         $ledgerDetail = ReportAccess::canReadLedger($permissions);
         if (! $ledgerDetail) {
-            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
+            $definition = $definition->withColumns(array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
         }
 
         // Satu transaksi agar ringkasan dan baris yang dibaca per potongan berasal dari keadaan yang sama.
@@ -301,26 +308,7 @@ final class FinanceReportExport {
      * @param  array<string, string>  $labels
      */
     private function withColumnLabels(ReportDefinition $definition, array $labels): ReportDefinition {
-        return $this->withColumns($definition, array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
-    }
-
-    /**
-     * @param  array<string, string>  $columns  atribut baris => label kolom
-     */
-    private function withColumns(ReportDefinition $definition, array $columns): ReportDefinition {
-        return new ReportDefinition(
-            key: $definition->key,
-            title: $definition->title,
-            permissionModel: $definition->permissionModel,
-            rowModel: $definition->rowModel,
-            filterKeys: $definition->filterKeys,
-            makeFilter: $definition->makeFilter,
-            kpi: $definition->kpi,
-            recount: $definition->recount,
-            kpiLabels: $definition->kpiLabels,
-            columns: $columns,
-            download: $definition->download,
-        );
+        return $definition->withColumns(array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
     }
 
     /**
@@ -381,14 +369,16 @@ final class FinanceReportExport {
      */
     private function trialBalanceRow(StatementNode $node, string $name, int $level, array $amounts): object {
         return (object) [
-            'account_number' => new ExportText($node->code),
-            'account_name'   => new ExportText($name, $level),
-            'level'          => $level,
-            'balance_type'   => __("report.finance.balance_type.{$node->balanceType}"),
-            'opening'        => new ExportAmount($amounts['opening']),
-            'debit'          => new ExportAmount($amounts['debit']),
-            'credit'         => new ExportAmount($amounts['credit']),
-            'closing'        => new ExportAmount($amounts['closing']),
+            'account_number'       => new ExportText($node->code),
+            'account_name'         => new ExportText($name, $level),
+            'level'                => $level,
+            'balance_type'         => __("report.finance.balance_type.{$node->balanceType}"),
+            'opening'              => new ExportAmount($amounts['opening']),
+            'debit'                => new ExportAmount($amounts['debit']),
+            'credit'               => new ExportAmount($amounts['credit']),
+            'closing_entry_debit'  => new ExportAmount($amounts['closing_entry_debit'] ?? '0'),
+            'closing_entry_credit' => new ExportAmount($amounts['closing_entry_credit'] ?? '0'),
+            'closing'              => new ExportAmount($amounts['closing']),
         ];
     }
 

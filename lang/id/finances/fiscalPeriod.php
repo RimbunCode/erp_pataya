@@ -34,6 +34,8 @@ return [
         'permission_required'       => 'Anda memerlukan izin :permission untuk aksi ini.',
         'previous_period_open'      => 'Periode :previous masih terbuka; tutup periode secara berurutan sebelum menutup :period.',
         'later_period_closed'       => 'Periode :later setelah :period masih tertutup; buka kembali mulai dari periode yang terakhir.',
+        'year_closed'               => 'Tahun buku :year sudah ditutup; buka kembali tahun itu lewat halaman Tutup Tahun sebelum membuka kembali periode :period.',
+        'enforcement_year_closed'   => 'Penegakan periode fiskal tidak dapat dimatikan selama ada tahun buku yang sudah ditutup (:years). Buka kembali tahun itu lewat halaman Tutup Tahun lebih dulu.',
         'hard_close_needs_run'      => 'Periode :period perlu satu putaran pemeriksaan pra-penutupan yang sudah selesai sebelum di-hard close.',
         'hard_close_run_failed'     => 'Putaran pemeriksaan pra-penutupan terbaru periode :period memuat kegagalan yang menghalangi; perbaiki lalu jalankan pemeriksaan lagi.',
         'hard_close_run_incomplete' => 'Putaran pemeriksaan pra-penutupan terbaru periode :period tidak mencakup semua pemeriksaan blocking; jalankan pemeriksaan lagi.',

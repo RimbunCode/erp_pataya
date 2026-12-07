@@ -29,6 +29,7 @@ class LedgerLineRow extends Model {
         'credit'            => 'decimal:4',
         'journal_missing'   => 'boolean',
         'legacy_unbalanced' => 'boolean',
+        'is_closing'        => 'boolean',
     ];
     protected $configColumns = [
         'transaction_date' => [
@@ -87,6 +88,9 @@ class LedgerLineRow extends Model {
             'ignore' => true,
         ],
         'tax_rule_version_id' => [
+            'ignore' => true,
+        ],
+        'is_closing' => [
             'ignore' => true,
         ],
     ];

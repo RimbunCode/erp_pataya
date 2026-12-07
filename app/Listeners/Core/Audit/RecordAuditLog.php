@@ -27,6 +27,9 @@ class RecordAuditLog {
         // Finance Fase 6: revaluasi unrealized FX (Requirement 4, 8.4).
         'fx_revaluation_posted'   => ['en' => ':user posted this FX revaluation',   'id' => ':user telah memposting revaluasi kurs ini'],
         'fx_revaluation_reversed' => ['en' => ':user reversed this FX revaluation', 'id' => ':user telah membalik revaluasi kurs ini'],
+        // Finance Fase 6: penutupan dan pembukaan kembali tahun buku (Requirement 6, 7.2, 8.4).
+        'year_end_closed'   => ['en' => ':user closed this fiscal year',   'id' => ':user telah menutup tahun buku ini'],
+        'year_end_reopened' => ['en' => ':user reopened this fiscal year', 'id' => ':user telah membuka kembali tahun buku ini'],
         // Finance Fase 2: aktivasi dan pensiun Posting Profile (Requirement 2.6).
         'activated' => ['en' => ':user activated this',       'id' => ':user telah mengaktifkan ini'],
         'retired'   => ['en' => ':user retired this',         'id' => ':user telah memensiunkan ini'],

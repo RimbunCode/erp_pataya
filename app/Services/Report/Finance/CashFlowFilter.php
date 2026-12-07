@@ -10,6 +10,9 @@ final class CashFlowFilter extends ComparativePeriodFilter {
     /** Kunci parameter query yang dibaca halaman dan ekspor. */
     public const KEYS = [...self::BASE_KEYS, 'compare_from', 'compare_to'];
 
+    /** Seluruh kunci yang dibaca halaman dan ekspor: populasi ditambah opsi jurnal penutup (Requirement 6.7). */
+    public const REQUEST_KEYS = [...self::KEYS, 'include_closing'];
+
     /**
      * @param  array<string, string|null>  $values  nilai dari ReportFilterStore
      */

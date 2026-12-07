@@ -190,12 +190,129 @@ describe("Report/TrialBalance", () => {
     );
   });
 
+  it("saldo akun induk sendiri memuat jurnal penutup bila rentang memuatnya, agar aritmetikanya cocok", () => {
+    setProps({
+      hasClosingEntries: true,
+      rows: [
+        {
+          ...row("a", null, 0, "4000", "Pendapatan", true, "0.0000"),
+          balanceType: "credit",
+          closing_entry_debit: "500.0000",
+          closing_entry_credit: "0.0000",
+          own: {
+            opening: "0.0000",
+            debit: "0.0000",
+            credit: "100.0000",
+            closing_entry_debit: "100.0000",
+            closing_entry_credit: "0.0000",
+            closing: "0.0000",
+          },
+        },
+        row("b", "a", 1, "4100", "Penjualan", false, "0.0000"),
+      ],
+      totals: {
+        debit: "0.0000",
+        credit: "0.0000",
+        closing_entry_debit: "500.0000",
+        closing_entry_credit: "500.0000",
+      },
+    });
+    render(<TrialBalance />);
+
+    expect(
+      screen.getByText(
+        "report.finance.page.own_balance_with_closing 0,00 0,00 100,00 100,00 0,00 0,00",
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("akun induk tanpa saldo sendiri tidak diberi tautan", () => {
     render(<TrialBalance />);
 
     expect(
       screen.queryByText("report.finance.page.own_balance", { exact: false }),
     ).not.toBeInTheDocument();
+  });
+
+  it("tanpa jurnal penutup pada rentang, kolom jurnal penutup tidak tampil", () => {
+    render(<TrialBalance />);
+
+    expect(
+      screen.queryByText("report.finance.columns.closing_entry_debit"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("report.finance.columns.closing_entry_credit"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("dengan jurnal penutup pada rentang, kolom dan totalnya tampil di antara mutasi dan saldo akhir", () => {
+    setProps({
+      hasClosingEntries: true,
+      rows: [
+        {
+          ...row("d", null, 0, "4100", "Penjualan", false, "0.0000"),
+          balanceType: "credit",
+          debit: "0.0000",
+          credit: "500.0000",
+          closing_entry_debit: "500.0000",
+          closing_entry_credit: "0.0000",
+        },
+        {
+          ...row("e", null, 0, "3100", "Laba Ditahan", false, "350.0000"),
+          balanceType: "credit",
+          debit: "0.0000",
+          closing_entry_debit: "0.0000",
+          closing_entry_credit: "350.0000",
+        },
+      ],
+      totals: {
+        debit: "0.0000",
+        credit: "500.0000",
+        closing_entry_debit: "500.0000",
+        closing_entry_credit: "350.0000",
+      },
+    });
+    render(<TrialBalance />);
+
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      "report.finance.columns.account_name",
+      "report.finance.columns.balance_type",
+      "report.finance.columns.opening",
+      "report.finance.columns.debit",
+      "report.finance.columns.credit",
+      "report.finance.columns.closing_entry_debit",
+      "report.finance.columns.closing_entry_credit",
+      "report.finance.columns.closing",
+    ]);
+    const penjualan = screen.getByText("4100 - Penjualan").closest("tr");
+    const cells = within(penjualan)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+    expect(cells.slice(2)).toEqual([
+      "0,00",
+      "0,00",
+      "500,00",
+      "500,00",
+      "0,00",
+      "0,00",
+    ]);
+    const footer = screen.getAllByRole("row").at(-1);
+    expect(
+      within(footer)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      "report.finance.total",
+      "0,00",
+      "500,00",
+      "500,00",
+      "350,00",
+      "",
+    ]);
   });
 
   it("dapat dirender di server tanpa window", () => {

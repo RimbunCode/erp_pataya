@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\Model;
  * `isRevaluation` (Finance Fase 6, Requirement 4.5): penanda `journals.is_revaluation` untuk jurnal revaluasi unrealized
  * FX dan pembaliknya. Hanya diisi `FxRevaluationService` dan `JournalReversalService` (yang menyalinnya dari jurnal asal);
  * tidak pernah dari input pengguna.
+ *
+ * `isClosing` (Finance Fase 6, Requirement 6.3): penanda `journals.is_closing` untuk jurnal penutup tahun buku dan
+ * pembaliknya. Hanya diisi `YearEndClosingService` dan `JournalReversalService` (yang menyalinnya dari jurnal asal);
+ * tidak pernah dari input pengguna.
  */
 final readonly class JournalDraft {
     /**
@@ -40,6 +44,7 @@ final readonly class JournalDraft {
         public ?bool $discountSplit = null,
         public bool $allowSoftClosed = false,
         public bool $isRevaluation = false,
+        public bool $isClosing = false,
     ) {}
 
     /**
@@ -59,6 +64,7 @@ final readonly class JournalDraft {
             discountSplit: $this->discountSplit,
             allowSoftClosed: $this->allowSoftClosed,
             isRevaluation: $this->isRevaluation,
+            isClosing: $this->isClosing,
         );
     }
 }

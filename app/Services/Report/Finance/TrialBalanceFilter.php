@@ -13,7 +13,7 @@ final class TrialBalanceFilter extends FinanceReportFilter {
     public const KEYS = self::BASE_KEYS;
 
     /** Seluruh kunci yang dibaca halaman dan ekspor: populasi ditambah opsi tampilan (Requirement 2.3). */
-    public const REQUEST_KEYS = [...self::KEYS, 'only_active'];
+    public const REQUEST_KEYS = [...self::KEYS, 'only_active', 'include_closing'];
 
     private readonly bool $onlyActive;
 

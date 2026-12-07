@@ -30,7 +30,7 @@ class CashFlowReportController extends Controller {
     public function index(Request $request, ReportFilterStore $filterStore, CashFlowReport $report, FinanceFilterFields $fields): Response {
         $this->authorizeLedgerReport($request);
 
-        [$values, $filter] = $this->resolveFinanceFilter($request, $filterStore, CashFlowReport::KEY, CashFlowFilter::KEYS, CashFlowFilter::fromValues(...));
+        [$values, $filter] = $this->resolveFinanceFilter($request, $filterStore, CashFlowReport::KEY, CashFlowFilter::REQUEST_KEYS, CashFlowFilter::fromValues(...));
 
         $result = $report->build($filter, PermissionChecker::forUser($request), CashFlowReport::BANNER_ACCOUNT_LIMIT);
         $kpi    = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];

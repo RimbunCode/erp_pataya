@@ -24,6 +24,7 @@ class UnresolvedAccountRoleException extends RuntimeException {
         public readonly string $variant = '',
         public readonly string $date = '',
         public readonly array $layers = [],
+        public readonly ?string $accountProblem = null,
     ) {
         parent::__construct($message);
     }
@@ -125,6 +126,7 @@ class UnresolvedAccountRoleException extends RuntimeException {
             $variant,
             $date,
             [$layerLabel],
+            $problem,
         );
     }
 }

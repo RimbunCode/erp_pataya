@@ -29,6 +29,7 @@ final class FinanceFilterFields {
         return [
             ...$this->shared(),
             $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
+            $this->closingOption(),
         ];
     }
 
@@ -39,6 +40,7 @@ final class FinanceFilterFields {
         return [
             ...$this->comparativePeriod($filter),
             $this->select('only_active', __('report.filter.only_active'), [['value' => '1', 'label' => __('report.filter.only_active_value')]]),
+            $this->closingOption(),
         ];
     }
 
@@ -46,7 +48,17 @@ final class FinanceFilterFields {
      * @return list<array<string, mixed>>
      */
     public function cashFlow(CashFlowFilter $filter): array {
-        return $this->comparativePeriod($filter);
+        return [...$this->comparativePeriod($filter), $this->closingOption()];
+    }
+
+    /**
+     * Opsi "sertakan jurnal penutup" (Finance Fase 6, Requirement 6.7): bawaan jurnal penutup tahun buku dikecualikan dari
+     * Laba Rugi, mutasi Neraca Saldo, dan Arus Kas.
+     *
+     * @return array<string, mixed>
+     */
+    private function closingOption(): array {
+        return $this->select('include_closing', __('report.filter.closing_journals'), [['value' => '1', 'label' => __('report.filter.included')]]);
     }
 
     /**

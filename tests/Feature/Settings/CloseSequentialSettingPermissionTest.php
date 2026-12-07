@@ -8,7 +8,9 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FiscalYear;
 use App\Models\User\User;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BuildsFinanceFixtures;
@@ -90,6 +92,22 @@ class CloseSequentialSettingPermissionTest extends TestCase {
         $this->saveAs($user, ['enforce_fiscal_period' => true])->assertRedirect();
         $this->assertTrue($this->enforced());
 
+        $this->saveAs($user, ['enforce_fiscal_period' => false])->assertRedirect();
+        $this->assertFalse($this->enforced());
+    }
+
+    public function test_turning_off_enforce_fiscal_period_is_refused_while_a_fiscal_year_is_closed(): void {
+        $user = $this->makeUserWith(['close_period']);
+        $year = app(FiscalPeriodService::class)->generateYear(2026);
+        $this->switchPeriodEnforcement();
+        $year->forceFill(['status' => FiscalYear::STATUS_CLOSED])->save();
+
+        $this->saveAs($user, ['enforce_fiscal_period' => false])->assertUnprocessable()->assertJsonValidationErrors('enforce_fiscal_period');
+        $this->assertTrue($this->enforced(), 'Penegakan tetap aktif selama ada tahun tertutup.');
+
+        // Nilai yang sama tetap boleh disimpan, dan setelah tahunnya dibuka kembali penegakan boleh dimatikan.
+        $this->saveAs($user, ['enforce_fiscal_period' => true, 'fx_max_age_days' => 8])->assertRedirect();
+        $year->forceFill(['status' => FiscalYear::STATUS_OPEN])->save();
         $this->saveAs($user, ['enforce_fiscal_period' => false])->assertRedirect();
         $this->assertFalse($this->enforced());
     }

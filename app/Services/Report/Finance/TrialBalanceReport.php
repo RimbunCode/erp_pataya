@@ -25,7 +25,7 @@ final class TrialBalanceReport {
         // Satu transaksi agar saldo, pohon, dan catatan berasal dari keadaan yang sama (MySQL REPEATABLE READ).
         return DB::transaction(function () use ($filter, $permissions): array {
             $statement = $this->builder->trialBalance(
-                $this->balances->trialBalance($filter->range(), $filter->branchId(), $filter->includeLegacyUnbalanced()),
+                $this->balances->trialBalance($filter->range(), $filter->branchId(), $filter->includeLegacyUnbalanced(), null, ! $filter->includeClosing()),
                 $filter->onlyActive(),
             );
             $notices = $this->notices->for($filter, $permissions);
