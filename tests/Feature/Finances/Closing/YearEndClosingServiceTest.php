@@ -25,6 +25,7 @@ use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -705,6 +706,45 @@ class YearEndClosingServiceTest extends TestCase {
         $this->assertSame('open', $period('2026-11')->status);
         $this->periods->reopen($period('2026-10'), $opener, 'buka ke-10');
         $this->assertSame('soft_closed', $period('2026-10')->status);
+    }
+
+    /**
+     * Tes ini berjalan di dalam transaksi pembungkus `RefreshDatabase` (level > 0): layanan tidak memiliki transaksinya,
+     * jadi galat konkurensi aslinya dilempar ulang dan TIDAK dipetakan ke `lock_conflict` (pemanggil yang membatalkan
+     * transaksinya). Pemetaan di level 0 diuji di `YearEndClosingLockConflictTest`.
+     */
+    public function test_a_deadlock_inside_an_outer_transaction_is_rethrown_unchanged(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->assertGreaterThan(0, DB::transactionLevel());
+        Event::listen(AuditableModelSaved::class, function (AuditableModelSaved $event): void {
+            if ($event->action === YearEndClosingService::ACTION_CLOSED) {
+                throw new DeadlockException('Deadlock found when trying to get lock; try restarting transaction');
+            }
+        });
+
+        try {
+            $this->service->close($this->year(), $this->user);
+            $this->fail('Deadlock di dalam transaksi luar harus dilempar ulang.');
+        } catch (DeadlockException) {
+            // diharapkan: bukan YearClosingException('lock_conflict'). Keadaan setengah tertulis sengaja tidak diperiksa:
+            // di dalam transaksi luar pembatalan menjadi tanggung jawab pemanggil (itulah alasan galat tidak dipetakan).
+        }
+    }
+
+    public function test_a_deadlock_while_reopening_inside_an_outer_transaction_is_rethrown_unchanged(): void {
+        $this->bookProfitYear();
+        $this->softCloseAll();
+        $this->service->close($this->year(), $this->user);
+        $this->travelTo(now()->addMinute());
+        Event::listen(AuditableModelSaved::class, function (AuditableModelSaved $event): void {
+            if ($event->action === YearEndClosingService::ACTION_REOPENED) {
+                throw new DeadlockException('Deadlock found when trying to get lock; try restarting transaction');
+            }
+        });
+
+        $this->expectException(DeadlockException::class);
+        $this->service->reopen($this->year(), $this->user, 'koreksi');
     }
 
     public function test_a_retained_earnings_account_that_cannot_be_used_has_its_own_blocker(): void {

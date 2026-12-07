@@ -169,6 +169,9 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - Tes: Neraca Saldo, Neraca, dan Buku Besar sepakat soal saldo akhir tahun tertutup; identitas saldo awal + mutasi + penutup = saldo akhir pada beberapa rentang; kolom penutup hilang tanpa jurnal penutup pada rentang atau dengan opsi "disertakan"; ekspor CSV; versi Arus Kas dari tes Requirement 6.10; kolom `is_closing` pada view ada sesudah `up` dan hilang sesudah `down`; skema `fiscal_years` tidak berubah oleh `YearEndClosing::initPermissions()` (F-12).
     - _Requirements: 6.7, 6.10_
 
+  - [x] 9.4 Putaran perbaikan kedua review Task 8 dan 9 (7 Desember 2026; temuan Minor, tanpa Critical atau Important)
+    - m-1: penjaga D-1 pada `FinanceSetting` membaca tahun `closed` dengan kunci bersama; m-2: tes galat konkurensi di dalam transaksi luar dilempar ulang (`close()` dan `reopen()`); m-3: teks saldo akun induk memuat jurnal penutup bila rentang memuatnya (`own_balance_with_closing`); m-4: satu `ReportDefinition::withColumns()` (helper kembar di `FinanceReportExport` dihapus); m-6: tes ekspor PDF Neraca Saldo (10 kolom dengan jurnal penutup, 8 tanpa); m-9 dan m-8: dicatat di design.md. m-5 tetap sebagai catatan deploy (jalankan di luar jam sibuk); tidak ada perubahan perilaku produk.
+
 - [ ] 10. Checkpoint akhir Fase 6 dan program
   - Jalankan seluruh suite terkait: `php artisan test --compact tests/Feature/Finances tests/Feature/Asset tests/Feature/Report tests/Unit` + test frontend yang disentuh
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`

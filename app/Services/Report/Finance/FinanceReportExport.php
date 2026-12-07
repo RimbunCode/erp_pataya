@@ -159,7 +159,7 @@ final class FinanceReportExport {
     public function taxSummary(TaxSummaryFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
         $report = $this->taxSummary->build($filter, $permissions);
         if (! $report['documentAccess']['sales'] && ! $report['documentAccess']['purchase']) {
-            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(['dpp', 'document'])));
+            $definition = $definition->withColumns(array_diff_key($definition->columns, array_flip(['dpp', 'document'])));
         }
 
         $amount = fn (?string $value): ?ExportAmount => $value === null ? null : new ExportAmount($value);
@@ -231,7 +231,7 @@ final class FinanceReportExport {
 
         $ledgerDetail = ReportAccess::canReadLedger($permissions);
         if (! $ledgerDetail) {
-            $definition = $this->withColumns($definition, array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
+            $definition = $definition->withColumns(array_diff_key($definition->columns, array_flip(self::LEDGER_COLUMNS)));
         }
 
         // Satu transaksi agar ringkasan dan baris yang dibaca per potongan berasal dari keadaan yang sama.
@@ -308,26 +308,7 @@ final class FinanceReportExport {
      * @param  array<string, string>  $labels
      */
     private function withColumnLabels(ReportDefinition $definition, array $labels): ReportDefinition {
-        return $this->withColumns($definition, array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
-    }
-
-    /**
-     * @param  array<string, string>  $columns  atribut baris => label kolom
-     */
-    private function withColumns(ReportDefinition $definition, array $columns): ReportDefinition {
-        return new ReportDefinition(
-            key: $definition->key,
-            title: $definition->title,
-            permissionModel: $definition->permissionModel,
-            rowModel: $definition->rowModel,
-            filterKeys: $definition->filterKeys,
-            makeFilter: $definition->makeFilter,
-            kpi: $definition->kpi,
-            recount: $definition->recount,
-            kpiLabels: $definition->kpiLabels,
-            columns: $columns,
-            download: $definition->download,
-        );
+        return $definition->withColumns(array_replace($definition->columns, array_intersect_key($labels, $definition->columns)));
     }
 
     /**

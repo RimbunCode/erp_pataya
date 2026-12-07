@@ -50,7 +50,19 @@ final class ReportDefinition {
      * @param  array<string, string>  $columns
      */
     public function withColumns(array $columns): self {
-        return new self($this->key, $this->title, $this->permissionModel, $this->rowModel, $this->filterKeys, $this->makeFilter, $this->kpi, $this->recount, $this->kpiLabels, $columns, $this->download);
+        return new self(
+            key: $this->key,
+            title: $this->title,
+            permissionModel: $this->permissionModel,
+            rowModel: $this->rowModel,
+            filterKeys: $this->filterKeys,
+            makeFilter: $this->makeFilter,
+            kpi: $this->kpi,
+            recount: $this->recount,
+            kpiLabels: $this->kpiLabels,
+            columns: $columns,
+            download: $this->download,
+        );
     }
 
     /**

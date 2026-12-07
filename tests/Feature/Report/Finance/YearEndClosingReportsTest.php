@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\BuildsLedgerReports;
 use Tests\Support\EnablesEnginePosting;
@@ -276,6 +277,37 @@ class YearEndClosingReportsTest extends TestCase {
         $without = $this->actingWithAccess()->downloadCsv('trial_balance', self::YEAR_2027);
         $this->assertStringNotContainsString(__('report.finance.columns.closing_entry_debit'), $without);
         $this->assertSame([], array_filter($this->csvRows($without), fn (array $cells) => \count($cells) === 10));
+    }
+
+    public function test_the_trial_balance_pdf_export_has_ten_columns_when_the_range_has_closing_entries_and_eight_otherwise(): void {
+        $this->closeYear2026();
+        $data = null;
+        View::composer('reports.export', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+
+        $response = $this->actingWithAccess()->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'pdf'] + self::YEAR_2026));
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+
+        $this->assertSame([
+            __('report.finance.columns.account_number'), __('report.finance.columns.account_name'), __('report.finance.columns.level'), __('report.finance.columns.balance_type'),
+            __('report.finance.columns.opening'), __('report.finance.columns.debit'), __('report.finance.columns.credit'),
+            __('report.finance.columns.closing_entry_debit'), __('report.finance.columns.closing_entry_credit'), __('report.finance.columns.closing'),
+        ], $data['columns']);
+        foreach ($data['rows'] as $cells) {
+            $this->assertCount(10, $cells);
+        }
+        $retained = array_values(array_filter($data['rows'], fn (array $cells): bool => $cells[0] === '3100'));
+        $this->assertCount(1, $retained);
+        $this->assertSame(['0,00', '0,00', '0,00', '0,00', '350,00', '350,00'], \array_slice($retained[0], 4));
+        $this->assertArrayHasKey(__('report.finance.trial_balance.kpi.closing_entry_debit'), $data['kpi']);
+
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'pdf'] + self::YEAR_2027))->assertOk();
+        $this->assertCount(8, $data['columns']);
+        foreach ($data['rows'] as $cells) {
+            $this->assertCount(8, $cells);
+        }
     }
 
     public function test_the_next_year_trial_balance_opens_with_zero_profit_and_loss_and_the_retained_profit(): void {

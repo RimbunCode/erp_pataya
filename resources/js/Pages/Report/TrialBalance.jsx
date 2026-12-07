@@ -186,10 +186,12 @@ export default function TrialBalance() {
                           }}
                         >
                           {t(
-                            "report.finance.page.own_balance",
+                            hasClosingEntries
+                              ? "report.finance.page.own_balance_with_closing"
+                              : "report.finance.page.own_balance",
                             Object.fromEntries(
-                              BASE_COLUMNS.map((column) => [
-                                column,
+                              amountColumns.map((column) => [
+                                column.replace("closing_entry_", "entry_"),
                                 formatAmount(row.own[column], numberFormat),
                               ]),
                             ),

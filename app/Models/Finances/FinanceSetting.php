@@ -60,7 +60,10 @@ class FinanceSetting extends ModuleSetting {
                 return;
             }
 
-            $closed = FiscalYear::query()->where('status', FiscalYear::STATUS_CLOSED)->orderBy('start_date')->pluck('name');
+            // Dibaca dengan kunci bersama: bila penutupan tahun sedang berjalan (kunci eksklusif pada baris tahun), penjaga
+            // menunggu sampai selesai lalu melihat tahun `closed`. `YearEndClosingService` tidak pernah mengunci setting,
+            // jadi urutan setting lalu tahun tidak membentuk siklus kunci.
+            $closed = FiscalYear::query()->where('status', FiscalYear::STATUS_CLOSED)->orderBy('start_date')->sharedLock()->pluck('name');
             if ($closed->isNotEmpty()) {
                 throw ValidationException::withMessages([
                     'enforce_fiscal_period' => __('finances/fiscalPeriod.errors.enforcement_year_closed', ['years' => $closed->take(5)->implode(', ')]),

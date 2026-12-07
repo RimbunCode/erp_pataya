@@ -190,6 +190,43 @@ describe("Report/TrialBalance", () => {
     );
   });
 
+  it("saldo akun induk sendiri memuat jurnal penutup bila rentang memuatnya, agar aritmetikanya cocok", () => {
+    setProps({
+      hasClosingEntries: true,
+      rows: [
+        {
+          ...row("a", null, 0, "4000", "Pendapatan", true, "0.0000"),
+          balanceType: "credit",
+          closing_entry_debit: "500.0000",
+          closing_entry_credit: "0.0000",
+          own: {
+            opening: "0.0000",
+            debit: "0.0000",
+            credit: "100.0000",
+            closing_entry_debit: "100.0000",
+            closing_entry_credit: "0.0000",
+            closing: "0.0000",
+          },
+        },
+        row("b", "a", 1, "4100", "Penjualan", false, "0.0000"),
+      ],
+      totals: {
+        debit: "0.0000",
+        credit: "0.0000",
+        closing_entry_debit: "500.0000",
+        closing_entry_credit: "500.0000",
+      },
+    });
+    render(<TrialBalance />);
+
+    expect(
+      screen.getByText(
+        "report.finance.page.own_balance_with_closing 0,00 0,00 100,00 100,00 0,00 0,00",
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("akun induk tanpa saldo sendiri tidak diberi tautan", () => {
     render(<TrialBalance />);
 
