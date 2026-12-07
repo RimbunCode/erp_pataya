@@ -6,6 +6,7 @@ use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\Branch;
 use App\Models\Core\Currency;
 use App\Models\Finances\Account;
 use App\Models\Finances\GeneralLedger;
@@ -188,7 +189,9 @@ class AccountIsContraRemovedTest extends TestCase {
     public function sales_invoice_return_form_has_no_account_default(): void {
         $this->seed(AccountSeeder::class);
 
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        // Pengguna cabang utama: form retur dokumen finance berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $invoice = SalesInvoiceFactory::new()->create(['created_by_id' => $user->id]);
 
         $this->actingAs($user)
