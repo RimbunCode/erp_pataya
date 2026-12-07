@@ -9,6 +9,8 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use Database\Factories\Sales\SalesOrderFactory;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -313,5 +315,226 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $this->assertContains(FormStatus::PARTIALLY_PAID, $origin->status);
         $this->assertSame(300.0, $origin->paid_amount);
         $this->assertSame(0.0, $this->returnedOf('sales_invoice_items', $original->items()->sole()->id));
+    }
+
+    // ------------------------------------------------------------------ baris receipt: over-bill dan jalur soft-delete
+
+    /** Baris receipt di luar PO yang ditunjuk baris faktur asal; `$billed` boleh melebihi `$quantity` (over-bill yang sah). */
+    private function offPoReceiptRow(object $original, float $quantity, float $billed, bool $deleted = false): string {
+        $receiptId = (string) Str::ulid();
+        $headerId  = (string) Str::ulid();
+        DB::table('purchase_receipts')->insert(['id' => $headerId, 'date' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('purchase_receipt_items')->insert([
+            'id'       => $receiptId, 'purchase_receipt_id' => $headerId, 'item_id' => $original->items()->sole()->item_id,
+            'quantity' => $quantity, 'billed_quantity' => $billed, 'deleted_at' => $deleted ? now() : null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $receiptId;
+    }
+
+    public function test_canceling_an_off_po_return_restores_exactly_what_the_approval_took_including_over_bill(): void {
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $receiptId = $this->offPoReceiptRow($original, 1, 2);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $receiptId]);
+        $service = app(PurchaseInvoiceService::class);
+
+        foreach ([1, 2] as $cycle) {
+            $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+            $service->onApproved($return->fresh());
+            $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $receiptId), "putaran {$cycle}: persetujuan");
+
+            $service->cancel($return->fresh());
+            $this->assertSame(2.0, $this->billedOf('purchase_receipt_items', $receiptId), "putaran {$cycle}: over-bill tidak boleh hilang");
+        }
+    }
+
+    public function test_the_restorer_takes_the_receipt_path_when_the_po_item_is_soft_deleted_like_the_approval_does(): void {
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $receiptId = $this->offPoReceiptRow($original, 1, 1);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $receiptId]);
+        $poItemId = (string) Str::ulid();
+        DB::table('purchase_order_items')->insert([
+            'id'       => $poItemId, 'purchase_order_id' => $this->purchaseOrder->id, 'item_id' => $original->items()->sole()->item_id,
+            'quantity' => 1, 'billed_quantity' => 1, 'rate' => 1000, 'deleted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $service = app(PurchaseInvoiceService::class);
+
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $return->id)->update(['purchase_order_item_id' => $poItemId]);
+        $service->onApproved($return->fresh());
+        $this->assertSame(0.0, $this->billedOf('purchase_receipt_items', $receiptId));
+        $this->assertSame(1.0, $this->billedOf('purchase_order_items', $poItemId));
+
+        $service->cancel($return->fresh());
+
+        $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $receiptId));
+        $this->assertSame(1.0, $this->billedOf('purchase_order_items', $poItemId));
+    }
+
+    public function test_the_restorer_falls_back_to_the_return_rows_receipt_when_the_original_rows_receipt_is_soft_deleted(): void {
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $deletedId = $this->offPoReceiptRow($original, 1, 1, deleted: true);
+        $ownId     = $this->offPoReceiptRow($original, 1, 1);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $deletedId]);
+        $service = app(PurchaseInvoiceService::class);
+
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $return->id)->update(['purchase_receipt_item_id' => $ownId]);
+        $service->onApproved($return->fresh());
+        $this->assertSame(0.0, $this->billedOf('purchase_receipt_items', $ownId));
+
+        $service->cancel($return->fresh());
+
+        $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $ownId));
+        $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $deletedId));
+    }
+
+    public function test_canceling_a_return_leaves_the_returned_quantity_of_a_soft_deleted_original_row_alone(): void {
+        $original = $this->bookedSalesInvoice(1000, null, null);
+        $itemId   = $original->items()->sole()->id;
+        $this->bookedSalesReturn($original, 300);
+        $pending = $this->draftSalesReturn($original->fresh(), 200);
+        DB::table('sales_invoice_items')->where('id', $itemId)->update(['deleted_at' => now()]);
+        $service = app(SalesInvoiceService::class);
+
+        $service->onApproved($pending->fresh());
+        $this->assertSame(0.3, $this->returnedOf('sales_invoice_items', $itemId), 'persetujuan tidak menambah baris asal yang terhapus');
+
+        $service->cancel($pending->fresh());
+
+        $this->assertSame(0.3, $this->returnedOf('sales_invoice_items', $itemId));
+    }
+
+    // ------------------------------------------------------------------ urutan kunci persetujuan dan pembatalan retur
+
+    /**
+     * Mencatat kunci baris (`FOR UPDATE`) dan penulisan baris dalam urutan terjadinya. SQLite tidak punya `FOR UPDATE`,
+     * jadi tata bahasa kuerinya diganti sementara agar kunci tampil sebagai komentar yang dapat dibaca pendengar kueri.
+     *
+     * @return list<array{table: string, bindings: array<int, mixed>}>
+     */
+    private function recordRowLocks(callable $callback): array {
+        $connection = DB::connection();
+        $original   = $connection->getQueryGrammar();
+        $grammar    = new class($connection) extends SQLiteGrammar
+        {
+            protected function compileLock(QueryBuilder $query, $value) {
+                return $value === true ? ' /* row-lock */' : '';
+            }
+        };
+        $connection->setQueryGrammar($grammar);
+
+        $log = [];
+        DB::listen(function ($query) use (&$log): void {
+            $isLock  = str_contains($query->sql, '/* row-lock */');
+            $isWrite = preg_match('/^\s*(update|delete)\b/i', $query->sql) === 1;
+            if (! $isLock && ! $isWrite) {
+                return;
+            }
+            preg_match('/(?:from|update)\s+"([a-z_]+)"/i', $query->sql, $match);
+            $log[] = ['table' => $match[1] ?? '', 'bindings' => $query->bindings];
+        });
+
+        try {
+            $callback();
+        } finally {
+            $connection->setQueryGrammar($original);
+        }
+
+        return $log;
+    }
+
+    /** @param list<array{table: string, bindings: array<int, mixed>}> $log */
+    private function firstTouch(array $log, string $table, string $id): int {
+        foreach ($log as $index => $entry) {
+            if ($entry['table'] === $table && \in_array($id, $entry['bindings'], true)) {
+                return $index;
+            }
+        }
+
+        $this->fail("Tidak ada kunci/penulisan pada {$table} untuk {$id}.");
+    }
+
+    /** @return array{0: SalesInvoice, 1: string, 2: string, 3: SalesOrder, 4: string} faktur asal, id baris asal, id SO Item */
+    private function salesReturnScenario(bool $switchOn): array {
+        if ($switchOn) {
+            $this->enableSettlement();
+        }
+        $original          = $this->bookedSalesInvoice(1000, null, null);
+        [$order, $orderId] = $this->billedSalesOrderItem();
+        if ($switchOn) {
+            $this->makeSchedule($original, 1000);
+        }
+        $return = $this->draftSalesReturn($original->fresh(), 1000);
+        $this->linkSalesReturn($return, $order, $orderId);
+
+        return [$return, $original->id, $original->items()->sole()->id, $order, $orderId];
+    }
+
+    /** Urutan kunci global: faktur asal, item asal, item SO, lalu SO. */
+    private function assertSalesLockOrder(array $log, string $originId, string $originItemId, string $orderItemId, string $orderId): void {
+        $invoice   = $this->firstTouch($log, 'sales_invoices', $originId);
+        $item      = $this->firstTouch($log, 'sales_invoice_items', $originItemId);
+        $orderItem = $this->firstTouch($log, 'sales_order_items', $orderItemId);
+        $order     = $this->firstTouch($log, 'sales_orders', $orderId);
+
+        $this->assertLessThan($item, $invoice, 'faktur asal dikunci sebelum item asal');
+        $this->assertLessThan($orderItem, $item, 'item asal dikunci sebelum item SO');
+        $this->assertLessThan($order, $orderItem, 'item SO dikunci sebelum SO');
+    }
+
+    public static function switchModes(): array {
+        return ['sakelar mati' => [false], 'sakelar nyala' => [true]];
+    }
+
+    /** @dataProvider switchModes */
+    public function test_approving_a_sales_return_locks_documents_in_the_global_order(bool $switchOn): void {
+        [$return, $originId, $originItemId, $order, $orderItemId] = $this->salesReturnScenario($switchOn);
+
+        $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->onApproved($return->fresh()));
+
+        $this->assertSalesLockOrder($log, $originId, $originItemId, $orderItemId, $order->id);
+    }
+
+    /** @dataProvider switchModes */
+    public function test_canceling_a_sales_return_locks_documents_in_the_global_order(bool $switchOn): void {
+        [$return, $originId, $originItemId, $order, $orderItemId] = $this->salesReturnScenario($switchOn);
+        app(SalesInvoiceService::class)->onApproved($return->fresh());
+
+        $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSalesLockOrder($log, $originId, $originItemId, $orderItemId, $order->id);
+    }
+
+    /** @dataProvider switchModes */
+    public function test_approving_and_canceling_a_purchase_return_lock_documents_in_the_global_order(bool $switchOn): void {
+        if ($switchOn) {
+            $this->enableSettlement();
+        }
+        $original = $this->bookedPurchaseInvoice(1000, null, null);
+        $poItemId = (string) Str::ulid();
+        DB::table('purchase_order_items')->insert([
+            'id'       => $poItemId, 'purchase_order_id' => $this->purchaseOrder->id, 'item_id' => $original->items()->sole()->item_id,
+            'quantity' => 1, 'billed_quantity' => 1, 'rate' => 1000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        if ($switchOn) {
+            $this->makeSchedule($original, 1000);
+        }
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $return->id)->update(['purchase_order_item_id' => $poItemId]);
+        $originItemId = $original->items()->sole()->id;
+        $service      = app(PurchaseInvoiceService::class);
+
+        $approve = $this->recordRowLocks(fn () => $service->onApproved($return->fresh()));
+        $cancel  = $this->recordRowLocks(fn () => $service->cancel($return->fresh()));
+
+        foreach (['persetujuan' => $approve, 'pembatalan' => $cancel] as $name => $log) {
+            $invoice   = $this->firstTouch($log, 'purchase_invoices', $original->id);
+            $item      = $this->firstTouch($log, 'purchase_invoice_items', $originItemId);
+            $orderItem = $this->firstTouch($log, 'purchase_order_items', $poItemId);
+
+            $this->assertLessThan($item, $invoice, "{$name}: faktur asal dikunci sebelum item asal");
+            $this->assertLessThan($orderItem, $item, "{$name}: item asal dikunci sebelum item PO");
+        }
     }
 }

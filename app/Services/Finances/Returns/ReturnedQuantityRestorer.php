@@ -15,8 +15,15 @@ use Illuminate\Support\Facades\Schema;
  * - `returned_quantity` baris faktur asal dikurangi sebesar kuantitas baris retur (agar dapat diretur lagi);
  * - `billed_quantity` baris SO/PO Item yang ditunjuk baris retur ditambah kembali (persetujuan retur menguranginya lewat
  *   listener `UpdateSalesOrderItemBilling`/`UpdatePurchaseOrderItemBilling`), dan untuk retur Purchase Invoice di luar PO
- *   `billed_quantity` baris Purchase Receipt (`PurchaseInvoiceService::reverseReceiptBilling`, batas atas = kuantitas baris);
+ *   `billed_quantity` baris Purchase Receipt (`PurchaseInvoiceService::reverseReceiptBilling`), tanpa batas atas sehingga
+ *   over-bill yang sah tidak hilang;
  * - status pembayaran faktur asal dihitung ulang. Status tagihan SO/PO dihitung ulang pemanggil bila hasilnya `true`.
+ *
+ * Jalur tiap baris dipilih dengan aturan yang sama dengan persetujuan (relasi Eloquent yang menghormati soft-delete):
+ * baris SO/PO yang sudah dihapus dilewati dan jatuh ke baris receipt; baris faktur asal atau receipt yang sudah dihapus
+ * tidak disentuh. Satu-satunya pengecualian simetri: bila persetujuan terpotong di 0 (`billed_quantity` receipt lebih
+ * kecil dari kuantitas retur, mis. akibat selisih konversi satuan), pembatalan tidak dapat mengetahui selisih yang
+ * sebenarnya terpotong.
  *
  * Hanya retur yang sudah disetujui (`returned`, belum `canceled`) yang pernah mengubah kolom-kolom itu (di `onApproved`),
  * sehingga hanya retur itu yang dikembalikan. Status dibaca ulang dari basis data di bawah kunci baris: pembatalan kedua
@@ -31,9 +38,10 @@ final class ReturnedQuantityRestorer {
     private const float EPSILON = 0.000001;
 
     /**
-     * Mengunci baris item faktur asal yang ditunjuk retur (urut id) lebih dulu, sebelum dokumen faktur asal dikunci
-     * `PaymentAllocationService::reverseReturnCredits`: urutannya item lalu faktur asal, sama dengan persetujuan retur
-     * lain (`assertRemainingOnApprove`), sehingga dua jalur itu tidak saling menunggu terbalik. Tidak mengubah data.
+     * Mengunci baris item faktur asal yang ditunjuk retur (urut id). Dipanggil sesudah
+     * `PaymentAllocationService::lockReturnDocuments` dan sebelum `reverseReturnCredits`: urutan kunci global persetujuan
+     * dan pembatalan retur adalah faktur asal (beserta retur), item faktur asal, item SO/PO atau baris receipt, lalu
+     * SO/PO, sehingga kedua jalur tidak saling menunggu terbalik. Tidak mengubah data.
      */
     public function lockSourceItems(Model $return, string $itemsTable, string $documentKey): void {
         if ($return->getAttribute('return_against_id') === null) {
@@ -82,7 +90,8 @@ final class ReturnedQuantityRestorer {
         ksort($returned);
 
         foreach ($returned as $sourceId => $quantity) {
-            $source = DB::table($itemsTable)->where('id', $sourceId)->lockForUpdate()->first(['returned_quantity']);
+            // Baris asal yang sudah dihapus tidak pernah ditambah persetujuan (relasinya kosong), jadi tidak dikurangi.
+            $source = DB::table($itemsTable)->where('id', $sourceId)->whereNull('deleted_at')->lockForUpdate()->first(['returned_quantity']);
             if ($source === null) {
                 continue;
             }
@@ -109,7 +118,7 @@ final class ReturnedQuantityRestorer {
         foreach ($rows as $row) {
             $quantity  = (float) $row->quantity;
             $orderItem = $row->{$orderItemColumn};
-            if ($orderItem !== null) {
+            if ($orderItem !== null && $this->rowExists($orderItemsTable, $orderItem)) {
                 $orderItems[$orderItem] = ($orderItems[$orderItem] ?? 0.0) + $quantity;
 
                 continue;
@@ -118,9 +127,7 @@ final class ReturnedQuantityRestorer {
                 continue;
             }
 
-            // Sama dengan `reverseReceiptBilling`: baris receipt milik baris faktur asal, bila tidak ada milik baris retur.
-            $receiptId = $row->return_against_item_id === null ? null : DB::table($itemsTable)->where('id', $row->return_against_item_id)->value('purchase_receipt_item_id');
-            $receiptId ??= $row->purchase_receipt_item_id;
+            $receiptId = $this->receiptRowOf($row, $itemsTable);
             if ($receiptId !== null) {
                 $receipts[$receiptId] = ($receipts[$receiptId] ?? 0.0) + $quantity;
             }
@@ -141,14 +148,42 @@ final class ReturnedQuantityRestorer {
 
         ksort($receipts);
         foreach ($receipts as $id => $quantity) {
-            $locked = DB::table('purchase_receipt_items')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first(['billed_quantity', 'quantity']);
+            $locked = DB::table('purchase_receipt_items')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first(['billed_quantity']);
             if ($locked !== null) {
                 DB::table('purchase_receipt_items')->where('id', $id)->update([
-                    'billed_quantity' => min((float) $locked->quantity, round((float) $locked->billed_quantity + $quantity, 6)),
+                    'billed_quantity' => round((float) $locked->billed_quantity + $quantity, 6),
                     'updated_at'      => now(),
                 ]);
             }
         }
+    }
+
+    /**
+     * Baris receipt yang dibalik persetujuan (`PurchaseInvoiceService::reverseReceiptBilling`): milik baris faktur asal bila
+     * baris asal dan baris receipt-nya masih ada, selebihnya milik baris retur sendiri bila masih ada.
+     */
+    private function receiptRowOf(object $row, string $itemsTable): ?string {
+        $ofOrigin = $row->return_against_item_id === null
+            ? null
+            : DB::table($itemsTable)->where('id', $row->return_against_item_id)->whereNull('deleted_at')->value('purchase_receipt_item_id');
+
+        foreach ([$ofOrigin, $row->purchase_receipt_item_id] as $candidate) {
+            if ($candidate !== null && $this->rowExists('purchase_receipt_items', $candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /** Baris ada dan belum soft-delete: setara relasi Eloquent `belongsTo` ke model ber-`SoftDeletes`. */
+    private function rowExists(string $table, string $id): bool {
+        $query = DB::table($table)->where('id', $id);
+        if (Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
+
+        return $query->exists();
     }
 
     /**

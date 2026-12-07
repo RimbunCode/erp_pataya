@@ -1039,6 +1039,8 @@ class PurchaseInvoiceService implements SubmitableService {
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Pemeriksaan mengunci baris faktur sampai status baru tersimpan.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
+            // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item PO/receipt, lalu PO.
+            app(PaymentAllocationService::class)->lockReturnDocuments($purchaseInvoice);
             app(ReturnedQuantityRestorer::class)->lockSourceItems($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id');
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);

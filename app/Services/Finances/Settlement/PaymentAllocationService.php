@@ -392,25 +392,46 @@ final class PaymentAllocationService {
     }
 
     /**
-     * Dipanggil sebelum efek apa pun pada persetujuan retur: bila nota kredit otomatisnya akan ditolak karena riwayat
-     * pelunasan faktur asal campuran (Requirement 7.10) atau akun selisih kursnya tidak ter-resolve (keputusan pemilik
-     * produk 4 Desember 2026, D3), persetujuannya ditolak sekarang. Perlu terpisah karena pada posting lewat antrean
-     * nota kredit baru dibuat sesudah persetujuan tersimpan. Tidak membutuhkan jurnal retur dan tidak menulis apa pun.
+     * Langkah pertama urutan kunci persetujuan dan pembatalan retur: mengunci retur dan faktur asalnya (urut jenis lalu
+     * id), tanpa bergantung pada sakelar pelunasan. Urutan global kedua jalur: faktur asal (beserta retur), item faktur
+     * asal, item SO/PO atau baris receipt, lalu SO/PO. Tidak menulis apa pun. Harus dipanggil di dalam transaksi.
+     *
+     * @return array{0: Model|null, 1: Model|null}|null [retur, faktur asal] (null bila tidak ditemukan); null bila
+     *                                                  dokumennya bukan retur yang dikenal
+     */
+    public function lockReturnDocuments(Model $return): ?array {
+        $originalId = $return->getAttribute('return_against_id');
+        if (! isset(self::DOCUMENT_DIRECTIONS[$return::class]) || $originalId === null) {
+            return null;
+        }
+
+        $type      = $return::class;
+        $documents = $this->lockExisting([[$type, (string) $return->getKey()], [$type, (string) $originalId]]);
+
+        return [$documents[$this->documentKey($type, $return->getKey())], $documents[$this->documentKey($type, $originalId)]];
+    }
+
+    /**
+     * Dipanggil sebelum efek apa pun pada persetujuan retur. Selalu mengunci retur dan faktur asalnya lebih dulu
+     * (`lockReturnDocuments`), baik sakelar nyala maupun mati. Bila sakelar nyala dan nota kredit otomatisnya akan
+     * ditolak karena riwayat pelunasan faktur asal campuran (Requirement 7.10) atau akun selisih kursnya tidak
+     * ter-resolve (keputusan pemilik produk 4 Desember 2026, D3), persetujuannya ditolak sekarang. Perlu terpisah karena
+     * pada posting lewat antrean nota kredit baru dibuat sesudah persetujuan tersimpan. Tidak membutuhkan jurnal retur
+     * dan tidak menulis apa pun.
      *
      * @throws InvalidAllocationException kunci galat `return_against`
      * @throws ValidationException akun selisih kurs tidak ter-resolve (kunci `status`)
      */
     public function assertReturnCreditNotRefused(Model $return): void {
-        $originalId = $return->getAttribute('return_against_id');
-        if (! isset(self::DOCUMENT_DIRECTIONS[$return::class]) || $originalId === null || ! app(PaymentSettlementSwitch::class)->isEnabled()) {
+        if (! isset(self::DOCUMENT_DIRECTIONS[$return::class]) || $return->getAttribute('return_against_id') === null) {
             return;
         }
 
-        DB::transaction(function () use ($return, $originalId): void {
-            $type      = $return::class;
-            $documents = $this->lockExisting([[$type, (string) $return->getKey()], [$type, (string) $originalId]]);
-            $locked    = $documents[$this->documentKey($type, $return->getKey())];
-            $original  = $documents[$this->documentKey($type, $originalId)];
+        DB::transaction(function () use ($return): void {
+            [$locked, $original] = $this->lockReturnDocuments($return);
+            if (! app(PaymentSettlementSwitch::class)->isEnabled()) {
+                return;
+            }
 
             if ($locked !== null && $original !== null && $this->canReceiveReturnCredit($locked, $original) && $this->remaining($original)->isPositive()) {
                 $currencies = $this->documentCurrencies($original, $locked);
