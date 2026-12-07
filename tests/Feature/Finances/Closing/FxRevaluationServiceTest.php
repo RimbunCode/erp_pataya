@@ -45,6 +45,8 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Feature\Finances\Settlement\BuildsSettlementScenarios;
 use Tests\Support\BuildsFinanceFixtures;
@@ -211,6 +213,68 @@ class FxRevaluationServiceTest extends TestCase {
 
         $this->assertSame([['1110', '200000.00', '0.00'], ['4900', '0.00', '200000.00']], $this->lines($revaluation->journal));
         $this->assertTrue($this->service->preview($period)->isComplete());
+    }
+
+    /**
+     * P-5 (properti, seed tetap): untuk jejak asing acak pada akun bank valas, jurnal revaluasi seimbang dan sama dengan
+     * penyesuaian pratinjau, posting ulang ditolak, dan pembalikan menolkan akun untung/rugi belum terealisasi serta
+     * mengembalikan saldo bank ke nilai tercatat semula. Pengacak sendiri (bukan `mt_rand` global).
+     */
+    public function test_p5_random_foreign_bank_trail_gives_a_balanced_idempotent_and_net_zero_revaluation(): void {
+        $random  = new Randomizer(new Mt19937(20261207));
+        $foreign = 0;
+        $carry   = 0;
+        for ($step = 0; $step < 9; $step++) {
+            $usd  = $random->getInt(100, 5000);
+            $rate = $random->getInt(15000, 16500);
+            $date = sprintf('2026-01-%02d', $random->getInt(2, 28));
+            if ($step % 3 === 2) {
+                $base = (string) ($usd * $rate);
+                app(JournalService::class)->post(new JournalDraft(
+                    CarbonImmutable::parse($date . ' 05:00:00', 'UTC'),
+                    [new JournalLineDraft($this->equity->id, debit: $base), new JournalLineDraft($this->usdBank->id, credit: $base, foreign: new ForeignAmount('USD', (string) $usd, (string) $rate))],
+                ));
+                $foreign -= $usd;
+                $carry -= $usd * $rate;
+            } else {
+                $this->postBankLine($date, (string) $usd, (string) $rate);
+                $foreign += $usd;
+                $carry += $usd * $rate;
+            }
+        }
+        $closing = $random->getInt(15000, 16500);
+        $this->closingRate((string) $closing);
+        $period = $this->period('2026-01');
+
+        $position = $this->sole($this->service->preview($period)->positions);
+        $expected = $foreign * $closing - $carry;
+        $this->assertEqualsWithDelta($expected, (float) $position['adjustment'], 0.005);
+        $this->assertNotSame(0, $expected, 'Seed ini harus menghasilkan penyesuaian bukan nol.');
+
+        $revaluation = $this->service->post($period, $this->user);
+
+        // Seimbang: jurnal dan baris bukunya.
+        $this->assertEqualsWithDelta(0.0, (float) DB::table('general_ledgers')->where('journal_id', $revaluation->journal_id)->sum('debit') - (float) DB::table('general_ledgers')->where('journal_id', $revaluation->journal_id)->sum('credit'), 0.005);
+        $this->assertEqualsWithDelta((float) $revaluation->journal->total_debit, (float) $revaluation->journal->total_credit, 0.005);
+        $this->assertTrue($this->service->preview($period)->isComplete());
+
+        // Idempoten: posting ulang periode yang sama ditolak tanpa jurnal baru.
+        try {
+            $this->service->post($period, $this->user);
+            $this->fail('Revaluasi ganda harus ditolak.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('already_posted', $e->reason);
+        }
+        $this->assertSame(1, Journal::query()->where('is_revaluation', true)->whereNull('reverses_journal_id')->count());
+
+        // Net nol sesudah pembalikan.
+        $this->service->reverse($revaluation, $this->user, 'uji properti');
+        $net = fn (Account $account): float => (float) DB::table('general_ledgers')->where('account_id', $account->id)->whereNull('deleted_at')->sum('debit')
+            - (float) DB::table('general_ledgers')->where('account_id', $account->id)->whereNull('deleted_at')->sum('credit');
+        $this->assertEqualsWithDelta(0.0, $net($this->unrealizedGain), 0.005);
+        $this->assertEqualsWithDelta(0.0, $net($this->unrealizedLoss), 0.005);
+        $this->assertEqualsWithDelta((float) $carry, $net($this->usdBank), 0.005, 'Saldo bank kembali ke nilai tercatat semula.');
+        $this->assertSame(FxRevaluation::STATUS_REVERSED, $revaluation->fresh()->status);
     }
 
     public function test_a_foreign_account_with_a_line_lacking_the_foreign_amount_is_reported_not_guessed(): void {
