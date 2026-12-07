@@ -311,7 +311,7 @@ Urutan: baca kode pembayaran + audit data (1), FX Engine dan kurs (2–3, tanpa 
   - Exit criteria: P-1…P-9 hijau; rekonsiliasi sub-ledger hijau di staging; golden G1–G6 ditinjau akuntan; keputusan D-16/D-17/D-18 dan perubahan F-10 terdokumentasi
   - Ensure all tests pass, ask the user if questions arise.
 
-## Tugas lanjutan sesudah Fase 4 (belum dikerjakan)
+## Tugas lanjutan sesudah Fase 4 (belum dikerjakan; perbaikan bug lama di bawah sudah ditandai)
 
 Diputuskan pemilik produk 5 Desember 2026; tidak termasuk checkpoint Fase 4.
 
@@ -319,6 +319,10 @@ Diputuskan pemilik produk 5 Desember 2026; tidak termasuk checkpoint Fase 4.
 - **U-10-2, kurs ketikan pada faktur:** izin dan alasan untuk kurs ketikan Sales Invoice dan Purchase Invoice (Requirement 3.5), termasuk pemeriksaan saat pengajuan dan persetujuan seperti P1.
 - **Kebocoran data lewat dropdown/`id`:** pemilih dan pencarian data generik menurut `id` perlu diperiksa izin dan batas cabangnya (catatan review Task 10; belum diperbaiki).
 - **Chart dan Number Card:** tidak memeriksa izin `select` atas model datanya (dari baca kode, belum diuji).
+
+Perbaikan bug lama (disetujui pemilik produk 4-5 Desember 2026; satu commit per bug, branch `feat/finance-p4-followup-bugs`):
+
+- [x] **B-1, tombol ulang status posting GL:** `GlPostingStatusController::resolveRetryEvent` tidak punya cabang `SalesInvoice` dan `SalesInvoiceItem` (baris penjualan aset), padahal keduanya mencatat status posting; tombol ulang berakhir `InvalidArgumentException` (500). Kini kedua jenis dibangkitkan eventnya (`SalesInvoiceGeneralLedgerPostingRequested` dengan rumus total `onApproved`, tanggal pembukuan = tanggal dokumen; `AssetSoldViaInvoice`), dan dokumen sumber yang sudah tidak ada atau jenis tak didukung ditolak 422 (galat field `retry`, status tetap `failed`). Tes: `GlPostingStatusControllerTest`.
 
 ## Catatan
 
