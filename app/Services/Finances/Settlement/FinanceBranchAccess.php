@@ -13,6 +13,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use WeakMap;
 
 /**
@@ -137,7 +138,8 @@ final class FinanceBranchAccess {
 
     /**
      * Cabang dokumen tersimpan. Argumen boleh berasal dari input pengguna; saat dibatasi, id yang tidak ditemukan sama
-     * dengan tidak boleh diakses (pesan galat tidak membedakan keduanya).
+     * dengan tidak boleh diakses (pesan galat tidak membedakan keduanya). Dibaca langsung dari tabel tanpa global scope,
+     * jadi hasilnya tidak bergantung pada cabang yang dipilih di sesi.
      *
      * @param  class-string<Model>  $class
      */
@@ -150,9 +152,62 @@ final class FinanceBranchAccess {
             return false;
         }
 
-        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value('branch_id');
+        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value($this->branchColumn($class));
 
         return $branchId !== null && \in_array((string) $branchId, $allowed, true);
+    }
+
+    /**
+     * Dokumen sumber yang jenisnya tersimpan sebagai teks (mis. `referenceable_type` pada status posting). Hanya jenis
+     * dokumen berbatas cabang yang dinilai; jenis lain tidak punya cabang, jadi tidak dibatasi oleh aturan ini. Jenis
+     * yang bukan model dinilai tidak boleh diakses saat dibatasi.
+     */
+    public function canAccessSource(mixed $type, mixed $id): bool {
+        if ($this->allowedBranchIds() === null) {
+            return true;
+        }
+        if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
+            return false;
+        }
+        if (! method_exists($type, 'getBranchColumn')) {
+            return true;
+        }
+
+        return $this->canAccessDocument($type, $id);
+    }
+
+    /**
+     * Cabang dokumen finance baru: cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih (P2). Pengguna
+     * berbatas yang tidak punya cabang yang boleh diakses ditolak, sama dengan Payment Entry.
+     *
+     * @throws ValidationException pada `$field`
+     */
+    public function branchForNewDocument(string $field, string $message): ?string {
+        $branchId = $this->effectiveBranchId();
+        if (! $this->canAccess($branchId)) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        return $branchId;
+    }
+
+    /**
+     * Menolak aksi atas dokumen yang cabangnya tidak boleh diakses pengguna yang bertindak (galat validasi, tanpa nama
+     * cabang). Tanpa pengguna login (antrean, perintah server) tidak ada pembatasan.
+     *
+     * @throws ValidationException pada `$field`
+     */
+    public function assertCanActOn(Model $document, string $field, string $message): void {
+        if (! $this->canAccess($document->getAttribute('branch_id'))) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+    }
+
+    /**
+     * @param  class-string<Model>  $class
+     */
+    private function branchColumn(string $class): string {
+        return method_exists($class, 'getBranchColumn') ? $class::getBranchColumn() : 'branch_id';
     }
 
     /** Menyaring query menurut cabang yang boleh diakses. */
