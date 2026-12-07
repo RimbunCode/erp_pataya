@@ -3,13 +3,16 @@
 namespace Tests\Feature\Report\Finance;
 
 use App\Models\Finances\GeneralLedger;
+use App\Models\Finances\Journal;
 use App\Models\Inventory\StockEntry;
 use App\Models\Sales\Customer;
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Report\Finance\AccountBalanceSign;
 use App\Services\Report\Finance\GeneralLedgerReport;
 use App\Services\Report\Finance\LedgerFilter;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -93,10 +96,13 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
      * @param  array<string, string>  $where
      * @return list<object>
      */
-    private function reference(array $where = []): array {
+    private function reference(array $where = [], ?array $window = null): array {
         $query = DB::table('report_ledger_line_view');
         foreach ($where as $column => $value) {
             $query->where($column, $value);
+        }
+        if ($window !== null) {
+            $query->where('transaction_date', '>=', $window[0])->where('transaction_date', '<', $window[1]);
         }
 
         return $query->orderBy('account_number')->orderBy('account_id')->orderBy('transaction_date')
@@ -111,11 +117,12 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
     /**
      * @param  array<string, string|null>  $values
      * @param  array<string, string>  $where  syarat acuan padanan filter
+     * @param  array{0: string, 1: string}|null  $window  rentang tanggal simpan acuan (awal termasuk, akhir tidak)
      */
-    private function assertEveryPageMatchesTheReference(array $values, array $where = [], int $minimum = 2 * GeneralLedgerReport::PER_PAGE): void {
+    private function assertEveryPageMatchesTheReference(array $values, array $where = [], int $minimum = 2 * GeneralLedgerReport::PER_PAGE, ?array $window = null): void {
         $report    = app(GeneralLedgerReport::class);
         $filter    = LedgerFilter::fromValues($values);
-        $reference = $this->reference($where);
+        $reference = $this->reference($where, $window);
         $this->assertGreaterThan($minimum, \count($reference));
 
         $summary = $report->summary($filter);
@@ -136,7 +143,7 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
             foreach ($expected as $i => $row) {
                 $running[$row->account_id] = ($running[$row->account_id] ?? BigDecimal::zero())->plus($this->decimal((string) $row->debit))->minus($this->decimal((string) $row->credit));
                 $balance                   = AccountBalanceSign::present($running[$row->account_id], $row->balance_type);
-                $this->assertSame((string) $balance->toScale(4), (string) $this->decimal($result['rows'][$i]['balance']), "Saldo baris {$row->id}");
+                $this->assertSame((string) $balance->toScale(4), (string) $this->decimal($result['rows'][$i]['balance']), "Saldo baris {$row->id} halaman {$page} akun {$row->account_number} posisi {$i} offset {$offset} dari " . \count($reference));
             }
 
             // Penanda lanjutan: blok akun pertama bersambung dari halaman sebelumnya, blok terakhir ke halaman berikutnya.
@@ -205,5 +212,174 @@ class GeneralLedgerPagingEquivalenceTest extends TestCase {
 
         $this->assertExportMatchesTheReference([]);
         $this->assertExportMatchesTheReference(['account_id' => $this->coa['1251.1']->id], ['account_id' => $this->coa['1251.1']->id]);
+    }
+
+    // ---------------------------------------------------------------- Task 9.2: ringkasan dari tabel dasar dan jendela tanggal
+
+    /**
+     * Populasi yang dirusak dengan segala cara yang membuat baris keluar dari view: baris dihapus lunak, jurnal batal
+     * (`voided`), jurnal yang sudah dibalik (tetap masuk), jurnal legacy tak seimbang, dan baris tanpa jurnal. Tiga cabang.
+     *
+     * @return array{customer: Customer}
+     */
+    private function seedMixedLedger(): array {
+        $customer = Customer::create(['name' => 'PT Campuran']);
+        $dates    = ['2026-02-01 05:00:00', '2026-02-02 05:00:00', '2026-02-02 05:00:00', '2026-03-01 05:00:00', '2026-03-15 05:00:00', '2026-04-20 05:00:00'];
+        $branches = [$this->branch->id, $this->north->id, $this->south->id];
+
+        $journals = [];
+        for ($i = 0; $i < 90; $i++) {
+            $journals[] = $this->postEntry($i % 3 === 0 ? '1259' : '1100', '4100', 10 + $i * 1.25, $dates[$i % 6], $branches[$i % 3], party: $i % 4 === 0 ? $customer : null);
+        }
+        DB::table('journals')->where('id', $journals[5]->id)->update(['status' => 'voided']);
+        DB::table('journals')->where('id', $journals[11]->id)->update(['status' => 'voided']);
+        DB::table('journals')->where('id', $journals[17]->id)->update(['legacy_unbalanced' => true]);
+        app(JournalReversalService::class)->reverse($journals[23], CarbonImmutable::parse('2026-03-20 05:00:00', 'UTC'));
+        // Hapus lunak (kolom `deleted_at`) langsung di tabel: satu baris dari satu jurnal, dan seluruh baris jurnal lain.
+        DB::table('general_ledgers')->where('journal_id', $journals[29]->id)->orderBy('id')->limit(1)->update(['deleted_at' => '2026-03-01 00:00:00']);
+        DB::table('general_ledgers')->where('journal_id', $journals[41]->id)->update(['deleted_at' => '2026-03-01 00:00:00']);
+        $this->insertLegacyLines('5100', [[2.5, 0.0, '2026-02-01 05:00:00'], [0.0, 1.5, '2026-03-01 05:00:00'], [4.0, 0.0, '2026-02-02 05:00:00']]);
+
+        return ['customer' => $customer];
+    }
+
+    /**
+     * Acuan mandiri: baris view dibaca apa adanya lalu disaring dan dijumlahkan di PHP (bukan lewat query laporan).
+     *
+     * @param  callable(object): bool  $keep
+     * @return array<string, array{rows: int, debit: string, credit: string}>
+     */
+    private function referenceMovements(callable $keep): array {
+        $movements = [];
+        foreach (DB::table('report_ledger_line_view')->get() as $row) {
+            if (! $keep($row)) {
+                continue;
+            }
+            $movements[$row->account_id] ??= ['rows' => 0, 'debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()];
+            $movements[$row->account_id]['rows']++;
+            $movements[$row->account_id]['debit']  = $movements[$row->account_id]['debit']->plus($this->decimal((string) $row->debit));
+            $movements[$row->account_id]['credit'] = $movements[$row->account_id]['credit']->plus($this->decimal((string) $row->credit));
+        }
+        ksort($movements);
+
+        return array_map(fn (array $m) => ['rows' => $m['rows'], 'debit' => (string) $m['debit'], 'credit' => (string) $m['credit']], $movements);
+    }
+
+    /**
+     * @param  array<string, string|null>  $values
+     * @return array<string, array{rows: int, debit: string, credit: string}>
+     */
+    private function reportMovements(array $values): array {
+        $movements = app(GeneralLedgerReport::class)->summary(LedgerFilter::fromValues($values))['movements'];
+        ksort($movements);
+
+        return array_map(fn (array $m) => ['rows' => $m['rows'], 'debit' => (string) $m['debit']->toScale(4), 'credit' => (string) $m['credit']->toScale(4)], $movements);
+    }
+
+    /**
+     * @return list<string> SQL yang dijalankan `summary()`
+     */
+    private function summaryQueries(array $values): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(GeneralLedgerReport::class)->summary(LedgerFilter::fromValues($values));
+        DB::disableQueryLog();
+
+        return array_column(DB::getQueryLog(), 'query');
+    }
+
+    private function aggregatesFromBaseTables(array $queries): bool {
+        foreach ($queries as $sql) {
+            if (stripos($sql, 'count(*) as line_count') !== false) {
+                return str_contains($sql, 'from "general_ledgers" as "gl"') && ! str_contains($sql, 'report_ledger_line_view');
+            }
+        }
+
+        return false;
+    }
+
+    public function test_the_population_summary_read_from_the_base_tables_equals_the_view_for_every_filter(): void {
+        ['customer' => $customer] = $this->seedMixedLedger();
+        $this->assertSame(['posted', 'reversed', 'voided'], DB::table('journals')->distinct()->orderBy('status')->pluck('status')->all(), 'Fixture memuat jurnal batal dan dibalik.');
+        $this->assertGreaterThan(0, DB::table('general_ledgers')->whereNotNull('deleted_at')->count());
+
+        $range = ['date_from' => '2026-02-02', 'date_to' => '2026-03-15'];
+        $cases = [
+            'tanpa filter'        => [[], fn (object $r) => true],
+            'rentang tanggal'     => [$range, fn (object $r) => $r->transaction_date >= '2026-02-02 00:00:00' && $r->transaction_date < '2026-03-16 00:00:00'],
+            'akun'                => [['account_id' => $this->coa['1100']->id], fn (object $r) => $r->account_id === $this->coa['1100']->id],
+            'pihak'               => [['party_type' => Customer::class, 'party_id' => $customer->id], fn (object $r) => $r->partyable_id === $customer->id],
+            'cabang'              => [['branch_id' => $this->north->id], fn (object $r) => $r->branch_id === $this->north->id],
+            'rentang dan cabang'  => [$range + ['branch_id' => $this->south->id], fn (object $r) => $r->branch_id === $this->south->id && $r->transaction_date >= '2026-02-02 00:00:00' && $r->transaction_date < '2026-03-16 00:00:00'],
+            'tanpa jurnal legacy' => [['include_legacy' => '0'], fn (object $r) => (int) $r->legacy_unbalanced === 0],
+        ];
+        foreach ($cases as $name => [$values, $keep]) {
+            $expected = $this->referenceMovements($keep);
+            $this->assertNotSame([], $expected, $name);
+            $this->assertSame($expected, $this->reportMovements($values), $name);
+        }
+
+        // Jalur tabel dasar benar-benar dipakai bila syaratnya dapat dipetakan, dan view dipakai bila tidak (syarat tidak dibuang).
+        $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries([])));
+        $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries($range + ['branch_id' => $this->north->id, 'account_id' => $this->coa['1100']->id])));
+        $this->assertFalse($this->aggregatesFromBaseTables($this->summaryQueries(['include_legacy' => '0'])), 'legacy_unbalanced hanya ada di view.');
+        $this->assertFalse($this->aggregatesFromBaseTables($this->summaryQueries(['source_type' => Journal::class])), 'source_type hanya ada di view.');
+    }
+
+    public function test_the_population_summary_of_a_branch_restricted_user_stays_inside_their_branch(): void {
+        $this->seedMixedLedger();
+        $this->assertNotSame(
+            $this->referenceMovements(fn (object $r) => true),
+            $this->referenceMovements(fn (object $r) => $r->branch_id === $this->north->id),
+            'Fixture memuat baris di cabang lain.',
+        );
+
+        $this->actingWithAccess([GeneralLedger::class], $this->north, [$this->north]);
+
+        $this->assertSame($this->referenceMovements(fn (object $r) => $r->branch_id === $this->north->id), $this->reportMovements([]));
+        $this->assertTrue($this->aggregatesFromBaseTables($this->summaryQueries([])), 'Batas cabang ikut dipetakan, bukan jatuh ke view.');
+        // Cabang efektif pengguna terbatas selalu cabang aktifnya: penyaring cabang lain tidak melonggarkan batas itu.
+        $this->assertSame($this->referenceMovements(fn (object $r) => $r->branch_id === $this->north->id), $this->reportMovements(['branch_id' => $this->south->id]));
+    }
+
+    public function test_every_page_matches_the_reference_when_the_population_has_deleted_lines_voided_journals_and_branches(): void {
+        $customer = $this->seedMixedLedger()['customer'];
+
+        $this->assertEveryPageMatchesTheReference([], minimum: 40);
+        $this->assertEveryPageMatchesTheReference(['account_id' => $this->coa['1100']->id], ['account_id' => $this->coa['1100']->id], minimum: 20);
+        $this->assertEveryPageMatchesTheReference(['party_type' => Customer::class, 'party_id' => $customer->id], ['partyable_id' => $customer->id], minimum: 10);
+        $this->assertEveryPageMatchesTheReference(['branch_id' => $this->north->id], ['branch_id' => $this->north->id], minimum: 10);
+        // Rentang yang berawal sebelum baris pertama (saldo awal nol, seperti pembanding saldo berjalan di atas) dan berakhir di tengah data.
+        $this->assertEveryPageMatchesTheReference(['date_from' => '2026-01-01', 'date_to' => '2026-03-15'], minimum: 10, window: ['2026-01-01 00:00:00', '2026-03-16 00:00:00']);
+    }
+
+    public function test_a_page_in_a_large_account_matches_the_reference_from_both_ends_of_the_account(): void {
+        // Satu akun besar dengan tanggal berulang (kelompok tanggal sama melintasi batas halaman) di kedua paruh akun.
+        $dates = ['2026-02-01 05:00:00', '2026-02-01 05:00:00', '2026-02-02 05:00:00', '2026-02-03 05:00:00', '2026-02-03 05:00:00', '2026-02-03 05:00:00', '2026-02-04 05:00:00'];
+        for ($i = 0; $i < 260; $i++) {
+            $this->postEntry('1100', '4100', 5 + $i, $dates[($i * 3) % \count($dates)]);
+        }
+
+        $report    = app(GeneralLedgerReport::class);
+        $filter    = LedgerFilter::fromValues(['account_id' => $this->coa['1100']->id]);
+        $reference = $this->reference(['account_id' => $this->coa['1100']->id]);
+        $this->assertCount(260, $reference);
+        $pages = (int) ceil(\count($reference) / GeneralLedgerReport::PER_PAGE);
+
+        // Halaman diminta tidak berurutan (awal, akhir, tengah) supaya tidak ada keadaan yang terbawa antarhalaman.
+        foreach ([1, $pages, 3, $pages - 1, 2] as $page) {
+            $expected = \array_slice($reference, ($page - 1) * GeneralLedgerReport::PER_PAGE, GeneralLedgerReport::PER_PAGE);
+            $result   = $report->page($filter, $page, $this->permissions);
+
+            $this->assertSame(array_column($expected, 'id'), array_column($result['rows'], 'id'), "Halaman {$page}");
+
+            // Saldo awal halaman = jumlah baris acuan sebelum halaman (bukti `prior`).
+            $before  = \array_slice($reference, 0, ($page - 1) * GeneralLedgerReport::PER_PAGE);
+            $opening = BigDecimal::zero();
+            foreach ($before as $row) {
+                $opening = $opening->plus($this->decimal((string) $row->debit))->minus($this->decimal((string) $row->credit));
+            }
+            $this->assertSame((string) AccountBalanceSign::present($opening, 'debit')->toScale(4), (string) $this->decimal($result['accounts'][0]['carried']), "Saldo bawaan halaman {$page}");
+        }
     }
 }
