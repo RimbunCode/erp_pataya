@@ -45,6 +45,27 @@ final class ReportDefinition {
     ) {}
 
     /**
+     * Salinan dengan kolom export lain (laporan yang kolomnya bergantung pada isinya).
+     *
+     * @param  array<string, string>  $columns
+     */
+    public function withColumns(array $columns): self {
+        return new self(
+            key: $this->key,
+            title: $this->title,
+            permissionModel: $this->permissionModel,
+            rowModel: $this->rowModel,
+            filterKeys: $this->filterKeys,
+            makeFilter: $this->makeFilter,
+            kpi: $this->kpi,
+            recount: $this->recount,
+            kpiLabels: $this->kpiLabels,
+            columns: $columns,
+            download: $this->download,
+        );
+    }
+
+    /**
      * Seluruh baris hasil filter, diurutkan seperti tabel. Dipakai export (Req 7.2) dan
      * hitung ulang akurat (Req 5.6), dengan kondisi cabang dan filter yang sama dengan tabel.
      *

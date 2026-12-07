@@ -369,7 +369,7 @@ final class ReportCatalog {
                 title: __('report.finance.trial_balance.title'),
                 filterKeys: TrialBalanceFilter::REQUEST_KEYS,
                 makeFilter: fn (array $values) => TrialBalanceFilter::fromValues($values),
-                columns: ['account_number', 'account_name', 'level', 'balance_type', 'opening', 'debit', 'credit', 'closing'],
+                columns: ['account_number', 'account_name', 'level', 'balance_type', 'opening', 'debit', 'credit', 'closing_entry_debit', 'closing_entry_credit', 'closing'],
                 download: fn (TrialBalanceFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)
                     ->trialBalance($filter, $format, $definition, PermissionChecker::forUser(request())),
             ),
@@ -407,7 +407,7 @@ final class ReportCatalog {
             CashFlowReport::KEY => $this->ledgerReport(
                 key: CashFlowReport::KEY,
                 title: __('report.finance.cash_flow.title'),
-                filterKeys: CashFlowFilter::KEYS,
+                filterKeys: CashFlowFilter::REQUEST_KEYS,
                 makeFilter: fn (array $values) => CashFlowFilter::fromValues($values),
                 columns: self::STATEMENT_COLUMNS,
                 download: fn (CashFlowFilter $filter, string $format, ReportDefinition $definition) => app(FinanceReportExport::class)

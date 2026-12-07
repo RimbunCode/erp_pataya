@@ -37,7 +37,7 @@ final class CashFlowReport {
         // Satu transaksi agar kedua kolom, pembandingnya, dan catatan berasal dari keadaan yang sama (MySQL REPEATABLE READ).
         $report = DB::transaction(function () use ($filter, $permissions, $accountLimit, &$changes): array {
             $ranges   = array_values(array_filter([$filter->range(), $filter->comparison()]));
-            $balances = array_map(fn (DateRange $range) => $this->balances->trialBalance($range, $filter->branchId(), $filter->includeLegacyUnbalanced()), $ranges);
+            $balances = array_map(fn (DateRange $range) => $this->balances->trialBalance($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), null, ! $filter->includeClosing()), $ranges);
 
             $singleBranch = $filter->branchId() !== null;
             $statement    = $this->builder->cashFlow($balances, $singleBranch);
@@ -63,7 +63,7 @@ final class CashFlowReport {
                 ];
                 $profits[] = [
                     'label'    => $label,
-                    'expected' => $this->earnings->net($range, $filter->branchId(), $filter->includeLegacyUnbalanced()),
+                    'expected' => $this->earnings->net($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), ! $filter->includeClosing()),
                     'actual'   => $statement->total('net_profit', $column),
                 ];
             }

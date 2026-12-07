@@ -76,6 +76,12 @@ class AppServiceProvider extends ServiceProvider {
         // awalan tersendiri, sehingga tidak berbagi hitungan dengan rute lain yang memakai `throttle:N,M` tanpa nama.
         RateLimiter::for('periodCloseRun', fn (Request $request): Limit => Limit::perMinute(20)->by('period-close-run:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
+        // Pembatas sendiri untuk penutupan dan pembukaan kembali tahun buku (Finance Fase 6, Task 8.5), kunci per pengguna.
+        RateLimiter::for('yearEndClosing', fn (Request $request): Limit => Limit::perMinute(10)->by('year-end-closing:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Pembatas muat halaman Tutup Tahun (pratinjau menjumlahkan seluruh baris laba rugi tahun itu), kunci per pengguna.
+        RateLimiter::for('yearEndClosingPreview', fn (Request $request): Limit => Limit::perMinute(30)->by('year-end-closing-preview:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         // $this->app->extend(EloquentModel::class, \App\Models\Model::class);
 
         \collect(\glob(base_path('/database/macros/*.php')))->each(function ($file) {

@@ -61,6 +61,13 @@ class InvalidJournalException extends RuntimeException {
         return new self(__('finances/journal.errors.reversal_of_reversal'));
     }
 
+    /**
+     * Jurnal penutup tahun buku hanya dibalik lewat `YearEndClosingService::reopen()` (usulan U-6-39).
+     */
+    public static function closingJournal(): self {
+        return new self(__('finances/journal.errors.closing_journal'));
+    }
+
     public static function legacyUnbalanced(): self {
         return new self(__('finances/journal.errors.legacy_unbalanced'));
     }

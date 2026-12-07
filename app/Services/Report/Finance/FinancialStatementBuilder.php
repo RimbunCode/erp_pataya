@@ -22,7 +22,7 @@ use stdClass;
  * karena baris jurnalnya masih ada di buku besar.
  */
 final class FinancialStatementBuilder {
-    private const AMOUNTS = ['opening', 'debit', 'credit', 'closing'];
+    private const AMOUNTS = ['opening', 'debit', 'credit', 'closing', 'entry_debit', 'entry_credit'];
 
     /**
      * @param  array<string, array<string, string>>  $balances  keluaran `BalanceReader::trialBalance`
@@ -34,6 +34,9 @@ final class FinancialStatementBuilder {
             ->get(['id', 'parent_id', 'lft', 'rgt', 'account_number', 'account_name', 'balance_type', 'deleted_at'])
             ->keyBy('id')
             ->all();
+
+        // Kolom jurnal penutup tahun buku (D-4) hanya ikut bila ada jurnal penutup yang dipisah dari mutasi pada rentang ini.
+        $withEntries = $this->hasClosingEntries($balances);
 
         $children = [];
         $rootIds  = [];
@@ -47,7 +50,7 @@ final class FinancialStatementBuilder {
 
         $visited = [];
         $roots   = [];
-        $build   = function (string $id, ?string $parentId, int $level) use (&$build, &$visited, $accounts, $children, $balances, $onlyActive): ?array {
+        $build   = function (string $id, ?string $parentId, int $level) use (&$build, &$visited, $accounts, $children, $balances, $onlyActive, $withEntries): ?array {
             $visited[$id] = true;
             $account      = $accounts[$id];
             $own          = $balances[$id] ?? null;
@@ -56,6 +59,9 @@ final class FinancialStatementBuilder {
                 'debit'   => AccountBalanceBucket::amount($own['debit'] ?? null),
                 'credit'  => AccountBalanceBucket::amount($own['credit'] ?? null),
                 'closing' => AccountBalanceBucket::amount($own['closing_balance'] ?? null),
+                // Jurnal penutup tahun buku dipisah dari mutasi (D-4): saldo akhir = awal + mutasi + penutup.
+                'entry_debit'  => AccountBalanceBucket::amount($own['closing_entry_debit'] ?? null),
+                'entry_credit' => AccountBalanceBucket::amount($own['closing_entry_credit'] ?? null),
             ];
             $ownRaw = $raw;
             $active = $own !== null;
@@ -91,9 +97,9 @@ final class FinancialStatementBuilder {
                     label: (string) $account->account_name,
                     level: $level,
                     balanceType: AccountBalanceBucket::isCreditNormal($account->balance_type) ? AccountBalanceSign::CREDIT : AccountBalanceSign::DEBIT,
-                    amounts: $this->present($raw, $account->balance_type),
+                    amounts: $this->present($raw, $account->balance_type, $withEntries),
                     children: $nodes,
-                    ownAmounts: $nodes !== [] && $this->hasValue($ownRaw) ? $this->present($ownRaw, $account->balance_type) : null,
+                    ownAmounts: $nodes !== [] && $this->hasValue($ownRaw) ? $this->present($ownRaw, $account->balance_type, $withEntries) : null,
                 ),
             ];
         };
@@ -111,7 +117,7 @@ final class FinancialStatementBuilder {
 
         return new TrialBalanceStatement(
             roots: $roots,
-            totals: $this->totals($balances),
+            totals: $this->totals($balances, $withEntries),
             accountsWithoutBalanceType: $this->withoutBalanceType($accounts, $balances),
             treeInconsistent: $this->treeInconsistent($accounts),
         );
@@ -657,13 +663,19 @@ final class FinancialStatementBuilder {
      * @param  array<string, BigDecimal>  $raw
      * @return array<string, string>
      */
-    private function present(array $raw, ?string $balanceType): array {
-        return [
+    private function present(array $raw, ?string $balanceType, bool $withEntries = false): array {
+        $amounts = [
             'opening' => (string) AccountBalanceSign::present($raw['opening'], $balanceType),
             'debit'   => (string) $raw['debit'],
             'credit'  => (string) $raw['credit'],
-            'closing' => (string) AccountBalanceSign::present($raw['closing'], $balanceType),
         ];
+        if ($withEntries) {
+            $amounts['closing_entry_debit']  = (string) $raw['entry_debit'];
+            $amounts['closing_entry_credit'] = (string) $raw['entry_credit'];
+        }
+        $amounts['closing'] = (string) AccountBalanceSign::present($raw['closing'], $balanceType);
+
+        return $amounts;
     }
 
     /**
@@ -680,14 +692,30 @@ final class FinancialStatementBuilder {
     }
 
     /**
+     * @param  array<string, array<string, string>>  $balances
+     */
+    private function hasClosingEntries(array $balances): bool {
+        foreach ($balances as $balance) {
+            if (! AccountBalanceBucket::amount($balance['closing_entry_debit'] ?? null)->isZero() || ! AccountBalanceBucket::amount($balance['closing_entry_credit'] ?? null)->isZero()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Total dihitung dari saldo per akun (bukan dari baris pohon), sehingga tidak ada yang terhitung dua kali.
      *
      * @param  array<string, array<string, string>>  $balances
-     * @return array{opening_debit: string, opening_credit: string, debit: string, credit: string, closing_debit: string, closing_credit: string}
+     * @return array<string, string> `closing_entry_*` hanya ada bila `$withEntries`
      */
-    private function totals(array $balances): array {
-        $zero   = AccountBalanceBucket::amount(null);
-        $totals = array_fill_keys(['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'], $zero);
+    private function totals(array $balances, bool $withEntries = false): array {
+        $zero = AccountBalanceBucket::amount(null);
+        $keys = $withEntries
+            ? ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_entry_debit', 'closing_entry_credit', 'closing_debit', 'closing_credit']
+            : ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'];
+        $totals = array_fill_keys($keys, $zero);
 
         foreach ($balances as $balance) {
             foreach (['opening', 'closing'] as $side) {
@@ -698,6 +726,10 @@ final class FinancialStatementBuilder {
             }
             $totals['debit']  = $totals['debit']->plus(AccountBalanceBucket::amount($balance['debit']));
             $totals['credit'] = $totals['credit']->plus(AccountBalanceBucket::amount($balance['credit']));
+            if ($withEntries) {
+                $totals['closing_entry_debit']  = $totals['closing_entry_debit']->plus(AccountBalanceBucket::amount($balance['closing_entry_debit'] ?? null));
+                $totals['closing_entry_credit'] = $totals['closing_entry_credit']->plus(AccountBalanceBucket::amount($balance['closing_entry_credit'] ?? null));
+            }
         }
 
         return array_map(fn (BigDecimal $total) => (string) $total, $totals);

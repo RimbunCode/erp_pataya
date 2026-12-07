@@ -24,6 +24,7 @@ abstract class FinanceReportFilter extends ReportFilter {
     private readonly ?string $branchId;
     private readonly ?string $currency;
     private readonly bool $includeLegacyUnbalanced;
+    private readonly bool $includeClosing;
 
     /**
      * @param  array<string, string|null>  $values  nilai dari ReportFilterStore
@@ -32,6 +33,8 @@ abstract class FinanceReportFilter extends ReportFilter {
      */
     protected function __construct(array $values) {
         $this->includeLegacyUnbalanced = ($values['include_legacy'] ?? null) !== '0';
+        // Jurnal penutup tahun buku dikecualikan dari isi Laba Rugi, mutasi Neraca Saldo, dan Arus Kas kecuali dipilih (Requirement 6.7).
+        $this->includeClosing = ($values['include_closing'] ?? null) === '1';
         // Cabang selalu disaring lewat hak pengguna, apa pun isi request atau sesi filter.
         $this->branchId = app(FinanceBranchScope::class)->resolve(self::value($values, 'branch_id'));
         $this->currency = $this->resolveCurrency(self::value($values, 'currency'));
@@ -81,6 +84,14 @@ abstract class FinanceReportFilter extends ReportFilter {
         return $this->includeLegacyUnbalanced;
     }
 
+    /**
+     * Opsi "sertakan jurnal penutup" (Finance Fase 6, Requirement 6.7): hanya dibaca laporan yang membuka opsinya (Laba Rugi,
+     * Neraca Saldo, Arus Kas); laporan lain tidak punya kuncinya, jadi bernilai false.
+     */
+    public function includeClosing(): bool {
+        return $this->includeClosing;
+    }
+
     /** Cabang dan opsi legacy. */
     protected function applyScope(Builder $query): Builder {
         return $query
@@ -118,6 +129,9 @@ abstract class FinanceReportFilter extends ReportFilter {
         }
         if (! $this->includeLegacyUnbalanced) {
             $summary[__('report.filter.legacy_unbalanced')] = __('report.filter.excluded');
+        }
+        if ($this->includeClosing) {
+            $summary[__('report.filter.closing_journals')] = __('report.filter.included');
         }
 
         return $summary;

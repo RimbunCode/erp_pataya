@@ -11,7 +11,7 @@ final class IncomeStatementFilter extends ComparativePeriodFilter {
     public const KEYS = [...self::BASE_KEYS, 'compare_from', 'compare_to'];
 
     /** Seluruh kunci yang dibaca halaman dan ekspor. */
-    public const REQUEST_KEYS = [...self::KEYS, 'only_active'];
+    public const REQUEST_KEYS = [...self::KEYS, 'only_active', 'include_closing'];
 
     private readonly bool $onlyActive;
 
