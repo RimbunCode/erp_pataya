@@ -204,6 +204,21 @@ describe("Finances/FxRevaluations/Index", () => {
     expect(screen.getByTestId("summary-row")).toBeInTheDocument();
   });
 
+  it("shows a neutral placeholder when the document code or party is withheld", () => {
+    renderPage({
+      preview: previewOf({
+        positions: [position({ document: null, party: null })],
+      }),
+    });
+
+    const cells = within(screen.getByTestId("position-row")).getAllByRole(
+      "cell",
+    );
+    expect(cells[2]).toHaveTextContent("-");
+    expect(cells[3]).toHaveTextContent("-");
+    expect(screen.getByTestId("position-row")).not.toHaveTextContent("SI-001");
+  });
+
   it("explains blockers and missing rates and disables posting", () => {
     renderPage({
       preview: previewOf({

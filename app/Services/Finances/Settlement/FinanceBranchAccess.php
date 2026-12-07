@@ -34,7 +34,7 @@ use WeakMap;
  *
  * Pilihan cabang di sesi saja tidak dipercaya (nilainya bisa basi, lihat SEC-9 dan SEC-10). Cabang utama = cabang
  * perusahaan (`is_main_branch` tanpa `branchable`), bukan cabang utama pelanggan/pemasok. Dokumen tanpa cabang hanya
- * dapat diakses saat tidak ada pembatasan. Tanpa pengguna login (queue, perintah server) tidak ada pembatasan.
+ * dapat diakses saat tidak ada pembatasan. Tanpa pengguna login (queue, perintah server) tidak ada pembatasan (`allowedBranchIds()`); `allowedBranchIdsFor()` untuk pelaku lain yang diberikan sengaja TIDAK mengikuti aturan itu dan gagal-tertutup (dinilai dari cabang bawaannya; pengguna cabang utama dengan cabang bawaan biasa ikut berbatas).
  */
 final class FinanceBranchAccess {
     /**
@@ -54,6 +54,23 @@ final class FinanceBranchAccess {
      */
     public function allowedBranchIds(): ?array {
         return $this->current()[1];
+    }
+
+    /**
+     * Cabang yang boleh diakses `$user` (null = semua cabang). Pengguna yang sedang login pada request ini dinilai seperti
+     * `allowedBranchIds()` (memakai pilihan cabang sesinya). Pengguna lain (mis. pelaku yang dikirim ke job atau perintah)
+     * tidak punya sesi di request ini, jadi dinilai sebagai "belum memilih cabang": cabang bawaannya yang sah dipakai,
+     * dan bila tidak ada hanya pengguna cabang utama yang tanpa batas (gagal-tertutup bila cabang bawaannya cabang biasa).
+     *
+     * @return list<string>|null
+     */
+    public function allowedBranchIdsFor(User $user): ?array {
+        $current = Auth::user();
+        if ($current !== null && (string) $current->getAuthIdentifier() === (string) $user->getKey()) {
+            return $this->allowedBranchIds();
+        }
+
+        return $this->resolve($user, null)[1];
     }
 
     /**

@@ -3,16 +3,20 @@
 namespace Tests\Feature\Finances\Closing;
 
 use App\Enums\RateType;
+use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
+use App\Models\Core\Branch;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PostingProfileAccount;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Closing\Checks\FxRevaluationPostedCheck;
 use App\Services\Finances\Closing\Checks\RevaluationReversalPendingCheck;
 use App\Services\Finances\Closing\Exceptions\RevaluationException;
@@ -23,7 +27,9 @@ use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PartyLedgerService;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Services\Finances\Settlement\SubledgerReconciliationService;
 use App\Services\Report\Finance\AgingBuckets;
 use App\Services\Report\Finance\AgingBuilder;
@@ -35,8 +41,10 @@ use App\Services\Report\Finance\PartySide;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Feature\Finances\Settlement\BuildsSettlementScenarios;
 use Tests\Support\BuildsFinanceFixtures;
@@ -495,5 +503,291 @@ class FxRevaluationServiceTest extends TestCase {
         $this->assertSame('15500000.0000', (string) $statement->total('revenue')->toScale(4));
         $this->assertSame('15700000.0000', (string) $statement->total('net_profit')->toScale(4));
         $this->assertSame((string) app(LedgerEarnings::class)->net(new DateRange('2026-01-01', '2026-01-31'), null, true), (string) $statement->total('net_profit'), 'Pembanding Laba Rugi tetap sama dengan laba bersih.');
+    }
+
+    // ------------------------------------------------------------------ kurs kebalikan, retur, dan dokumen lunas (M-4, M-6)
+
+    public function test_an_inverse_closing_rate_gives_the_same_result_as_the_direct_division(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        // Hanya kurs kebalikan yang tersimpan (IDR ke USD): 1 / 0,0000625 = 16.000.
+        $this->makeRate('IDR', 'USD', '0.0000625', '2026-01-31', RateType::Closing);
+
+        $position = $this->sole($this->service->preview($this->period('2026-01'))->positions);
+
+        $this->assertSame(['1000.0000', '15500000.0000', '16000000.0000', '500000.0000'], [$position['foreign_amount'], $position['carrying_base'], $position['target_base'], $position['adjustment']]);
+        $revaluation = $this->service->post($this->period('2026-01'), $this->user);
+        $this->assertSame('500000.0000', $revaluation->total_gain);
+        $this->assertTrue($this->service->preview($this->period('2026-01'))->isComplete());
+    }
+
+    public function test_a_sales_return_is_revalued_with_the_opposite_sign_of_its_invoice(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        // Tanpa nota kredit otomatis, retur tetap menjadi open item `credit` tersendiri.
+        app(PaymentSettlementSwitch::class)->disable();
+        $return = $this->bookedSalesReturn($invoice, 400);
+        $this->closingRate('15700');
+
+        $positions = collect($this->service->preview($this->period('2026-01'))->positions)->keyBy('document_code');
+
+        $this->assertCount(2, $positions);
+        $this->assertSame(['receivable', '1000.0000', '200000.0000'], [$positions[$invoice->code]['kind'], $positions[$invoice->code]['foreign_amount'], $positions[$invoice->code]['adjustment']]);
+        $this->assertSame(['receivable', '-400.0000', '-6200000.0000', '-6280000.0000', '-80000.0000'], [$positions[$return->code]['kind'], $positions[$return->code]['foreign_amount'], $positions[$return->code]['carrying_base'], $positions[$return->code]['target_base'], $positions[$return->code]['adjustment']]);
+
+        $revaluation = $this->service->post($this->period('2026-01'), $this->user);
+        $this->assertSame(['200000.0000', '80000.0000'], [$revaluation->total_gain, $revaluation->total_loss]);
+        $this->assertTrue($this->service->preview($this->period('2026-01'))->isComplete());
+        $this->assertFalse(app(SubledgerReconciliationService::class)->run('2026-01-31')['failed']);
+    }
+
+    public function test_a_purchase_return_is_revalued_with_the_opposite_sign_of_its_invoice(): void {
+        $invoice = $this->bookedPurchaseInvoice(1000, '15500');
+        app(PaymentSettlementSwitch::class)->disable();
+        $return = $this->bookedPurchaseReturn($invoice, 400);
+        $this->closingRate('15700');
+
+        $positions = collect($this->service->preview($this->period('2026-01'))->positions)->keyBy('document_id');
+
+        $this->assertCount(2, $positions);
+        $this->assertSame(['payable', '-1000.0000', '-200000.0000'], [$positions[$invoice->id]['kind'], $positions[$invoice->id]['foreign_amount'], $positions[$invoice->id]['adjustment']]);
+        $this->assertSame(['payable', '400.0000', '6200000.0000', '6280000.0000', '80000.0000'], [$positions[$return->id]['kind'], $positions[$return->id]['foreign_amount'], $positions[$return->id]['carrying_base'], $positions[$return->id]['target_base'], $positions[$return->id]['adjustment']]);
+        $this->assertTrue($this->service->post($this->period('2026-01'), $this->user)->journal->is_revaluation);
+        $this->assertTrue($this->service->preview($this->period('2026-01'))->isComplete());
+    }
+
+    public function test_a_document_settled_back_dated_into_a_revalued_period_leaves_no_unrealized_difference(): void {
+        // 3 USD @100,0049 dibukukan 300,01; tiga pelunasan 1 USD @100,0049 dengan baris penyerapan pembulatan di yang terakhir.
+        $invoice = $this->bookedSalesInvoice(3, '100.0049');
+        $this->closingRate('101');
+        $period = $this->period('2026-01');
+        $first  = $this->service->post($period, $this->user);
+        $this->assertSame('2.9900', $first->total_gain);
+
+        foreach (range(1, 3) as $ignored) {
+            $this->approve($this->receipt($invoice, 1, '100.0049', ['date' => '2026-01-20']));
+        }
+        // Prasyarat (sekaligus kontrak dengan `PaymentSettlementRule`): satu-satunya baris piutang tanpa jumlah asing pada
+        // jurnal `settlement` adalah baris penyerapan pembulatan, dan kunci jurnalnya berakhiran `:settlement`.
+        $untraced = DB::table('general_ledgers as gl')->join('journals as j', 'j.id', '=', 'gl.journal_id')
+            ->where('gl.account_id', $this->receivable->id)->whereNull('gl.foreign_currency_code')->where('j.posting_key', 'like', '%:settlement')
+            ->get(['gl.debit', 'gl.credit']);
+        $this->assertCount(1, $untraced, 'Baris penyerapan pembulatan harus terbentuk pada pelunasan terakhir.');
+        $this->assertSame('0.01', number_format((float) $untraced[0]->debit + (float) $untraced[0]->credit, 2, '.', ''));
+
+        // Lunas tetapi masih membawa revaluasi aktif: sasaran nol, bukan "tidak dapat direvaluasi".
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->nonRevaluable);
+        $position = $this->sole($preview->positions);
+        $this->assertSame(['0.0000', '2.9900', '0.0000', '-2.9900'], [$position['foreign_amount'], $position['carrying_base'], $position['target_base'], $position['adjustment']]);
+        $this->assertSame('fail', app(FxRevaluationPostedCheck::class)->run($period)->status);
+
+        // Dibalik lalu direvaluasi ulang: tidak ada untung/rugi belum terealisasi yang tersisa pada akhir periode.
+        $this->service->reverse($first, $this->user, 'pelunasan bertanggal mundur');
+        $second = $this->service->post($period, $this->user);
+        $this->assertSame(['0.0000', '2.9900'], [$second->total_gain, $second->total_loss]);
+        $this->assertTrue($this->service->preview($period)->isComplete());
+        $this->assertSame('pass', app(FxRevaluationPostedCheck::class)->run($period)->status);
+        $this->assertSame('0.0000', app(PartyLedgerService::class)->balance(['type' => Customer::class, 'id' => $this->customerId], '2026-01-31'));
+    }
+
+    // ------------------------------------------------------------------ pos tanpa jejak jumlah asing menurut nilai bersih (I-3, U-6-30)
+
+    /**
+     * Jurnal manual tanpa kolom asing yang merujuk `$invoice` pada akun piutang (sisi lawan: akun selisih, tanpa pihak).
+     */
+    private function postUntracedDocumentLine(SalesInvoice $invoice, string $amount, string $postingKey, string $date = '2026-01-20'): Journal {
+        return app(JournalService::class)->post(new JournalDraft(
+            transactionDate: CarbonImmutable::parse($date . ' 05:00:00', 'UTC'),
+            lines: [
+                new JournalLineDraft($this->receivable->id, credit: $amount),
+                new JournalLineDraft($this->difference->id, debit: $amount),
+            ],
+            postingKey: $postingKey,
+            sourceType: $invoice->getMorphClass(),
+            sourceId: $invoice->id,
+        ));
+    }
+
+    public function test_a_line_without_foreign_amount_on_a_document_is_reported_unless_it_is_a_settlement_rounding_line_or_a_reversed_pair(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+
+        // Satu baris tanpa jumlah asing yang nilainya tidak nol: dilaporkan, tidak dinilai ulang.
+        $stray   = $this->postUntracedDocumentLine($invoice, '1.00', 'tes:stray');
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->positions);
+        $this->assertSame(['lines_without_foreign', 1, $invoice->code], [$preview->nonRevaluable[0]['reason'], $preview->nonRevaluable[0]['count'], $preview->nonRevaluable[0]['document_code']]);
+
+        // Pasangan yang sudah dibalik saling meniadakan: dokumen dapat dinilai ulang lagi.
+        app(JournalReversalService::class)->reverse($stray, CarbonImmutable::parse('2026-01-21 05:00:00', 'UTC'));
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->nonRevaluable);
+        $this->assertSame('200000.0000', $this->sole($preview->positions)['adjustment']);
+
+        // Baris penyerapan pembulatan pelunasan (jurnal `settlement`) bukan tanda data rusak.
+        $this->postUntracedDocumentLine($invoice, '0.01', 'tes:payment:settlement');
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->nonRevaluable);
+        $this->assertSame('200000.0000', $this->sole($preview->positions)['adjustment']);
+    }
+
+    public function test_a_foreign_bank_account_with_a_reversed_pair_of_untraced_lines_is_still_revalued(): void {
+        $this->postBankLine('2026-01-05', '1000', '15500');
+        $stray = $this->postBankLine('2026-01-06', '200', '15500', withForeign: false);
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+
+        $this->assertSame('lines_without_foreign', $this->service->preview($period)->nonRevaluable[0]['reason']);
+
+        app(JournalReversalService::class)->reverse($stray, CarbonImmutable::parse('2026-01-07 05:00:00', 'UTC'));
+        $preview = $this->service->preview($period);
+
+        $this->assertSame([], $preview->nonRevaluable);
+        $position = $this->sole($preview->positions);
+        $this->assertSame(['1000.0000', '15500000.0000', '200000.0000'], [$position['foreign_amount'], $position['carrying_base'], $position['adjustment']]);
+    }
+
+    // ------------------------------------------------------------------ pembalikan tertunda, peran, duplikat, dan batas cabang
+
+    public function test_posting_is_blocked_while_the_previous_period_reversal_is_still_pending(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $this->service->post($this->period('2026-01'), $this->user);
+        $this->makeRate('USD', 'IDR', '15800', '2026-02-28', RateType::Closing);
+
+        // Revaluasi Januari belum dibalik (pembalikan otomatis belum berjalan): Februari tidak boleh direvaluasi dulu.
+        $preview = $this->service->preview($this->period('2026-02'));
+        $this->assertContains('previous_reversal_pending', $preview->blockers);
+        try {
+            $this->service->post($this->period('2026-02'), $this->user);
+            $this->fail('Harus ditolak.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('previous_reversal_pending', $e->reason);
+        }
+
+        $this->travelTo(CarbonImmutable::parse('2026-02-01 03:00:00', 'UTC'));
+        $this->assertSame(1, $this->service->autoReverseDue(now()));
+        $this->assertNotContains('previous_reversal_pending', $this->service->preview($this->period('2026-02'))->blockers);
+        $this->assertSame('pass', app(RevaluationReversalPendingCheck::class)->run($this->period('2026-02'))->status);
+    }
+
+    public function test_unmapped_roles_are_a_business_refusal_when_posting_directly(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        PostingProfileAccount::query()->whereIn('role', ['unrealized_fx_gain', 'unrealized_fx_loss'])->forceDelete();
+
+        try {
+            $this->service->post($this->period('2026-01'), $this->user);
+            $this->fail('Harus ditolak.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('role_unmapped', $e->reason);
+            $this->assertStringContainsString('unrealized_fx_gain', $e->getMessage());
+        }
+        $this->assertSame(0, Journal::query()->where('is_revaluation', true)->count());
+    }
+
+    public function test_a_posting_key_already_in_use_is_reported_as_already_posted(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+        // Kunci urutan pertama sudah terpakai (mis. oleh posting lain yang bersamaan): bukan galat tak tertangani.
+        app(JournalService::class)->post(new JournalDraft(
+            CarbonImmutable::parse('2026-01-31 05:00:00', 'UTC'),
+            [new JournalLineDraft($this->difference->id, debit: '1.00'), new JournalLineDraft($this->equity->id, credit: '1.00')],
+            postingKey: "fx_revaluation:{$period->id}:all:1",
+        ));
+
+        try {
+            $this->service->post($period, $this->user);
+            $this->fail('Harus ditolak.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('already_posted', $e->reason);
+        }
+        $this->assertSame(0, FxRevaluation::query()->count());
+    }
+
+    public function test_a_branch_limited_actor_can_neither_post_nor_reverse(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $revaluation = $this->service->post($this->period('2026-01'), $this->user);
+        $this->assertTrue($this->service->mayPost($this->user));
+
+        $this->user->branches()->detach();
+        $this->actingAs($this->user);
+        $this->app->forgetInstance(FinanceBranchAccess::class);
+        BranchScopeCache::forget();
+
+        $this->assertFalse($this->service->mayPost($this->user));
+        foreach ([fn () => $this->service->post($this->period('2026-01'), $this->user), fn () => $this->service->reverse($revaluation, $this->user, 'alasan')] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Harus ditolak.');
+            } catch (AuthorizationException $e) {
+                $this->assertSame(__('finances/fxRevaluation.errors.branch_limited'), $e->getMessage());
+            }
+        }
+        $this->assertSame(FxRevaluation::STATUS_POSTED, $revaluation->fresh()->status);
+    }
+
+    public function test_untraced_lines_are_read_as_of_the_period_end_not_over_all_time(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+
+        // Baris tanpa jumlah asing di Januari yang baru dibalik pada Februari: per akhir Januari nilai bersihnya tidak nol.
+        $stray = $this->postUntracedDocumentLine($invoice, '1.00', 'tes:stray-jan');
+        app(JournalReversalService::class)->reverse($stray, CarbonImmutable::parse('2026-02-03 05:00:00', 'UTC'));
+        $preview = $this->service->preview($period);
+        $this->assertSame([], $preview->positions);
+        $this->assertSame(['lines_without_foreign', 1], [$preview->nonRevaluable[0]['reason'], $preview->nonRevaluable[0]['count']]);
+    }
+
+    public function test_an_untraced_line_dated_after_the_period_does_not_skip_the_document(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $this->postUntracedDocumentLine($invoice, '1.00', 'tes:stray-feb', '2026-02-10');
+
+        $preview = $this->service->preview($this->period('2026-01'));
+
+        $this->assertSame([], $preview->nonRevaluable);
+        $this->assertSame('200000.0000', $this->sole($preview->positions)['adjustment']);
+    }
+
+    public function test_the_branch_limit_is_read_for_the_given_actor_not_for_the_logged_in_user(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        // Pelaku lain: hanya terafiliasi ke cabang biasa yang menjadi cabang bawaannya (berbatas cabang).
+        $limited = User::factory()->create();
+        $other   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $limited->branches()->attach($other->id);
+        $limited->forceFill(['default_branch_id' => $other->id])->save();
+        $this->grantModelPermissions($limited, FxRevaluation::class, ['post']);
+        BranchScopeCache::forget();
+
+        // Pengguna login ($this->user) tanpa batas cabang, tetapi pelaku yang dikirim berbatas cabang.
+        $this->assertTrue($this->service->mayPost($this->user));
+        $this->assertFalse($this->service->mayPost($limited));
+        try {
+            $this->service->post($this->period('2026-01'), $limited);
+            $this->fail('Harus ditolak.');
+        } catch (AuthorizationException $e) {
+            $this->assertSame(__('finances/fxRevaluation.errors.branch_limited'), $e->getMessage());
+        }
+        $this->assertSame(0, FxRevaluation::query()->count());
+    }
+
+    /**
+     * Keterbatasan: tes ini berjalan di dalam transaksi pembungkus `RefreshDatabase`, jadi `post()` berada di dalam transaksi
+     * luar: Laravel tidak mencoba ulang dan tidak me-rollback savepoint, dan `post()` melempar ulang galat konkurensi aslinya
+     * (pemetaan `lock_conflict` dan retry diuji di `FxRevaluationLockConflictTest`, tanpa transaksi pembungkus). Deadlock
+     * disimulasikan saat posting jurnal (event audit jurnal revaluasi), bukan di akhir transaksi `post()`.
+     */
+    public function test_a_deadlock_inside_an_outer_transaction_is_rethrown_unchanged(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        Event::listen(AuditableModelSaved::class, fn () => throw new DeadlockException('Deadlock found when trying to get lock; try restarting transaction'));
+
+        $this->expectException(DeadlockException::class);
+        $this->service->post($this->period('2026-01'), $this->user);
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\AccountRole;
 use App\Enums\JournalStatus;
 use App\Enums\RateType;
 use App\Events\Core\AuditableModelSaved;
+use App\Exceptions\Finances\DuplicatePostingException;
 use App\Exceptions\Finances\NoExchangeRateException;
 use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Finances\Account;
@@ -28,13 +29,19 @@ use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\Posting\AccountRoleResolver;
+use App\Services\Finances\Posting\Rules\PaymentSettlementRule;
 use App\Services\Finances\Settlement\ControlAccountSet;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PartyLedgerService;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\DeadlockException;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,9 +59,10 @@ use Throwable;
  * Selisih positif (didebit pada akun pos) diakui ke `unrealized_fx_gain`, negatif ke `unrealized_fx_loss`.
  *
  * Fail-closed (tidak menebak nilai): kurs `closing` harus bertanggal tepat akhir periode (kurs lebih lama dari hari itu
- * tidak dipakai diam-diam; mata uangnya dilaporkan tanpa kurs dan menahan posting); akun kas/bank yang punya satu saja
- * baris aktif tanpa jumlah asing (selain jurnal revaluasi sendiri), dan dokumen yang baris akun kontrolnya tanpa jumlah
- * asing, dilaporkan tidak dapat direvaluasi dan dilewati; peran `unrealized_fx_*` yang belum dipetakan menahan posting.
+ * tidak dipakai diam-diam; mata uangnya dilaporkan tanpa kurs dan menahan posting); akun kas/bank dan dokumen yang nilai
+ * bersih baris aktifnya tanpa jumlah asing tidak nol (selain jurnal revaluasi sendiri, baris penyerapan pembulatan
+ * pelunasan, dan pasangan baris yang saling meniadakan) dilaporkan tidak dapat direvaluasi dan dilewati (U-6-30); peran
+ * `unrealized_fx_*` yang belum dipetakan, serta pembalikan revaluasi periode sebelumnya yang masih tertunda, menahan posting.
  *
  * Jurnal: satu per periode per cakupan, `is_revaluation`, `postingKey` `fx_revaluation:{periode}:{cakupan}:{urutan}`
  * (urutan karena revaluasi ulang sesudah pembalikan diizinkan, Requirement 4.8), `allowSoftClosed`. Baris akun kontrol
@@ -91,6 +99,11 @@ final class FxRevaluationService {
 
         if ($period->isHardClosed()) {
             $blockers[] = 'period_hard_closed';
+        }
+        // Pembalikan revaluasi periode sebelumnya belum terjadi: nilai tercatat masih memuatnya, jadi revaluasi periode
+        // ini akan salah begitu pembaliknya diposting (selaras dengan `RevaluationReversalPendingCheck`).
+        if ($this->pendingReversals($asOf)->exists()) {
+            $blockers[] = 'previous_reversal_pending';
         }
         if ($base === null) {
             return new RevaluationPreview($period, $asOf, $type->value, null, $minor, [], [], [], [...$blockers, 'no_base_currency'], [], 0, $next?->start_date->toDateString(), $next?->name);
@@ -217,6 +230,10 @@ final class FxRevaluationService {
      * peran di database); id periode dan isi penyesuaian dihitung di server dari buku besar dan kurs, bukan dari input.
      * `$fingerprint` (dari `preview()`) bila diberikan harus masih sama: yang diposting adalah yang dilihat operator.
      *
+     * Prasyarat: jangan dipanggil di dalam transaksi luar bila penolakan `lock_conflict` (deadlock atau lock wait timeout,
+     * dicoba ulang satu kali) harus menjamin tidak ada yang tersimpan; di dalam transaksi luar galat konkurensi aslinya
+     * dilempar ulang dan pemanggil bertanggung jawab membatalkan transaksinya.
+     *
      * @throws AuthorizationException bila pelaku tidak berhak
      * @throws RevaluationException bila revaluasi ganda, ada penghalang, kurs kurang, atau tidak ada penyesuaian
      */
@@ -226,13 +243,41 @@ final class FxRevaluationService {
             throw RevaluationException::because('scope_unsupported');
         }
 
-        return DB::transaction(function () use ($period, $actor, $fingerprint, $scope): FxRevaluation {
-            // Urutan kunci sama dengan posting biasa: akun (id menaik), lalu periode. `JournalService` mengunci ulang akun
-            // yang sama di dalam transaksi ini.
-            $gain = $this->resolveRole(AccountRole::UnrealizedFxGain, $period);
-            $loss = $this->resolveRole(AccountRole::UnrealizedFxLoss, $period);
-            $this->lockAccounts($gain->getKey(), $loss->getKey());
+        // Pemetaan `lock_conflict` hanya benar bila `post()` memiliki transaksinya sendiri: di dalam transaksi luar Laravel
+        // tidak me-rollback savepoint saat deadlock, jadi data setengah tertulis bisa ikut tersimpan bila pemanggil menangkap
+        // penolakan lalu commit. Karena itu di dalam transaksi luar galat aslinya dilempar ulang.
+        $ownsTransaction = DB::transactionLevel() === 0;
+
+        try {
+            return $this->postUnderLock($period, $actor, $fingerprint, $scope);
+        } catch (DeadlockException|QueryException $e) {
+            // Deadlock atau lock wait timeout dengan posting lain yang sedang berjalan (transaksi dicoba ulang satu kali oleh
+            // `DB::transaction`): penolakan bisnis yang jelas, bukan 500. Tidak ada yang tertulis (transaksi dibatalkan).
+            if ($ownsTransaction && ($e instanceof DeadlockException || app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e))) {
+                throw RevaluationException::because('lock_conflict');
+            }
+
+            throw $e;
+        }
+    }
+
+    private function postUnderLock(FiscalPeriod $period, ?User $actor, ?string $fingerprint, string $scope): FxRevaluation {
+        // Di luar transaksi dan tanpa kunci: peran dan akun yang akan dipakai. Hanya akun itu yang dikunci (bukan seluruh
+        // akun kontrol dan kas/bank valas); isinya dihitung ulang di bawah kunci dan tidak boleh keluar dari himpunan ini.
+        [$gain, $loss] = $this->resolveRolePair($period);
+        $lockIds       = $this->accountIdsToLock($this->preview($period), (string) $gain->getKey(), (string) $loss->getKey());
+
+        return DB::transaction(function () use ($period, $actor, $fingerprint, $scope, $gain, $loss, $lockIds): FxRevaluation {
+            // Pernyataan pertama transaksi adalah kunci akun (id menaik), lalu periode (urutan sama dengan posting biasa),
+            // sehingga pembacaan sesudahnya melihat data terbaru, bukan snapshot sebelum kunci didapat. `JournalService`
+            // mengunci ulang akun yang sama di dalam transaksi ini.
+            $this->lockAccountIds($lockIds);
             $locked = FiscalPeriod::query()->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
+
+            [$gainNow, $lossNow] = $this->resolveRolePair($locked);
+            if ((string) $gainNow->getKey() !== (string) $gain->getKey() || (string) $lossNow->getKey() !== (string) $loss->getKey()) {
+                throw RevaluationException::because('preview_changed');
+            }
 
             $this->syncExternalReversals($locked);
             $active = DB::table('fx_revaluations')->where('fiscal_period_id', $locked->getKey())->where('scope', $scope)->where('status', FxRevaluation::STATUS_POSTED)->exists();
@@ -248,6 +293,10 @@ final class FxRevaluationService {
                 throw RevaluationException::because('missing_rates', ['currencies' => implode(', ', $preview->missingCurrencies), 'date' => $preview->asOf]);
             }
             if ($fingerprint !== null && ! hash_equals($preview->fingerprint(), $fingerprint)) {
+                throw RevaluationException::because('preview_changed');
+            }
+            if (array_diff($this->accountIdsToLock($preview, (string) $gain->getKey(), (string) $loss->getKey()), $lockIds) !== []) {
+                // Akun yang dipakai bertambah sejak akun dikunci: pratinjau harus dimuat ulang.
                 throw RevaluationException::because('preview_changed');
             }
             $pending = $preview->pending();
@@ -280,16 +329,21 @@ final class FxRevaluationService {
                 $lines[] = new JournalLineDraft((string) $loss->getKey(), debit: (string) $debit, description: __('finances/fxRevaluation.counter_loss'));
             }
 
-            $journal = $this->journals->post(new JournalDraft(
-                transactionDate: $this->periods->bookingDate($locked->end_date->toDateString()),
-                lines: $lines,
-                postingKey: "fx_revaluation:{$locked->getKey()}:{$scope}:{$sequence}",
-                description: __('finances/fxRevaluation.journal_description', ['period' => $locked->name, 'date' => $preview->asOf]),
-                sourceType: (new FxRevaluation)->getMorphClass(),
-                sourceId: $id,
-                allowSoftClosed: true,
-                isRevaluation: true,
-            ));
+            try {
+                $journal = $this->journals->post(new JournalDraft(
+                    transactionDate: $this->periods->bookingDate($locked->end_date->toDateString()),
+                    lines: $lines,
+                    postingKey: "fx_revaluation:{$locked->getKey()}:{$scope}:{$sequence}",
+                    description: __('finances/fxRevaluation.journal_description', ['period' => $locked->name, 'date' => $preview->asOf]),
+                    sourceType: (new FxRevaluation)->getMorphClass(),
+                    sourceId: $id,
+                    allowSoftClosed: true,
+                    isRevaluation: true,
+                ));
+            } catch (DuplicatePostingException) {
+                // Kunci posting sudah dipakai (posting bersamaan atau sisa percobaan lain): sama dengan revaluasi ganda.
+                throw RevaluationException::because('already_posted', ['period' => $locked->name]);
+            }
 
             $revaluation = FxRevaluation::forceCreate([
                 'id'               => $id,
@@ -333,7 +387,7 @@ final class FxRevaluationService {
             ]));
 
             return $revaluation->refresh();
-        });
+        }, 2);
     }
 
     /**
@@ -489,9 +543,25 @@ final class FxRevaluationService {
         return [$next, $next->isOpen() ? [] : ['next_period_not_open']];
     }
 
+    /**
+     * Pelaku boleh memposting dan membalik revaluasi (U-6-33, disetujui pemilik produk 7 Desember 2026): memegang izin
+     * `post` pada `FxRevaluation` (dibaca dari peran di database, bukan hanya-pembuat) dan tidak berbatas cabang.
+     * Jurnal revaluasi bersifat lintas cabang, jadi pengguna berbatas cabang hanya melihat ringkasan. Batas cabang dibaca
+     * untuk `$actor` sendiri (`FinanceBranchAccess::allowedBranchIdsFor()`): pelaku yang sedang login memakai pilihan
+     * cabang sesinya, pelaku lain (job atau perintah dengan pelaku tertentu) dinilai dari cabang bawaannya.
+     */
+    public function mayPost(?User $actor): bool {
+        return $actor !== null
+            && $this->periods->userHolds($actor, 'post', FxRevaluation::class)
+            && app(FinanceBranchAccess::class)->allowedBranchIdsFor($actor) === null;
+    }
+
     private function assertActorHolds(?User $actor): void {
         if ($actor === null || ! $this->periods->userHolds($actor, 'post', FxRevaluation::class)) {
             throw new AuthorizationException(__('finances/fxRevaluation.errors.permission_required'));
+        }
+        if (app(FinanceBranchAccess::class)->allowedBranchIdsFor($actor) !== null) {
+            throw new AuthorizationException(__('finances/fxRevaluation.errors.branch_limited'));
         }
     }
 
@@ -503,21 +573,68 @@ final class FxRevaluationService {
     }
 
     /**
-     * Kunci akun yang terlibat (akun kontrol, kas/bank valas, dan akun untung/rugi) dalam urutan id menaik.
+     * Akun untung dan rugi belum terealisasi; peran yang belum dipetakan menjadi penghalang `role_unmapped`, bukan galat
+     * tak tertangani.
+     *
+     * @return array{0: Account, 1: Account}
+     *
+     * @throws RevaluationException
      */
-    private function lockAccounts(string ...$extra): void {
-        [$base] = $this->journals->baseCurrency();
-        $ids    = [...app(ControlAccountSet::class)->ids(), ...$extra];
-        if ($base !== null) {
-            foreach ($this->bankAccounts($base, app(ControlAccountSet::class)->ids()) as $account) {
-                $ids[] = (string) $account->id;
+    private function resolveRolePair(FiscalPeriod $period): array {
+        $accounts = [];
+        $unmapped = [];
+        foreach ([AccountRole::UnrealizedFxGain, AccountRole::UnrealizedFxLoss] as $role) {
+            try {
+                $accounts[] = $this->resolveRole($role, $period);
+            } catch (UnresolvedAccountRoleException) {
+                $unmapped[] = $role->value;
             }
+        }
+        if ($unmapped !== []) {
+            throw RevaluationException::because('role_unmapped', ['period' => $period->name, 'roles' => implode(', ', $unmapped)]);
+        }
+
+        return [$accounts[0], $accounts[1]];
+    }
+
+    /**
+     * Akun yang dipakai jurnal revaluasi: akun pos yang disesuaikan ditambah akun untung dan rugi, id menaik. Hanya ini
+     * yang dikunci saat posting.
+     *
+     * @return list<string>
+     */
+    private function accountIdsToLock(RevaluationPreview $preview, string ...$extra): array {
+        $ids = [...$extra];
+        foreach ($preview->pending() as $position) {
+            $ids[] = (string) $position['account_id'];
         }
         $ids = array_values(array_unique(array_map('strval', $ids)));
         sort($ids, SORT_STRING);
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<string>  $ids  id menaik
+     */
+    private function lockAccountIds(array $ids): void {
         foreach (array_chunk($ids, InListLimit::PRIMARY_KEY) as $batch) {
             DB::table('accounts')->whereIn('id', $batch)->orderBy('id')->lockForUpdate()->get(['id']);
         }
+    }
+
+    /**
+     * Revaluasi `posted` yang jadwal pembaliknya (`reverse_on`) sudah tiba pada `$endDate` tetapi jurnalnya belum dibalik
+     * (pembalikan lewat halaman Jurnal tidak dihitung). Dipakai penghalang `previous_reversal_pending` pada `preview()`
+     * dan `RevaluationReversalPendingCheck`, supaya keduanya selalu sepakat.
+     */
+    public function pendingReversals(string $endDate): Builder {
+        return DB::table('fx_revaluations as r')
+            ->join('journals as j', 'j.id', '=', 'r.journal_id')
+            ->where('r.status', FxRevaluation::STATUS_POSTED)
+            ->whereNull('j.reversed_by_journal_id')
+            ->whereNotNull('r.reverse_on')
+            ->whereDate('r.reverse_on', '<=', $endDate);
     }
 
     /**
@@ -541,13 +658,16 @@ final class FxRevaluationService {
 
     /**
      * Jumlah satu akun kas/bank sampai `$end` (eksklusif): saldo dasar seluruh baris aktif (termasuk revaluasi aktif),
-     * saldo asing baris berjumlah asing pada mata uang akun, dan jumlah baris yang tidak membawa jumlah asing selain
-     * milik jurnal revaluasi (dan pembaliknya).
+     * saldo asing baris berjumlah asing pada mata uang akun, dan baris yang tidak membawa jumlah asing (selain milik
+     * jurnal revaluasi dan pembaliknya). Baris tanpa jumlah asing dihitung menurut NILAI BERSIHNYA (U-6-30): pasangan yang
+     * saling meniadakan (mis. sudah dibalik) tidak membuat akun tidak dapat direvaluasi; `missing_foreign` baru terisi
+     * (jumlah barisnya) bila nilai bersih baris-baris itu tidak nol.
      *
      * @return array{lines: int, base: string, foreign: string, missing_foreign: int}
      */
     private function accountTotals(string $accountId, string $currency, string $end): array {
-        $row = DB::table('general_ledgers as gl')
+        $untraced = 'j.is_revaluation = ? AND (gl.foreign_currency_code IS NULL OR gl.foreign_currency_code <> ?) AND (gl.debit <> 0 OR gl.credit <> 0)';
+        $row      = DB::table('general_ledgers as gl')
             ->join('journals as j', 'j.id', '=', 'gl.journal_id')
             ->whereNull('gl.deleted_at')
             ->whereIn('j.status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
@@ -556,8 +676,9 @@ final class FxRevaluationService {
             ->selectRaw(
                 'COUNT(*) as lines, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit, '
                 . 'COALESCE(SUM(CASE WHEN gl.foreign_currency_code = ? THEN COALESCE(gl.foreign_debit, 0) - COALESCE(gl.foreign_credit, 0) ELSE 0 END), 0) as sum_foreign, '
-                . 'COALESCE(SUM(CASE WHEN j.is_revaluation = ? AND (gl.foreign_currency_code IS NULL OR gl.foreign_currency_code <> ?) AND (gl.debit <> 0 OR gl.credit <> 0) THEN 1 ELSE 0 END), 0) as missing',
-                [$currency, false, $currency],
+                . "COALESCE(SUM(CASE WHEN {$untraced} THEN 1 ELSE 0 END), 0) as missing, "
+                . "COALESCE(SUM(CASE WHEN {$untraced} THEN gl.debit - gl.credit ELSE 0 END), 0) as missing_net",
+                [$currency, false, $currency, false, $currency],
             )
             ->first();
 
@@ -565,7 +686,7 @@ final class FxRevaluationService {
             'lines'           => (int) $row->lines,
             'base'            => (string) $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->toScale(self::SCALE),
             'foreign'         => (string) $this->amount($row->sum_foreign)->toScale(self::SCALE),
-            'missing_foreign' => (int) $row->missing,
+            'missing_foreign' => $this->amount($row->missing_net)->isZero() ? 0 : (int) $row->missing,
         ];
     }
 
@@ -624,17 +745,18 @@ final class FxRevaluationService {
         foreach ($this->activeRevaluationLines($end) as $row) {
             $key = "{$row->document_type}:{$row->document_id}";
             if (! isset($documents[$key])) {
-                $isSales         = $row->document_type === $sales;
-                $documents[$key] = [
+                $isSales           = $row->document_type === $sales;
+                [$code, $isReturn] = $this->documentMeta($row->document_type, (string) $row->document_id);
+                $documents[$key]   = [
                     'kind'          => $isSales ? 'receivable' : 'payable', 'party_type' => $row->party_type, 'party_id' => (string) $row->party_id,
-                    'document_type' => $row->document_type, 'document_id' => (string) $row->document_id, 'code' => $this->documentCode($row->document_type, (string) $row->document_id),
-                    'currency'      => $row->currency_code, 'sign' => $isSales ? 1 : -1, 'outstanding' => '0', 'base' => '0', 'revaluation' => '0', 'account_id' => $row->account_id,
+                    'document_type' => $row->document_type, 'document_id' => (string) $row->document_id, 'code' => $code,
+                    'currency'      => $row->currency_code, 'sign' => $isSales !== $isReturn ? 1 : -1, 'outstanding' => '0', 'base' => '0', 'revaluation' => '0', 'account_id' => $row->account_id,
                 ];
             }
             $documents[$key]['revaluation'] = (string) BigDecimal::of($documents[$key]['revaluation'])->plus($this->amount($row->total));
         }
 
-        $this->attachControlLines($documents, $controlIds);
+        $this->attachControlLines($documents, $controlIds, $end);
         foreach ($documents as &$document) {
             $document['carrying']      = (string) BigDecimal::of($document['base'])->plus($document['revaluation'])->toScale(self::SCALE);
             $outstandingBase           = BigDecimal::of($document['base']);
@@ -670,12 +792,21 @@ final class FxRevaluationService {
 
     /**
      * Akun kontrol utama dan jumlah baris tanpa jumlah asing tiap dokumen, dari baris aktif yang merujuk dokumen itu pada
-     * akun kontrol (bukan baris revaluasi).
+     * akun kontrol (bukan baris revaluasi). Menurut nilai bersih (U-6-30): baris penyerapan pembulatan pelunasan
+     * (Requirement 7.9 Fase 4, jurnal `settlement` dan pembaliknya) tidak dihitung, dan pasangan baris yang saling
+     * meniadakan tidak membuat dokumen tidak dapat direvaluasi; jumlah barisnya baru dilaporkan bila nilai bersih baris
+     * tanpa jumlah asing pada satu akun tidak nol. Hanya baris bertanggal sebelum `$end` (eksklusif) yang dibaca, sama
+     * dengan nilai tercatat dokumen dan `accountTotals()`: pasangan yang saling meniadakan baru pada periode berikutnya tetap
+     * dihitung tidak nol, dan baris yang baru bertanggal sesudahnya tidak mempengaruhi periode ini.
+     *
+     * Pengecualian baris pembulatan dikenali dari akhiran `posting_key` `:settlement` (dan `:settlement:reversal`), dengan
+     * asumsi `PaymentSettlementRule` hanya membuat baris akun kontrol tanpa kolom asing untuk penyerapan pembulatan (baris
+     * per alokasi selalu membawa `foreign`); ubah keduanya bersama.
      *
      * @param  array<string, array<string, mixed>>  $documents
      * @param  list<string>  $controlIds
      */
-    private function attachControlLines(array &$documents, array $controlIds): void {
+    private function attachControlLines(array &$documents, array $controlIds, string $end): void {
         $byType = [];
         foreach ($documents as $key => $document) {
             $documents[$key]['missing_foreign']   = 0;
@@ -685,7 +816,9 @@ final class FxRevaluationService {
             return;
         }
 
-        $best = [];
+        $settlement = ['%:' . PaymentSettlementRule::PURPOSE, '%:' . PaymentSettlementRule::PURPOSE . ':' . JournalReversalService::REVERSAL_PURPOSE];
+        $untraced   = 'gl.foreign_currency_code IS NULL AND (j.posting_key IS NULL OR (j.posting_key NOT LIKE ? AND j.posting_key NOT LIKE ?))';
+        $best       = [];
         foreach ($byType as $type => $ids) {
             foreach (array_chunk($ids, InListLimit::OTHER) as $batch) {
                 $rows = DB::table('general_ledgers as gl')
@@ -693,11 +826,17 @@ final class FxRevaluationService {
                     ->whereNull('gl.deleted_at')
                     ->whereIn('j.status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
                     ->where('j.is_revaluation', false)
+                    ->where('gl.transaction_date', '<', $end)
                     ->where('gl.referenceable_type', $type)
                     ->whereIn('gl.referenceable_id', $batch)
                     ->whereIn('gl.account_id', $controlIds)
                     ->groupBy('gl.referenceable_id', 'gl.account_id')
-                    ->selectRaw('gl.referenceable_id, gl.account_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit, SUM(CASE WHEN gl.foreign_currency_code IS NULL THEN 1 ELSE 0 END) as missing')
+                    ->selectRaw(
+                        'gl.referenceable_id, gl.account_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit, '
+                        . "COALESCE(SUM(CASE WHEN {$untraced} THEN 1 ELSE 0 END), 0) as missing, "
+                        . "COALESCE(SUM(CASE WHEN {$untraced} THEN gl.debit - gl.credit ELSE 0 END), 0) as missing_net",
+                        [...$settlement, ...$settlement],
+                    )
                     ->get();
 
                 foreach ($rows as $row) {
@@ -705,7 +844,7 @@ final class FxRevaluationService {
                     if (! isset($documents[$key])) {
                         continue;
                     }
-                    $documents[$key]['missing_foreign'] += (int) $row->missing;
+                    $documents[$key]['missing_foreign'] += $this->amount($row->missing_net)->isZero() ? 0 : (int) $row->missing;
                     $size = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->abs();
                     if (! isset($best[$key]) || $size->isGreaterThan($best[$key]) || ($size->isEqualTo($best[$key]) && (string) $row->account_id < $documents[$key]['account_id'])) {
                         $best[$key]                    = $size;
@@ -716,10 +855,16 @@ final class FxRevaluationService {
         }
     }
 
-    private function documentCode(string $type, string $id): ?string {
+    /**
+     * Kode dan status retur dokumen (tanda pos mengikuti jenis dokumen dan retur, sama dengan open item).
+     *
+     * @return array{0: string|null, 1: bool}
+     */
+    private function documentMeta(string $type, string $id): array {
         $table = $type === (new SalesInvoice)->getMorphClass() ? (new SalesInvoice)->getTable() : (new PurchaseInvoice)->getTable();
+        $row   = DB::table($table)->where('id', $id)->first(['code', 'return_against_id']);
 
-        return DB::table($table)->where('id', $id)->value('code');
+        return [$row?->code, $row !== null && $row->return_against_id !== null];
     }
 
     /**
