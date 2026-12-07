@@ -923,6 +923,7 @@ trait LinkModel {
             $classRelation = \get_class($rel->getRelated());
             $type          = 'relations';
             $typeRelation  = 'basic';
+            $morphType     = null;
 
             if ($rel instanceof MorphTo) {
                 // Nama kolom snake_case seperti cabang relasi lain, sama dengan kunci serialisasi relasi (Eloquent men-snake-kan
@@ -932,6 +933,9 @@ trait LinkModel {
                 static::hideOrUnsetForeignKey($newColumns, $rel->getMorphType(), $includeIgnore, $ignoreFlags);
                 $type         = 'relation';
                 $typeRelation = 'morph';
+                // Nama kolom tipe morph di baris induk (mis. `payment_scheduleable_type`): penyaringan lookup memakai ini
+                // untuk menentukan kelas anak, karena kolomnya tidak selalu `<nama relasi>_type`.
+                $morphType = $rel->getMorphType();
             } elseif ($rel instanceof BelongsTo) {
                 static::hideOrUnsetForeignKey($newColumns, $rel->getForeignKeyName(), $includeIgnore, $ignoreFlags);
                 $type   = 'relation';
@@ -958,6 +962,7 @@ trait LinkModel {
                 'name'           => $newKey,
                 'type'           => $type,
                 'typeRelation'   => $typeRelation,
+                ...($morphType !== null ? ['morphType' => $morphType] : []),
                 'nameOfFunction' => $key,
                 'related'        => $classRelation,
                 'route'          => isset($route) ? "$route.show" : null,
