@@ -148,6 +148,7 @@ return [
         'taxes_index'                 => 'Taxes',
         'assets_index'                => 'Assets',
         'exchangeRates_index'         => 'Exchange Rates',
+        'fxRevaluations_index'        => 'FX Revaluations',
     ],
 
     'hints' => [
@@ -186,10 +187,11 @@ return [
             'fail' => ':count depreciation schedule(s) up to the end of the period are not posted yet.',
         ],
         'fx_revaluation_posted' => [
-            'name'       => 'Unrealized FX revaluation',
-            'no_balance' => 'No foreign currency balance at the end of the period; no revaluation needed.',
-            'pass'       => 'The unrealized FX revaluation of the period is posted.',
-            'fail'       => ':count foreign currency balance(s) at the end of the period, but no unrealized FX revaluation is posted.',
+            'name'          => 'Unrealized FX revaluation',
+            'no_balance'    => 'No foreign currency balance at the end of the period; no revaluation needed.',
+            'pass'          => 'The unrealized FX revaluation of the period is complete: no adjustment left.',
+            'fail'          => ':count foreign currency position(s) still need adjusting; post the unrealized FX revaluation of the period.',
+            'missing_rates' => 'The closing rate dated the period end is missing for :count currency(ies); enter it on the Exchange Rates page and check again.',
         ],
         'previous_periods_closed' => [
             'name'         => 'Previous periods closed',

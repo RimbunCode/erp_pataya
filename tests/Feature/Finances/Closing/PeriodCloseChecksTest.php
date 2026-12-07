@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances\Closing;
 
 use App\Enums\FormStatus;
+use App\Enums\RateType;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
@@ -37,6 +38,7 @@ use App\Services\Finances\Closing\CheckSeverity;
 use App\Services\Finances\Closing\PeriodCloseCheck;
 use App\Services\Finances\Ledger\BalanceProjectionStatus;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalService;
@@ -45,6 +47,7 @@ use Database\Factories\Finances\TaxFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsAssetFixtures;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
@@ -56,7 +59,7 @@ use Tests\TestCase;
  * pelanggaran disuntikkan lewat query builder karena model dan guard ledger menolak ubahan langsung.
  */
 class PeriodCloseChecksTest extends TestCase {
-    use BuildsAssetFixtures, BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
+    use BuildsAssetFixtures, BuildsFinanceFixtures, CreatesExchangeRates, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private FiscalPeriodService $periods;
     private JournalService $journals;
@@ -302,40 +305,70 @@ class PeriodCloseChecksTest extends TestCase {
         $this->assertSame('pass', $this->check($check)->status, 'Syarat sama dengan perintah posting depresiasi.');
     }
 
-    public function test_fx_revaluation_blocks_a_period_with_foreign_balances_until_a_revaluation_is_posted(): void {
+    /**
+     * Saldo valas dalam cakupan revaluasi (Task 6.1, M-9): akun bank bermata uang asing dengan jejak `foreign_*` lengkap.
+     */
+    private function postForeignBankLine(string $date, string $usd, string $rate, bool $credit = false, bool $revaluation = false): Journal {
+        $bank = Account::query()->where('account_number', '1110')->first() ?? $this->makeAccount('1110', 'Bank USD', 'asset', 'debit', 'bank');
+        $bank->forceFill(['currency_code' => 'USD'])->save();
+        $base = number_format((float) $usd * (float) $rate, 2, '.', '');
+
+        return $this->journals->post(new JournalDraft(
+            transactionDate: CarbonImmutable::parse($date . ' 05:00:00', 'UTC'),
+            lines: [
+                new JournalLineDraft($bank->id, debit: $credit ? 0 : $base, credit: $credit ? $base : 0, foreign: new ForeignAmount('USD', $usd, $rate)),
+                new JournalLineDraft($this->revenue->id, debit: $credit ? $base : 0, credit: $credit ? 0 : $base),
+            ],
+            isRevaluation: $revaluation,
+        ));
+    }
+
+    private function useBaseCurrencyIdr(): void {
+        $this->seedCurrencies();
+        CoreSetting::current()->forceFill(['default_currency_id' => 'IDR'])->save();
+    }
+
+    public function test_fx_revaluation_blocks_a_period_with_foreign_balances_until_the_revaluation_is_complete(): void {
+        $this->useBaseCurrencyIdr();
         $check = app(FxRevaluationPostedCheck::class);
         $this->assertSame('pass', $this->check($check)->status, 'Tanpa saldo valas tidak perlu revaluasi.');
 
-        $journal = $this->postJournal('2026-01-10');
-        $this->assertSame('pass', $this->check($check)->status);
-
-        DB::table('currencies')->insertOrIgnore(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('debit', '>', 0)->update(['foreign_currency_code' => 'USD', 'foreign_debit' => 100]);
+        $this->postForeignBankLine('2026-01-10', '1000', '15500');
         $result = $this->check($check);
         $this->assertFails($result);
-        $this->assertSame(1, $result->details['foreign_balances']);
-        $this->assertSame('fail', $this->check($check, '2026-01')->status);
+        $this->assertSame(1, $result->details['missing_rates'], 'Kurs closing akhir periode belum diisi.');
+        $this->assertLinksExist($result);
 
-        // Revaluasi periode itu sudah diposting: lulus (juga bila sudah dibalik).
-        foreach (['posted', 'reversed'] as $status) {
-            DB::table('fx_revaluations')->delete();
-            $this->insertRevaluation($this->period('2026-01'), $journal, $status, '2026-02-01');
-            $this->assertSame('pass', $this->check($check)->status, "Status revaluasi {$status}.");
-        }
+        $this->makeRate('USD', 'IDR', '15700', '2026-01-31', RateType::Closing);
+        $result = $this->check($check);
+        $this->assertFails($result);
+        $this->assertSame(1, $result->details['pending'], 'Penyesuaian belum diposting.');
+
+        // Penyesuaian diposting (jurnal revaluasi pada akun bank): nilai tercatat sudah memuatnya, jadi lengkap.
+        $this->journals->post(new JournalDraft(
+            CarbonImmutable::parse('2026-01-31 05:00:00', 'UTC'),
+            [new JournalLineDraft(Account::query()->where('account_number', '1110')->value('id'), debit: '200000'), new JournalLineDraft($this->revenue->id, credit: '200000')],
+            isRevaluation: true,
+        ));
+        $this->assertSame('pass', $this->check($check)->status);
+
+        // Dokumen valas baru sesudah revaluasi membuatnya tidak lengkap lagi.
+        $this->postForeignBankLine('2026-01-20', '500', '15500');
+        $this->assertSame('fail', $this->check($check)->status);
     }
 
-    public function test_fx_revaluation_ignores_a_zero_net_foreign_balance_and_the_base_currency(): void {
-        $check   = app(FxRevaluationPostedCheck::class);
-        $journal = $this->postJournal('2026-01-10');
-        DB::table('currencies')->insertOrIgnore(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'created_at' => now(), 'updated_at' => now()]);
+    public function test_fx_revaluation_ignores_a_zero_net_foreign_balance_and_accounts_in_the_base_currency(): void {
+        $this->useBaseCurrencyIdr();
+        $check = app(FxRevaluationPostedCheck::class);
+        $this->postForeignBankLine('2026-01-10', '1000', '15500');
+        $this->postForeignBankLine('2026-01-11', '1000', '15500', credit: true);
+        $this->assertSame('pass', $this->check($check)->status, 'Saldo asing bersih nol dan nilai dasar nol.');
 
-        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('debit', '>', 0)->update(['foreign_currency_code' => 'USD', 'foreign_debit' => 100]);
-        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('debit', '>', 0)->update(['foreign_credit' => 100]);
-        $this->assertSame('pass', $this->check($check)->status, 'Jumlah asing bersih nol.');
-
-        [$base] = $this->journals->baseCurrency();
-        DB::table('general_ledgers')->where('journal_id', $journal->id)->where('debit', '>', 0)->update(['foreign_currency_code' => $base, 'foreign_credit' => 0]);
-        $this->assertSame('pass', $this->check($check)->status, 'Mata uang dasar bukan saldo valas.');
+        // Akun bermata uang dasar bukan saldo valas.
+        Account::query()->where('account_number', '1110')->update(['currency_code' => 'IDR']);
+        $this->postForeignBankLine('2026-01-12', '10', '15500');
+        Account::query()->where('account_number', '1110')->update(['currency_code' => 'IDR']);
+        $this->assertSame('pass', $this->check($check)->status);
     }
 
     public function test_previous_periods_closed_follows_the_sequence_setting(): void {
@@ -372,7 +405,15 @@ class PeriodCloseChecksTest extends TestCase {
         $this->assertFails($result);
         $this->assertSame([$revaluation], $result->details['sample_ids']);
 
+        $this->assertSame('fxRevaluations.index', $result->links[0]['route']);
+
         DB::table('fx_revaluations')->where('id', $revaluation)->update(['status' => 'reversed']);
+        $this->assertSame('pass', $this->check($check, '2026-02')->status);
+
+        // Dibalik lewat halaman Jurnal (barisnya belum disamakan): tidak dihitung tertunda.
+        DB::table('fx_revaluations')->where('id', $revaluation)->update(['status' => 'posted']);
+        $this->assertFails($this->check($check, '2026-02'));
+        DB::table('journals')->where('id', $journal->id)->update(['reversed_by_journal_id' => $this->postJournal('2026-02-01')->id]);
         $this->assertSame('pass', $this->check($check, '2026-02')->status);
     }
 

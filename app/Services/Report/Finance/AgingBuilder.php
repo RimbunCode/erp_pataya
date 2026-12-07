@@ -72,14 +72,19 @@ final class AgingBuilder {
                 $documents = array_filter($documents, $mine);
             }
             $schedules = $this->schedules($documents);
+            // Penyesuaian revaluasi unrealized FX per pihak (Fase 6): bukan open item, tetapi bagian saldo pihak. Tanpa
+            // saringan cabang (jurnal revaluasi tidak membawa cabang dokumen), jadi hanya pada laporan semua cabang.
+            $revaluation = $branchId === null ? ($ledger->revaluationAdjustments($asOf, null, $morph, $group)[$morph] ?? []) : [];
 
             foreach ($group as $partyId) {
-                $items = $open[$partyId] ?? [];
-                if ($items === []) {
+                $items    = $open[$partyId] ?? [];
+                $adjusted = $side->present(BigDecimal::of($revaluation[$partyId] ?? '0'));
+                if ($items === [] && $adjusted->isZero()) {
                     continue;
                 }
 
-                $total      = new AgingAmounts;
+                $total = new AgingAmounts;
+                $total->addRevaluation($adjusted);
                 $currencies = [];
                 foreach ($items as $item) {
                     $currency = (string) $item['currency_code'];

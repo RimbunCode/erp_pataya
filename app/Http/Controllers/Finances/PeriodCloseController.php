@@ -42,15 +42,15 @@ class PeriodCloseController extends Controller {
 
     /**
      * Tautan cadangan untuk check yang tidak menyertakan tautan sendiri (nama rute yang ada saat ini). Perbaikan
-     * `balance_projection` adalah perintah pembangunan ulang saldo (tidak ada halaman); halaman revaluasi dan pembalikannya
-     * menyusul pada Task 6.
+     * `balance_projection` adalah perintah pembangunan ulang saldo (tidak ada halaman); revaluasi dan pembalikannya
+     * dikerjakan di halaman Revaluasi Kurs (Task 6.6).
      *
      * @var array<string, list<string>>
      */
     private const FALLBACK_LINKS = [
         'depreciation_posted'          => ['assets.index'],
-        'fx_revaluation_posted'        => ['exchangeRates.index'],
-        'revaluation_reversal_pending' => ['journals.index'],
+        'fx_revaluation_posted'        => ['fxRevaluations.index'],
+        'revaluation_reversal_pending' => ['fxRevaluations.index'],
     ];
 
     public function __construct(Request $request) {

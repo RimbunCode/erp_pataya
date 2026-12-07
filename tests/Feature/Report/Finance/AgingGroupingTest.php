@@ -219,7 +219,7 @@ class AgingGroupingTest extends TestCase {
             return null;
         };
         $row = fn (string $notDue, string $one, string $two, string $three, string $over, string $advance, string $credit, string $total): array => [
-            'not_due' => $notDue, 'bucket_1' => $one, 'bucket_2' => $two, 'bucket_3' => $three, 'bucket_over' => $over, 'advance' => $advance, 'credit' => $credit, 'total' => $total,
+            'not_due' => $notDue, 'bucket_1' => $one, 'bucket_2' => $two, 'bucket_3' => $three, 'bucket_over' => $over, 'advance' => $advance, 'credit' => $credit, 'revaluation' => '0.0000', 'total' => $total,
         ];
 
         // Andalas, 1 Desember: faktur 900 (sisa 200 jatuh tempo 20 Oktober, 300 jatuh tempo 15 Desember), faktur valas

@@ -148,6 +148,7 @@ return [
         'taxes_index'                 => 'Pajak',
         'assets_index'                => 'Aset',
         'exchangeRates_index'         => 'Kurs',
+        'fxRevaluations_index'        => 'Revaluasi Kurs',
     ],
 
     'hints' => [
@@ -186,10 +187,11 @@ return [
             'fail' => ':count jadwal depresiasi sampai akhir periode belum diposting.',
         ],
         'fx_revaluation_posted' => [
-            'name'       => 'Revaluasi FX belum terealisasi',
-            'no_balance' => 'Tidak ada saldo mata uang asing pada akhir periode; revaluasi tidak diperlukan.',
-            'pass'       => 'Revaluasi FX belum terealisasi periode ini sudah diposting.',
-            'fail'       => ':count saldo mata uang asing pada akhir periode, tetapi revaluasi FX belum terealisasi belum diposting.',
+            'name'          => 'Revaluasi FX belum terealisasi',
+            'no_balance'    => 'Tidak ada saldo mata uang asing pada akhir periode; revaluasi tidak diperlukan.',
+            'pass'          => 'Revaluasi FX belum terealisasi periode ini lengkap: tidak ada penyesuaian yang tersisa.',
+            'fail'          => ':count pos mata uang asing masih perlu disesuaikan; posting revaluasi FX belum terealisasi periode ini.',
+            'missing_rates' => 'Kurs closing bertanggal akhir periode belum diisi untuk :count mata uang; isi di halaman Kurs lalu periksa ulang.',
         ],
         'previous_periods_closed' => [
             'name'         => 'Periode sebelumnya tertutup',

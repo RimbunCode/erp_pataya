@@ -3,31 +3,26 @@
 namespace App\Services\Finances\Closing\Checks;
 
 use App\Models\Finances\FiscalPeriod;
-use App\Models\Finances\FxRevaluation;
 use App\Services\Finances\Closing\CheckResult;
 use App\Services\Finances\Closing\CheckSeverity;
+use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Closing\PeriodCloseCheck;
-use App\Services\Finances\Ledger\FiscalPeriodService;
-use App\Services\Finances\Ledger\JournalService;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Blocking (Requirement 2.2g): bila sampai akhir periode ada saldo bermata uang asing (jumlah asing bersih per akun dan
- * mata uang tidak nol pada baris `foreign_*`), revaluasi unrealized FX periode itu harus sudah diposting (`posted`, atau
- * `reversed` bila sudah dibalik). Tanpa saldo valas, lulus. Revaluasi dibangun di Task 6; sebelum itu periode yang punya
- * saldo valas tidak dapat lulus (gagal tertutup). Baris kas/bank valas yang belum membawa `foreign_*` belum terlihat di
- * sini (prasyarat U-7-8, dibahas sebelum Task 6).
+ * Blocking (Requirement 2.2g): revaluasi unrealized FX periode harus lengkap. Definisinya satu dengan
+ * `FxRevaluationService::preview()` (M-9, Task 6.1): lulus tepat bila tidak ada saldo valas yang perlu disesuaikan,
+ * yaitu tidak ada saldo valas dalam cakupan revaluasi, atau penyesuaiannya sudah diposting (nilai tercatat sudah memuat
+ * revaluasi aktif sehingga pratinjau tidak menemukan penyesuaian lagi) dan kurs `closing` tersedia. Dokumen valas yang
+ * dibukukan sesudah revaluasi, atau kurs yang diubah, membuatnya tidak lengkap lagi. Pos yang tidak dapat direvaluasi
+ * (jejak jumlah asing tidak lengkap) dilaporkan pada detail dan tidak menahan; pemetaan peran dan periode pembalik
+ * hanya menahan posting (pesannya ada pada halaman Revaluasi), bukan pemeriksaan ini, karena tanpa penyesuaian yang
+ * tersisa tidak ada yang perlu diposting.
  *
- * Definisi "saldo valas" di sini sederhana (jumlah asing bersih per akun dan mata uang); `FxRevaluationService::preview()`
- * (Task 6) harus diselaraskan dengannya atau sebaliknya (M-9, dicatat di `tasks.md` Task 6).
- *
- * Pemeriksaan ini dan `PreviousPeriodsClosedCheck` boleh ditunda sampai hard close (Requirement 2.8).
+ * Pemeriksaan ini dan `PreviousPeriodsClosedCheck` boleh ditunda sampai hard close (Requirement 2.8). Detail hanya
+ * hitungan; tautan ke halaman Revaluasi periode itu.
  */
 final class FxRevaluationPostedCheck implements PeriodCloseCheck {
-    public function __construct(
-        private readonly FiscalPeriodService $periods,
-        private readonly JournalService $journals,
-    ) {}
+    public function __construct(private readonly FxRevaluationService $revaluations) {}
 
     public function key(): string {
         return 'fx_revaluation_posted';
@@ -38,32 +33,22 @@ final class FxRevaluationPostedCheck implements PeriodCloseCheck {
     }
 
     public function run(FiscalPeriod $period): CheckResult {
-        [, $end]        = $this->periods->storageRange($period);
-        [$baseCurrency] = $this->journals->baseCurrency();
+        $preview = $this->revaluations->preview($period);
+        $details = [
+            'positions'      => \count($preview->positions),
+            'pending'        => \count($preview->pending()),
+            'missing_rates'  => \count($preview->missingCurrencies),
+            'non_revaluable' => \count($preview->nonRevaluable),
+        ];
+        $links = [['route' => 'fxRevaluations.index', 'query' => ['period' => (string) $period->getKey()]]];
 
-        $balances = DB::table('general_ledgers')
-            ->whereNull('deleted_at')
-            ->whereNotNull('foreign_currency_code')
-            ->where('foreign_currency_code', '!=', $baseCurrency)
-            ->where('transaction_date', '<', $end)
-            ->selectRaw('account_id, foreign_currency_code, SUM(COALESCE(foreign_debit, 0) - COALESCE(foreign_credit, 0)) as net')
-            ->groupBy('account_id', 'foreign_currency_code')
-            ->get()
-            ->filter(fn (object $row): bool => abs((float) $row->net) > 0.00005);
-
-        if ($balances->isEmpty()) {
-            return CheckResult::pass(__('finances/periodClose.checks.fx_revaluation_posted.no_balance'));
+        if ($preview->missingCurrencies !== []) {
+            return CheckResult::fail(__('finances/periodClose.checks.fx_revaluation_posted.missing_rates', ['count' => $details['missing_rates']]), $details, $links);
+        }
+        if ($preview->pending() !== []) {
+            return CheckResult::fail(__('finances/periodClose.checks.fx_revaluation_posted.fail', ['count' => $details['pending']]), $details, $links);
         }
 
-        $posted = DB::table('fx_revaluations')
-            ->where('fiscal_period_id', $period->getKey())
-            ->whereIn('status', [FxRevaluation::STATUS_POSTED, FxRevaluation::STATUS_REVERSED])
-            ->exists();
-
-        if ($posted) {
-            return CheckResult::pass(__('finances/periodClose.checks.fx_revaluation_posted.pass'), ['foreign_balances' => $balances->count()]);
-        }
-
-        return CheckResult::fail(__('finances/periodClose.checks.fx_revaluation_posted.fail', ['count' => $balances->count()]), ['foreign_balances' => $balances->count()]);
+        return CheckResult::pass(__($details['positions'] === 0 ? 'finances/periodClose.checks.fx_revaluation_posted.no_balance' : 'finances/periodClose.checks.fx_revaluation_posted.pass'), $details);
     }
 }

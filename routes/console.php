@@ -70,6 +70,13 @@ Schedule::command('finance:reconcile-subledger')
     ->dailyAt('04:00')
     ->withoutOverlapping();
 
+// Finance Fase 6 (Requirement 4.6, Task 6.3): balik otomatis revaluasi kurs belum terealisasi yang tanggal pembaliknya
+// (hari pertama periode berikutnya) sudah tiba; kode keluar non-nol bila ada yang tertinggal (periode tujuan belum open).
+Schedule::command('finance:auto-reverse-revaluations')
+    ->timezone('Asia/Jakarta')
+    ->dailyAt('00:30')
+    ->withoutOverlapping();
+
 // Finance Fase 2 (Requirement 11.4; Q-P2-14, disetujui pemilik produk 2026-11-12): bersihkan posting_parity_logs yang
 // melewati retensi (config finance.posting.parity_retention_days, default 90 hari).
 Schedule::command('finance:prune-parity-logs')

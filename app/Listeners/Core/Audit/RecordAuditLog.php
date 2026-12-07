@@ -24,6 +24,9 @@ class RecordAuditLog {
         // Finance Fase 6: pemeriksaan pra-penutupan dan override warning (Requirement 2.6, 8.4).
         'close_checks_run'         => ['en' => ':user ran the pre-close checks for this',          'id' => ':user telah menjalankan pemeriksaan pra-penutupan untuk ini'],
         'close_warning_overridden' => ['en' => ':user overrode a pre-close warning for this',      'id' => ':user telah meng-override peringatan pra-penutupan untuk ini'],
+        // Finance Fase 6: revaluasi unrealized FX (Requirement 4, 8.4).
+        'fx_revaluation_posted'   => ['en' => ':user posted this FX revaluation',   'id' => ':user telah memposting revaluasi kurs ini'],
+        'fx_revaluation_reversed' => ['en' => ':user reversed this FX revaluation', 'id' => ':user telah membalik revaluasi kurs ini'],
         // Finance Fase 2: aktivasi dan pensiun Posting Profile (Requirement 2.6).
         'activated' => ['en' => ':user activated this',       'id' => ':user telah mengaktifkan ini'],
         'retired'   => ['en' => ':user retired this',         'id' => ':user telah memensiunkan ini'],

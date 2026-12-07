@@ -34,9 +34,14 @@ final class JournalReversalService {
      * @throws JournalAlreadyReversedException bila jurnal sudah dibalik atau void
      * @throws InvalidJournalException bila jurnal pembalik, legacy tak seimbang, atau tanpa baris aktif
      * @throws ClosedPeriodException bila tanggal pembalik jatuh pada periode tertutup (enforce aktif)
+     *
+     * `$allowSoftClosed` hanya diisi layanan penutupan milik Fase 6 (pembalikan revaluasi unrealized FX; tidak pernah
+     * dari input pengguna): izin memposting pembalik pada periode `soft_closed`. Periode `hard_closed` tetap menolak.
+     * Penanda `is_revaluation` jurnal asal disalin ke pembaliknya, supaya jurnal revaluasi dan pembaliknya dikenali
+     * bersama.
      */
-    public function reverse(Journal $journal, ?CarbonInterface $date = null, ?string $reason = null): Journal {
-        return DB::transaction(function () use ($journal, $date, $reason): Journal {
+    public function reverse(Journal $journal, ?CarbonInterface $date = null, ?string $reason = null, bool $allowSoftClosed = false): Journal {
+        return DB::transaction(function () use ($journal, $date, $reason, $allowSoftClosed): Journal {
             $original = Journal::query()->withoutGlobalScopes()->whereKey($journal->getKey())->lockForUpdate()->firstOrFail();
 
             $this->assertReversible($original);
@@ -70,6 +75,8 @@ final class JournalReversalService {
                 description: $this->prefixed($original->description ?? $original->code),
                 sourceType: $original->source_type,
                 sourceId: $original->source_id,
+                allowSoftClosed: $allowSoftClosed,
+                isRevaluation: (bool) $original->is_revaluation,
             ));
 
             Journal::query()->withoutGlobalScopes()->whereKey($original->id)->update([

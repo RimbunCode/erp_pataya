@@ -34,6 +34,7 @@ use App\Models\DashboardWidget;
 use App\Models\Finances\Account;
 use App\Models\Finances\ExchangeRate;
 use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\JournalVoucher;
@@ -324,6 +325,7 @@ class DeskSeeder extends Seeder {
         $this->menuItem('Journal Vouchers', 'BookOpen', 'journalVouchers.*', JournalVoucher::class, [Domain::Finances], 3, group: 'Accounting');
         $this->menuItem('General Ledgers', 'Calculator', 'generalLedgers.*', GeneralLedger::class, [Domain::Finances], 4, group: 'Accounting');
         $this->menuItem('Exchange Rates', 'Coins', 'exchangeRates.*', ExchangeRate::class, [Domain::Finances], 5, group: 'Accounting');
+        $this->menuItem('FX Revaluations', 'Scale', 'fxRevaluations.*', FxRevaluation::class, [Domain::Finances], 6, group: 'Accounting');
 
         // Finances: Payments
         $this->menuItem('Payment Methods', 'CreditCard', 'paymentMethods.*', PaymentMethod::class, [Domain::Finances], 3, group: 'Payments');

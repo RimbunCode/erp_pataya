@@ -36,6 +36,9 @@ use Illuminate\Support\Facades\Log;
  * model Sales/Purchase/Inventory/Asset (P-8).
  */
 final class AccountRoleResolver {
+    /** Penanda "jenis dokumen" pada pesan galat peran penutupan periode (bukan nilai `PostingDocumentType`). */
+    private const CLOSING_DOCUMENT = 'period_closing';
+
     /** @var array<string, Account> */
     private array $resolved = [];
 
@@ -151,6 +154,29 @@ final class AccountRoleResolver {
     }
 
     /**
+     * Akun default sebuah peran pada profil `active` yang berlaku pada hari bisnis `$at`, untuk peran penutupan periode
+     * (Finance Fase 6: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`) yang tidak terikat jenis
+     * dokumen: hanya peta akun default profil yang dibaca (tanpa aturan akun bersyarat dan tanpa fallback legacy), dan
+     * peran tidak pernah ditebak. Akun hasilnya divalidasi seperti `resolve()` (ada, tidak terhapus, bukan group, tidak
+     * nonaktif).
+     *
+     * @throws UnresolvedAccountRoleException bila peran belum dipetakan atau akunnya tidak dapat dipakai
+     */
+    public function resolveClosingRole(AccountRole $role, CarbonInterface $at): Account {
+        $this->timezone ??= $this->periods->companyTimezone();
+        $day     = $at->copy()->setTimezone($this->timezone)->toDateString();
+        $profile = $this->profileFor($day);
+        $layers  = [$profile === null ? __('finances/posting.layers.profile_none') : __('finances/posting.layers.profile_role_missing', ['profile' => $profile->name])];
+
+        $accountId = $profile === null ? null : ($this->accountsOf($profile)[$role->value] ?? null);
+        if ($accountId === null) {
+            throw UnresolvedAccountRoleException::notResolved($role->value, self::CLOSING_DOCUMENT, PostingContext::VARIANT_NORMAL, $day, $layers);
+        }
+
+        return $this->validatedAccount($accountId, 'profile', $role->value, self::CLOSING_DOCUMENT, PostingContext::VARIANT_NORMAL, $day);
+    }
+
+    /**
      * Hari bisnis transaksi dalam zona waktu perusahaan (Q-P1-5), konsisten dengan periode fiskal. Zona dibaca sekali
      * per instance.
      */
@@ -245,6 +271,13 @@ final class AccountRoleResolver {
      * @throws UnresolvedAccountRoleException bila akun hilang, terhapus, group, atau nonaktif
      */
     private function validated(string $accountId, string $layer, string $role, PostingContext $ctx, string $day): Account {
+        return $this->validatedAccount($accountId, $layer, $role, $ctx->documentType->value, $ctx->variant(), $day);
+    }
+
+    /**
+     * @throws UnresolvedAccountRoleException bila akun hilang, terhapus, group, atau nonaktif
+     */
+    private function validatedAccount(string $accountId, string $layer, string $role, string $documentType, string $variant, string $day): Account {
         $account = $this->accountsById[$accountId] ??= Account::query()->withoutGlobalScopes()->find($accountId) ?? false;
 
         $problem = match (true) {
@@ -258,7 +291,7 @@ final class AccountRoleResolver {
         if ($problem !== null) {
             $label = $account === false ? $accountId : "{$account->account_number} - {$account->account_name}";
 
-            throw UnresolvedAccountRoleException::invalidAccount($role, $ctx->documentType->value, $ctx->variant(), $day, $layer, $label, $problem);
+            throw UnresolvedAccountRoleException::invalidAccount($role, $documentType, $variant, $day, $layer, $label, $problem);
         }
 
         return $account;

@@ -168,6 +168,8 @@ final class PartyLedgerService {
             ->whereNotNull('gl.partyable_type')
             ->whereNotNull('gl.partyable_id')
             ->where('gl.transaction_date', '<', $this->endExclusive($asOf))
+            // Jurnal revaluasi unrealized FX (dan pembaliknya) dilaporkan terpisah lewat `revaluationAdjustments()`.
+            ->where('j.is_revaluation', false)
             ->where(fn (Builder $outside) => $outside
                 ->where(fn (Builder $manual) => $manual
                     ->whereNull('j.source_type')
@@ -184,6 +186,45 @@ final class PartyLedgerService {
         $balances = [];
         foreach ($rows as $row) {
             $balances[$row->partyable_type][$row->partyable_id] = (string) $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->toScale(self::SCALE);
+        }
+
+        return $balances;
+    }
+
+    /**
+     * Penyesuaian revaluasi unrealized FX (Finance Fase 6, Requirement 4.9) per pihak pada akhir hari `$asOf`: Σ(debit -
+     * kredit) baris akun kontrol berpihak milik jurnal revaluasi dan pembaliknya (`journals.is_revaluation`), jadi hanya
+     * revaluasi yang belum dibalik pada `$asOf` yang tersisa. Baris ini bagian dari saldo pihak (`balance()`) tetapi
+     * bukan open item dan bukan bagian "di luar sub-ledger": rekonsiliasi sub-ledger dan umur memakainya sebagai
+     * penyesuaian nilai dasar tersendiri (jumlah asing tidak berubah). Pihak tanpa penyesuaian tidak dikembalikan.
+     *
+     * @param  list<string>|null  $accountIds  batasi ke akun kontrol tertentu; null = semuanya
+     * @param  string|null  $partyType  batasi ke satu jenis pihak (morph class); null = semua
+     * @param  list<string>|null  $partyIds  batasi ke pihak tertentu (dengan `$partyType`); null = semua
+     * @return array<string, array<string, string>> jenis pihak => id pihak => penyesuaian debit - kredit, 4 desimal
+     */
+    public function revaluationAdjustments(CarbonInterface|string $asOf, ?array $accountIds = null, ?string $partyType = null, ?array $partyIds = null): array {
+        $end      = $this->endExclusive($asOf);
+        $balances = [];
+
+        foreach (($partyIds === null ? [null] : array_chunk($partyIds, InListLimit::OTHER)) as $batch) {
+            $rows = $this->base($accountIds)
+                ->where('j.is_revaluation', true)
+                ->whereNotNull('gl.partyable_type')
+                ->whereNotNull('gl.partyable_id')
+                ->where('gl.transaction_date', '<', $end)
+                ->when($partyType !== null, fn (Builder $query) => $query->where('gl.partyable_type', $partyType))
+                ->when($batch !== null, fn (Builder $query) => $query->whereIn('gl.partyable_id', $batch))
+                ->groupBy('gl.partyable_type', 'gl.partyable_id')
+                ->selectRaw('gl.partyable_type, gl.partyable_id, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit')
+                ->get();
+
+            foreach ($rows as $row) {
+                $net = $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit));
+                if (! $net->isZero()) {
+                    $balances[$row->partyable_type][$row->partyable_id] = (string) $net->toScale(self::SCALE);
+                }
+            }
         }
 
         return $balances;
