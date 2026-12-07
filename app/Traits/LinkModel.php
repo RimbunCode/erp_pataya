@@ -925,7 +925,9 @@ trait LinkModel {
             $typeRelation  = 'basic';
 
             if ($rel instanceof MorphTo) {
-                $newKey = $rel->getRelationName();
+                // Nama kolom snake_case seperti cabang relasi lain, sama dengan kunci serialisasi relasi (Eloquent men-snake-kan
+                // nama relasi). Semua relasi morph yang ada bernama satu kata huruf kecil, jadi namanya tidak berubah.
+                $newKey = Str::snake($rel->getRelationName());
                 static::hideOrUnsetForeignKey($newColumns, $rel->getForeignKeyName(), $includeIgnore, $ignoreFlags);
                 static::hideOrUnsetForeignKey($newColumns, $rel->getMorphType(), $includeIgnore, $ignoreFlags);
                 $type         = 'relation';

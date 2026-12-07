@@ -772,12 +772,16 @@ class SalesInvoiceService implements SubmitableService {
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Diletakkan tepat sebelum update agar urutan kunci (aset, lalu faktur) tidak berubah.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
+            app(ReturnedQuantityRestorer::class)->lockSourceItems($salesInvoice, 'sales_invoice_items', 'sales_invoice_id');
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 
-            // Retur yang dibatalkan mengembalikan kuantitas teretur baris faktur asal (dan status pembayarannya), setelah
+            // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan SO baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.
-            app(ReturnedQuantityRestorer::class)->restoreOnCancel($salesInvoice, 'sales_invoice_items', 'sales_invoice_id');
+            if (app(ReturnedQuantityRestorer::class)->restoreOnCancel($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id')
+                && $salesInvoice->salesOrder) {
+                event(new DocumentDeliveryStatusRecalculationRequested($salesInvoice->salesOrder));
+            }
 
             $salesInvoice->update([
                 'status' => FormStatus::CANCELED,

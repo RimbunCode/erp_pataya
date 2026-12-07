@@ -99,13 +99,10 @@ class GlPostingStatusController extends Controller {
                 transactionDate: now(),
             ),
             $doc instanceof SalesInvoice => $this->salesInvoiceRetryEvent($doc),
-            // Baris penjualan aset: status posting jurnal pelepasan dicatat per baris faktur (`SalesInvoiceItem`).
-            $doc instanceof SalesInvoiceItem => new AssetSoldViaInvoice(
-                $doc,
-                app(FiscalPeriodService::class)->bookingDate($doc->salesInvoice?->date ?? now()),
-                Auth::id() === null ? null : (string) Auth::id(),
-            ),
-            $doc instanceof PurchaseInvoice => new PurchaseInvoiceGeneralLedgerPostingRequested(
+            // Baris penjualan aset: status posting jurnal pelepasan dicatat per baris faktur (`SalesInvoiceItem`). Tanpa
+            // faktur induk (terhapus) tanggal pembukuannya tidak dapat ditentukan: ditolak seperti sumber yang hilang.
+            $doc instanceof SalesInvoiceItem => $this->assetDisposalRetryEvent($doc),
+            $doc instanceof PurchaseInvoice  => new PurchaseInvoiceGeneralLedgerPostingRequested(
                 purchaseInvoice: $doc->load(['items.purchaseOrderItem', 'items.returnAgainstItem', 'expenseHeadAccount', 'creditAccount']),
                 totalStockGL: $this->recalcPurchaseInvoiceStockGL($doc),
                 totalAmount: (float) $doc->amount,
@@ -134,6 +131,19 @@ class GlPostingStatusController extends Controller {
             ),
             default => throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.unsupported_retry')]),
         };
+    }
+
+    private function assetDisposalRetryEvent(SalesInvoiceItem $line): AssetSoldViaInvoice {
+        $salesInvoice = $line->salesInvoice;
+        if ($salesInvoice === null) {
+            throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.source_missing_retry')]);
+        }
+
+        return new AssetSoldViaInvoice(
+            $line,
+            app(FiscalPeriodService::class)->bookingDate($salesInvoice->date ?? now()),
+            Auth::id() === null ? null : (string) Auth::id(),
+        );
     }
 
     /**

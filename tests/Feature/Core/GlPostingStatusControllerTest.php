@@ -15,6 +15,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\User\User;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -204,9 +205,17 @@ class GlPostingStatusControllerTest extends TestCase {
         $this->postRetry($status)->assertRedirect();
 
         $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
+        // Total kotor sama dengan `onApproved`: Σ(dasar - diskon) + Σ pajak baris. Tanggal pembukuan = tanggal faktur (D-21).
+        $expectedTotal = (float) DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->selectRaw('SUM(basic_amount - discount_amount + tax_amount) as total')->value('total');
+        $this->assertGreaterThan(2000.0, $expectedTotal);
+        $expectedDate = app(FiscalPeriodService::class)->bookingDate($invoice->date);
         Event::assertDispatched(
             SalesInvoiceGeneralLedgerPostingRequested::class,
-            fn ($e) => $e->salesInvoice->is($invoice) && ! $e->isReturn && $e->totalAmount > 0,
+            fn ($e) => $e->salesInvoice->is($invoice)
+                && ! $e->isReturn
+                && abs($e->totalAmount - $expectedTotal) < 0.0001
+                && $e->transactionDate->format('Y-m-d H:i') === $expectedDate->format('Y-m-d H:i')
+                && $e->approvedById === (string) $this->user->id,
         );
     }
 
@@ -225,7 +234,51 @@ class GlPostingStatusControllerTest extends TestCase {
         $this->postRetry($status)->assertRedirect();
 
         $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
-        Event::assertDispatched(AssetSoldViaInvoice::class, fn ($e) => $e->line->is($line));
+        Event::assertDispatched(
+            AssetSoldViaInvoice::class,
+            fn ($e) => $e->line->is($line)
+                && $e->invoiceDate->format('Y-m-d H:i') === app(FiscalPeriodService::class)->bookingDate($invoice->date)->format('Y-m-d H:i')
+                && $e->approvedById === (string) $this->user->id,
+        );
+    }
+
+    public function test_retry_redispatches_a_sales_return_as_a_return_event(): void {
+        Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
+
+        $original = SalesInvoice::factory()->create(['date' => now()->subDays(3)]);
+        $return   = SalesInvoice::factory()->create(['date' => now()->subDay(), 'return_against_id' => $original->id]);
+        SalesInvoiceItem::factory()->create(['sales_invoice_id' => $return->id, 'quantity' => 1, 'price' => 500, 'tax_rate' => 0]);
+        $status = GlPostingStatus::create([
+            'referenceable_type' => SalesInvoice::class,
+            'referenceable_id'   => $return->id,
+            'status'             => FormStatus::FAILED,
+        ]);
+
+        $this->postRetry($status)->assertRedirect();
+
+        Event::assertDispatched(
+            SalesInvoiceGeneralLedgerPostingRequested::class,
+            fn ($e) => $e->salesInvoice->is($return) && $e->isReturn && abs($e->totalAmount - 500.0) < 0.0001,
+        );
+    }
+
+    public function test_retry_of_an_asset_disposal_line_is_rejected_when_its_invoice_no_longer_exists(): void {
+        Event::fake([AssetSoldViaInvoice::class]);
+
+        $invoice = SalesInvoice::factory()->create(['date' => now()->subDay()]);
+        $line    = SalesInvoiceItem::factory()->create(['sales_invoice_id' => $invoice->id]);
+        $status  = GlPostingStatus::create([
+            'referenceable_type' => SalesInvoiceItem::class,
+            'referenceable_id'   => $line->id,
+            'status'             => FormStatus::FAILED,
+            'retry_count'        => 1,
+        ]);
+        $invoice->delete();
+
+        $this->postRetry($status)->assertSessionHasErrors('retry');
+
+        $this->assertEquals(FormStatus::FAILED, $status->fresh()->status);
+        Event::assertNotDispatched(AssetSoldViaInvoice::class);
     }
 
     public function test_retry_is_rejected_clearly_when_source_document_no_longer_exists(): void {

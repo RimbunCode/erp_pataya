@@ -16,11 +16,13 @@ use Illuminate\Support\Facades\Schema;
  * dideklarasikan di sini bila belum ada, dengan bentuk yang sama persis dengan yang dibentuk `initPermissions()`; pada
  * basis data yang sudah punya kolom itu, langkah ini dilewati. `down()` tidak menghapus kolom (kolom itu milik model).
  *
- * Status disimpan sebagai array JSON (`["paid"]`); pencocokan memakai LIKE dengan tanda kutip agar `"partially_paid"`
- * tidak ikut cocok dan tetap sama di MySQL dan SQLite.
+ * Status disimpan sebagai array JSON (`["paid"]`); pencocokan memakai pembanding JSON tiap driver (MySQL `JSON_CONTAINS`,
+ * SQLite `json_each`), bukan LIKE, sehingga `"partially_paid"` tidak ikut cocok.
  *
  * Definisi lain (kolom, `payment_status` yang menghitung `credited_amount`) sama dengan view sebelumnya, yaitu definisi
- * migrasi 2026-10-15 yang ditambal `2026_12_04_100003`; `down()` memulihkan definisi itu. `report_ledger_line_view` tidak
+ * migrasi 2026-10-15 yang ditambal `2026_12_04_100003`; `down()` memulihkan definisi itu. SUMBER DEFINISI TERBARU kedua view
+ * ada di sini (bukan di migrasi 2026-10-15, 2026_11_27_100001, atau 2026_12_04_100003). DDL view dan `JSON_CONTAINS` hanya diuji di
+ * SQLite: uji naik/turun migrasi ini di MySQL 8 sebelum deploy. `report_ledger_line_view` tidak
  * merujuk kedua view ini dan tidak disentuh.
  */
 return new class extends Migration
@@ -55,9 +57,19 @@ return new class extends Migration
         DB::statement($purchaseInvoiceView);
     }
 
-    /** Syarat tambahan pada subquery Payment Entry; kosong pada definisi lama. */
+    /**
+     * Syarat tambahan pada subquery Payment Entry; kosong pada definisi lama. Status adalah array JSON (`["paid"]`),
+     * dibandingkan dengan pembanding JSON milik tiap driver (MySQL `JSON_CONTAINS`, SQLite `json_each`) supaya
+     * `"partially_paid"` tidak ikut cocok dan hasilnya sama.
+     */
     private function postedCondition(bool $posted): string {
-        return $posted ? "AND pe.status LIKE '%\"paid\"%'" : '';
+        if (! $posted) {
+            return '';
+        }
+
+        return DB::getDriverName() === 'sqlite'
+            ? "AND EXISTS (SELECT 1 FROM json_each(pe.status) WHERE json_each.value = 'paid')"
+            : "AND JSON_CONTAINS(pe.status, '\"paid\"')";
     }
 
     private function salesInvoiceView(bool $posted): string {

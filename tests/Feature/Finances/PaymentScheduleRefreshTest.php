@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Finances;
 
+use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\SalesInvoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Lang;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Feature\Finances\Settlement\BuildsSettlementScenarios;
 use Tests\Support\BuildsFinanceFixtures;
@@ -57,5 +59,28 @@ class PaymentScheduleRefreshTest extends TestCase {
 
         $this->assertSame(['referenceTo'], array_values(array_intersect(array_keys($schedule->getRelations()), ['referenceTo', 'payment_scheduleable'])));
         $this->assertSame('referenceTo', $schedule->referenceTo()->getRelationName());
+    }
+
+    public function test_the_morph_column_is_named_like_its_serialized_key_and_has_a_translation(): void {
+        $column = collect(PaymentSchedule::getColumns())->firstWhere('nameOfFunction', 'referenceTo');
+
+        $this->assertSame('reference_to', $column['name']);
+        $this->assertSame('morph', $column['typeRelation']);
+        $this->assertSame('finances.paymentSchedule.columns.reference_to', $column['titleTrans']);
+        $this->assertTrue(Lang::has('finances/paymentSchedule.columns.reference_to'));
+
+        $invoice = $this->bookedSalesInvoice(1000, null, null);
+        $this->makeSchedule($invoice, 1000);
+        $schedule = PaymentSchedule::query()->with('referenceTo')->sole();
+        $this->assertArrayHasKey($column['name'], $schedule->toArray());
+    }
+
+    public function test_other_morph_columns_keep_their_names(): void {
+        $column = collect(GlPostingStatus::getColumns())->firstWhere('nameOfFunction', 'referenceable');
+
+        $this->assertSame('referenceable', $column['name']);
+        $this->assertSame('morph', $column['typeRelation']);
+        $this->assertSame('core.glPostingStatus.columns.referenceable', $column['titleTrans']);
+        $this->assertTrue(Lang::has('core/glPostingStatus.columns.referenceable'));
     }
 }

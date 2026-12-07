@@ -1039,12 +1039,16 @@ class PurchaseInvoiceService implements SubmitableService {
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Pemeriksaan mengunci baris faktur sampai status baru tersimpan.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
+            app(ReturnedQuantityRestorer::class)->lockSourceItems($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id');
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
 
-            // Retur yang dibatalkan mengembalikan kuantitas teretur baris faktur asal (dan status pembayarannya), setelah
+            // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan PO/receipt baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.
-            app(ReturnedQuantityRestorer::class)->restoreOnCancel($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id');
+            if (app(ReturnedQuantityRestorer::class)->restoreOnCancel($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true)
+                && $purchaseInvoice->purchaseOrder) {
+                event(new PurchaseOrderBillStatusRecalculationRequested($purchaseInvoice->purchaseOrder, $purchaseInvoice->returnAgainst));
+            }
 
             $purchaseInvoice->update([
                 'status' => FormStatus::CANCELED,
