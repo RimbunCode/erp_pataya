@@ -712,6 +712,16 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
     }
 
+    public function test_without_a_tolerance_canceling_a_rebilled_sales_return_is_never_refused(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => null]);
+        [, $return, $orderId] = $this->approvedSalesReturnRebilled(1.0);
+
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(2.0, $this->billedOf('sales_order_items', $orderId));
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
     public function test_a_zero_tolerance_still_allows_the_normal_return_cancel_return_cycle(): void {
         SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
         $original          = $this->bookedSalesInvoice(1000, null, null);
