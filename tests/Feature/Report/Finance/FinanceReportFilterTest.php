@@ -205,10 +205,10 @@ class FinanceReportFilterTest extends TestCase {
     public function test_invalid_values_are_rejected(): void {
         foreach ([
             ['date_from' => '2026-02-30'],
-            ['date_to'          => 'kemarin'],
-            ['date_from'        => '2026-03-01', 'date_to' => '2026-02-01'],
+            ['date_to' => 'kemarin'],
+            ['date_from' => '2026-03-01', 'date_to' => '2026-02-01'],
             ['fiscal_period_id' => 'tidak-ada'],
-            ['currency'         => 'USD'],
+            ['currency' => 'USD'],
         ] as $values) {
             try {
                 TrialBalanceFilter::fromValues($values);
