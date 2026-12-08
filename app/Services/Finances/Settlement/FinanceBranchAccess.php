@@ -117,7 +117,13 @@ final class FinanceBranchAccess {
      */
     private function resolve(User $user, ?string $selected): array {
         $isMainUser = BranchAccess::isMainBranchUser($user);
-        $selected ??= BranchAccess::usableDefault($user);
+        if ($selected === null) {
+            $selected = BranchAccess::usableDefault($user);
+        } elseif (! BranchAccess::isEnabled($selected)) {
+            // Cabang nonaktif tidak bisa menjadi cabang aktif (SEC-19); nilainya hanya bertahan di sesi pengguna yang
+            // semua cabangnya nonaktif, dan bagi mereka gagal-tertutup.
+            return [$selected, []];
+        }
 
         if ($selected === null) {
             return [null, $isMainUser ? null : []];

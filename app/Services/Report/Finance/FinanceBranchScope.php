@@ -35,7 +35,7 @@ final class FinanceBranchScope {
         // Cadangan otomatis SEC-9 bukan pilihan pengguna (U-5-2): pengguna bukan cabang utama dianggap belum memilih.
         $current = BranchAccess::chosenBranch($user);
         $branch  = $current === null ? null : Branch::query()->withoutGlobalScope('country')
-            ->select(['id', 'is_main_branch', 'branchable_type', 'branchable_id'])->find($current);
+            ->select(['id', 'is_main_branch', 'is_disabled', 'branchable_type', 'branchable_id'])->find($current);
 
         if ($branch === null) {
             abort_unless($isMainBranchUser, 403);
@@ -43,6 +43,8 @@ final class FinanceBranchScope {
             return $requested;
         }
 
+        // Cabang nonaktif tidak bisa menjadi cabang aktif (SEC-19): gagal-tertutup, sama dengan `FinanceBranchAccess`.
+        abort_if($branch->is_disabled, 403);
         abort_unless($isMainBranchUser || BranchAccess::owns($user, $branch->id), 403);
 
         return $branch->isCompanyMainBranch() ? $requested : $branch->id;
