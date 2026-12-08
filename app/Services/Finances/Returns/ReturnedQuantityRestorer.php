@@ -3,11 +3,13 @@
 namespace App\Services\Finances\Returns;
 
 use App\Enums\FormStatus;
+use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Settlement\PaymentStatusResolver;
 use App\Utils;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Mengembalikan efek retur Sales/Purchase Invoice pada dokumen lain saat retur dibatalkan, kebalikan simetris dari
@@ -16,7 +18,8 @@ use Illuminate\Support\Facades\Schema;
  * - `billed_quantity` baris SO/PO Item yang ditunjuk baris retur ditambah kembali (persetujuan retur menguranginya lewat
  *   listener `UpdateSalesOrderItemBilling`/`UpdatePurchaseOrderItemBilling`), dan untuk retur Purchase Invoice di luar PO
  *   `billed_quantity` baris Purchase Receipt (`PurchaseInvoiceService::reverseReceiptBilling`), tanpa batas atas sehingga
- *   over-bill yang sah tidak hilang;
+ *   over-bill yang sah tidak hilang, tetapi pembatalan ditolak lebih dulu bila hasilnya melewati toleransi kelebihan tagih
+ *   yang berlaku (`assertCancelWithinBillingTolerance`, keputusan pemilik produk 8 Desember 2026);
  * - status pembayaran faktur asal dihitung ulang. Status tagihan SO/PO dihitung ulang pemanggil bila hasilnya `true`.
  *
  * Jalur tiap baris dipilih dengan aturan yang sama dengan persetujuan (relasi Eloquent yang menghormati soft-delete):
@@ -81,6 +84,58 @@ final class ReturnedQuantityRestorer {
         $sourceIds = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->whereNotNull('return_against_item_id')->pluck('return_against_item_id')->unique()->sort()->values()->all();
         if ($sourceIds !== []) {
             DB::table($itemsTable)->whereIn('id', $sourceIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
+    }
+
+    /**
+     * Menolak pembatalan retur bila pembalikan `billed_quantity` membuat baris SO/PO Item atau baris receipt melewati
+     * toleransi kelebihan tagih (keputusan pemilik produk 8 Desember 2026). Aturannya sama dengan pemeriksaan saat
+     * faktur disetujui (`ToleranceCalculator::exceeds`: kuantitas yang akan dikembalikan terhadap kuantitas baris dan
+     * `billed_quantity` terkini); hanya kuantitas, nilai tagihan tidak diperiksa. `$tolerance` null (tidak ada batas)
+     * tidak memeriksa apa pun; 0 tetap diperiksa. Baris yang diperiksa persis baris yang akan ditambah
+     * `restoreBilling` (`billingTargets`).
+     *
+     * Dipanggil di dalam transaksi pembatalan, setelah `lockBillingTargets` (baris sudah terkunci dalam urutan global;
+     * di sini hanya dibaca ulang berkunci) dan sebelum penulisan apa pun, sehingga penolakan tidak mengubah data.
+     * Retur yang belum pernah disetujui atau sudah dibatalkan tidak pernah mengubah kolom itu, jadi tidak diperiksa.
+     *
+     * @throws ValidationException kunci galat `status`
+     */
+    public function assertCancelWithinBillingTolerance(Model $return, string $itemsTable, string $documentKey, string $orderItemsTable, string $orderItemColumn, ?float $tolerance, bool $reverseReceiptRows = false): void {
+        if ($tolerance === null || $return->getAttribute('return_against_id') === null) {
+            return;
+        }
+
+        $current = DB::table($return->getTable())->where('id', $return->getKey())->lockForUpdate()->value('status');
+        $status  = \is_string($current) ? (array) json_decode($current, true) : [];
+        if (! \in_array(FormStatus::RETURNED->value, $status, true) || \in_array(FormStatus::CANCELED->value, $status, true)) {
+            return;
+        }
+
+        $columns = ['return_against_item_id', 'quantity', $orderItemColumn];
+        if ($reverseReceiptRows) {
+            $columns[] = 'purchase_receipt_item_id';
+        }
+        $rows                    = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->orderBy('id')->get($columns);
+        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+
+        $calculator = app(ToleranceCalculator::class);
+        foreach ([[$orderItemsTable, $orderItems], ['purchase_receipt_items', $receipts]] as [$table, $targets]) {
+            if ($targets === []) {
+                continue;
+            }
+
+            $query = DB::table($table)->whereIn('id', array_keys($targets));
+            if ($this->hasSoftDeletes($table)) {
+                $query->whereNull('deleted_at');
+            }
+            foreach ($query->orderBy('id')->lockForUpdate()->get(['id', 'quantity', 'billed_quantity']) as $target) {
+                if ($calculator->exceeds($targets[$target->id], (float) $target->quantity, (float) $target->billed_quantity, $tolerance)) {
+                    throw ValidationException::withMessages([
+                        'status' => __('finances/returnAgainst.cancel_exceeds_billing_tolerance', ['tolerance' => $tolerance]),
+                    ]);
+                }
+            }
         }
     }
 
