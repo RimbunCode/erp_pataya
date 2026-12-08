@@ -15,6 +15,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -44,7 +45,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'date'                             => ['required', 'date'],
             'purchase_order.id'                => ['nullable', new ExistsExcludingTrashed('purchase_orders')],
             'purchase_order.*'                 => ['nullable'],
-            'return_against.id'                => ['nullable', new ExistsExcludingTrashed('purchase_invoices')],
+            'return_against.id'                => ['nullable', 'bail', new ExistsExcludingTrashed('purchase_invoices'), new AccessibleFinanceDocument(PurchaseInvoice::class)],
             'items'                            => ['required', 'array', 'min:1'],
             'items.*.id'                       => ['required', 'string'],
             'items.*.purchase_order_item.id'   => ['nullable', 'required_without_all:items.*.purchase_receipt_item.id,items.*.item.id', new ExistsExcludingTrashed('purchase_order_items')],
@@ -115,10 +116,6 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     }
 
     /**
-     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
-     * menang dan `tax` dibuang.
-     */
-    /**
      * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
      * dikelola `InvoiceRateOverride`.
      */
@@ -142,6 +139,10 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
         }
     }
 
+    /**
+     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
+     * menang dan `tax` dibuang.
+     */
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {

@@ -212,7 +212,9 @@ abstract class Controller {
      * (rincian, ubah, hapus, ajukan, batalkan, revisi, cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus
      * massal diperiksa di sini, sebelum validasi request dan sebelum apa pun dibaca dari dokumen. Cabang dibaca langsung
      * dari tabel (bukan dari model hasil route-binding yang tersaring cabang sesi), dan dokumen cabang lain dijawab 404
-     * seperti dokumen yang tidak ada, supaya keberadaannya tidak bocor.
+     * seperti dokumen yang tidak ada, supaya keberadaannya tidak bocor. Pengecualian: pengguna yang memiliki cabang dokumen
+     * tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan "pilih cabang dulu" (lihat
+     * `FinanceBranchAccess::assertDocumentAccessible`).
      */
     private function guardFinanceBranch(Request $request): void {
         if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
@@ -228,13 +230,11 @@ abstract class Controller {
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
             $id    = $value instanceof Model ? $value->getKey() : $value;
-            abort_unless($access->canAccessDocument($this->model, is_scalar($id) ? (string) $id : null), 404);
+            $access->assertDocumentAccessible($this->model, is_scalar($id) ? (string) $id : null);
         }
 
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
-            foreach ($request->input('ids') as $id) {
-                abort_unless($access->canAccessDocument($this->model, is_scalar($id) ? (string) $id : null), 404);
-            }
+            $access->assertDocumentsAccessible($this->model, $request->input('ids'));
         }
     }
 

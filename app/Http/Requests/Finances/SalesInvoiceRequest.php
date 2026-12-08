@@ -16,6 +16,7 @@ use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -53,7 +54,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'date'                           => ['required', 'date'],
             'sales_order.id'                 => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'sales_order.*'                  => ['nullable'],
-            'return_against.id'              => ['nullable', new ExistsExcludingTrashed('sales_invoices')],
+            'return_against.id'              => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],
             'customer.id'                    => ['required', new ExistsExcludingTrashed('customers')],
             'customer.*'                     => ['nullable'],
             'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches')],
@@ -142,11 +143,6 @@ class SalesInvoiceRequest extends BaseFormRequest {
     }
 
     /**
-     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
-     * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
-     * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
-     */
-    /**
      * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
      * dikelola `InvoiceRateOverride`.
      */
@@ -170,6 +166,11 @@ class SalesInvoiceRequest extends BaseFormRequest {
         }
     }
 
+    /**
+     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
+     * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
+     * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
+     */
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {

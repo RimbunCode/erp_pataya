@@ -8,7 +8,9 @@ use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * Pembatasan kurs ketikan pada Sales Invoice dan Purchase Invoice (Finance Fase 4, usulan U-10-2), mengikuti
@@ -18,8 +20,12 @@ use Illuminate\Validation\ValidationException;
  * pengguna lain. Persetujuan kurs berlaku untuk satu transaksi: mengganti pihak, dokumen asal (SO/PO), atau faktur yang
  * diretur menggugurkannya (N-1); item dan jumlah tidak dihitung.
  *
- * Aturan ini berlaku hanya selagi sakelar pelunasan nyala, sama dengan Payment Entry (usulan, belum disetujui pemilik
- * produk): selagi mati, perilaku Sales/Purchase Invoice tidak berubah. Pelakunya dicatat server pada
+ * Aturan ini berlaku hanya selagi sakelar pelunasan nyala, sama dengan Payment Entry (disetujui pemilik produk 8 Desember 2026):
+ * selagi mati, perilaku Sales/Purchase Invoice tidak berubah.
+ *
+ * Kurs yang PERSIS sama dengan kurs dokumen sumber bukan override (keputusan pemilik produk 8 Desember 2026): kurs SO/PO
+ * yang dibawa ke faktur, atau kurs faktur asal pada retur (mata uangnya harus sama), diterima tanpa izin dan alasan. Hanya
+ * kurs yang diubah dari sumbernya yang diperlakukan sebagai kurs ketikan. Pelakunya dicatat server pada
  * `exchange_rate_override_by_id`; pengajuan dan persetujuan menolak kurs ketikan tanpa catatan itu (`assertRecorded`).
  */
 final class InvoiceRateOverride {
@@ -45,7 +51,8 @@ final class InvoiceRateOverride {
             // Kurs tidak ada dan tidak diketik: service yang menolaknya dengan pesannya.
             return null;
         }
-        if ($resolved['exchange_rate_source'] !== DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT) {
+        if ($resolved['exchange_rate_source'] !== DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT
+            || $this->inheritsSourceRate($class, $currency, $resolved['exchange_rate'], $transaction)) {
             return null;
         }
 
@@ -97,7 +104,8 @@ final class InvoiceRateOverride {
     public function assertRecorded(Model $invoice): void {
         if (! $this->settlement->isEnabled()
             || $invoice->getAttribute('exchange_rate_source') !== DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT
-            || (filled($invoice->getAttribute('exchange_rate_override_by_id')) && filled($invoice->getAttribute('exchange_rate_override_reason')))) {
+            || (filled($invoice->getAttribute('exchange_rate_override_by_id')) && filled($invoice->getAttribute('exchange_rate_override_reason')))
+            || $this->inheritsSourceRate($invoice::class, (string) $invoice->getAttribute('currency_code'), $invoice->getAttribute('exchange_rate'), $invoice->getAttributes())) {
             return;
         }
 
@@ -145,6 +153,46 @@ final class InvoiceRateOverride {
             && $existing->getAttribute('currency_code') === $currency
             && substr((string) $existing->getAttribute('exchange_rate_date'), 0, 10) === $resolved['exchange_rate_date']
             && Decimal::compare(Decimal::normalize($existing->getAttribute('exchange_rate')), (string) $resolved['exchange_rate']) === 0;
+    }
+
+    /**
+     * Apakah kurs dokumen sama persis dengan kurs dokumen sumbernya (faktur asal pada retur, atau SO/PO) pada mata uang
+     * yang sama. Sumber dibaca dari tabel (bukan dari input), sehingga hanya kurs yang memang tersimpan di dokumen itu yang
+     * dihitung.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  array<string, mixed>  $transaction
+     */
+    private function inheritsSourceRate(string $class, string $currency, mixed $rate, array $transaction): bool {
+        if ($currency === '' || ! (\is_string($rate) || \is_int($rate) || \is_float($rate))) {
+            return false;
+        }
+
+        $isSales = $class === SalesInvoice::class;
+        $sources = [
+            [$isSales ? 'sales_invoices' : 'purchase_invoices', $transaction['return_against_id'] ?? null],
+            [$isSales ? 'sales_orders' : 'purchase_orders', $transaction[$isSales ? 'sales_order_id' : 'purchase_order_id'] ?? null],
+        ];
+
+        foreach ($sources as [$table, $id]) {
+            if (! \is_string($id) || $id === '') {
+                continue;
+            }
+            $source = DB::table($table)->where('id', $id)->first(['currency_code', 'exchange_rate']);
+            if ($source === null || $source->currency_code !== $currency || ! \is_scalar($source->exchange_rate)) {
+                continue;
+            }
+
+            try {
+                if (Decimal::compare(Decimal::normalize($source->exchange_rate), Decimal::normalize($rate)) === 0) {
+                    return true;
+                }
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+        }
+
+        return false;
     }
 
     /**

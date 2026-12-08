@@ -10,10 +10,12 @@ use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use WeakMap;
 
 /**
@@ -155,6 +157,110 @@ final class FinanceBranchAccess {
         $branchId = DB::table((new $class)->getTable())->where('id', $id)->value($this->branchColumn($class));
 
         return $branchId !== null && \in_array((string) $branchId, $allowed, true);
+    }
+
+    /**
+     * Jalur HTTP untuk satu dokumen: lolos bila cabangnya boleh diakses. Bila tidak, jawabannya 404 seragam (sama dengan
+     * dokumen yang tidak ada). Pengecualian (keputusan pemilik produk 8 Desember 2026): pengguna yang memiliki cabang
+     * dokumen tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan yang bisa ditindaklanjuti, karena
+     * keberadaan dokumen di cabangnya sendiri bukan rahasia baginya.
+     *
+     * @param  class-string<Model>  $class
+     *
+     * @throws HttpResponseException|NotFoundHttpException
+     */
+    public function assertDocumentAccessible(string $class, mixed $id): void {
+        $this->assertDocumentsAccessible($class, [$id]);
+    }
+
+    /**
+     * Seperti `assertDocumentAccessible()` untuk banyak dokumen sekaligus (satu query, bukan satu per id).
+     *
+     * @param  class-string<Model>  $class
+     * @param  array<int|string, mixed>  $ids
+     *
+     * @throws HttpResponseException|NotFoundHttpException
+     */
+    public function assertDocumentsAccessible(string $class, array $ids): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        $clean = [];
+        foreach ($ids as $id) {
+            if (! \is_string($id) && ! \is_int($id)) {
+                throw new NotFoundHttpException;
+            }
+            $clean[(string) $id] = true;
+        }
+        $clean = array_keys($clean);
+        if ($clean === []) {
+            return;
+        }
+
+        $table  = (new $class)->getTable();
+        $column = $this->branchColumn($class);
+        $reach  = DB::table($table)->whereIn('id', $clean)->whereIn($column, $allowed)->count();
+        if ($reach === \count($clean)) {
+            return;
+        }
+
+        $user = Auth::user();
+        if ($allowed === [] && $user instanceof User) {
+            $owned = DB::table($table)->whereIn('id', $clean)->pluck($column)->all();
+            if (\count($owned) === \count($clean) && collect($owned)->every(fn ($branchId) => BranchAccess::owns($user, (string) $branchId))) {
+                $message = __('core/form.branchChoose');
+                if (request()->isMethodSafe() || request()->expectsJson()) {
+                    throw new HttpResponseException(request()->expectsJson() ? response()->json(['message' => $message], 403) : response($message, 403));
+                }
+
+                throw new HttpResponseException(back()->with('alert', ['message' => $message])->withErrors(['branch_id' => $message]));
+            }
+        }
+
+        throw new NotFoundHttpException;
+    }
+
+    /**
+     * Langkah keputusan persetujuan: dokumen yang diajukan lewat `ApprovalInstance` diperiksa menurut cabangnya sebelum
+     * langkah mana pun berubah (bukan hanya pada langkah terakhir). Jenis dokumen yang tidak berbatas cabang tidak
+     * dinilai di sini.
+     */
+    public function assertApprovalDocumentAccessible(mixed $type, mixed $id): void {
+        if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
+            return;
+        }
+        if (! method_exists($type, 'financeBranchLimited') || ! $type::financeBranchLimited()) {
+            return;
+        }
+
+        $this->assertDocumentAccessible($type, $id);
+    }
+
+    /**
+     * Id dokumen yang boleh dilihat dari kumpulan referensi satu jenis (mis. dokumen terhubung di sidebar), dalam satu
+     * query. Null = tidak ada pembatasan (jenis bukan dokumen finance berbatas cabang, atau pengguna tanpa batas).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>|null
+     */
+    public function accessibleIds(mixed $type, array $ids): ?array {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null || ! \is_string($type) || ! is_subclass_of($type, Model::class)
+            || ! method_exists($type, 'financeBranchLimited') || ! $type::financeBranchLimited()) {
+            return null;
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table((new $type)->getTable())
+            ->whereIn('id', $ids)
+            ->whereIn($this->branchColumn($type), $allowed)
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->all();
     }
 
     /**

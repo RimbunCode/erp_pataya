@@ -9,7 +9,9 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Unit;
+use App\Models\Model as BaseModel;
 use App\Models\Sales\Customer;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
@@ -30,8 +32,8 @@ use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
 
 /**
- * Kurs ketikan pada Sales Invoice dan Purchase Invoice (Finance Fase 4, tugas lanjutan U-10-2; usulan belum disetujui
- * pemilik produk): izin `override_exchange_rate` dan alasan, diperiksa di server saat simpan, dengan catatan pelaku yang
+ * Kurs ketikan pada Sales Invoice dan Purchase Invoice (Finance Fase 4, tugas lanjutan U-10-2; disetujui pemilik produk 8 Desember 2026;
+ * kurs yang persis sama dengan kurs dokumen sumber bukan override): izin `override_exchange_rate` dan alasan, diperiksa di server saat simpan, dengan catatan pelaku yang
  * wajib saat pengajuan dan persetujuan, mengikuti aturan Payment Entry (P1, N-1). Berlaku selagi sakelar pelunasan nyala.
  */
 class InvoiceRateOverrideTest extends TestCase {
@@ -360,5 +362,116 @@ class InvoiceRateOverrideTest extends TestCase {
 
         $this->http($class, false);
         $this->assertSame(['canOverrideRate' => false], $overrider->pageProps($class));
+    }
+
+    // ---- Kurs yang sama persis dengan dokumen sumber bukan override (keputusan 8 Desember 2026) ---------------------
+
+    /**
+     * Dokumen sumber (SO/PO) dengan mata uang USD dan kurs 9000 yang dibawa ke faktur.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @return array<string, mixed> tambahan payload yang menunjuk dokumen sumber
+     */
+    private function sourceOrder(string $class, string $currency = 'USD', ?float $rate = 9000): array {
+        if ($class === SalesInvoice::class) {
+            $order = BaseModel::withoutEvents(fn () => SalesOrder::create(['code' => 'SO-SRC-' . Str::random(4), 'date' => now(), 'created_by_id' => $this->user->id]));
+            DB::table('sales_orders')->where('id', $order->id)->update(['currency_code' => $currency, 'exchange_rate' => $rate]);
+
+            return ['sales_order' => ['id' => $order->id]];
+        }
+        DB::table('purchase_orders')->where('id', $this->purchaseOrder->id)->update(['currency_code' => $currency, 'exchange_rate' => $rate]);
+
+        return ['purchase_order' => ['id' => $this->purchaseOrder->id]];
+    }
+
+    /**
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_rate_equal_to_the_source_order_rate_needs_no_permission_but_a_changed_rate_does(string $class, string $url): void {
+        $this->enableSettlement();
+        $payload = $this->payload($class, $this->sourceOrder($class));
+
+        // Kurs 9000 sama persis dengan kurs SO/PO: diterima pengguna tanpa izin dan tanpa alasan, tanpa catatan pelaku.
+        $this->http($class, false)->post($url, $payload)->assertSessionHasNoErrors();
+        $invoice = $this->only($class);
+        $this->assertSame(['manual_input', 9000.0, null, null], [$invoice->exchange_rate_source, $invoice->exchange_rate, $invoice->exchange_rate_override_reason, $invoice->exchange_rate_override_by_id]);
+        app(InvoiceRateOverride::class)->assertRecorded($invoice);
+
+        // Kurs yang diubah dari sumbernya tetap butuh izin dan alasan.
+        $this->http($class, false)->put("{$url}/{$invoice->id}", [...$payload, 'items' => $invoice->items->map(fn ($item): array => $this->rowOf($class, $item))->all(), 'exchange_rate' => 9001])
+            ->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
+        $this->assertSame(9000.0, $invoice->fresh()->exchange_rate);
+    }
+
+    /**
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_source_rate_in_another_currency_or_without_a_rate_is_not_inherited(string $class, string $url): void {
+        $this->enableSettlement();
+
+        $this->http($class, false)->post($url, $this->payload($class, $this->sourceOrder($class, 'EUR')))->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
+        $this->http($class, false)->post($url, $this->payload($class, $this->sourceOrder($class, 'USD', null)))->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
+        $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
+    }
+
+    /**
+     * Retur memakai kurs faktur asal (mata uang yang sama): bukan override. Kurs yang berbeda dari faktur asal tetap kurs
+     * ketikan.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_return_rate_equal_to_the_original_invoice_rate_is_not_an_override(string $class, string $url): void {
+        $this->enableSettlement();
+        $original = $class === SalesInvoice::class ? $this->makeUnpaidSalesInvoice(100) : $this->makeUnpaidPurchaseInvoice(100);
+        DB::table($original->getTable())->where('id', $original->id)->update(['currency_code' => 'USD', 'exchange_rate' => 9000]);
+        $party = $class === SalesInvoice::class ? ['customer_id' => $this->customerId] : ['supplier_id' => $this->supplierId];
+        $this->http($class, false);
+        $overrider = app(InvoiceRateOverride::class);
+        $check     = fn (mixed $rate): ?array => $overrider->check(null, $class, 'USD', now()->toDateString(), $rate, '', [...$party, 'return_against_id' => $original->id]);
+
+        $this->assertNull($check(9000));
+        $this->assertNull($check('9000.0'));
+        $this->assertSame('exchange_rate', $check(9001)[0] ?? null);
+        $this->assertSame('exchange_rate', $overrider->check(null, $class, 'USD', now()->toDateString(), 9000, '', $party)[0] ?? null, 'tanpa faktur asal kurs itu kurs ketikan');
+    }
+
+    // ---- Retur terhadap faktur cabang lain ditolak saat simpan (P3) ------------------------------------------------
+
+    /**
+     * Pengguna berbatas tidak dapat menunjuk faktur cabang lain sebagai faktur yang diretur, baik saat membuat maupun
+     * mengubah draft. Pesan galatnya sama dengan faktur yang tidak ada, dan tidak ada yang tertulis.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_return_against_an_invoice_of_another_branch_is_refused_on_store_and_update(string $class, string $url): void {
+        $own   = Branch::create(['name' => 'Cabang Sendiri', 'code' => 'CS']);
+        $other = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        $user->forceFill(['default_branch_id' => $own->id])->save();
+        $make    = fn (Branch $branch) => tap($class === SalesInvoice::class ? $this->makeUnpaidSalesInvoice(100) : $this->makeUnpaidPurchaseInvoice(100), fn ($invoice) => DB::table($invoice->getTable())->where('id', $invoice->id)->update(['branch_id' => $branch->id]));
+        $mine    = $make($own);
+        $foreign = $make($other);
+        $before  = $class::query()->withoutGlobalScopes()->count();
+        $errorOf = fn (string $id): array => $this->http($class, true, $user)->post($url, $this->payload($class, ['return_against' => ['id' => $id]]))->assertSessionHasErrors('return_against.id')->baseResponse->getSession()->get('errors')->get('return_against.id');
+
+        $missing = $errorOf((string) Str::ulid());
+        $this->assertSame($missing, $errorOf($foreign->id), 'faktur cabang lain dan faktur yang tidak ada dijawab sama');
+        $this->assertSame($before, $class::query()->withoutGlobalScopes()->count());
+
+        // Faktur cabang sendiri tidak ditolak oleh batas cabang (galat lain, mis. aturan retur, boleh muncul).
+        $this->http($class, true, $user)->post($url, $this->payload($class, ['return_against' => ['id' => $mine->id]]));
+        $this->assertNotSame($missing, session('errors')?->get('return_against.id'));
+
+        // Mengubah draft cabang sendiri agar menunjuk faktur cabang lain juga ditolak.
+        $this->http($class, true, $user)->post($url, $this->payload($class))->assertSessionHasNoErrors();
+        $draft = $class::query()->withoutGlobalScopes()->whereNull('return_against_id')->where('branch_id', $own->id)->latest('created_at')->firstOrFail();
+        $this->http($class, true, $user)->put("{$url}/{$draft->id}", [...$this->payload($class), 'items' => $draft->items->map(fn ($item): array => $this->rowOf($class, $item))->all(), 'return_against' => ['id' => $foreign->id]])
+            ->assertSessionHasErrors('return_against.id');
+        $this->assertNull($draft->fresh()->return_against_id);
     }
 }

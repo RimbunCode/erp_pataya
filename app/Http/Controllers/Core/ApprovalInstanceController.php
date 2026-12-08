@@ -10,6 +10,7 @@ use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Model;
 use App\Services\Core\Approval\ApprovalAccessService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -316,6 +317,11 @@ class ApprovalInstanceController extends Controller {
     public function decision(ApprovalDecisionRequest $request, ApprovalInstanceStep $approvalInstanceStep) {
         $data     = $request->validated();
         $decision = $data['decision'];
+
+        // Batas cabang dokumen finance (P3): diperiksa pada SETIAP langkah, bukan hanya saat onApproved() di langkah
+        // terakhir, dari kolom tersimpan sebelum langkah mana pun berubah.
+        $instance = $approvalInstanceStep->approvalInstance;
+        app(FinanceBranchAccess::class)->assertApprovalDocumentAccessible($instance?->document_type, $instance?->document_id);
 
         if (! $approvalInstanceStep->canBeDecidedBy($request->user())) {
             // Bukan kandidat sama sekali: tolak. Kandidat yang mengklik ulang / membuka halaman

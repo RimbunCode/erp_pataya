@@ -59,7 +59,7 @@ final class SalesInvoiceFilter extends ReportFilter {
     private function limitToUserBranches(Builder $query): void {
         $allowed = app(FinanceBranchAccess::class)->allowedBranchIds();
         if ($allowed !== null) {
-            $query->whereIn('id', DB::table('sales_invoices')->whereIn('branch_id', $allowed)->select('id'));
+            $query->whereIn($query->getModel()->getTable() . '.id', DB::table('sales_invoices')->whereIn('branch_id', $allowed)->select('id'));
         }
     }
 

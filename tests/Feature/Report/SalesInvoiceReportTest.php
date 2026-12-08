@@ -175,6 +175,13 @@ class SalesInvoiceReportTest extends TestCase {
         // Ekspor memakai filter yang sama dengan tabel dan KPI.
         $exported = SalesInvoiceFilter::fromValues([])->applyTo(SalesInvoiceReportRow::query())->pluck('id')->all();
         $this->assertSame([$mine], $exported);
+
+        // Rute ekspor sungguhan (CSV): hanya baris faktur cabang pengguna.
+        $csv = $this->actingAs($limited)->withSession(['currentBranch' => $own->id])->withModelAccess(SalesInvoice::class)
+            ->get(route('reports.export', ['report' => 'sales_invoice', 'format' => 'csv']));
+        $csv->assertOk();
+        $this->assertStringContainsString(SalesInvoice::withoutGlobalScopes()->findOrFail($mine)->code, $csv->getContent());
+        $this->assertStringNotContainsString(SalesInvoice::withoutGlobalScopes()->findOrFail($theirs)->code, $csv->getContent());
     }
 
     #[Test]

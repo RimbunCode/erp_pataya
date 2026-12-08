@@ -18,6 +18,7 @@ use App\Services\Core\Connection\RelationPanelService;
 use App\Services\Core\DataTable\Group\GroupLevels;
 use App\Services\Finances\Posting\AccountPanel\PanelSourceRegistry;
 use App\Services\Finances\Posting\AccountPanel\PostedAccountPanel;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Tax\TaxBreakdownPanel;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -789,6 +790,11 @@ trait DataTable {
                             $model          = new $reference_type;
                             $nameModel      = Str::title(Str::replace('_', ' ', Str::snake(value: $model->getNameClass())));
                             $connections    = $connections->unique('reference_id');
+                            // Dokumen finance cabang lain tidak ikut tampil di sidebar (P3).
+                            $visible = app(FinanceBranchAccess::class)->accessibleIds($reference_type, $connections->pluck('reference_id')->map(fn ($id): string => (string) $id)->all());
+                            if ($visible !== null) {
+                                $connections = $connections->filter(fn ($connection): bool => \in_array((string) $connection['reference_id'], $visible, true))->values();
+                            }
 
                             return [
                                 'reference_type' => $reference_type,
@@ -806,6 +812,7 @@ trait DataTable {
                                 }),
                             ];
                         })
+                        ->filter(fn (array $group): bool => $group['count'] > 0)
                         ->values();
 
                     return $data;

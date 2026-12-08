@@ -190,6 +190,13 @@ class PurchaseInvoiceReportTest extends TestCase {
         // Ekspor memakai filter yang sama dengan tabel dan KPI.
         $exported = PurchaseInvoiceFilter::fromValues([])->applyTo(PurchaseInvoiceReportRow::query())->pluck('id')->all();
         $this->assertSame([$mine], $exported);
+
+        // Rute ekspor sungguhan (CSV): hanya baris faktur cabang pengguna.
+        $csv = $this->actingAs($limited)->withSession(['currentBranch' => $own->id])->withModelAccess(PurchaseInvoice::class)
+            ->get(route('reports.export', ['report' => 'purchase_invoice', 'format' => 'csv']));
+        $csv->assertOk();
+        $this->assertStringContainsString(DB::table('purchase_invoices')->where('id', $mine)->value('supplier_invoice'), $csv->getContent());
+        $this->assertStringNotContainsString(DB::table('purchase_invoices')->where('id', $theirs)->value('supplier_invoice'), $csv->getContent());
     }
 
     #[Test]

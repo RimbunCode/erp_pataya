@@ -636,9 +636,10 @@ class PaymentAllocationHttpTest extends TestCase {
         $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
         $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['paymentable.id']);
         $submit = $this->http(user: $user)->put("/paymentEntries/{$draft->id}/submit");
-        // Tanpa cabang bawaan yang sah pengguna ini tidak boleh mengakses cabang mana pun (batas cabang P3): draf dijawab 404
-        // seperti dokumen yang tidak ada, bukan lagi galat isian jenis pembayaran dari service.
-        $submit->assertNotFound();
+        // Tanpa cabang bawaan yang sah pengguna ini tidak boleh mengakses cabang mana pun (batas cabang P3), tetapi ia memiliki
+        // cabang drafnya: ia mendapat pesan yang bisa ditindaklanjuti (pilih cabang dulu; keputusan pemilik produk 8 Desember
+        // 2026), bukan lagi galat isian jenis pembayaran dari service. Dokumen cabang yang bukan miliknya tetap 404 seragam.
+        $submit->assertSessionHas('alert.message', trans('core/form.branchChoose', [], 'en'))->assertSessionHasErrors('branch_id');
         $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
         $this->assertSame(1, PaymentEntry::query()->withoutGlobalScopes()->count());
     }

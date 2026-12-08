@@ -26,6 +26,7 @@ return [
         'cancel'   => 'Tidak',
         'submit'   => 'Ya',
     ],
+    'branchChoose'         => 'Pilih cabang yang Anda miliki terlebih dahulu (menu cabang), lalu ulangi tindakan ini.',
     'select'               => 'Pilih',
     'select.placeholder'   => 'Pilih salah satu',
     'all'                  => 'Semua',

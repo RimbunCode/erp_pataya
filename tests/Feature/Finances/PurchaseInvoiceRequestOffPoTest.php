@@ -4,6 +4,7 @@ namespace Tests\Feature\Finances;
 
 use App\Enums\FormStatus;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\Account;
 use App\Models\Finances\PurchaseInvoice;
@@ -84,7 +85,9 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
         ]);
         CountryFactory::new()->create(['code' => 'IDN']);
 
-        $this->user      = User::factory()->create();
+        $this->user = User::factory()->create();
+        // Pengguna cabang utama: faktur yang diretur diperiksa menurut cabang pengguna (P3), dan pengguna tanpa cabang ditolak.
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->supplier  = SupplierFactory::new()->create();
         $this->warehouse = WarehouseFactory::new()->create();
         $this->actingAs($this->user);

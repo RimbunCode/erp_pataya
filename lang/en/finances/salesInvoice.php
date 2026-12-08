@@ -24,7 +24,7 @@ return [
     'validation.branch_forbidden'                      => 'You do not have access to the branch of this sales invoice. Switch to a branch you can access.',
     'validation.override_forbidden'                    => 'You are not allowed to use an exchange rate that differs from the master rate on the document date. Use the master rate or ask an authorized user.',
     'validation.override_reason_required'              => 'Enter the reason for overriding the exchange rate.',
-    'validation.override_unrecorded'                   => 'The typed exchange rate on this document has no record of an authorised user saving it with a reason. A user allowed to override rates must save this draft again (or use the master rate).',
+    'validation.override_unrecorded'                   => 'The typed exchange rate on this document has no record of an authorized user saving it with a reason. A user allowed to override rates must save this draft again (or use the master rate).',
     'exchange_rate_override_reason'                    => 'Exchange Rate Override Reason',
     'price_warning_title'                              => 'Price control warning',
     'detail'                                           => 'Detail',

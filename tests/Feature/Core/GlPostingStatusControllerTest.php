@@ -34,6 +34,9 @@ class GlPostingStatusControllerTest extends TestCase {
             QueryDetectorMiddleware::class,
         ]);
 
+        // Jawaban 404/403 di sini dirender lewat halaman galat Inertia: tes tidak boleh bergantung pada hasil `npm run build`.
+        $this->withoutVite();
+
         foreach (Schema::getTables() as $tableInfo) {
             $table = $tableInfo['name'];
             if (! Schema::hasColumn($table, 'is_example')) {
