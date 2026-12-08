@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Settlement;
 
+use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\User\User;
@@ -270,6 +271,14 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Jenis dokumen finance berbatas cabang (`LimitsFinanceBranch`) yang dinilai pada kotak masuk persetujuan. Jenis baru
+     * yang memakai trait itu perlu ditambahkan di sini.
+     *
+     * @var list<class-string<Model>>
+     */
+    private const BRANCH_LIMITED_DOCUMENTS = [SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class];
+
+    /**
      * Saringan kotak masuk persetujuan: langkah milik dokumen finance cabang lain tidak ditampilkan kepada pengguna yang
      * dibatasi cabang. Jenis dokumen yang tidak berbatas cabang tidak disentuh.
      */
@@ -279,13 +288,12 @@ final class FinanceBranchAccess {
             return;
         }
 
-        $types = DB::table('approval_instances')->distinct()->pluck('document_type')
-            ->filter(fn ($type): bool => \is_string($type) && is_subclass_of($type, Model::class) && method_exists($type, 'financeBranchLimited') && $type::financeBranchLimited());
-        foreach ($types as $type) {
+        foreach (self::BRANCH_LIMITED_DOCUMENTS as $type) {
             $reachable = DB::table((new $type)->getTable())->whereIn($this->branchColumn($type), $allowed)->select('id');
+            // Instance yang dihapus lunak tetap dinilai, supaya langkahnya tidak lolos saringan.
             $query->whereNot(fn (EloquentBuilder $outside) => $outside->whereHas(
                 'approvalInstance',
-                fn (EloquentBuilder $instance) => $instance->where('document_type', $type)->whereNotIn('document_id', $reachable),
+                fn (EloquentBuilder $instance) => $instance->withTrashed()->where('document_type', $type)->whereNotIn('document_id', $reachable),
             ));
         }
     }

@@ -119,6 +119,6 @@ return [
         'branch_forbidden'          => 'You do not have access to the branch of this purchase invoice. Switch to a branch you can access.',
         'override_forbidden'        => 'You are not allowed to use an exchange rate that differs from the master rate on the document date. Use the master rate or ask an authorized user.',
         'override_reason_required'  => 'Enter the reason for overriding the exchange rate.',
-        'override_unrecorded'       => 'Cannot save or submit this document: its exchange rate no longer matches the rate of its source document (for example because the source rate changed), and there is no record of an authorized user typing it with a reason. Save the draft again: it needs the master rate, the same rate as its source document, or a user allowed to override rates who gives a reason.',
+        'override_unrecorded'       => 'The exchange rate on this document has no record of being typed by an authorized user together with a reason. Ask a user who is allowed to override rates to record it again, or use the master rate or the same rate as the source document.',
     ],
 ];

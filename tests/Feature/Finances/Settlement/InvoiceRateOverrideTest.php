@@ -229,6 +229,12 @@ class InvoiceRateOverrideTest extends TestCase {
             ->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame($first->id, $invoice->fresh()->branch_id);
 
+        // Pengguna cabang utama (tanpa batas) yang cabang sesinya berbeda dari cabang dokumen, atau belum memilih cabang:
+        // simpan ulang berhasil dan cabang dokumen tidak diganti cabang sesi.
+        foreach ([$this->branch->id, null] as $session) {
+            $this->http($class, false, null, $session)->put("{$url}/{$invoice->id}", $same)->assertSessionHasNoErrors()->assertRedirect();
+            $this->assertSame($first->id, $invoice->fresh()->branch_id, 'cabang sesi ' . ($session ?? 'kosong'));
+        }
         // Penjaga di service: data yang memuat cabang lain (pemanggil non-HTTP) tidak memindahkan dokumen.
         $this->http($class, false, null, null);
         $service = app($class === SalesInvoice::class ? SalesInvoiceService::class : PurchaseInvoiceService::class);

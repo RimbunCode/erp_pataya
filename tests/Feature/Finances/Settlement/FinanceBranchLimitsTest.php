@@ -13,12 +13,14 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\PurchaseOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -434,9 +436,48 @@ class FinanceBranchLimitsTest extends TestCase {
         $oursId   = $ours->steps()->where('sequence', 0)->firstOrFail()->id;
         $theirsId = $theirs->steps()->where('sequence', 0)->firstOrFail()->id;
 
+        // Jenis dokumen yang tidak berbatas cabang tetap tampil bagi pengguna berbatas.
+        $unlimited   = $this->twoStepApprovalOn(PurchaseOrder::class, $this->limited, $this->purchaseOrder);
+        $unlimitedId = $unlimited->steps()->where('sequence', 0)->firstOrFail()->id;
+
         $listed = $inbox($this->limited, $this->branchA->id);
         $this->assertContains($oursId, $listed);
+        $this->assertContains($unlimitedId, $listed);
         $this->assertNotContains($theirsId, $listed);
+    }
+
+    /**
+     * Pengguna cabang utama tidak dibatasi: ia melihat langkah dokumen semua cabang di kotak masuknya.
+     */
+    #[DataProvider('documentRoutes')]
+    public function test_the_approval_inbox_shows_steps_of_every_branch_to_a_main_branch_user(string $routeBase, string $own, string $other): void {
+        $foreign = $this->{$other};
+        $theirs  = $this->twoStepApprovalOn($foreign::class, $this->user, $foreign);
+        $ours    = ApprovalInstance::makeInstance($this->{$own});
+
+        $listed = array_column($this->http($this->user, $this->branch->id)->get(route('approvalInstances.index'), [
+            'X-Inertia'                   => 'true',
+            'X-Inertia-Version'           => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Core/ApprovalInstanceIndex',
+        ])->assertOk()->json('props.data.data'), 'id');
+
+        $this->assertContains($ours->steps()->where('sequence', 0)->firstOrFail()->id, $listed);
+        $this->assertContains($theirs->steps()->where('sequence', 0)->firstOrFail()->id, $listed);
+    }
+
+    /**
+     * Setiap model yang memakai `LimitsFinanceBranch` harus ada di daftar jenis yang disaring kotak masuk persetujuan.
+     */
+    public function test_every_branch_limited_model_is_covered_by_the_approval_inbox_filter(): void {
+        $covered = (new \ReflectionClassConstant(FinanceBranchAccess::class, 'BRANCH_LIMITED_DOCUMENTS'))->getValue();
+        $limited = [];
+        foreach (glob(app_path('Models/*/*.php')) as $file) {
+            if (preg_match('/^\s*use [^;]*\bLimitsFinanceBranch\b/m', (string) file_get_contents($file))) {
+                $limited[] = 'App\\Models\\' . basename(\dirname($file)) . '\\' . basename($file, '.php');
+            }
+        }
+
+        $this->assertEqualsCanonicalizing($limited, $covered);
     }
 
     /**
