@@ -20,8 +20,8 @@ use InvalidArgumentException;
  * pengguna lain. Persetujuan kurs berlaku untuk satu transaksi: mengganti pihak, dokumen asal (SO/PO), atau faktur yang
  * diretur menggugurkannya (N-1); item dan jumlah tidak dihitung.
  *
- * Aturan ini berlaku hanya selagi sakelar pelunasan nyala, sama dengan Payment Entry (disetujui pemilik produk 8 Desember 2026):
- * selagi mati, perilaku Sales/Purchase Invoice tidak berubah.
+ * Aturan ini berlaku hanya selagi sakelar pelunasan nyala, sama dengan Payment Entry (usulan 7 Desember 2026, belum disetujui
+ * pemilik produk): selagi mati, perilaku Sales/Purchase Invoice tidak berubah.
  *
  * Kurs yang PERSIS sama dengan kurs dokumen sumber bukan override (keputusan pemilik produk 8 Desember 2026): kurs SO/PO
  * yang dibawa ke faktur, atau kurs faktur asal pada retur (mata uangnya harus sama), diterima tanpa izin dan alasan. Hanya
@@ -156,9 +156,19 @@ final class InvoiceRateOverride {
     }
 
     /**
-     * Apakah kurs dokumen sama persis dengan kurs dokumen sumbernya (faktur asal pada retur, atau SO/PO) pada mata uang
-     * yang sama. Sumber dibaca dari tabel (bukan dari input), sehingga hanya kurs yang memang tersimpan di dokumen itu yang
-     * dihitung.
+     * Status yang membuat SO/PO belum menjadi dokumen sumber yang sah (belum disetujui, ditolak, atau batal).
+     *
+     * @var list<string>
+     */
+    private const array UNUSABLE_SOURCE_STATUSES = ['draft', 'need_approval', 'pending', 'rejected', 'canceled', 'deleted'];
+
+    /**
+     * Apakah kurs dokumen sama persis dengan kurs dokumen sumbernya pada mata uang yang sama (keputusan pemilik produk
+     * 8 Desember 2026, opsi c). Sumber dibaca dari tabel (bukan dari input) dan hanya dihitung bila sah:
+     *
+     * - retur: HANYA faktur asal (`return_against_id`), bukan SO/PO header;
+     * - faktur biasa: SO/PO header yang sudah disetujui (bukan draft, menunggu persetujuan, ditolak, atau batal), tidak
+     *   dihapus lunak, dan cabangnya boleh diakses pengguna yang bertindak (aturan `FinanceBranchAccess`).
      *
      * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
      * @param  array<string, mixed>  $transaction
@@ -168,31 +178,42 @@ final class InvoiceRateOverride {
             return false;
         }
 
-        $isSales = $class === SalesInvoice::class;
-        $sources = [
-            [$isSales ? 'sales_invoices' : 'purchase_invoices', $transaction['return_against_id'] ?? null],
-            [$isSales ? 'sales_orders' : 'purchase_orders', $transaction[$isSales ? 'sales_order_id' : 'purchase_order_id'] ?? null],
-        ];
-
-        foreach ($sources as [$table, $id]) {
-            if (! \is_string($id) || $id === '') {
-                continue;
-            }
-            $source = DB::table($table)->where('id', $id)->first(['currency_code', 'exchange_rate']);
-            if ($source === null || $source->currency_code !== $currency || ! \is_scalar($source->exchange_rate)) {
-                continue;
-            }
-
-            try {
-                if (Decimal::compare(Decimal::normalize($source->exchange_rate), Decimal::normalize($rate)) === 0) {
-                    return true;
-                }
-            } catch (InvalidArgumentException) {
-                continue;
-            }
+        $isSales  = $class === SalesInvoice::class;
+        $original = $transaction['return_against_id'] ?? null;
+        if (\is_string($original) && $original !== '') {
+            [$table, $id, $isOrder] = [$isSales ? 'sales_invoices' : 'purchase_invoices', $original, false];
+        } else {
+            [$table, $id, $isOrder] = [$isSales ? 'sales_orders' : 'purchase_orders', $transaction[$isSales ? 'sales_order_id' : 'purchase_order_id'] ?? null, true];
+        }
+        if (! \is_string($id) || $id === '') {
+            return false;
         }
 
-        return false;
+        $source = DB::table($table)->where('id', $id)->whereNull('deleted_at')->whereNull('canceled_at')->first();
+        if ($source === null || $source->currency_code !== $currency || ! \is_scalar($source->exchange_rate)) {
+            return false;
+        }
+        if ($isOrder && ! $this->isUsableOrder($source)) {
+            return false;
+        }
+
+        try {
+            return Decimal::compare(Decimal::normalize($source->exchange_rate), Decimal::normalize($rate)) === 0;
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+    }
+
+    /** SO/PO yang sudah disetujui dan berada di cabang yang boleh diakses pengguna yang bertindak. */
+    private function isUsableOrder(object $order): bool {
+        $statuses = json_decode((string) ($order->status ?? ''), true);
+        if (! \is_array($statuses) || $statuses === [] || array_intersect($statuses, self::UNUSABLE_SOURCE_STATUSES) !== []) {
+            return false;
+        }
+
+        $allowed = app(FinanceBranchAccess::class)->allowedBranchIds();
+
+        return $allowed === null || (\is_string($order->branch_id ?? null) && \in_array($order->branch_id, $allowed, true));
     }
 
     /**

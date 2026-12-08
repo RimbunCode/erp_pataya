@@ -33,7 +33,7 @@ class ApprovalInstanceController extends Controller {
         $user    = $request->user();
         $roleIds = $user->roles->pluck('id');
 
-        ApprovalInstanceStep::query()
+        $steps = ApprovalInstanceStep::query()
             ->whereNot('status', 'waiting')
             ->whereNot('status', 'skipped')
             ->where(function (Builder $query) use ($user, $roleIds) {
@@ -71,8 +71,10 @@ class ApprovalInstanceController extends Controller {
                     })
                     // histori: sudah acted_by user ini
                     ->orWhere('acted_by_id', $user->id);
-            })
-            ->dataTable($request);
+            });
+        // Langkah dokumen finance cabang lain tidak tampil bagi pengguna yang dibatasi cabang (P3).
+        app(FinanceBranchAccess::class)->scopeApprovalSteps($steps);
+        $steps->dataTable($request);
 
         return Inertia::render('Core/ApprovalInstanceIndex');
     }

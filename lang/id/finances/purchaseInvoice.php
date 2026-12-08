@@ -119,6 +119,6 @@ return [
         'branch_forbidden'          => 'Anda tidak punya akses ke cabang purchase invoice ini. Pilih cabang yang boleh Anda akses.',
         'override_forbidden'        => 'Anda tidak berizin memakai kurs yang berbeda dari kurs master pada tanggal dokumen. Pakai kurs master atau minta pengguna yang berwenang.',
         'override_reason_required'  => 'Isi alasan mengganti kurs.',
-        'override_unrecorded'       => 'Kurs ketikan pada dokumen ini belum tercatat disimpan pengguna berizin beserta alasannya. Pengguna yang berizin mengganti kurs harus menyimpan ulang draft ini (atau pakai kurs master).',
+        'override_unrecorded'       => 'Dokumen ini tidak bisa disimpan atau diajukan: kursnya tidak lagi sama dengan kurs dokumen sumbernya (misalnya karena kurs sumber berubah), dan belum tercatat ada pengguna berizin yang mengetikkannya beserta alasan. Simpan ulang draft ini: pakai kurs master, kurs yang sama dengan dokumen sumber, atau minta pengguna yang berizin mengganti kurs menyimpannya dengan alasan.',
     ],
 ];

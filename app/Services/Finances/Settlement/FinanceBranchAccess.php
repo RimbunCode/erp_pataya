@@ -264,6 +264,27 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Saringan kotak masuk persetujuan: langkah milik dokumen finance cabang lain tidak ditampilkan kepada pengguna yang
+     * dibatasi cabang. Jenis dokumen yang tidak berbatas cabang tidak disentuh.
+     */
+    public function scopeApprovalSteps(EloquentBuilder $query): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        $types = DB::table('approval_instances')->distinct()->pluck('document_type')
+            ->filter(fn ($type): bool => \is_string($type) && is_subclass_of($type, Model::class) && method_exists($type, 'financeBranchLimited') && $type::financeBranchLimited());
+        foreach ($types as $type) {
+            $reachable = DB::table((new $type)->getTable())->whereIn($this->branchColumn($type), $allowed)->select('id');
+            $query->whereNot(fn (EloquentBuilder $outside) => $outside->whereHas(
+                'approvalInstance',
+                fn (EloquentBuilder $instance) => $instance->where('document_type', $type)->whereNotIn('document_id', $reachable),
+            ));
+        }
+    }
+
+    /**
      * Dokumen sumber yang jenisnya tersimpan sebagai teks (mis. `referenceable_type` pada status posting). Hanya jenis
      * dokumen berbatas cabang yang dinilai; jenis lain tidak punya cabang, jadi tidak dibatasi oleh aturan ini. Jenis
      * yang bukan model dinilai tidak boleh diakses saat dibatasi.

@@ -415,6 +415,45 @@ class FinanceBranchLimitsTest extends TestCase {
         $this->assertSame('approved', $own->steps()->where('sequence', 0)->firstOrFail()->status->value);
     }
 
+    /**
+     * Kotak masuk persetujuan: langkah dokumen cabang lain tidak tampil bagi kandidat yang dibatasi cabang, sedangkan
+     * langkah dokumen cabang sendiri tetap tampil.
+     */
+    #[DataProvider('documentRoutes')]
+    public function test_the_approval_inbox_hides_steps_of_other_branch_documents(string $routeBase, string $own, string $other): void {
+        $foreign = $this->{$other};
+        $mine    = $this->{$own};
+        $theirs  = $this->twoStepApprovalOn($foreign::class, $this->limited, $foreign);
+        $ours    = ApprovalInstance::makeInstance($mine);
+
+        $inbox = fn (User $user, string $branchId): array => array_column($this->http($user, $branchId)->get(route('approvalInstances.index'), [
+            'X-Inertia'                   => 'true',
+            'X-Inertia-Version'           => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Core/ApprovalInstanceIndex',
+        ])->assertOk()->json('props.data.data'), 'id');
+        $oursId   = $ours->steps()->where('sequence', 0)->firstOrFail()->id;
+        $theirsId = $theirs->steps()->where('sequence', 0)->firstOrFail()->id;
+
+        $listed = $inbox($this->limited, $this->branchA->id);
+        $this->assertContains($oursId, $listed);
+        $this->assertNotContains($theirsId, $listed);
+    }
+
+    /**
+     * Mencatat perilaku saat ini yang menunggu konfirmasi pemilik produk (lihat Requirement 11.6): pengguna yang memiliki
+     * cabang A dan B dan sedang memilih A mendapat 404 seragam untuk dokumen cabang B, bukan pesan "pilih cabang dulu".
+     */
+    #[DataProvider('documentRoutes')]
+    public function test_a_multi_branch_user_gets_not_found_for_the_other_owned_branch_while_one_is_chosen(string $routeBase, string $own, string $other): void {
+        $multi = User::factory()->create();
+        $multi->branches()->attach([$this->branchA->id, $this->branchB->id]);
+        $multi->forceFill(['default_branch_id' => $this->branchA->id])->save();
+        BranchScopeCache::forget();
+
+        $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$own}->id))->assertOk();
+        $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertNotFound();
+    }
+
     // ---- Pengguna yang memiliki cabang dokumen tetapi belum punya cabang terpilih atau bawaan yang sah ---------------
 
     /**
@@ -445,16 +484,13 @@ class FinanceBranchLimitsTest extends TestCase {
 
     // ---- Mengubah draft tidak memindahkan cabang, dan kontrol positif aksi cabang sendiri --------------------------
 
-    public function test_updating_a_draft_never_moves_its_branch(): void {
+    public function test_a_draft_of_another_branch_cannot_be_saved(): void {
         $draft = $this->inBranch(SalesInvoice::create(['date' => now(), 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branchA->id, 'created_by_id' => $this->limited->id]), $this->branchA);
 
-        // Pengguna cabang utama yang sedang memilih cabang B menyimpan draft milik cabang A: cabang A ditolak karena
-        // dibatasi ke B (404), dan bagi pengguna yang boleh mengaksesnya, cabang dokumen tidak berubah.
+        // Pengguna cabang utama yang sedang memilih cabang B tidak boleh menyimpan draft milik cabang A (dijawab 404).
+        // Bahwa cabang dokumen tak berpindah saat disimpan diuji di InvoiceRateOverrideTest (payload sah).
         $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])->assertNotFound();
         $this->assertSame($this->branchA->id, $draft->fresh()->branch_id);
-
-        $this->http($this->user, $this->branch->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString(), 'branch_id' => $this->branchB->id]);
-        $this->assertSame($this->branchA->id, $draft->fresh()->branch_id, 'branch_id dari input tidak dipakai');
     }
 
     #[DataProvider('documentRoutes')]
