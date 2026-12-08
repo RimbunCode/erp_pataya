@@ -49,6 +49,7 @@ class ModelController extends Controller {
 
     private array $safeColumnsCache     = [];
     private array $relatedModelMapCache = [];
+    private array $morphTypeMapCache    = [];
 
     /**
      * Satu operator pada kondisi `joins.on`. `$value` selalu nilai ber-binding, kecuali operator `column` yang nama
@@ -305,11 +306,12 @@ class ModelController extends Controller {
      * @param  array<string,mixed>  $row
      * @param  array<string,bool>  $safe  set kolom aman model ini
      * @param  array<string,string>  $relatedModels  nameRelasi → FQCN model relasi
+     * @param  array<string,string>  $morphTypes  nameRelasi morph → nama kolom tipe morph di row ini (morphTypeMap)
      * @param  list<string>  $fields  kolom diminta (dot-notation utk relasi)
      * @param  array<string,bool>  $passthrough  nama relasi yang TIDAK dibatasi kolom-anaknya
      * @param  list<string>  $withRelationPaths  path relasi mentah diminta `with` (dot-notation)
      */
-    private function filterRowColumns(array $row, array $safe, array $relatedModels, PermissionChecker $perm, array $fields = [], array $passthrough = [], array $withRelationPaths = []): array {
+    private function filterRowColumns(array $row, array $safe, array $relatedModels, array $morphTypes, PermissionChecker $perm, array $fields = [], array $passthrough = [], array $withRelationPaths = []): array {
         $out = [];
         foreach ($row as $key => $value) {
             if (! isset($safe[$key])) {
@@ -334,28 +336,31 @@ class ModelController extends Controller {
                 $isList = \array_is_list($value) && (\count($value) === 0 || \is_array($value[0] ?? null));
                 if ($isList) {
                     $out[$key] = \array_map(
-                        fn ($child) => \is_array($child) ? $this->filterRowColumns($child, $relSafe, $relRels, $perm, $relFields, withRelationPaths: $relWith) : $child,
+                        fn ($child) => \is_array($child) ? $this->filterRowColumns($child, $relSafe, $relRels, $this->morphTypeMap($relModel), $perm, $relFields, withRelationPaths: $relWith) : $child,
                         $value,
                     );
                 } else {
-                    $out[$key] = $this->filterRowColumns($value, $relSafe, $relRels, $perm, $relFields, withRelationPaths: $relWith);
+                    $out[$key] = $this->filterRowColumns($value, $relSafe, $relRels, $this->morphTypeMap($relModel), $perm, $relFields, withRelationPaths: $relWith);
                 }
 
                 continue;
             }
 
-            // Relasi morph (tak ada di relatedModels — class child berbeda per-row).
+            // Relasi morph (tak ada di relatedModels -- class child berbeda per-row).
             // SELECT-level tak bisa prune morph child, jadi saring DI SINI per-row:
-            // FQCN dari kolom `<key>_type` di ROW INDUK, lalu batasi ke kolom amannya.
-            if (\is_array($value) && ($morphClass = $this->morphClassFromRow($key, $row)) !== null) {
-                if (! \method_exists($morphClass, 'getColumns')) {
-                    continue; // fail-closed: class morph asing → buang seluruh relasi.
+            // FQCN dari kolom tipe morph di ROW INDUK (nama kolomnya dari metadata
+            // relasi, `morphTypeMap`), lalu batasi ke kolom amannya. Gagal tertutup:
+            // kelas anak yang tak bisa ditentukan membuang seluruh relasi.
+            if (isset($morphTypes[$key]) && \is_array($value)) {
+                $morphClass = $this->morphClassFromRow($key, $morphTypes[$key], $row);
+                if ($morphClass === null || ! \method_exists($morphClass, 'getColumns')) {
+                    continue;
                 }
                 $relFields = $this->relationFields($fields, $key);
                 $relWith   = $this->relationFields($withRelationPaths, $key);
                 $relSafe   = $this->safeLookupColumns($morphClass, $relFields, $perm, $relWith);
                 $relRels   = $this->relatedModelMap($morphClass);
-                $out[$key] = $this->filterRowColumns($value, $relSafe, $relRels, $perm, $relFields, withRelationPaths: $relWith);
+                $out[$key] = $this->filterRowColumns($value, $relSafe, $relRels, $this->morphTypeMap($morphClass), $perm, $relFields, withRelationPaths: $relWith);
 
                 continue;
             }
@@ -367,16 +372,16 @@ class ModelController extends Controller {
     }
 
     /**
-     * Tentukan FQCN class child relasi morph dari ROW INDUK. Morph type tersimpan
-     * di kolom `<key>_type` induk (konvensi Eloquent morphTo, mis. `document_type`).
-     * Return null bila bukan morph (tak ada `<key>_type` valid) → bukan kandidat
-     * penyaringan morph (relasi biasa sudah ditangani via relatedModels).
+     * Tentukan FQCN class child relasi morph dari ROW INDUK. Nama kolom tipe morph
+     * (`$typeColumn`) berasal dari metadata relasi (`morphTypeMap`), bukan ditebak dari
+     * nama relasi, karena kolomnya bisa berprefiks lain (mis. `payment_scheduleable_type`).
+     * Return null bila kelasnya tak bisa ditentukan (pemanggil membuang relasinya).
      *
      * @param  array<string,mixed>  $row  row induk (hasil toArray)
      * @return class-string|null
      */
-    private function morphClassFromRow(string $key, array $row): ?string {
-        $class = $row[$key . '_type'] ?? null;
+    private function morphClassFromRow(string $key, string $typeColumn, array $row): ?string {
+        $class = $row[$typeColumn] ?? null;
         if (\is_string($class) && $class !== '' && \class_exists($class)) {
             return $class;
         }
@@ -388,6 +393,29 @@ class ModelController extends Controller {
         }
 
         return null;
+    }
+
+    /**
+     * Peta nama-relasi morphTo (snake, sesuai key kolom getColumns) → nama kolom tipe
+     * morph di tabel model ini. Dipakai `filterRowColumns` untuk menyaring anak morph.
+     *
+     * @return array<string,string>
+     */
+    private function morphTypeMap(string $model): array {
+        if (isset($this->morphTypeMapCache[$model])) {
+            return $this->morphTypeMapCache[$model];
+        }
+
+        $map = [];
+        if (\method_exists($model, 'getColumns')) {
+            foreach ($model::getColumns(1) as $col) {
+                if (($col['typeRelation'] ?? null) === 'morph' && ! empty($col['name'])) {
+                    $map[$col['name']] = (string) ($col['morphType'] ?? '');
+                }
+            }
+        }
+
+        return $this->morphTypeMapCache[$model] = $map;
     }
 
     /**
@@ -828,6 +856,7 @@ class ModelController extends Controller {
                         $dataModel->toArray(),
                         $safe,
                         $relModes,
+                        $this->morphTypeMap($model),
                         $perm,
                         $fields,
                         withRelationPaths: $withRelationPaths,
@@ -849,6 +878,7 @@ class ModelController extends Controller {
             \is_array($value) ? $value : $value->toArray(),
             $safe,
             $relModes,
+            $this->morphTypeMap($model),
             $perm,
             $fields,
             withRelationPaths: $withRelationPaths,
@@ -1062,6 +1092,7 @@ class ModelController extends Controller {
                 $label,
                 $this->safeLookupColumns($model, [], $perm),
                 $this->relatedModelMap($model),
+                $this->morphTypeMap($model),
                 $perm,
             );
         };
@@ -1293,6 +1324,7 @@ class ModelController extends Controller {
             \is_array($row) ? $row : $row->toArray(),
             $safe,
             $relModels,
+            $this->morphTypeMap($target),
             $perm,
             $reqFields,
             $passthrough,

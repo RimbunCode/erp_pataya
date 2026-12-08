@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Core;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetDepreciationDue;
 use App\Events\Asset\AssetScrapped;
+use App\Events\Asset\AssetSoldViaInvoice;
 use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Events\Finances\PurchaseInvoiceGeneralLedgerPostingRequested;
+use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Http\Controllers\Controller;
@@ -15,6 +17,8 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseReceipt;
@@ -88,6 +92,12 @@ class GlPostingStatusController extends Controller {
     private function resolveRetryEvent(GlPostingStatus $glPostingStatus) {
         $doc = $glPostingStatus->referenceable;
 
+        // Dokumen sumber sudah tidak ada (dihapus) atau jenisnya tidak punya event posting: tolak dengan pesan jelas,
+        // jangan 500. Status tetap `failed` supaya jejaknya tidak hilang.
+        if ($doc === null) {
+            throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.source_missing_retry')]);
+        }
+
         return match (true) {
             $doc instanceof PurchaseReceipt => $this->purchaseReceiptRetryEvent($doc),
             $doc instanceof DeliveryNote    => new DeliveryNoteGeneralLedgerPostingRequested(
@@ -96,7 +106,11 @@ class GlPostingStatusController extends Controller {
                 isReturn: (bool) $doc->return_against_id,
                 transactionDate: now(),
             ),
-            $doc instanceof PurchaseInvoice => new PurchaseInvoiceGeneralLedgerPostingRequested(
+            $doc instanceof SalesInvoice => $this->salesInvoiceRetryEvent($doc),
+            // Baris penjualan aset: status posting jurnal pelepasan dicatat per baris faktur (`SalesInvoiceItem`). Tanpa
+            // faktur induk (terhapus) tanggal pembukuannya tidak dapat ditentukan: ditolak seperti sumber yang hilang.
+            $doc instanceof SalesInvoiceItem => $this->assetDisposalRetryEvent($doc),
+            $doc instanceof PurchaseInvoice  => new PurchaseInvoiceGeneralLedgerPostingRequested(
                 purchaseInvoice: $doc->load(['items.purchaseOrderItem', 'items.returnAgainstItem', 'expenseHeadAccount', 'creditAccount']),
                 totalStockGL: $this->recalcPurchaseInvoiceStockGL($doc),
                 totalAmount: (float) $doc->amount,
@@ -123,10 +137,44 @@ class GlPostingStatusController extends Controller {
                 adjustment: $doc,
                 transactionDate: now(),
             ),
-            default => throw new \InvalidArgumentException(
-                'Unsupported referenceable type: ' . get_class($doc),
-            ),
+            default => throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.unsupported_retry')]),
         };
+    }
+
+    private function assetDisposalRetryEvent(SalesInvoiceItem $line): AssetSoldViaInvoice {
+        $salesInvoice = $line->salesInvoice;
+        if ($salesInvoice === null) {
+            throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.source_missing_retry')]);
+        }
+
+        return new AssetSoldViaInvoice(
+            $line,
+            app(FiscalPeriodService::class)->bookingDate($salesInvoice->date ?? now()),
+            Auth::id() === null ? null : (string) Auth::id(),
+        );
+    }
+
+    /**
+     * Event posting Sales Invoice dibangun ulang dengan rumus `SalesInvoiceService::onApproved`: total kotor = Σ(dasar -
+     * diskon) + Σ pajak baris (pajak withholding tidak menambah total), tanggal pembukuan = tanggal dokumen (D-21).
+     */
+    private function salesInvoiceRetryEvent(SalesInvoice $salesInvoice): SalesInvoiceGeneralLedgerPostingRequested {
+        $salesInvoice->load(['items.returnAgainstItem', 'items.taxLines', 'debitAccount', 'incomeAccount']);
+
+        $totalAmount = 0.0;
+        foreach ($salesInvoice->items as $item) {
+            $totalAmount += (float) $item->basic_amount - (float) $item->discount_amount + (float) $item->tax_amount;
+        }
+
+        return new SalesInvoiceGeneralLedgerPostingRequested(
+            salesInvoice: $salesInvoice,
+            totalAmount: $totalAmount,
+            isReturn: (bool) $salesInvoice->return_against_id,
+            transactionDate: app(FiscalPeriodService::class)->bookingDate($salesInvoice->date ?? now()),
+            debitAccountId: $salesInvoice->debitAccount?->id,
+            creditAccountId: $salesInvoice->incomeAccount?->id,
+            approvedById: Auth::id() === null ? null : (string) Auth::id(),
+        );
     }
 
     private function purchaseReceiptRetryEvent(PurchaseReceipt $pr): PurchaseReceiptGeneralLedgerPostingRequested {

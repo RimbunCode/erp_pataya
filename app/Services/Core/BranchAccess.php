@@ -30,14 +30,26 @@ final class BranchAccess {
         return \is_string($branchId) && \in_array($branchId, self::pivotBranchIds($user), true);
     }
 
-    /** Cabang sendiri; pengguna cabang utama juga boleh ke semua cabang perusahaan (bukan alamat pelanggan/pemasok). */
+    /**
+     * Cabang sendiri; pengguna cabang utama juga boleh ke semua cabang perusahaan (bukan alamat pelanggan/pemasok).
+     * Cabang nonaktif tidak bisa dipilih siapa pun (keputusan pemilik produk 8 Desember 2026, SEC-19).
+     */
     public static function canSwitchTo(User $user, string $branchId): bool {
-        return self::owns($user, $branchId) || (self::isMainBranchUser($user) && self::isCompanyBranch($branchId));
+        if (self::owns($user, $branchId)) {
+            return self::isEnabled($branchId);
+        }
+
+        return self::isMainBranchUser($user) && self::enabledCompanyBranches(Branch::query())->whereKey($branchId)->exists();
+    }
+
+    /** Cabang ada (belum dihapus) dan tidak nonaktif. */
+    public static function isEnabled(string $branchId): bool {
+        return Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->where('branches.is_disabled', false)->exists();
     }
 
     /**
      * Cabang aktif yang dipakai saat login (`$current` null) dan di tiap request (SEC-9). `$current` dipertahankan bila
-     * boleh dipakai. Selain itu dipilih otomatis dari cabang perusahaan yang tidak nonaktif: cabang bawaan bila ada di
+     * boleh dipakai (cabang yang dinonaktifkan sesudah dipilih tidak lagi boleh, SEC-19). Selain itu dipilih otomatis dari cabang perusahaan yang tidak nonaktif: cabang bawaan bila ada di
      * pivot (pengguna cabang utama: juga bila di luar pivot), kalau tidak yang pertama di pivot menurut nama.
      *
      * Pengguna tanpa cabang perusahaan di pivot tetap memakai `$current` atau cabang bawaannya seperti sebelumnya: nilai

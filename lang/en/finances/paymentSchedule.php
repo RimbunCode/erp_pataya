@@ -14,7 +14,6 @@ return [
     'columns'            => [
         'terms'                      => 'Terms',
         'name'                       => 'Name',
-        'payment_scheduleable'       => 'Reference to',
         'due_date'                   => 'Due Date',
         'reference_to'               => 'Reference To',
         'reference_to.placeholder'   => 'Select a reference to',

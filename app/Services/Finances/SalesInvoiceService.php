@@ -43,6 +43,7 @@ use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Returns\ReturnedQuantityRestorer;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
@@ -427,6 +428,9 @@ class SalesInvoiceService implements SubmitableService {
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($salesInvoice);
 
+            // Retur: kunci item faktur asal lalu item SO (urut id) sebelum loop baris, sama dengan pembatalan retur.
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
+
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
@@ -795,8 +799,20 @@ class SalesInvoiceService implements SubmitableService {
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Diletakkan tepat sebelum update agar urutan kunci (aset, lalu faktur) tidak berubah.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
+            // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item SO, lalu SO.
+            app(PaymentAllocationService::class)->lockReturnDocuments($salesInvoice);
+            app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
+            // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
+            app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id', SalesSetting::current()->over_billing_tolerance_percent);
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
+
+            // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan SO baris faktur asal (dan status pembayarannya), setelah
+            // semua pemeriksaan penolakan di atas lolos.
+            if (app(ReturnedQuantityRestorer::class)->restoreOnCancel($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id')
+                && $salesInvoice->salesOrder) {
+                event(new DocumentDeliveryStatusRecalculationRequested($salesInvoice->salesOrder));
+            }
 
             $salesInvoice->update([
                 'status' => FormStatus::CANCELED,

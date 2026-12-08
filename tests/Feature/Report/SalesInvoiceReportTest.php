@@ -67,7 +67,10 @@ class SalesInvoiceReportTest extends TestCase {
     /**
      * Payment Entry yang menunjuk invoice penjualan (paymentable seperti PaymentEntryService).
      */
-    private function reportReceipt(SalesInvoice $invoice, float $amount, string $date): void {
+    /**
+     * @param  list<string>  $status  status Payment Entry; hanya `paid` yang sudah diposting
+     */
+    private function reportReceipt(SalesInvoice $invoice, float $amount, string $date, array $status = ['paid']): void {
         $account = Account::create(['account_name' => 'Kas', 'account_number' => '1100', 'root_type' => 'asset', 'report_type' => 'balance_sheet']);
 
         $this->reportInsertRow('payment_entries', [
@@ -78,6 +81,7 @@ class SalesInvoiceReportTest extends TestCase {
             'party_type'           => 'customer',
             'paymentable_type'     => SalesInvoice::class,
             'paymentable_id'       => $invoice->id,
+            'status'               => json_encode($status),
             'paid_amount'          => $amount,
             'base_paid_amount'     => $amount,
             'exchange_rate'        => 1,
@@ -132,6 +136,33 @@ class SalesInvoiceReportTest extends TestCase {
 
         $this->assertSame(500.0, (float) $row->paid_total);
         $this->assertStringStartsWith('2026-10-12', (string) $row->last_payment_date);
+    }
+
+    #[Test]
+    public function total_pelunasan_hanya_menghitung_payment_entry_yang_sudah_diposting(): void {
+        $invoice = $this->reportSalesInvoice(1000, 0);
+        $this->reportReceipt($invoice, 300, '2026-10-05 09:00:00');
+        $this->reportReceipt($invoice, 111, '2026-10-20 09:00:00', ['draft']);
+        $this->reportReceipt($invoice, 222, '2026-10-21 09:00:00', ['need_approval']);
+        $this->reportReceipt($invoice, 333, '2026-10-22 09:00:00', ['rejected']);
+        $this->reportReceipt($invoice, 444, '2026-10-23 09:00:00', ['canceled']);
+        $this->reportReceipt($invoice, 555, '2026-10-24 09:00:00', ['partially_paid']);
+
+        $row = SalesInvoiceReportRow::query()->whereKey($invoice->id)->firstOrFail();
+
+        $this->assertSame(300.0, (float) $row->paid_total);
+        $this->assertStringStartsWith('2026-10-05', (string) $row->last_payment_date);
+    }
+
+    #[Test]
+    public function faktur_tanpa_payment_entry_terposting_berjumlah_nol_dan_tanpa_tanggal_pelunasan(): void {
+        $invoice = $this->reportSalesInvoice(1000, 0);
+        $this->reportReceipt($invoice, 400, '2026-10-20 09:00:00', ['draft']);
+
+        $row = SalesInvoiceReportRow::query()->whereKey($invoice->id)->firstOrFail();
+
+        $this->assertSame(0.0, (float) $row->paid_total);
+        $this->assertNull($row->last_payment_date);
     }
 
     #[Test]

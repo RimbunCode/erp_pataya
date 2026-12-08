@@ -14,7 +14,6 @@ return [
     'columns'            => [
         'terms'                      => 'Ketentuan',
         'name'                       => 'Nama',
-        'payment_scheduleable'       => 'Referensi ke',
         'due_date'                   => 'Tanggal Jatuh Tempo',
         'reference_to'               => 'Referensi Ke',
         'reference_to.placeholder'   => 'Pilih referensi',

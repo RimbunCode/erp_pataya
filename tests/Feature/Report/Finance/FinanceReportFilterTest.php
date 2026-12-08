@@ -130,6 +130,21 @@ class FinanceReportFilterTest extends TestCase {
         $this->assertForbidden(fn () => TrialBalanceFilter::fromValues([]));
     }
 
+    public function test_a_disabled_selected_branch_is_rejected_for_every_user(): void {
+        DB::table('branches')->where('id', $this->north->id)->update(['is_disabled' => true]);
+
+        // SEC-19: cabang nonaktif tidak bisa menjadi cabang terpilih, juga bagi pengguna cabang utama.
+        $this->actAs([$this->north], $this->north);
+        $this->assertForbidden(fn () => app(FinanceBranchScope::class)->resolve(null));
+
+        $this->actAs([$this->main, $this->north], $this->north);
+        $this->assertForbidden(fn () => app(FinanceBranchScope::class)->resolve($this->north->id));
+        $this->assertForbidden(fn () => TrialBalanceFilter::fromValues([]));
+
+        $this->actAs([$this->main, $this->south], $this->south);
+        $this->assertSame($this->south->id, app(FinanceBranchScope::class)->resolve(null));
+    }
+
     public function test_a_branch_user_without_an_active_branch_is_rejected(): void {
         $this->actAs([$this->north], null);
         $this->assertForbidden(fn () => app(FinanceBranchScope::class)->resolve(null));
