@@ -1045,6 +1045,8 @@ class PurchaseInvoiceService implements SubmitableService {
             // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item PO/receipt, lalu PO.
             app(PaymentAllocationService::class)->lockReturnDocuments($purchaseInvoice);
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
+            // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
+            app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', PurchaseSetting::current()->over_billing_tolerance_percent, reverseReceiptRows: true);
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
 

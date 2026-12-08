@@ -134,6 +134,47 @@ class ActiveBranchSelectionTest extends TestCase {
         }
     }
 
+    public function test_middleware_leaves_a_selected_branch_that_was_disabled_afterwards(): void {
+        $user = $this->userWith([$this->alpha, $this->beta], $this->beta);
+        DB::table('branches')->where('id', $this->alpha->id)->update(['is_disabled' => true]);
+
+        // Cabang terpilih yang dinonaktifkan tidak dipertahankan: jatuh ke cabang bawaan yang sah, tanpa galat.
+        $this->visit($user, $this->alpha->id)
+            ->assertSessionHas('currentBranch', $this->beta->id)
+            ->assertSessionMissing('fallbackBranch');
+
+        $withoutDefault = $this->userWith([$this->alpha, $this->beta]);
+        $this->visit($withoutDefault, $this->alpha->id)->assertSessionHas('currentBranch', $this->beta->id);
+    }
+
+    public function test_main_branch_user_does_not_keep_a_disabled_company_branch_switched_to_earlier(): void {
+        $user = $this->userWith([$this->mainBranch], $this->mainBranch);
+        DB::table('branches')->where('id', $this->foreign->id)->update(['is_disabled' => true]);
+
+        $this->visit($user, $this->foreign->id)->assertSessionHas('currentBranch', $this->mainBranch->id);
+    }
+
+    public function test_user_whose_own_branches_are_all_disabled_keeps_the_previous_value_instead_of_an_unfiltered_session(): void {
+        // Kosong membuat HasBranch tidak memfilter sama sekali (SEC-10), jadi nilai lama tetap dipakai dan tidak ada galat.
+        $user = $this->userWith([$this->alpha], $this->alpha);
+        DB::table('branches')->where('id', $this->alpha->id)->update(['is_disabled' => true]);
+
+        $this->visit($user, $this->alpha->id)->assertSessionHas('currentBranch', $this->alpha->id);
+        $this->visit($user, null)->assertSessionHas('currentBranch', $this->alpha->id);
+    }
+
+    public function test_branch_switcher_list_does_not_offer_disabled_branches(): void {
+        Route::middleware(['web', 'auth', 'app'])->get('/_test/branch-list', fn () => response()->json((Inertia::getShared('branchSettings'))()));
+        $user = $this->userWith([$this->alpha, $this->beta], $this->alpha);
+        DB::table('branches')->where('id', $this->alpha->id)->update(['is_disabled' => true]);
+        BranchScopeCache::forget();
+
+        $payload = $this->withSession(['currentBranch' => $this->alpha->id])->actingAs($user)->get('/_test/branch-list')->assertOk()->json();
+
+        $this->assertSame([$this->beta->id], array_column($payload['branches'], 'id'));
+        $this->assertSame($this->beta->id, $payload['currentBranch']['id']);
+    }
+
     public function test_customer_address_flagged_as_main_is_not_sent_as_main_to_the_browser(): void {
         Route::middleware(['web', 'auth', 'app'])->get('/_test/branch-settings', fn () => response()->json((Inertia::getShared('branchSettings'))()));
         $customer = $this->customerBranch();

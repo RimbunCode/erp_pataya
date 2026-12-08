@@ -56,8 +56,10 @@ class AppMiddleware extends Middleware {
                     // Branch::$with (property model, beda dari global scope)
                     // selalu eager-load 2 relasi Country -- N+1 kalau tak
                     // dihindari eksplisit di sini.
+                    // Cabang nonaktif tidak ditawarkan di pengalih cabang (SEC-19).
                     $branches = $user->branches()
                         ->withoutGlobalScope('country')
+                        ->where('branches.is_disabled', false)
                         ->without(['billingCountry', 'shippingCountry'])
                         ->get();
 

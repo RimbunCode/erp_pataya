@@ -50,7 +50,7 @@ Disetujui pemilik produk lewat pertanyaan langsung. Alasan: pilihan yang paling 
 | ID | Keputusan | Kriteria yang disesuaikan |
 |---|---|---|
 | U-5-1 | Untuk sementara laporan hanya memakai mata uang dasar; pilihan mata uang lain ditolak | 1.5 |
-| U-5-2 | Laporan keuangan dibatasi ke cabang yang dipilih; cabang utama dapat mengakses semua; akun tanpa cabang ditolak; cabang yang diisi otomatis oleh aplikasi (SEC-9) tidak dihitung sebagai cabang yang dipilih bagi pengguna bukan cabang utama (ditegaskan 6 Desember 2026: SEC-16) | 1.5, 11.2 |
+| U-5-2 | Laporan keuangan dibatasi ke cabang yang dipilih; cabang utama dapat mengakses semua; akun tanpa cabang ditolak; cabang yang diisi otomatis oleh aplikasi (SEC-9) tidak dihitung sebagai cabang yang dipilih bagi pengguna bukan cabang utama (ditegaskan 6 Desember 2026: SEC-16); cabang terpilih yang nonaktif ditolak (8 Desember 2026: SEC-19) | 1.5, 11.2 |
 | Cara teknis putaran 1 | Perbedaan terhadap rancangan awal disetujui: kunci `balance_key`, satu upsert dengan penulis diserialkan lewat kunci baris akun, hitung ulang per akun, bentuk `void()`, dan kolom tambahan view | 3.1, 3.2, 3.4 |
 
 ## Keputusan Pemilik Produk 5 Desember 2026 (Putaran 2: Neraca Saldo dan Buku Besar)

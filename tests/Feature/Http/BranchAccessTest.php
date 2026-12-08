@@ -18,6 +18,7 @@ use App\Models\User\User;
 use App\Rules\UserHasBranchAccess;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -94,6 +95,49 @@ class BranchAccessTest extends TestCase {
         DB::table('branches')->where('id', $second->id)->update(['deleted_at' => now()]);
 
         $this->switchTo($second->id)->assertForbidden();
+    }
+
+    public function test_nobody_can_switch_to_a_disabled_branch(): void {
+        $disabled = Branch::create(['name' => 'Cabang Nonaktif Rahasia', 'code' => 'CN', 'is_disabled' => true]);
+        $this->user->branches()->attach($disabled->id);
+        $mainUser = $this->mainBranchUser();
+        $mainUser->branches()->attach($disabled->id);
+        $this->otherBranch->update(['is_disabled' => true]);
+
+        // Pengguna berafiliasi (cabang miliknya sendiri nonaktif) dan pengguna cabang utama (cabang perusahaan lain nonaktif):
+        // respons sama untuk semua alasan dan tidak memuat nama cabang.
+        $this->switchTo($disabled->id)->assertForbidden()->assertSessionHas('currentBranch', $this->branch->id);
+        $this->switchTo($disabled->id, $mainUser)->assertForbidden();
+        $this->switchTo($this->otherBranch->id, $mainUser)->assertForbidden()->assertDontSee('Cabang Lain')->assertSessionHas('currentBranch', $this->branch->id);
+        $this->switchTo((string) Str::ulid())->assertForbidden();
+    }
+
+    public function test_enabled_branches_can_still_be_switched_to_after_the_disabled_check(): void {
+        $second = Branch::create(['name' => 'Cabang Kedua', 'code' => 'C2']);
+        $this->user->branches()->attach($second->id);
+        $mainUser = $this->mainBranchUser();
+
+        $this->switchTo($second->id)->assertRedirect()->assertSessionHas('currentBranch', $second->id);
+        $this->switchTo($this->otherBranch->id, $mainUser)->assertRedirect()->assertSessionHas('currentBranch', $this->otherBranch->id);
+    }
+
+    public function test_finance_branch_access_does_not_accept_a_disabled_selected_branch(): void {
+        $disabled = Branch::create(['name' => 'Cabang Nonaktif', 'code' => 'CN', 'is_disabled' => true]);
+        $this->user->branches()->attach($disabled->id);
+        $mainUser = $this->mainBranchUser();
+        $allowed  = function (User $user, string $selected): ?array {
+            BranchScopeCache::forget();
+            Auth::setUser($user);
+            session()->put('currentBranch', $selected);
+            session()->forget(BranchAccess::FALLBACK_SESSION_KEY);
+
+            return (new FinanceBranchAccess)->allowedBranchIds();
+        };
+
+        $this->assertSame([$this->branch->id], $allowed($this->user, $this->branch->id));
+        $this->assertSame([], $allowed($this->user, $disabled->id));
+        $this->assertSame([], $allowed($mainUser, $disabled->id));
+        $this->assertSame([$this->otherBranch->id], $allowed($mainUser, $this->otherBranch->id));
     }
 
     public function test_default_branch_alone_does_not_make_a_branch_owned(): void {

@@ -7,7 +7,9 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Model as BaseModel;
+use App\Models\Purchase\PurchaseSetting;
 use App\Models\Sales\SalesOrder;
+use App\Models\Sales\SalesSetting;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationInput;
@@ -632,5 +634,205 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $log = $this->recordRowLocks(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
 
         $this->assertTwoLineLockOrder($log, $a, $b, $c, $d);
+    }
+    // ------------------------------------------------------------------ batas toleransi kelebihan tagih saat pembatalan
+
+    /**
+     * Retur disetujui lalu faktur lain menagih ulang baris SO yang sama: `billed_quantity` dinaikkan langsung ke `$rebilled`,
+     * seolah faktur baru sudah disetujui. Mengembalikan retur dan id baris SO.
+     *
+     * @return array{0: SalesInvoice, 1: SalesInvoice, 2: string, 3: SalesOrder}
+     */
+    private function approvedSalesReturnRebilled(float $rebilled): array {
+        $original          = $this->bookedSalesInvoice(1000, null, null);
+        [$order, $orderId] = $this->billedSalesOrderItem();
+        $return            = $this->draftSalesReturn($original->fresh(), 1000);
+        $this->linkSalesReturn($return, $order, $orderId);
+        app(SalesInvoiceService::class)->onApproved($return->fresh());
+        $this->assertSame(0.0, $this->billedOf('sales_order_items', $orderId));
+        DB::table('sales_order_items')->where('id', $orderId)->update(['billed_quantity' => $rebilled]);
+
+        return [$original, $return, $orderId, $order];
+    }
+
+    private function assertCancelRefused(callable $cancel): void {
+        try {
+            $cancel();
+            $this->fail('Pembatalan yang melewati toleransi kelebihan tagih harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+            $this->assertSame(__('finances/returnAgainst.cancel_exceeds_billing_tolerance', ['tolerance' => 0]), $e->errors()['status'][0]);
+        }
+    }
+
+    public function test_canceling_a_sales_return_is_refused_when_the_order_would_exceed_the_billing_tolerance(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        [$original, $return, $orderId, $order] = $this->approvedSalesReturnRebilled(1.0);
+
+        $this->assertCancelRefused(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSame(1.0, $this->billedOf('sales_order_items', $orderId));
+        $this->assertSame(1.0, $this->returnedOf('sales_invoice_items', $original->items()->sole()->id));
+        $status = $return->fresh()->status;
+        $this->assertContains(FormStatus::RETURNED, $status);
+        $this->assertNotContains(FormStatus::CANCELED, $status);
+        $this->assertContains(FormStatus::PAID, $original->fresh()->status);
+    }
+
+    public function test_a_refused_cancel_with_a_credit_allocated_changes_nothing(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $this->enableSettlement();
+        $original          = $this->bookedSalesInvoice(1000, null, null);
+        [$order, $orderId] = $this->billedSalesOrderItem();
+        $this->makeSchedule($original, 1000);
+        $return = $this->draftSalesReturn($original->fresh(), 1000);
+        $this->linkSalesReturn($return, $order, $orderId);
+        app(SalesInvoiceService::class)->onApproved($return->fresh());
+        DB::table('sales_order_items')->where('id', $orderId)->update(['billed_quantity' => 1]);
+        $creditedBefore = $original->fresh()->credited_amount;
+        $this->assertSame(1000.0, $creditedBefore);
+
+        $this->assertCancelRefused(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $origin = $original->fresh();
+        $this->assertSame($creditedBefore, $origin->credited_amount);
+        $this->assertSame(1.0, $this->returnedOf('sales_invoice_items', $original->items()->sole()->id));
+        $this->assertSame(1.0, $this->billedOf('sales_order_items', $orderId));
+        $this->assertNotContains(FormStatus::CANCELED, $return->fresh()->status);
+        $this->assertSame(1, DB::table('payment_allocations')->where('source_id', $return->id)->where('status', 'active')->count());
+    }
+
+    public function test_canceling_a_sales_return_up_to_the_tolerance_limit_still_passes(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 10]);
+        [, $return, $orderId] = $this->approvedSalesReturnRebilled(0.1);
+
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(1.1, $this->billedOf('sales_order_items', $orderId));
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_without_a_tolerance_canceling_a_rebilled_sales_return_is_never_refused(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => null]);
+        [, $return, $orderId] = $this->approvedSalesReturnRebilled(1.0);
+
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(2.0, $this->billedOf('sales_order_items', $orderId));
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_a_zero_tolerance_still_allows_the_normal_return_cancel_return_cycle(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $original          = $this->bookedSalesInvoice(1000, null, null);
+        [$order, $orderId] = $this->billedSalesOrderItem();
+        $service           = app(SalesInvoiceService::class);
+
+        foreach ([1, 2, 3] as $cycle) {
+            $return = $this->draftSalesReturn($original->fresh(), 1000);
+            $this->linkSalesReturn($return, $order, $orderId);
+            $service->onApproved($return->fresh());
+            $stale = $return->fresh();
+            $service->cancel($return->fresh());
+            $service->cancel($stale);
+
+            $this->assertSame(1.0, $this->billedOf('sales_order_items', $orderId), "putaran {$cycle}");
+        }
+    }
+
+    public function test_a_stale_second_cancel_is_not_judged_against_the_tolerance(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        [, $return, $orderId] = $this->approvedSalesReturnRebilled(0.0);
+        $stale                = $return->fresh();
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+        DB::table('sales_order_items')->where('id', $orderId)->update(['billed_quantity' => 1]);
+
+        app(SalesInvoiceService::class)->cancel($stale);
+
+        $this->assertSame(1.0, $this->billedOf('sales_order_items', $orderId));
+    }
+
+    private function purchaseReturnAgainstPoItem(object $original, float $rebilled): array {
+        $poItemId = (string) Str::ulid();
+        DB::table('purchase_order_items')->insert([
+            'id'       => $poItemId, 'purchase_order_id' => $this->purchaseOrder->id, 'item_id' => $original->items()->sole()->item_id,
+            'quantity' => 1, 'billed_quantity' => 1, 'rate' => 1000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->purchaseOrder->update(['status' => [FormStatus::BILLED]]);
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $return->id)->update(['purchase_order_item_id' => $poItemId]);
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+        DB::table('purchase_order_items')->where('id', $poItemId)->update(['billed_quantity' => $rebilled]);
+
+        return [$return, $poItemId];
+    }
+
+    public function test_canceling_a_purchase_return_is_refused_when_the_po_item_would_exceed_the_billing_tolerance(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $original        = $this->bookedPurchaseInvoice(1000, null, null);
+        [$return, $poId] = $this->purchaseReturnAgainstPoItem($original, 1.0);
+
+        $this->assertCancelRefused(fn () => app(PurchaseInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSame(1.0, $this->billedOf('purchase_order_items', $poId));
+        $this->assertSame(1.0, $this->returnedOf('purchase_invoice_items', $original->items()->sole()->id));
+        $this->assertNotContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_canceling_a_purchase_return_up_to_the_tolerance_limit_still_passes(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 100]);
+        $original        = $this->bookedPurchaseInvoice(1000, null, null);
+        [$return, $poId] = $this->purchaseReturnAgainstPoItem($original, 1.0);
+
+        app(PurchaseInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(2.0, $this->billedOf('purchase_order_items', $poId));
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_canceling_an_off_po_purchase_return_is_refused_when_the_receipt_row_would_exceed_the_tolerance(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $receiptId = $this->offPoReceiptRow($original, 1, 1);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $receiptId]);
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+        $this->assertSame(0.0, $this->billedOf('purchase_receipt_items', $receiptId));
+        DB::table('purchase_receipt_items')->where('id', $receiptId)->update(['billed_quantity' => 1]);
+
+        $this->assertCancelRefused(fn () => app(PurchaseInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $receiptId));
+        $this->assertSame(1.0, $this->returnedOf('purchase_invoice_items', $original->items()->sole()->id));
+        $this->assertNotContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_an_off_po_return_cancel_within_the_tolerance_keeps_a_legitimate_over_bill(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 100]);
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $receiptId = $this->offPoReceiptRow($original, 1, 2);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $receiptId]);
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+
+        app(PurchaseInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(2.0, $this->billedOf('purchase_receipt_items', $receiptId));
+    }
+
+    public function test_a_refused_cancel_takes_no_row_lock_write_before_the_check(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        [, $return, $orderId] = $this->approvedSalesReturnRebilled(1.0);
+
+        $writes = [];
+        DB::listen(function ($query) use (&$writes): void {
+            if (preg_match('/^\s*(update|insert|delete)\b/i', $query->sql) === 1) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $this->assertCancelRefused(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSame([], $writes, 'penolakan terjadi sebelum penulisan apa pun');
     }
 }
