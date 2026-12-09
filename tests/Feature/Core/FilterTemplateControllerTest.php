@@ -57,6 +57,20 @@ class FilterTemplateControllerTest extends TestCase {
         ];
     }
 
+    /**
+     * Izin `SavedFilter` ditambah izin `select` atas model sasaran preview (tugas lanjutan SEC-4, 10 Desember 2026).
+     *
+     * @param  array<string,bool>  $granted
+     * @param  array<string,bool>  $target
+     * @return array<string,mixed>
+     */
+    private function permissionsWithTarget(array $granted, string $model, array $target = ['select' => true, 'read' => true]): array {
+        $permissions                        = $this->permissions($granted);
+        $permissions['permissions'][$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $target]]];
+
+        return $permissions;
+    }
+
     private function fullPermissions(): array {
         return $this->permissions([
             'select' => true, 'read' => true, 'write' => true,
@@ -414,7 +428,7 @@ class FilterTemplateControllerTest extends TestCase {
         $before = SavedFilter::count();
 
         $this->actingAs($user)
-            ->withSession($this->permissions(['read' => true]))
+            ->withSession($this->permissionsWithTarget(['read' => true], ApprovalScheme::class))
             ->postJson(route('filterTemplates.preview'), [
                 'model'  => ApprovalScheme::class,
                 'filter' => $this->sampleTree(),
@@ -426,12 +440,10 @@ class FilterTemplateControllerTest extends TestCase {
     }
 
     /**
-     * P6: pengelola punya permission SELECT/READ/CREATE dst pada SavedFilter,
-     * TAPI TIDAK PUNYA permission apa pun atas model target (AssetCategory) —
-     * preview tetap sukses karena dispatcher hanya mengecek permission atas
-     * SavedFilter::class, bukan model target.
+     * Keputusan 10 Desember 2026 (tugas lanjutan SEC-4, mengubah P6 spek saved-filter-management): preview membaca baris
+     * model sasaran, jadi pengelola filter yang tidak punya izin `select` atas model itu ditolak (403).
      */
-    public function test_preview_succeeds_regardless_of_target_model_permission(): void {
+    public function test_preview_is_forbidden_without_select_on_the_target_model(): void {
         $user = $this->makeUser();
         $this->registerPermission(AssetCategory::class, 'Asset Categories');
 
@@ -442,6 +454,31 @@ class FilterTemplateControllerTest extends TestCase {
                 'model'  => AssetCategory::class,
                 'filter' => ['root' => ['k' => 'and', 'c' => []]],
             ])
+            ->assertStatus(403);
+    }
+
+    public function test_preview_succeeds_with_select_on_the_target_model(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(AssetCategory::class, 'Asset Categories');
+
+        $this->actingAs($user)
+            ->withSession($this->permissionsWithTarget(['read' => true], AssetCategory::class))
+            ->postJson(route('filterTemplates.preview'), [
+                'model'  => AssetCategory::class,
+                'filter' => ['root' => ['k' => 'and', 'c' => []]],
+            ])
             ->assertOk();
+    }
+
+    public function test_preview_rejects_an_only_creator_select_on_a_model_without_creator_column(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(AssetCategory::class, 'Asset Categories');
+        $session                                                            = $this->permissionsWithTarget(['read' => true], AssetCategory::class);
+        $session['permissions'][AssetCategory::class][0][0]['only_creator'] = true;
+
+        // Hanya izin atas data buatan sendiri tidak bisa dipenuhi model tanpa kolom pembuat: ditolak, bukan dibuka penuh.
+        $this->actingAs($user)->withSession($session)
+            ->postJson(route('filterTemplates.preview'), ['model' => AssetCategory::class, 'filter' => ['root' => ['k' => 'and', 'c' => []]]])
+            ->assertStatus(403);
     }
 }

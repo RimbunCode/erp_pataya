@@ -55,7 +55,7 @@ Tambah axis **shared**+**default** ke `SavedFilter` (adopsi trait `DataTable` ut
   - [x] 5.5 `preview` — **diverifikasi visual**: data nyata (Branch) tampil benar, kolom dibatasi `show=true`
     - _Requirements: 4.9, 1.3c_
   - [x] 5.6 ~~`models()`~~ — **DIHAPUS**, digantikan reuse `PermissionLinkModel` (lihat 3.2/5.1)
-  - [x] 5.7 Tests controller — **14 test lulus**, mencakup P1/P2/P4/P5/P6
+  - [x] 5.7 Tests controller — **14 test lulus**, mencakup P1/P2/P4/P5/P6 (P6 diubah 10 Desember 2026: `preview` kini wajib `select` model target, tes lama diganti; lihat Requirement 3 AC 5)
     - _Requirements: 1.1-1.8, 3.4, 3.5, 4.1-4.2, 4.6, 4.9_
 
 - [x] 6. Checkpoint — semua test `FilterTemplateController` lulus.

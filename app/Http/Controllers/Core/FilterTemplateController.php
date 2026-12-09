@@ -11,6 +11,7 @@ use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -123,14 +124,18 @@ class FilterTemplateController extends Controller {
      * BOLEH draft/belum tersimpan. Murni read, tidak menyimpan/mengubah apa pun.
      */
     public function preview(PreviewFilterTemplateRequest $request): JsonResponse {
-        // Preview membaca baris model mana pun: izin dan cabang model terjaga berlaku seperti endpoint lookup.
+        // Preview membaca baris model sasaran: pengelola filter wajib punya izin `select` atas model itu (aturan yang
+        // sama dengan sumber widget, termasuk model terjaga), dan izin hanya atas data buatan sendiri membatasi barisnya.
+        // Izin model terjaga dan cabang berlaku seperti endpoint lookup.
         LookupGuard::activate($request);
         /** @var class-string $model */
-        $model   = $request->input('model');
+        $model = (new \ReflectionClass($request->input('model')))->getName();
+        abort_unless(WidgetSourceAccess::canUse($request, $model), 403);
         $columns = $model::getColumns(1);
 
         $query = $model::query();
-        $tree  = $request->input('filter') ?? ['root' => ['k' => 'and', 'c' => []]];
+        WidgetSourceAccess::constrainToCreator($query, WidgetSourceAccess::creatorScope($request, $model));
+        $tree = $request->input('filter') ?? ['root' => ['k' => 'and', 'c' => []]];
         (new FilterEvaluator($columns))->apply($query, $tree);
 
         if ($sort = $request->input('sort')) {
