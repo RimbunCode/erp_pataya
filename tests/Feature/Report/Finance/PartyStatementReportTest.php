@@ -10,8 +10,8 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Finances\Settlement\PartyLedgerService;
-use App\Services\Report\Finance\FinanceFilterFields;
 use App\Services\Report\Finance\FinanceReportExport;
+use App\Services\Report\Finance\PartySearch;
 use App\Services\Report\Finance\PartyStatementReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -195,12 +195,16 @@ class PartyStatementReportTest extends TestCase {
         $this->assertNull($bare['party']['name']);
         $this->assertNull($bare['rows'][0]['journalUrl']);
         $this->assertSame([['value' => $this->customerId, 'label' => $this->customerId]], $fields['party_id']['options']);
+        // Tanpa izin modul pihak tidak ada pencarian: isian tetap pilihan biasa.
+        $this->assertSame('select', $fields['party_id']['type']);
+        $this->assertArrayNotHasKey('searchUrl', $fields['party_id']);
         $this->assertSame('Sales Invoice', $bare['rows'][0]['source']['typeLabel']);
 
         $full = $this->statement(grants: [...self::GRANTS, Journal::class]);
         $this->assertNotNull($full['rows'][0]['journalUrl']);
         $this->assertNotNull($full['rows'][0]['source']['code']);
         $this->assertContains(['value' => $this->customerId, 'label' => 'Andalas'], collect($full['filterFields'])->keyBy('key')['party_id']['options']);
+        $this->assertSame('search', collect($full['filterFields'])->keyBy('key')['party_id']['type']);
 
         $csv = $this->actingWithAccess([SalesInvoice::class])->downloadCsv('customer_statement', $this->query());
         $this->assertStringNotContainsString('Andalas', $csv);
@@ -216,12 +220,16 @@ class PartyStatementReportTest extends TestCase {
         $this->assertSame([], $this->statement(['party_id' => $quiet])['rows']);
     }
 
-    public function test_the_party_choices_are_limited_but_a_linked_party_still_opens(): void {
+    /**
+     * Batas 500 pilihan pada daftar diganti pencarian di server (Task 14, U-5-37, disetujui pemilik produk 6 Desember 2026):
+     * halaman hanya memuat beberapa pihak pertama, dan pihak di luarnya dicari lewat alamat pencarian (`PartySearchTest`).
+     */
+    public function test_the_party_choices_are_searched_but_a_linked_party_still_opens(): void {
         $this->book(null, $this->receivable, 1, [Customer::class, $this->customerId], '2026-11-01');
         $line      = (array) DB::table('general_ledgers')->where('partyable_id', $this->customerId)->first();
         $customers = [];
         $lines     = [];
-        for ($i = 1; $i <= FinanceFilterFields::PARTY_OPTION_LIMIT; $i++) {
+        for ($i = 1; $i <= 520; $i++) {
             $id          = (string) Str::ulid();
             $customers[] = ['id' => $id, 'name' => sprintf('Z%04d', $i), 'created_at' => now(), 'updated_at' => now()];
             $lines[]     = [...$line, 'id' => (string) Str::ulid(), 'code' => "Z{$i}", 'line_no' => $i + 10, 'partyable_id' => $id];
@@ -234,21 +242,19 @@ class PartyStatementReportTest extends TestCase {
         }
         $last = $customers[array_key_last($customers)]['id'];
 
-        // Andalas dan Z0001 sampai Z0499 masuk daftar; Z0500 di luar batas.
+        // Tanpa kata kunci hanya beberapa pihak pertama yang dimuat, dan ditandai terpotong.
         $field = collect($this->statement(['party_id' => ''])['filterFields'])->firstWhere('key', 'party_id');
-        $this->assertCount(FinanceFilterFields::PARTY_OPTION_LIMIT, $field['options']);
+        $this->assertSame('search', $field['type']);
+        $this->assertCount(PartySearch::LIMIT, $field['options']);
+        $this->assertTrue($field['truncated']);
         $this->assertNotContains($last, array_column($field['options'], 'value'));
-        $this->assertSame(__('report.finance.party_statement.party_limited', ['label' => __('report.filter.receivable_party'), 'limit' => FinanceFilterFields::PARTY_OPTION_LIMIT]), $field['label']);
+        $this->assertSame(__('report.filter.receivable_party'), $field['label']);
 
+        // Pihak yang dipilih lewat tautan tetap terbuka dengan namanya.
         $props = $this->statement(['party_id' => $last]);
         $field = collect($props['filterFields'])->firstWhere('key', 'party_id');
-        $this->assertSame(['id' => $last, 'name' => 'Z0500'], $props['party']);
-        $this->assertSame(['value' => $last, 'label' => 'Z0500'], $field['options'][array_key_last($field['options'])]);
-
-        // Tepat pada batas: tidak ditandai terpotong.
-        DB::table('general_ledgers')->where('partyable_id', $last)->delete();
-        $field = collect($this->statement(['party_id' => ''])['filterFields'])->firstWhere('key', 'party_id');
-        $this->assertSame(__('report.filter.receivable_party'), $field['label']);
+        $this->assertSame(['id' => $last, 'name' => 'Z0520'], $props['party']);
+        $this->assertSame(['value' => $last, 'label' => 'Z0520'], $field['options'][array_key_last($field['options'])]);
     }
 
     public function test_user_text_is_neutralised_in_the_export(): void {

@@ -1,5 +1,10 @@
-import { router } from "@inertiajs/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { router } from "@inertiajs/react";
+import axios from "axios";
+import { useLaravelReactI18n } from "laravel-react-i18n";
+
+import SearchSelect from "@/Components/Select";
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import {
@@ -13,6 +18,127 @@ import {
 // Radix Select tidak menerima nilai kosong, jadi "semua" memakai sentinel ini.
 const ALL_OPTION = "__all__";
 
+const SEARCH_DEBOUNCE_MS = 300;
+// Identitas tetap untuk isian tanpa `options`, agar daftar turunan tidak berganti tiap render.
+const NO_OPTIONS = [];
+
+// Isian bertipe `search` (mis. pihak pada buku besar pihak): pilihan dicari di server lewat `field.searchUrl`
+// sehingga tidak ada daftar besar di klien. `field.options` hanya memuat beberapa pilihan pertama dan pilihan yang
+// sedang dipilih (labelnya sudah dari server, juga bila id datang dari URL). Kata kunci yang diketik tidak mengubah
+// filter; hanya memilih (atau mengosongkan) yang memuat ulang halaman.
+function SearchField({ field, id, current, branch, onChange }) {
+  const { t } = useLaravelReactI18n();
+  const [fetched, setFetched] = useState(null);
+  const [status, setStatus] = useState("idle");
+  const timer = useRef(null);
+  const request = useRef(null);
+  const skipNext = useRef(false);
+
+  function cancel() {
+    clearTimeout(timer.current);
+    request.current?.abort();
+    request.current = null;
+  }
+
+  // Halaman dimuat ulang (pilihan atau cabang berubah): hasil lama tidak berlaku lagi, dan pencarian yang masih
+  // berjalan dibatalkan supaya responsnya tidak menimpa keadaan baru.
+  useEffect(() => {
+    cancel();
+    setFetched(null);
+    setStatus("idle");
+  }, [field.options, branch]);
+
+  useEffect(() => cancel, []);
+
+  const base = fetched?.options ?? field.options ?? NO_OPTIONS;
+  const truncated = fetched ? fetched.truncated : (field.truncated ?? false);
+  // Server selalu menyertakan pihak terpilih pada `field.options` (labelnya juga bila id datang dari URL).
+  const selected =
+    current === ""
+      ? undefined
+      : (field.options ?? NO_OPTIONS).find(
+          (option) => option.value === current,
+        );
+  // Daftar awal memuat pihak terpilih agar labelnya tampil. Sesudah ada hasil pencarian, daftar hanya berisi hasil itu
+  // (supaya "tidak ditemukan" benar); labelnya kembali saat daftar ditutup dan hasil dibersihkan. Daftar harus stabil
+  // antar render: `Select` mengembalikan teks isian ke label pilihan setiap kali daftarnya berganti identitas.
+  const options = useMemo(
+    () =>
+      !fetched && selected && !base.some((o) => o.value === selected.value)
+        ? [...base, selected]
+        : base,
+    [base, fetched, selected],
+  );
+
+  function search(keyword) {
+    cancel();
+    // Tombol hapus mengosongkan isian dan memuat ulang halaman; pencarian "" sesudahnya tidak diperlukan.
+    if (skipNext.current) {
+      skipNext.current = false;
+      return;
+    }
+    setStatus("loading");
+    timer.current = setTimeout(async () => {
+      const controller = new AbortController();
+      request.current = controller;
+      try {
+        const { data } = await axios.get(field.searchUrl, {
+          params: { q: keyword, ...(branch ? { branch_id: branch } : {}) },
+          signal: controller.signal,
+        });
+        // Respons basi (sudah ada pencarian lebih baru atau halaman dimuat ulang) diabaikan.
+        if (request.current !== controller) {
+          return;
+        }
+        setFetched({
+          options: data.options ?? [],
+          truncated: !!data.truncated,
+        });
+        setStatus("idle");
+      } catch {
+        if (request.current === controller && !controller.signal.aborted) {
+          setStatus("error");
+        }
+      }
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  return (
+    <SearchSelect
+      id={id}
+      remote
+      value={current}
+      options={options}
+      placeholder={t("report.filter.party_search_placeholder")}
+      loading={status === "loading"}
+      error={status === "error"}
+      loadingText={t("report.filter.party_search_loading")}
+      errorText={t("report.filter.party_search_error")}
+      emptyText={t("report.filter.party_search_empty")}
+      hint={truncated ? t("report.filter.party_search_more") : undefined}
+      onSearchChange={search}
+      onOpenChange={(open) => {
+        // Daftar ditutup: kembali ke daftar awal, bukan hasil pencarian terakhir.
+        if (!open) {
+          cancel();
+          setFetched(null);
+          setStatus("idle");
+        }
+      }}
+      onValueChange={(value) => {
+        if (!value) {
+          // Tidak ada pihak terpilih: tidak ada yang perlu dimuat ulang.
+          if (current === "") {
+            return;
+          }
+          cancel();
+          skipNext.current = true;
+        }
+        onChange(value ?? "");
+      }}
+    />
+  );
+}
 // Bar filter dasar laporan (spec Req 2). Setiap perubahan langsung memuat ulang
 // halaman lewat Inertia. Semua kunci dikirim, termasuk yang kosong, supaya
 // ReportFilterStore memperlakukannya sebagai filter eksplisit dan menimpa nilai
@@ -60,6 +186,21 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
                 type={field.type}
                 value={current || (field.default ?? "")}
                 onChange={(event) => change(field.key, event.target.value)}
+              />
+            </div>
+          );
+        }
+
+        if (field.type === "search") {
+          return (
+            <div key={field.key} className="flex flex-col gap-1.5">
+              <Label htmlFor={id}>{field.label}</Label>
+              <SearchField
+                field={field}
+                id={id}
+                current={current}
+                branch={values.branch_id ?? ""}
+                onChange={(value) => change(field.key, value)}
               />
             </div>
           );
