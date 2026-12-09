@@ -4,9 +4,13 @@ namespace App\Models\Core;
 
 use App\Casts\FormStatusCast;
 use App\Enums\FormStatus;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Core\SchemaColumnCache;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -85,12 +89,43 @@ class GlPostingStatus extends Model {
      * Dokumen sumber posting. `morphWith` memuat relasi yang dirujuk `templateLink` anak
      * (`:asset.asset_name` pada jadwal depresiasi, `:asset`/`:item` pada baris Sales Invoice) karena child
      * morph di-SELECT tanpa relasi bersarang; tanpa ini label tampil sebagai token mentah (`:item`).
+     *
+     * Sumber ber-`HasBranch` yang tabelnya tidak punya kolom cabang (aset, penerimaan pembelian, nota pengiriman) dimuat
+     * tanpa scope cabang: scope itu menambahkan kolom yang tidak ada dan membuat daftar atau ulang posting gagal bagi
+     * pengguna berbatas cabang. Batas cabang dokumen sumber dinilai terpisah (`FinanceBranchAccess`).
      */
     public function referenceable(): MorphTo {
+        $withoutBranchScope = [];
+        foreach (self::SOURCES_WITHOUT_BRANCH_COLUMN as $type) {
+            if (! SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn())) {
+                $withoutBranchScope[$type] = fn (Builder $query) => $query->withoutGlobalScope('branch');
+            }
+        }
+
         return $this->morphTo()->morphWith([
             AssetDepreciationSchedule::class => ['asset'],
             SalesInvoiceItem::class          => ['item', 'asset'],
-        ]);
+        ])->constrain($withoutBranchScope);
+    }
+
+    /**
+     * Jenis sumber ber-`HasBranch` yang kolom cabangnya bisa tidak ada di tabelnya.
+     *
+     * @var list<class-string<\Illuminate\Database\Eloquent\Model>>
+     */
+    private const SOURCES_WITHOUT_BRANCH_COLUMN = [Asset::class, PurchaseReceipt::class, DeliveryNote::class];
+
+    /**
+     * Dokumen sumber untuk ulang posting (pemuatan malas, tidak melewati `constrain` di atas): aturan scope cabang sama
+     * dengan `referenceable()`.
+     */
+    public function sourceDocument(): ?\Illuminate\Database\Eloquent\Model {
+        $type = $this->getRawOriginal('referenceable_type');
+        if (\in_array($type, self::SOURCES_WITHOUT_BRANCH_COLUMN, true) && ! SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn())) {
+            return $type::query()->withoutGlobalScope('branch')->find($this->getRawOriginal('referenceable_id'));
+        }
+
+        return $this->referenceable;
     }
 
     public function scopePending(Builder $query): Builder {

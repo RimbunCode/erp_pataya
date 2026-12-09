@@ -9,6 +9,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\SchemaColumnCache;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
@@ -319,11 +320,22 @@ final class FinanceBranchAccess {
 
             return $this->canAccessDocument($parent, $parentId);
         }
-        if (! method_exists($type, 'getBranchColumn')) {
+        if (! $this->hasBranchColumn($type)) {
             return true;
         }
 
         return $this->canAccessDocument($type, $id);
+    }
+
+    /**
+     * Jenis sumber yang benar-benar punya kolom cabang di tabelnya. Model ber-`HasBranch` belum tentu punya kolomnya
+     * (mis. aset menurunkan cabang dari lokasi, penerimaan pembelian dan nota pengiriman tanpa kolom `branch_id`);
+     * jenis seperti itu dinilai sebagai jenis tanpa kolom cabang.
+     *
+     * @param  class-string<Model>  $type
+     */
+    private function hasBranchColumn(string $type): bool {
+        return method_exists($type, 'getBranchColumn') && SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn());
     }
 
     /**
@@ -344,16 +356,24 @@ final class FinanceBranchAccess {
      * cabang fakturnya, jenis ber-cabang dinilai dari kolom cabangnya (dokumen yang tidak ditemukan tidak tampil), dan
      * jenis tanpa kolom cabang tetap tampil. Aturan jenis ada di `canAccessSource()`; ubah keduanya bersama.
      *
+     * `$typeFilter` (kolom => nilai yang diizinkan) membatasi baris yang dipakai untuk mengenali jenis sumber, sebaiknya
+     * sama dengan baris yang ditampilkan daftar, supaya jenis dari baris yang tidak tampil tidak ikut dinilai.
+     *
      * @param  EloquentBuilder<Model>  $query
+     * @param  array<string, list<string>>  $typeFilter
      */
-    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id'): void {
+    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id', array $typeFilter = []): void {
         $allowed = $this->allowedBranchIds();
         if ($allowed === null) {
             return;
         }
 
-        $table = $query->getModel()->getTable();
-        $types = DB::table($table)->distinct()->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
+        $table     = $query->getModel()->getTable();
+        $typeQuery = DB::table($table)->distinct();
+        foreach ($typeFilter as $column => $values) {
+            $typeQuery->whereIn($column, $values);
+        }
+        $types = $typeQuery->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
 
         $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn): void {
             // Awal yang selalu salah: jenis yang tidak dikenali (bukan model) tetap tersembunyi.
@@ -379,7 +399,7 @@ final class FinanceBranchAccess {
                     continue;
                 }
 
-                if (! method_exists($type, 'getBranchColumn')) {
+                if (! $this->hasBranchColumn($type)) {
                     $visible->orWhere("{$table}.{$typeColumn}", $type);
 
                     continue;

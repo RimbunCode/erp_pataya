@@ -3,16 +3,21 @@
 namespace Tests\Feature\Core;
 
 use App\Enums\FormStatus;
+use App\Events\Asset\AssetScrapped;
 use App\Events\Asset\AssetSoldViaInvoice;
 use App\Events\Finances\PurchaseInvoiceGeneralLedgerPostingRequested;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -24,6 +29,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class GlPostingStatusControllerTest extends TestCase {
@@ -541,28 +547,99 @@ class GlPostingStatusControllerTest extends TestCase {
         Event::assertNotDispatched(AssetSoldViaInvoice::class);
     }
 
+    /**
+     * Jenis sumber yang tabelnya tidak punya kolom cabang (aset, jadwal penyusutan, penerimaan pembelian) tetap tampil, dan
+     * yang punya kolom cabang dinilai darinya (dokumen yang tidak ditemukan tidak tampil). Satu jenis per penulis status.
+     *
+     * @return array<string, array{0: class-string, 1: bool}> jenis sumber dan apakah barisnya tetap tampil
+     */
+    public static function sourceTypes(): array {
+        return [
+            'asset'                  => [Asset::class, true],
+            'asset depreciation'     => [AssetDepreciationSchedule::class, true],
+            'purchase receipt'       => [PurchaseReceipt::class, true],
+            'asset value adjustment' => [AssetValueAdjustment::class, false],
+            'delivery note'          => [DeliveryNote::class, true],
+        ];
+    }
+
+    /**
+     * @param  class-string  $type
+     */
+    #[DataProvider('sourceTypes')]
+    public function test_status_list_handles_every_source_type_for_a_limited_user(string $type, bool $visible): void {
+        $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        GlPostingStatus::create(['referenceable_type' => $type, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-TYPE']);
+        $this->failedStatusFor($own)->update(['last_error' => 'ERR-OWN']);
+
+        $errors = $this->listedErrors($this->indexAs($this->limitedUser($own), $own->id));
+
+        $this->assertEqualsCanonicalizing($visible ? ['ERR-OWN', 'ERR-TYPE'] : ['ERR-OWN'], $errors);
+    }
+
+    public function test_status_list_ignores_source_types_of_statuses_that_are_not_listed(): void {
+        $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        // Status sudah selesai tidak tampil di daftar dan jenis sumbernya tidak ikut dinilai.
+        GlPostingStatus::create(['referenceable_type' => 'App\Models\Tidak\Ada', 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::COMPLETED, 'last_error' => 'ERR-DONE']);
+        $this->failedStatusFor($own)->update(['last_error' => 'ERR-OWN']);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $errors      = $this->listedErrors($this->indexAs($this->limitedUser($own), $own->id));
+        $typeQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'distinct') && str_contains($query['query'], 'referenceable_type'));
+        DB::disableQueryLog();
+
+        $this->assertSame(['ERR-OWN'], $errors);
+        $this->assertCount(1, $typeQueries);
+        foreach ($typeQueries as $query) {
+            $this->assertStringContainsString('status', $query['query']);
+        }
+    }
+
+    public function test_retry_of_an_asset_status_is_not_blocked_by_the_branch_rule_for_a_limited_user(): void {
+        Event::fake([AssetScrapped::class]);
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $status = GlPostingStatus::create(['referenceable_type' => Asset::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-ASSET']);
+
+        // Aset tidak punya kolom cabang: bukan 404 (cabang) dan bukan 500; sumber yang hilang dijawab pesan validasi.
+        $response = $this->retryAs($this->limitedUser($own), $status, $own->id);
+
+        $this->assertNotSame(500, $response->getStatusCode(), (string) ($response->exception?->getMessage()));
+        $this->assertNotSame(404, $response->getStatusCode());
+        $response->assertSessionHasErrors('retry');
+    }
+
+    /**
+     * Jumlah seluruh query daftar (bukan hanya query penyaring): selisihnya terhadap pengguna cabang utama (tanpa
+     * penyaring) tidak boleh bertambah ketika baris bertambah. Pemuatan label per baris yang sudah ada sebelum perubahan ini
+     * sama untuk kedua pengguna, sehingga tidak ikut dihitung sebagai selisih.
+     */
     public function test_status_list_does_not_add_a_query_per_row(): void {
         $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
         $this->failedStatusFor($own);
-        $user = $this->limitedUser($own);
-        // Yang dihitung hanya query milik penyaring cabang (memuat kolom jenis sumber); pemuatan label per baris di luar
-        // penyaring itu ada sebelum perubahan ini dan bukan bagian pengujian ini.
-        $count = function () use ($user, $own): int {
-            DB::flushQueryLog();
-            DB::enableQueryLog();
-            $this->indexAs($user, $own->id);
-            $queries = count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'referenceable_type')));
-            DB::disableQueryLog();
+        $limited  = $this->limitedUser($own);
+        $overhead = function () use ($limited, $own): int {
+            $total = function (User $user, string $branchId): int {
+                DB::flushQueryLog();
+                DB::enableQueryLog();
+                $this->indexAs($user, $branchId);
+                $queries = count(DB::getQueryLog());
+                DB::disableQueryLog();
 
-            return $queries;
+                return $queries;
+            };
+
+            return $total($limited, $own->id) - $total($this->user, $this->mainBranch->id);
         };
 
-        $baseline = $count();
+        // Pemanasan: query sekali per proses (skema, pengaturan awal) tidak boleh masuk hitungan.
+        $overhead();
+        $baseline = $overhead();
         $this->assertGreaterThan(0, $baseline);
         foreach (range(1, 4) as $unused) {
             $this->failedStatusFor($own);
         }
 
-        $this->assertSame($baseline, $count());
+        $this->assertSame($baseline, $overhead());
     }
 }

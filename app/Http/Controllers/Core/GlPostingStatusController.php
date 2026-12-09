@@ -45,11 +45,10 @@ class GlPostingStatusController extends Controller {
     public function index(Request $request) {
         $this->setBreadcrumbs();
         // Hanya status dokumen sumber yang cabangnya boleh diakses pengguna (aturan `FinanceBranchAccess`, sama dengan `retry`).
+        $listed = [FormStatus::PENDING->value, FormStatus::FAILED->value];
         GlPostingStatus::query()
-            ->tap(fn ($query) => app(FinanceBranchAccess::class)->scopeSources($query))
-            ->dataTable($request->merge([
-                'status' => ['pending', 'failed'],
-            ]));
+            ->tap(fn ($query) => app(FinanceBranchAccess::class)->scopeSources($query, typeFilter: ['status' => $listed]))
+            ->dataTable($request->merge(['status' => $listed]));
 
         return Inertia::render('Core/GlPostingStatuses/Index');
     }
@@ -93,7 +92,7 @@ class GlPostingStatusController extends Controller {
      * ponytail: re-query data terbaru dari dokumen sumber, bukan replay payload stale.
      */
     private function resolveRetryEvent(GlPostingStatus $glPostingStatus) {
-        $doc = $glPostingStatus->referenceable;
+        $doc = $glPostingStatus->sourceDocument();
 
         // Dokumen sumber sudah tidak ada (dihapus) atau jenisnya tidak punya event posting: tolak dengan pesan jelas,
         // jangan 500. Status tetap `failed` supaya jejaknya tidak hilang.
