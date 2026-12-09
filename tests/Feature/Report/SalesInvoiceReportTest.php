@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Report;
 
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\Account;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Report\SalesInvoiceReportRow;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
+use App\Services\Report\SalesInvoice\SalesInvoiceFilter;
 use Database\Factories\Finances\SalesInvoiceFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +44,9 @@ class SalesInvoiceReportTest extends TestCase {
 
         $this->withoutVite();
 
+        // Pengguna cabang utama: laporan invoice dibatasi menurut cabang milik pengguna (P3), pengguna tanpa cabang tidak melihat apa pun.
         $this->user = User::factory()->create();
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->withCookie('lang', 'id');
     }
 
@@ -174,6 +179,40 @@ class SalesInvoiceReportTest extends TestCase {
             ->where('kpi.0.value', 1)
             ->where('kpi.2.value', 200)
             ->where('consistency', null));
+    }
+
+    #[Test]
+    public function pengguna_berbatas_hanya_melihat_invoice_cabang_miliknya_di_tabel_kpi_dan_ekspor(): void {
+        $own    = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other  = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $mine   = $this->reportSalesInvoice(1000, 0)->id;
+        $theirs = $this->reportSalesInvoice(500, 0)->id;
+        DB::table('sales_invoices')->where('id', $mine)->update(['branch_id' => $own->id]);
+        DB::table('sales_invoices')->where('id', $theirs)->update(['branch_id' => $other->id]);
+        $limited = User::factory()->create();
+        $limited->branches()->attach($own->id);
+        $limited->forceFill(['default_branch_id' => $own->id])->save();
+        BranchScopeCache::forget();
+
+        $response = $this->actingAs($limited)->withSession(['currentBranch' => $own->id])->withModelAccess(SalesInvoice::class)->get(route('reports.salesInvoice'));
+
+        $response->assertOk();
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Report/SalesInvoice')
+            ->where('kpi.0.value', 1)
+            ->where('kpi.2.value', 1000)
+            ->where('consistency', null));
+
+        // Ekspor memakai filter yang sama dengan tabel dan KPI.
+        $exported = SalesInvoiceFilter::fromValues([])->applyTo(SalesInvoiceReportRow::query())->pluck('id')->all();
+        $this->assertSame([$mine], $exported);
+
+        // Rute ekspor sungguhan (CSV): hanya baris faktur cabang pengguna.
+        $csv = $this->actingAs($limited)->withSession(['currentBranch' => $own->id])->withModelAccess(SalesInvoice::class)
+            ->get(route('reports.export', ['report' => 'sales_invoice', 'format' => 'csv']));
+        $csv->assertOk();
+        $this->assertStringContainsString(SalesInvoice::withoutGlobalScopes()->findOrFail($mine)->code, $csv->getContent());
+        $this->assertStringNotContainsString(SalesInvoice::withoutGlobalScopes()->findOrFail($theirs)->code, $csv->getContent());
     }
 
     #[Test]

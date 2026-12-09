@@ -10,6 +10,7 @@ use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Model;
 use App\Services\Core\Approval\ApprovalAccessService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,7 +33,7 @@ class ApprovalInstanceController extends Controller {
         $user    = $request->user();
         $roleIds = $user->roles->pluck('id');
 
-        ApprovalInstanceStep::query()
+        $steps = ApprovalInstanceStep::query()
             ->whereNot('status', 'waiting')
             ->whereNot('status', 'skipped')
             ->where(function (Builder $query) use ($user, $roleIds) {
@@ -70,8 +71,10 @@ class ApprovalInstanceController extends Controller {
                     })
                     // histori: sudah acted_by user ini
                     ->orWhere('acted_by_id', $user->id);
-            })
-            ->dataTable($request);
+            });
+        // Langkah dokumen finance cabang lain tidak tampil bagi pengguna yang dibatasi cabang (P3).
+        app(FinanceBranchAccess::class)->scopeApprovalSteps($steps);
+        $steps->dataTable($request);
 
         return Inertia::render('Core/ApprovalInstanceIndex');
     }
@@ -316,6 +319,11 @@ class ApprovalInstanceController extends Controller {
     public function decision(ApprovalDecisionRequest $request, ApprovalInstanceStep $approvalInstanceStep) {
         $data     = $request->validated();
         $decision = $data['decision'];
+
+        // Batas cabang dokumen finance (P3): diperiksa pada SETIAP langkah, bukan hanya saat onApproved() di langkah
+        // terakhir, dari kolom tersimpan sebelum langkah mana pun berubah.
+        $instance = $approvalInstanceStep->approvalInstance;
+        app(FinanceBranchAccess::class)->assertApprovalDocumentAccessible($instance?->document_type, $instance?->document_id);
 
         if (! $approvalInstanceStep->canBeDecidedBy($request->user())) {
             // Bukan kandidat sama sekali: tolak. Kandidat yang mengklik ulang / membuka halaman

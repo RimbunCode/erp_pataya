@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances;
 
+use App\Models\Core\Branch;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model as BaseModel;
 use App\Models\User\User;
@@ -33,7 +34,10 @@ class PaymentEntryReferenceScheduleLookupTest extends TestCase {
 
         SalesInvoice::initPermissions();
         $this->withoutMiddleware();
-        $this->actingAs(User::factory()->create());
+        // Pengguna cabang utama: pemilih faktur finance berbatas cabang (P3) tidak menampilkan faktur bagi pengguna tanpa cabang.
+        $user = User::factory()->create();
+        $user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
+        $this->actingAs($user);
     }
 
     /**

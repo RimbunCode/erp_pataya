@@ -11,12 +11,13 @@ use App\Models\Purchase\Supplier;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\LimitsFinanceBranch;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseInvoice extends Model {
-    use DataTable, ExposesInvoicePrintTax, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
 
     protected $appends = [
         'withholding_amount',
@@ -132,11 +133,13 @@ class PurchaseInvoice extends Model {
         'base_currency_code' => [
             'hidden' => true,
         ],
-        'exchange_rate_id'     => ['ignore' => true],
-        'exchange_rate_type'   => ['ignore' => true],
-        'exchange_rate_date'   => ['ignore' => true],
-        'exchange_rate_source' => ['ignore' => true],
-        'amount_base_currency' => [
+        'exchange_rate_id'              => ['ignore' => true],
+        'exchange_rate_type'            => ['ignore' => true],
+        'exchange_rate_date'            => ['ignore' => true],
+        'exchange_rate_source'          => ['ignore' => true],
+        'exchange_rate_override_reason' => ['ignore' => true],
+        'exchange_rate_override_by_id'  => ['ignore' => true],
+        'amount_base_currency'          => [
             'hidden' => true,
         ],
         'outstanding_amount_base_currency' => [
@@ -177,6 +180,13 @@ class PurchaseInvoice extends Model {
             'type' => 'currency',
         ],
     ];
+
+    /**
+     * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (U-10-2; `InvoiceRateOverride`).
+     */
+    protected static function extraPermissions(): array {
+        return ['override_exchange_rate'];
+    }
 
     protected static function loadRelationsOnShow() {
         return [
@@ -305,7 +315,7 @@ class PurchaseInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown', 'credited_amount'];
+        return ['tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id'];
     }
 
     /**

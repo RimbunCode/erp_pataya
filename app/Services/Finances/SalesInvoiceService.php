@@ -44,6 +44,8 @@ use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Returns\ReturnedQuantityRestorer;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
@@ -62,7 +64,7 @@ use Symfony\Component\Uid\Ulid;
 class SalesInvoiceService implements SubmitableService {
     use HasDefaultDelete;
 
-    private function fillRelations(array $data) {
+    private function fillRelations(array $data, ?SalesInvoice $existing = null) {
         // `tax_breakdown` hanya ditulis `onApproved()` dan immutable sesudahnya (Requirement 5.3).
         unset($data['tax_breakdown']);
 
@@ -87,6 +89,12 @@ class SalesInvoiceService implements SubmitableService {
         $data = [...$data, ...app(DocumentExchangeRateResolver::class)->resolve($data['currency_code'], $data['date'] ?? null, $data['exchange_rate'] ?? null)];
 
         $data['return_against_id'] = $data['return_against']['id'] ?? null;
+
+        // Alasan hanya disimpan bila kursnya memang diketik berbeda dari master; pelakunya ditentukan server dan nilai dari
+        // input selalu ditimpa (U-10-2). Dinilai sesudah pihak, dokumen asal, dan faktur yang diretur terbentuk (N-1).
+        $reason                                = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
+        $data['exchange_rate_override_reason'] = ($data['exchange_rate_source'] ?? null) === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
+        $data['exchange_rate_override_by_id']  = app(InvoiceRateOverride::class)->recordedActor($existing, SalesInvoice::class, $data);
 
         return $data;
     }
@@ -248,10 +256,20 @@ class SalesInvoiceService implements SubmitableService {
         return $salesInvoice;
     }
 
+    /**
+     * Aksi atas dokumen cabang lain ditolak sebelum efek apa pun (P3); persetujuan tidak lewat controller dokumen, jadi
+     * pemeriksaan ada di service.
+     */
+    private function assertBranch(Model $salesInvoice): void {
+        app(FinanceBranchAccess::class)->assertCanActOn($salesInvoice, 'status', __('finances/salesInvoice.validation.branch_forbidden'));
+    }
+
     public function update(Model $salesInvoice, array $data): Model {
+        $this->assertBranch($salesInvoice);
+        unset($data['branch_id'], $data['branch']);
         $taxRules = $this->resolveTaxRules($data);
 
-        $salesInvoice->fillForUpdate($this->fillRelations($data), true);
+        $salesInvoice->fillForUpdate($this->fillRelations($data, $salesInvoice), true);
         $salesInvoice->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))
             ->delete();
@@ -325,6 +343,8 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function submit(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
+        app(InvoiceRateOverride::class)->assertRecorded($salesInvoice);
         DB::beginTransaction();
 
         $salesInvoice->update([
@@ -365,6 +385,8 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function onApproved(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
+        app(InvoiceRateOverride::class)->assertRecorded($salesInvoice);
         DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026).
@@ -754,6 +776,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function onRejected(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         $salesInvoice->update([
             'status' => FormStatus::REJECTED,
         ]);
@@ -762,6 +785,7 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     public function cancel(Model $salesInvoice): mixed {
+        $this->assertBranch($salesInvoice);
         DB::transaction(function () use ($salesInvoice): void {
             $assetLines = $this->assetLinesOf($salesInvoice);
             ApprovalInstance::lockForDocument($salesInvoice);

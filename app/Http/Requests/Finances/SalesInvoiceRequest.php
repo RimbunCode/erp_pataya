@@ -16,12 +16,14 @@ use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -52,7 +54,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'date'                           => ['required', 'date'],
             'sales_order.id'                 => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'sales_order.*'                  => ['nullable'],
-            'return_against.id'              => ['nullable', new ExistsExcludingTrashed('sales_invoices')],
+            'return_against.id'              => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],
             'customer.id'                    => ['required', new ExistsExcludingTrashed('customers')],
             'customer.*'                     => ['nullable'],
             'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches')],
@@ -78,6 +80,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                  => ExchangeRateInputRules::make(),
+            'exchange_rate_override_reason'  => ['nullable', 'string', 'max:500'],
             'external_note'                  => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),
@@ -89,6 +92,8 @@ class SalesInvoiceRequest extends BaseFormRequest {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
+
+            $this->validateRateOverride($validator);
 
             $rows     = (array) $this->input('items', []);
             $assetIds = $this->sourceAssetIdsOf($rows);
@@ -135,6 +140,30 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 $this->validateBillingTolerance($validator, $rows);
             }
         });
+    }
+
+    /**
+     * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
+     * dikelola `InvoiceRateOverride`.
+     */
+    private function validateRateOverride(Validator $validator): void {
+        $existing = $this->route('salesInvoice');
+        $problem  = app(InvoiceRateOverride::class)->check(
+            $existing instanceof SalesInvoice ? $existing : null,
+            SalesInvoice::class,
+            $this->input('currency.code'),
+            $this->input('date'),
+            $this->input('exchange_rate'),
+            $this->input('exchange_rate_override_reason'),
+            [
+                'customer_id'       => $this->input('customer.id'),
+                'return_against_id' => $this->input('return_against.id'),
+                'sales_order_id'    => $this->input('sales_order.id'),
+            ],
+        );
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], $problem[1]);
+        }
     }
 
     /**

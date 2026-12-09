@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -29,6 +30,7 @@ class GlPostingStatusControllerTest extends TestCase {
     use RefreshDatabase;
 
     private User $user;
+    private Branch $mainBranch;
 
     protected function setUp(): void {
         parent::setUp();
@@ -37,6 +39,9 @@ class GlPostingStatusControllerTest extends TestCase {
             QueryDetectorMiddleware::class,
         ]);
 
+        // Jawaban 404/403 di sini dirender lewat halaman galat Inertia: tes tidak boleh bergantung pada hasil `npm run build`.
+        $this->withoutVite();
+
         foreach (Schema::getTables() as $tableInfo) {
             $table = $tableInfo['name'];
             if (! Schema::hasColumn($table, 'is_example')) {
@@ -44,7 +49,7 @@ class GlPostingStatusControllerTest extends TestCase {
             }
         }
 
-        foreach ([User::class, FormatingSeries::class, GlPostingStatus::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, GlPostingStatus::class, PurchaseInvoice::class] as $model) {
             $model::initPermissions();
         }
 
@@ -56,8 +61,10 @@ class GlPostingStatusControllerTest extends TestCase {
             'updated_at' => now(),
         ]);
 
-        $this->user = User::factory()->create();
-        Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        // Pengguna cabang utama (tanpa batas cabang, M-7); pengguna berbatas dibuat per tes.
+        $this->user       = User::factory()->create();
+        $this->mainBranch = Branch::create(['name' => 'Main Branch', 'code' => 'MB', 'is_main_branch' => true]);
+        $this->user->branches()->attach($this->mainBranch->id);
 
         Auth::login($this->user);
     }
@@ -151,6 +158,7 @@ class GlPostingStatusControllerTest extends TestCase {
             'date'                    => now(),
             'credit_account_id'       => null,
             'expanse_head_account_id' => null,
+            'created_by_id'           => $this->user->id,
             'created_at'              => now(),
             'updated_at'              => now(),
         ]);
@@ -345,5 +353,109 @@ class GlPostingStatusControllerTest extends TestCase {
             ->post(route('gl-posting-statuses.retry', $glPostingStatus));
 
         $response->assertForbidden();
+    }
+
+    private function limitedUser(Branch $branch): User {
+        $user = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        $user->forceFill(['default_branch_id' => $branch->id])->save();
+
+        return $user;
+    }
+
+    private function failedStatusFor(?Branch $branch): GlPostingStatus {
+        $id = (string) Str::ulid();
+        DB::table('purchase_invoices')->insert([
+            'id'            => $id,
+            'date'          => now(),
+            'branch_id'     => $branch?->id,
+            'created_by_id' => $this->user->id,
+            'created_at'    => now(),
+            'updated_at'    => now(),
+        ]);
+
+        return GlPostingStatus::create([
+            'referenceable_type' => PurchaseInvoice::class,
+            'referenceable_id'   => $id,
+            'status'             => FormStatus::FAILED,
+            'retry_count'        => 2,
+            'last_error'         => 'Account not found',
+        ]);
+    }
+
+    private function retryAs(User $user, GlPostingStatus $status, ?string $currentBranch) {
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+        Auth::login($user);
+
+        return $this
+            ->withSession([...$this->sessionWithPermission(['select' => true, 'read' => true, 'write' => true]), 'currentBranch' => $currentBranch])
+            ->withCookie('lang', 'en')
+            ->actingAs($user)
+            ->post(route('gl-posting-statuses.retry', $status));
+    }
+
+    public function test_retry_for_limited_user_works_on_own_branch_document(): void {
+        Event::fake([PurchaseInvoiceGeneralLedgerPostingRequested::class]);
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $status = $this->failedStatusFor($own);
+
+        $this->retryAs($this->limitedUser($own), $status, $own->id)->assertRedirect();
+
+        $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
+        Event::assertDispatched(PurchaseInvoiceGeneralLedgerPostingRequested::class);
+    }
+
+    public function test_retry_for_limited_user_is_rejected_for_other_branch_document_without_changes(): void {
+        Event::fake([PurchaseInvoiceGeneralLedgerPostingRequested::class]);
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $status = $this->failedStatusFor($other);
+
+        $this->retryAs($this->limitedUser($own), $status, $own->id)->assertNotFound();
+
+        $fresh = $status->fresh();
+        $this->assertEquals(FormStatus::FAILED, $fresh->status);
+        $this->assertSame(2, $fresh->retry_count);
+        Event::assertNotDispatched(PurchaseInvoiceGeneralLedgerPostingRequested::class);
+    }
+
+    public function test_retry_answers_alike_for_other_branch_document_and_missing_document(): void {
+        $own     = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other   = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $foreign = $this->failedStatusFor($other);
+        $missing = GlPostingStatus::create([
+            'referenceable_type' => PurchaseInvoice::class,
+            'referenceable_id'   => (string) Str::ulid(),
+            'status'             => FormStatus::FAILED,
+        ]);
+        $user = $this->limitedUser($own);
+
+        $first  = $this->retryAs($user, $foreign, $own->id);
+        $second = $this->retryAs($user, $missing, $own->id);
+
+        $first->assertNotFound();
+        $second->assertNotFound();
+        $this->assertSame($first->getStatusCode(), $second->getStatusCode());
+    }
+
+    public function test_retry_for_limited_user_is_rejected_for_document_without_branch(): void {
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $status = $this->failedStatusFor(null);
+
+        $this->retryAs($this->limitedUser($own), $status, $own->id)->assertNotFound();
+
+        $this->assertEquals(FormStatus::FAILED, $status->fresh()->status);
+    }
+
+    public function test_retry_for_main_branch_user_works_on_any_branch_document(): void {
+        Event::fake([PurchaseInvoiceGeneralLedgerPostingRequested::class]);
+        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $status = $this->failedStatusFor($other);
+
+        $this->retryAs($this->user, $status, $this->mainBranch->id)->assertRedirect();
+
+        $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
     }
 }

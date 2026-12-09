@@ -185,6 +185,10 @@ class DataTableScope implements Scope {
      */
     public static function constrainToActiveBranch(Builder $query): void {
         $model = $query->getModel();
+        // Dokumen finance berbatas cabang milik pengguna (P3): irisan dengan aturan di bawah, bukan penggantinya.
+        if (\method_exists($model, 'constrainFinanceBranch')) {
+            $model::constrainFinanceBranch($query);
+        }
         if (! \method_exists($model, 'getBranchColumn')) {
             return;
         }

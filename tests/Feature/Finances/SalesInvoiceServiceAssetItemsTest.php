@@ -86,7 +86,10 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
             });
         }
 
-        Auth::login(User::factory()->create());
+        // Pengguna cabang utama: aksi service faktur berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $user = User::factory()->create();
+        $user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
+        Auth::login($user);
 
         $country        = Country::query()->find('IDN') ?? CountryFactory::new()->create(['code' => 'IDN']);
         $customer       = CustomerFactory::new()->create(['country_id' => $country->code]);

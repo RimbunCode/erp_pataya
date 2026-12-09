@@ -23,6 +23,7 @@ use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\Accounting\DeliveryNoteLineAmounts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,6 +52,13 @@ class GlPostingStatusController extends Controller {
     }
 
     public function retry(GlPostingStatus $glPostingStatus) {
+        // Cabang dokumen sumber diperiksa lebih dulu dari status, dan dijawab 404 seperti dokumen yang tidak ada, supaya
+        // pengguna berbatas cabang tidak dapat menebak keberadaan atau status dokumen cabang lain (M-7). Sumber dibaca
+        // dari kolom tersimpan tanpa global scope; relasi `referenceable` tersaring cabang sesi dan bisa bernilai null.
+        abort_unless(app(FinanceBranchAccess::class)->canAccessSource(
+            $glPostingStatus->getRawOriginal('referenceable_type'),
+            $glPostingStatus->getRawOriginal('referenceable_id'),
+        ), 404);
         abort_unless($glPostingStatus->status === FormStatus::FAILED, 422);
 
         $event = $this->resolveRetryEvent($glPostingStatus);

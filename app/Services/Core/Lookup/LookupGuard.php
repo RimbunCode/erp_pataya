@@ -26,6 +26,11 @@ final class LookupGuard {
         request()->attributes->set(self::ATTRIBUTE, true);
     }
 
+    /** Apakah request ini sedang menjalankan endpoint lookup umum (setelah `activate()`). */
+    public static function isActive(): bool {
+        return request()->attributes->get(self::ATTRIBUTE) === true;
+    }
+
     /**
      * @param  class-string  $model  model yang memakai `GuardsGenericLookup` atau punya `lookupRequiresSelectPermission()`
      */

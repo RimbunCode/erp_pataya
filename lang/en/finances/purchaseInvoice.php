@@ -14,6 +14,7 @@ return [
     'total'                                            => 'Total Price',
     'source'                                           => 'Source Warehouse',
     'exchange_rate'                                    => 'Exchange Rate',
+    'exchange_rate_override_reason'                    => 'Exchange Rate Override Reason',
     'currency'                                         => 'Currency',
     'currency.placeholder'                             => 'Select a Currency',
     'actions'                                          => [
@@ -115,5 +116,9 @@ return [
         'purchase_order_required'   => 'A Purchase Order is required to bill an item outside the PO.',
         'item_already_in_po'        => 'This item is already in the Purchase Order; choose it from the PO items instead.',
         'receipt_item_not_billable' => 'The Purchase Receipt row must be an approved receipt row outside the PO, from a receipt of this Purchase Order.',
+        'branch_forbidden'          => 'You do not have access to the branch of this purchase invoice. Switch to a branch you can access.',
+        'override_forbidden'        => 'You are not allowed to use an exchange rate that differs from the master rate on the document date. Use the master rate or ask an authorized user.',
+        'override_reason_required'  => 'Enter the reason for overriding the exchange rate.',
+        'override_unrecorded'       => 'The exchange rate on this document has no record of being typed by an authorized user together with a reason. Ask a user who is allowed to override rates to record it again, or use the master rate or the same rate as the source document.',
     ],
 ];

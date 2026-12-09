@@ -43,6 +43,7 @@ return [
         'manage_roles'            => 'Manage Roles',
         'manage_branches'         => 'Manage Branches',
         'manage_off_source_items' => 'Manage Off-Source Items',
+        'override_exchange_rate'  => 'Override Exchange Rate',
         'manage_rule_versions'    => 'Manage Tax Rule Versions',
     ],
 ];
