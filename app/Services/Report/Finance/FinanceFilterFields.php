@@ -14,12 +14,10 @@ use Illuminate\Support\Facades\DB;
  * modul pemiliknya; pilihan cabang hanya ada bila pengguna memang bebas memilih (U-5-2).
  */
 final class FinanceFilterFields {
-    /** Jumlah pilihan pihak pada filter buku besar pihak; pihak lain tetap terbuka lewat tautan. */
-    public const PARTY_OPTION_LIMIT = 500;
-
     public function __construct(
         private readonly FinanceBranchScope $branches,
         private readonly LedgerReferenceResolver $references,
+        private readonly PartySearch $partySearch,
     ) {}
 
     /**
@@ -117,31 +115,36 @@ final class FinanceFilterFields {
     }
 
     /**
-     * Buku besar pihak: pihak, rentang, dan cabang. Pilihan pihak hanya dengan izin modul pihaknya (U-5-7); tanpa izin,
-     * pihak yang dipilih lewat tautan tetap terbawa dan dapat dikosongkan.
+     * Buku besar pihak: pihak, rentang, dan cabang. Pihak dicari di server (U-5-37): isian hanya memuat beberapa pihak
+     * pertama, pihak yang sedang dipilih, dan alamat pencariannya. Pilihan pihak hanya dengan izin modul pihaknya (U-5-7);
+     * tanpa izin, pihak yang dipilih lewat tautan tetap terbawa dan dapat dikosongkan.
      *
      * @return list<array<string, mixed>>
      */
     public function partyStatement(PartyStatementFilter $filter, PermissionChecker $permissions): array {
-        $side     = $filter->side();
-        $selected = $filter->partyId();
-        $options  = [];
-        $label    = __("report.filter.{$side->value}_party");
-        if ($this->references->allowed($permissions, $side->partyClass(), Permission::Select)) {
-            // Satu lebih banyak dari batas, untuk mengetahui apakah daftarnya terpotong.
-            $options = $this->parties($side->partyClass(), $filter->branchId(), self::PARTY_OPTION_LIMIT + 1);
-            if (\count($options) > self::PARTY_OPTION_LIMIT) {
-                array_pop($options);
-                $label = __('report.finance.party_statement.party_limited', ['label' => $label, 'limit' => self::PARTY_OPTION_LIMIT]);
-            }
+        $side       = $filter->side();
+        $selected   = $filter->partyId();
+        $options    = [];
+        $truncated  = false;
+        $searchable = $this->references->allowed($permissions, $side->partyClass(), Permission::Select);
+        if ($searchable) {
+            ['options' => $options, 'truncated' => $truncated] = $this->partySearch->search($side, null, $filter->branchId(), $permissions);
         }
         if ($selected !== null && ! \in_array($selected, array_column($options, 'value'), true)) {
             $name      = app(PartyDirectory::class)->names($side, [$selected], $permissions)[$selected] ?? $selected;
             $options[] = ['value' => $selected, 'label' => $name];
         }
 
+        $party = $this->select('party_id', __("report.filter.{$side->value}_party"), $options);
+        if ($searchable) {
+            // `search`: isian mencari ke alamat ini (kata kunci `q`, cabang `branch_id`) alih-alih menyaring `options`.
+            $party['type']      = 'search';
+            $party['searchUrl'] = route($side->statementRoute() . '.parties');
+            $party['truncated'] = $truncated;
+        }
+
         return [
-            $this->select('party_id', $label, $options),
+            $party,
             ...$this->withDefaults($this->period(), $filter->defaults(), ['date_from' => ['date_to'], 'date_to' => ['date_from']]),
             ...$this->branch(),
         ];
@@ -293,10 +296,9 @@ final class FinanceFilterFields {
      * Pihak yang muncul di buku besar pada cabang efektif.
      *
      * @param  class-string  $model  salah satu `LedgerReferenceResolver::PARTY_MODELS`
-     * @param  int|null  $limit  null = semua
      * @return list<array{value: string, label: string}> urut nama
      */
-    private function parties(string $model, ?string $branchId, ?int $limit = null): array {
+    private function parties(string $model, ?string $branchId): array {
         $inLedger = DB::table('general_ledgers')
             ->select('partyable_id')
             ->whereNull('deleted_at')
@@ -304,7 +306,6 @@ final class FinanceFilterFields {
             ->when($branchId !== null, fn (Builder $query) => $query->where('branch_id', $branchId));
 
         return $model::query()->whereIn('id', $inLedger)->orderBy('name')->orderBy('id')
-            ->when($limit !== null, fn ($query) => $query->limit($limit))
             ->get()
             ->map(fn ($party) => ['value' => (string) $party->getKey(), 'label' => (string) $party->name])->values()->all();
     }
