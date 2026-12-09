@@ -13,6 +13,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceiptOffPoItem;
 use App\Traits\ComputesLegacyInvoiceItemAmounts;
 use App\Traits\ExposesInvoiceItemTaxes;
+use App\Traits\GuardsInvoiceChildLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseInvoiceItem extends Model {
-    use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, HasUlids, SoftDeletes;
+    use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, GuardsInvoiceChildLookup, HasUlids, SoftDeletes;
 
     /** Kolom harga satuan dan keberadaan kolom `amount` (dipakai `ComputesLegacyInvoiceItemAmounts`). */
     public const LEGACY_PRICE_COLUMN = 'rate';
