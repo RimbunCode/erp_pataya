@@ -9,6 +9,8 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\AssetCategory;
 use App\Models\Core\ApprovalScheme;
 use App\Models\Core\SavedFilter;
+use App\Models\Inventory\Category;
+use App\Models\Inventory\Item;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +31,7 @@ class FilterTemplateControllerTest extends TestCase {
         ]);
 
         // Global scope HasExampleData butuh kolom is_example (ditambah via initPermissions di prod).
-        foreach (['users', 'approval_schemes', 'saved_filters', 'preferences', 'asset_categories'] as $tbl) {
+        foreach (['users', 'approval_schemes', 'saved_filters', 'preferences', 'asset_categories', 'items', 'categories'] as $tbl) {
             if (Schema::hasTable($tbl) && ! Schema::hasColumn($tbl, 'is_example')) {
                 Schema::table($tbl, fn ($t) => $t->boolean('is_example')->default(false));
             }
@@ -480,5 +482,23 @@ class FilterTemplateControllerTest extends TestCase {
         $this->actingAs($user)->withSession($session)
             ->postJson(route('filterTemplates.preview'), ['model' => AssetCategory::class, 'filter' => ['root' => ['k' => 'and', 'c' => []]]])
             ->assertStatus(403);
+    }
+
+    /**
+     * Filter yang menjangkau model lain lewat relasi mengikuti aturan yang sama dengan sumber widget: model yang dijangkau
+     * wajib boleh dibaca penuh pengguna, kalau tidak preview ditolak (bukan dihitung tanpa item itu).
+     */
+    public function test_preview_rejects_a_filter_through_a_relation_to_a_model_the_user_cannot_read(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(Item::class, 'Items');
+        $this->registerPermission(Category::class, 'Categories');
+        $payload = ['model' => Item::class, 'filter' => ['root' => ['k' => 'and', 'c' => ['x' => ['k' => 'category.name', 'o' => 'matches', 'v' => 'a']]]]];
+
+        $this->actingAs($user)->withSession($this->permissionsWithTarget(['read' => true], Item::class))
+            ->postJson(route('filterTemplates.preview'), $payload)->assertStatus(403);
+
+        $session                                 = $this->permissionsWithTarget(['read' => true], Item::class);
+        $session['permissions'][Category::class] = [0 => [['model' => Category::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
+        $this->actingAs($user)->withSession($session)->postJson(route('filterTemplates.preview'), $payload)->assertOk();
     }
 }

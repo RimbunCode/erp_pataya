@@ -11,6 +11,7 @@ use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\WidgetSource\FilterAccess;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -135,7 +136,10 @@ class FilterTemplateController extends Controller {
 
         $query = $model::query();
         WidgetSourceAccess::constrainToCreator($query, WidgetSourceAccess::creatorScope($request, $model));
-        $tree = $request->input('filter') ?? ['root' => ['k' => 'and', 'c' => []]];
+        // Filter yang menjangkau model lain lewat relasi: model itu wajib boleh dibaca penuh (aturan yang sama dengan
+        // Number Card dan Chart); bila tidak, preview ditolak.
+        ['tree' => $tree, 'denied' => $denied] = FilterAccess::sanitize($model, $request->input('filter') ?? ['root' => ['k' => 'and', 'c' => []]], $request);
+        abort_if($denied, 403);
         (new FilterEvaluator($columns))->apply($query, $tree);
 
         if ($sort = $request->input('sort')) {
