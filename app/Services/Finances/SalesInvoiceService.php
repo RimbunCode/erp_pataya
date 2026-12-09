@@ -359,7 +359,7 @@ class SalesInvoiceService implements SubmitableService {
                 'invoice_portion'           => 100,
                 'paid_amount'               => 0,
                 'for_internal'              => false,
-                'due_date'                  => now()->addDays(30),
+                'due_date'                  => app(InvoiceDefaultDueDate::class)->for($salesInvoice->date),
                 'exchange_rate'             => $salesInvoice->exchange_rate ?? 1,
                 'currency_code'             => $salesInvoice->currency_code,
                 'base_currency_code'        => $salesInvoice->base_currency_code,

@@ -350,7 +350,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 'invoice_portion'           => 100,
                 'paid_amount'               => 0,
                 'for_internal'              => false,
-                'due_date'                  => now()->addDays(30),
+                'due_date'                  => app(InvoiceDefaultDueDate::class)->for($purchaseInvoice->date),
                 'exchange_rate'             => $purchaseInvoice->exchange_rate ?? 1,
                 'currency_code'             => $purchaseInvoice->currency_code,
                 'base_currency_code'        => $purchaseInvoice->base_currency_code,

@@ -125,6 +125,33 @@ describe("document defaults", () => {
     expect(result[0].discount_date).toEqual(result[0].due_date);
   });
 
+  it("counts tiered terms from the invoice date, not from today", () => {
+    const invoiceDate = new Date("2020-03-01T00:00:00.000Z");
+    const result = paymentTemplateToSchedule(
+      {
+        items: [
+          {
+            due_date_based_on: "days_after_invoice_date",
+            credit_period: 30,
+            invoice_portion: 50,
+          },
+          {
+            due_date_based_on: "days_after_invoice_date",
+            credit_period: 60,
+            invoice_portion: 50,
+          },
+        ],
+      },
+      invoiceDate,
+    );
+
+    expect(result.map((row) => row.due_date)).toEqual([
+      new Date("2020-03-31T00:00:00.000Z"),
+      new Date("2020-04-30T00:00:00.000Z"),
+    ]);
+    expect(invoiceDate).toEqual(new Date("2020-03-01T00:00:00.000Z"));
+  });
+
   it("applies resolved defaults without replacing edited or source values", () => {
     const moduleDefaults = {
       tax: { id: "module-tax", rate: 11 },
