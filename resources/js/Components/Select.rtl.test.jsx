@@ -196,7 +196,8 @@ describe("Select", () => {
       const input = screen.getByRole("combobox");
       await user.click(input);
       await user.type(input, "zzz");
-      await user.tab();
+      // Klik di luar (Tab pada teks yang kotor menulis nama opsi yang disorot lebih dulu).
+      await user.click(document.body);
 
       expect(onValueChange).not.toHaveBeenCalled();
       expect(input).toHaveValue("Beta");

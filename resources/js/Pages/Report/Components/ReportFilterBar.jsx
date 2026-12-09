@@ -19,6 +19,8 @@ import {
 const ALL_OPTION = "__all__";
 
 const SEARCH_DEBOUNCE_MS = 300;
+// Identitas tetap untuk isian tanpa `options`, agar daftar turunan tidak berganti tiap render.
+const NO_OPTIONS = [];
 
 // Isian bertipe `search` (mis. pihak pada buku besar pihak): pilihan dicari di server lewat `field.searchUrl`
 // sehingga tidak ada daftar besar di klien. `field.options` hanya memuat beberapa pilihan pertama dan pilihan yang
@@ -48,21 +50,24 @@ function SearchField({ field, id, current, branch, onChange }) {
 
   useEffect(() => cancel, []);
 
-  const base = fetched?.options ?? field.options ?? [];
+  const base = fetched?.options ?? field.options ?? NO_OPTIONS;
   const truncated = fetched ? fetched.truncated : (field.truncated ?? false);
   // Server selalu menyertakan pihak terpilih pada `field.options` (labelnya juga bila id datang dari URL).
   const selected =
     current === ""
       ? undefined
-      : (field.options ?? []).find((option) => option.value === current);
-  // Pilihan yang sedang dipakai selalu ikut, agar labelnya tidak hilang saat hasil pencarian berganti. Daftar harus
-  // stabil antar render: `Select` mengembalikan teks isian ke label pilihan setiap kali daftarnya berganti identitas.
+      : (field.options ?? NO_OPTIONS).find(
+          (option) => option.value === current,
+        );
+  // Daftar awal memuat pihak terpilih agar labelnya tampil. Sesudah ada hasil pencarian, daftar hanya berisi hasil itu
+  // (supaya "tidak ditemukan" benar); labelnya kembali saat daftar ditutup dan hasil dibersihkan. Daftar harus stabil
+  // antar render: `Select` mengembalikan teks isian ke label pilihan setiap kali daftarnya berganti identitas.
   const options = useMemo(
     () =>
-      selected && !base.some((option) => option.value === selected.value)
+      !fetched && selected && !base.some((o) => o.value === selected.value)
         ? [...base, selected]
         : base,
-    [base, selected],
+    [base, fetched, selected],
   );
 
   function search(keyword) {

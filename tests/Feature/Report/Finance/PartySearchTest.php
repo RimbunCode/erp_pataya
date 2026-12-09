@@ -76,6 +76,11 @@ class PartySearchTest extends TestCase {
         $this->assertSame([$percent], array_column($this->search('50%')['options'], 'value'));
         $this->assertSame([$bang], array_column($this->search('!')['options'], 'value'));
         $this->assertSame([], $this->search('\\')['options']);
+
+        // Garis miring terbalik dicocokkan literal (ESCAPE eksplisit, bukan escape bawaan MySQL).
+        $backslash = $this->namedCustomerWithLine('Arsip C:\\Data');
+        $this->assertSame([$backslash], array_column($this->search('\\')['options'], 'value'));
+        $this->assertSame([$backslash], array_column($this->search('C:\\D')['options'], 'value'));
     }
 
     public function test_the_result_count_is_limited_and_marked_truncated(): void {

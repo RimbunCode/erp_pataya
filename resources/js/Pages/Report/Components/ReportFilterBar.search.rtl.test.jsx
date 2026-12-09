@@ -347,4 +347,76 @@ describe("ReportFilterBar: isian pencarian pihak", () => {
     expect(await screen.findByText("Andalas")).toBeInTheDocument();
     expect(screen.queryByText(/Utama/)).not.toBeInTheDocument();
   });
+
+  it("dengan pihak terpilih, teks yang diketik tidak ditimpa saat hasil datang", async () => {
+    const user = userEvent.setup({ delay: null });
+    axiosGet.mockResolvedValue(found);
+    render(
+      <ReportFilterBar fields={[partyField()]} values={{ party_id: "c1" }} />,
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    await user.type(input, "Zah");
+    expect(input).toHaveValue("AndalasZah");
+    await screen.findByText(/Utama/);
+
+    expect(input).toHaveValue("AndalasZah");
+  });
+
+  it("dengan pihak terpilih, mengetik label persis lalu keluar memilih opsi itu", async () => {
+    const user = userEvent.setup({ delay: null });
+    axiosGet.mockResolvedValue({
+      data: { options: [{ value: "c2", label: "Bahari" }], truncated: false },
+    });
+    render(
+      <>
+        <ReportFilterBar fields={[partyField()]} values={{ party_id: "c1" }} />
+        <button type="button">di luar</button>
+      </>,
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    await user.clear(input);
+    await user.type(input, "bahari");
+    await waitFor(() => expect(axiosGet).toHaveBeenCalled());
+    await waitFor(() => expect(axiosGet).toHaveBeenCalledTimes(1));
+    await wait(50);
+    expect(input).toHaveValue("bahari");
+    await user.click(screen.getByRole("button", { name: "di luar" }));
+
+    expect(routerGet).toHaveBeenCalledTimes(1);
+    expect(routerGet.mock.calls[0][1]).toEqual({ party_id: "c2" });
+  });
+
+  it("dengan pihak terpilih, pencarian tanpa hasil tetap mengumumkan tidak ditemukan", async () => {
+    const user = userEvent.setup({ delay: null });
+    axiosGet.mockResolvedValue({ data: { options: [], truncated: false } });
+    render(
+      <ReportFilterBar fields={[partyField()]} values={{ party_id: "c1" }} />,
+    );
+
+    await user.click(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "qq");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "TR:report.filter.party_search_empty",
+      ),
+    );
+  });
+
+  it("Escape menutup daftar tanpa mengubah filter", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ReportFilterBar fields={[partyField()]} values={{}} />);
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
+    await user.keyboard("{Escape}");
+
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(routerGet).not.toHaveBeenCalled();
+  });
 });

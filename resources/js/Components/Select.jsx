@@ -211,6 +211,9 @@ const Select = memo(
     //   }
     // }, [_options]);
     useEffect(() => {
+      // Mode remote: daftar berganti identitas tiap hasil pencarian datang; teks yang sedang diketik tidak ditimpa.
+      if (remote && isDirty) return;
+
       if (option) {
         setSearch(option.label);
       } else if (!open) {
@@ -252,6 +255,11 @@ const Select = memo(
     }, [remote, open, highlightedValue, options]);
 
     const onInputKeyDown = (e) => {
+      // Mode remote: Escape menutup daftar (isian yang kotor dikembalikan oleh efek penutupan).
+      if (remote && e.key == "Escape" && open) {
+        setOpen(false);
+        return;
+      }
       if (e.key == "Enter" && open) return;
       if (
         e.ctrlKey ||

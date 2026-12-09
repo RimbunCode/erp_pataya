@@ -23,7 +23,8 @@ final class PartySearch {
 
     /**
      * Karakter escape LIKE; dipilih agar sama pada MySQL dan SQLite. Pada SQL ditulis sebagai teks konstan (`escape '!'`),
-     * bukan parameter: klausa ESCAPE harus konstan dan tidak boleh bergantung pada dukungan placeholder MySQL.
+     * bukan parameter: klausa ESCAPE harus konstan dan tidak boleh bergantung pada dukungan placeholder MySQL. SQL dan pola
+     * disusun dari konstanta yang sama; nilainya konstanta kode, bukan input.
      */
     private const ESCAPE = '!';
 
@@ -48,7 +49,7 @@ final class PartySearch {
         $keyword = trim((string) $keyword);
         $rows    = $class::query()
             ->whereIn('id', $inLedger)
-            ->when($keyword !== '', fn ($query) => $query->whereRaw("name like ? escape '!'", [self::pattern($keyword)]))
+            ->when($keyword !== '', fn ($query) => $query->whereRaw("name like ? escape '" . self::ESCAPE . "'", [self::pattern($keyword)]))
             ->orderBy('name')->orderBy('id')
             // Satu lebih banyak dari batas, untuk mengetahui apakah hasilnya terpotong.
             ->limit($limit + 1)
