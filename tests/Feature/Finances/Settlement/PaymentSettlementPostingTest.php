@@ -67,6 +67,18 @@ class PaymentSettlementPostingTest extends TestCase {
         $this->assertSame(0, DB::table('general_ledgers')->where('journal_id', $journal->id)->where('account_id', '!=', $this->receivable->id)->whereNotNull('partyable_id')->count());
     }
 
+    public function test_p8_the_settlement_control_line_keeps_the_rate_trace_of_the_invoice(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $rate    = $this->makeRate('USD', 'IDR', '15500', '2026-11-01');
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['exchange_rate_id' => $rate->id]);
+
+        $payment = $this->approve($this->receipt($invoice, 1000, '15800'));
+
+        $control = DB::table('general_ledgers')->where('journal_id', $this->journalOf($payment)->id)->where('account_id', $this->receivable->id)->first();
+        $this->assertSame('USD', $control->foreign_currency_code);
+        $this->assertSame((string) $rate->id, (string) $control->exchange_rate_id, 'Baris piutang pelunasan valas menunjuk kurs master yang dipakai invoice.');
+    }
+
     public function test_g2_receipt_at_a_lower_rate_books_a_realized_loss(): void {
         $invoice = $this->bookedSalesInvoice(1000, '15500');
 
