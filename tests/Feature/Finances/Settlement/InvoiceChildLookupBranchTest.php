@@ -220,10 +220,13 @@ class InvoiceChildLookupBranchTest extends TestCase {
      * @param  class-string  $model
      */
     #[DataProvider('restrictedChildRoutes')]
-    public function test_invoice_child_rows_of_a_user_without_chosen_branch_stay_within_owned_branches(string $model, string $property, string $route, string $path): void {
+    public function test_invoice_child_rows_of_a_user_without_chosen_branch_are_empty_like_the_listing(string $model, string $property, string $route, string $path): void {
+        // Aturan listing gagal-tertutup (SEC-5): tanpa cabang terpilih pengguna berbatas tidak mendapat baris apa pun, baik
+        // milik cabangnya sendiri maupun cabang lain. Ini berbeda dari daftar status posting GL (bagian C), yang memakai
+        // cabang bawaan lewat `FinanceBranchAccess`; perbedaannya dicatat di decision log.
         $ids = array_column($this->http($this->limited, null, $this->everything())->postJson(route($route), ['model' => $model])->assertOk()->json($path), 'id');
 
-        $this->assertNotContains($this->{$property}['B'], $ids);
+        $this->assertSame([], $ids);
     }
 
     /**
@@ -389,26 +392,32 @@ class InvoiceChildLookupBranchTest extends TestCase {
 
     // ---- Biaya query ----------------------------------------------------------------------------------------------
 
+    /**
+     * Jumlah seluruh query permintaan: selisihnya terhadap pengguna cabang utama (tanpa penyaring induk) tidak boleh
+     * bertambah ketika baris bertambah. Pemuatan relasi per baris yang sudah ada sebelum perubahan ini sama untuk kedua
+     * pengguna, sehingga tidak ikut dihitung sebagai selisih.
+     */
     public function test_the_child_scope_does_not_add_a_query_per_row(): void {
-        // Yang dihitung hanya query penyaring induk (subquery `exists`); pemuatan relasi per baris di luar penyaring itu ada
-        // sebelum perubahan ini dan bukan bagian pengujian ini.
-        $count = function (): int {
+        $total = function (User $user, string $branchId): int {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            $this->http($this->limited, $this->branchA->id, $this->everything())->postJson(route('model'), ['model' => SalesInvoiceItem::class])->assertOk();
-            $queries = count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'exists')));
+            $this->http($user, $branchId, $this->everything())->postJson(route('model'), ['model' => SalesInvoiceItem::class])->assertOk();
+            $queries = count(DB::getQueryLog());
             DB::disableQueryLog();
 
             return $queries;
         };
+        $overhead = fn (): int => $total($this->limited, $this->branchA->id) - $total($this->user, $this->branch->id);
 
-        $baseline = $count();
+        // Pemanasan: query sekali per proses (skema, pengaturan awal) tidak boleh masuk hitungan.
+        $overhead();
+        $baseline = $overhead();
         $this->assertGreaterThan(0, $baseline);
         foreach (range(1, 5) as $unused) {
             SalesInvoiceItem::factory()->create(['sales_invoice_id' => $this->salesA->id, 'quantity' => 1, 'price' => 10]);
         }
 
-        $this->assertSame($baseline, $count());
+        $this->assertSame($baseline, $overhead());
     }
 
     /**
