@@ -1050,14 +1050,13 @@ class PurchaseInvoiceService implements SubmitableService {
      */
     public function onRejected(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
-        DB::beginTransaction();
-        $purchaseInvoice->update([
-            'status' => FormStatus::REJECTED,
-        ]);
-        // Termin otomatis yang belum tersentuh dibuang agar pengajuan ulang menghitung dari tanggal faktur terbaru.
-        app(InvoiceDefaultDueDate::class)->discardUntouched($purchaseInvoice);
-
-        DB::commit();
+        DB::transaction(function () use ($purchaseInvoice): void {
+            $purchaseInvoice->update([
+                'status' => FormStatus::REJECTED,
+            ]);
+            // Termin otomatis yang belum tersentuh dibuang agar pengajuan ulang menghitung dari tanggal faktur terbaru.
+            app(InvoiceDefaultDueDate::class)->discardUntouched($purchaseInvoice);
+        });
 
         return $purchaseInvoice;
     }

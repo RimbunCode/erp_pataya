@@ -99,6 +99,11 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         app(PurchaseInvoiceService::class)->submit($invoice);
     }
 
+    /** Nilai mentah yang diharapkan: pukul 12.00 zona perusahaan pada `$day`, dalam zona penyimpanan (`app.timezone`). */
+    private function storedNoon(string $day, string $companyTimezone): string {
+        return CarbonImmutable::parse("{$day} 12:00:00", $companyTimezone)->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i:s');
+    }
+
     /** Hari jatuh tempo jadwal dalam zona waktu perusahaan (cara umur membacanya). */
     private function dueDays(SalesInvoice|PurchaseInvoice $invoice): array {
         $timezone = app(FiscalPeriodService::class)->companyTimezone();
@@ -156,9 +161,9 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
 
         $this->assertSame(['2026-12-31'], $this->dueDays($after), 'Hari faktur 1 Desember zona perusahaan.');
         $this->assertSame(['2026-12-30'], $this->dueDays($before), 'Hari faktur 30 November zona perusahaan.');
-        // Nilai mentah (zona penyimpanan UTC) mengunci aturan pukul 12.00 zona perusahaan: 12.00 WIB = 05.00 UTC.
-        $this->assertSame('2026-12-31 05:00:00', $after->paymentSchedules()->first()->getRawOriginal('due_date'));
-        $this->assertSame('2026-12-30 05:00:00', $before->paymentSchedules()->first()->getRawOriginal('due_date'));
+        // Nilai mentah (zona penyimpanan) mengunci aturan pukul 12.00 zona perusahaan (12.00 WIB = 05.00 UTC).
+        $this->assertSame($this->storedNoon('2026-12-31', 'Asia/Jakarta'), $after->paymentSchedules()->first()->getRawOriginal('due_date'));
+        $this->assertSame($this->storedNoon('2026-12-30', 'Asia/Jakarta'), $before->paymentSchedules()->first()->getRawOriginal('due_date'));
     }
 
     public function test_the_company_day_decides_for_a_timezone_behind_utc(): void {
@@ -180,7 +185,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $due = $invoice->paymentSchedules()->first()->due_date;
         $this->assertSame('2026-10-31', $due->copy()->setTimezone('Asia/Jakarta')->toDateString());
         $this->assertSame('2026-10-31', $due->copy()->setTimezone('UTC')->toDateString(), 'Pembacaan zona penyimpanan juga hari yang sama (selisih zona sampai 12 jam, seperti bookingDate).');
-        $this->assertSame('2026-10-31 05:00:00', $invoice->paymentSchedules()->first()->getRawOriginal('due_date'));
+        $this->assertSame($this->storedNoon('2026-10-31', 'Asia/Jakarta'), $invoice->paymentSchedules()->first()->getRawOriginal('due_date'));
     }
 
     public function test_a_schedule_filled_in_by_the_user_is_never_replaced(): void {
@@ -350,8 +355,10 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $invoice = $this->draftOf($class, '2026-10-01');
         $label   = $class === SalesInvoice::class ? 'Sales Invoice' : 'Purchase Invoice';
         $invoice->update(['code' => 'INV-AUTO-1']);
-        $this->addSchedule($invoice, 50, '2026-10-31 12:00:00', ['description' => "Auto generated from {$label} INV-AUTO-1"]);
-        $this->addSchedule($invoice, 50, '2026-11-30 12:00:00');
+        // Baris tampak-otomatis memenuhi semua syarat lain (porsi 100, belum dibayar); hanya syarat "tepat satu baris" yang
+        // menahan penghapusan.
+        $this->addSchedule($invoice, 100, '2026-10-31 12:00:00', ['description' => "Auto generated from {$label} INV-AUTO-1"]);
+        $this->addSchedule($invoice, 0, '2026-11-30 12:00:00');
 
         $this->rejectInvoice($invoice);
 
@@ -422,6 +429,28 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $this->assertSame(['2026-10-31'], $this->dueDays($revision), 'Termin otomatis disalin apa adanya.');
         $this->assertSame(1, $revision->paymentSchedules()->count());
         $this->assertSame(1, $invoice->paymentSchedules()->count(), 'Dokumen asal tidak berubah.');
+    }
+
+    /**
+     * Karakterisasi: salinan termin otomatis pada revisi hasil amend bertuliskan kode dokumen asal, sedangkan revisi
+     * berkode lain, jadi saat revisi ditolak salinan itu tidak dibuang dan pengajuan ulang memakai jatuh tempo lama.
+     */
+    public function test_rejecting_an_amended_revision_does_not_discard_the_copied_automatic_schedule(): void {
+        $this->useTimezone('UTC');
+        $invoice = $this->draftSalesInvoice('2026-10-01');
+        $this->submitSales($invoice);
+
+        $revision = $invoice->fresh()->amend();
+        $this->assertNotSame($invoice->fresh()->code, $revision->code);
+        $this->submitSales($revision->fresh());
+        app(SalesInvoiceService::class)->onRejected($revision->fresh());
+
+        $this->assertSame(1, $revision->paymentSchedules()->count(), 'Salinan berkode dokumen asal tidak dibuang.');
+
+        $revision->fresh()->update(['date' => '2026-11-01', 'status' => [FormStatus::DRAFT]]);
+        $this->submitSales($revision->fresh());
+
+        $this->assertSame(['2026-10-31'], $this->dueDays($revision));
     }
 
     public function test_amending_a_purchase_invoice_copies_its_automatic_schedule_with_the_old_due_date(): void {

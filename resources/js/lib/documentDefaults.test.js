@@ -126,7 +126,7 @@ describe("document defaults", () => {
   });
 
   it("counts tiered terms from the invoice date, not from today", () => {
-    // Januari sampai awal Maret: tanpa pergantian DST di zona mesin mana pun yang umum, jadi hasilnya tetap.
+    // Dibandingkan sebagai selisih hari kalender lokal, jadi tidak bergantung pada zona waktu atau DST mesin.
     const invoiceDate = new Date("2021-01-01T00:00:00.000Z");
     const result = paymentTemplateToSchedule(
       {
@@ -146,10 +146,15 @@ describe("document defaults", () => {
       invoiceDate,
     );
 
-    expect(result.map((row) => row.due_date)).toEqual([
-      new Date("2021-01-31T00:00:00.000Z"),
-      new Date("2021-03-02T00:00:00.000Z"),
-    ]);
+    const calendarDaysBetween = (from, to) =>
+      Math.round(
+        (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) -
+          Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+          86400000,
+      );
+    expect(
+      result.map((row) => calendarDaysBetween(invoiceDate, row.due_date)),
+    ).toEqual([30, 60]);
     expect(invoiceDate).toEqual(new Date("2021-01-01T00:00:00.000Z"));
   });
 
