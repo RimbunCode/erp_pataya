@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Enums\DeskType;
 use App\Models\Core\Branch;
 use App\Models\Core\Desk;
+use App\Models\Core\Log;
 use App\Models\Finances\Account;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\StockEntry;
@@ -12,6 +13,7 @@ use App\Services\Core\BranchScopeCache;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
@@ -81,11 +83,17 @@ class LookupLedgerAccessTest extends TestCase {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => array_fill_keys($actions, true)]]];
         }
 
+        // Objek rute memegang controller yang sama selama satu tes; pada produksi tiap request membuat controller baru, jadi
+        // pemeriksaan di konstruktornya harus dijalankan ulang untuk tiap request tes.
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+
         return $this->withSession([
             'permissions'         => $permissions,
             'permissions_version' => '0|0|0|0',
             'currentBranch'       => $currentBranch ?? $this->branch->id,
-        ])->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($this->user);
+        ])->withCredentials()->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($this->user);
     }
 
     private function withLedgerSelect(?string $currentBranch = null): static {
@@ -225,6 +233,60 @@ class LookupLedgerAccessTest extends TestCase {
         $this->withLedgerSelect($this->mainBranch->id)->get(route('generalLedgers.show', $this->otherRow))->assertNotFound();
         $this->joinBranch($this->mainBranch);
         $this->withLedgerSelect($this->mainBranch->id)->get(route('generalLedgers.show', $this->otherRow))->assertOk();
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}> metode HTTP dan nama route per-record selain `show`
+     */
+    public static function recordRoutes(): array {
+        return [
+            'update'       => ['put', 'generalLedgers.update'],
+            'destroy'      => ['delete', 'generalLedgers.destroy'],
+            'add comment'  => ['post', 'generalLedgers.addComment'],
+            'add tag'      => ['post', 'generalLedgers.addTag'],
+            'add file'     => ['post', 'generalLedgers.addFile'],
+            'add assignee' => ['post', 'generalLedgers.addAssignee'],
+        ];
+    }
+
+    /**
+     * Route per-record selain `show` memakai batas cabang yang sama: baris cabang lain dijawab 404 seperti baris yang
+     * tidak ada, sebelum validasi isian dan sebelum apa pun berubah.
+     */
+    #[DataProvider('recordRoutes')]
+    public function test_record_routes_answer_not_found_for_rows_of_another_branch(string $method, string $route): void {
+        $grants = [GeneralLedger::class => ['select', 'read', 'write', 'delete']];
+
+        $logs = Log::query()->count();
+
+        // Cabang terpilih cabang utama yang bukan milik pengguna: pengikatan route sendiri tidak menyaring, jadi 404 ini
+        // berasal dari penjaga cabang pada controller.
+        $this->actingWith($grants, $this->mainBranch->id)->{$method}(route($route, $this->otherRow))->assertNotFound();
+        $this->actingWith($grants)->{$method}(route($route, $this->otherRow))->assertNotFound();
+        $this->assertNotNull(GeneralLedger::query()->find($this->otherRow->id));
+        $this->assertSame($logs, Log::query()->count());
+    }
+
+    public function test_record_routes_still_work_for_own_unassigned_and_main_branch_rows(): void {
+        $payload = ['comment' => 'catatan uji'];
+        $grants  = [GeneralLedger::class => ['select', 'read']];
+        $logs    = Log::query()->count();
+
+        $this->actingWith($grants)->post(route('generalLedgers.addComment', $this->ownRow), $payload)->assertRedirect();
+        $this->actingWith($grants)->post(route('generalLedgers.addComment', $this->unassignedRow), $payload)->assertRedirect();
+        $this->actingWith($grants)->post(route('generalLedgers.addComment', $this->otherRow), $payload)->assertNotFound();
+
+        $this->joinBranch($this->mainBranch);
+        $this->actingWith($grants, $this->mainBranch->id)->post(route('generalLedgers.addComment', $this->otherRow), $payload)->assertRedirect();
+        $this->assertSame($logs + 3, Log::query()->count());
+    }
+
+    public function test_bulk_delete_with_a_row_of_another_branch_answers_not_found(): void {
+        $this->actingWith([GeneralLedger::class => ['select', 'read', 'delete']])
+            ->deleteJson(route('generalLedgers.destroyMany'), ['ids' => [$this->ownRow->id, $this->otherRow->id]])
+            ->assertNotFound();
+
+        $this->assertSame(3, GeneralLedger::query()->count());
     }
 
     public function test_dashboard_quick_list_applies_the_same_branch_rule(): void {
