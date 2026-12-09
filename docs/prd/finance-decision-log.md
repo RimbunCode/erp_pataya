@@ -469,6 +469,13 @@ Temuan review independen 2026-12-05 yang sengaja belum dikerjakan:
 - Route per-record General Ledger selain `show` tidak memakai filter cabang.
 - ~~Chart dan number card menghitung agregat General Ledger lintas cabang, dan card yang dibagikan tidak mensyaratkan izin `select`.~~ Selesai di SEC-18 (2026-12-06). Catatan sinkron ke `feat/finance-engine`: cabang itu sudah memakai SEC-16 dan SEC-17, dan kalimat SEC-17 "chart dan number card ... tetap lintas cabang" perlu diselaraskan dengan SEC-18 (kartu dan chart sudah dibatasi cabang aktif dan izin). `AccountBalance` di cabang itu tidak punya `getColumns`, jadi kartu atasnya bernilai 0 (aman). Route warisan `resourceDetail` milik kartu dan chart (hapus, komentar, tag, file, penerima tugas) hanya menyentuh catatan kartu itu sendiri, bukan data sumber, dan tidak diubah.
 
+### Tugas lanjutan dasbor (bagian SEC-18, disetujui sebagai tugas lanjutan 4-5 Desember 2026, belum dikerjakan)
+
+Dicatat pada checkpoint Fase 4 (10 Desember 2026) supaya reviewer berikutnya tahu ini disengaja dan bukan temuan baru. Tidak ada keputusan baru; pemilik produk menyetujuinya sebagai tugas lanjutan pada 4-5 Desember 2026. Tanpa rincian eksploit.
+
+- **Props dasbor:** memuat ulang props dasbor di frontend setelah pengguna menyimpan dasbor (bukan hanya memakai id sementara sampai halaman dimuat ulang; lihat "Keterbatasan yang diketahui" di bagian perubahan SEC-18). Lingkup: frontend. Belum dikerjakan.
+- **Indeks unik `dashboards.desk_id`:** indeks unik pada kolom `desk_id` tabel `dashboards` lewat migration. Rincian (penanganan data ganda yang sudah ada, urutan deploy) belum ditulis dan harus dirinci sebelum dikerjakan. Belum dikerjakan.
+
 ## Penyimpangan dan Usulan Perubahan Spec
 
 Lima butir berikut: DV-A dan DV-B disahkan, DV-C diterima, DV-D disetujui opsi (a) pada 2026-11-03, DV-E disetujui 2026-11-04. DV-C diterima sebagai bentuk usulan; keputusan penanganan per bug disetujui 2026-11-03 (lihat Keputusan Penanganan per Bug). Teks spec yang terdampak (Requirement 3.2, 3.5, 4, dan 7.3) sudah disesuaikan pada tanggal perubahan masing-masing.
