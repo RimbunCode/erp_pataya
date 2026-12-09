@@ -21,8 +21,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Kurs ketikan pengguna: sama dengan kurs master -> jejak master; berbeda, atau master tidak ada -> diterima apa adanya
  * dengan jejak `source = manual_input` dan `exchange_rate_id` null (belum merujuk kurs master). Pembatasan override ke
- * pengguna ber-izin dengan alasan tercatat (Requirement 3.5) diterapkan di luar kelas ini: hanya Payment Entry selagi
- * sakelar pelunasan nyala (`PaymentRateOverride`); Sales/Purchase Invoice menyusul (keputusan 5 Desember 2026).
+ * pengguna ber-izin dengan alasan tercatat (Requirement 3.5) diterapkan di luar kelas ini selagi sakelar pelunasan
+ * nyala: `PaymentRateOverride` (Payment Entry) dan `InvoiceRateOverride` (Sales/Purchase Invoice, usulan U-10-2).
  */
 final class DocumentExchangeRateResolver {
     public const SOURCE_MANUAL_INPUT = 'manual_input';

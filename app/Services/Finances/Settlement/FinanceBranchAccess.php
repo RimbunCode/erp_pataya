@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Settlement;
 
+use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\User\User;
@@ -10,9 +11,12 @@ use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use WeakMap;
 
 /**
@@ -143,7 +147,8 @@ final class FinanceBranchAccess {
 
     /**
      * Cabang dokumen tersimpan. Argumen boleh berasal dari input pengguna; saat dibatasi, id yang tidak ditemukan sama
-     * dengan tidak boleh diakses (pesan galat tidak membedakan keduanya).
+     * dengan tidak boleh diakses (pesan galat tidak membedakan keduanya). Dibaca langsung dari tabel tanpa global scope,
+     * jadi hasilnya tidak bergantung pada cabang yang dipilih di sesi.
      *
      * @param  class-string<Model>  $class
      */
@@ -156,9 +161,194 @@ final class FinanceBranchAccess {
             return false;
         }
 
-        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value('branch_id');
+        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value($this->branchColumn($class));
 
         return $branchId !== null && \in_array((string) $branchId, $allowed, true);
+    }
+
+    /**
+     * Jalur HTTP untuk satu dokumen: lolos bila cabangnya boleh diakses. Bila tidak, jawabannya 404 seragam (sama dengan
+     * dokumen yang tidak ada). Pengecualian (keputusan pemilik produk 8 Desember 2026): pengguna yang memiliki cabang
+     * dokumen tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan yang bisa ditindaklanjuti, karena
+     * keberadaan dokumen di cabangnya sendiri bukan rahasia baginya.
+     *
+     * @param  class-string<Model>  $class
+     *
+     * @throws HttpResponseException|NotFoundHttpException
+     */
+    public function assertDocumentAccessible(string $class, mixed $id): void {
+        $this->assertDocumentsAccessible($class, [$id]);
+    }
+
+    /**
+     * Seperti `assertDocumentAccessible()` untuk banyak dokumen sekaligus (satu query, bukan satu per id).
+     *
+     * @param  class-string<Model>  $class
+     * @param  array<int|string, mixed>  $ids
+     *
+     * @throws HttpResponseException|NotFoundHttpException
+     */
+    public function assertDocumentsAccessible(string $class, array $ids): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        $clean = [];
+        foreach ($ids as $id) {
+            if (! \is_string($id) && ! \is_int($id)) {
+                throw new NotFoundHttpException;
+            }
+            $clean[(string) $id] = true;
+        }
+        $clean = array_keys($clean);
+        if ($clean === []) {
+            return;
+        }
+
+        $table  = (new $class)->getTable();
+        $column = $this->branchColumn($class);
+        $reach  = DB::table($table)->whereIn('id', $clean)->whereIn($column, $allowed)->count();
+        if ($reach === \count($clean)) {
+            return;
+        }
+
+        $user = Auth::user();
+        if ($allowed === [] && $user instanceof User) {
+            $owned = DB::table($table)->whereIn('id', $clean)->pluck($column)->all();
+            if (\count($owned) === \count($clean) && collect($owned)->every(fn ($branchId) => BranchAccess::owns($user, (string) $branchId))) {
+                $message = __('core/form.branchChoose');
+                if (request()->isMethodSafe() || request()->expectsJson()) {
+                    throw new HttpResponseException(request()->expectsJson() ? response()->json(['message' => $message], 403) : response($message, 403));
+                }
+
+                throw new HttpResponseException(back()->with('alert', ['message' => $message])->withErrors(['branch_id' => $message]));
+            }
+        }
+
+        throw new NotFoundHttpException;
+    }
+
+    /**
+     * Langkah keputusan persetujuan: dokumen yang diajukan lewat `ApprovalInstance` diperiksa menurut cabangnya sebelum
+     * langkah mana pun berubah (bukan hanya pada langkah terakhir). Jenis dokumen yang tidak berbatas cabang tidak
+     * dinilai di sini.
+     */
+    public function assertApprovalDocumentAccessible(mixed $type, mixed $id): void {
+        if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
+            return;
+        }
+        if (! method_exists($type, 'financeBranchLimited') || ! $type::financeBranchLimited()) {
+            return;
+        }
+
+        $this->assertDocumentAccessible($type, $id);
+    }
+
+    /**
+     * Id dokumen yang boleh dilihat dari kumpulan referensi satu jenis (mis. dokumen terhubung di sidebar), dalam satu
+     * query. Null = tidak ada pembatasan (jenis bukan dokumen finance berbatas cabang, atau pengguna tanpa batas).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>|null
+     */
+    public function accessibleIds(mixed $type, array $ids): ?array {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null || ! \is_string($type) || ! is_subclass_of($type, Model::class)
+            || ! method_exists($type, 'financeBranchLimited') || ! $type::financeBranchLimited()) {
+            return null;
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table((new $type)->getTable())
+            ->whereIn('id', $ids)
+            ->whereIn($this->branchColumn($type), $allowed)
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->all();
+    }
+
+    /**
+     * Jenis dokumen finance berbatas cabang (`LimitsFinanceBranch`) yang dinilai pada kotak masuk persetujuan. Jenis baru
+     * yang memakai trait itu perlu ditambahkan di sini.
+     *
+     * @var list<class-string<Model>>
+     */
+    private const BRANCH_LIMITED_DOCUMENTS = [SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class];
+
+    /**
+     * Saringan kotak masuk persetujuan: langkah milik dokumen finance cabang lain tidak ditampilkan kepada pengguna yang
+     * dibatasi cabang. Jenis dokumen yang tidak berbatas cabang tidak disentuh.
+     */
+    public function scopeApprovalSteps(EloquentBuilder $query): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        foreach (self::BRANCH_LIMITED_DOCUMENTS as $type) {
+            $reachable = DB::table((new $type)->getTable())->whereIn($this->branchColumn($type), $allowed)->select('id');
+            // Instance yang dihapus lunak tetap dinilai, supaya langkahnya tidak lolos saringan.
+            $query->whereNot(fn (EloquentBuilder $outside) => $outside->whereHas(
+                'approvalInstance',
+                fn (EloquentBuilder $instance) => $instance->withTrashed()->where('document_type', $type)->whereNotIn('document_id', $reachable),
+            ));
+        }
+    }
+
+    /**
+     * Dokumen sumber yang jenisnya tersimpan sebagai teks (mis. `referenceable_type` pada status posting). Hanya jenis
+     * dokumen berbatas cabang yang dinilai; jenis lain tidak punya cabang, jadi tidak dibatasi oleh aturan ini. Jenis
+     * yang bukan model dinilai tidak boleh diakses saat dibatasi.
+     */
+    public function canAccessSource(mixed $type, mixed $id): bool {
+        if ($this->allowedBranchIds() === null) {
+            return true;
+        }
+        if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
+            return false;
+        }
+        if (! method_exists($type, 'getBranchColumn')) {
+            return true;
+        }
+
+        return $this->canAccessDocument($type, $id);
+    }
+
+    /**
+     * Cabang dokumen finance baru: cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih (P2). Pengguna
+     * berbatas yang tidak punya cabang yang boleh diakses ditolak, sama dengan Payment Entry.
+     *
+     * @throws ValidationException pada `$field`
+     */
+    public function branchForNewDocument(string $field, string $message): ?string {
+        $branchId = $this->effectiveBranchId();
+        if (! $this->canAccess($branchId)) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        return $branchId;
+    }
+
+    /**
+     * Menolak aksi atas dokumen yang cabangnya tidak boleh diakses pengguna yang bertindak (galat validasi, tanpa nama
+     * cabang). Tanpa pengguna login (antrean, perintah server) tidak ada pembatasan.
+     *
+     * @throws ValidationException pada `$field`
+     */
+    public function assertCanActOn(Model $document, string $field, string $message): void {
+        if (! $this->canAccess($document->getAttribute('branch_id'))) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+    }
+
+    /**
+     * @param  class-string<Model>  $class
+     */
+    private function branchColumn(string $class): string {
+        return method_exists($class, 'getBranchColumn') ? $class::getBranchColumn() : 'branch_id';
     }
 
     /** Menyaring query menurut cabang yang boleh diakses. */

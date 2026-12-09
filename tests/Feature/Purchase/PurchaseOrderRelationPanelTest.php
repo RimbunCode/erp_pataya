@@ -3,6 +3,7 @@
 namespace Tests\Feature\Purchase;
 
 use App\Enums\FormStatus;
+use App\Models\Core\Branch;
 use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
@@ -79,6 +80,8 @@ class PurchaseOrderRelationPanelTest extends TestCase {
         CountryFactory::new()->create(['code' => 'IDN']);
 
         $this->user = User::factory()->create();
+        // Pengguna cabang utama: panel dokumen finance berbatas cabang (P3) menyembunyikan dokumen bagi pengguna tanpa cabang.
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->actingAs($this->user);
         $this->supplier  = SupplierFactory::new()->create();
         $this->warehouse = WarehouseFactory::new()->create();

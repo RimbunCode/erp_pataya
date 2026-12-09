@@ -4,6 +4,7 @@ namespace Tests\Feature\Finances;
 
 use App\Enums\FormStatus;
 use App\Events\Finances\PurchaseInvoiceGeneralLedgerPostingRequested;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
@@ -91,6 +92,8 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
 
         CountryFactory::new()->create(['code' => 'IDN']);
         $this->testUser = User::factory()->create();
+        // Pengguna cabang utama: aksi service faktur berbatas cabang (P3) menolak pengguna tanpa cabang.
+        $this->testUser->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
 
         $this->creditAccount = Account::create([
             'account_name'   => 'Accounts Payable',

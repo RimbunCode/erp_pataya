@@ -7,6 +7,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
@@ -14,12 +15,14 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
@@ -42,7 +45,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'date'                             => ['required', 'date'],
             'purchase_order.id'                => ['nullable', new ExistsExcludingTrashed('purchase_orders')],
             'purchase_order.*'                 => ['nullable'],
-            'return_against.id'                => ['nullable', new ExistsExcludingTrashed('purchase_invoices')],
+            'return_against.id'                => ['nullable', 'bail', new ExistsExcludingTrashed('purchase_invoices'), new AccessibleFinanceDocument(PurchaseInvoice::class)],
             'items'                            => ['required', 'array', 'min:1'],
             'items.*.id'                       => ['required', 'string'],
             'items.*.purchase_order_item.id'   => ['nullable', 'required_without_all:items.*.purchase_receipt_item.id,items.*.item.id', new ExistsExcludingTrashed('purchase_order_items')],
@@ -68,6 +71,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'supplier.*'                       => ['nullable'],
             'currency.code'                    => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                    => ExchangeRateInputRules::make(),
+            'exchange_rate_override_reason'    => ['nullable', 'string', 'max:500'],
             'external_note'                    => ['nullable', 'string'],
             'supplier_invoice'                 => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
@@ -80,6 +84,8 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
+
+            $this->validateRateOverride($validator);
 
             // Pajak wajib per baris (minimal satu) dan aturan kombinasi pajak majemuk, galat pada `items.{i}.taxes`.
             $rows = (array) $this->input('items', []);
@@ -107,6 +113,30 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 $this->validateBillingTolerance($validator, (array) $this->input('items', []));
             }
         });
+    }
+
+    /**
+     * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
+     * dikelola `InvoiceRateOverride`.
+     */
+    private function validateRateOverride(Validator $validator): void {
+        $existing = $this->route('purchaseInvoice');
+        $problem  = app(InvoiceRateOverride::class)->check(
+            $existing instanceof PurchaseInvoice ? $existing : null,
+            PurchaseInvoice::class,
+            $this->input('currency.code'),
+            $this->input('date'),
+            $this->input('exchange_rate'),
+            $this->input('exchange_rate_override_reason'),
+            [
+                'supplier_id'       => $this->input('supplier.id'),
+                'return_against_id' => $this->input('return_against.id'),
+                'purchase_order_id' => $this->input('purchase_order.id'),
+            ],
+        );
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], $problem[1]);
+        }
     }
 
     /**

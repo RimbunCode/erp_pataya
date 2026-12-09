@@ -26,6 +26,7 @@ return [
         'cancel'   => 'No',
         'submit'   => 'Yes',
     ],
+    'branchChoose'         => 'Choose one of your branches first (branch menu), then repeat this action.',
     'select'               => 'Select',
     'select.placeholder'   => 'Select an option',
     'all'                  => 'All',

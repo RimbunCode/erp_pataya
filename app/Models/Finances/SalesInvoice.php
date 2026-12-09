@@ -11,13 +11,14 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Finances\SalesInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\LimitsFinanceBranch;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesInvoice extends Model {
-    use DataTable, ExposesInvoicePrintTax, HasFactory, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, HasFactory, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
 
     public static string $service = SalesInvoiceService::class;
     public string $formComponent  = 'Finances/SalesInvoice/Form';
@@ -148,11 +149,13 @@ class SalesInvoice extends Model {
         'base_currency_code' => [
             'hidden' => true,
         ],
-        'exchange_rate_id'     => ['ignore' => true],
-        'exchange_rate_type'   => ['ignore' => true],
-        'exchange_rate_date'   => ['ignore' => true],
-        'exchange_rate_source' => ['ignore' => true],
-        'amount_base_currency' => [
+        'exchange_rate_id'              => ['ignore' => true],
+        'exchange_rate_type'            => ['ignore' => true],
+        'exchange_rate_date'            => ['ignore' => true],
+        'exchange_rate_source'          => ['ignore' => true],
+        'exchange_rate_override_reason' => ['ignore' => true],
+        'exchange_rate_override_by_id'  => ['ignore' => true],
+        'amount_base_currency'          => [
             'hidden' => true,
         ],
         'amount' => [
@@ -228,9 +231,10 @@ class SalesInvoice extends Model {
     /**
      * Izin tambahan: menambah baris di luar dokumen sumber (ItemVariant/Asset bebas) --
      * harga/pajak baris itu berasal dari input (spec delivery-note-sales-invoice-off-source-items).
+     * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (U-10-2; `InvoiceRateOverride`).
      */
     protected static function extraPermissions(): array {
-        return ['manage_off_source_items'];
+        return ['manage_off_source_items', 'override_exchange_rate'];
     }
 
     protected static function loadRelationsOnShow() {
@@ -343,7 +347,7 @@ class SalesInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown', 'credited_amount'];
+        return ['tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id'];
     }
 
     /**

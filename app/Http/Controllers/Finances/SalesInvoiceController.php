@@ -10,6 +10,8 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Utils;
@@ -105,6 +107,8 @@ class SalesInvoiceController extends Controller {
 
                     case 'salesInvoice':
                         $salesInvoice = SalesInvoice::find($split[1]);
+                        // Retur atas faktur cabang lain tidak boleh menyalin isinya (P3); dijawab 404 seperti faktur yang tidak ada.
+                        abort_unless($salesInvoice === null || app(FinanceBranchAccess::class)->canAccessDocument(SalesInvoice::class, $salesInvoice->id), 404);
                         if ($salesInvoice) {
                             $salesInvoiceTarget = SalesInvoice::where('return_against_id', $salesInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -150,6 +154,7 @@ class SalesInvoiceController extends Controller {
         $this->setBreadcrumbs('finances.salesInvoice.new');
 
         return Inertia::render('Finances/SalesInvoice/Show', [
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(SalesInvoice::class),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'defaultData'     => $defaultData ?? [],
             'defaults'        => app(DocumentDefaultsResolver::class)->defaultsFor(DefaultsDocumentType::SalesInvoice),
@@ -161,10 +166,10 @@ class SalesInvoiceController extends Controller {
      */
     public function store(SalesInvoiceRequest $request) {
         $data = $request->validated();
+        // Cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih; pengguna berbatas tanpa cabang yang boleh
+        // diakses ditolak sebelum apa pun ditulis (P2 dan P3).
+        $data['branch_id'] = app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/salesInvoice.validation.branch_forbidden'));
         DB::beginTransaction();
-
-        // branch dari session
-        $data['branch_id'] = $request->session()->get('currentBranch');
 
         $data['created_by_id'] = $request->user()->id;
 
@@ -185,6 +190,7 @@ class SalesInvoiceController extends Controller {
 
         return Inertia::render('Finances/SalesInvoice/Show', [
             ...app(AllocationPanel::class)->pageProps($salesInvoice),
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(SalesInvoice::class, $salesInvoice),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesInvoice'    => function () use ($salesInvoice) {
                 $salesInvoice->loadRelations();
@@ -199,6 +205,8 @@ class SalesInvoiceController extends Controller {
      */
     public function update(SalesInvoiceRequest $request, SalesInvoice $salesInvoice) {
         $data = $request->validated();
+        // Cabang dokumen tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
+        unset($data['branch_id'], $data['branch']);
         DB::beginTransaction();
 
         $this->service->update($salesInvoice, $data);
