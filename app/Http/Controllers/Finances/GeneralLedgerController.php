@@ -56,6 +56,8 @@ class GeneralLedgerController extends Controller {
             $ids[] = $value instanceof Model ? $value->getKey() : $value;
         }
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
+            // Batas yang sama dengan validasi hapus massal; ditolak di sini supaya daftar id panjang tidak sampai ke query.
+            abort_if(\count($request->input('ids')) > 500, 422);
             $ids = [...$ids, ...$request->input('ids')];
         }
         if ($ids === []) {

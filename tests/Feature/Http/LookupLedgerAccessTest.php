@@ -13,6 +13,7 @@ use App\Services\Core\BranchScopeCache;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -236,16 +237,22 @@ class LookupLedgerAccessTest extends TestCase {
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}> metode HTTP dan nama route per-record selain `show`
+     * @return array<string, array{0: string, 1: string, 2: bool}> metode HTTP, nama route per-record selain `show`, dan
+     *                                                             apakah route memuat parameter `{id}` tambahan
      */
     public static function recordRoutes(): array {
         return [
-            'update'       => ['put', 'generalLedgers.update'],
-            'destroy'      => ['delete', 'generalLedgers.destroy'],
-            'add comment'  => ['post', 'generalLedgers.addComment'],
-            'add tag'      => ['post', 'generalLedgers.addTag'],
-            'add file'     => ['post', 'generalLedgers.addFile'],
-            'add assignee' => ['post', 'generalLedgers.addAssignee'],
+            'update'          => ['put', 'generalLedgers.update', false],
+            'destroy'         => ['delete', 'generalLedgers.destroy', false],
+            'add comment'     => ['post', 'generalLedgers.addComment', false],
+            'edit comment'    => ['put', 'generalLedgers.editComment', true],
+            'remove comment'  => ['delete', 'generalLedgers.removeComment', true],
+            'add tag'         => ['post', 'generalLedgers.addTag', false],
+            'remove tag'      => ['delete', 'generalLedgers.removeTag', true],
+            'add file'        => ['post', 'generalLedgers.addFile', false],
+            'remove file'     => ['delete', 'generalLedgers.removeFile', true],
+            'add assignee'    => ['post', 'generalLedgers.addAssignee', false],
+            'remove assignee' => ['delete', 'generalLedgers.removeAssignee', true],
         ];
     }
 
@@ -254,15 +261,16 @@ class LookupLedgerAccessTest extends TestCase {
      * tidak ada, sebelum validasi isian dan sebelum apa pun berubah.
      */
     #[DataProvider('recordRoutes')]
-    public function test_record_routes_answer_not_found_for_rows_of_another_branch(string $method, string $route): void {
+    public function test_record_routes_answer_not_found_for_rows_of_another_branch(string $method, string $route, bool $hasChildId): void {
         $grants = [GeneralLedger::class => ['select', 'read', 'write', 'delete']];
+        $target = $hasChildId ? ['generalLedger' => $this->otherRow, 'id' => (string) Str::ulid()] : $this->otherRow;
 
         $logs = Log::query()->count();
 
         // Cabang terpilih cabang utama yang bukan milik pengguna: pengikatan route sendiri tidak menyaring, jadi 404 ini
         // berasal dari penjaga cabang pada controller.
-        $this->actingWith($grants, $this->mainBranch->id)->{$method}(route($route, $this->otherRow))->assertNotFound();
-        $this->actingWith($grants)->{$method}(route($route, $this->otherRow))->assertNotFound();
+        $this->actingWith($grants, $this->mainBranch->id)->{$method}(route($route, $target))->assertNotFound();
+        $this->actingWith($grants)->{$method}(route($route, $target))->assertNotFound();
         $this->assertNotNull(GeneralLedger::query()->find($this->otherRow->id));
         $this->assertSame($logs, Log::query()->count());
     }
@@ -279,6 +287,21 @@ class LookupLedgerAccessTest extends TestCase {
         $this->joinBranch($this->mainBranch);
         $this->actingWith($grants, $this->mainBranch->id)->post(route('generalLedgers.addComment', $this->otherRow), $payload)->assertRedirect();
         $this->assertSame($logs + 3, Log::query()->count());
+    }
+
+    public function test_bulk_delete_with_too_many_ids_is_rejected_before_any_lookup(): void {
+        $ids = array_map(fn (): string => (string) Str::ulid(), range(1, 501));
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingWith([GeneralLedger::class => ['select', 'read', 'delete']])
+            ->deleteJson(route('generalLedgers.destroyMany'), ['ids' => $ids])
+            ->assertStatus(422);
+        $ledgerQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], '"general_ledgers"') && str_contains($query['query'], ' in ('));
+        DB::disableQueryLog();
+
+        $this->assertSame([], array_values($ledgerQueries));
+        $this->assertSame(3, GeneralLedger::query()->count());
     }
 
     public function test_bulk_delete_with_a_row_of_another_branch_answers_not_found(): void {
