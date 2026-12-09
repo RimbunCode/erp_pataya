@@ -380,7 +380,6 @@ describe("ReportFilterBar: isian pencarian pihak", () => {
     await user.click(input);
     await user.clear(input);
     await user.type(input, "bahari");
-    await waitFor(() => expect(axiosGet).toHaveBeenCalled());
     await waitFor(() => expect(axiosGet).toHaveBeenCalledTimes(1));
     await wait(50);
     expect(input).toHaveValue("bahari");
@@ -416,6 +415,9 @@ describe("ReportFilterBar: isian pencarian pihak", () => {
     await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
     await user.keyboard("{Escape}");
 
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    // Escape kedua tidak membuka daftar lagi.
+    await user.keyboard("{Escape}");
     expect(input).toHaveAttribute("aria-expanded", "false");
     expect(routerGet).not.toHaveBeenCalled();
   });

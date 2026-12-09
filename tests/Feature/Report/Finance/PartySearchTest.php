@@ -77,7 +77,9 @@ class PartySearchTest extends TestCase {
         $this->assertSame([$bang], array_column($this->search('!')['options'], 'value'));
         $this->assertSame([], $this->search('\\')['options']);
 
-        // Garis miring terbalik dicocokkan literal (ESCAPE eksplisit, bukan escape bawaan MySQL).
+        // Garis miring terbalik tidak dirusak sepanjang jalur HTTP, pola, dan query. Tes ini berjalan di SQLite, yang
+        // tidak punya escape bawaan, jadi tidak membuktikan perilaku MySQL; di sana `\` literal dijamin oleh klausa
+        // ESCAPE eksplisit (belum teruji di MySQL).
         $backslash = $this->namedCustomerWithLine('Arsip C:\\Data');
         $this->assertSame([$backslash], array_column($this->search('\\')['options'], 'value'));
         $this->assertSame([$backslash], array_column($this->search('C:\\D')['options'], 'value'));
