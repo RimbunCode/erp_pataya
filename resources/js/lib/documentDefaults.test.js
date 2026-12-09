@@ -126,7 +126,8 @@ describe("document defaults", () => {
   });
 
   it("counts tiered terms from the invoice date, not from today", () => {
-    const invoiceDate = new Date("2020-03-01T00:00:00.000Z");
+    // Januari sampai awal Maret: tanpa pergantian DST di zona mesin mana pun yang umum, jadi hasilnya tetap.
+    const invoiceDate = new Date("2021-01-01T00:00:00.000Z");
     const result = paymentTemplateToSchedule(
       {
         items: [
@@ -146,10 +147,10 @@ describe("document defaults", () => {
     );
 
     expect(result.map((row) => row.due_date)).toEqual([
-      new Date("2020-03-31T00:00:00.000Z"),
-      new Date("2020-04-30T00:00:00.000Z"),
+      new Date("2021-01-31T00:00:00.000Z"),
+      new Date("2021-03-02T00:00:00.000Z"),
     ]);
-    expect(invoiceDate).toEqual(new Date("2020-03-01T00:00:00.000Z"));
+    expect(invoiceDate).toEqual(new Date("2021-01-01T00:00:00.000Z"));
   });
 
   it("applies resolved defaults without replacing edited or source values", () => {

@@ -363,7 +363,7 @@ class SalesInvoiceService implements SubmitableService {
                 'exchange_rate'             => $salesInvoice->exchange_rate ?? 1,
                 'currency_code'             => $salesInvoice->currency_code,
                 'base_currency_code'        => $salesInvoice->base_currency_code,
-                'description'               => "Auto generated from Sales Invoice {$salesInvoice->code}",
+                'description'               => InvoiceDefaultDueDate::description($salesInvoice),
             ]);
         } else {
             // check sum of invoice portion must be 100%
@@ -777,9 +777,13 @@ class SalesInvoiceService implements SubmitableService {
 
     public function onRejected(Model $salesInvoice): mixed {
         $this->assertBranch($salesInvoice);
-        $salesInvoice->update([
-            'status' => FormStatus::REJECTED,
-        ]);
+        DB::transaction(function () use ($salesInvoice): void {
+            $salesInvoice->update([
+                'status' => FormStatus::REJECTED,
+            ]);
+            // Termin otomatis yang belum tersentuh dibuang agar pengajuan ulang menghitung dari tanggal faktur terbaru.
+            app(InvoiceDefaultDueDate::class)->discardUntouched($salesInvoice);
+        });
 
         return $salesInvoice;
     }
