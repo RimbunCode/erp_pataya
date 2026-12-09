@@ -38,6 +38,18 @@ const Select = memo(
       onSearchChange,
       optionTrans,
       options: _options,
+      // Mode pencarian di server: `options` sudah hasil pencarian `onSearchChange`, jadi tidak disaring lagi di klien,
+      // dan teks yang diketik tidak mengosongkan pilihan saat daftar ditutup (kecuali sama persis dengan label opsi,
+      // seperti mode biasa). `loading`/`error`/`emptyText` tampil di region status; `hint` di bawah daftar;
+      // `onOpenChange(open)` dipanggil saat daftar dibuka atau ditutup.
+      remote = false,
+      loading = false,
+      error = false,
+      loadingText,
+      errorText,
+      emptyText,
+      hint,
+      onOpenChange,
     },
     ref,
   ) {
@@ -85,6 +97,7 @@ const Select = memo(
     const [open, setOpen] = useState(false);
     const [_option, _setOption] = useState(getOption(value));
     const commandRef = useRef(null);
+    const listRef = useRef(null);
     const hasValue = value !== undefined;
     const option = hasValue ? getOption(value) : _option;
     const setOption = useCallback(
@@ -128,14 +141,14 @@ const Select = memo(
 
     const options = useMemo(() => {
       if (!oriOptions) return [];
-      if (search && isDirty) {
+      if (search && isDirty && !remote) {
         return oriOptions.filter((x) =>
           x.label.toLowerCase().includes(search.toLowerCase()),
         );
       }
 
       return oriOptions;
-    }, [oriOptions, search, isDirty]);
+    }, [oriOptions, search, isDirty, remote]);
 
     // cmdk dikontrol via `value`/`onValueChange` sendiri (bukan diserahkan ke
     // auto-highlight bawaan cmdk) -- auto-highlight cmdk cuma jalan SEKALI
@@ -149,13 +162,29 @@ const Select = memo(
       [options],
     );
     useEffect(() => {
-      if (!visibleValues.includes(highlightedValue)) {
+      // Mode remote: daftar baru dari server, jadi sorotan kembali ke hasil teratas.
+      if (remote || !visibleValues.includes(highlightedValue)) {
         setHighlightedValue(visibleValues[0]);
       }
     }, [visibleValues]);
 
     useEffect(() => {
       if (open) return;
+
+      if (remote && isDirty) {
+        // Seperti mode biasa, teks yang sama persis dengan label opsi (mis. hasil Tab-autocomplete) dipilih; teks lain
+        // dibuang dan pilihan sebelumnya tidak berubah.
+        const exact = oriOptions.find(
+          (x) => x.label.toLowerCase() === search.toLowerCase(),
+        );
+        if (exact && exact.value !== option?.value) {
+          setOption(exact);
+          return;
+        }
+        setIsDirty(false);
+        setSearch(option?.label ?? "");
+        return;
+      }
 
       if (search && isDirty) {
         const findOption = oriOptions.find(
@@ -182,6 +211,9 @@ const Select = memo(
     //   }
     // }, [_options]);
     useEffect(() => {
+      // Mode remote: daftar berganti identitas tiap hasil pencarian datang; teks yang sedang diketik tidak ditimpa.
+      if (remote && isDirty) return;
+
       if (option) {
         setSearch(option.label);
       } else if (!open) {
@@ -189,7 +221,48 @@ const Select = memo(
       }
     }, [option]);
 
+    const statusText = !remote
+      ? ""
+      : error
+        ? errorText
+        : loading
+          ? loadingText
+          : options.length === 0
+            ? (emptyText ?? t("core.form.not_found"))
+            : "";
+
+    useEffect(() => {
+      onOpenChange?.(open);
+    }, [open]);
+
+    // Id daftar dan opsi yang disorot dibaca dari DOM cmdk (id-nya dibuat cmdk), untuk `aria-controls` dan
+    // `aria-activedescendant` pada input.
+    const [listId, setListId] = useState();
+    const [activeId, setActiveId] = useState();
+    useEffect(() => {
+      if (!remote) return;
+      const timer = setTimeout(() => {
+        const list = listRef.current;
+        setListId(list?.id || undefined);
+        setActiveId(
+          open
+            ? list?.querySelector('[role="option"][aria-selected="true"]')
+                ?.id || undefined
+            : undefined,
+        );
+      }, 0);
+      return () => clearTimeout(timer);
+    }, [remote, open, highlightedValue, options]);
+
     const onInputKeyDown = (e) => {
+      // Mode remote: Escape menutup daftar (isian yang kotor dikembalikan oleh efek penutupan); saat sudah tertutup
+      // tidak membukanya lagi.
+      if (remote && e.key == "Escape") {
+        if (open) {
+          setOpen(false);
+        }
+        return;
+      }
       if (e.key == "Enter" && open) return;
       if (
         e.ctrlKey ||
@@ -274,6 +347,14 @@ const Select = memo(
                       <Input
                         id={id}
                         aria-label={ariaLabel}
+                        {...(remote && {
+                          role: "combobox",
+                          "aria-expanded": open,
+                          "aria-autocomplete": "list",
+                          "aria-busy": loading,
+                          "aria-controls": listId,
+                          "aria-activedescendant": activeId,
+                        })}
                         ref={ref}
                         disabled={disabled}
                         readOnly={readOnly}
@@ -352,6 +433,7 @@ const Select = memo(
                   asChild
                 >
                   <CommandList
+                    ref={listRef}
                     className="p-1 space-y-2"
                     // Cegah browser memindah/menghapus fokus dari Input saat
                     // area ini di-mousedown (klik opsi) -- sekarang Input
@@ -364,7 +446,21 @@ const Select = memo(
                     // event click/onSelect itu sendiri.
                     onMouseDown={(e) => e.preventDefault()}
                   >
-                    <CommandEmpty>{t("core.form.not_found")}</CommandEmpty>
+                    {remote ? (
+                      // Teks yang sama diumumkan lewat region status di luar daftar (daftar hanya terpasang saat terbuka).
+                      statusText && (
+                        <div
+                          aria-hidden="true"
+                          className="px-2 py-1.5 text-sm text-muted-foreground"
+                        >
+                          {statusText}
+                        </div>
+                      )
+                    ) : (
+                      <CommandEmpty>
+                        {emptyText ?? t("core.form.not_found")}
+                      </CommandEmpty>
+                    )}
                     {options &&
                       options?.map((option) => {
                         return (
@@ -387,11 +483,22 @@ const Select = memo(
                           </CommandItem>
                         );
                       })}
+                    {remote && hint && !loading && !error && (
+                      <div className="px-2 py-1 text-xs text-muted-foreground">
+                        {hint}
+                      </div>
+                    )}
                   </CommandList>
                 </PopoverContent>
               )}
             </Command>
           </Popover>
+          {remote && (
+            // Selalu terpasang agar perubahan status (memuat, kosong, galat) diumumkan pembaca layar.
+            <div role="status" aria-live="polite" className="sr-only">
+              {statusText}
+            </div>
+          )}
         </div>
       </ClickAwayListener>
     );

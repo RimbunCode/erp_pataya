@@ -496,6 +496,9 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/payable-aging', [AgingReportController::class, 'payable'])->name('reports.payableAging');
         Route::get('/customer-statement', [PartyStatementReportController::class, 'customer'])->name('reports.customerStatement');
         Route::get('/supplier-statement', [PartyStatementReportController::class, 'supplier'])->name('reports.supplierStatement');
+        // Pencarian pihak pada filter buku besar pihak (Finance Fase 5, Task 14, U-5-37): JSON, bukan halaman Inertia.
+        Route::get('/customer-statement/parties', [PartyStatementReportController::class, 'customerParties'])->middleware('throttle:120,1')->name('reports.customerStatement.parties');
+        Route::get('/supplier-statement/parties', [PartyStatementReportController::class, 'supplierParties'])->middleware('throttle:120,1')->name('reports.supplierStatement.parties');
         Route::get('/tax-summary', [TaxSummaryReportController::class, 'index'])->name('reports.taxSummary');
         Route::get('/export/{report}/{format}', [ReportExportController::class, 'export'])->name('reports.export')->whereIn('format', ['pdf', 'csv']);
         Route::get('/recount/{report}', [ReportRecountController::class, 'recount'])->name('reports.recount');

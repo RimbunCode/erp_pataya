@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render as rtlRender, screen } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -157,6 +157,78 @@ describe("Select", () => {
       expect(onValueChange).not.toHaveBeenCalledWith("b");
       expect(onValueChange).not.toHaveBeenCalledWith("c");
       expect(input).toHaveValue("");
+    });
+  });
+
+  describe("mode remote (pencarian di server)", () => {
+    it("tidak menyaring opsi di klien dan memberi peran combobox", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(
+        <Select
+          remote
+          aria-label="Pihak"
+          options={[{ value: "x", label: "Hasil server tanpa kata kunci" }]}
+        />,
+      );
+
+      const input = screen.getByRole("combobox", { name: "Pihak" });
+      await user.type(input, "qqq");
+
+      expect(input).toHaveAttribute("aria-autocomplete", "list");
+      expect(input).toHaveAttribute("aria-expanded", "true");
+      expect(
+        await screen.findByText("Hasil server tanpa kata kunci"),
+      ).toBeInTheDocument();
+    });
+
+    it("tidak mengosongkan pilihan saat teks yang diketik ditinggalkan", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select
+          remote
+          options={options}
+          value="b"
+          onValueChange={onValueChange}
+        />,
+      );
+
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "zzz");
+      // Klik di luar (Tab pada teks yang kotor menulis nama opsi yang disorot lebih dulu).
+      await user.click(document.body);
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Beta");
+    });
+
+    it("menampilkan status memuat atau galat sebagai pengganti teks kosong", async () => {
+      const user = userEvent.setup({ delay: null });
+      const { rerender } = render(
+        <Select remote options={[]} loading loadingText="Mencari" />,
+      );
+      await user.type(screen.getByRole("combobox"), "a");
+      expect(await screen.findByRole("status")).toHaveTextContent("Mencari");
+      expect(screen.queryByText("TR:core.form.not_found")).toBeNull();
+
+      rerender(
+        <TooltipProvider>
+          <Select remote options={[]} error errorText="Gagal" />
+        </TooltipProvider>,
+      );
+      expect(await screen.findByRole("status")).toHaveTextContent("Gagal");
+    });
+
+    it("memakai teks kosong sendiri bila diberikan", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(<Select remote options={[]} emptyText="Tidak ada pihak" />);
+
+      await user.type(screen.getByRole("combobox"), "a");
+
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent("Tidak ada pihak"),
+      );
     });
   });
 });
