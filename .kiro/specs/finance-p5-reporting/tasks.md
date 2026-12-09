@@ -134,8 +134,9 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - [ ] 13. Tugas lanjutan: termin otomatis dihitung dari tanggal faktur (U-5-29, disetujui pemilik produk 6 Desember 2026)
   - Perbaiki `SalesInvoiceService::submit` dan `PurchaseInvoiceService::submit` agar jatuh tempo termin otomatis dihitung dari tanggal faktur, bukan dari waktu pengajuan; mengubah perilaku dokumen, jadi tidak dikerjakan di putaran 5
 
-- [ ] 14. Tugas lanjutan: pencarian pihak di server pada filter buku besar pihak (U-5-37, disetujui pemilik produk 6 Desember 2026)
+- [x] 14. Tugas lanjutan: pencarian pihak di server pada filter buku besar pihak (U-5-37, disetujui pemilik produk 6 Desember 2026)
   - Ganti pilihan pihak yang dibatasi 500 dengan pencarian di server, agar pihak yang tidak punya tagihan terbuka dan berada di luar 500 pertama dapat dibuka dari filter; perlu pekerjaan antarmuka (isian filter bertipe pencarian)
+  - Selesai 10 Desember 2026: `PartySearch` (id dan nama, maksimum 20 hasil, kata kunci 100 karakter dan di-escape), rute JSON `reports.customerStatement.parties` dan `reports.supplierStatement.parties` pada `PartyStatementReportController` (izin laporan, izin `select` modul pihak, batas cabang lewat `FinanceBranchScope`, 403 seragam, `throttle:120,1`), isian `party_id` bertipe `search` pada `FinanceFilterFields::partyStatement` (konstanta `PARTY_OPTION_LIMIT` dan teks `party_limited` dihapus), `Select` mendapat mode `remote` dan `ReportFilterBar` memakainya. Himpunan pihak sama dengan pilihan lama (baris buku besar pada cabang efektif). Customer dan Supplier tidak punya kolom kode, jadi pencarian hanya menurut nama. Tes: `PartySearchTest` (baru), `PartyStatementReportTest` (asersi batas 500 diganti pencarian), `ReportFilterBar.search.rtl.test.jsx`, `Select.rtl.test.jsx` (mode remote)
 
 - [ ] 15. Tugas lanjutan: rekonsiliasi Faktur Pajak Masukan (pembelian) pada Rekap Pajak (U-5-44, ditunda atas keputusan pemilik produk 6 Desember 2026)
   - Rekap Pajak hanya merekonsiliasi Faktur Pajak keluaran (faktur penjualan, Requirement 8.2). Tambahkan rekonsiliasi `tax_invoice_ppn_amount` faktur pembelian (`recordTaxInvoice`) dengan PPN masukan di jurnal, dengan himpunan sebab yang sama
@@ -279,7 +280,7 @@ Berkas: `Settlement/PartyLedgerService`, `Report/ReportAccess`, `Report/Finance/
 
 ### Putaran perbaikan 6: hasil review dan keputusan 6 Desember 2026
 
-- U-5-35 disetujui, U-5-36 diubah, U-5-37 disetujui (requirements); pertanyaan terbuka tentang urutan pelunasan, sisa pembulatan, dan batas 500 pilihan ditutup. Tugas lanjutan: Task 14.
+- U-5-35 disetujui, U-5-36 diubah, U-5-37 disetujui (requirements); pertanyaan terbuka tentang urutan pelunasan, sisa pembulatan, dan batas 500 pilihan ditutup. Tugas lanjutan: Task 14 (selesai 10 Desember 2026).
 - `source.id` pada baris yang sumbernya jurnal dikosongkan tanpa izin Buku Besar; `PartyStatementFilter` menerima `PermissionChecker` lewat parameter (tanpa `request()` di konstruktor); tes angka tetap hasil hitungan tangan pada `AgingGroupingTest`.
 - Berkas: `Finance/{AgingBuilder,PartyStatementFilter,PartyStatementReport}`, `PartyStatementReportController`, `ReportCatalog`, `Report/Finance/{AgingGroupingTest,AgingReportTest,PartyReportLedgerAccessTest}`, spek, decision log.
 
