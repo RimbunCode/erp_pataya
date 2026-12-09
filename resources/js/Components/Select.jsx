@@ -38,6 +38,14 @@ const Select = memo(
       onSearchChange,
       optionTrans,
       options: _options,
+      // Mode pencarian di server: `options` sudah hasil pencarian `onSearchChange`, jadi tidak disaring lagi di klien,
+      // dan teks yang diketik tidak mengosongkan pilihan saat daftar ditutup. `loading`/`error` menampilkan status.
+      remote = false,
+      loading = false,
+      error = false,
+      loadingText,
+      errorText,
+      emptyText,
     },
     ref,
   ) {
@@ -128,14 +136,14 @@ const Select = memo(
 
     const options = useMemo(() => {
       if (!oriOptions) return [];
-      if (search && isDirty) {
+      if (search && isDirty && !remote) {
         return oriOptions.filter((x) =>
           x.label.toLowerCase().includes(search.toLowerCase()),
         );
       }
 
       return oriOptions;
-    }, [oriOptions, search, isDirty]);
+    }, [oriOptions, search, isDirty, remote]);
 
     // cmdk dikontrol via `value`/`onValueChange` sendiri (bukan diserahkan ke
     // auto-highlight bawaan cmdk) -- auto-highlight cmdk cuma jalan SEKALI
@@ -156,6 +164,13 @@ const Select = memo(
 
     useEffect(() => {
       if (open) return;
+
+      if (remote && isDirty) {
+        // Teks yang tidak dipilih dibuang; pilihan sebelumnya tidak berubah.
+        setIsDirty(false);
+        setSearch(option?.label ?? "");
+        return;
+      }
 
       if (search && isDirty) {
         const findOption = oriOptions.find(
@@ -274,6 +289,12 @@ const Select = memo(
                       <Input
                         id={id}
                         aria-label={ariaLabel}
+                        {...(remote && {
+                          role: "combobox",
+                          "aria-expanded": open,
+                          "aria-autocomplete": "list",
+                          "aria-busy": loading,
+                        })}
                         ref={ref}
                         disabled={disabled}
                         readOnly={readOnly}
@@ -364,7 +385,20 @@ const Select = memo(
                     // event click/onSelect itu sendiri.
                     onMouseDown={(e) => e.preventDefault()}
                   >
-                    <CommandEmpty>{t("core.form.not_found")}</CommandEmpty>
+                    {remote && (loading || error) && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="px-2 py-1.5 text-sm text-muted-foreground"
+                      >
+                        {error ? errorText : loadingText}
+                      </div>
+                    )}
+                    {!(remote && (loading || error)) && (
+                      <CommandEmpty>
+                        {emptyText ?? t("core.form.not_found")}
+                      </CommandEmpty>
+                    )}
                     {options &&
                       options?.map((option) => {
                         return (
