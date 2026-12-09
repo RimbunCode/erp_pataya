@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { router } from "@inertiajs/react";
 import axios from "axios";
@@ -30,42 +30,48 @@ function SearchField({ field, id, current, branch, onChange }) {
   const [status, setStatus] = useState("idle");
   const timer = useRef(null);
   const request = useRef(null);
-  const selected = useRef(null);
+  const skipNext = useRef(false);
 
-  // Halaman dimuat ulang (mis. pilihan berubah): hasil pencarian lama tidak berlaku lagi.
+  function cancel() {
+    clearTimeout(timer.current);
+    request.current?.abort();
+    request.current = null;
+  }
+
+  // Halaman dimuat ulang (pilihan atau cabang berubah): hasil lama tidak berlaku lagi, dan pencarian yang masih
+  // berjalan dibatalkan supaya responsnya tidak menimpa keadaan baru.
   useEffect(() => {
+    cancel();
     setFetched(null);
     setStatus("idle");
-  }, [field.options]);
+  }, [field.options, branch]);
 
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      request.current?.abort();
-    },
-    [],
-  );
+  useEffect(() => cancel, []);
 
   const base = fetched?.options ?? field.options ?? [];
   const truncated = fetched ? fetched.truncated : (field.truncated ?? false);
-  const known = [...(field.options ?? []), ...base].find(
-    (option) => option.value === current,
+  // Server selalu menyertakan pihak terpilih pada `field.options` (labelnya juga bila id datang dari URL).
+  const selected =
+    current === ""
+      ? undefined
+      : (field.options ?? []).find((option) => option.value === current);
+  // Pilihan yang sedang dipakai selalu ikut, agar labelnya tidak hilang saat hasil pencarian berganti. Daftar harus
+  // stabil antar render: `Select` mengembalikan teks isian ke label pilihan setiap kali daftarnya berganti identitas.
+  const options = useMemo(
+    () =>
+      selected && !base.some((option) => option.value === selected.value)
+        ? [...base, selected]
+        : base,
+    [base, selected],
   );
-  if (known) {
-    selected.current = known;
-  }
-  if (current === "") {
-    selected.current = null;
-  }
-  // Pilihan yang sedang dipakai selalu ikut, agar labelnya tidak hilang saat hasil pencarian berganti.
-  const options =
-    selected.current && !base.some((o) => o.value === selected.current.value)
-      ? [selected.current, ...base]
-      : base;
 
   function search(keyword) {
-    clearTimeout(timer.current);
-    request.current?.abort();
+    cancel();
+    // Tombol hapus mengosongkan isian dan memuat ulang halaman; pencarian "" sesudahnya tidak diperlukan.
+    if (skipNext.current) {
+      skipNext.current = false;
+      return;
+    }
     setStatus("loading");
     timer.current = setTimeout(async () => {
       const controller = new AbortController();
@@ -75,13 +81,17 @@ function SearchField({ field, id, current, branch, onChange }) {
           params: { q: keyword, ...(branch ? { branch_id: branch } : {}) },
           signal: controller.signal,
         });
+        // Respons basi (sudah ada pencarian lebih baru atau halaman dimuat ulang) diabaikan.
+        if (request.current !== controller) {
+          return;
+        }
         setFetched({
           options: data.options ?? [],
           truncated: !!data.truncated,
         });
         setStatus("idle");
-      } catch (_error) {
-        if (!controller.signal.aborted) {
+      } catch {
+        if (request.current === controller && !controller.signal.aborted) {
           setStatus("error");
         }
       }
@@ -89,30 +99,41 @@ function SearchField({ field, id, current, branch, onChange }) {
   }
 
   return (
-    <>
-      <SearchSelect
-        id={id}
-        remote
-        value={current}
-        options={options}
-        placeholder={t("report.filter.party_search_placeholder")}
-        loading={status === "loading"}
-        error={status === "error"}
-        loadingText={t("report.filter.party_search_loading")}
-        errorText={t("report.filter.party_search_error")}
-        emptyText={t("report.filter.party_search_empty")}
-        onSearchChange={search}
-        onValueChange={(value) => onChange(value ?? "")}
-      />
-      {truncated && status === "idle" && (
-        <p className="text-xs text-muted-foreground">
-          {t("report.filter.party_search_more")}
-        </p>
-      )}
-    </>
+    <SearchSelect
+      id={id}
+      remote
+      value={current}
+      options={options}
+      placeholder={t("report.filter.party_search_placeholder")}
+      loading={status === "loading"}
+      error={status === "error"}
+      loadingText={t("report.filter.party_search_loading")}
+      errorText={t("report.filter.party_search_error")}
+      emptyText={t("report.filter.party_search_empty")}
+      hint={truncated ? t("report.filter.party_search_more") : undefined}
+      onSearchChange={search}
+      onOpenChange={(open) => {
+        // Daftar ditutup: kembali ke daftar awal, bukan hasil pencarian terakhir.
+        if (!open) {
+          cancel();
+          setFetched(null);
+          setStatus("idle");
+        }
+      }}
+      onValueChange={(value) => {
+        if (!value) {
+          // Tidak ada pihak terpilih: tidak ada yang perlu dimuat ulang.
+          if (current === "") {
+            return;
+          }
+          cancel();
+          skipNext.current = true;
+        }
+        onChange(value ?? "");
+      }}
+    />
   );
 }
-
 // Bar filter dasar laporan (spec Req 2). Setiap perubahan langsung memuat ulang
 // halaman lewat Inertia. Semua kunci dikirim, termasuk yang kosong, supaya
 // ReportFilterStore memperlakukannya sebagai filter eksplisit dan menimpa nilai

@@ -86,6 +86,16 @@ class PartySearchTest extends TestCase {
         $this->assertTrue($result['truncated']);
         $this->assertSame('Cari0001', $result['options'][0]['label']);
 
+        // Tepat pada batas: tidak ditandai terpotong; satu lebih: terpotong.
+        $this->bulkCustomers(PartySearch::LIMIT, 'Pas');
+        $atLimit = $this->search('Pas');
+        $this->assertCount(PartySearch::LIMIT, $atLimit['options']);
+        $this->assertFalse($atLimit['truncated']);
+        $this->bulkCustomers(1, 'Pas99');
+        $over = $this->search('Pas');
+        $this->assertCount(PartySearch::LIMIT, $over['options']);
+        $this->assertTrue($over['truncated']);
+
         $exact = $this->search('Cari000');
         $this->assertCount(9, $exact['options']);
         $this->assertFalse($exact['truncated']);

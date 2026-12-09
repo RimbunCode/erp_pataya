@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render as rtlRender, screen } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -225,7 +225,9 @@ describe("Select", () => {
 
       await user.type(screen.getByRole("combobox"), "a");
 
-      expect(await screen.findByText("Tidak ada pihak")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent("Tidak ada pihak"),
+      );
     });
   });
 });

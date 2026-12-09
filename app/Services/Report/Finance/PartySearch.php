@@ -21,7 +21,10 @@ final class PartySearch {
     /** Panjang kata kunci paling banyak; yang lebih panjang ditolak validasi. */
     public const MAX_KEYWORD_LENGTH = 100;
 
-    /** Karakter escape LIKE; dipilih agar sama pada MySQL dan SQLite. */
+    /**
+     * Karakter escape LIKE; dipilih agar sama pada MySQL dan SQLite. Pada SQL ditulis sebagai teks konstan (`escape '!'`),
+     * bukan parameter: klausa ESCAPE harus konstan dan tidak boleh bergantung pada dukungan placeholder MySQL.
+     */
     private const ESCAPE = '!';
 
     public function __construct(private readonly PartyDirectory $directory) {}
@@ -45,7 +48,7 @@ final class PartySearch {
         $keyword = trim((string) $keyword);
         $rows    = $class::query()
             ->whereIn('id', $inLedger)
-            ->when($keyword !== '', fn ($query) => $query->whereRaw('name like ? escape ?', [self::pattern($keyword), self::ESCAPE]))
+            ->when($keyword !== '', fn ($query) => $query->whereRaw("name like ? escape '!'", [self::pattern($keyword)]))
             ->orderBy('name')->orderBy('id')
             // Satu lebih banyak dari batas, untuk mengetahui apakah hasilnya terpotong.
             ->limit($limit + 1)
