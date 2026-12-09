@@ -44,9 +44,12 @@ class GlPostingStatusController extends Controller {
 
     public function index(Request $request) {
         $this->setBreadcrumbs();
-        GlPostingStatus::dataTable($request->merge([
-            'status' => ['pending', 'failed'],
-        ]));
+        // Hanya status dokumen sumber yang cabangnya boleh diakses pengguna (aturan `FinanceBranchAccess`, sama dengan `retry`).
+        GlPostingStatus::query()
+            ->tap(fn ($query) => app(FinanceBranchAccess::class)->scopeSources($query))
+            ->dataTable($request->merge([
+                'status' => ['pending', 'failed'],
+            ]));
 
         return Inertia::render('Core/GlPostingStatuses/Index');
     }

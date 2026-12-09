@@ -458,4 +458,111 @@ class GlPostingStatusControllerTest extends TestCase {
 
         $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
     }
+
+    // ---- Daftar status: batas cabang dokumen sumber (tugas lanjutan SEC-4, bagian C) ------------------------------
+
+    private function failedStatusForInvoiceLine(?Branch $branch, string $error): GlPostingStatus {
+        $invoice = SalesInvoice::factory()->create(['date' => now()->subDay(), 'branch_id' => $branch?->id]);
+        $line    = SalesInvoiceItem::factory()->create(['sales_invoice_id' => $invoice->id]);
+
+        return GlPostingStatus::create([
+            'referenceable_type' => SalesInvoiceItem::class,
+            'referenceable_id'   => $line->id,
+            'status'             => FormStatus::FAILED,
+            'last_error'         => $error,
+        ]);
+    }
+
+    private function indexAs(User $user, ?string $currentBranch) {
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+        Auth::login($user);
+
+        return $this
+            ->withSession([...$this->sessionWithPermission(['select' => true, 'read' => true]), 'currentBranch' => $currentBranch])
+            ->withCookie('lang', 'en')
+            ->actingAs($user)
+            ->get(route('gl-posting-statuses.index'))
+            ->assertOk();
+    }
+
+    /**
+     * @return list<string> pesan galat baris yang tampil pada daftar
+     */
+    private function listedErrors($response): array {
+        $rows = $response->viewData('page')['props']['data']['data'] ?? [];
+
+        return array_column($rows, 'last_error');
+    }
+
+    /**
+     * Status dokumen sumber cabang lain, dokumen tanpa cabang, dan baris faktur milik faktur cabang lain tidak tampil bagi
+     * pengguna berbatas; pengguna cabang utama melihat semuanya.
+     */
+    public function test_status_list_shows_only_statuses_of_documents_in_the_users_branches(): void {
+        $own   = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        foreach ([[$own, 'ERR-OWN'], [$other, 'ERR-OTHER'], [null, 'ERR-NOBRANCH']] as [$branch, $error]) {
+            $this->failedStatusFor($branch)->update(['last_error' => $error]);
+        }
+        $this->failedStatusForInvoiceLine($own, 'ERR-LINE-OWN');
+        $this->failedStatusForInvoiceLine($other, 'ERR-LINE-OTHER');
+        $missing = GlPostingStatus::create(['referenceable_type' => PurchaseInvoice::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-MISSING']);
+
+        $limited = $this->indexAs($this->limitedUser($own), $own->id);
+        $errors  = $this->listedErrors($limited);
+
+        $this->assertEqualsCanonicalizing(['ERR-OWN', 'ERR-LINE-OWN'], $errors);
+
+        $main = $this->listedErrors($this->indexAs($this->user, $this->mainBranch->id));
+        $this->assertEqualsCanonicalizing(['ERR-OWN', 'ERR-OTHER', 'ERR-NOBRANCH', 'ERR-LINE-OWN', 'ERR-LINE-OTHER', 'ERR-MISSING'], $main);
+        $this->assertNotNull($missing->fresh());
+    }
+
+    public function test_status_list_for_a_user_without_chosen_branch_stays_within_owned_branches(): void {
+        $own   = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $this->failedStatusFor($own)->update(['last_error' => 'ERR-OWN']);
+        $this->failedStatusFor($other)->update(['last_error' => 'ERR-OTHER']);
+
+        $this->assertSame(['ERR-OWN'], $this->listedErrors($this->indexAs($this->limitedUser($own), null)));
+    }
+
+    public function test_retry_of_an_invoice_line_in_another_branch_is_rejected_without_changes(): void {
+        Event::fake([AssetSoldViaInvoice::class]);
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $status = $this->failedStatusForInvoiceLine($other, 'ERR-LINE-OTHER');
+
+        $this->retryAs($this->limitedUser($own), $status, $own->id)->assertNotFound();
+
+        $this->assertEquals(FormStatus::FAILED, $status->fresh()->status);
+        Event::assertNotDispatched(AssetSoldViaInvoice::class);
+    }
+
+    public function test_status_list_does_not_add_a_query_per_row(): void {
+        $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $this->failedStatusFor($own);
+        $user = $this->limitedUser($own);
+        // Yang dihitung hanya query milik penyaring cabang (memuat kolom jenis sumber); pemuatan label per baris di luar
+        // penyaring itu ada sebelum perubahan ini dan bukan bagian pengujian ini.
+        $count = function () use ($user, $own): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->indexAs($user, $own->id);
+            $queries = count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'referenceable_type')));
+            DB::disableQueryLog();
+
+            return $queries;
+        };
+
+        $baseline = $count();
+        $this->assertGreaterThan(0, $baseline);
+        foreach (range(1, 4) as $unused) {
+            $this->failedStatusFor($own);
+        }
+
+        $this->assertSame($baseline, $count());
+    }
 }

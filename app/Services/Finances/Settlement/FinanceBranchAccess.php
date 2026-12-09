@@ -4,7 +4,9 @@ namespace App\Services\Finances\Settlement;
 
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
@@ -310,11 +312,88 @@ final class FinanceBranchAccess {
         if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
             return false;
         }
+        // Baris faktur tidak punya cabang sendiri: mengikuti cabang fakturnya.
+        if (isset(self::SOURCE_PARENTS[$type])) {
+            [$parent, $foreignKey] = self::SOURCE_PARENTS[$type];
+            $parentId              = \is_string($id) && $id !== '' ? DB::table((new $type)->getTable())->where('id', $id)->value($foreignKey) : null;
+
+            return $this->canAccessDocument($parent, $parentId);
+        }
         if (! method_exists($type, 'getBranchColumn')) {
             return true;
         }
 
         return $this->canAccessDocument($type, $id);
+    }
+
+    /**
+     * Jenis sumber berupa baris anak dokumen berbatas cabang: model baris => [model induk, kolom kunci induk]. Jenis lain
+     * tanpa kolom cabang (mis. jadwal penyusutan aset) tidak dinilai (sama dengan perilaku `canAccessSource` lama).
+     *
+     * @var array<class-string<Model>, array{0: class-string<Model>, 1: string}>
+     */
+    private const SOURCE_PARENTS = [
+        SalesInvoiceItem::class    => [SalesInvoice::class, 'sales_invoice_id'],
+        PurchaseInvoiceItem::class => [PurchaseInvoice::class, 'purchase_invoice_id'],
+    ];
+
+    /**
+     * Pasangan SQL dari `canAccessSource()` untuk daftar yang memuat dokumen sumber lewat kolom jenis dan id (mis.
+     * `referenceable_type` dan `referenceable_id` pada status posting): baris tetap hanya bila sumbernya boleh diakses.
+     * Tanpa batas cabang tidak ada saringan; saat dibatasi, jenis yang bukan model disembunyikan, baris faktur mengikuti
+     * cabang fakturnya, jenis ber-cabang dinilai dari kolom cabangnya (dokumen yang tidak ditemukan tidak tampil), dan
+     * jenis tanpa kolom cabang tetap tampil. Aturan jenis ada di `canAccessSource()`; ubah keduanya bersama.
+     *
+     * @param  EloquentBuilder<Model>  $query
+     */
+    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id'): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        $table = $query->getModel()->getTable();
+        $types = DB::table($table)->distinct()->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
+
+        $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn): void {
+            // Awal yang selalu salah: jenis yang tidak dikenali (bukan model) tetap tersembunyi.
+            $visible->whereRaw('1 = 0');
+
+            foreach ($types as $type) {
+                if (! is_subclass_of($type, Model::class)) {
+                    continue;
+                }
+
+                if (isset(self::SOURCE_PARENTS[$type])) {
+                    [$parent, $foreignKey] = self::SOURCE_PARENTS[$type];
+                    $line                  = (new $type)->getTable();
+                    $header                = (new $parent)->getTable();
+                    $visible->orWhere(fn (EloquentBuilder $match) => $match
+                        ->where("{$table}.{$typeColumn}", $type)
+                        ->whereExists(fn (Builder $exists) => $exists->selectRaw('1')
+                            ->from($line)
+                            ->join($header, "{$header}.id", '=', "{$line}.{$foreignKey}")
+                            ->whereColumn("{$line}.id", "{$table}.{$idColumn}")
+                            ->whereIn("{$header}." . $this->branchColumn($parent), $allowed)));
+
+                    continue;
+                }
+
+                if (! method_exists($type, 'getBranchColumn')) {
+                    $visible->orWhere("{$table}.{$typeColumn}", $type);
+
+                    continue;
+                }
+
+                $document = (new $type)->getTable();
+                $visible->orWhere(fn (EloquentBuilder $match) => $match
+                    ->where("{$table}.{$typeColumn}", $type)
+                    ->whereExists(fn (Builder $exists) => $exists->selectRaw('1')
+                        ->from($document)
+                        ->whereColumn("{$document}.id", "{$table}.{$idColumn}")
+                        ->whereIn("{$document}." . $type::getBranchColumn(), $allowed)));
+            }
+        });
     }
 
     /**
