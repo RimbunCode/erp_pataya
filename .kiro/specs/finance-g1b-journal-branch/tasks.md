@@ -101,6 +101,7 @@ Lint/Pint dijalankan sekali di akhir.
     - _Requirements: 5.1, 5.8, 6.2, 8.4_
   - [x] 6.3 Daftarkan service di `LedgerWriteAllowlistTest::ALLOWED_BULK_MUTATIONS` dengan pemeriksaan kolom per kolom (hanya untuk service ini). Perluas pola UPDATE ke tabel `journals`, lalu masukkan penulis `journals` yang sudah ada ke daftar izin: `JournalReversalService`, `SalesInvoiceService`, `Traits/Submitable.php`. Sebelum itu jalankan pemindaian ulang (`Journal::query()` / `table('journals')` dengan `update`) supaya tidak ada yang terlewat
     - _Requirements: 5.12, 11.6_
+    - Usulan menunggu konfirmasi pemilik produk (belum disetujui): sikap backfill terhadap periode `soft_closed`/putaran cek yang berjalan; sementara hanya peringatan pada keluaran perintah (lihat design, catatan penyempurnaan sesudah review).
   - [x] 6.4 Test backfill (B-4, B-5, B-6), yang membuktikan:
     - dry-run tanpa tulis;
     - idempoten;

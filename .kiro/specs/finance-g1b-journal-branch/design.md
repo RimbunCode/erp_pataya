@@ -268,7 +268,7 @@ U-G1b-18 diputuskan 10 Desember 2026: FK tidak diubah. Bila kelak FK diubah menj
 
 - Penentu cabang tidak pernah melempar karena data tidak lengkap; ia mengembalikan alasan. Galat database tetap dilempar seperti biasa.
 - `JournalDraftValidator` melempar `InvalidJournalException` baru (`branchGroupUnbalanced`) hanya pada jalur cabang per baris. Jalur dokumen satu cabang tidak dapat memicunya.
-- Backfill yang gagal di tengah jendela membatalkan transaksi jendela itu saja. Log hanya memuat jendela yang sudah commit. Menjalankan ulang aman (B-4).
+- Backfill yang gagal di tengah jendela membatalkan transaksi jendela itu saja. Log ditulis (dan di-fsync) sebelum commit; jendela yang gagal tidak punya penanda `committed_chunk`, sehingga pembaca log tahu bahwa catatan jendela itu tidak berlaku. Menjalankan ulang aman (B-4).
 
 ## Testing Strategy
 
@@ -341,3 +341,11 @@ Rollback: revert kode. Jurnal yang sudah bercabang tetap benar dan tidak menguba
 - Kedua UPDATE (`journals` lalu `general_ledgers`) bersyarat `branch_id IS NULL`. Baris Buku Besar hanya diisi untuk jurnal yang kini membawa cabang yang ditulis (subquery pada `journals`), sehingga jurnal yang headernya keburu diisi proses lain tidak pernah berakhir dengan header dan baris berbeda cabang. Jurnal seperti itu dihitung `concurrent`.
 - `updated_at` jurnal ikut berubah (syarat Requirement 5.3), sehingga putaran pemeriksaan penutupan periode yang sedang berjalan kedaluwarsa (`FiscalPeriodService::hasLedgerActivitySince`). Jalankan backfill sebelum memulai putaran pemeriksaan.
 - `examined` menghitung semua jurnal yang dibaca; `already_assigned` dan `inconsistent` dapat tumpang tindih (header terisi tetapi ada baris kosong), mengikuti langkah 3 di atas. `unresolved_total` ditambahkan pada laporan sebagai jumlah semua alasan cabang tak tentu.
+- Penyempurnaan sesudah review (10 Desember 2026):
+    - Subquery pada UPDATE baris diganti `whereIn('journal_id', ...)` atas id jurnal yang benar-benar berubah. Jurnal sudah dikunci `FOR UPDATE` di transaksi yang sama; bila UPDATE header ternyata mengubah lebih sedikit dari yang dikunci (basis data tanpa kunci baris), hanya jurnal yang kini membawa cabang tulisan ini dan `updated_at` penanda ini yang barisnya diisi. Syarat `branch_id IS NULL` pada UPDATE baris tetap menjaga baris yang keburu terisi. Perilaku `lockForUpdate` tidak dapat diuji di SQLite (uji hanya mensimulasikan balapan sebelum kunci dan antar-UPDATE); pemeriksaan kunci (EXPLAIN dan dua sesi paralel) menjadi butir uji MySQL di staging pada Task 8.2.
+    - `updated_at` diambil sesudah kunci dan penulisan log, tepat sebelum UPDATE pertama, supaya putaran cek tutup periode yang mulai sebelum commit tetap ditandai kedaluwarsa.
+    - Status proyeksi saldo dihapus lagi sesudah setiap jendela yang di-commit dan di akhir jalan (preseden `JournalBackfillService`), supaya rekonsiliasi terjadwal yang selesai di tengah jalan tidak meninggalkan status hijau yang basi.
+    - Pembalik hanya diisi bila jurnal asalnya konsisten dan bercabang sama dengan hasil penentu (atau asalnya sendiri ikut diisi); bila tidak, pembalik dilewati dan dihitung `inconsistent`, supaya pasangan asal-pembalik tidak berbeda cabang.
+    - Laporan memuat `filled_lines_by_source` (jumlah baris per tipe sumber) di samping `filled_by_source`; keduanya dihitung dari jurnal yang benar-benar berubah.
+    - **Usulan, menunggu konfirmasi pemilik produk (belum disetujui):** bagaimana backfill bersikap bila ada periode `soft_closed` atau putaran cek tutup buku yang sedang berjalan. Sementara perintah hanya mencetak peringatan (tidak menolak jalan) bahwa hasil putaran cek yang ada menjadi kedaluwarsa. Rekomendasi: tetap hanya peringatan, dan jalankan backfill sebagai langkah tersendiri di PRD 18.4 sebelum putaran cek dimulai; menolak jalan hanya bila pemilik produk memintanya.
+    - `AssetBranchSource` membaca riwayat perpindahan per aset (satu query per jurnal aset) dan `preload`-nya kosong. Belum dioptimalkan: ukur waktu jalan di staging (Task 8.2) dan bangun `preload` per jendela hanya bila terbukti lambat.
