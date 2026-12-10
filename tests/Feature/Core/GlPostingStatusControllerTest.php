@@ -548,15 +548,17 @@ class GlPostingStatusControllerTest extends TestCase {
     }
 
     /**
-     * Jenis sumber yang tabelnya tidak punya kolom cabang (aset, jadwal penyusutan, penerimaan pembelian) tetap tampil, dan
-     * yang punya kolom cabang dinilai darinya (dokumen yang tidak ditemukan tidak tampil). Satu jenis per penulis status.
+     * Skema uji ini TIDAK memanggil `initPermissions()` untuk penerimaan pembelian dan nota pengiriman, jadi tabelnya tanpa
+     * kolom cabang dan jenis itu tetap tampil (di produksi kolomnya ada; lihat `GlPostingStatusSourceBranchTest`). Jenis sumber
+     * aset dinilai dari lokasi aset (keputusan pemilik produk 11 Desember 2026): aset yang tidak ditemukan tidak tampil bagi
+     * pengguna berbatas. Satu jenis per penulis status.
      *
      * @return array<string, array{0: class-string, 1: bool}> jenis sumber dan apakah barisnya tetap tampil
      */
     public static function sourceTypes(): array {
         return [
-            'asset'                  => [Asset::class, true],
-            'asset depreciation'     => [AssetDepreciationSchedule::class, true],
+            'asset'                  => [Asset::class, false],
+            'asset depreciation'     => [AssetDepreciationSchedule::class, false],
             'purchase receipt'       => [PurchaseReceipt::class, true],
             'asset value adjustment' => [AssetValueAdjustment::class, false],
             'delivery note'          => [DeliveryNote::class, true],
@@ -597,8 +599,8 @@ class GlPostingStatusControllerTest extends TestCase {
     }
 
     /**
-     * Aset dan penerimaan pembelian tidak punya kolom cabang di tabelnya: ulang posting oleh pengguna berbatas tidak
-     * dijawab 404 (cabang) maupun 500, dan benar-benar memicu ulang posting dokumen nyata.
+     * Penerimaan pembelian di skema tanpa kolom cabang, dan aset di lokasi cabang pengguna: ulang posting oleh pengguna
+     * berbatas tidak dijawab 404 (cabang) maupun 500, dan benar-benar memicu ulang posting dokumen nyata.
      *
      * @param  class-string  $event
      */
@@ -606,7 +608,7 @@ class GlPostingStatusControllerTest extends TestCase {
     public function test_retry_of_a_source_without_a_branch_column_works_for_a_limited_user(string $type, string $event): void {
         Event::fake([$event]);
         $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
-        $id     = $type === Asset::class ? Asset::factory()->create()->id : $this->makePurchaseReceiptId();
+        $id     = $type === Asset::class ? $this->assetInBranch($own)->id : $this->makePurchaseReceiptId();
         $status = GlPostingStatus::create(['referenceable_type' => $type, 'referenceable_id' => $id, 'status' => FormStatus::FAILED, 'last_error' => 'ERR-SOURCE']);
 
         $response = $this->retryAs($this->limitedUser($own), $status, $own->id);
@@ -625,6 +627,13 @@ class GlPostingStatusControllerTest extends TestCase {
             'asset'            => [Asset::class, AssetScrapped::class],
             'purchase receipt' => [PurchaseReceipt::class, PurchaseReceiptGeneralLedgerPostingRequested::class],
         ];
+    }
+
+    private function assetInBranch(Branch $branch): Asset {
+        $asset = Asset::factory()->create();
+        $asset->assetLocation->update(['branch_id' => $branch->id]);
+
+        return $asset;
     }
 
     public function test_lookup_of_posting_statuses_does_not_scan_the_table_for_source_types(): void {
@@ -683,20 +692,23 @@ class GlPostingStatusControllerTest extends TestCase {
 
     #[DataProvider('lookupRoutes')]
     public function test_generic_lookup_of_posting_statuses_follows_the_branch_of_the_source_document(string $route, string $path): void {
-        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
-        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
-        $mine   = $this->failedStatusFor($own);
-        $theirs = $this->failedStatusFor($other);
-        $asset  = GlPostingStatus::create(['referenceable_type' => Asset::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-ASSET']);
+        $own     = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other   = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $mine    = $this->failedStatusFor($own);
+        $theirs  = $this->failedStatusFor($other);
+        $asset   = GlPostingStatus::create(['referenceable_type' => Asset::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-ASSET']);
+        $receipt = GlPostingStatus::create(['referenceable_type' => PurchaseReceipt::class, 'referenceable_id' => $this->makePurchaseReceiptId(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-RECEIPT']);
 
         $limited = array_column($this->lookupAs($this->limitedUser($own), $own->id, ['select' => true, 'read' => true], $route)->assertOk()->json($path), 'id');
         $main    = array_column($this->lookupAs($this->user, $this->mainBranch->id, ['select' => true, 'read' => true], $route)->assertOk()->json($path), 'id');
 
         $this->assertContains($mine->id, $limited);
         $this->assertNotContains($theirs->id, $limited);
-        // Jenis sumber tanpa kolom cabang tetap tampil (aturan yang sama dengan daftar status posting).
-        $this->assertContains($asset->id, $limited);
-        $this->assertEqualsCanonicalizing([$mine->id, $theirs->id, $asset->id], $main);
+        // Jenis sumber tanpa kolom cabang tetap tampil (aturan yang sama dengan daftar status posting); aset yang lokasinya
+        // tidak dikenal tidak tampil bagi pengguna berbatas (cabang aset dari lokasi).
+        $this->assertContains($receipt->id, $limited);
+        $this->assertNotContains($asset->id, $limited);
+        $this->assertEqualsCanonicalizing([$mine->id, $theirs->id, $asset->id, $receipt->id], $main);
     }
 
     #[DataProvider('lookupRoutes')]
