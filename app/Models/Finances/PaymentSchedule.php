@@ -9,6 +9,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Lookup\LookupParentScope;
 use App\Services\Core\PermissionChecker;
+use App\Services\Report\ReportAccess;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +43,11 @@ class PaymentSchedule extends Model {
         return self::PARENT_TYPES;
     }
 
+    /** Jadwal tidak bisa dibatasi pada pembuat induknya: izin `select` induk yang hanya atas data sendiri tidak dihitung. */
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
+    }
+
     /**
      * Dipanggil `LookupGuard::constrain()` sesudah izin lolos: hanya jadwal milik jenis induk yang boleh dibaca pengguna,
      * dan bagi pengguna berbatas cabang hanya yang induknya lolos aturan cabang.
@@ -50,7 +56,7 @@ class PaymentSchedule extends Model {
      */
     public static function constrainLookupParent(Builder $query): void {
         $checker = PermissionChecker::forUser(request());
-        $types   = \array_values(\array_filter(self::PARENT_TYPES, fn (string $type): bool => $checker->canAction($type, 'select')));
+        $types   = \array_values(\array_filter(self::PARENT_TYPES, fn (string $type): bool => ReportAccess::allows($checker, $type)));
         if ($types === []) {
             $query->whereRaw('1 = 0');
 

@@ -28,6 +28,14 @@ trait GuardsInvoiceChildLookup {
     }
 
     /**
+     * Baris anak tidak bisa dibatasi pada pembuat dokumen induknya, jadi izin `select` induk yang hanya mencakup data
+     * buatan sendiri tidak cukup (10 Desember 2026, disetujui pemilik produk).
+     */
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
+    }
+
+    /**
      * Dipanggil `LookupGuard::constrain()` sesudah izin lolos.
      *
      * @param  Builder<Model>  $query

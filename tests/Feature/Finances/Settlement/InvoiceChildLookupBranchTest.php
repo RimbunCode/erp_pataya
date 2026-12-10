@@ -426,6 +426,50 @@ class InvoiceChildLookupBranchTest extends TestCase {
         $this->assertSame($baseline, $overhead());
     }
 
+    // ---- Izin hanya atas data buatan sendiri (M-1, keputusan 10 Desember 2026) ---------------------------------------------
+
+    /**
+     * Izin `select` atas induk yang hanya mencakup data buatan sendiri tidak cukup untuk baris anak: baris anak tidak bisa
+     * dibatasi pada pembuat induknya, jadi ditolak seperti model terbatas lain.
+     *
+     * @param  class-string  $model
+     */
+    #[DataProvider('onlyCreatorChildRoutes')]
+    public function test_child_rows_are_rejected_for_an_only_creator_select_on_the_parent(string $model, string $route): void {
+        $this->http($this->user, $this->branch->id, $this->everything(), array_keys($this->everything()))
+            ->postJson(route($route), ['model' => $model])->assertForbidden();
+    }
+
+    /**
+     * @return array<string, array{0: class-string, 1: string}>
+     */
+    public static function onlyCreatorChildRoutes(): array {
+        $cases = [];
+        foreach ([SalesInvoiceItem::class, PurchaseInvoiceItem::class, PaymentSchedule::class] as $model) {
+            foreach (['model', 'model.selectData', 'model.datatable'] as $route) {
+                $cases[class_basename($model) . " via {$route}"] = [$model, $route];
+            }
+        }
+
+        return $cases;
+    }
+
+    public function test_children_reached_through_an_invoice_are_empty_for_an_only_creator_select_on_it(): void {
+        $response = $this->http($this->user, $this->branch->id, $this->everything(), [SalesInvoice::class])
+            ->postJson(route('model'), ['model' => SalesInvoice::class, 'id' => $this->salesA->id, 'with' => ['items', 'paymentSchedules']])->assertOk();
+
+        $this->assertSame([], $response->json('items') ?? []);
+        $this->assertSame([], $response->json('payment_schedules') ?? []);
+    }
+
+    public function test_a_full_select_on_the_parent_still_returns_the_children(): void {
+        $response = $this->http($this->user, $this->branch->id, $this->everything())
+            ->postJson(route('model'), ['model' => SalesInvoice::class, 'id' => $this->salesA->id, 'with' => ['items', 'paymentSchedules']])->assertOk();
+
+        $this->assertNotEmpty($response->json('items'));
+        $this->assertNotEmpty($response->json('payment_schedules'));
+    }
+
     // ---- Peran Finance Officer bawaan (I-1, keputusan 10 Desember 2026) -------------------------------------------------
 
     /**

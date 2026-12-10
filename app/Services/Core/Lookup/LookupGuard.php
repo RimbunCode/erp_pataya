@@ -36,12 +36,13 @@ final class LookupGuard {
      * @param  class-string  $model  model yang memakai `GuardsGenericLookup` atau punya `lookupRequiresSelectPermission()`
      */
     public static function allows(Request $request, string $model): bool {
-        // Model anak berinduk beragam (mis. jadwal pembayaran): cukup izin `select` atas salah satu jenis induknya; baris
-        // per jenis disaring oleh `constrainLookupParent()`.
+        // Model anak berinduk beragam (mis. jadwal pembayaran): cukup izin `select` atas salah satu jenis induknya (izin
+        // hanya-pembuat tidak dihitung bila modelnya menolaknya); baris per jenis disaring oleh `constrainLookupParent()`.
         if (\method_exists($model, 'lookupPermissionModels')) {
-            $checker = PermissionChecker::forUser($request);
+            $checker            = PermissionChecker::forUser($request);
+            $rejectsOnlyCreator = \method_exists($model, 'lookupRejectsOnlyCreator') && $model::lookupRejectsOnlyCreator();
             foreach ($model::lookupPermissionModels() as $parent) {
-                if ($checker->canAction($parent, 'select')) {
+                if ($rejectsOnlyCreator ? ReportAccess::allows($checker, $parent) : $checker->canAction($parent, 'select')) {
                     return true;
                 }
             }
