@@ -213,7 +213,7 @@ Keluaran `run()` mengikuti bentuk `PartyLineBackfillService`:
 }
 ```
 
-`cross_branch_allocations` dihitung dari `payment_allocations` aktif (`status = active`) yang cabang jurnalnya (`payment_allocations.journal_id`, atau dokumen pembayar bila jurnal kosong) berbeda dari cabang dokumen `allocatable`. Angka ini memberi gambaran besarnya U-G1b-3 di staging.
+`cross_branch_allocations` dihitung dari `payment_allocations` aktif (`status = active`) yang cabang Payment Entry-nya (`payment_entries.branch_id`) berbeda dari cabang dokumen `allocatable` (Sales/Purchase Invoice), keduanya terisi. Pilihan implementer (Task 6): cabang dokumen dipakai, bukan cabang jurnal, karena jurnal pelunasan memang mengikuti cabang Payment Entry (U-G1b-3); hasilnya sama sebelum dan sesudah backfill, dan dry-run melaporkan angka yang sama dengan jalan sungguhan. Angka ini memberi gambaran besarnya U-G1b-3 di staging.
 
 #### Lokasi aset historis (U-G1b-11)
 
@@ -225,7 +225,7 @@ Untuk aset pada tanggal `D`:
 4. Bila rantai tidak konsisten (lokasi tujuan perpindahan sebelumnya tidak sama dengan lokasi asal berikutnya) atau `source_location_id` kosong: `ASSET_HISTORY_UNCLEAR`.
 5. Dua syarat ketat tambahan (disetujui pemilik produk 10 Desember 2026): tujuan perpindahan terakhir harus sama dengan lokasi aset sekarang (bila tidak, lokasi diubah di luar perpindahan), dan perpindahan berstatus `canceled` bertujuan terisi sesudah `D` membuat lokasi tak tentu (pembatalan tidak mengembalikan lokasi dan statusnya tidak menunjukkan apakah pernah berlaku). Keduanya menghasilkan `ASSET_HISTORY_UNCLEAR`.
 
-Zona waktu (catatan Task 6, belum dikerjakan): `asset_movements.transaction_date` bertipe `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Sebelum `BranchSubject` historis dibangun, tanggal jurnal HARUS diubah ke hari kalender perusahaan; kalau tidak, perpindahan pada hari yang sama atau dekat tengah malam dapat dibaca sebelum/sesudah jurnal secara keliru. Task 6 menambah test untuk perpindahan pada hari yang sama dan dekat tengah malam.
+Zona waktu (dikerjakan di Task 6.1; `JournalBranchBackfillService` mengubah tanggal jurnal ke hari kalender perusahaan, diuji pada hari yang sama dan dekat tengah malam): `asset_movements.transaction_date` bertipe `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Sebelum `BranchSubject` historis dibangun, tanggal jurnal HARUS diubah ke hari kalender perusahaan; kalau tidak, perpindahan pada hari yang sama atau dekat tengah malam dapat dibaca sebelum/sesudah jurnal secara keliru. Task 6 menambah test untuk perpindahan pada hari yang sama dan dekat tengah malam.
 
 Posting baru tidak memakai ini (`historical = false`), karena lokasi sekarang memang lokasi saat posting. Ketepatan arti "disetujui" pada `asset_movements` (bentuk kolom `status` JSON `Submitable`) diverifikasi pada Task 1.
 
@@ -334,3 +334,10 @@ Rollback: revert kode. Jurnal yang sudah bercabang tetap benar dan tidak menguba
   - `docs/prd/finance-engine-prd.md` (18.3 #4, 18.4)
   - `docs/prd/finance-decision-log.md`
   - `.kiro/specs/finance-p5-reporting/{requirements,design,tasks}.md` (G1, Requirement 9.5, U-5-27, U-5-39)
+
+### Catatan implementasi backfill (Task 6, 10 Desember 2026)
+
+- `JournalBranchBackfillLog` berupa berkas JSON Lines seperti `PartyLineBackfillLog`; tidak ada tabel atau migration baru (spek tidak memintanya), jadi tidak ada uji naik/turun migration. Uji MySQL 8 untuk perintah ini dilakukan di staging sebelum deploy (Task 8.2), sama seperti jalur SQL lain.
+- Kedua UPDATE (`journals` lalu `general_ledgers`) bersyarat `branch_id IS NULL`. Baris Buku Besar hanya diisi untuk jurnal yang kini membawa cabang yang ditulis (subquery pada `journals`), sehingga jurnal yang headernya keburu diisi proses lain tidak pernah berakhir dengan header dan baris berbeda cabang. Jurnal seperti itu dihitung `concurrent`.
+- `updated_at` jurnal ikut berubah (syarat Requirement 5.3), sehingga putaran pemeriksaan penutupan periode yang sedang berjalan kedaluwarsa (`FiscalPeriodService::hasLedgerActivitySince`). Jalankan backfill sebelum memulai putaran pemeriksaan.
+- `examined` menghitung semua jurnal yang dibaca; `already_assigned` dan `inconsistent` dapat tumpang tindih (header terisi tetapi ada baris kosong), mengikuti langkah 3 di atas. `unresolved_total` ditambahkan pada laporan sebagai jumlah semua alasan cabang tak tentu.
