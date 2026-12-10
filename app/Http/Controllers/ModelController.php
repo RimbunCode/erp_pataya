@@ -850,17 +850,22 @@ class ModelController extends Controller {
                 if (! $request->has('joins') && isset($columns)) {
                     DataTableColumnSelector::applyAppends($dataModel, $columns, $safe);
                 }
-                if ($includeGlobalWarehouse) {
-                    return response()->json($this->filterRowColumns(
-                        $dataModel->toArray(),
-                        $safe,
-                        $relModes,
-                        $this->morphTypeMap($model),
-                        $perm,
-                        $fields,
-                        withRelationPaths: $withRelationPaths,
-                    ));
+                // Kolom disaring seperti jalur daftar (butir E(1), disetujui pemilik produk 11 Desember 2026): hanya
+                // templateLink, `fields` yang diminta form, relasi `with`, dan penanda soft-delete; kolom yang tidak
+                // linkable atau gagal `visibleFor` tidak keluar. Form yang membaca kolom lain wajib memintanya lewat `fields`.
+                if ($usesSoftDeletes) {
+                    $safe['deleted_at'] = true;
                 }
+
+                return response()->json($this->filterRowColumns(
+                    $dataModel->toArray(),
+                    $safe,
+                    $relModes,
+                    $this->morphTypeMap($model),
+                    $perm,
+                    $fields,
+                    withRelationPaths: $withRelationPaths,
+                ));
             }
 
             return response()->json($dataModel);

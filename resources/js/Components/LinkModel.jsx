@@ -357,6 +357,7 @@ export default memo(
             postOption,
             classNameDialog,
             with: _with,
+            fields,
           }
         : src.config,
     );
@@ -674,9 +675,13 @@ export default memo(
     const onSuccessFormPageDialog = (e, index = 0) => {
       setOpen(false);
       axios
+        // `fields` dan `cacheMode` sama dengan yang dipakai daftar dropdown: lookup by-id menyaring kolom seperti daftar
+        // (hanya templateLink + `fields` + relasi `with`), jadi opsi baru memuat kolom yang sama dengan opsi dari daftar.
         .post(route("model"), {
           model: sources[index].model,
           with: sourceProps[index].with,
+          fields: sourceProps[index].fields,
+          cacheMode: sources[index].isMain ? !!cache : false,
           id: e.props.flash.id ?? null,
         })
         .then((res) => {
