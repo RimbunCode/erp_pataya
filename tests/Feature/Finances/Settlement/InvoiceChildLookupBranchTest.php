@@ -513,11 +513,15 @@ class InvoiceChildLookupBranchTest extends TestCase {
     }
 
     public function test_the_default_finance_officer_gets_the_payment_schedules_of_a_sales_order_and_a_purchase_order(): void {
-        $sales    = $this->asFinanceOfficer()->postJson(route('model'), ['model' => SalesOrder::class, 'id' => $this->salesOrderA->id, 'with' => ['paymentSchedules']])->assertOk();
-        $purchase = $this->asFinanceOfficer()->postJson(route('model'), ['model' => PurchaseOrder::class, 'id' => $this->purchaseOrderA->id, 'with' => ['paymentSchedules']])->assertOk();
+        // Relasi `paymentSchedules` pada SO/PO bukan kolom lookup, jadi `with` pada pengambilan satu record tidak
+        // mengembalikannya (E1, sama dengan jalur daftar); jadwalnya dibaca lewat lookup `PaymentSchedule` sendiri.
+        $ids = array_column(
+            $this->asFinanceOfficer()->postJson(route('model'), ['model' => PaymentSchedule::class])->assertOk()->json('data'),
+            'id',
+        );
 
-        $this->assertContains($this->schedule['salesOrderA'], array_column($sales->json('payment_schedules') ?? [], 'id'));
-        $this->assertContains($this->schedule['purchaseOrderA'], array_column($purchase->json('payment_schedules') ?? [], 'id'));
+        $this->assertContains($this->schedule['salesOrderA'], $ids);
+        $this->assertContains($this->schedule['purchaseOrderA'], $ids);
     }
 
     /**
