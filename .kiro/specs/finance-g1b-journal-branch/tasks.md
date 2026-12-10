@@ -35,8 +35,8 @@ Lint/Pint dijalankan sekali di akhir.
   - [x] 0.1 U-G1b-1 sampai U-G1b-18 diputuskan pemilik produk 10 Desember 2026 (bagian "Pertanyaan yang sudah dijawab" `requirements.md`). Catat keputusan dengan tanggal absolut di `requirements.md` (tabel usulan menjadi tabel keputusan, kriteria yang bertentangan diubah) dan di `docs/prd/finance-decision-log.md`
   - [x] 0.2 Tidak ada butir yang ditolak atau diubah (semua disetujui sesuai rekomendasi), sehingga requirement, design, dan task tidak berubah selain status keputusan
 
-- [ ] 1. Audit data dan verifikasi anggapan (tanpa menulis data)
-  - [ ] 1.1 Pastikan kolom runtime `branch_id` ada pada `sales_invoices`, `purchase_invoices`, `payment_entries`, `delivery_notes`, `purchase_receipts`, `stock_entries`, `journal_vouchers`, dan `asset_value_adjustments` di skema test (`initPermissions`) dan staging. Catat bila ada yang tidak ada
+- [-] 1. Audit data dan verifikasi anggapan (tanpa menulis data)
+  - [x] 1.1 Pastikan kolom runtime `branch_id` ada pada `sales_invoices`, `purchase_invoices`, `payment_entries`, `delivery_notes`, `purchase_receipts`, `stock_entries`, `journal_vouchers`, dan `asset_value_adjustments` di skema test (`initPermissions`) dan staging. Catat bila ada yang tidak ada
     - _Requirements: 1.1, 5.1_
   - [ ] 1.2 Di staging (hanya baca), hitung per jenis dokumen yang sudah diposting:
     - dokumen bercabang kosong;
@@ -49,39 +49,39 @@ Lint/Pint dijalankan sekali di akhir.
     
     Lampirkan hasilnya ke catatan task. Tujuannya mengukur besar kasus cabang tak tentu sebelum kode ditulis
     - _Requirements: 2.1, 5.10_
-  - [ ] 1.3 Verifikasi arti "perpindahan aset disetujui" pada `asset_movements` (status `Submitable`, pembatalan, amend) untuk rekonstruksi lokasi historis
+  - [x] 1.3 Verifikasi arti "perpindahan aset disetujui" pada `asset_movements` (status `Submitable`, pembatalan, amend) untuk rekonstruksi lokasi historis
     - _Requirements: 5.7; U-G1b-11_
-  - [ ] 1.4 Pastikan definisi cabang perusahaan di `BranchAccess` (SEC-11) dapat dipakai untuk cabang yang di-soft-delete; tentukan bentuk `CompanyBranchCheck`
+  - [x] 1.4 Pastikan definisi cabang perusahaan di `BranchAccess` (SEC-11) dapat dipakai untuk cabang yang di-soft-delete; tentukan bentuk `CompanyBranchCheck`
     - _Requirements: 1.3_
 
-- [ ] 2. Infrastruktur penentu cabang dan cabang per baris
-  - [ ] 2.1 `BranchSubject`, `BranchResolution` (alasan sebagai konstanta), antarmuka `SourceBranchSource`, `SourceBranchRegistry`, `CompanyBranchCheck`, `DocumentBranchSource`, `NoBranchSource`; registrasi di service provider. Unit test per alasan
+- [x] 2. Infrastruktur penentu cabang dan cabang per baris
+  - [x] 2.1 `BranchSubject`, `BranchResolution` (alasan sebagai konstanta), antarmuka `SourceBranchSource`, `SourceBranchRegistry`, `CompanyBranchCheck`, `DocumentBranchSource`, `NoBranchSource`; registrasi di service provider. Unit test per alasan
     - _Requirements: 1.1–1.3, 1.6_
-  - [ ] 2.2 `StockDocumentBranchSource` (Inventory) dengan cadangan gudang; `AssetBranchSource` (Asset) untuk jadwal, scrap, penyesuaian, dan pelepasan, termasuk mode `historical`. Unit test per kasus
+  - [x] 2.2 `StockDocumentBranchSource` (Inventory) dengan cadangan gudang; `AssetBranchSource` (Asset) untuk jadwal, scrap, penyesuaian, dan pelepasan, termasuk mode `historical`. Unit test per kasus
     - _Requirements: 2.1–2.3_
-  - [ ] 2.3 `JournalLineDraft::$branchId` opsional; `JournalService::insertLines`/`insertJournal` memakai cabang baris efektif; `JournalDraftValidator` menolak kelompok cabang yang tidak seimbang (exception dan pesan baru, `lang/{id,en}`); `JournalReversalService` menyalin cabang per baris. Test: jurnal satu cabang identik dengan perilaku lama; jurnal multi-cabang seimbang diterima; tidak seimbang ditolak; pembalik menyalin per baris
+  - [x] 2.3 `JournalLineDraft::$branchId` opsional; `JournalService::insertLines`/`insertJournal` memakai cabang baris efektif; `JournalDraftValidator` menolak kelompok cabang yang tidak seimbang (exception dan pesan baru, `lang/{id,en}`); `JournalReversalService` menyalin cabang per baris. Test: jurnal satu cabang identik dengan perilaku lama; jurnal multi-cabang seimbang diterima; tidak seimbang ditolak; pembalik menyalin per baris
     - _Requirements: 3.1–3.3, 4.4, 4.6_
 
-- [ ] 3. Posting baru membawa cabang
-  - [ ] 3.1 Sales Invoice dan Purchase Invoice (termasuk retur): pabrik konteks memakai registry. Golden: baris jurnal identik kecuali cabang; dokumen tanpa cabang tetap terposting tanpa cabang
+- [x] 3. Posting baru membawa cabang
+  - [x] 3.1 Sales Invoice dan Purchase Invoice (termasuk retur): pabrik konteks memakai registry. Golden: baris jurnal identik kecuali cabang; dokumen tanpa cabang tetap terposting tanpa cabang
     - _Requirements: 2.1, 4.1; U-G1b-1, U-G1b-4_
-  - [ ] 3.2 Payment Entry (bentuk Fase 2 dan pelunasan), `AllocationReclassPoster` (uang muka dan nota kredit). Test alokasi lintas cabang: seluruh jurnal di cabang sumber, angka sama
+  - [x] 3.2 Payment Entry (bentuk Fase 2 dan pelunasan), `AllocationReclassPoster` (uang muka dan nota kredit). Test alokasi lintas cabang: seluruh jurnal di cabang sumber, angka sama
     - _Requirements: 2.1; U-G1b-3_
-  - [ ] 3.3 Delivery Note, Purchase Receipt (termasuk retur), Stock Entry (`item_receipt`, `item_issue`, biaya tambahan semua jenis). Test cadangan gudang dan gudang campuran
+  - [x] 3.3 Delivery Note, Purchase Receipt (termasuk retur), Stock Entry (`item_receipt`, `item_issue`, biaya tambahan semua jenis). Test cadangan gudang dan gudang campuran
     - _Requirements: 2.1–2.2; U-G1b-7_
-  - [ ] 3.4 Empat jalur aset: pabrik menerima cabang dari listener; listener memakai `AssetBranchSource` dan nilai lokasi yang sama untuk `AssetCategoryAccount`. Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, dan kasus lokasi beda cabang)
+  - [x] 3.4 Empat jalur aset: pabrik menerima cabang dari listener; listener memakai `AssetBranchSource` dan nilai lokasi yang sama untuk `AssetCategoryAccount`. Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, dan kasus lokasi beda cabang)
     - _Requirements: 2.1, 2.3, 2.4; U-G1b-5, U-G1b-6_
-  - [ ] 3.5 Balik `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest`: jurnal otomatis membawa cabang dokumen
+  - [x] 3.5 Balik `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest`: jurnal otomatis membawa cabang dokumen
     - _Requirements: 7.6_
   - [ ]* 3.6 Write golden tests lintas jenis: satu skenario per jenis posting dibandingkan dengan snapshot baris sebelum perubahan (B-1)
     - **Validates: Requirements 4.1, 11.2**
 
-- [ ] 4. Revaluasi selisih kurs per cabang (Fase 6)
-  - [ ] 4.1 `FxRevaluationService::postUnderLock`: cabang per baris posisi dari registry; baris laba/rugi lawan dipecah per cabang; kas/bank tanpa cabang. `posting_key`, `fx_revaluations`, `fx_revaluation_lines` tidak berubah
+- [x] 4. Revaluasi selisih kurs per cabang (Fase 6)
+  - [x] 4.1 `FxRevaluationService::postUnderLock`: cabang per baris posisi dari registry; baris laba/rugi lawan dipecah per cabang; kas/bank tanpa cabang. `posting_key`, `fx_revaluations`, `fx_revaluation_lines` tidak berubah
     - _Requirements: 9.1, 3.4_
-  - [ ] 4.2 Test: total laba/rugi sama dengan sebelum; setiap cabang seimbang; pembalikan terjadwal menyalin cabang per baris; pratinjau tidak berubah
+  - [x] 4.2 Test: total laba/rugi sama dengan sebelum; setiap cabang seimbang; pembalikan terjadwal menyalin cabang per baris; pratinjau tidak berubah
     - _Requirements: 9.1, 11.1_
-  - [ ] 4.3 Test Neraca per cabang seimbang sesudah jurnal penutup tahun tanpa cabang (B-8, U-G1b-9)
+  - [x] 4.3 Test Neraca per cabang seimbang sesudah jurnal penutup tahun tanpa cabang (B-8, U-G1b-9)
     - _Requirements: 9.2, 11.5_
 
 - [ ] 5. Checkpoint A: posting baru

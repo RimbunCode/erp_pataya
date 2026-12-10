@@ -304,6 +304,13 @@ class SourceBranchRegistryTest extends TestCase {
         }
     }
 
+    public function test_the_asset_source_gives_the_same_branch_the_listeners_use_for_the_category_account(): void {
+        $asset = $this->assetOf();
+
+        // Listener Aset memilih `AssetCategoryAccount` dengan `$asset->branch()`; jurnalnya harus bercabang sama.
+        $this->assertSame($asset->branch()?->id, $this->registry->resolve($this->subject(Asset::class, $asset->id))->branchId);
+    }
+
     public function test_an_asset_without_a_location_is_undetermined_and_the_runtime_asset_branch_is_ignored(): void {
         $asset = $this->assetOf();
         DB::table('assets')->where('id', $asset->id)->update(['asset_location_id' => null]);

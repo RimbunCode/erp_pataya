@@ -5,6 +5,7 @@ namespace Tests\Feature\Finances\Closing;
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
 use App\Exceptions\Finances\InvalidJournalException;
+use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalPeriod;
@@ -23,6 +24,8 @@ use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Report\Finance\BalanceReader;
+use App\Services\Report\Finance\DateRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\DeadlockException;
@@ -932,6 +935,45 @@ class YearEndClosingServiceTest extends TestCase {
         $this->service->reopen($this->year(), $this->user, 'koreksi');
         $this->switchPeriodEnforcement(false);
         $this->assertFalse($this->periods->enforcesPeriods());
+    }
+
+    /**
+     * B-8 (Finance G1b, U-G1b-9): jurnal penutup tahun tanpa cabang tidak merusak keseimbangan per cabang. Jurnal bercabang
+     * (cabang per baris) tetap seimbang per cabang sesudah penutup, dan kelompok "tanpa cabang" (penutup itu sendiri) seimbang
+     * sendiri; Neraca dan neraca saldo cabang A dan B tidak berubah oleh penutup.
+     */
+    public function test_branch_balance_stays_balanced_after_a_year_end_closing_without_branch(): void {
+        $branchA = $this->branch;
+        $branchB = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL', 'is_main_branch' => false]);
+        $post    = fn (string $date, Account $debit, Account $credit, string $amount, string $branchId) => app(JournalService::class)->post(new JournalDraft(
+            CarbonImmutable::parse($date . ' 12:00:00', 'UTC'),
+            [new JournalLineDraft($debit->id, debit: $amount, branchId: $branchId), new JournalLineDraft($credit->id, credit: $amount, branchId: $branchId)],
+        ));
+        $post('2026-03-15', $this->cash, $this->revenue, '1000', $branchA->id);
+        $post('2026-06-01', $this->expense, $this->cash, '400', $branchB->id);
+        $post('2026-09-01', $this->cash, $this->revenue, '250', $branchB->id);
+        $this->softCloseAll();
+        $reader = app(BalanceReader::class);
+        $range  = new DateRange('2026-01-01', '2026-12-31');
+        $before = [$reader->trialBalance($range, $branchA->id), $reader->trialBalance($range, $branchB->id)];
+
+        $journal = $this->service->close($this->year(), $this->user);
+
+        $this->assertTrue($journal->is_closing);
+        $this->assertNull($journal->branch_id);
+        $this->assertSame([null], DB::table('general_ledgers')->where('journal_id', $journal->id)->pluck('branch_id')->unique()->values()->all());
+        foreach ([$branchA->id, $branchB->id, null] as $branchId) {
+            $sums = DB::table('general_ledgers')->when($branchId === null, fn ($query) => $query->whereNull('branch_id'), fn ($query) => $query->where('branch_id', $branchId))
+                ->selectRaw('COALESCE(SUM(debit), 0) as debit, COALESCE(SUM(credit), 0) as credit')->first();
+            $this->assertEqualsWithDelta((float) $sums->debit, (float) $sums->credit, 0.0001, 'Kelompok cabang ' . ($branchId ?? 'tanpa cabang') . ' harus seimbang.');
+        }
+        // Neraca saldo cabang (tanpa jurnal penutup) tidak berubah dan seimbang: sisi debit sama dengan sisi kredit.
+        foreach ([[$branchA, 0], [$branchB, 1]] as [$branch, $index]) {
+            $after = $reader->trialBalance($range, $branch->id);
+            $this->assertSame($before[$index], $after);
+            $this->assertEqualsWithDelta(0.0, array_sum(array_map(fn (array $row): float => (float) $row['closing_balance'], $after)), 0.0001);
+        }
+        $this->assertEqualsWithDelta(0.0, array_sum(array_map(fn (array $row): float => (float) $row['closing_balance'], $reader->trialBalance($range, null))), 0.0001);
     }
 
     /**
