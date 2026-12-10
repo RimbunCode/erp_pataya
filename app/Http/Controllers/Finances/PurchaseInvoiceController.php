@@ -11,6 +11,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
@@ -143,9 +144,10 @@ class PurchaseInvoiceController extends Controller {
      */
     public function store(PurchaseInvoiceRequest $request) {
         $data = $request->validated();
-        // Cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih; pengguna berbatas tanpa cabang yang boleh
-        // diakses ditolak sebelum apa pun ditulis (P2 dan P3).
-        $data['branch_id'] = app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/purchaseInvoice.validation.branch_forbidden'));
+        // Cabang dokumen referensi (PO, Purchase Receipt, dan faktur yang diretur) bila ada; tanpa referensi: cabang yang
+        // dipilih, atau cabang bawaan yang sah bila belum memilih. Pengguna berbatas tanpa cabang yang boleh diakses ditolak
+        // sebelum apa pun ditulis (P2 dan P3).
+        $data['branch_id'] = app(DerivedDocumentBranch::class)->forPurchaseInvoice($data) ?? app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/purchaseInvoice.validation.branch_forbidden'));
         DB::beginTransaction();
 
         $data['created_by_id'] = $request->user()->id;

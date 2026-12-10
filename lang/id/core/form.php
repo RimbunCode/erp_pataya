@@ -27,6 +27,7 @@ return [
         'submit'   => 'Ya',
     ],
     'branchChoose'         => 'Pilih cabang yang Anda miliki terlebih dahulu (menu cabang), lalu ulangi tindakan ini.',
+    'branchConflict'       => 'Dokumen yang dirujuk berasal dari cabang yang berbeda. Satu dokumen hanya boleh dibuat dari dokumen satu cabang.',
     'select'               => 'Pilih',
     'select.placeholder'   => 'Pilih salah satu',
     'all'                  => 'Semua',

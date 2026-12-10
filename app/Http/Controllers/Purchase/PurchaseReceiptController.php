@@ -9,6 +9,7 @@ use App\Models\Asset\Asset;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Purchase\PurchaseReceiptService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -129,9 +130,12 @@ class PurchaseReceiptController extends Controller {
      */
     public function store(PurchaseReceiptRequest $request) {
         $data = $request->validated();
+        // Cabang mengikuti dokumen referensi (PO dan dokumen yang diretur), bukan cabang sesi; tanpa cabang referensi cabang sesi
+        // seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau di luar akses pengguna.
+        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseReceipt($data);
         DB::beginTransaction();
 
-        $data['branch_id']     = $request->session()->get('currentBranch');
+        $data['branch_id']     = $referenceBranch ?? $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
 
         $purchaseReceipt = $this->service->create($data);

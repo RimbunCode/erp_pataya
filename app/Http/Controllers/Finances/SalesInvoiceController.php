@@ -10,6 +10,7 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
@@ -166,9 +167,10 @@ class SalesInvoiceController extends Controller {
      */
     public function store(SalesInvoiceRequest $request) {
         $data = $request->validated();
-        // Cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih; pengguna berbatas tanpa cabang yang boleh
-        // diakses ditolak sebelum apa pun ditulis (P2 dan P3).
-        $data['branch_id'] = app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/salesInvoice.validation.branch_forbidden'));
+        // Cabang dokumen referensi (SO, dan faktur yang diretur) bila ada; tanpa referensi: cabang yang dipilih, atau cabang
+        // bawaan yang sah bila belum memilih. Pengguna berbatas tanpa cabang yang boleh diakses ditolak sebelum apa pun ditulis
+        // (P2 dan P3).
+        $data['branch_id'] = app(DerivedDocumentBranch::class)->forSalesInvoice($data) ?? app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/salesInvoice.validation.branch_forbidden'));
         DB::beginTransaction();
 
         $data['created_by_id'] = $request->user()->id;

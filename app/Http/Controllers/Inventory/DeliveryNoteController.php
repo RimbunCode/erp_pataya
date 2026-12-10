@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Inventory;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
-use App\Models\Core\Branch;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
@@ -13,6 +12,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -191,10 +191,12 @@ class DeliveryNoteController extends Controller {
     public function store(DeliveryNoteRequest $request) {
         try {
             $data = $request->validated();
+            // Cabang mengikuti dokumen referensi (SO atau Internal Order, dan dokumen yang diretur); tanpa cabang referensi
+            // cabang sesi seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau di luar akses.
+            $referenceBranch = app(DerivedDocumentBranch::class)->forDeliveryNote($data);
             DB::beginTransaction();
 
-            // branch dari session
-            $data['branch_id']     = $request->session()->get('currentBranch');
+            $data['branch_id']     = $referenceBranch ?? $request->session()->get('currentBranch');
             $data['created_by_id'] = $request->user()->id;
 
             $deliveryNote = $this->service->create($data);

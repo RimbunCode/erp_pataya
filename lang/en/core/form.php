@@ -27,6 +27,7 @@ return [
         'submit'   => 'Yes',
     ],
     'branchChoose'         => 'Choose one of your branches first (branch menu), then repeat this action.',
+    'branchConflict'       => 'The referenced documents belong to different branches. A document can only be created from documents of one branch.',
     'select'               => 'Select',
     'select.placeholder'   => 'Select an option',
     'all'                  => 'All',
