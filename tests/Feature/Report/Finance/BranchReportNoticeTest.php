@@ -15,6 +15,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalBranchBackfillService;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
@@ -377,6 +378,21 @@ class BranchReportNoticeTest extends TestCase {
         $this->assertArrayNotHasKey('branch_opening', $this->noticesWithOpening('reports.incomeStatement', $this->north->id, ['compare_from' => '', 'compare_to' => '']));
         $this->assertArrayNotHasKey('branch_opening', array_column($this->actingWithAccess()->reportProps('reports.balanceSheet', ['as_of' => '2026-03-31', 'compare_as_of' => '', 'branch_id' => $this->north->id])['notices'], 'message', 'key'));
         $this->assertArrayNotHasKey('branch_opening', array_column($this->actingWithAccess()->reportProps('reports.trialBalance', ['date_from' => '', 'date_to' => '2026-03-31', 'branch_id' => $this->north->id])['notices'], 'message', 'key'));
+    }
+
+    /** N-5: jurnal tepat di awal hari tanggal mulai (zona perusahaan) masuk rentang, bukan saldo awal; sedetik sebelumnya saldo awal. */
+    public function test_a_journal_exactly_at_the_start_of_the_start_day_counts_in_the_range_not_in_the_opening(): void {
+        $periods = app(FiscalPeriodService::class);
+        $start   = CarbonImmutable::parse($periods->storageDayStart('2026-03-01'));
+        $this->postWithoutBranch($start->subSecond()->format('Y-m-d H:i:s'));
+        $this->postWithoutBranch($start->format('Y-m-d H:i:s'));
+        // Tepat di batas atas eksklusif (awal hari sesudah tanggal akhir): di luar rentang dan bukan saldo awal.
+        $this->postWithoutBranch($periods->storageDayStart('2026-03-31', 1));
+
+        $scope = app(FinanceReportNotices::class)->branchScope($this->north->id, new DateRange('2026-03-01', '2026-03-31'), opening: true);
+
+        $this->assertSame(1, $scope['incomplete'], 'Jurnal tepat di awal hari tanggal mulai ikut hitungan rentang.');
+        $this->assertSame(1, $scope['opening'], 'Hanya jurnal sedetik sebelumnya yang saldo awal.');
     }
 
     public function test_the_opening_warning_goes_to_the_pdf_and_the_cash_flow_csv_and_disappears_after_the_backfill(): void {
