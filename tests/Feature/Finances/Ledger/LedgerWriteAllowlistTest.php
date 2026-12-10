@@ -17,8 +17,12 @@ use RecursiveIteratorIterator;
  *   dikosongkan seluruhnya dan dihapus pada Task 6.9.
  * - Update/delete massal baris GL yang diizinkan: hook cancel `Submitable` (Requirement 4.5; dihapus Fase 2), void jurnal
  *   pelepasan aset di `SalesInvoiceService`, dan backfill pihak `PartyLineBackfillService` (lihat `ALLOWED_BULK_MUTATIONS`).
- * - Untuk `PartyLineBackfillService`, kolom yang ditulis diperiksa satu per satu (`partyBackfillViolations`): hanya
+ * - Untuk `PartyLineBackfillService`, kolom yang ditulis diperiksa satu per satu (`columnWriteViolations`): hanya
  *   `partyable_type`, `partyable_id`, dan `updated_at` (keputusan pemilik produk 3 Desember 2026).
+ * - Update/delete massal tabel `journals` (Finance G1b, Task 6.3) ikut dipindai. Penulis yang ada: `JournalReversalService`
+ *   (status dan tautan pembalik), `SalesInvoiceService` (void pelepasan aset), dan `Traits/Submitable.php` (void legacy).
+ *   Penulis baru: `JournalBranchBackfillService`, yang kolomnya juga diperiksa satu per satu: hanya `branch_id` dan
+ *   `updated_at` (keputusan pemilik produk 10 Desember 2026).
  */
 class LedgerWriteAllowlistTest extends TestCase {
     /**
@@ -45,7 +49,12 @@ class LedgerWriteAllowlistTest extends TestCase {
      */
     private const BULK_MUTATION_PATTERN = '/GeneralLedger::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
         . '|table\(\s*[\'"]general_ledgers[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
-        . '|(?:generalLedgerEntries|lines)\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(/s';
+        . '|(?:generalLedgerEntries|lines)\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\('
+        // Tabel `journals` (Finance G1b, Task 6.3): model `Journal`, query builder, dan closure/variabel bernama `...journal(s)...()`
+        // (mis. `$sourceJournals()->update(...)` pada `Submitable`). `\b` mencegah `JournalVoucher::` ikut cocok.
+        . '|\bJournal::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
+        . '|table\(\s*[\'"]journals[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
+        . '|\$\w*[jJ]ournals?\w*\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(/s';
 
     /**
      * Penulis resmi (Requirement 4.6).
@@ -70,9 +79,17 @@ class LedgerWriteAllowlistTest extends TestCase {
      * `updated_at` yang ditulis; `debit`/`credit` tidak pernah disentuh (dijaga `PartyLineBackfillTest`). Bukan pengecualian
      * sementara: tidak ikut dihapus bersama mekanisme void legacy.
      *
+     * `JournalBranchBackfillService` (Finance G1b, Task 6; keputusan pemilik produk 10 Desember 2026, U-G1b-10): satu-satunya
+     * jalur yang mengisi `branch_id` pada jurnal dan baris GL lama, dengan pola yang sama (`whereNull('branch_id')` di dalam
+     * UPDATE; hanya `branch_id` dan `updated_at`). `JournalReversalService` ikut terdaftar karena pola pemindaian kini mencakup
+     * UPDATE tabel `journals` (status dan tautan pembalik jurnal asal; Requirement 5.12). Pemeriksaan kolom per kolom hanya
+     * berlaku untuk dua service backfill.
+     *
      * @var list<string>
      */
     private const ALLOWED_BULK_MUTATIONS = [
+        'Services/Finances/Ledger/JournalBranchBackfillService.php',
+        'Services/Finances/Ledger/JournalReversalService.php',
         'Services/Finances/SalesInvoiceService.php',
         'Services/Finances/Settlement/PartyLineBackfillService.php',
         'Traits/Submitable.php',
@@ -81,7 +98,10 @@ class LedgerWriteAllowlistTest extends TestCase {
     /** Kolom yang boleh ditulis `PartyLineBackfillService` (K4; diperketat 3 Desember 2026). */
     private const PARTY_BACKFILL_COLUMNS = ['partyable_type', 'partyable_id', 'updated_at'];
 
-    /** Metode tulis (huruf kecil) yang diperiksa pada `PartyLineBackfillService`. */
+    /** Kolom yang boleh ditulis `JournalBranchBackfillService` pada `journals` dan `general_ledgers` (Finance G1b, Requirement 5.3). */
+    private const BRANCH_BACKFILL_COLUMNS = ['branch_id', 'updated_at'];
+
+    /** Metode tulis (huruf kecil) yang diperiksa pada kedua service backfill. */
     private const WRITING_METHODS = [
         'update', 'updateorinsert', 'updateorcreate', 'updatefrom', 'upsert', 'increment', 'incrementeach', 'decrement', 'decrementeach',
         'delete', 'forcedelete', 'truncate', 'insert', 'insertorignore', 'insertgetid', 'insertusing', 'create', 'forcecreate',
@@ -138,17 +158,17 @@ class LedgerWriteAllowlistTest extends TestCase {
     }
 
     public function test_allowed_writers_exist_or_are_planned(): void {
-        // Perintah backfill baru dibuat pada Task 7.1; entri allowlist boleh menunjuk berkas yang belum ada.
+        // Perintah backfill (Task 7.1) tidak wajib ada; entri allowlist boleh menunjuk berkas yang belum ada.
         $existing = array_intersect(self::ALLOWED, array_keys($this->sources()));
 
         $this->assertContains('Services/Finances/Ledger/JournalService.php', $existing);
         $this->assertContains('Services/Finances/Ledger/JournalReversalService.php', $existing);
     }
 
-    public function test_only_allowed_code_mutates_general_ledger_rows_in_bulk(): void {
+    public function test_only_allowed_code_mutates_ledger_and_journal_rows_in_bulk(): void {
         $mutators = $this->filesMatching(self::BULK_MUTATION_PATTERN);
 
-        $this->assertSame(self::ALLOWED_BULK_MUTATIONS, $mutators, 'Update/delete massal GL di luar allowlist (hook cancel Submitable, void aset SalesInvoiceService, backfill pihak): ' . implode(', ', array_diff($mutators, self::ALLOWED_BULK_MUTATIONS)));
+        $this->assertSame(self::ALLOWED_BULK_MUTATIONS, $mutators, 'Update/delete massal GL atau journals di luar allowlist (hook cancel Submitable, void aset SalesInvoiceService, pembalikan jurnal, backfill pihak dan cabang): ' . implode(', ', array_diff($mutators, self::ALLOWED_BULK_MUTATIONS)));
     }
 
     /**
@@ -182,6 +202,8 @@ class LedgerWriteAllowlistTest extends TestCase {
             'db table read'      => ["DB::table('general_ledgers')->where('id', 1)->first();"],
             'other model create' => ['Journal::query()->create($attributes); StockLedgerEntry::create([]);'],
             'other replicate'    => ['$copy = $invoice->replicate();'],
+            'journals read'      => ['DB::table("journals")->whereIn("id", $ids)->lockForUpdate()->pluck("id"); $journals()->where("a", 1)->exists();'],
+            'journal voucher'    => ['JournalVoucher::query()->whereKey($id)->update(["memo" => 1]);'],
         ];
     }
 
@@ -197,6 +219,10 @@ class LedgerWriteAllowlistTest extends TestCase {
             'db table delete'      => ["DB::table('general_ledgers')->delete();"],
             'account relation'     => ['$account->generalLedgerEntries()->where("a", 1)->update(["debit" => 1]);'],
             'journal lines delete' => ['$journal->lines()->delete();'],
+            'journals db update'   => ["DB::table('journals')->where('id', 1)->update(['status' => 'voided']);"],
+            'journals db delete'   => ["DB::table('journals')->delete();"],
+            'journals model'       => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["status" => "reversed"]);'],
+            'journals closure'     => ['$sourceJournals()->update(["status" => "voided"]);'],
         ];
     }
 
@@ -211,7 +237,7 @@ class LedgerWriteAllowlistTest extends TestCase {
      *
      * @return list<string> daftar pelanggaran
      */
-    private static function partyBackfillViolations(string $source): array {
+    private static function columnWriteViolations(string $source, array $columns): array {
         $tokens = array_values(array_filter(
             \PhpToken::tokenize($source),
             fn (\PhpToken $token): bool => ! $token->is([T_WHITESPACE, T_COMMENT, T_DOC_COMMENT]),
@@ -239,7 +265,7 @@ class LedgerWriteAllowlistTest extends TestCase {
                 continue;
             }
 
-            $problem = self::updateArgumentProblem($tokens, $index + 3);
+            $problem = self::updateArgumentProblem($tokens, $index + 3, $columns);
             if ($problem !== null) {
                 $violations[] = "baris {$token->line}: {$problem}";
             }
@@ -289,7 +315,7 @@ class LedgerWriteAllowlistTest extends TestCase {
      * @param  list<\PhpToken>  $tokens
      * @param  int  $start  posisi token pertama argumen `update(`
      */
-    private static function updateArgumentProblem(array $tokens, int $start): ?string {
+    private static function updateArgumentProblem(array $tokens, int $start, array $columns): ?string {
         if (($tokens[$start] ?? null)?->text !== '[') {
             return 'argumen update() harus array literal';
         }
@@ -304,7 +330,7 @@ class LedgerWriteAllowlistTest extends TestCase {
                 if (! $tokens[$i]->is(T_CONSTANT_ENCAPSED_STRING) || ($tokens[$i + 1] ?? null)?->is(T_DOUBLE_ARROW) !== true) {
                     return 'setiap elemen update() harus berkunci nama kolom literal';
                 }
-                if (! \in_array($column, self::PARTY_BACKFILL_COLUMNS, true)) {
+                if (! \in_array($column, $columns, true)) {
                     return "kolom {$column} tidak boleh ditulis";
                 }
                 $elementStart = false;
@@ -332,7 +358,7 @@ class LedgerWriteAllowlistTest extends TestCase {
         $source = $this->sources()['Services/Finances/Settlement/PartyLineBackfillService.php'];
 
         $this->assertStringContainsString('->update([', $source, 'Pemeriksaan ini harus menemukan UPDATE yang diperiksa.');
-        $this->assertSame([], self::partyBackfillViolations($source), 'PartyLineBackfillService hanya boleh menulis partyable_type, partyable_id, dan updated_at.');
+        $this->assertSame([], self::columnWriteViolations($source, self::PARTY_BACKFILL_COLUMNS), 'PartyLineBackfillService hanya boleh menulis partyable_type, partyable_id, dan updated_at.');
     }
 
     /**
@@ -377,7 +403,7 @@ class LedgerWriteAllowlistTest extends TestCase {
 
     #[DataProvider('forbiddenBackfillSnippets')]
     public function test_the_party_backfill_column_check_rejects_other_writes(string $snippet): void {
-        $this->assertNotSame([], self::partyBackfillViolations('<?php ' . $snippet), "Tidak ditolak: {$snippet}");
+        $this->assertNotSame([], self::columnWriteViolations('<?php ' . $snippet, self::PARTY_BACKFILL_COLUMNS), "Tidak ditolak: {$snippet}");
     }
 
     public function test_the_party_backfill_column_check_accepts_the_party_update_and_reads(): void {
@@ -395,7 +421,110 @@ class LedgerWriteAllowlistTest extends TestCase {
             $label = 'deleted_rows';
             PHP;
 
-        $this->assertSame([], self::partyBackfillViolations($source));
+        $this->assertSame([], self::columnWriteViolations($source, self::PARTY_BACKFILL_COLUMNS));
+    }
+
+    /**
+     * Pemeriksaan kolom per kolom untuk `JournalBranchBackfillService` (Finance G1b, Requirement 5.3, 5.12, 11.6): hanya
+     * `branch_id` dan `updated_at`, pada `journals` maupun `general_ledgers`.
+     */
+    public function test_the_branch_backfill_service_only_updates_branch_columns(): void {
+        $source = $this->sources()['Services/Finances/Ledger/JournalBranchBackfillService.php'] ?? '';
+
+        $this->assertStringContainsString("DB::table('journals')", $source);
+        $this->assertStringContainsString("DB::table('general_ledgers')", $source);
+        $this->assertGreaterThanOrEqual(2, substr_count($source, '->update(['), 'Pemeriksaan ini harus menemukan UPDATE yang diperiksa pada kedua tabel.');
+        $this->assertSame([], self::columnWriteViolations($source, self::BRANCH_BACKFILL_COLUMNS), 'JournalBranchBackfillService hanya boleh menulis branch_id dan updated_at.');
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function forbiddenBranchBackfillSnippets(): array {
+        $journals = "DB::table('journals')->where('id', 1)";
+        $lines    = "DB::table('general_ledgers')->where('journal_id', 1)";
+
+        return [
+            'journals debit'           => ["{$journals}->update(['total_debit' => 0]);"],
+            'journals status'          => ["{$journals}->update(['branch_id' => \$id, 'status' => 'voided']);"],
+            'journals posting_key'     => ["{$journals}->update(['posting_key' => null]);"],
+            'journals model update'    => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["reverses_journal_id" => $x]);'],
+            'journals variabel'        => ["{$journals}->update(\$values);"],
+            'journals spread'          => ["{$journals}->update([...\$values, 'branch_id' => \$id]);"],
+            'journals delete'          => ["{$journals}->delete();"],
+            'journals increment'       => ["{$journals}->increment('total_debit', 5);"],
+            'journals raw pada nilai'  => ["{$journals}->update(['branch_id' => DB::raw('total_debit')]);"],
+            'journals sql mentah'      => ["DB::statement('update journals set total_debit = 0');"],
+            'lines debit'              => ["{$lines}->update(['debit' => 0]);"],
+            'lines kredit disisipkan'  => ["{$lines}->update(['branch_id' => \$id, 'credit' => 1]);"],
+            'lines pihak'              => ["{$lines}->update(['partyable_type' => \$type]);"],
+            'lines akun'               => ["{$lines}->update(['account_id' => \$id]);"],
+            'lines delete'             => ["{$lines}->delete();"],
+            'lines sql mentah'         => ["DB::select('update general_ledgers set debit = 0 where journal_id = 1');"],
+            'lines pdo'                => ['DB::getPdo()->exec($sql);'],
+        ];
+    }
+
+    #[DataProvider('forbiddenBranchBackfillSnippets')]
+    public function test_the_branch_backfill_column_check_rejects_other_writes(string $snippet): void {
+        $this->assertNotSame([], self::columnWriteViolations('<?php ' . $snippet, self::BRANCH_BACKFILL_COLUMNS), "Tidak ditolak: {$snippet}");
+    }
+
+    public function test_the_branch_backfill_column_check_accepts_the_branch_update_and_reads(): void {
+        $source = <<<'PHP'
+            <?php
+            DB::table('journals')->whereIn('id', $ids)->whereNull('branch_id')->lockForUpdate()->pluck('id');
+            DB::table('journals')->whereIn('id', $batch)->whereNull('branch_id')->update(['branch_id' => $branchId, 'updated_at' => $now]);
+            DB::table('general_ledgers')->whereIn('journal_id', $batch)->whereNull('branch_id')->update(['branch_id' => $branchId, 'updated_at' => $now]);
+            DB::table('general_ledgers')->selectRaw('journal_id, SUM(CASE WHEN branch_id IS NULL THEN 1 ELSE 0 END) AS without_branch')->get();
+            PHP;
+
+        $this->assertSame([], self::columnWriteViolations($source, self::BRANCH_BACKFILL_COLUMNS));
+    }
+
+    /**
+     * Kedua service backfill saling mengunci: kolom pihak ditolak pada service cabang dan kolom cabang ditolak pada service pihak,
+     * sehingga allowlist kolom tidak bisa dipakai bersama secara tidak sengaja.
+     */
+    public function test_the_two_backfill_column_checks_do_not_accept_each_others_columns(): void {
+        $branchWrite = "<?php DB::table('general_ledgers')->where('id', 1)->update(['branch_id' => \$id, 'updated_at' => \$now]);";
+        $partyWrite  = "<?php DB::table('general_ledgers')->where('id', 1)->update(['partyable_type' => \$t, 'partyable_id' => \$i, 'updated_at' => \$now]);";
+
+        $this->assertNotSame([], self::columnWriteViolations($branchWrite, self::PARTY_BACKFILL_COLUMNS));
+        $this->assertNotSame([], self::columnWriteViolations($partyWrite, self::BRANCH_BACKFILL_COLUMNS));
+        $this->assertSame([], self::columnWriteViolations($branchWrite, self::BRANCH_BACKFILL_COLUMNS));
+        $this->assertSame([], self::columnWriteViolations($partyWrite, self::PARTY_BACKFILL_COLUMNS));
+    }
+
+    /**
+     * Penulis `journals` yang ada hasil pemindaian ulang (Task 6.3) harus ditemukan pola baru dan terdaftar; bila salah satunya
+     * tidak lagi terdeteksi, pola pindaian rusak.
+     */
+    public function test_the_journal_mutation_pattern_finds_the_known_journal_writers(): void {
+        $mutators = $this->filesMatching(self::BULK_MUTATION_PATTERN);
+
+        foreach (['Services/Finances/Ledger/JournalReversalService.php', 'Services/Finances/SalesInvoiceService.php', 'Traits/Submitable.php', 'Services/Finances/Ledger/JournalBranchBackfillService.php'] as $writer) {
+            $this->assertContains($writer, $mutators);
+            $this->assertContains($writer, self::ALLOWED_BULK_MUTATIONS);
+        }
+    }
+
+    /**
+     * Pemindaian ulang penulis `journals` (Task 6.3): berkas yang mengubah tabel `journals` TANPA menulis `general_ledgers`
+     * hanya boleh `JournalReversalService`; semua penulis lain tercatat pada daftar izin. Kata `journals` pada pola hanya
+     * mencakup pemanggilan tulis, bukan pembacaan.
+     */
+    public function test_journal_table_mutators_are_exactly_the_allowlisted_files(): void {
+        $journalOnly = '/\bJournal::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
+            . '|table\(\s*[\'"]journals[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
+            . '|\$\w*[jJ]ournals?\w*\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(/s';
+
+        $this->assertSame([
+            'Services/Finances/Ledger/JournalBranchBackfillService.php',
+            'Services/Finances/Ledger/JournalReversalService.php',
+            'Services/Finances/SalesInvoiceService.php',
+            'Traits/Submitable.php',
+        ], $this->filesMatching($journalOnly));
     }
 
     #[DataProvider('writeSnippets')]

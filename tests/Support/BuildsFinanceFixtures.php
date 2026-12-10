@@ -26,6 +26,7 @@ use App\Models\Sales\Customer;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\JournalBranchBackfillLog;
 use App\Services\Finances\Settlement\PartyLineBackfillLog;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Database\Eloquent\Model;
@@ -103,12 +104,13 @@ trait BuildsFinanceFixtures {
     }
 
     /**
-     * Berkas log backfill pihak ditulis ke folder sementara per tes (aman untuk paratest), bukan ke `storage/logs`.
+     * Berkas log backfill pihak dan cabang jurnal ditulis ke folder sementara per tes (aman untuk paratest), bukan ke `storage/logs`.
      */
     private function isolateBackfillLogDirectory(): void {
         $directory                  = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'erp-backfill-log-' . Str::ulid();
         $this->backfillLogDirectory = $directory;
         $this->app->bind(PartyLineBackfillLog::class, fn () => new PartyLineBackfillLog($directory));
+        $this->app->bind(JournalBranchBackfillLog::class, fn () => new JournalBranchBackfillLog($directory));
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
     }
 
