@@ -125,6 +125,39 @@ describe("document defaults", () => {
     expect(result[0].discount_date).toEqual(result[0].due_date);
   });
 
+  it("counts tiered terms from the invoice date, not from today", () => {
+    // Dibandingkan sebagai selisih hari kalender lokal, jadi tidak bergantung pada zona waktu atau DST mesin.
+    const invoiceDate = new Date("2021-01-01T00:00:00.000Z");
+    const result = paymentTemplateToSchedule(
+      {
+        items: [
+          {
+            due_date_based_on: "days_after_invoice_date",
+            credit_period: 30,
+            invoice_portion: 50,
+          },
+          {
+            due_date_based_on: "days_after_invoice_date",
+            credit_period: 60,
+            invoice_portion: 50,
+          },
+        ],
+      },
+      invoiceDate,
+    );
+
+    const calendarDaysBetween = (from, to) =>
+      Math.round(
+        (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) -
+          Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+          86400000,
+      );
+    expect(
+      result.map((row) => calendarDaysBetween(invoiceDate, row.due_date)),
+    ).toEqual([30, 60]);
+    expect(invoiceDate).toEqual(new Date("2021-01-01T00:00:00.000Z"));
+  });
+
   it("applies resolved defaults without replacing edited or source values", () => {
     const moduleDefaults = {
       tax: { id: "module-tax", rate: 11 },

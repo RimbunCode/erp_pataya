@@ -350,11 +350,11 @@ class PurchaseInvoiceService implements SubmitableService {
                 'invoice_portion'           => 100,
                 'paid_amount'               => 0,
                 'for_internal'              => false,
-                'due_date'                  => now()->addDays(30),
+                'due_date'                  => app(InvoiceDefaultDueDate::class)->for($purchaseInvoice->date),
                 'exchange_rate'             => $purchaseInvoice->exchange_rate ?? 1,
                 'currency_code'             => $purchaseInvoice->currency_code,
                 'base_currency_code'        => $purchaseInvoice->base_currency_code,
-                'description'               => "Auto generated from Purchase Invoice {$purchaseInvoice->code}",
+                'description'               => InvoiceDefaultDueDate::description($purchaseInvoice),
             ]);
         } else {
             $totalInvoicePortion = $purchaseInvoice->paymentSchedules()->sum('invoice_portion');
@@ -1050,12 +1050,13 @@ class PurchaseInvoiceService implements SubmitableService {
      */
     public function onRejected(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
-        DB::beginTransaction();
-        $purchaseInvoice->update([
-            'status' => FormStatus::REJECTED,
-        ]);
-
-        DB::commit();
+        DB::transaction(function () use ($purchaseInvoice): void {
+            $purchaseInvoice->update([
+                'status' => FormStatus::REJECTED,
+            ]);
+            // Termin otomatis yang belum tersentuh dibuang agar pengajuan ulang menghitung dari tanggal faktur terbaru.
+            app(InvoiceDefaultDueDate::class)->discardUntouched($purchaseInvoice);
+        });
 
         return $purchaseInvoice;
     }

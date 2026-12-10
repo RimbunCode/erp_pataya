@@ -14,7 +14,10 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\Role;
+use App\Services\Core\Approval\ApprovalService;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Report\Finance\AgingBuckets;
 use Carbon\CarbonImmutable;
@@ -121,6 +124,36 @@ class AgingReportTest extends TestCase {
 
         $this->assertSame('100.0000', $this->aging()['totals']['bucket_1']);
         $this->assertSame('100.0000', $this->aging(['as_of' => '2026-11-01'])['totals']['not_due']);
+    }
+
+    /**
+     * U-5-29 (Fase 5, Task 13): termin otomatis saat pengajuan jatuh tempo 30 hari sesudah tanggal faktur, bukan sesudah
+     * waktu pengajuan; faktur 1 Oktober yang diajukan 1 Desember sudah lewat 31 hari pada 1 Desember. Persetujuan
+     * ditiadakan (jurnal faktur sudah dibuat helper), jadi yang diuji hanya jadwal yang dibuat `submit`.
+     */
+    public function test_an_invoice_submitted_without_terms_ages_from_thirty_days_after_its_own_date(): void {
+        $this->mock(ApprovalService::class, fn ($mock) => $mock->shouldReceive('check')->twice()->andReturn(null));
+        $past   = $this->invoice(100, '2026-10-01');
+        $recent = $this->invoice(40, '2026-11-15');
+        app(SalesInvoiceService::class)->submit($past);
+        app(SalesInvoiceService::class)->submit($recent);
+
+        $totals = $this->aging(['as_of' => '2026-12-01'])['totals'];
+
+        $this->assertSame('100.0000', $totals['bucket_2'], '31 hari lewat jatuh tempo 31 Oktober.');
+        $this->assertSame('40.0000', $totals['not_due'], 'Jatuh tempo 15 Desember belum lewat.');
+        $this->assertSame('0.0000', $totals['bucket_1']);
+    }
+
+    public function test_a_bill_submitted_without_terms_ages_from_thirty_days_after_its_own_date(): void {
+        $this->mock(ApprovalService::class, fn ($mock) => $mock->shouldReceive('check')->once()->andReturn(null));
+        $bill = $this->bill(70, '2026-10-01');
+        app(PurchaseInvoiceService::class)->submit($bill);
+
+        $totals = $this->aging(['as_of' => '2026-12-01'], 'reports.payableAging')['totals'];
+
+        $this->assertSame('70.0000', $totals['bucket_2']);
+        $this->assertSame('0.0000', $totals['not_due']);
     }
 
     public function test_settlements_fill_the_oldest_term_first_also_for_a_past_date(): void {
