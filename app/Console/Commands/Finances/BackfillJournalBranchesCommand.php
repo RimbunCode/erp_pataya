@@ -6,6 +6,7 @@ use App\Services\Finances\Ledger\Branch\BranchResolution;
 use App\Services\Finances\Ledger\JournalBranchBackfillLog;
 use App\Services\Finances\Ledger\JournalBranchBackfillService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -74,6 +75,25 @@ class BackfillJournalBranchesCommand extends Command {
     }
 
     /**
+     * Peringatan (bukan penolakan): pengisian cabang mengubah `updated_at` jurnal dan memindahkan baris antar-kelompok cabang, sehingga
+     * hasil pemeriksaan tutup buku yang sudah ada tidak lagi berlaku. Usulan reviewer yang menunggu konfirmasi pemilik produk
+     * (apakah perlu menolak jalan bila ada periode soft close atau putaran cek yang berjalan); sementara hanya mencetak peringatan.
+     *
+     * @param  array<string, mixed>  $report
+     */
+    private function renderCloseNotice(array $report): void {
+        if ($report['filled_journals'] === 0) {
+            return;
+        }
+
+        $this->warn('Hasil pemeriksaan tutup buku (putaran cek) yang sudah ada menjadi kedaluwarsa dan harus diulang sesudah finance:rebuild-balances; pemeriksaan proyeksi saldo gagal sampai saldo dibangun ulang.');
+        $softClosed = DB::table('fiscal_periods')->where('status', 'soft_closed')->count();
+        if ($softClosed > 0) {
+            $this->warn("Ada {$softClosed} periode berstatus soft close; tutup permanennya harus menunggu rebuild dan putaran cek baru.");
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $report
      */
     private function render(array $report): void {
@@ -94,7 +114,7 @@ class BackfillJournalBranchesCommand extends Command {
         if ($report['filled_by_source'] !== []) {
             $this->line("Jurnal {$verb} per jenis sumber:");
             foreach ($report['filled_by_source'] as $type => $count) {
-                $this->line("  {$type}: {$count}");
+                $this->line("  {$type}: {$count} jurnal, {$report['filled_lines_by_source'][$type]} baris");
             }
         }
 
@@ -135,6 +155,7 @@ class BackfillJournalBranchesCommand extends Command {
             if ($report['filled_journals'] > 0) {
                 $this->warn('Status proyeksi saldo dihapus: laporan memakai agregasi langsung sampai proyeksi dibangun ulang.');
             }
+            $this->renderCloseNotice($report);
             $this->line('Langkah berikutnya: php artisan finance:rebuild-balances, lalu php artisan finance:reconcile-balances (proyeksi dipakai lagi hanya bila rekonsiliasi hijau).');
         }
     }

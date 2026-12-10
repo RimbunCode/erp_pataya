@@ -80,6 +80,7 @@ final class JournalBranchBackfillService {
      *     filled_journals: int,
      *     filled_lines: int,
      *     filled_by_source: array<string, int>,
+     *     filled_lines_by_source: array<string, int>,
      *     already_assigned: int,
      *     concurrent: int,
      *     inconsistent: int,
@@ -95,18 +96,19 @@ final class JournalBranchBackfillService {
         $log = $dryRun ? null : ($log ?? app(JournalBranchBackfillLog::class));
 
         $report = [
-            'dry_run'               => $dryRun,
-            'examined'              => 0,
-            'filled_journals'       => 0,
-            'filled_lines'          => 0,
-            'filled_by_source'      => [],
-            'already_assigned'      => 0,
-            'concurrent'            => 0,
-            'inconsistent'          => 0,
-            'lines_without_journal' => DB::table('general_ledgers')->whereNull('journal_id')->count(),
-            'unresolved'            => array_fill_keys(self::UNRESOLVED_REASONS, 0),
-            'unresolved_total'      => 0,
-            'notes'                 => [
+            'dry_run'                => $dryRun,
+            'examined'               => 0,
+            'filled_journals'        => 0,
+            'filled_lines'           => 0,
+            'filled_by_source'       => [],
+            'filled_lines_by_source' => [],
+            'already_assigned'       => 0,
+            'concurrent'             => 0,
+            'inconsistent'           => 0,
+            'lines_without_journal'  => DB::table('general_ledgers')->whereNull('journal_id')->count(),
+            'unresolved'             => array_fill_keys(self::UNRESOLVED_REASONS, 0),
+            'unresolved_total'       => 0,
+            'notes'                  => [
                 BranchResolution::NOTE_DISPOSAL_BRANCH_DIFFERS => 0,
                 BranchResolution::NOTE_WAREHOUSE_FALLBACK      => 0,
                 'cross_branch_allocations'                     => 0,
@@ -132,7 +134,7 @@ final class JournalBranchBackfillService {
                 break;
             }
 
-            $after               = (string) $journals->last()->id;
+            $after = (string) $journals->last()->id;
             $report['examined'] += $journals->count();
 
             $this->processWindow(++$window, $journals, $timezone, $limit, $log, $projectionReset, $report);
@@ -145,10 +147,11 @@ final class JournalBranchBackfillService {
             }
         }
 
-        $report['unresolved_total']                        = array_sum($report['unresolved']);
-        $report['notes']['cross_branch_allocations']       = $this->crossBranchAllocations();
-        $report['log_path']                                = $log?->hasEntries() ? $log->path() : null;
+        $report['unresolved_total']                  = array_sum($report['unresolved']);
+        $report['notes']['cross_branch_allocations'] = $this->crossBranchAllocations();
+        $report['log_path']                          = $log?->hasEntries() ? $log->path() : null;
         ksort($report['filled_by_source']);
+        ksort($report['filled_lines_by_source']);
 
         return $report;
     }
@@ -194,11 +197,12 @@ final class JournalBranchBackfillService {
             return;
         }
 
-        $originals = $this->originals($candidates);
-        $subjects  = [];
+        $originals     = $this->originals($candidates);
+        $originalStats = $this->lineStats(array_map(fn (object $original): string => (string) $original->id, array_values($originals)));
+        $subjects      = [];
         foreach ($candidates as $journal) {
-            $base                                = $originals[(string) $journal->reverses_journal_id] ?? $journal;
-            $subjects[(string) $journal->id]     = new BranchSubject($base->source_type, $base->source_id, $base->posting_key, $this->companyDay((string) $base->transaction_date, $timezone), true);
+            $base                            = $originals[(string) $journal->reverses_journal_id] ?? $journal;
+            $subjects[(string) $journal->id] = new BranchSubject($base->source_type, $base->source_id, $base->posting_key, $this->companyDay((string) $base->transaction_date, $timezone), true);
         }
         $this->branches->preload(array_values($subjects));
 
@@ -208,8 +212,17 @@ final class JournalBranchBackfillService {
         foreach ($candidates as $journal) {
             $resolution = $this->branches->resolve($subjects[(string) $journal->id]);
             if (! $resolution->isResolved()) {
-                $reason                                = (string) $resolution->reason;
-                $report['unresolved'][$reason]         = ($report['unresolved'][$reason] ?? 0) + 1;
+                $reason                        = (string) $resolution->reason;
+                $report['unresolved'][$reason] = ($report['unresolved'][$reason] ?? 0) + 1;
+
+                continue;
+            }
+
+            // Pembalik hanya diisi bila jurnal asalnya ikut berpasangan (Requirement 5.5): asal yang tidak konsisten (dilewati) atau yang
+            // sudah bercabang lain dari hasil penentu membuat pembaliknya dilewati juga, supaya keduanya tidak berbeda cabang.
+            $original = $originals[(string) $journal->reverses_journal_id] ?? null;
+            if ($original !== null && ! $this->pairsWithOriginal($original, $originalStats[(string) $original->id] ?? ['with_branch' => 0, 'without_branch' => 0], (string) $resolution->branchId)) {
+                $report['inconsistent']++;
 
                 continue;
             }
@@ -241,7 +254,7 @@ final class JournalBranchBackfillService {
                 foreach ($entries as $entry) {
                     $report['filled_journals']++;
                     $report['filled_lines'] += $entry['lines'];
-                    $report['filled_by_source'][(string) $entry['source_type']] = ($report['filled_by_source'][(string) $entry['source_type']] ?? 0) + 1;
+                    $this->countBySource($report, $entry);
                 }
             }
 
@@ -255,6 +268,9 @@ final class JournalBranchBackfillService {
 
         if ($written) {
             $log->markCommitted($window);
+            // Rekonsiliasi terjadwal yang membaca sebelum commit ini dapat mencatat status hijau yang basi: hapus lagi sesudah setiap
+            // jendela yang di-commit (preseden `JournalBackfillService`), bukan hanya sebelum UPDATE pertama.
+            $this->projectionStatus->forget();
         }
     }
 
@@ -267,12 +283,10 @@ final class JournalBranchBackfillService {
      * @return bool true bila ada jurnal yang dicatat
      */
     private function write(int $window, array $plan, JournalBranchBackfillLog $log, bool &$projectionReset, array &$report): bool {
-        $now = now();
-
         /** @var array<string, list<string>> $targets cabang => id jurnal yang masih kosong */
         $targets = [];
         $entries = [];
-        $bySource = [];
+        $byIdAll = [];
         foreach ($plan as $branchId => $planned) {
             $byId = array_column($planned, null, 'id');
             foreach (array_chunk(array_keys($byId), InListLimit::PRIMARY_KEY) as $ids) {
@@ -282,7 +296,7 @@ final class JournalBranchBackfillService {
                 foreach ($locked as $id) {
                     $targets[$branchId][] = $id;
                     $entries[]            = $byId[$id];
-                    $bySource[(string) $byId[$id]['source_type']] = ($bySource[(string) $byId[$id]['source_type']] ?? 0) + 1;
+                    $byIdAll[$id]         = $byId[$id];
                 }
             }
         }
@@ -299,27 +313,42 @@ final class JournalBranchBackfillService {
 
         $log->recordJournals($window, $entries);
 
+        // Penanda waktu diambil sesudah kunci dan catatan log (fsync): putaran cek tutup periode yang mulai sebelum commit tetapi sesudah
+        // penanda ini tetap ditandai kedaluwarsa (`hasLedgerActivitySince`).
+        $now = now();
+
         foreach ($targets as $branchId => $ids) {
             foreach (array_chunk($ids, InListLimit::PRIMARY_KEY) as $batch) {
                 // Syarat `whereNull` di dalam UPDATE: jurnal/baris yang keburu diberi cabang (balapan/jalan paralel) tidak ditimpa.
                 $journals = DB::table('journals')->whereIn('id', $batch)->whereNull('branch_id')->update(['branch_id' => $branchId, 'updated_at' => $now]);
-                // Baris hanya diisi untuk jurnal yang kini bercabang ini: jurnal yang headernya keburu diisi proses lain dengan
-                // cabang berbeda dilewati utuh, supaya header dan barisnya tidak pernah saling berbeda.
-                $lines = DB::table('general_ledgers')
-                    ->whereIn('journal_id', fn (Builder $query) => $query->from('journals')->select('id')->whereIn('id', $batch)->where('branch_id', $branchId))
-                    ->whereNull('branch_id')
-                    ->update(['branch_id' => $branchId, 'updated_at' => $now]);
+                // Jurnal di `$batch` sudah dikunci transaksi ini, jadi biasanya semuanya berubah. Bila ada yang luput (basis data tanpa kunci
+                // baris), hanya jurnal yang benar-benar kini membawa cabang ini yang dihitung dan yang barisnya diisi.
+                $changed = $journals === \count($batch)
+                    ? $batch
+                    : DB::table('journals')->whereIn('id', $batch)->where('branch_id', $branchId)->where('updated_at', $now)->pluck('id')->map(fn ($id): string => (string) $id)->all();
+                $lines = DB::table('general_ledgers')->whereIn('journal_id', $changed)->whereNull('branch_id')->update(['branch_id' => $branchId, 'updated_at' => $now]);
 
                 $report['filled_journals'] += $journals;
                 $report['filled_lines'] += $lines;
                 $report['concurrent'] += \count($batch) - $journals;
+                foreach ($changed as $id) {
+                    $this->countBySource($report, $byIdAll[$id]);
+                }
             }
-        }
-        foreach ($bySource as $type => $count) {
-            $report['filled_by_source'][$type] = ($report['filled_by_source'][$type] ?? 0) + $count;
         }
 
         return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     * @param  array{id: string, source_type: string|null, branch_id: string, lines: int}  $entry
+     */
+    private function countBySource(array &$report, array $entry): void {
+        $type = (string) $entry['source_type'];
+
+        $report['filled_by_source'][$type]       = ($report['filled_by_source'][$type] ?? 0) + 1;
+        $report['filled_lines_by_source'][$type] = ($report['filled_lines_by_source'][$type] ?? 0) + $entry['lines'];
     }
 
     /**
@@ -346,6 +375,17 @@ final class JournalBranchBackfillService {
     }
 
     /**
+     * @param  array{with_branch: int, without_branch: int}  $stat
+     */
+    private function pairsWithOriginal(object $original, array $stat, string $resolvedBranch): bool {
+        if ($original->branch_id === null) {
+            return $stat['with_branch'] === 0;
+        }
+
+        return $stat['without_branch'] === 0 && (string) $original->branch_id === $resolvedBranch;
+    }
+
+    /**
      * Jurnal asal dari pembalik pada jendela ini (kunci id jurnal asal).
      *
      * @param  list<object>  $candidates
@@ -361,7 +401,7 @@ final class JournalBranchBackfillService {
 
         $originals = [];
         foreach (array_chunk(array_keys($ids), InListLimit::PRIMARY_KEY) as $batch) {
-            foreach (DB::table('journals')->whereIn('id', $batch)->get(['id', 'source_type', 'source_id', 'posting_key', 'transaction_date']) as $row) {
+            foreach (DB::table('journals')->whereIn('id', $batch)->get(['id', 'source_type', 'source_id', 'posting_key', 'transaction_date', 'branch_id']) as $row) {
                 $originals[(string) $row->id] = $row;
             }
         }

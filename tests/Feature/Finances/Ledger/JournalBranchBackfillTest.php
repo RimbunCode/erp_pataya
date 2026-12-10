@@ -31,6 +31,7 @@ use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -166,6 +167,7 @@ class JournalBranchBackfillTest extends TestCase {
         $this->assertSame(2, $report['filled_journals']);
         $this->assertSame(4, $report['filled_lines']);
         $this->assertSame([SalesInvoice::class => 2], $report['filled_by_source']);
+        $this->assertSame([SalesInvoice::class => 4], $report['filled_lines_by_source']);
         $this->assertSame($this->emptyUnresolved(), $report['unresolved']);
         $this->assertSame(0, $report['unresolved_total']);
         $this->assertSame(0, $report['lines_without_journal']);
@@ -554,29 +556,136 @@ class JournalBranchBackfillTest extends TestCase {
         $this->assertSame(0, DB::table('journals')->whereNull('branch_id')->count());
     }
 
-    public function test_a_journal_whose_header_was_filled_meanwhile_is_not_overwritten_and_its_lines_are_left_alone(): void {
+    /**
+     * Proses lain mengisi header SESUDAH jendela dibaca dan SEBELUM jurnal dikunci (di MySQL kunci `FOR UPDATE` menahan
+     * perubahan sesudahnya): jurnal itu terhitung `concurrent` lewat jalur kunci, tidak ditimpa, dan barisnya tidak disentuh.
+     */
+    public function test_a_journal_whose_header_was_filled_before_the_lock_is_not_overwritten_and_its_lines_are_left_alone(): void {
         $racing = $this->invoiceJournal($this->branch->id);
         $plain  = $this->invoiceJournal($this->branch->id);
-        $log    = new class($this->backfillLogDirectory, (string) $racing->id, $this->other->id) extends JournalBranchBackfillLog
+        $fired  = false;
+        DB::listen(function (QueryExecuted $query) use ($racing, &$fired): void {
+            if (! $fired && str_contains($query->sql, 'with_branch')) {
+                $fired = true;
+                DB::table('journals')->where('id', $racing->id)->update(['branch_id' => $this->other->id]);
+            }
+        });
+
+        $report = $this->service()->run();
+
+        $this->assertTrue($fired);
+        $this->assertSame(['header' => $this->other->id, 'lines' => [null, null]], $this->branchesOf($racing));
+        $this->assertAllBranch($this->branch->id, $plain);
+        $this->assertSame(1, $report['concurrent']);
+        $this->assertSame(1, $report['filled_journals']);
+        $this->assertSame(2, $report['filled_lines']);
+        $this->assertSame($report['filled_journals'], array_sum($report['filled_by_source']), 'Hitungan per sumber hanya jurnal yang benar-benar berubah.');
+        $this->assertSame($report['filled_lines'], array_sum($report['filled_lines_by_source']));
+    }
+
+    /**
+     * Baris yang keburu bercabang lain sesudah jurnal dikunci tidak ditimpa (syarat `IS NULL` pada UPDATE baris, Requirement 5.3).
+     */
+    public function test_a_line_that_got_a_branch_meanwhile_is_not_overwritten(): void {
+        $journal = $this->invoiceJournal($this->branch->id);
+        $line    = (string) DB::table('general_ledgers')->where('journal_id', $journal->id)->where('line_no', 1)->value('id');
+        $log     = new class($this->backfillLogDirectory, $line, $this->other->id) extends JournalBranchBackfillLog
         {
-            public function __construct(string $directory, private readonly string $journalId, private readonly string $branchId) {
+            public function __construct(string $directory, private readonly string $lineId, private readonly string $branchId) {
                 parent::__construct($directory);
             }
 
             public function recordJournals(int $chunk, array $journals): void {
-                // Proses lain mengisi header sesudah jurnal dikunci dan sebelum UPDATE.
-                DB::table('journals')->where('id', $this->journalId)->update(['branch_id' => $this->branchId]);
+                DB::table('general_ledgers')->where('id', $this->lineId)->update(['branch_id' => $this->branchId]);
                 parent::recordJournals($chunk, $journals);
             }
         };
 
         $report = $this->service()->run(log: $log);
 
-        $this->assertSame(['header' => $this->other->id, 'lines' => [null, null]], $this->branchesOf($racing));
-        $this->assertAllBranch($this->branch->id, $plain);
-        $this->assertSame(1, $report['concurrent']);
-        $this->assertSame(1, $report['filled_journals']);
+        $this->assertSame($this->other->id, DB::table('general_ledgers')->where('id', $line)->value('branch_id'));
+        $this->assertSame($this->branch->id, DB::table('general_ledgers')->where('journal_id', $journal->id)->where('line_no', 2)->value('branch_id'));
+        $this->assertSame(1, $report['filled_lines']);
+    }
+
+    /**
+     * Jurnal "header terisi cabang X, satu baris kosong" (tidak konsisten) berada di jendela yang sama dengan kandidat yang diisi
+     * cabang X: baris kosong milik jurnal tidak konsisten itu tetap kosong (Requirement 5.6).
+     */
+    public function test_the_lines_of_an_inconsistent_journal_stay_untouched_next_to_a_filled_candidate(): void {
+        $partial = $this->legacy(SalesInvoice::class, (string) $this->invoice($this->branch->id)->id, branch: $this->other->id);
+        DB::table('general_ledgers')->where('journal_id', $partial->id)->where('line_no', 1)->update(['branch_id' => null]);
+        $candidate = $this->invoiceJournal($this->other->id);
+
+        $report = $this->service()->run();
+
+        $this->assertSame(['header' => $this->other->id, 'lines' => [null, $this->other->id]], $this->branchesOf($partial));
+        $this->assertAllBranch($this->other->id, $candidate);
+        $this->assertSame(1, $report['inconsistent']);
         $this->assertSame(2, $report['filled_lines']);
+    }
+
+    /**
+     * Rekonsiliasi terjadwal yang selesai di tengah backfill (membaca sebelum jendela pertama di-commit) mencatat status hijau
+     * yang basi; status dihapus lagi sesudah setiap jendela yang di-commit dan di akhir jalan.
+     */
+    public function test_a_reconciliation_recorded_in_the_middle_of_the_run_does_not_leave_a_green_status(): void {
+        $this->invoiceJournal($this->other->id);
+        $this->invoiceJournal($this->other->id);
+        $timezone = app(FiscalPeriodService::class)->companyTimezone();
+        $log      = new class($this->backfillLogDirectory, fn () => app(BalanceProjectionStatus::class)->record(false, 0, [], $timezone)) extends JournalBranchBackfillLog
+        {
+            public function __construct(string $directory, private readonly \Closure $reconcile) {
+                parent::__construct($directory);
+            }
+
+            public function markCommitted(int $chunk): void {
+                parent::markCommitted($chunk);
+                if ($chunk === 2) {
+                    ($this->reconcile)(); // rekonsiliasi terjadwal selesai sesudah jendela terakhir di-commit
+                }
+            }
+        };
+
+        $this->service()->run(chunk: 1, log: $log);
+
+        $this->assertNull(app(BalanceProjectionStatus::class)->current());
+    }
+
+    /**
+     * Pembalik memakai subjek jurnal ASAL (Requirement 5.5): aset dipindah antara tanggal jurnal asal dan tanggal pembalik, tetapi
+     * keduanya tetap bercabang lokasi pada tanggal jurnal asal.
+     */
+    public function test_a_reversal_of_an_asset_journal_uses_the_original_date_when_the_asset_moved_in_between(): void {
+        [$asset]  = $this->movedAsset(); // dipindah 10 November ke cabang lain
+        $original = $this->legacy(Asset::class, (string) $asset->id, '2026-11-05 10:00:00');
+        $reversal = app(JournalReversalService::class)->reverse($original, CarbonImmutable::parse('2026-11-15 10:00:00', 'UTC'));
+
+        $this->service()->run();
+
+        $this->assertAllBranch($this->branch->id, $original);
+        $this->assertAllBranch($this->branch->id, $reversal);
+    }
+
+    /**
+     * Pembalik tidak diisi bila jurnal asalnya dilewati atau bercabang lain dari hasil penentu: keduanya tetap sama (kosong).
+     */
+    public function test_a_reversal_is_skipped_when_its_original_is_inconsistent_or_has_a_different_branch(): void {
+        $reverser       = app(JournalReversalService::class);
+        $broken         = $this->invoiceJournal($this->branch->id);
+        $brokenReversal = $reverser->reverse($broken, CarbonImmutable::parse('2026-11-20 10:00:00', 'UTC'));
+        DB::table('general_ledgers')->where('journal_id', $broken->id)->where('line_no', 1)->update(['branch_id' => $this->other->id]);
+        $other         = $this->legacy(SalesInvoice::class, (string) $this->invoice($this->branch->id)->id);
+        $otherReversal = $reverser->reverse($other, CarbonImmutable::parse('2026-11-20 10:00:00', 'UTC'));
+        DB::table('journals')->where('id', $other->id)->update(['branch_id' => $this->other->id]);
+        DB::table('general_ledgers')->where('journal_id', $other->id)->update(['branch_id' => $this->other->id]);
+
+        $report = $this->service()->run();
+
+        $this->assertAllBranch(null, $brokenReversal);
+        $this->assertAllBranch(null, $otherReversal);
+        $this->assertSame(0, $report['filled_journals']);
+        $this->assertSame(3, $report['inconsistent'], 'Asal tidak konsisten, pembaliknya, dan pembalik dari asal bercabang lain.');
     }
 
     public function test_a_log_that_cannot_be_written_aborts_the_window_without_changing_journals(): void {
@@ -672,6 +781,27 @@ class JournalBranchBackfillTest extends TestCase {
             ->expectsOutputToContain('finance:rebuild-balances, lalu php artisan finance:reconcile-balances')
             ->assertSuccessful();
         $this->assertAllBranch($this->other->id, $journal);
+    }
+
+    /**
+     * Usulan reviewer yang menunggu konfirmasi pemilik produk: hanya peringatan, jalan tidak ditolak.
+     */
+    public function test_the_command_warns_that_close_check_results_expire_and_about_soft_closed_periods_without_refusing(): void {
+        $journal = $this->invoiceJournal($this->other->id, '2026-11-05 10:00:00');
+        DB::table('fiscal_periods')->where('name', '2026-11')->update(['status' => 'soft_closed']);
+
+        $this->artisan('finance:backfill-journal-branches')
+            ->expectsOutputToContain('Hasil pemeriksaan tutup buku (putaran cek) yang sudah ada menjadi kedaluwarsa')
+            ->expectsOutputToContain('periode berstatus soft close')
+            ->assertSuccessful();
+
+        $this->assertAllBranch($this->other->id, $journal);
+    }
+
+    public function test_the_command_prints_no_close_warning_when_nothing_was_filled(): void {
+        $this->artisan('finance:backfill-journal-branches')
+            ->doesntExpectOutputToContain('kedaluwarsa')
+            ->assertSuccessful();
     }
 
     #[DataProvider('invalidOptions')]
