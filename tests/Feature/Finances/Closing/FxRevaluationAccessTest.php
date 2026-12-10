@@ -213,8 +213,19 @@ class FxRevaluationAccessTest extends TestCase {
     /**
      * Revaluasi Januari diposting, lalu waktu maju ke hari pembalik.
      */
-    private function postedRevaluationJournal(): Journal {
-        $this->bookedSalesInvoice(1000, '15500');
+    /**
+     * @param  Branch|null  $invoiceBranch  cabang pembuat faktur; jurnal revaluasi dengan posisi satu cabang ikut bercabang itu (Finance G1b), bukan lagi tanpa cabang
+     */
+    private function postedRevaluationJournal(?Branch $invoiceBranch = null): Journal {
+        $main = $this->branch;
+        if ($invoiceBranch !== null) {
+            $this->branch = $invoiceBranch;
+        }
+        try {
+            $this->bookedSalesInvoice(1000, '15500');
+        } finally {
+            $this->branch = $main;
+        }
         $this->closingRate();
         $this->grantModelPermissions($this->user, FxRevaluation::class, ['post']);
         $journal = app(FxRevaluationService::class)->post($this->period(), $this->user)->journal;
@@ -247,9 +258,10 @@ class FxRevaluationAccessTest extends TestCase {
     }
 
     public function test_a_branch_limited_user_holding_both_permissions_cannot_reverse_a_revaluation_journal(): void {
-        $journal = $this->postedRevaluationJournal();
-        // Terafiliasi hanya ke cabang biasa (bukan cabang utama): masih melihat jurnal tanpa cabang, tetapi berbatas cabang.
-        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        // Sejak G1b jurnal revaluasi satu cabang bercabang itu. Pengguna berbatas cabang yang terafiliasi ke cabang biasa itu
+        // melihat jurnalnya, tetapi tetap tidak boleh membaliknya (izin `post` revaluasi mensyaratkan tanpa batas cabang).
+        $other   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $journal = $this->postedRevaluationJournal($other);
         $this->user->branches()->sync([$other->id]);
         $this->user->forceFill(['default_branch_id' => $other->id])->save();
         BranchScopeCache::forget();
@@ -258,6 +270,25 @@ class FxRevaluationAccessTest extends TestCase {
         $this->actingWith([FxRevaluation::class => ['select', 'read', 'post'], Journal::class => ['select', 'read', 'reverse']]);
         $this->assertFalse(app(FxRevaluationService::class)->mayPost($this->user));
         $this->post(route('journals.reverse', $journal), ['reason' => 'koreksi'])->assertForbidden();
+
+        $this->assertSame('posted', $journal->fresh()->status);
+    }
+
+    /**
+     * Finance G1b, Requirement 8.1 dan 8.2: jurnal revaluasi yang bercabang hanya terlihat oleh cabangnya, seperti jurnal
+     * otomatis lain (SEC-17), sehingga pengguna cabang lain dijawab 404 sebelum pemeriksaan izin dan jurnalnya tidak berubah.
+     */
+    public function test_a_user_of_another_branch_gets_not_found_for_a_branch_revaluation_journal(): void {
+        $owner   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $journal = $this->postedRevaluationJournal($owner);
+        $other   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $this->user->branches()->sync([$other->id]);
+        $this->user->forceFill(['default_branch_id' => $other->id])->save();
+        BranchScopeCache::forget();
+        $this->app->forgetInstance(FinanceBranchAccess::class);
+
+        $this->actingWith([FxRevaluation::class => ['select', 'read', 'post'], Journal::class => ['select', 'read', 'reverse']]);
+        $this->post(route('journals.reverse', $journal), ['reason' => 'koreksi'])->assertNotFound();
 
         $this->assertSame('posted', $journal->fresh()->status);
     }

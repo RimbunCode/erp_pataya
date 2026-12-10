@@ -9,6 +9,7 @@ use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Accounting\InvoiceLineAttributesBuilder;
 use App\Services\Finances\Accounting\InvoiceTaxComponentsBuilder;
 use App\Services\Finances\Accounting\TaxSplitResolver;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Finances\Posting\Contexts\TaxComponentLine;
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Pabrik `PostingContext` Sales Invoice (Finance Fase 2, Task 8.2). Milik domain Sales (P-8). Nilai (`total`), arah retur,
- * tanggal, `branchId` null, dan `sourceType` FQCN sama dengan jalur `postPair` lama. Kolom akun dokumen
+ * tanggal, dan `sourceType` FQCN sama dengan jalur `postPair` lama. `branchId` = cabang dokumen (Finance G1b, U-G1b-1; retur memakai
+ * cabang dokumen retur itu sendiri, U-G1b-4), dibaca dari database lewat `SourceBranchRegistry`; null bila tak tentu (konteks guard tetap null). Kolom akun dokumen
  * (`debit_account_id`/`income_account_id`) tidak dibaca (Requirement 7.4): `receivable` dan `revenue` di-resolve dari
  * profil. Baris membawa atribut barang untuk aturan bersyarat `revenue`.
  *
@@ -38,6 +40,7 @@ final class SalesInvoicePostingContextFactory {
         private readonly ?DiscountSplitResolver $discountSplit = null,
         private readonly InvoiceTaxComponentsBuilder $taxComponents = new InvoiceTaxComponentsBuilder,
         private readonly ?TaxSplitResolver $taxSplit = null,
+        private readonly ?SourceBranchRegistry $branches = null,
     ) {}
 
     /**
@@ -77,7 +80,7 @@ final class SalesInvoicePostingContextFactory {
             sourceType: $salesInvoice->getMorphClass(),
             sourceId: (string) $salesInvoice->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($salesInvoice, $transactionDate),
             amounts: ['total' => $totalAmount, 'withholding' => $this->sum($withholding), ...$this->lines->discountTotals($lines)],
             flags: ['is_return' => $isReturn, 'discount_split' => $discountSplit, 'tax_split' => $taxSplitActive],
             lines: $lines,

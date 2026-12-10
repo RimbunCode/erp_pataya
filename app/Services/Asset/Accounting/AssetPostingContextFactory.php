@@ -10,17 +10,20 @@ use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Services\Finances\Accounting\DocumentFxScaler;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use App\Services\Sales\Accounting\SalesInvoicePostingContextFactory;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Pabrik `PostingContext` untuk empat titik posting Asset (Finance Fase 2, Task 7.1). Milik domain Asset (engine tidak
  * mengenal model Asset, P-8). Akun yang dibawa hanya akun master `AssetCategoryAccount` (peran aset; Requirement
  * 3.1.1); akun pilihan pengguna pada dokumen tidak dibaca (Requirement 7.4). `AssetCategoryAccount` dioper pemanggil
- * (listener sudah memuatnya) sehingga pabrik tidak menambah query. `branchId` null dan `sourceType` FQCN, sama dengan
- * jalur `postPair` lama.
+ * (listener sudah memuatnya) sehingga pabrik tidak menambah query. `sourceType` FQCN, sama dengan jalur `postPair` lama.
+ * `branchId` dari `SourceBranchRegistry` (Finance G1b, U-G1b-5 dan U-G1b-6): lokasi aset, atau cabang Sales Invoice untuk pelepasan.
  */
 final class AssetPostingContextFactory {
     /** @var array<string, string> peran => kolom `AssetCategoryAccount` */
@@ -32,7 +35,10 @@ final class AssetPostingContextFactory {
         'gain_loss_disposal'       => 'gain_loss_disposal_account_id',
     ];
 
-    public function __construct(private readonly ?SalesInvoicePostingContextFactory $salesInvoiceFactory = null) {}
+    public function __construct(
+        private readonly ?SalesInvoicePostingContextFactory $salesInvoiceFactory = null,
+        private readonly ?SourceBranchRegistry $branches = null,
+    ) {}
 
     public function depreciation(AssetDepreciationSchedule $schedule, AssetCategoryAccount $accounts, CarbonInterface $transactionDate): PostingContext {
         return new PostingContext(
@@ -40,7 +46,7 @@ final class AssetPostingContextFactory {
             sourceType: $schedule->getMorphClass(),
             sourceId: (string) $schedule->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: $this->branch($schedule, $transactionDate),
             amounts: ['depreciation_amount' => (float) $schedule->depreciation_amount],
             masterAccounts: $this->masters($accounts, ['depreciation_expense', 'accumulated_depreciation']),
         );
@@ -52,7 +58,7 @@ final class AssetPostingContextFactory {
             sourceType: $asset->getMorphClass(),
             sourceId: (string) $asset->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: $this->branch($asset, $transactionDate),
             amounts: ['write_off_amount' => $writeOffAmount],
             flags: ['is_depreciable' => true], // event scrap hanya dipicu untuk aset yang dapat disusutkan
             masterAccounts: $this->masters($accounts, ['accumulated_depreciation', 'fixed_asset']),
@@ -65,7 +71,7 @@ final class AssetPostingContextFactory {
             sourceType: $adjustment->getMorphClass(),
             sourceId: (string) $adjustment->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: $this->branch($adjustment, $transactionDate),
             amounts: ['difference_amount' => (float) $adjustment->difference_amount],
             masterAccounts: $this->masters($accounts, ['fixed_asset']),
         );
@@ -107,7 +113,8 @@ final class AssetPostingContextFactory {
             sourceType: $asset->getMorphClass(),
             sourceId: (string) $asset->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            // Pelepasan: cabang Sales Invoice sumber baris penjualan (U-G1b-6); catatan bila cabang lokasi aset berbeda ada di BranchResolution.
+            branchId: $this->branch($asset, $transactionDate, (string) $asset->getMorphClass() . ':' . $asset->getKey() . ':' . AssetDisposalRule::purpose((string) $line->getKey())),
             amounts: [
                 'proceeds'                 => $proceeds,
                 'cost'                     => $cost,
@@ -132,6 +139,14 @@ final class AssetPostingContextFactory {
             // `document_type = sales_invoice` ikut berlaku agar akunnya sama persis dengan jurnal SI untuk baris itu.
             ruleDocumentTypes: ['revenue' => PostingDocumentType::SalesInvoice, 'discount' => PostingDocumentType::SalesInvoice],
         );
+    }
+
+    /**
+     * Cabang jurnal (Finance G1b, U-G1b-5 dan U-G1b-6): lokasi aset (penyusutan, scrap, penyesuaian nilai) atau cabang Sales Invoice
+     * (pelepasan), lewat `AssetBranchSource` yang juga dipakai backfill. Null bila tak tentu.
+     */
+    private function branch(Model $subject, CarbonInterface $date, ?string $postingKey = null): ?string {
+        return ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($subject, $date, $postingKey);
     }
 
     /**

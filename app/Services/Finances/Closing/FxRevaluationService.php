@@ -23,6 +23,8 @@ use App\Services\Finances\Closing\Exceptions\RevaluationException;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\InListLimit;
+use App\Services\Finances\Ledger\Branch\BranchSubject;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
@@ -304,34 +306,14 @@ final class FxRevaluationService {
                 throw RevaluationException::because('nothing_to_post');
             }
 
-            $id       = (string) Str::ulid();
-            $sequence = DB::table('fx_revaluations')->where('fiscal_period_id', $locked->getKey())->where('scope', $scope)->count() + 1;
-            $lines    = [];
-            $debit    = BigDecimal::zero();
-            $credit   = BigDecimal::zero();
-            foreach ($pending as $position) {
-                $adjustment = BigDecimal::of((string) $position['adjustment']);
-                $label      = $position['document_code'] ?? $position['currency'];
-                $lines[]    = new JournalLineDraft(
-                    accountId: (string) $position['account_id'],
-                    debit: $adjustment->isPositive() ? (string) $adjustment : 0,
-                    credit: $adjustment->isNegative() ? (string) $adjustment->abs() : 0,
-                    description: __('finances/fxRevaluation.line_description', ['currency' => $position['currency'], 'rate' => $position['rate'], 'reference' => $label]),
-                    partyType: $position['party_type'],
-                    partyId: $position['party_id'],
-                );
-                $adjustment->isPositive() ? $credit = $credit->plus($adjustment) : $debit = $debit->plus($adjustment->abs());
-            }
-            if ($credit->isPositive()) {
-                $lines[] = new JournalLineDraft((string) $gain->getKey(), credit: (string) $credit, description: __('finances/fxRevaluation.counter_gain'));
-            }
-            if ($debit->isPositive()) {
-                $lines[] = new JournalLineDraft((string) $loss->getKey(), debit: (string) $debit, description: __('finances/fxRevaluation.counter_loss'));
-            }
+            $id          = (string) Str::ulid();
+            $sequence    = DB::table('fx_revaluations')->where('fiscal_period_id', $locked->getKey())->where('scope', $scope)->count() + 1;
+            $bookingDate = $this->periods->bookingDate($locked->end_date->toDateString());
+            $lines       = $this->journalLines($pending, $gain, $loss, $bookingDate);
 
             try {
                 $journal = $this->journals->post(new JournalDraft(
-                    transactionDate: $this->periods->bookingDate($locked->end_date->toDateString()),
+                    transactionDate: $bookingDate,
                     lines: $lines,
                     postingKey: "fx_revaluation:{$locked->getKey()}:{$scope}:{$sequence}",
                     description: __('finances/fxRevaluation.journal_description', ['period' => $locked->name, 'date' => $preview->asOf]),
@@ -388,6 +370,64 @@ final class FxRevaluationService {
 
             return $revaluation->refresh();
         }, 2);
+    }
+
+    /**
+     * Baris jurnal revaluasi per cabang (Finance G1b, Requirement 9.1 dan 3.4; U-G1b-8). Posisi dokumen (faktur penjualan/
+     * pembelian) memakai cabang dokumennya; kas/bank dan dokumen tanpa cabang tak tentu (cabang kosong). Baris posisi tetap
+     * dalam urutan posisi pratinjau (Requirement 4.1). Lawan untung/rugi belum terealisasi dipecah per kelompok cabang
+     * sehingga setiap kelompok seimbang sendiri dan tiap cabang melihat selisih kursnya; baris lawan ditulis sesudah semua
+     * posisi, per kelompok (tanpa cabang lebih dulu, lalu id cabang menaik), masing-masing untung lalu rugi. Satu kelompok
+     * saja memberi urutan lama (posisi, untung, rugi). Jumlah total, `posting_key`, dan data `fx_revaluation_lines` tidak berubah.
+     *
+     * @param  list<array<string, mixed>>  $pending
+     * @return list<JournalLineDraft>
+     */
+    private function journalLines(array $pending, Account $gain, Account $loss, CarbonImmutable $date): array {
+        $subjects = [];
+        foreach ($pending as $position) {
+            $subjects[] = $position['document_id'] === null ? null : new BranchSubject((string) $position['document_type'], (string) $position['document_id'], null, $date);
+        }
+        $branches = app(SourceBranchRegistry::class);
+        $branches->preload(array_values(array_filter($subjects)));
+
+        $positionLines = [];
+        /** @var array<string, array{debit: BigDecimal, credit: BigDecimal}> $groups */
+        $groups = [];
+        foreach ($pending as $index => $position) {
+            $branchId   = $subjects[$index] === null ? null : $branches->resolve($subjects[$index])->branchId;
+            $key        = $branchId ?? '';
+            $adjustment = BigDecimal::of((string) $position['adjustment']);
+            $label      = $position['document_code'] ?? $position['currency'];
+            $groups[$key] ??= ['debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()];
+
+            $positionLines[] = new JournalLineDraft(
+                accountId: (string) $position['account_id'],
+                debit: $adjustment->isPositive() ? (string) $adjustment : 0,
+                credit: $adjustment->isNegative() ? (string) $adjustment->abs() : 0,
+                description: __('finances/fxRevaluation.line_description', ['currency' => $position['currency'], 'rate' => $position['rate'], 'reference' => $label]),
+                partyType: $position['party_type'],
+                partyId: $position['party_id'],
+                branchId: $branchId,
+            );
+            $adjustment->isPositive()
+                ? $groups[$key]['credit'] = $groups[$key]['credit']->plus($adjustment)
+                : $groups[$key]['debit']  = $groups[$key]['debit']->plus($adjustment->abs());
+        }
+        ksort($groups, SORT_STRING);
+
+        $lines = $positionLines;
+        foreach ($groups as $key => $group) {
+            $branchId = $key === '' ? null : (string) $key;
+            if ($group['credit']->isPositive()) {
+                $lines[] = new JournalLineDraft((string) $gain->getKey(), credit: (string) $group['credit'], description: __('finances/fxRevaluation.counter_gain'), branchId: $branchId);
+            }
+            if ($group['debit']->isPositive()) {
+                $lines[] = new JournalLineDraft((string) $loss->getKey(), debit: (string) $group['debit'], description: __('finances/fxRevaluation.counter_loss'), branchId: $branchId);
+            }
+        }
+
+        return $lines;
     }
 
     /**

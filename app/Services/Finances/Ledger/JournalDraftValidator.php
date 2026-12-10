@@ -65,7 +65,73 @@ final class JournalDraftValidator {
             throw UnbalancedJournalException::make($totalDebit - $totalCredit, $minorUnit);
         }
 
+        self::assertBranchGroupsBalanced($draft->branchId, $lines, $minorUnit);
+
         return new NormalizedJournal($lines, $totalDebit, $minorUnit);
+    }
+
+    /**
+     * Cabang efektif sebuah baris: cabang barisnya sendiri, atau cabang draft bila kosong (Finance G1b, Requirement 3).
+     */
+    public static function effectiveBranch(JournalLineDraft $line, ?string $draftBranchId): ?string {
+        return $line->branchId ?? $draftBranchId;
+    }
+
+    /**
+     * Requirement 3.2: bila ada baris yang memakai cabangnya sendiri, setiap kelompok cabang efektif (termasuk "tanpa
+     * cabang" sebagai satu kelompok) harus seimbang sendiri dalam minor unit, supaya laporan per cabang tetap seimbang.
+     * Jurnal yang tidak memakai cabang per baris (semua jalur dokumen) tidak diperiksa.
+     *
+     * @param  list<NormalizedLine>  $lines
+     *
+     * @throws InvalidJournalException bila suatu kelompok cabang tidak seimbang
+     */
+    private static function assertBranchGroupsBalanced(?string $draftBranchId, array $lines, int $minorUnit): void {
+        $perLine = false;
+        foreach ($lines as $line) {
+            if ($line->draft->branchId !== null) {
+                $perLine = true;
+
+                break;
+            }
+        }
+        if (! $perLine) {
+            return;
+        }
+
+        $difference = [];
+        foreach ($lines as $line) {
+            $key              = self::effectiveBranch($line->draft, $draftBranchId) ?? '';
+            $difference[$key] = ($difference[$key] ?? 0) + $line->debitMinor - $line->creditMinor;
+        }
+        foreach ($difference as $key => $minor) {
+            if ($minor !== 0) {
+                throw InvalidJournalException::branchGroupUnbalanced($key === '' ? null : (string) $key, $minor, $minorUnit);
+            }
+        }
+    }
+
+    /**
+     * Apakah kelompok cabang efektif seimbang, untuk pemanggil yang memilih bentuk draft sebelum memposting (pembalikan
+     * jurnal legacy). Memakai aturan yang sama dengan `validate()`; baris yang nilainya tidak dapat dibulatkan dianggap
+     * seimbang di sini karena `validate()` menolaknya dengan pesan barisnya sendiri.
+     *
+     * @param  list<JournalLineDraft>  $drafts
+     */
+    public static function branchGroupsBalanced(array $drafts, ?string $draftBranchId, int $minorUnit): bool {
+        $difference = [];
+        foreach ($drafts as $index => $line) {
+            try {
+                $debit  = self::minor($line->debit, $minorUnit, $index + 1);
+                $credit = self::minor($line->credit, $minorUnit, $index + 1);
+            } catch (InvalidJournalException) {
+                return true;
+            }
+            $key              = self::effectiveBranch($line, $draftBranchId) ?? '';
+            $difference[$key] = ($difference[$key] ?? 0) + $debit - $credit;
+        }
+
+        return array_filter($difference, fn (int $minor): bool => $minor !== 0) === [];
     }
 
     /**

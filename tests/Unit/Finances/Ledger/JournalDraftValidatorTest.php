@@ -211,4 +211,45 @@ class JournalDraftValidatorTest extends TestCase {
             $this->assertStringContainsString(MinorUnit::fromMinor(50, 2), $e->getMessage());
         }
     }
+    // ---- Cabang per baris (Finance G1b, Requirement 3.2) ----
+
+    private function branchLine(float|int $debit, float|int $credit, ?string $branch, string $account = 'A'): JournalLineDraft {
+        return new JournalLineDraft($account, $debit, $credit, branchId: $branch);
+    }
+
+    public function test_lines_without_their_own_branch_are_not_checked_per_branch(): void {
+        $draft = new JournalDraft(CarbonImmutable::parse('2026-11-04 10:00:00'), [$this->line(10, 0), $this->line(0, 10)], branchId: 'X');
+
+        $this->assertSame(1000, JournalDraftValidator::validate($draft, 2)->totalMinor);
+    }
+
+    public function test_every_branch_group_must_balance_when_a_line_has_its_own_branch(): void {
+        $balanced = $this->draft([
+            $this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, 'X'),
+            $this->branchLine(5, 0, 'Y'), $this->branchLine(0, 5, 'Y'),
+            $this->branchLine(2, 0, null), $this->branchLine(0, 2, null),
+        ]);
+        $this->assertSame(1700, JournalDraftValidator::validate($balanced, 2)->totalMinor);
+
+        $this->expectException(InvalidJournalException::class);
+        JournalDraftValidator::validate($this->draft([$this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, 'Y')]), 2);
+    }
+
+    public function test_a_line_without_branch_takes_the_draft_branch_group(): void {
+        $draft = new JournalDraft(CarbonImmutable::parse('2026-11-04 10:00:00'), [$this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, null)], branchId: 'X');
+
+        $this->assertSame(1000, JournalDraftValidator::validate($draft, 2)->totalMinor);
+    }
+
+    public function test_the_group_check_is_done_in_minor_units(): void {
+        $draft = $this->draft([$this->branchLine(0.1, 0, 'X'), $this->branchLine(0.2, 0, 'X'), $this->branchLine(0, 0.3, 'X'), $this->branchLine(1, 0, 'Y'), $this->branchLine(0, 1, 'Y')]);
+
+        $this->assertSame(130, JournalDraftValidator::validate($draft, 2)->totalMinor);
+    }
+
+    public function test_branch_groups_balanced_helper_agrees_with_the_validator(): void {
+        $this->assertTrue(JournalDraftValidator::branchGroupsBalanced([$this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, 'X')], null, 2));
+        $this->assertFalse(JournalDraftValidator::branchGroupsBalanced([$this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, 'Y')], null, 2));
+        $this->assertTrue(JournalDraftValidator::branchGroupsBalanced([$this->branchLine(10, 0, 'X'), $this->branchLine(0, 10, null)], 'X', 2));
+    }
 }

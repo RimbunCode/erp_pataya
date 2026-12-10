@@ -12,6 +12,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Posting\AccountRoleResolver;
 use App\Services\Finances\Posting\Contexts\AllocationLine;
@@ -87,7 +88,8 @@ final class AllocationReclassPoster {
             sourceType: $return->getMorphClass(),
             sourceId: (string) $return->getKey(),
             transactionDate: $date,
-            branchId: null,
+            // Selisih kurs nota kredit mengikuti cabang dokumen retur (U-G1b-3, U-G1b-4). Pemeriksaan akun (tanpa alokasi) tidak memposting.
+            branchId: $allocations === [] ? null : app(SourceBranchRegistry::class)->branchIdFor($return, $date),
             amounts: [],
             flags: ['reclass' => AllocationReclassRule::CREDIT_NOTE, 'purpose' => $purpose],
             allocations: $allocations,
@@ -111,7 +113,8 @@ final class AllocationReclassPoster {
             sourceType: $payment->getMorphClass(),
             sourceId: (string) $payment->getKey(),
             transactionDate: $date,
-            branchId: null,
+            // Reklasifikasi uang muka mengikuti cabang Payment Entry (U-G1b-3), bukan cabang faktur yang dilunasi.
+            branchId: app(SourceBranchRegistry::class)->branchIdFor($payment, $date),
             amounts: ['advance_rounding' => $rounding['advance']],
             flags: ['reclass' => AllocationReclassRule::ADVANCE_APPLICATION, 'purpose' => AllocationReclassRule::ADVANCE_APPLICATION . ":{$allocation->getKey()}"],
             controlForeign: $foreign['advance'],

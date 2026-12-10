@@ -423,9 +423,10 @@ class ReturnCreditAllocationTest extends TestCase {
         $this->assertSame(SalesInvoice::class . ":{$return->id}:credit_note:{$allocation->id}", $journal->posting_key);
         $this->assertSame([SalesInvoice::class, $return->id], [$journal->source_type, $journal->source_id]);
         $this->assertJournalLines([[$this->receivable, 30_000, 0], [$this->fxGain, 0, 30_000]], $journal);
-        // Dasar peringatan laporan per cabang (Fase 5, 6 Desember 2026): fakturnya milik cabang, jurnal alokasinya tidak.
-        $this->assertSame([$this->branch->id, null], [$original->fresh()->branch_id, $journal->branch_id]);
-        $this->assertSame(0, DB::table('general_ledgers')->where('journal_id', $journal->id)->whereNotNull('branch_id')->count());
+        // Finance G1b (10 Desember 2026, U-G1b-3/4): jurnal selisih kurs mengikuti cabang dokumen retur, di header dan setiap baris
+        // (sebelumnya, keputusan Fase 5 6 Desember 2026, jurnal alokasi tidak membawa cabang).
+        $this->assertSame([$this->branch->id, $this->branch->id], [$return->fresh()->branch_id, $journal->branch_id]);
+        $this->assertSame(2, DB::table('general_ledgers')->where('journal_id', $journal->id)->where('branch_id', $this->branch->id)->count());
 
         $this->assertSame([['invoice', $original->id, '700.0000', '10850000.0000']], $this->summary($this->customerOpenItems()));
         $this->assertSame('10850000.0000', $this->customerBalance());

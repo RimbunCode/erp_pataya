@@ -55,23 +55,7 @@ final class JournalReversalService {
 
             $reversal = $this->journals->post(new JournalDraft(
                 transactionDate: $date ?? now(),
-                lines: $lines->map(fn (GeneralLedger $line) => new JournalLineDraft(
-                    accountId: $line->account_id,
-                    debit: $line->credit,
-                    credit: $line->debit,
-                    description: $this->prefixed($line->description),
-                    againstAccountId: $line->against_account_id,
-                    partyType: $line->partyable_type,
-                    partyId: $line->partyable_id,
-                    taxRuleVersionId: $line->tax_rule_version_id,
-                    // Pembalikan menyalin jumlah asing dan kurs; sisi dibalik bersama debit/kredit dasar (Requirement 3.3).
-                    foreign: $line->foreign_currency_code === null ? null : new ForeignAmount(
-                        $line->foreign_currency_code,
-                        (string) ($line->foreign_debit ?? $line->foreign_credit),
-                        (string) $line->exchange_rate,
-                        $line->exchange_rate_id,
-                    ),
-                ))->all(),
+                lines: $this->reversedLines($lines->all(), $original->branch_id),
                 postingKey: ($original->posting_key ?? "journal:{$original->id}") . ':' . self::REVERSAL_PURPOSE,
                 branchId: $original->branch_id,
                 description: $this->prefixed($original->description ?? $original->code),
@@ -143,6 +127,47 @@ final class JournalReversalService {
         if ($original->status !== JournalStatus::Posted->value) {
             throw InvalidJournalException::notReversible((string) $original->status);
         }
+    }
+
+    /**
+     * Baris pembalik: sisi dibalik, jumlah asing dan kurs disalin (Requirement 3.3 Fase 1), dan cabang SETIAP baris asal
+     * disalin ke baris pembaliknya (Finance G1b, Requirement 3.3), bukan hanya cabang header, supaya jurnal lintas cabang
+     * (revaluasi) dibalik per cabang.
+     *
+     * Jurnal legacy hasil backfill Fase 1 dapat memuat baris bercabang campuran yang tidak seimbang per kelompok cabang
+     * (backfill hanya mengisi header, baris legacy menyimpan cabangnya sendiri). Menyalin cabang per baris pada jurnal
+     * semacam itu akan ditolak validator (Requirement 3.2) dan membuatnya tak dapat dibalik lagi. Untuk kasus itu dipakai
+     * perilaku lama: seluruh baris pembalik memakai cabang header jurnal asal.
+     *
+     * @param  list<GeneralLedger>  $lines
+     * @return list<JournalLineDraft>
+     */
+    private function reversedLines(array $lines, ?string $headerBranchId): array {
+        $make = fn (GeneralLedger $line, ?string $branchId): JournalLineDraft => new JournalLineDraft(
+            accountId: $line->account_id,
+            debit: $line->credit,
+            credit: $line->debit,
+            description: $this->prefixed($line->description),
+            againstAccountId: $line->against_account_id,
+            partyType: $line->partyable_type,
+            partyId: $line->partyable_id,
+            taxRuleVersionId: $line->tax_rule_version_id,
+            // Pembalikan menyalin jumlah asing dan kurs; sisi dibalik bersama debit/kredit dasar (Requirement 3.3).
+            foreign: $line->foreign_currency_code === null ? null : new ForeignAmount(
+                $line->foreign_currency_code,
+                (string) ($line->foreign_debit ?? $line->foreign_credit),
+                (string) $line->exchange_rate,
+                $line->exchange_rate_id,
+            ),
+            branchId: $branchId,
+        );
+
+        $perLine = array_map(fn (GeneralLedger $line): JournalLineDraft => $make($line, $line->branch_id), $lines);
+        if (JournalDraftValidator::branchGroupsBalanced($perLine, $headerBranchId, $this->journals->baseCurrency()[1])) {
+            return $perLine;
+        }
+
+        return array_map(fn (GeneralLedger $line): JournalLineDraft => $make($line, null), $lines);
     }
 
     private function prefixed(?string $text): ?string {

@@ -1,0 +1,6 @@
+{
+  "specId": "a925f170-99d6-41a2-bed7-4563f94a1a49",
+  "workflowType": "requirements-first",
+  "specType": "feature",
+  "description": "Tugas khusus G1b Finance Engine: pengisian cabang (branch_id) pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi, revaluasi) dan backfill data lama, supaya laporan keuangan per cabang lengkap dan peringatan G1 dapat dicabut."
+}

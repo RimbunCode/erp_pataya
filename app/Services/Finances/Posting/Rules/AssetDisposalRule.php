@@ -32,6 +32,28 @@ use LogicException;
  * (proceeds + diskon) dan Cr `discount` (diskon), sehingga pendapatan dan diskon baris aset kembali nol. Kunci idempotensi per baris invoice (Q-P1-6).
  */
 final class AssetDisposalRule extends BasePostingRule {
+    /** Awalan `purpose` (dan bagian kunci posting) jurnal pelepasan; satu-satunya definisinya, dipakai juga penentu cabang aset. */
+    public const PURPOSE_PREFIX = 'disposal';
+
+    public static function purpose(string $salesInvoiceItemId): string {
+        return self::PURPOSE_PREFIX . ':' . $salesInvoiceItemId;
+    }
+
+    /**
+     * id baris Sales Invoice dari kunci posting `{sourceType}:{sourceId}:disposal:{id}` (juga bentuk pembaliknya, yang
+     * berakhiran `:reversal`); null bila kunci itu bukan jurnal pelepasan aset tersebut.
+     */
+    public static function lineIdFromPostingKey(?string $postingKey, string $sourceType, string $sourceId): ?string {
+        $prefix = "{$sourceType}:{$sourceId}:" . self::PURPOSE_PREFIX . ':';
+        if ($postingKey === null || ! str_starts_with($postingKey, $prefix)) {
+            return null;
+        }
+
+        $lineId = explode(':', substr($postingKey, strlen($prefix)))[0];
+
+        return $lineId === '' ? null : $lineId;
+    }
+
     public function documentType(): PostingDocumentType {
         return PostingDocumentType::AssetDisposal;
     }
@@ -72,6 +94,6 @@ final class AssetDisposalRule extends BasePostingRule {
                 : RoleLine::debit(AccountRole::GainLossDisposal, -$gainLoss);
         }
 
-        return [new RoleJournalDraft("disposal:{$lineId}", $lines)];
+        return [new RoleJournalDraft(self::purpose($lineId), $lines)];
     }
 }
