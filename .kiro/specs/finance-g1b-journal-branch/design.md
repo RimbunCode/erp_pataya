@@ -213,7 +213,7 @@ Keluaran `run()` mengikuti bentuk `PartyLineBackfillService`:
 }
 ```
 
-`cross_branch_allocations` dihitung dari `payment_allocations` aktif (`status = active`) yang cabang jurnalnya (`payment_allocations.journal_id`, atau dokumen pembayar bila jurnal kosong) berbeda dari cabang dokumen `allocatable`. Angka ini memberi gambaran besarnya U-G1b-3 di staging.
+`cross_branch_allocations` dihitung dari `payment_allocations` aktif (`status = active`) yang cabang Payment Entry-nya (`payment_entries.branch_id`) berbeda dari cabang dokumen `allocatable` (Sales/Purchase Invoice), keduanya terisi. Pilihan implementer (Task 6): cabang dokumen dipakai, bukan cabang jurnal, karena jurnal pelunasan memang mengikuti cabang Payment Entry (U-G1b-3); hasilnya sama sebelum dan sesudah backfill, dan dry-run melaporkan angka yang sama dengan jalan sungguhan. Angka ini memberi gambaran besarnya U-G1b-3 di staging.
 
 #### Lokasi aset historis (U-G1b-11)
 
@@ -225,7 +225,7 @@ Untuk aset pada tanggal `D`:
 4. Bila rantai tidak konsisten (lokasi tujuan perpindahan sebelumnya tidak sama dengan lokasi asal berikutnya) atau `source_location_id` kosong: `ASSET_HISTORY_UNCLEAR`.
 5. Dua syarat ketat tambahan (disetujui pemilik produk 10 Desember 2026): tujuan perpindahan terakhir harus sama dengan lokasi aset sekarang (bila tidak, lokasi diubah di luar perpindahan), dan perpindahan berstatus `canceled` bertujuan terisi sesudah `D` membuat lokasi tak tentu (pembatalan tidak mengembalikan lokasi dan statusnya tidak menunjukkan apakah pernah berlaku). Keduanya menghasilkan `ASSET_HISTORY_UNCLEAR`.
 
-Zona waktu (catatan Task 6, belum dikerjakan): `asset_movements.transaction_date` bertipe `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Sebelum `BranchSubject` historis dibangun, tanggal jurnal HARUS diubah ke hari kalender perusahaan; kalau tidak, perpindahan pada hari yang sama atau dekat tengah malam dapat dibaca sebelum/sesudah jurnal secara keliru. Task 6 menambah test untuk perpindahan pada hari yang sama dan dekat tengah malam.
+Zona waktu (dikerjakan di Task 6.1; `JournalBranchBackfillService` mengubah tanggal jurnal ke hari kalender perusahaan, diuji pada hari yang sama dan dekat tengah malam): `asset_movements.transaction_date` bertipe `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Sebelum `BranchSubject` historis dibangun, tanggal jurnal HARUS diubah ke hari kalender perusahaan; kalau tidak, perpindahan pada hari yang sama atau dekat tengah malam dapat dibaca sebelum/sesudah jurnal secara keliru. Task 6 menambah test untuk perpindahan pada hari yang sama dan dekat tengah malam.
 
 Posting baru tidak memakai ini (`historical = false`), karena lokasi sekarang memang lokasi saat posting. Ketepatan arti "disetujui" pada `asset_movements` (bentuk kolom `status` JSON `Submitable`) diverifikasi pada Task 1.
 
@@ -268,7 +268,7 @@ U-G1b-18 diputuskan 10 Desember 2026: FK tidak diubah. Bila kelak FK diubah menj
 
 - Penentu cabang tidak pernah melempar karena data tidak lengkap; ia mengembalikan alasan. Galat database tetap dilempar seperti biasa.
 - `JournalDraftValidator` melempar `InvalidJournalException` baru (`branchGroupUnbalanced`) hanya pada jalur cabang per baris. Jalur dokumen satu cabang tidak dapat memicunya.
-- Backfill yang gagal di tengah jendela membatalkan transaksi jendela itu saja. Log hanya memuat jendela yang sudah commit. Menjalankan ulang aman (B-4).
+- Backfill yang gagal di tengah jendela membatalkan transaksi jendela itu saja. Log ditulis (dan di-fsync) sebelum commit; jendela yang gagal tidak punya penanda `committed_chunk`, sehingga pembaca log tahu bahwa catatan jendela itu tidak berlaku. Menjalankan ulang aman (B-4).
 
 ## Testing Strategy
 
@@ -334,3 +334,20 @@ Rollback: revert kode. Jurnal yang sudah bercabang tetap benar dan tidak menguba
   - `docs/prd/finance-engine-prd.md` (18.3 #4, 18.4)
   - `docs/prd/finance-decision-log.md`
   - `.kiro/specs/finance-p5-reporting/{requirements,design,tasks}.md` (G1, Requirement 9.5, U-5-27, U-5-39)
+
+### Catatan implementasi backfill (Task 6, 10 Desember 2026)
+
+- `JournalBranchBackfillLog` berupa berkas JSON Lines seperti `PartyLineBackfillLog`; tidak ada tabel atau migration baru (spek tidak memintanya), jadi tidak ada uji naik/turun migration. Uji MySQL 8 untuk perintah ini dilakukan di staging sebelum deploy (Task 8.2), sama seperti jalur SQL lain.
+- Kedua UPDATE (`journals` lalu `general_ledgers`) bersyarat `branch_id IS NULL`. Baris Buku Besar hanya diisi untuk jurnal yang kini membawa cabang yang ditulis (daftar id jurnal yang benar-benar berubah; lihat butir penyempurnaan di bawah), sehingga jurnal yang headernya keburu diisi proses lain tidak pernah berakhir dengan header dan baris berbeda cabang. Jurnal seperti itu dihitung `concurrent`.
+- `updated_at` jurnal ikut berubah (syarat Requirement 5.3), sehingga putaran pemeriksaan penutupan periode yang sedang berjalan kedaluwarsa (`FiscalPeriodService::hasLedgerActivitySince`). Jalankan backfill sebelum memulai putaran pemeriksaan.
+- `examined` menghitung semua jurnal yang dibaca; `already_assigned` dan `inconsistent` dapat tumpang tindih (header terisi tetapi ada baris kosong), mengikuti langkah 3 di atas. `unresolved_total` ditambahkan pada laporan sebagai jumlah semua alasan cabang tak tentu.
+- Penyempurnaan sesudah review (10 Desember 2026):
+    - Subquery pada UPDATE baris diganti `whereIn('journal_id', ...)` atas id jurnal yang benar-benar berubah. Jurnal sudah dikunci `FOR UPDATE` di transaksi yang sama; bila UPDATE header ternyata mengubah lebih sedikit dari yang dikunci (basis data tanpa kunci baris), hanya jurnal yang kini membawa cabang tulisan ini dan `updated_at` penanda ini yang barisnya diisi. Syarat `branch_id IS NULL` pada UPDATE baris tetap menjaga baris yang keburu terisi. Perilaku `lockForUpdate` tidak dapat diuji di SQLite (uji hanya mensimulasikan balapan sebelum kunci dan antar-UPDATE); pemeriksaan kunci (EXPLAIN dan dua sesi paralel) menjadi butir uji MySQL di staging pada Task 8.2.
+    - `updated_at` diambil sesudah kunci dan penulisan log, tepat sebelum UPDATE pertama, supaya putaran cek tutup periode yang mulai sebelum commit tetap ditandai kedaluwarsa.
+    - Status proyeksi saldo dihapus lagi sesudah setiap jendela yang di-commit dan di akhir jalan (preseden `JournalBackfillService`), supaya rekonsiliasi terjadwal yang selesai di tengah jalan tidak meninggalkan status hijau yang basi.
+    - Pembalik hanya diisi bila jurnal asalnya konsisten dan bercabang sama dengan hasil penentu (atau asalnya sendiri ikut diisi); bila tidak, pembalik dilewati dan dihitung `inconsistent`, supaya pasangan asal-pembalik tidak berbeda cabang.
+    - Laporan memuat `filled_lines_by_source` (jumlah baris per tipe sumber) di samping `filled_by_source`; keduanya dihitung dari jurnal yang benar-benar berubah.
+    - **Usulan, menunggu konfirmasi pemilik produk (belum disetujui):** bagaimana backfill bersikap bila ada periode `soft_closed` atau putaran cek tutup buku yang sedang berjalan. Sementara perintah hanya mencetak peringatan (tidak menolak jalan) bahwa hasil putaran cek yang ada menjadi kedaluwarsa. Rekomendasi: tetap hanya peringatan, dan jalankan backfill sebagai langkah tersendiri di PRD 18.4 sebelum putaran cek dimulai; menolak jalan hanya bila pemilik produk memintanya.
+    - `AssetBranchSource` membaca riwayat perpindahan per aset (satu query per jurnal aset) dan `preload`-nya kosong. Belum dioptimalkan: ukur waktu jalan di staging (Task 8.2) dan bangun `preload` per jendela hanya bila terbukti lambat.
+    - Status proyeksi juga dihapus sekali lagi sesudah loop bila ada jendela yang menulis, supaya ekor jalan yang hanya berisi jurnal tanpa perubahan tidak membiarkan rekonsiliasi yang selesai di sela meninggalkan status hijau basi.
+    - Catatan baca laporan: pembalik yang jurnal asalnya punya baris soft-deleted kosong dianggap tidak berpasangan (baris soft-deleted ikut dihitung, konsisten dengan Requirement 5.6), sehingga pembaliknya dilewati dan tampil sebagai `inconsistent`; kenali kasus ini saat meninjau angka `inconsistent` di staging.

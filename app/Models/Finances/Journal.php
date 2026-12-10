@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
  * mengharapkan `status` berupa string/array/`FormStatus`, bukan enum lain.
  *
  * Guard immutability (Requirement 4.3): `update` dan `delete` lewat model ditolak. Perubahan status/tautan reversal
- * dan penandaan `voided` dilakukan hanya lewat query builder di dalam service (`Journal::query()->...->update()`),
+ * dan penandaan `voided` dilakukan hanya lewat query builder di dalam service (query `update` tanpa model),
  * yang tidak memicu event model. Guard ini melindungi dari penggunaan ORM yang tidak disengaja, bukan dari SQL
  * langsung (Requirement 4.4, D-7).
  */

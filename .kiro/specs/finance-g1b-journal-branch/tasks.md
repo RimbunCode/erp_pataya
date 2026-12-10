@@ -89,19 +89,20 @@ Lint/Pint dijalankan sekali di akhir.
   - [ ]* 5.1 Write property tests B-2 dan B-3 (dataset acak: 2–3 cabang, dokumen tanpa cabang, pembalikan, pembatalan, alokasi lintas cabang, revaluasi)
     - **Validates: Requirements 4.3, 4.4, 11.3**
 
-- [ ] 6. Backfill
+- [x] 6. Backfill
   - Catatan wajib sebelum 6.1 (putaran perbaikan 1, 10 Desember 2026):
-    - Zona waktu: `asset_movements.transaction_date` adalah `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Ubah tanggal jurnal ke hari kalender perusahaan sebelum membangun `BranchSubject` historis, dan tambah test untuk perpindahan pada hari yang sama dan dekat tengah malam. Belum dikerjakan.
+    - Zona waktu: `asset_movements.transaction_date` adalah `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Ubah tanggal jurnal ke hari kalender perusahaan sebelum membangun `BranchSubject` historis, dan tambah test untuk perpindahan pada hari yang sama dan dekat tengah malam. Dikerjakan di Task 6.1 (`JournalBranchBackfillService::companyDay`) dengan tes hari yang sama dan dekat tengah malam di `JournalBranchBackfillTest`.
     - Dry-run tidak dapat membedakan kolom `branch_id` dokumen yang tidak ada dari dokumen yang memang tanpa cabang (`document_without_branch`; daftar alasan dikunci Requirement 5.10). Laporan dry-run menyebut log peringatan pembaca dokumen sebagai pembedanya.
     - Cache dokumen `DocumentBranchReader` tumbuh tanpa batas pada proses konsol panjang: service backfill dan perintahnya WAJIB memanggil `SourceBranchRegistry::flush()` per jendela (design, bagian `SourceBranchRegistry`).
     - Aturan keamanan yang disetujui pemilik produk: lokasi aset historis hanya bila perpindahan jelas (tujuan terakhir sama dengan lokasi sekarang; perpindahan `canceled` sesudah tanggal jurnal membuat lokasi tak tentu); cadangan gudang hanya bila baris bernilai (tidak dihapus, `quantity` bukan nol) berada pada satu gudang/cabang. Test 6.4 mencakup keduanya.
-  - [ ] 6.1 `JournalBranchBackfillService` + `JournalBranchBackfillLog`: jendela primary key; pemeriksaan konsistensi header/baris; pembalik memakai subjek jurnal asal; `preload` + `resolve(historical)`; UPDATE query builder `WHERE branch_id IS NULL` pada `journals` dan `general_ledgers` (hanya `branch_id`, `updated_at`); log sebelum commit; `BalanceProjectionStatus::forget()` sebelum tulis pertama; keluaran sesuai design
+  - [x] 6.1 `JournalBranchBackfillService` + `JournalBranchBackfillLog`: jendela primary key; pemeriksaan konsistensi header/baris; pembalik memakai subjek jurnal asal; `preload` + `resolve(historical)`; UPDATE query builder `WHERE branch_id IS NULL` pada `journals` dan `general_ledgers` (hanya `branch_id`, `updated_at`); log sebelum commit; `BalanceProjectionStatus::forget()` sebelum tulis pertama; keluaran sesuai design
     - _Requirements: 5.2–5.7, 5.9–5.11, 6.1_
-  - [ ] 6.2 Perintah `finance:backfill-journal-branches {--dry-run} {--chunk=500} {--limit=}` dengan validasi rentang opsi (pola `BackfillPartyLinesCommand`) dan pesan langkah berikutnya (`finance:rebuild-balances`, `finance:reconcile-balances`)
+  - [x] 6.2 Perintah `finance:backfill-journal-branches {--dry-run} {--chunk=500} {--limit=}` dengan validasi rentang opsi (pola `BackfillPartyLinesCommand`) dan pesan langkah berikutnya (`finance:rebuild-balances`, `finance:reconcile-balances`)
     - _Requirements: 5.1, 5.8, 6.2, 8.4_
-  - [ ] 6.3 Daftarkan service di `LedgerWriteAllowlistTest::ALLOWED_BULK_MUTATIONS` dengan pemeriksaan kolom per kolom (hanya untuk service ini). Perluas pola UPDATE ke tabel `journals`, lalu masukkan penulis `journals` yang sudah ada ke daftar izin: `JournalReversalService`, `SalesInvoiceService`, `Traits/Submitable.php`. Sebelum itu jalankan pemindaian ulang (`Journal::query()` / `table('journals')` dengan `update`) supaya tidak ada yang terlewat
+  - [x] 6.3 Daftarkan service di `LedgerWriteAllowlistTest::ALLOWED_BULK_MUTATIONS` dengan pemeriksaan kolom per kolom (hanya untuk service ini). Perluas pola UPDATE ke tabel `journals`, lalu masukkan penulis `journals` yang sudah ada ke daftar izin: `JournalReversalService`, `SalesInvoiceService`, `Traits/Submitable.php`. Sebelum itu jalankan pemindaian ulang (`Journal::query()` / `table('journals')` dengan `update`) supaya tidak ada yang terlewat
     - _Requirements: 5.12, 11.6_
-  - [ ] 6.4 Test backfill (B-4, B-5, B-6), yang membuktikan:
+    - Usulan menunggu konfirmasi pemilik produk (belum disetujui): sikap backfill terhadap periode `soft_closed`/putaran cek yang berjalan; sementara hanya peringatan pada keluaran perintah (lihat design, catatan penyempurnaan sesudah review).
+  - [x] 6.4 Test backfill (B-4, B-5, B-6), yang membuktikan:
     - dry-run tanpa tulis;
     - idempoten;
     - nilai yang ada tidak ditimpa;
@@ -140,7 +141,9 @@ Lint/Pint dijalankan sekali di akhir.
     1. snapshot laporan semua cabang;
     2. dry-run;
     3. tinjau alasan cabang tak tentu;
-    4. backfill;
+    4. backfill, sambil mencatat waktu jalan per jenis sumber (menentukan perlu tidaknya `preload` untuk `AssetBranchSource`, yang kini satu query per jurnal aset);
+    4a. EXPLAIN UPDATE `journals` dan UPDATE baris `general_ledgers` (indeks terpakai, tidak ada pemindaian penuh);
+    4b. uji dua sesi paralel untuk `lockForUpdate`: sesi kedua yang mengisi header jurnal yang sama tidak menimpa dan terhitung `concurrent`, header dan baris tidak pernah berbeda cabang;
     5. rebuild;
     6. reconcile hijau;
     7. bandingkan snapshot (harus identik);
