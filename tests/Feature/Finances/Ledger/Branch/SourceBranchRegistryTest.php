@@ -129,6 +129,30 @@ class SourceBranchRegistryTest extends TestCase {
         $this->assertTrue($reader->hasBranchColumn('sales_invoices'));
     }
 
+    public function test_the_reader_remembers_what_it_read_including_tables_without_the_branch_column(): void {
+        $invoice = $this->salesInvoice($this->other->id);
+        $reader  = new DocumentBranchReader;
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+
+        $first      = $reader->read('sales_invoices', $invoice->id);
+        $afterFirst = $queries;
+        $this->assertSame($first, $reader->read('sales_invoices', $invoice->id));
+        $this->assertSame($afterFirst, $queries, 'Bacaan kedua dokumen yang sama tidak boleh menjalankan query.');
+
+        $reader->read('users', $this->user->id);
+        $beforeAgain = $queries;
+        $reader->hasBranchColumn('users');
+        $reader->hasBranchColumn('users');
+        $this->assertSame($beforeAgain, $queries, 'Hasil "kolom tidak ada" juga di-cache.');
+
+        $reader->flush();
+        $reader->read('sales_invoices', $invoice->id);
+        $this->assertGreaterThan($beforeAgain, $queries, 'flush() mengosongkan cache dokumen.');
+    }
+
     public function test_a_customer_address_branch_is_not_a_company_branch(): void {
         DB::table('branches')->where('id', $this->other->id)->update(['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
         $invoice = $this->salesInvoice($this->other->id);

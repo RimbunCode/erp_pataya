@@ -373,11 +373,12 @@ final class FxRevaluationService {
     }
 
     /**
-     * Baris jurnal revaluasi per cabang (Finance G1b, Requirement 5; U-G1b-9). Posisi dokumen (faktur penjualan/pembelian)
-     * memakai cabang dokumennya; kas/bank dan dokumen tanpa cabang tak tentu (cabang kosong). Lawan untung/rugi belum
-     * terealisasi dipecah per kelompok cabang sehingga setiap kelompok seimbang sendiri dan tiap cabang melihat selisih kursnya.
-     * Satu kelompok saja memberi urutan baris lama (posisi, untung, rugi); beberapa kelompok diurutkan tetap (tanpa cabang
-     * lebih dulu, lalu id cabang menaik). Jumlah total, `posting_key`, dan data `fx_revaluation_lines` tidak berubah.
+     * Baris jurnal revaluasi per cabang (Finance G1b, Requirement 9.1 dan 3.4; U-G1b-8). Posisi dokumen (faktur penjualan/
+     * pembelian) memakai cabang dokumennya; kas/bank dan dokumen tanpa cabang tak tentu (cabang kosong). Baris posisi tetap
+     * dalam urutan posisi pratinjau (Requirement 4.1). Lawan untung/rugi belum terealisasi dipecah per kelompok cabang
+     * sehingga setiap kelompok seimbang sendiri dan tiap cabang melihat selisih kursnya; baris lawan ditulis sesudah semua
+     * posisi, per kelompok (tanpa cabang lebih dulu, lalu id cabang menaik), masing-masing untung lalu rugi. Satu kelompok
+     * saja memberi urutan lama (posisi, untung, rugi). Jumlah total, `posting_key`, dan data `fx_revaluation_lines` tidak berubah.
      *
      * @param  list<array<string, mixed>>  $pending
      * @return list<JournalLineDraft>
@@ -390,16 +391,17 @@ final class FxRevaluationService {
         $branches = app(SourceBranchRegistry::class);
         $branches->preload(array_values(array_filter($subjects)));
 
-        /** @var array<string, array{positions: list<JournalLineDraft>, debit: BigDecimal, credit: BigDecimal}> $groups */
+        $positionLines = [];
+        /** @var array<string, array{debit: BigDecimal, credit: BigDecimal}> $groups */
         $groups = [];
         foreach ($pending as $index => $position) {
             $branchId   = $subjects[$index] === null ? null : $branches->resolve($subjects[$index])->branchId;
             $key        = $branchId ?? '';
             $adjustment = BigDecimal::of((string) $position['adjustment']);
             $label      = $position['document_code'] ?? $position['currency'];
-            $groups[$key] ??= ['positions' => [], 'debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()];
+            $groups[$key] ??= ['debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()];
 
-            $groups[$key]['positions'][] = new JournalLineDraft(
+            $positionLines[] = new JournalLineDraft(
                 accountId: (string) $position['account_id'],
                 debit: $adjustment->isPositive() ? (string) $adjustment : 0,
                 credit: $adjustment->isNegative() ? (string) $adjustment->abs() : 0,
@@ -414,10 +416,9 @@ final class FxRevaluationService {
         }
         ksort($groups, SORT_STRING);
 
-        $lines = [];
+        $lines = $positionLines;
         foreach ($groups as $key => $group) {
             $branchId = $key === '' ? null : (string) $key;
-            array_push($lines, ...$group['positions']);
             if ($group['credit']->isPositive()) {
                 $lines[] = new JournalLineDraft((string) $gain->getKey(), credit: (string) $group['credit'], description: __('finances/fxRevaluation.counter_gain'), branchId: $branchId);
             }

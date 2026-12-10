@@ -31,7 +31,7 @@ use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
- * Revaluasi selisih kurs per cabang (Finance G1b, Requirement 5, U-G1b-9): posisi faktur memakai cabang fakturnya, kas/bank
+ * Revaluasi selisih kurs per cabang (Finance G1b, Requirement 9.1, U-G1b-8): posisi faktur memakai cabang fakturnya, kas/bank
  * tanpa cabang, dan lawan untung/rugi dipecah per kelompok cabang sehingga setiap cabang seimbang sendiri. Total, kunci
  * posting, dan data `fx_revaluation_lines` tidak berubah; pembalikan terjadwal menyalin cabang setiap baris.
  */
@@ -141,6 +141,27 @@ class FxRevaluationBranchTest extends TestCase {
         $reader = app(BalanceReader::class);
         $this->assertEqualsWithDelta(80_000.0, (float) ($reader->trialBalance(new DateRange, $this->other->id)[$this->unrealizedGain->id]['credit'] ?? 0), 0.0001);
         $this->assertTrue($this->service->preview($this->period())->isComplete());
+    }
+
+    public function test_position_lines_keep_their_original_order_and_counter_lines_follow_per_branch(): void {
+        $this->makeRate('USD', 'IDR', '15700', '2026-01-31', RateType::Closing);
+        $byOther = $this->invoiceOf($this->other, 400);
+        $byMain  = $this->invoiceOf($this->branch, 1000);
+        $this->bankLine('100', '15500');
+        // Urutan posisi pada pratinjau menjadi urutan baris jurnal (Requirement 4.1): faktur menurut kuncinya, lalu kas/bank.
+        $expectedPositions = array_map(
+            fn (array $position): ?string => $position['document_id'] === null ? null : ($position['document_id'] === $byMain->id ? $this->branch->id : $this->other->id),
+            $this->service->preview($this->period())->positions,
+        );
+        $this->assertCount(3, $expectedPositions);
+
+        $revaluation = $this->service->post($this->period(), $this->user);
+
+        $lines = DB::table('general_ledgers')->where('journal_id', $revaluation->journal_id)->orderBy('line_no')->get(['account_id', 'branch_id']);
+        $this->assertSame($expectedPositions, $lines->take(3)->pluck('branch_id')->all(), 'Baris posisi mengikuti urutan posisi, tidak dikelompokkan per cabang.');
+        $counters = $lines->slice(3)->values();
+        $this->assertSame([$this->unrealizedGain->id], $counters->pluck('account_id')->unique()->values()->all());
+        $this->assertSame([null, $this->branch->id, $this->other->id], $counters->pluck('branch_id')->all(), 'Baris lawan per cabang di akhir: tanpa cabang, lalu id cabang menaik.');
     }
 
     public function test_the_scheduled_reversal_copies_the_branch_of_every_line(): void {

@@ -10,10 +10,14 @@ use Illuminate\Support\Facades\Schema;
  * Membaca kolom `branch_id` dokumen langsung dari database (query builder: tanpa global scope, sehingga dokumen yang
  * di-soft-delete tetap terbaca; Requirement 1.2). Kolom `branch_id` model `Submitable` dibuat saat runtime oleh
  * `DataTable::initPermissions()`, jadi bisa saja belum ada (mis. skema uji): tabel tanpa kolom itu dibaca sebagai
- * "dokumen ada, tanpa cabang", tidak melempar galat (Requirement 1.3). Hanya hasil "kolom ada" yang di-cache.
+ * "dokumen ada, tanpa cabang", tidak melempar galat (Requirement 1.3).
+ *
+ * Cache hidup selama instance ini (didaftarkan `scoped`, jadi satu request/job): hasil `read()`/`preload()` per dokumen dan hasil
+ * pemeriksaan kolom per tabel, termasuk "kolom tidak ada". Aman karena cabang dokumen yang sudah diajukan tidak berubah dan
+ * kolom runtime tidak muncul/hilang di tengah satu request; `flush()` mengosongkan cache dokumen.
  */
 final class DocumentBranchReader {
-    /** @var array<string, true> */
+    /** @var array<string, bool> */
     private array $tablesWithBranch = [];
 
     /** @var array<string, array<string, array{exists: bool, branch: string|null}>> */
@@ -29,7 +33,7 @@ final class DocumentBranchReader {
 
         $row = DB::table($table)->where('id', $id)->first($this->hasBranchColumn($table) ? ['id', 'branch_id'] : ['id']);
 
-        return $this->summarize($row);
+        return $this->loaded[$table][$id] = $this->summarize($row);
     }
 
     /**
@@ -58,16 +62,7 @@ final class DocumentBranchReader {
     }
 
     public function hasBranchColumn(string $table): bool {
-        if (isset($this->tablesWithBranch[$table])) {
-            return true;
-        }
-        if (Schema::hasColumn($table, 'branch_id')) {
-            $this->tablesWithBranch[$table] = true;
-
-            return true;
-        }
-
-        return false;
+        return $this->tablesWithBranch[$table] ??= Schema::hasColumn($table, 'branch_id');
     }
 
     /**

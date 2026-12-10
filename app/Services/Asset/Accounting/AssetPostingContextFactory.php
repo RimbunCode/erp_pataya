@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * mengenal model Asset, P-8). Akun yang dibawa hanya akun master `AssetCategoryAccount` (peran aset; Requirement
  * 3.1.1); akun pilihan pengguna pada dokumen tidak dibaca (Requirement 7.4). `AssetCategoryAccount` dioper pemanggil
  * (listener sudah memuatnya) sehingga pabrik tidak menambah query. `sourceType` FQCN, sama dengan jalur `postPair` lama.
- * `branchId` dari `SourceBranchRegistry` (Finance G1b, U-G1b-8): lokasi aset, atau cabang Sales Invoice untuk pelepasan.
+ * `branchId` dari `SourceBranchRegistry` (Finance G1b, U-G1b-5 dan U-G1b-6): lokasi aset, atau cabang Sales Invoice untuk pelepasan.
  */
 final class AssetPostingContextFactory {
     /** @var array<string, string> peran => kolom `AssetCategoryAccount` */
@@ -113,7 +113,7 @@ final class AssetPostingContextFactory {
             sourceType: $asset->getMorphClass(),
             sourceId: (string) $asset->getKey(),
             transactionDate: $transactionDate,
-            // Pelepasan: cabang Sales Invoice sumber baris penjualan (U-G1b-8); catatan bila cabang lokasi aset berbeda ada di BranchResolution.
+            // Pelepasan: cabang Sales Invoice sumber baris penjualan (U-G1b-6); catatan bila cabang lokasi aset berbeda ada di BranchResolution.
             branchId: $this->branch($asset, $transactionDate, (string) $asset->getMorphClass() . ':' . $asset->getKey() . ':' . AssetDisposalRule::purpose((string) $line->getKey())),
             amounts: [
                 'proceeds'                 => $proceeds,
@@ -142,7 +142,7 @@ final class AssetPostingContextFactory {
     }
 
     /**
-     * Cabang jurnal (Finance G1b, U-G1b-8): lokasi aset (penyusutan, scrap, penyesuaian nilai) atau cabang Sales Invoice
+     * Cabang jurnal (Finance G1b, U-G1b-5 dan U-G1b-6): lokasi aset (penyusutan, scrap, penyesuaian nilai) atau cabang Sales Invoice
      * (pelepasan), lewat `AssetBranchSource` yang juga dipakai backfill. Null bila tak tentu.
      */
     private function branch(Model $subject, CarbonInterface $date, ?string $postingKey = null): ?string {

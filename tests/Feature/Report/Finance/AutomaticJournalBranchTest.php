@@ -127,9 +127,9 @@ class AutomaticJournalBranchTest extends TestCase {
     }
 
     /**
-     * Golden per jenis posting (Finance G1b, Requirement 4.1/9): dokumen yang sama diposting dengan dan tanpa cabang
+     * Golden per jenis posting (Finance G1b, Requirement 4.1 dan 11.2): dokumen yang sama diposting dengan dan tanpa cabang
      * menghasilkan baris yang sama persis (akun, debit, kredit) dan hanya cabangnya yang berbeda; tanpa cabang jurnal tetap
-     * terposting, tanpa cabang (tak tentu bukan kesalahan, Requirement 1.4).
+     * terposting, tanpa cabang (tak tentu bukan kesalahan, Requirement 1.3).
      */
     #[DataProvider('postings')]
     public function test_the_same_document_without_a_branch_posts_identical_lines_and_no_branch(string $posting): void {
@@ -143,9 +143,13 @@ class AutomaticJournalBranchTest extends TestCase {
                 }
                 app(SourceBranchRegistry::class)->flush();
                 $this->{"post{$posting}"}();
-                $rows = DB::table('general_ledgers')->join('accounts', 'accounts.id', '=', 'general_ledgers.account_id')
-                    ->orderBy('accounts.account_number')->orderBy('general_ledgers.debit')->orderBy('general_ledgers.credit')
-                    ->get(['accounts.account_number as code', 'general_ledgers.debit', 'general_ledgers.credit', 'general_ledgers.branch_id']);
+                $rows = DB::table('general_ledgers as gl')->join('accounts as a', 'a.id', '=', 'gl.account_id')->join('journals as j', 'j.id', '=', 'gl.journal_id')
+                    ->orderBy('gl.journal_id')->orderBy('gl.line_no')
+                    ->get([
+                        'a.account_number as code', 'gl.debit', 'gl.credit', 'gl.branch_id', 'gl.line_no', 'gl.partyable_type', 'gl.partyable_id',
+                        'gl.foreign_currency_code', 'gl.foreign_debit', 'gl.foreign_credit', 'gl.exchange_rate', 'gl.tax_rule_version_id',
+                        'j.posting_key', 'j.transaction_date', 'j.fiscal_period_id', 'j.source_type',
+                    ]);
             } finally {
                 DB::rollBack();
             }
@@ -157,7 +161,16 @@ class AutomaticJournalBranchTest extends TestCase {
         $without = $run(false);
 
         $this->assertNotEmpty($with);
-        $strip = fn (array $rows): array => array_map(fn (object $row): array => [$row->code, (string) $row->debit, (string) $row->credit], $rows);
+        // Requirement 11.2 dan 4.1: akun, debit, kredit, pihak, asing, kurs, versi pajak, kunci posting, tanggal, periode, dan urutan baris
+        // identik; hanya cabang yang berbeda. Id dokumen berbeda antar-run (dokumen dibuat ulang), jadi kunci posting dan id pihak
+        // dinormalkan menjadi ada/tidak ada dan bentuk kuncinya.
+        $ulid  = '/[0-9a-z]{26}/i';
+        $strip = fn (array $rows): array => array_map(fn (object $row): array => [
+            $row->code, (string) $row->debit, (string) $row->credit, $row->line_no, $row->partyable_type, $row->partyable_id !== null,
+            $row->foreign_currency_code, $row->foreign_debit === null ? null : (string) $row->foreign_debit, $row->foreign_credit === null ? null : (string) $row->foreign_credit,
+            $row->exchange_rate === null ? null : (string) $row->exchange_rate, $row->tax_rule_version_id !== null,
+            $row->posting_key === null ? null : preg_replace($ulid, '#', $row->posting_key), substr((string) $row->transaction_date, 0, 10), $row->fiscal_period_id !== null, $row->source_type,
+        ], $rows);
         $this->assertSame($strip($with), $strip($without));
         $this->assertSame([$this->branch->id], array_values(array_unique(array_map(fn (object $row) => $row->branch_id, $with))));
         // Jurnal aset non-pelepasan mengikuti lokasi aset (bukan dokumen), jadi tetap bercabang walau tanpa cabang dokumen;
