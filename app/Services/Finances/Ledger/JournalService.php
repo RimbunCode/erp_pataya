@@ -249,7 +249,7 @@ final class JournalService {
                 'code'              => FormatingSeries::generate(Journal::class, []),
                 'transaction_date'  => $draft->transactionDate,
                 'fiscal_period_id'  => $period?->id,
-                'branch_id'         => $draft->branchId,
+                'branch_id'         => $this->headerBranchId($draft),
                 'status'            => JournalStatus::Posted->value,
                 'source_type'       => $sourceType,
                 'source_id'         => $sourceId,
@@ -289,6 +289,27 @@ final class JournalService {
     }
 
     /**
+     * Cabang header jurnal (Finance G1b, Requirement 3.2): cabang draft bila tidak ada baris yang memakai cabangnya sendiri
+     * (semua jalur dokumen); selain itu cabang bersama seluruh baris bila semuanya sama, dan kosong bila baris memakai lebih
+     * dari satu cabang (termasuk "tanpa cabang" sebagai satu kelompok). Laporan membaca cabang baris, bukan header.
+     */
+    private function headerBranchId(JournalDraft $draft): ?string {
+        $perLine  = false;
+        $branches = [];
+        foreach ($draft->lines as $line) {
+            $perLine                                                                         = $perLine || $line->branchId !== null;
+            $branches[JournalDraftValidator::effectiveBranch($line, $draft->branchId) ?? ''] = true;
+        }
+        if (! $perLine) {
+            return $draft->branchId;
+        }
+
+        $only = \count($branches) === 1 ? (string) array_key_first($branches) : '';
+
+        return $only === '' ? null : $only;
+    }
+
+    /**
      * @return array{0: string|null, 1: string|null}
      */
     private function sourceReference(JournalDraft $draft): array {
@@ -317,7 +338,7 @@ final class JournalService {
                 'line_no'             => $line->lineNo,
                 'account_id'          => $line->draft->accountId,
                 'against_account_id'  => $line->draft->againstAccountId,
-                'branch_id'           => $draft->branchId,
+                'branch_id'           => JournalDraftValidator::effectiveBranch($line->draft, $draft->branchId),
                 'referenceable_type'  => $referenceableType,
                 'referenceable_id'    => $referenceableId,
                 'partyable_type'      => $line->draft->party?->getMorphClass() ?? $line->draft->partyType,

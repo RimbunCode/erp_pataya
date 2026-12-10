@@ -54,6 +54,8 @@ return [
         'non_numeric_amount'          => 'Line :line has a non-numeric amount.',
         'amount_out_of_range'         => 'Line :line has an amount outside the supported range.',
         'unbalanced'                  => 'Journal is unbalanced: debit and credit differ by :difference.',
+        'branch_group_unbalanced'     => 'Journal is unbalanced within the branch group :branch: debit and credit differ by :difference.',
+        'no_branch'                   => 'no branch',
         'account_not_found'           => 'Account not found: :account.',
         'account_deleted'             => 'Account has been deleted: :account.',
         'account_is_group'            => 'Group accounts cannot be posted to: :account.',

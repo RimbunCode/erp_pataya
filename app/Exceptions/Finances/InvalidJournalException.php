@@ -68,6 +68,16 @@ class InvalidJournalException extends RuntimeException {
         return new self(__('finances/journal.errors.closing_journal'));
     }
 
+    /**
+     * Jurnal dengan cabang per baris yang salah satu kelompok cabangnya tidak seimbang (Finance G1b, Requirement 3.2).
+     */
+    public static function branchGroupUnbalanced(?string $branchId, int $differenceMinor, int $minorUnit): self {
+        return new self(__('finances/journal.errors.branch_group_unbalanced', [
+            'branch'     => $branchId ?? __('finances/journal.errors.no_branch'),
+            'difference' => number_format($differenceMinor / (10 ** $minorUnit), $minorUnit, '.', ''),
+        ]));
+    }
+
     public static function legacyUnbalanced(): self {
         return new self(__('finances/journal.errors.legacy_unbalanced'));
     }

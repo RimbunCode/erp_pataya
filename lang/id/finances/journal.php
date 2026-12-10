@@ -54,6 +54,8 @@ return [
         'non_numeric_amount'          => 'Baris :line memiliki nilai yang bukan angka.',
         'amount_out_of_range'         => 'Baris :line bernilai di luar rentang yang dapat diproses.',
         'unbalanced'                  => 'Jurnal tidak seimbang: selisih debit dan kredit :difference.',
+        'branch_group_unbalanced'     => 'Jurnal tidak seimbang pada kelompok cabang :branch: selisih debit dan kredit :difference.',
+        'no_branch'                   => 'tanpa cabang',
         'account_not_found'           => 'Akun tidak ditemukan: :account.',
         'account_deleted'             => 'Akun sudah dihapus: :account.',
         'account_is_group'            => 'Akun grup tidak dapat diposting: :account.',
