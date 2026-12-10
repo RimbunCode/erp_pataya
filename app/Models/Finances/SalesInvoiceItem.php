@@ -11,6 +11,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Traits\ComputesLegacyInvoiceItemAmounts;
 use App\Traits\ExposesInvoiceItemTaxes;
+use App\Traits\GuardsInvoiceChildLookup;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesInvoiceItem extends Model {
-    use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, HasFactory, HasUlids, SoftDeletes;
+    use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, GuardsInvoiceChildLookup, HasFactory, HasUlids, SoftDeletes;
 
     /** Kolom harga satuan dan ketiadaan kolom `amount` (dipakai `ComputesLegacyInvoiceItemAmounts`). */
     public const LEGACY_PRICE_COLUMN = 'price';

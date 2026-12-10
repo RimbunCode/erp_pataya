@@ -9,6 +9,8 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\AssetCategory;
 use App\Models\Core\ApprovalScheme;
 use App\Models\Core\SavedFilter;
+use App\Models\Inventory\Category;
+use App\Models\Inventory\Item;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +31,7 @@ class FilterTemplateControllerTest extends TestCase {
         ]);
 
         // Global scope HasExampleData butuh kolom is_example (ditambah via initPermissions di prod).
-        foreach (['users', 'approval_schemes', 'saved_filters', 'preferences', 'asset_categories'] as $tbl) {
+        foreach (['users', 'approval_schemes', 'saved_filters', 'preferences', 'asset_categories', 'items', 'categories'] as $tbl) {
             if (Schema::hasTable($tbl) && ! Schema::hasColumn($tbl, 'is_example')) {
                 Schema::table($tbl, fn ($t) => $t->boolean('is_example')->default(false));
             }
@@ -55,6 +57,20 @@ class FilterTemplateControllerTest extends TestCase {
                 ],
             ],
         ];
+    }
+
+    /**
+     * Izin `SavedFilter` ditambah izin `select` atas model sasaran preview (tugas lanjutan SEC-4, 10 Desember 2026).
+     *
+     * @param  array<string,bool>  $granted
+     * @param  array<string,bool>  $target
+     * @return array<string,mixed>
+     */
+    private function permissionsWithTarget(array $granted, string $model, array $target = ['select' => true, 'read' => true]): array {
+        $permissions                        = $this->permissions($granted);
+        $permissions['permissions'][$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $target]]];
+
+        return $permissions;
     }
 
     private function fullPermissions(): array {
@@ -414,7 +430,7 @@ class FilterTemplateControllerTest extends TestCase {
         $before = SavedFilter::count();
 
         $this->actingAs($user)
-            ->withSession($this->permissions(['read' => true]))
+            ->withSession($this->permissionsWithTarget(['read' => true], ApprovalScheme::class))
             ->postJson(route('filterTemplates.preview'), [
                 'model'  => ApprovalScheme::class,
                 'filter' => $this->sampleTree(),
@@ -426,12 +442,10 @@ class FilterTemplateControllerTest extends TestCase {
     }
 
     /**
-     * P6: pengelola punya permission SELECT/READ/CREATE dst pada SavedFilter,
-     * TAPI TIDAK PUNYA permission apa pun atas model target (AssetCategory) —
-     * preview tetap sukses karena dispatcher hanya mengecek permission atas
-     * SavedFilter::class, bukan model target.
+     * Keputusan 10 Desember 2026 (tugas lanjutan SEC-4, mengubah P6 spek saved-filter-management): preview membaca baris
+     * model sasaran, jadi pengelola filter yang tidak punya izin `select` atas model itu ditolak (403).
      */
-    public function test_preview_succeeds_regardless_of_target_model_permission(): void {
+    public function test_preview_is_forbidden_without_select_on_the_target_model(): void {
         $user = $this->makeUser();
         $this->registerPermission(AssetCategory::class, 'Asset Categories');
 
@@ -442,6 +456,49 @@ class FilterTemplateControllerTest extends TestCase {
                 'model'  => AssetCategory::class,
                 'filter' => ['root' => ['k' => 'and', 'c' => []]],
             ])
+            ->assertStatus(403);
+    }
+
+    public function test_preview_succeeds_with_select_on_the_target_model(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(AssetCategory::class, 'Asset Categories');
+
+        $this->actingAs($user)
+            ->withSession($this->permissionsWithTarget(['read' => true], AssetCategory::class))
+            ->postJson(route('filterTemplates.preview'), [
+                'model'  => AssetCategory::class,
+                'filter' => ['root' => ['k' => 'and', 'c' => []]],
+            ])
             ->assertOk();
+    }
+
+    public function test_preview_rejects_an_only_creator_select_on_a_model_without_creator_column(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(AssetCategory::class, 'Asset Categories');
+        $session                                                            = $this->permissionsWithTarget(['read' => true], AssetCategory::class);
+        $session['permissions'][AssetCategory::class][0][0]['only_creator'] = true;
+
+        // Hanya izin atas data buatan sendiri tidak bisa dipenuhi model tanpa kolom pembuat: ditolak, bukan dibuka penuh.
+        $this->actingAs($user)->withSession($session)
+            ->postJson(route('filterTemplates.preview'), ['model' => AssetCategory::class, 'filter' => ['root' => ['k' => 'and', 'c' => []]]])
+            ->assertStatus(403);
+    }
+
+    /**
+     * Filter yang menjangkau model lain lewat relasi mengikuti aturan yang sama dengan sumber widget: model yang dijangkau
+     * wajib boleh dibaca penuh pengguna, kalau tidak preview ditolak (bukan dihitung tanpa item itu).
+     */
+    public function test_preview_rejects_a_filter_through_a_relation_to_a_model_the_user_cannot_read(): void {
+        $user = $this->makeUser();
+        $this->registerPermission(Item::class, 'Items');
+        $this->registerPermission(Category::class, 'Categories');
+        $payload = ['model' => Item::class, 'filter' => ['root' => ['k' => 'and', 'c' => ['x' => ['k' => 'category.name', 'o' => 'matches', 'v' => 'a']]]]];
+
+        $this->actingAs($user)->withSession($this->permissionsWithTarget(['read' => true], Item::class))
+            ->postJson(route('filterTemplates.preview'), $payload)->assertStatus(403);
+
+        $session                                 = $this->permissionsWithTarget(['read' => true], Item::class);
+        $session['permissions'][Category::class] = [0 => [['model' => Category::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
+        $this->actingAs($user)->withSession($session)->postJson(route('filterTemplates.preview'), $payload)->assertOk();
     }
 }

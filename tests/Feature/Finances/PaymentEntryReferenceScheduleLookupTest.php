@@ -6,6 +6,7 @@ use App\Models\Core\Branch;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model as BaseModel;
 use App\Models\User\User;
+use App\Services\Core\PermissionChecker;
 use Database\Factories\Finances\SalesInvoiceFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -38,6 +39,11 @@ class PaymentEntryReferenceScheduleLookupTest extends TestCase {
         $user = User::factory()->create();
         $user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->actingAs($user);
+        // Jadwal pembayaran hanya keluar bagi pengguna yang boleh `select` dokumen induknya (tugas lanjutan SEC-4, 10
+        // Desember 2026); asersi di bawah tidak berubah, hanya izinnya yang kini harus ada.
+        $this->app->instance(PermissionChecker::class, new PermissionChecker([
+            SalesInvoice::class => [0 => [['model' => SalesInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]],
+        ]));
     }
 
     /**

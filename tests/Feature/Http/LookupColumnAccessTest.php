@@ -304,12 +304,13 @@ class LookupColumnAccessTest extends TestCase {
         ]);
         $payload = ['model' => GeneralLedger::class, 'filter' => ['root' => ['k' => 'and', 'c' => []]]];
 
-        $this->assertSame([], $this->previewAs([], $payload)->assertOk()->json('data'));
+        // Sejak 10 Desember 2026 preview menolak (403) pengguna tanpa izin `select` model sasaran, bukan hanya mengosongkan hasil.
+        $this->previewAs([], $payload)->assertForbidden();
         $this->assertCount(1, $this->previewAs([GeneralLedger::class], $payload)->assertOk()->json('data'));
     }
 
     public function test_filter_template_preview_cannot_sort_by_hidden_columns(): void {
-        $this->assertNoQueryMentions('"password"', fn () => $this->previewAs([], [
+        $this->assertNoQueryMentions('"password"', fn () => $this->previewAs([User::class], [
             'model' => User::class, 'filter' => ['root' => ['k' => 'and', 'c' => []]], 'sort' => '-password',
         ])->assertOk());
     }

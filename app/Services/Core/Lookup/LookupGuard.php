@@ -14,7 +14,8 @@ use Illuminate\Http\Request;
  *
  * Penolakan 403 hanya memeriksa model yang diminta langsung. Model terjaga juga bisa tercapai lewat relasi (`with`,
  * `select`, filter relasi), jadi global scope model memanggil `constrain()`: tanpa izin tidak ada baris yang keluar,
- * dengan izin baris dibatasi cabang aktif. Di luar endpoint lookup scope ini tidak berbuat apa-apa, supaya proses tulis
+ * dengan izin baris dibatasi cabang aktif. Model anak dokumen finance (baris faktur, jadwal pembayaran) memakai izin dan
+ * cabang dokumen induknya (`constrainLookupParent()`, lihat `LookupParentScope`). Di luar endpoint lookup scope ini tidak berbuat apa-apa, supaya proses tulis
  * (posting, pembatalan dokumen) tidak ikut tersaring.
  */
 final class LookupGuard {
@@ -35,6 +36,20 @@ final class LookupGuard {
      * @param  class-string  $model  model yang memakai `GuardsGenericLookup` atau punya `lookupRequiresSelectPermission()`
      */
     public static function allows(Request $request, string $model): bool {
+        // Model anak berinduk beragam (mis. jadwal pembayaran): cukup izin `select` atas salah satu jenis induknya (izin
+        // hanya-pembuat tidak dihitung bila modelnya menolaknya); baris per jenis disaring oleh `constrainLookupParent()`.
+        if (\method_exists($model, 'lookupPermissionModels')) {
+            $checker            = PermissionChecker::forUser($request);
+            $rejectsOnlyCreator = \method_exists($model, 'lookupRejectsOnlyCreator') && $model::lookupRejectsOnlyCreator();
+            foreach ($model::lookupPermissionModels() as $parent) {
+                if ($rejectsOnlyCreator ? ReportAccess::allows($checker, $parent) : $checker->canAction($parent, 'select')) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         $permissionModel = \method_exists($model, 'lookupPermissionModel') ? $model::lookupPermissionModel() : $model;
 
         if (\method_exists($model, 'lookupRejectsOnlyCreator') && $model::lookupRejectsOnlyCreator()) {
@@ -57,5 +72,11 @@ final class LookupGuard {
         }
 
         DataTableScope::constrainToActiveBranch($query);
+
+        // Model anak: baris hanya keluar bila dokumen induknya juga boleh dilihat (izin per jenis induk dan cabang).
+        $model = $query->getModel();
+        if (\method_exists($model, 'constrainLookupParent')) {
+            $model::constrainLookupParent($query);
+        }
     }
 }
