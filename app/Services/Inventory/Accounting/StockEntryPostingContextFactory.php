@@ -6,6 +6,7 @@ use App\Enums\PostingDocumentType;
 use App\Models\Finances\AdditionalCost;
 use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockEntryItem;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use Carbon\CarbonInterface;
@@ -18,10 +19,13 @@ use Illuminate\Support\Collection;
  *   sehingga `stock_adjustment` peka-barang dievaluasi per baris dan berjumlah `basic_total`.
  * - `additional_costs` = `{id, amount}` tiap biaya tambahan (semua jenis entri, T-6): satu jurnal `additional_cost:{id}`
  *   per biaya. Kolom akun dokumen (`difference_account_id`, `expense_account_id`) tidak dibaca (Requirement 7.4).
- * - Tanggal jurnal lama adalah `now()` (T-8), `branchId` null, `sourceType` FQCN.
+ * - Tanggal jurnal lama adalah `now()` (T-8), `sourceType` FQCN. `branchId` = cabang dokumen, dengan cadangan cabang gudang bila
+ *   dokumen tanpa cabang (Finance G1b, U-G1b-7; `StockDocumentBranchSource`); null bila tak tentu.
  * - Mutasi `accounts.balance_amount` bukan urusan konteks maupun engine; cermin diperbarui `AccountBalanceProjector` (Finance Fase 5, Task 10.1).
  */
 final class StockEntryPostingContextFactory {
+    public function __construct(private readonly ?SourceBranchRegistry $branches = null) {}
+
     /**
      * @param  Collection<int, StockEntryItem>  $items  baris dengan relasi `item` (varian) dimuat
      * @param  Collection<int, AdditionalCost>  $additionalCosts
@@ -32,7 +36,7 @@ final class StockEntryPostingContextFactory {
             sourceType: $stockEntry->getMorphClass(),
             sourceId: (string) $stockEntry->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($stockEntry, $transactionDate),
             amounts: ['basic_total' => $totalBasicAmount],
             flags: [
                 'entry_type'       => $stockEntry->type,

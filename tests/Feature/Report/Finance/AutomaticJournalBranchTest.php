@@ -19,6 +19,7 @@ use App\Listeners\Inventory\Ledger\PostDeliveryNoteGeneralLedger;
 use App\Listeners\Purchase\Ledger\PostPurchaseReceiptGeneralLedger;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Core\Branch;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
@@ -35,6 +36,7 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Inventory\StockEntryService;
 use App\Services\Report\Finance\BalanceReader;
@@ -50,10 +52,11 @@ use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
 
 /**
- * Dasar peringatan laporan per cabang (Finance Fase 5, keputusan 6 Desember 2026): jurnal yang diposting otomatis dari
- * dokumen milik sebuah cabang tidak membawa cabang, sehingga hanya muncul pada laporan semua cabang. Reklasifikasi
- * alokasi diperiksa di `ReturnCreditAllocationTest`. Bila pengisian cabang pada posting otomatis dikerjakan, test ini
- * dan peringatannya harus diubah bersama.
+ * Cabang pada jurnal posting otomatis (Finance G1b, keputusan pemilik produk 10 Desember 2026): jurnal yang diposting
+ * otomatis dari dokumen milik sebuah cabang membawa cabang itu pada header dan setiap baris Buku Besar, sehingga muncul
+ * pada laporan cabang tersebut. Sebelumnya (keputusan 6 Desember 2026, Fase 5) jurnal ini tidak membawa cabang dan hanya
+ * muncul pada laporan semua cabang; test ini dibalik oleh G1b. Reklasifikasi alokasi diperiksa di
+ * `ReturnCreditAllocationTest`.
  */
 class AutomaticJournalBranchTest extends TestCase {
     use BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
@@ -77,20 +80,103 @@ class AutomaticJournalBranchTest extends TestCase {
     }
 
     #[DataProvider('postings')]
-    public function test_an_automatic_journal_carries_no_branch_so_a_branch_report_leaves_it_out(string $posting): void {
+    public function test_an_automatic_journal_carries_the_branch_of_its_document_so_a_branch_report_includes_it(string $posting): void {
         $this->{"post{$posting}"}();
 
         $journals = Journal::query()->withoutGlobalScopes()->get();
         $this->assertNotEmpty($journals);
-        $this->assertSame([], $journals->pluck('branch_id')->filter()->values()->all());
-        $this->assertSame(0, DB::table('general_ledgers')->whereNotNull('branch_id')->count());
+        $this->assertSame([$this->branch->id], $journals->pluck('branch_id')->unique()->values()->all());
+        $this->assertSame(0, DB::table('general_ledgers')->whereNull('branch_id')->count());
+        $this->assertSame([$this->branch->id], DB::table('general_ledgers')->pluck('branch_id')->unique()->values()->all());
 
         $reader = app(BalanceReader::class);
-        $this->assertSame([], $reader->trialBalance(new DateRange, $this->branch->id));
-        $this->assertNotSame([], $reader->trialBalance(new DateRange, null));
+        $this->assertNotSame([], $reader->trialBalance(new DateRange, $this->branch->id));
+        $this->assertSame($reader->trialBalance(new DateRange, null), $reader->trialBalance(new DateRange, $this->branch->id));
         // Buku Besar membaca baris view yang sama.
-        $this->assertSame(0, DB::table('report_ledger_line_view')->where('branch_id', $this->branch->id)->count());
+        $this->assertSame(DB::table('report_ledger_line_view')->count(), DB::table('report_ledger_line_view')->where('branch_id', $this->branch->id)->count());
         $this->assertGreaterThan(0, DB::table('report_ledger_line_view')->count());
+    }
+
+    /**
+     * Alokasi lintas cabang (U-G1b-3, risiko yang dicatat di spek): Payment Entry cabang A melunasi faktur cabang B; seluruh
+     * jurnal pembayaran, termasuk baris akun kontrol piutang faktur cabang B, masuk ke cabang A. Cabang B tidak ikut berubah
+     * saldonya; ini perilaku yang disetujui, bukan kesalahan.
+     */
+    public function test_a_payment_entry_settling_an_invoice_of_another_branch_posts_everything_to_the_payment_branch(): void {
+        $other      = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL', 'is_main_branch' => false]);
+        $receivable = $this->makeAccount('1200', 'Piutang', 'asset', 'debit', 'accounts_receivable');
+        $cash       = $this->makeAccount('1100', 'Kas', 'asset', 'debit', 'cash');
+        $this->enableEnginePosting(['receivable' => $receivable]);
+        $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['branch_id' => $other->id]);
+        $payment = $this->makePaymentEntry($invoice, 400_000, $receivable, $cash);
+        $this->assertOwnedByBranch($payment);
+
+        app(PaymentEntryService::class)->onApproved($payment->fresh());
+
+        $this->assertNotSame(0, DB::table('general_ledgers')->count());
+        $this->assertSame([$this->branch->id], DB::table('general_ledgers')->pluck('branch_id')->unique()->values()->all());
+        $this->assertSame([$this->branch->id], Journal::query()->withoutGlobalScopes()->pluck('branch_id')->unique()->values()->all());
+    }
+
+    /** Cabang milik dokumen sumber pada run ini; null untuk run "dokumen tanpa cabang". */
+    private bool $documentsHaveBranch = true;
+
+    private function documentBranch(): ?string {
+        return $this->documentsHaveBranch ? $this->branch->id : null;
+    }
+
+    /**
+     * Golden per jenis posting (Finance G1b, Requirement 4.1/9): dokumen yang sama diposting dengan dan tanpa cabang
+     * menghasilkan baris yang sama persis (akun, debit, kredit) dan hanya cabangnya yang berbeda; tanpa cabang jurnal tetap
+     * terposting, tanpa cabang (tak tentu bukan kesalahan, Requirement 1.4).
+     */
+    #[DataProvider('postings')]
+    public function test_the_same_document_without_a_branch_posts_identical_lines_and_no_branch(string $posting): void {
+        $run = function (bool $withBranch) use ($posting): array {
+            DB::beginTransaction();
+
+            try {
+                $this->documentsHaveBranch = $withBranch;
+                if (! $withBranch) {
+                    $this->stripBranchesOnWrite();
+                }
+                app(SourceBranchRegistry::class)->flush();
+                $this->{"post{$posting}"}();
+                $rows = DB::table('general_ledgers')->join('accounts', 'accounts.id', '=', 'general_ledgers.account_id')
+                    ->orderBy('accounts.account_number')->orderBy('general_ledgers.debit')->orderBy('general_ledgers.credit')
+                    ->get(['accounts.account_number as code', 'general_ledgers.debit', 'general_ledgers.credit', 'general_ledgers.branch_id']);
+            } finally {
+                DB::rollBack();
+            }
+
+            return $rows->all();
+        };
+
+        $with    = $run(true);
+        $without = $run(false);
+
+        $this->assertNotEmpty($with);
+        $strip = fn (array $rows): array => array_map(fn (object $row): array => [$row->code, (string) $row->debit, (string) $row->credit], $rows);
+        $this->assertSame($strip($with), $strip($without));
+        $this->assertSame([$this->branch->id], array_values(array_unique(array_map(fn (object $row) => $row->branch_id, $with))));
+        // Jurnal aset non-pelepasan mengikuti lokasi aset (bukan dokumen), jadi tetap bercabang walau tanpa cabang dokumen;
+        // pelepasan mengikuti Sales Invoice sehingga tak tentu. Stock Entry tanpa cabang memakai cabang gudang barisnya (U-G1b-7).
+        $expected = in_array($posting, ['depreciation', 'valueAdjustment', 'scrap', 'stockEntry'], true) ? $this->branch->id : null;
+        $this->assertSame([$expected], array_values(array_unique(array_map(fn (object $row) => $row->branch_id, $without))));
+    }
+
+    /**
+     * Membuat semua dokumen sumber dalam run ini tanpa cabang, walau fixture bersama mengisinya: trigger
+     * SQLite mengosongkannya setelah setiap tulis. DDL SQLite ikut transaksi sehingga hilang saat run di-rollback.
+     */
+    private function stripBranchesOnWrite(): void {
+        $columns = ['sales_invoices' => 'branch_id', 'purchase_invoices' => 'branch_id', 'payment_entries' => 'branch_id', 'delivery_notes' => 'branch_id', 'purchase_receipts' => 'branch_id', 'stock_entries' => 'branch_id'];
+        foreach ($columns as $table => $column) {
+            foreach (['insert', 'update'] as $event) {
+                DB::statement("create trigger strip_{$table}_{$event} after {$event} on {$table} when new.{$column} is not null begin update {$table} set {$column} = null where id = new.id; end");
+            }
+        }
     }
 
     private function postSalesInvoice(): void {
@@ -109,7 +195,7 @@ class AutomaticJournalBranchTest extends TestCase {
         $stock   = $this->makeAccount('1300', 'Persediaan', 'asset', 'debit', 'stock');
         $srnb    = $this->makeAccount('2100', 'SRNB', 'liability', 'credit', 'stock_received_but_not_billed');
         $this->enableEnginePosting(['expense' => $expense, 'payable' => $payable, 'stock' => $stock, 'stock_received_but_not_billed' => $srnb]);
-        $invoice = PurchaseInvoice::create(['date' => now(), 'expanse_head_account_id' => $expense->id, 'credit_account_id' => $payable->id, 'branch_id' => $this->branch->id, 'status' => [FormStatus::SUBMITTED]]);
+        $invoice = PurchaseInvoice::create(['date' => now(), 'expanse_head_account_id' => $expense->id, 'credit_account_id' => $payable->id, 'branch_id' => $this->documentBranch(), 'status' => [FormStatus::SUBMITTED]]);
         $this->assertOwnedByBranch($invoice);
 
         (new PostPurchaseInvoiceGeneralLedger)->handle(new PurchaseInvoiceGeneralLedgerPostingRequested($invoice, 300, 1000, false, now(), $expense->id, $payable->id));
@@ -156,7 +242,7 @@ class AutomaticJournalBranchTest extends TestCase {
         $difference = $this->makeAccount('5900', 'Selisih Stok', 'expense', 'debit', 'stock_adjustment');
         $this->enableEnginePosting(['stock' => $stock, 'stock_adjustment' => $difference]);
         ['warehouse' => $warehouse, 'variant' => $variant, 'itemUnit' => $itemUnit] = $this->makeInventoryFixture();
-        $entry                                                                      = StockEntry::create(['code' => 'SE-CBG', 'date' => now(), 'type' => 'item_receipt', 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branch->id, 'difference_account_id' => $difference->id]);
+        $entry                                                                      = StockEntry::create(['code' => 'SE-CBG', 'date' => now(), 'type' => 'item_receipt', 'status' => [FormStatus::DRAFT], 'branch_id' => $this->documentBranch(), 'difference_account_id' => $difference->id]);
         $entry->items()->create(['item_id' => $variant->id, 'item_unit_id' => $itemUnit->id, 'conversion_factor' => 1, 'quantity' => 5, 'basic_rate' => 2000, 'target_warehouse_id' => $warehouse->id]);
         $this->assertOwnedByBranch($entry);
 
@@ -194,18 +280,20 @@ class AutomaticJournalBranchTest extends TestCase {
         $this->enableEnginePosting(['receivable' => $receivable, 'revenue' => $revenue]);
         ['asset' => $asset] = $this->makeAssetWithAccounts();
         $item               = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 1500]);
+        // Pelepasan mengikuti cabang Sales Invoice sumber baris penjualan.
+        $this->ownedByBranch(SalesInvoice::query()->withoutGlobalScopes()->findOrFail($item->sales_invoice_id));
 
         (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($item));
     }
 
     private function ownedByBranch(Model $document): Model {
-        DB::table($document->getTable())->where('id', $document->getKey())->update(['branch_id' => $this->branch->id]);
+        DB::table($document->getTable())->where('id', $document->getKey())->update(['branch_id' => $this->documentBranch()]);
         $this->assertOwnedByBranch($document);
 
-        return $document->setAttribute('branch_id', $this->branch->id)->syncOriginal();
+        return $document->setAttribute('branch_id', $this->documentBranch())->syncOriginal();
     }
 
     private function assertOwnedByBranch(Model $document): void {
-        $this->assertSame($this->branch->id, DB::table($document->getTable())->where('id', $document->getKey())->value('branch_id'));
+        $this->assertSame($this->documentBranch(), DB::table($document->getTable())->where('id', $document->getKey())->value('branch_id'));
     }
 }

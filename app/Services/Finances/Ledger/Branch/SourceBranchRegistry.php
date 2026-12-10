@@ -2,6 +2,9 @@
 
 namespace App\Services\Finances\Ledger\Branch;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+
 /**
  * Peta morph class sumber jurnal => penentu cabang (Finance G1b, Requirement 1.1). Satu registry dipakai posting baru
  * (pabrik konteks, listener, revaluasi) dan backfill, sehingga keduanya tidak pernah berbeda. Sumber yang hidup di domain
@@ -38,6 +41,14 @@ final class SourceBranchRegistry {
         $source = $this->map[$subject->sourceType] ?? null;
 
         return $source === null ? BranchResolution::none(BranchResolution::UNKNOWN_SOURCE) : $source->resolve($subject);
+    }
+
+    /**
+     * Cabang jurnal untuk dokumen yang dipegang pemanggil (pabrik konteks, listener, revaluasi); null bila cabang tak tentu.
+     * Selalu dibaca dari database (bukan atribut model yang mungkin basi) lewat `resolve()`.
+     */
+    public function branchIdFor(Model $document, CarbonInterface $date, ?string $postingKey = null): ?string {
+        return $this->resolve(BranchSubject::forDocument($document, $date, $postingKey))->branchId;
     }
 
     /**

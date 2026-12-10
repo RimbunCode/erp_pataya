@@ -5,6 +5,7 @@ namespace App\Services\Finances\Accounting;
 use App\Enums\PostingDocumentType;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\Supplier;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
 use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Finances\Posting\Contexts\TaxComponentLine;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * Pabrik `PostingContext` Purchase Invoice (Finance Fase 2, Task 8.2). Milik domain Finances (P-8). Menghasilkan konteks
  * untuk dua jurnal (`stock` bila `stock_total` > 0 dan bukan retur, dan `expense`): nilai (`total`, `stock_total`),
- * arah retur, tanggal, `branchId` null, dan `sourceType` FQCN sama dengan jalur `postPair` lama. Kolom akun dokumen
+ * arah retur, tanggal, dan `sourceType` FQCN sama dengan jalur `postPair` lama. `branchId` = cabang dokumen (Finance G1b, U-G1b-1; retur
+ * memakai cabang dokumen retur itu sendiri, U-G1b-4), dibaca dari database lewat `SourceBranchRegistry`; null bila tak tentu. Kolom akun dokumen
  * (`credit_account_id`/`expanse_head_account_id`) tidak dibaca (Requirement 7.4): `payable`, `expense` (dipetakan ke
  * SRNB demi parity, T-9), `stock`, dan `stock_received_but_not_billed` di-resolve dari profil. Baris membawa atribut
  * barang untuk aturan bersyarat `expense`.
@@ -35,6 +37,7 @@ final class PurchaseInvoicePostingContextFactory {
         private readonly ?DiscountSplitResolver $discountSplit = null,
         private readonly InvoiceTaxComponentsBuilder $taxComponents = new InvoiceTaxComponentsBuilder,
         private readonly ?TaxSplitResolver $taxSplit = null,
+        private readonly ?SourceBranchRegistry $branches = null,
     ) {}
 
     /**
@@ -75,7 +78,7 @@ final class PurchaseInvoicePostingContextFactory {
             sourceType: $purchaseInvoice->getMorphClass(),
             sourceId: (string) $purchaseInvoice->getKey(),
             transactionDate: $transactionDate,
-            branchId: null,
+            branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($purchaseInvoice, $transactionDate),
             amounts: ['total' => $totalAmount, 'stock_total' => $totalStockGl, 'withholding' => $this->sum($withholding), ...$this->lines->discountTotals($lines, nonStockOnly: true)],
             flags: ['is_return' => $isReturn, 'discount_split' => $discountSplit, 'tax_split' => $taxSplitActive],
             lines: $lines,

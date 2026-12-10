@@ -14,6 +14,7 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Posting\Contexts\AllocationLine;
 use App\Services\Finances\Posting\Contexts\PostingContext;
@@ -31,7 +32,9 @@ use Illuminate\Support\Facades\DB;
  * (engine tidak mengenal model dokumen, P-8).
  *
  * Selalu:
- * - Tanggal = tanggal Payment Entry atau `now()`, `branchId` null, `sourceType` FQCN: sama dengan `postPair` lama.
+ * - Tanggal = tanggal Payment Entry atau `now()`, `sourceType` FQCN: sama dengan `postPair` lama. `branchId` = cabang Payment Entry
+ *   (Finance G1b, U-G1b-3): seluruh jurnal pembayaran dan pelunasan, termasuk baris akun kontrol faktur cabang lain, masuk ke
+ *   cabang pembayaran; null bila tak tentu. Konteks guard tetap null.
  * - Akun master hanya `cash_or_bank` dari `default_account_id` Metode Pembayaran entri ini. Kolom akun dokumen
  *   (`account_paid_from_id`/`account_paid_to_id`) tidak dibaca (Requirement 7.4); lawan `receivable`/`payable`
  *   di-resolve dari profil. Metode pembayaran tanpa akun default tidak melempar di sini: resolver yang menolaknya
@@ -60,6 +63,8 @@ final class PaymentEntryPostingContextFactory {
     /** Arah pembayaran => jenis pihak pemilik uang muka. */
     private const ADVANCE_PARTIES = ['receive' => Customer::class, 'pay' => Supplier::class];
 
+    public function __construct(private readonly ?SourceBranchRegistry $branches = null) {}
+
     /**
      * Konteks minimal tanpa query untuk guard cancel dan pembacaan mode; konteks lengkap (`forApproval`, membaca Metode
      * Pembayaran) hanya dibangun bila mode bukan `off` (Requirement 6.2).
@@ -81,7 +86,7 @@ final class PaymentEntryPostingContextFactory {
             'sourceType'      => $paymentEntry->getMorphClass(),
             'sourceId'        => (string) $paymentEntry->getKey(),
             'transactionDate' => Carbon::instance($paymentEntry->date ?? now()),
-            'branchId'        => null,
+            'branchId'        => ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($paymentEntry, Carbon::instance($paymentEntry->date ?? now())),
             'amounts'         => ['paid_amount' => (float) $paymentEntry->paid_amount],
             'flags'           => [
                 'payment_type'     => $paymentEntry->payment_type,
