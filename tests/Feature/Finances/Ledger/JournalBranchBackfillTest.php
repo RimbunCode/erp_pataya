@@ -818,6 +818,27 @@ class JournalBranchBackfillTest extends TestCase {
         $this->assertSame(1, $report['notes']['cross_branch_allocations']);
     }
 
+    /** Review putaran 3, I-1: alokasi nota kredit tidak punya Payment Entry; sisi pemberinya faktur retur. */
+    public function test_credit_note_allocations_are_counted_from_the_return_invoice_branch(): void {
+        $target = $this->makeUnpaidSalesInvoice(1_000_000);
+        $return = $this->makeUnpaidSalesInvoice(300_000);
+        $same   = $this->makeUnpaidSalesInvoice(300_000);
+        DB::table('sales_invoices')->where('id', $target->id)->update(['branch_id' => $this->other->id]);
+        DB::table('sales_invoices')->where('id', $return->id)->update(['branch_id' => $this->branch->id]);
+        DB::table('sales_invoices')->where('id', $same->id)->update(['branch_id' => $this->other->id]);
+        $credit = fn (string $returnId): array => [
+            'id'               => (string) Str::ulid(), 'payment_entry_id' => null, 'source_type' => SalesInvoice::class, 'source_id' => $returnId,
+            'allocatable_type' => SalesInvoice::class, 'allocatable_id' => $target->id, 'kind' => 'credit_note',
+            'allocated_amount' => 100, 'payment_amount' => 100, 'base_at_invoice_rate' => 100, 'base_at_payment_rate' => 100, 'realized_fx' => 0, 'status' => 'active',
+            'allocated_at'     => '2026-11-05', 'created_at' => now(), 'updated_at' => now(),
+        ];
+        // Retur cabang lain: lintas cabang. Retur cabang yang sama dengan faktur sasaran: tidak dihitung.
+        DB::table('payment_allocations')->insert([$credit($return->id), $credit($same->id)]);
+
+        $report = $this->service()->run(dryRun: true);
+
+        $this->assertSame(1, $report['notes']['cross_branch_allocations']);
+    }
     // ---- Perintah ----
 
     public function test_the_command_reports_a_dry_run_and_a_real_run_with_the_next_steps(): void {

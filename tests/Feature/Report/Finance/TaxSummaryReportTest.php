@@ -1089,20 +1089,18 @@ class TaxSummaryReportTest extends TestCase {
         app(JournalReversalService::class)->reverse(Journal::query()->where('source_id', $november->id)->firstOrFail(), CarbonImmutable::parse('2026-12-02 08:00:00', 'UTC'));
         $deleted = $this->salesInvoice('2026-12-04', 600_000);
         DB::table('sales_invoices')->where('id', $deleted->id)->update(['deleted_at' => now()]);
+        // Faktur cabang Utara yang jurnalnya tanpa cabang: populasi faktur menurut cabang FAKTUR, bukan cabang baris jurnal.
+        $unassigned = $this->salesInvoice('2026-12-10', 1_200_000, branch: $this->north);
+        $journalIds = DB::table('journals')->where('source_id', $unassigned->id)->pluck('id')->all();
+        DB::table('journals')->whereIn('id', $journalIds)->update(['branch_id' => null]);
+        DB::table('general_ledgers')->whereIn('journal_id', $journalIds)->update(['branch_id' => null]);
 
         $builder = app(TaxSummaryBuilder::class);
-        foreach ([['month' => '2026-12'], ['month' => '2026-11'], ['month' => '2027-01'], ['month' => '2026-12', 'branch_id' => $this->north->id]] as $values) {
+        foreach ([['month' => '2026-12'], ['month' => '2026-11'], ['month' => '2027-01'], ['month' => '2026-12', 'branch_id' => $this->north->id], ['month' => '2026-12', 'branch_id' => $this->south->id], ['month' => '2026-11', 'branch_id' => $this->north->id]] as $values) {
             $filter  = TaxSummaryFilter::fromValues($values);
             $groups  = $builder->groups($filter, ['sales' => true, 'purchase' => true]);
             $sources = $groups['fakturSources'];
 
-            if (isset($values['branch_id'])) {
-                // Cabang: populasi faktur menurut cabang faktur, dibaca `faktur()` sendiri (U-G1b-14).
-                $this->assertNull($sources);
-                $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $sources));
-
-                continue;
-            }
             $this->assertIsArray($sources);
             $this->assertSame($sources, array_values(array_unique($sources)), 'Tanpa duplikat.');
             $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $sources), 'Bulan dan cabang: ' . json_encode($values));
@@ -1114,6 +1112,11 @@ class TaxSummaryReportTest extends TestCase {
         $this->assertNotContains(SalesInvoice::query()->where('tax_invoice_serial_number', 'F-WAIT')->value('id'), $december, 'Belum dijurnal.');
         $this->assertNotContains($late->id, $december, 'Jurnalnya Januari.');
         $this->assertSame([], array_intersect($december, DB::table('purchase_invoices')->pluck('id')->all()));
+        // Dengan filter cabang, id faktur dibaca tanpa filter cabang baris (rencana cepat yang sama): jurnal tanpa cabang ikut,
+        // dan populasi faktur disaring menurut cabang faktur oleh `faktur()`.
+        $north = $builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12', 'branch_id' => $this->north->id]), ['sales' => true, 'purchase' => true])['fakturSources'];
+        $this->assertSame(collect($december)->sort()->values()->all(), collect($north)->sort()->values()->all());
+        $this->assertContains($unassigned->id, $north);
 
         // Tanpa izin dokumen penjualan, id tidak dibaca untuk rekonsiliasi; tanpa izin dokumen sama sekali, tidak ada bagian dokumen.
         $this->assertNull($builder->groups(TaxSummaryFilter::fromValues(['month' => '2026-12']), ['sales' => false, 'purchase' => false])['fakturSources']);

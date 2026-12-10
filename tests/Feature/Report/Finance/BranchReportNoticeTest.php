@@ -4,6 +4,7 @@ namespace Tests\Feature\Report\Finance;
 
 use App\Enums\FormStatus;
 use App\Models\Core\Branch;
+use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\JournalVoucher;
@@ -11,6 +12,8 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\Supplier;
+use App\Models\Sales\Customer;
 use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\JournalBranchBackfillService;
 use App\Services\Finances\Ledger\JournalDraft;
@@ -44,6 +47,7 @@ class BranchReportNoticeTest extends TestCase {
         parent::setUp();
 
         $this->setUpLedgerReports();
+        $this->withoutVite();
         foreach ([SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class, PaymentSchedule::class] as $model) {
             $model::initPermissions();
         }
@@ -161,7 +165,8 @@ class BranchReportNoticeTest extends TestCase {
 
     /** Baris kas/bank revaluasi memang tanpa cabang: tidak dihitung, tetapi disebut sebagai keterangan tetap. */
     public function test_revaluation_lines_are_a_fixed_note_not_part_of_the_count(): void {
-        $this->postWithoutBranch('2026-02-02 05:00:00', null, revaluation: true);
+        // Jurnal revaluasi sungguhan bersumber `FxRevaluation` (bukan tanpa sumber): pengecualian `is_revaluation` yang menahannya.
+        $this->postWithoutBranch('2026-02-02 05:00:00', FxRevaluation::class, revaluation: true);
 
         $notices = $this->notices('reports.trialBalance', 'trial_balance', $this->north->id);
         $this->assertArrayNotHasKey('branch_incomplete', $notices);
@@ -185,7 +190,7 @@ class BranchReportNoticeTest extends TestCase {
     #[DataProvider('reports')]
     public function test_only_the_cash_flow_csv_carries_the_warning(string $route, string $export): void {
         $this->postWithoutBranch('2026-02-02 05:00:00');
-        $this->postWithoutBranch('2026-02-03 05:00:00', null, revaluation: true);
+        $this->postWithoutBranch('2026-02-03 05:00:00', FxRevaluation::class, revaluation: true);
         $warning = [__('report.finance.notice.branch_incomplete', ['count' => 1])];
         $branch  = $this->csvRows($this->actingWithAccess()->downloadCsv($export, $this->query($export) + ['branch_id' => $this->north->id]));
         $all     = $this->csvRows($this->actingWithAccess()->downloadCsv($export, $this->query($export) + ['branch_id' => '']));
@@ -225,11 +230,11 @@ class BranchReportNoticeTest extends TestCase {
         $this->assertArrayNotHasKey('branch_incomplete', $this->notices('reports.trialBalance', 'trial_balance', $this->north->id));
         $this->assertSame($before, $reader->trialBalance(new DateRange('2026-01-01', '2026-03-31'), null), 'Laporan semua cabang identik sebelum dan sesudah backfill.');
         $this->assertNotSame($branchBefore, $reader->trialBalance(new DateRange('2026-01-01', '2026-03-31'), $this->north->id), 'Laporan cabang kini memuat jurnal itu.');
-        $this->assertEquals($pagesBefore, $this->allBranchesPages(), 'Kelima laporan semua cabang identik sebelum dan sesudah backfill (selain peringatan).');
+        $this->assertEquals($pagesBefore, $this->allBranchesPages(), 'Laporan semua cabang (Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur, Rekap Pajak) identik sebelum dan sesudah backfill (selain peringatan).');
     }
 
     /**
-     * Isi kelima laporan keuangan semua cabang tanpa peringatan (peringatan memang berubah sesudah backfill).
+     * Isi laporan keuangan semua cabang tanpa peringatan (peringatan memang berubah sesudah backfill).
      *
      * @return array<string, mixed>
      */
@@ -237,6 +242,17 @@ class BranchReportNoticeTest extends TestCase {
         $pages = [];
         foreach (self::reports() as [$route, $export]) {
             $props = $this->actingWithAccess()->reportProps($route, $this->query($export) + ['branch_id' => '']);
+            unset($props['notices']);
+            $pages[$route] = $props;
+        }
+        // Umur dan Rekap Pajak (Requirement 4.2); Buku Besar Pihak diuji di `PartyStatementReportTest`.
+        $grants = [GeneralLedger::class, SalesInvoice::class, PurchaseInvoice::class, Customer::class, Supplier::class];
+        foreach ([
+            'reports.receivableAging' => ['as_of' => '2026-03-31', 'fiscal_period_id' => '', 'branch_id' => ''],
+            'reports.payableAging'    => ['as_of' => '2026-03-31', 'fiscal_period_id' => '', 'branch_id' => ''],
+            'reports.taxSummary'      => ['month' => '2026-02', 'branch_id' => ''],
+        ] as $route => $query) {
+            $props = $this->actingWithAccess($grants)->reportProps($route, $query);
             unset($props['notices']);
             $pages[$route] = $props;
         }
@@ -310,6 +326,98 @@ class BranchReportNoticeTest extends TestCase {
         $this->assertContains([__('report.finance.notice.branch_cross_allocation', ['count' => 1])], $rows);
     }
 
+    // ---------------------------------------------------------------- review putaran 3: nota kredit, saldo awal, pembanding
+
+    /** I-1: alokasi nota kredit tidak punya Payment Entry; sisi pemberinya faktur retur. */
+    public function test_credit_note_allocations_across_branches_are_warned_about_too(): void {
+        $credit = function (Branch $returnBranch, Branch $targetBranch): void {
+            $return = $this->makeUnpaidSalesInvoice(30);
+            $target = $this->makeUnpaidSalesInvoice(100);
+            DB::table('sales_invoices')->where('id', $return->id)->update(['branch_id' => $returnBranch->id]);
+            DB::table('sales_invoices')->where('id', $target->id)->update(['branch_id' => $targetBranch->id]);
+            DB::table('payment_allocations')->insert([
+                'id'               => (string) Str::ulid(), 'payment_entry_id' => null, 'source_type' => SalesInvoice::class, 'source_id' => $return->id,
+                'allocatable_type' => SalesInvoice::class, 'allocatable_id' => $target->id, 'kind' => 'credit_note',
+                'allocated_amount' => 30, 'payment_amount' => 30, 'base_at_invoice_rate' => 30, 'base_at_payment_rate' => 30, 'realized_fx' => 0,
+                'status'           => 'active', 'allocated_at' => '2026-02-10', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        };
+        $credit($this->south, $this->north);
+        $credit($this->north, $this->north);
+
+        foreach ([[$this->north, 1], [$this->south, 1], [$this->branch, 0]] as [$branch, $count]) {
+            $notices = $this->notices('reports.trialBalance', 'trial_balance', $branch->id);
+            $this->assertSame($count === 0 ? null : __('report.finance.notice.branch_cross_allocation', ['count' => $count]), $notices['branch_cross_allocation'] ?? null, $branch->name);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function noticesWithOpening(string $route, string $branch, array $extra = []): array {
+        return array_column($this->actingWithAccess()->reportProps($route, ['date_from' => '2026-03-01', 'date_to' => '2026-03-31', 'branch_id' => $branch] + $extra)['notices'], 'message', 'key');
+    }
+
+    /** I-3: jurnal tanpa cabang sebelum tanggal mulai membuat saldo awal per cabang kurang. */
+    public function test_a_branch_report_with_an_opening_balance_warns_about_unassigned_journals_before_the_start_date(): void {
+        $this->postWithoutBranch('2026-01-15 05:00:00');
+        $this->postWithoutBranch('2026-01-16 05:00:00', null);
+        $this->postWithoutBranch('2026-01-17 05:00:00', FxRevaluation::class, revaluation: true);
+        $this->postWithoutBranch('2026-03-10 05:00:00');
+        $message = __('report.finance.notice.branch_opening', ['count' => 1]);
+        $this->assertStringContainsString('saldo awal', $message);
+
+        foreach (['reports.trialBalance', 'reports.generalLedger', 'reports.cashFlow'] as $route) {
+            $extra = $route === 'reports.cashFlow' ? ['compare_from' => '', 'compare_to' => ''] : [];
+            $this->assertSame($message, $this->noticesWithOpening($route, $this->north->id, $extra)['branch_opening'], $route);
+            $this->assertSame(__('report.finance.notice.branch_incomplete', ['count' => 1]), $this->noticesWithOpening($route, $this->north->id, $extra)['branch_incomplete'], 'Jurnal dalam rentang tetap dihitung terpisah.');
+            $this->assertArrayNotHasKey('branch_opening', $this->noticesWithOpening($route, '', $extra), 'Laporan semua cabang lengkap.');
+        }
+        // Laba Rugi dan Neraca tidak punya saldo awal; tanpa tanggal mulai tidak ada "sebelum".
+        $this->assertArrayNotHasKey('branch_opening', $this->noticesWithOpening('reports.incomeStatement', $this->north->id, ['compare_from' => '', 'compare_to' => '']));
+        $this->assertArrayNotHasKey('branch_opening', array_column($this->actingWithAccess()->reportProps('reports.balanceSheet', ['as_of' => '2026-03-31', 'compare_as_of' => '', 'branch_id' => $this->north->id])['notices'], 'message', 'key'));
+        $this->assertArrayNotHasKey('branch_opening', array_column($this->actingWithAccess()->reportProps('reports.trialBalance', ['date_from' => '', 'date_to' => '2026-03-31', 'branch_id' => $this->north->id])['notices'], 'message', 'key'));
+    }
+
+    public function test_the_opening_warning_goes_to_the_pdf_and_the_cash_flow_csv_and_disappears_after_the_backfill(): void {
+        $invoice = SalesInvoice::create(['date' => now(), 'amount' => 100, 'status' => [FormStatus::UNPAID], 'branch_id' => $this->north->id, 'code' => 'SI-' . Str::upper(Str::random(8))]);
+        $this->postWithoutBranch('2026-01-15 05:00:00', SalesInvoice::class, id: (string) $invoice->id);
+        $message = __('report.finance.notice.branch_opening', ['count' => 1]);
+        $query   = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31', 'branch_id' => $this->north->id];
+        $data    = null;
+        View::composer('reports.export', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+
+        $this->actingWithAccess()->get(route('reports.export', ['report' => 'trial_balance', 'format' => 'pdf'] + $query))->assertOk();
+        $this->assertContains($message, $data['notes']);
+        $this->assertContains([$message], $this->csvRows($this->actingWithAccess()->downloadCsv('cash_flow', $query + ['compare_from' => '', 'compare_to' => ''])));
+
+        app(JournalBranchBackfillService::class)->run();
+        app(SourceBranchRegistry::class)->flush();
+
+        $this->assertArrayNotHasKey('branch_opening', $this->noticesWithOpening('reports.trialBalance', $this->north->id));
+    }
+
+    /** M-2: rentang pembanding yang tidak tercakup rentang laporan diperiksa juga, dan CSV Arus Kas membawanya. */
+    public function test_the_comparison_range_is_checked_too_and_the_cash_flow_csv_carries_it(): void {
+        $this->postWithoutBranch('2026-01-10 05:00:00');
+        $query   = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31', 'compare_from' => '2026-01-01', 'compare_to' => '2026-01-31', 'branch_id' => $this->north->id];
+        $message = __('report.finance.notice.comparison', ['message' => __('report.finance.notice.branch_incomplete', ['count' => 1])]);
+
+        foreach (['reports.incomeStatement', 'reports.cashFlow'] as $route) {
+            $notices = array_column($this->actingWithAccess()->reportProps($route, $query)['notices'], 'message', 'key');
+            $this->assertSame($message, $notices['compare_branch_incomplete'], $route);
+            $this->assertArrayNotHasKey('branch_incomplete', $notices, 'Rentang laporan sendiri tidak memuat jurnal itu.');
+        }
+        $this->assertContains([$message], $this->csvRows($this->actingWithAccess()->downloadCsv('cash_flow', $query)));
+        $this->assertNotContains([$message], $this->csvRows($this->actingWithAccess()->downloadCsv('cash_flow', ['branch_id' => ''] + $query)));
+
+        // Pembanding yang tercakup rentang laporan tidak dihitung dua kali.
+        $covered = array_column($this->actingWithAccess()->reportProps('reports.incomeStatement', ['date_from' => '2026-01-01', 'date_to' => '2026-03-31', 'compare_from' => '2026-01-01', 'compare_to' => '2026-01-31', 'branch_id' => $this->north->id])['notices'], 'message', 'key');
+        $this->assertArrayNotHasKey('compare_branch_incomplete', $covered);
+        $this->assertArrayHasKey('branch_incomplete', $covered);
+    }
     // ---------------------------------------------------------------- 7.4: biaya query peringatan
 
     /**
