@@ -5,14 +5,12 @@ namespace App\Services\Report\Finance;
 use App\Enums\Permission;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\JournalVoucher;
-use App\Models\Finances\PurchaseInvoice;
-use App\Models\Finances\SalesInvoice;
 use App\Services\Core\PermissionChecker;
 use App\Services\Finances\Ledger\BalanceProjectionStatus;
+use App\Services\Finances\Ledger\Branch\CrossBranchAllocations;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Banner laporan keuangan: cakupan laporan per cabang (Requirement 9.5; bersyarat sejak Finance G1b, 10 Desember 2026), posting lag (Requirement 9.1), proyeksi saldo yang tidak dipakai (Requirement 3.7), dan
@@ -28,28 +26,36 @@ final class FinanceReportNotices {
     /** Ada alokasi pembayaran lintas cabang pada rentang laporan (U-G1b-3). */
     public const BRANCH_CROSS_ALLOCATION = 'branch_cross_allocation';
 
-    /** Kunci peringatan cakupan cabang; CSV Arus Kas membawa semuanya (Requirement 7.7). */
-    public const BRANCH_NOTICE_KEYS = [self::BRANCH_INCOMPLETE, self::BRANCH_REVALUATION, self::BRANCH_CROSS_ALLOCATION];
+    /**
+     * Ada jurnal otomatis tanpa cabang SEBELUM tanggal mulai laporan, sehingga saldo awal per cabang kurang (review putaran 3,
+     * I-3; keputusan pemilik produk 10 Desember 2026). Hanya laporan yang punya saldo awal: Neraca Saldo, Buku Besar, Arus Kas,
+     * dan Buku Besar Pihak.
+     */
+    public const BRANCH_OPENING = 'branch_opening';
 
-    /** @var array<string, string>|null */
-    private ?array $allocatables = null;
+    /** Kunci peringatan cakupan cabang; CSV Arus Kas membawa semuanya (Requirement 7.7). */
+    public const BRANCH_NOTICE_KEYS = [self::BRANCH_INCOMPLETE, self::BRANCH_OPENING, self::BRANCH_REVALUATION, self::BRANCH_CROSS_ALLOCATION];
 
     public function __construct(
         private readonly PostingLagIndicator $lag,
         private readonly BalanceReader $balances,
         private readonly FiscalPeriodService $periods,
+        private readonly CrossBranchAllocations $allocations,
     ) {}
 
     /**
      * @param  DateRange|null  $comparison  rentang pembanding laporan; posting lag dihitung sampai akhir yang paling jauh,
      *                                      dan catatan kualitas datanya ditambahkan bila tidak tercakup rentang laporan
+     * @param  bool  $openingBalance  laporan punya saldo awal (Neraca Saldo, Buku Besar, Arus Kas): jurnal tanpa cabang sebelum
+     *                                tanggal mulai ikut diperingatkan
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
-    public function for(FinanceReportFilter $filter, PermissionChecker $permissions, ?DateRange $comparison = null): array {
+    public function for(FinanceReportFilter $filter, PermissionChecker $permissions, ?DateRange $comparison = null, bool $openingBalance = false): array {
+        $keys    = $openingBalance ? self::BRANCH_NOTICE_KEYS : array_values(array_diff(self::BRANCH_NOTICE_KEYS, [self::BRANCH_OPENING]));
         $notices = [];
-        array_push($notices, ...$this->branchNotices($filter, $filter->range(), ''));
+        array_push($notices, ...$this->branchNotices($filter, $filter->range(), '', $keys));
         if ($comparison !== null && ! $this->covers($filter->range(), $comparison)) {
-            array_push($notices, ...$this->branchNotices($filter, $comparison, 'compare_'));
+            array_push($notices, ...$this->branchNotices($filter, $comparison, 'compare_', $keys));
         }
         $end = $filter->range()->to;
         if ($comparison !== null && $end !== null && ($comparison->to === null || $comparison->to > $end)) {
@@ -72,22 +78,25 @@ final class FinanceReportNotices {
 
     /**
      * Peringatan cakupan laporan per cabang (Finance G1b, Requirement 7.1 dan 7.2): jurnal otomatis tanpa cabang pada
-     * rentang (dengan jumlahnya), keterangan tetap baris kas/bank revaluasi, dan alokasi pembayaran lintas cabang. Kosong
-     * pada laporan semua cabang dan bila tidak ada yang perlu dikatakan.
+     * rentang (dengan jumlahnya) dan sebelum tanggal mulai (saldo awal), keterangan tetap baris kas/bank revaluasi, dan
+     * alokasi pembayaran lintas cabang. Kosong pada laporan semua cabang dan bila tidak ada yang perlu dikatakan.
      *
      * @param  string  $prefix  kosong untuk rentang laporan, `compare_` untuk rentang pembanding
      * @param  list<string>  $keys  peringatan yang relevan bagi laporannya (buku besar pihak tidak memuat jurnal revaluasi)
+     * @param  PartySide|null  $side  buku besar pihak: alokasi hanya atas faktur sisi itu
+     * @param  string|null  $partyId  buku besar pihak: alokasi hanya atas faktur pihak yang dipilih
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
-    public function branchNotices(FinanceReportFilter $filter, DateRange $range, string $prefix = '', array $keys = self::BRANCH_NOTICE_KEYS): array {
+    public function branchNotices(FinanceReportFilter $filter, DateRange $range, string $prefix = '', array $keys = self::BRANCH_NOTICE_KEYS, ?PartySide $side = null, ?string $partyId = null): array {
         if ($filter->branchId() === null) {
             return [];
         }
 
-        $scope   = $this->branchScope($filter->branchId(), $range);
+        $scope   = $this->branchScope($filter->branchId(), $range, \in_array(self::BRANCH_OPENING, $keys, true), $side, $partyId);
         $notices = [];
         foreach ([
             self::BRANCH_INCOMPLETE       => $scope['incomplete'],
+            self::BRANCH_OPENING          => $scope['opening'],
             self::BRANCH_REVALUATION      => $scope['revaluation'] ? 1 : 0,
             self::BRANCH_CROSS_ALLOCATION => $scope['cross_allocations'],
         ] as $key => $count) {
@@ -110,87 +119,64 @@ final class FinanceReportNotices {
      * - `incomplete`: jumlah jurnal `posted`/`reversed` yang punya sedikitnya satu baris aktif tanpa cabang. Dibaca dari
      *   cabang BARIS (header revaluasi multi-cabang sah kosong). Tidak dihitung: jurnal manual (Journal Voucher dan jurnal
      *   tanpa sumber), jurnal penutup, dan jurnal revaluasi (barisnya hanya kas/bank yang sah tanpa cabang).
+     * - `opening`: jumlah jurnal dengan kriteria yang sama SEBELUM tanggal mulai rentang (0 bila `$opening` false atau rentang
+     *   tanpa tanggal mulai); jurnal itu membentuk saldo awal per cabang.
      * - `revaluation`: ada baris jurnal revaluasi tanpa cabang pada rentang (keterangan tetap).
-     * - `cross_allocations`: alokasi pembayaran aktif bertanggal pada rentang yang salah satu sisinya (Payment Entry atau
-     *   faktur yang dilunasi) bercabang `$branchId` dan sisi lainnya bercabang berbeda.
+     * - `cross_allocations`: alokasi pembayaran aktif bertanggal pada rentang yang salah satu sisinya (Payment Entry, atau
+     *   faktur retur pada nota kredit, dan faktur yang dilunasi) bercabang `$branchId` dan sisi lainnya bercabang berbeda.
      *
      * Batas rentang memakai `storageDayStart` yang sama dengan `BalanceReader`.
      *
-     * @return array{incomplete: int, revaluation: bool, cross_allocations: int}
+     * @return array{incomplete: int, opening: int, revaluation: bool, cross_allocations: int}
      */
-    public function branchScope(string $branchId, DateRange $range): array {
+    public function branchScope(string $branchId, DateRange $range, bool $opening = false, ?PartySide $side = null, ?string $partyId = null): array {
         $start = $range->from === null ? null : $this->periods->storageDayStart($range->from);
         $end   = $range->to === null ? null : $this->periods->storageDayStart($range->to, 1);
 
         // Jurnal dibaca lebih dulu menurut `transaction_date` (berindeks), lalu baris tanpa cabang dicari lewat indeks
         // `(journal_id, line_no)`. Bentuk sebaliknya (baris tanpa cabang lebih dulu) memindai seluruh jurnal di SQLite
-        // (lihat catatan ukur Task 7.4). Tanggal baris sama dengan tanggal jurnalnya.
-        $journals = fn (): Builder => DB::table('journals as j')
+        // (lihat catatan ukur Task 7.4). Tanggal baris sama dengan tanggal jurnalnya. `$from` inklusif, `$until` eksklusif.
+        $journals = fn (?string $from, ?string $until): Builder => DB::table('journals as j')
             ->whereIn('j.status', ['posted', 'reversed'])
             ->where('j.is_closing', false)
-            ->when($start !== null, fn (Builder $q) => $q->where('j.transaction_date', '>=', $start))
-            ->when($end !== null, fn (Builder $q) => $q->where('j.transaction_date', '<', $end))
+            ->when($from !== null, fn (Builder $q) => $q->where('j.transaction_date', '>=', $from))
+            ->when($until !== null, fn (Builder $q) => $q->where('j.transaction_date', '<', $until))
             ->whereExists(fn (Builder $e) => $e->selectRaw('1')->from('general_ledgers as gl')
                 ->whereColumn('gl.journal_id', 'j.id')->whereNull('gl.branch_id')->whereNull('gl.deleted_at'));
+        $automatic = fn (Builder $q): int => $q
+            ->where('j.is_revaluation', false)
+            ->whereNotNull('j.source_type')
+            ->where('j.source_type', '<>', (new JournalVoucher)->getMorphClass())
+            ->count();
 
         return [
-            'incomplete' => $journals()
-                ->where('j.is_revaluation', false)
-                ->whereNotNull('j.source_type')
-                ->where('j.source_type', '<>', (new JournalVoucher)->getMorphClass())
-                ->count(),
-            'revaluation'       => $journals()->where('j.is_revaluation', true)->exists(),
-            'cross_allocations' => $this->crossBranchAllocations($branchId, $range),
+            'incomplete'        => $automatic($journals($start, $end)),
+            'opening'           => $opening && $start !== null ? $automatic($journals(null, $start)) : 0,
+            'revaluation'       => $journals($start, $end)->where('j.is_revaluation', true)->exists(),
+            'cross_allocations' => $this->crossBranchAllocations($branchId, $range, $side, $partyId),
         ];
     }
 
     /**
-     * Alokasi pembayaran aktif pada rentang (`allocated_at`, hari kalender perusahaan) yang melibatkan `$branchId` dan
-     * cabang lain. Cabang dibaca dari dokumen (Payment Entry dan faktur), sama dengan hitungan backfill; sisi yang tidak
-     * bercabang tidak dihitung.
+     * Alokasi pembayaran aktif sekarang pada rentang (`allocated_at`, hari kalender perusahaan) yang melibatkan `$branchId`
+     * dan cabang lain. Definisi cabangnya `CrossBranchAllocations`, sama dengan hitungan backfill. Buku besar pihak
+     * mempersempitnya ke faktur sisi laporan dan pihak yang dipilih (review putaran 3, M-4).
      */
-    private function crossBranchAllocations(string $branchId, DateRange $range): int {
-        $total = 0;
-        foreach ($this->allocatableTables() as $morph => $table) {
-            $total += DB::table('payment_allocations as pa')
-                ->join('payment_entries as pe', 'pe.id', '=', 'pa.payment_entry_id')
-                ->join("{$table} as d", 'd.id', '=', 'pa.allocatable_id')
-                ->where('pa.allocatable_type', $morph)
-                ->where('pa.status', 'active')
-                ->whereNotNull('pe.branch_id')
-                ->whereNotNull('d.branch_id')
-                ->whereColumn('pe.branch_id', '!=', 'd.branch_id')
-                ->where(fn (Builder $q) => $q->where('pe.branch_id', $branchId)->orWhere('d.branch_id', $branchId))
+    private function crossBranchAllocations(string $branchId, DateRange $range, ?PartySide $side, ?string $partyId): int {
+        $sideMorph = $side === null ? null : (new ($side->permissionModel()))->getMorphClass();
+        $total     = 0;
+        foreach ($this->allocations->documentTables() as $morph => $table) {
+            if ($sideMorph !== null && $morph !== $sideMorph) {
+                continue;
+            }
+            $total += $this->allocations->query($morph, $table, $branchId)
+                ->when($side !== null && $partyId !== null, fn (Builder $q) => $q->where('d.' . ($side === PartySide::Receivable ? 'customer_id' : 'supplier_id'), $partyId))
                 ->when($range->from !== null, fn (Builder $q) => $q->where('pa.allocated_at', '>=', $range->from))
                 ->when($range->to !== null, fn (Builder $q) => $q->where('pa.allocated_at', '<=', $range->to))
                 ->count();
         }
 
         return $total;
-    }
-
-    /**
-     * Dokumen yang dilunasi alokasi (faktur penjualan dan pembelian) beserta tabelnya, hanya bila kolom cabang dokumen
-     * (kolom runtime `Submitable`) ada. Diperiksa sekali per instance.
-     *
-     * @return array<string, string> morph class => nama tabel
-     */
-    private function allocatableTables(): array {
-        if ($this->allocatables !== null) {
-            return $this->allocatables;
-        }
-        $this->allocatables = [];
-        if (! Schema::hasTable('payment_allocations') || ! Schema::hasColumn('payment_entries', 'branch_id')) {
-            return $this->allocatables;
-        }
-        foreach ([SalesInvoice::class, PurchaseInvoice::class] as $class) {
-            $model = new $class;
-            if (Schema::hasColumn($model->getTable(), 'branch_id')) {
-                $this->allocatables[$model->getMorphClass()] = $model->getTable();
-            }
-        }
-
-        return $this->allocatables;
     }
 
     /**

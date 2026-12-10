@@ -2,17 +2,15 @@
 
 namespace App\Services\Finances\Ledger;
 
-use App\Models\Finances\PurchaseInvoice;
-use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\InListLimit;
 use App\Services\Finances\Ledger\Branch\BranchResolution;
 use App\Services\Finances\Ledger\Branch\BranchSubject;
+use App\Services\Finances\Ledger\Branch\CrossBranchAllocations;
 use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Backfill cabang (`branch_id`) pada jurnal dan baris Buku Besar lama yang masih kosong (Finance G1b, Requirement 5;
@@ -423,32 +421,16 @@ final class JournalBranchBackfillService {
     }
 
     /**
-     * Alokasi pembayaran aktif yang Payment Entry-nya bercabang berbeda dari dokumen yang dilunasi (U-G1b-3): gambaran besarnya
-     * alokasi lintas cabang. Dibaca dari cabang dokumen (bukan cabang jurnal), sehingga hasilnya sama pada dry-run dan jalan
-     * sungguhan.
+     * Alokasi pembayaran aktif yang sisi pemberinya (Payment Entry, atau faktur retur pada nota kredit) bercabang berbeda
+     * dari dokumen yang dilunasi (U-G1b-3): gambaran besarnya alokasi lintas cabang. Definisinya sama dengan peringatan
+     * laporan per cabang (`CrossBranchAllocations`). Dibaca dari cabang dokumen (bukan cabang jurnal), sehingga hasilnya
+     * sama pada dry-run dan jalan sungguhan.
      */
     private function crossBranchAllocations(): int {
-        if (! Schema::hasTable('payment_allocations') || ! Schema::hasColumn('payment_entries', 'branch_id')) {
-            return 0;
-        }
-
-        $total = 0;
-        foreach ([SalesInvoice::class, PurchaseInvoice::class] as $class) {
-            $model = new $class;
-            $table = $model->getTable();
-            if (! Schema::hasColumn($table, 'branch_id')) {
-                continue;
-            }
-
-            $total += DB::table('payment_allocations as pa')
-                ->join('payment_entries as pe', 'pe.id', '=', 'pa.payment_entry_id')
-                ->join("{$table} as d", 'd.id', '=', 'pa.allocatable_id')
-                ->where('pa.allocatable_type', $model->getMorphClass())
-                ->where('pa.status', 'active')
-                ->whereNotNull('pe.branch_id')
-                ->whereNotNull('d.branch_id')
-                ->whereColumn('pe.branch_id', '!=', 'd.branch_id')
-                ->count();
+        $allocations = new CrossBranchAllocations;
+        $total       = 0;
+        foreach ($allocations->documentTables() as $morph => $table) {
+            $total += $allocations->query($morph, $table)->count();
         }
 
         return $total;

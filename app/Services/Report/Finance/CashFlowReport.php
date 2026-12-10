@@ -80,7 +80,7 @@ final class CashFlowReport {
                     ...$this->checker->cashFlowEarnings($profits),
                 ],
                 'notices' => [
-                    ...$this->notices->for($filter, $permissions, $filter->comparison()),
+                    ...$this->notices->for($filter, $permissions, $filter->comparison(), openingBalance: true),
                     ...$this->accountLinks($this->notices->statement($statement, self::KEY, $accountLimit), $permissions),
                 ],
             ];

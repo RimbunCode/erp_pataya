@@ -28,7 +28,7 @@ final class TrialBalanceReport {
                 $this->balances->trialBalance($filter->range(), $filter->branchId(), $filter->includeLegacyUnbalanced(), null, ! $filter->includeClosing()),
                 $filter->onlyActive(),
             );
-            $notices = $this->notices->for($filter, $permissions);
+            $notices = $this->notices->for($filter, $permissions, openingBalance: true);
 
             if ($statement->accountsWithoutBalanceType !== []) {
                 $notices[] = $this->notices->notice('no_balance_type', __('report.finance.notice.no_balance_type', [

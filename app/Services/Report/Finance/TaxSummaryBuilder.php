@@ -70,8 +70,8 @@ final class TaxSummaryBuilder {
     /**
      * @param  array{sales: bool, purchase: bool}  $documentSides  sisi yang dokumennya boleh dibaca pemanggil
      * @return array{groups: list<array<string, mixed>>, stats: array<string, mixed>, fakturSources: list<string>|null} `fakturSources`: id faktur penjualan yang
-     *                                                                                                                  jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`), null bila sisi dokumen penjualan tidak dibaca
-     *                                                                                                                  atau laporan disaring per cabang (populasi faktur menurut cabang faktur, dibaca `faktur()` sendiri)
+     *                                                                                                                  jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`; dengan filter cabang tetap tanpa filter
+     *                                                                                                                  cabang baris, karena populasi faktur menurut cabang faktur), null bila sisi dokumen penjualan tidak dibaca
      */
     public function groups(TaxSummaryFilter $filter, array $documentSides): array {
         $groups = [];
@@ -350,8 +350,10 @@ final class TaxSummaryBuilder {
 
     /**
      * Baris jurnal pajak pada masa pajak; cabang menurut cabang baris jurnal (U-G1b-14).
+     *
+     * @param  bool  $ignoreBranch  abaikan filter cabang: bahan populasi faktur, yang menurut cabang FAKTUR, bukan cabang baris
      */
-    private function lineQuery(TaxSummaryFilter $filter): Builder {
+    private function lineQuery(TaxSummaryFilter $filter, bool $ignoreBranch = false): Builder {
         [$start, $end] = $this->bounds($filter);
         $sales         = (new SalesInvoice)->getMorphClass();
         $purchase      = (new PurchaseInvoice)->getMorphClass();
@@ -363,7 +365,7 @@ final class TaxSummaryBuilder {
             ->leftJoin('purchase_invoices as pi', fn (JoinClause $join) => $join->on('pi.id', '=', 'l.source_id')->where('l.source_type', '=', $purchase))
             ->where('l.transaction_date', '>=', $start)
             ->where('l.transaction_date', '<', $end)
-            ->when($filter->branchId() !== null, fn (Builder $q) => $q->where('l.branch_id', $filter->branchId()));
+            ->when(! $ignoreBranch && $filter->branchId() !== null, fn (Builder $q) => $q->where('l.branch_id', $filter->branchId()));
     }
 
     /**
@@ -400,12 +402,22 @@ final class TaxSummaryBuilder {
         // Hanya sisi penjualan yang menjadi bahan rekonsiliasi Faktur Pajak. Bila sisi itu tidak dibaca, daftarnya null (bukan
         // `[]`): `faktur()` memperlakukan `[]` sebagai "tidak ada faktur ber-PPN" dan akan membuang semuanya.
         // Dengan filter cabang, bagian jurnal menurut cabang BARIS jurnal tetapi populasi faktur menurut cabang FAKTUR
-        // (U-G1b-14): id dari baris pajak bercabang itu bukan populasi faktur cabang tersebut (jurnal faktur dapat tanpa cabang
-        // atau berbeda cabang dari fakturnya), jadi `faktur()` membacanya sendiri (null).
-        $fakturSources = $sides['sales'] && $filter->branchId() === null
-            ? $journals->filter(fn (object $row): bool => $row->side === self::SIDE_SALES && (int) $row->ppn_additive === 1)
-                ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all()
-            : null;
+        // (U-G1b-14; `fakturCandidates` menyaring `si.branch_id`): id faktur dibaca dari baris pajak TANPA filter cabang
+        // (jurnal faktur dapat tanpa cabang atau berbeda cabang dari fakturnya). Itu rencana cepat yang sama dengan laporan
+        // semua cabang (review putaran 3, I-2), bukan `ppnLedgerLines` yang memindai seluruh jurnal penjualan.
+        $fakturSources = null;
+        if ($sides['sales']) {
+            $fakturSources = $filter->branchId() === null
+                ? $journals->filter(fn (object $row): bool => $row->side === self::SIDE_SALES && (int) $row->ppn_additive === 1)
+                    ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all()
+                : $this->lineQuery($filter, ignoreBranch: true)
+                    ->whereNotNull('l.journal_id')
+                    ->whereNotNull('si.id')
+                    ->where('t.behavior', Tax::BEHAVIOR_ADDITIVE)
+                    ->whereIn('t.category', Tax::PPN_CATEGORIES)
+                    ->distinct()
+                    ->pluck('l.source_id')->map(fn ($id): string => (string) $id)->values()->all();
+        }
 
         foreach (array_chunk($journalIds, $this->chunk) as $ids) {
             $lines = $this->lineQuery($filter)

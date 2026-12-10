@@ -537,7 +537,8 @@ return [
             'posting_lag_link'               => 'Buka monitoring posting',
             'accounts_link'                  => 'Atur kategori di bagan akun',
             'branch_incomplete'              => 'Laporan per cabang belum lengkap: :count jurnal dalam rentang ini tidak punya cabang, sehingga tidak termasuk di sini. Jurnal itu berasal dari jurnal otomatis atas faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, atau reklasifikasi alokasi yang berasal dari dokumen tanpa cabang atau dibuat sebelum cabang dicatat pada jurnal. Laporan gabungan (semua cabang) lengkap.',
-            'branch_revaluation'             => 'Baris kas dan bank pada jurnal revaluasi selisih kurs tidak punya cabang. Baris itu hanya termasuk di laporan gabungan (semua cabang).',
+            'branch_opening'                 => 'Saldo awal laporan per cabang ini belum lengkap: :count jurnal sebelum tanggal mulai laporan tidak punya cabang, sehingga tidak ikut membentuk saldo awal cabang dan saldo akhirnya ikut kurang. Laporan gabungan (semua cabang) lengkap. Peringatan hilang setelah jurnal itu diisi cabangnya.',
+            'branch_revaluation'             => 'Baris kas dan bank pada jurnal revaluasi selisih kurs tidak punya cabang. Revaluasi yang dibuat sebelum cabang dicatat pada jurnal tidak punya cabang sama sekali, termasuk laba atau rugi kurs dan posisi piutang atau utangnya. Baris itu hanya termasuk di laporan gabungan (semua cabang).',
             'branch_cross_allocation'        => ':count alokasi pembayaran dalam rentang ini melibatkan dua cabang (pembayaran dan faktur berbeda cabang). Jurnal pelunasannya tercatat di cabang pembayaran, sehingga piutang atau utang cabang pemilik faktur masih tampil belum berkurang di laporan per cabang ini, dan dapat berbeda dari umur piutang atau utang per cabang. Laporan gabungan (semua cabang) tidak terpengaruh.',
             'more_accounts'                  => ':accounts, dan :count lainnya',
 

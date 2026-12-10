@@ -241,7 +241,7 @@ final class GeneralLedgerReport {
      * @return list<array<string, mixed>>
      */
     public function reportNotices(LedgerFilter $filter, PermissionChecker $permissions): array {
-        $notices = $this->notices->for($filter, $permissions);
+        $notices = $this->notices->for($filter, $permissions, openingBalance: true);
         if ($filter->narrowsLines()) {
             $notices[] = $this->notices->notice('narrowed', __('report.finance.notice.narrowed'));
         }
