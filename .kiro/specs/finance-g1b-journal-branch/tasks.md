@@ -84,7 +84,7 @@ Lint/Pint dijalankan sekali di akhir.
   - [x] 4.3 Test Neraca per cabang seimbang sesudah jurnal penutup tahun tanpa cabang (B-8, U-G1b-9)
     - _Requirements: 9.2, 11.5_
 
-- [ ] 5. Checkpoint A: posting baru
+- [x] 5. Checkpoint A: posting baru
   - Jalankan test Finance (Ledger, Posting, Settlement, Closing) dan Report Finance per berkas, termasuk `LedgerWriteAllowlistTest`, P-3 proyeksi (Fase 5), dan test paritas. Semua hijau sebelum lanjut
   - [ ]* 5.1 Write property tests B-2 dan B-3 (dataset acak: 2–3 cabang, dokumen tanpa cabang, pembalikan, pembatalan, alokasi lintas cabang, revaluasi)
     - **Validates: Requirements 4.3, 4.4, 11.3**
