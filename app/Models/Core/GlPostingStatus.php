@@ -4,16 +4,35 @@ namespace App\Models\Core;
 
 use App\Casts\FormStatusCast;
 use App\Enums\FormStatus;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class GlPostingStatus extends Model {
-    use DataTable, HasUlids;
+    use DataTable, GuardsGenericLookup, HasUlids;
+
+    /**
+     * Jenis dokumen sumber yang menulis status posting. Dipakai pemuatan sumber dan lookup umum (tanpa memindai tabel);
+     * keputusan "jenis ini punya kolom cabang atau tidak" ada di `FinanceBranchAccess::sourceHasBranchColumn`.
+     *
+     * @var list<class-string<\Illuminate\Database\Eloquent\Model>>
+     */
+    public const SOURCE_TYPES = [
+        Asset::class, AssetDepreciationSchedule::class, AssetValueAdjustment::class, DeliveryNote::class,
+        PurchaseInvoice::class, PurchaseReceipt::class, SalesInvoice::class, SalesInvoiceItem::class,
+    ];
 
     protected $guarded = ['id'];
     protected $casts   = [
@@ -82,15 +101,49 @@ class GlPostingStatus extends Model {
     }
 
     /**
+     * Lewat endpoint lookup umum status hanya keluar bila dokumen sumbernya boleh diakses pengguna (aturan cabang yang
+     * sama dengan halaman daftar: `FinanceBranchAccess::scopeSources`); jenis tanpa kolom cabang tetap tampil.
+     *
+     * @param  Builder<GlPostingStatus>  $query
+     */
+    public static function constrainLookupParent(Builder $query): void {
+        app(FinanceBranchAccess::class)->scopeSources($query, types: self::SOURCE_TYPES);
+    }
+
+    /**
      * Dokumen sumber posting. `morphWith` memuat relasi yang dirujuk `templateLink` anak
      * (`:asset.asset_name` pada jadwal depresiasi, `:asset`/`:item` pada baris Sales Invoice) karena child
      * morph di-SELECT tanpa relasi bersarang; tanpa ini label tampil sebagai token mentah (`:item`).
+     *
+     * Sumber ber-`HasBranch` yang tabelnya tidak punya kolom cabang (aset, penerimaan pembelian, nota pengiriman) dimuat
+     * tanpa scope cabang: scope itu menambahkan kolom yang tidak ada dan membuat daftar atau ulang posting gagal bagi
+     * pengguna berbatas cabang. Batas cabang dokumen sumber dinilai terpisah (`FinanceBranchAccess`).
      */
     public function referenceable(): MorphTo {
+        $withoutBranchScope = [];
+        foreach (self::SOURCE_TYPES as $type) {
+            if (! FinanceBranchAccess::sourceHasBranchColumn($type)) {
+                $withoutBranchScope[$type] = fn (Builder $query) => $query->withoutGlobalScope('branch');
+            }
+        }
+
         return $this->morphTo()->morphWith([
             AssetDepreciationSchedule::class => ['asset'],
             SalesInvoiceItem::class          => ['item', 'asset'],
-        ]);
+        ])->constrain($withoutBranchScope);
+    }
+
+    /**
+     * Dokumen sumber untuk ulang posting (pemuatan malas, tidak melewati `constrain` di atas): aturan scope cabang sama
+     * dengan `referenceable()`.
+     */
+    public function sourceDocument(): ?\Illuminate\Database\Eloquent\Model {
+        $type = $this->getRawOriginal('referenceable_type');
+        if (\in_array($type, self::SOURCE_TYPES, true) && ! FinanceBranchAccess::sourceHasBranchColumn($type)) {
+            return $type::query()->withoutGlobalScope('branch')->find($this->getRawOriginal('referenceable_id'));
+        }
+
+        return $this->referenceable;
     }
 
     public function scopePending(Builder $query): Builder {

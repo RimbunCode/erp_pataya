@@ -4,9 +4,12 @@ namespace App\Services\Finances\Settlement;
 
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\SchemaColumnCache;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
@@ -310,11 +313,122 @@ final class FinanceBranchAccess {
         if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
             return false;
         }
-        if (! method_exists($type, 'getBranchColumn')) {
+        // Baris faktur tidak punya cabang sendiri: mengikuti cabang fakturnya.
+        if (isset(self::SOURCE_PARENTS[$type])) {
+            [$parent, $foreignKey] = self::SOURCE_PARENTS[$type];
+            $parentId              = \is_string($id) && $id !== '' ? DB::table((new $type)->getTable())->where('id', $id)->value($foreignKey) : null;
+
+            return $this->canAccessDocument($parent, $parentId);
+        }
+        if (! $this->hasBranchColumn($type)) {
             return true;
         }
 
         return $this->canAccessDocument($type, $id);
+    }
+
+    /**
+     * Jenis sumber yang benar-benar punya kolom cabang di tabelnya. Model ber-`HasBranch` belum tentu punya kolomnya
+     * (mis. aset menurunkan cabang dari lokasi, penerimaan pembelian dan nota pengiriman tanpa kolom `branch_id`);
+     * jenis seperti itu dinilai sebagai jenis tanpa kolom cabang.
+     *
+     * @param  class-string<Model>  $type
+     */
+    private function hasBranchColumn(string $type): bool {
+        return self::sourceHasBranchColumn($type);
+    }
+
+    /**
+     * Satu-satunya tempat yang menentukan apakah sebuah jenis sumber punya kolom cabang di tabelnya (dipakai penilaian
+     * cabang di sini dan pemuatan sumber `GlPostingStatus`).
+     *
+     * @param  class-string  $type
+     */
+    public static function sourceHasBranchColumn(string $type): bool {
+        return method_exists($type, 'getBranchColumn') && SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn());
+    }
+
+    /**
+     * Jenis sumber berupa baris anak dokumen berbatas cabang: model baris => [model induk, kolom kunci induk]. Jenis lain
+     * tanpa kolom cabang (mis. jadwal penyusutan aset) tidak dinilai (sama dengan perilaku `canAccessSource` lama).
+     *
+     * @var array<class-string<Model>, array{0: class-string<Model>, 1: string}>
+     */
+    private const SOURCE_PARENTS = [
+        SalesInvoiceItem::class    => [SalesInvoice::class, 'sales_invoice_id'],
+        PurchaseInvoiceItem::class => [PurchaseInvoice::class, 'purchase_invoice_id'],
+    ];
+
+    /**
+     * Pasangan SQL dari `canAccessSource()` untuk daftar yang memuat dokumen sumber lewat kolom jenis dan id (mis.
+     * `referenceable_type` dan `referenceable_id` pada status posting): baris tetap hanya bila sumbernya boleh diakses.
+     * Tanpa batas cabang tidak ada saringan; saat dibatasi, jenis yang bukan model disembunyikan, baris faktur mengikuti
+     * cabang fakturnya, jenis ber-cabang dinilai dari kolom cabangnya (dokumen yang tidak ditemukan tidak tampil), dan
+     * jenis tanpa kolom cabang tetap tampil. Aturan jenis ada di `canAccessSource()`; ubah keduanya bersama.
+     *
+     * `$typeFilter` (kolom => nilai yang diizinkan) membatasi baris yang dipakai untuk mengenali jenis sumber, sebaiknya
+     * sama dengan baris yang ditampilkan daftar, supaya jenis dari baris yang tidak tampil tidak ikut dinilai.
+     *
+     * @param  EloquentBuilder<Model>  $query
+     *                                         `$types` (daftar jenis eksplisit) menggantikan pemindaian jenis dari tabel: jalur yang dipanggil tiap lookup memakainya
+     *                                         supaya tidak ada query DISTINCT atas seluruh tabel; jenis di luar daftar tersembunyi bagi pengguna berbatas.
+     * @param  array<string, list<string>>  $typeFilter
+     * @param  list<string>|null  $types
+     */
+    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id', array $typeFilter = [], ?array $types = null): void {
+        $allowed = $this->allowedBranchIds();
+        if ($allowed === null) {
+            return;
+        }
+
+        $table = $query->getModel()->getTable();
+        if ($types === null) {
+            $typeQuery = DB::table($table)->distinct();
+            foreach ($typeFilter as $column => $values) {
+                $typeQuery->whereIn($column, $values);
+            }
+            $types = $typeQuery->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
+        }
+
+        $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn): void {
+            // Awal yang selalu salah: jenis yang tidak dikenali (bukan model) tetap tersembunyi.
+            $visible->whereRaw('1 = 0');
+
+            foreach ($types as $type) {
+                if (! is_subclass_of($type, Model::class)) {
+                    continue;
+                }
+
+                if (isset(self::SOURCE_PARENTS[$type])) {
+                    [$parent, $foreignKey] = self::SOURCE_PARENTS[$type];
+                    $line                  = (new $type)->getTable();
+                    $header                = (new $parent)->getTable();
+                    $visible->orWhere(fn (EloquentBuilder $match) => $match
+                        ->where("{$table}.{$typeColumn}", $type)
+                        ->whereExists(fn (Builder $exists) => $exists->selectRaw('1')
+                            ->from($line)
+                            ->join($header, "{$header}.id", '=', "{$line}.{$foreignKey}")
+                            ->whereColumn("{$line}.id", "{$table}.{$idColumn}")
+                            ->whereIn("{$header}." . $this->branchColumn($parent), $allowed)));
+
+                    continue;
+                }
+
+                if (! $this->hasBranchColumn($type)) {
+                    $visible->orWhere("{$table}.{$typeColumn}", $type);
+
+                    continue;
+                }
+
+                $document = (new $type)->getTable();
+                $visible->orWhere(fn (EloquentBuilder $match) => $match
+                    ->where("{$table}.{$typeColumn}", $type)
+                    ->whereExists(fn (Builder $exists) => $exists->selectRaw('1')
+                        ->from($document)
+                        ->whereColumn("{$document}.id", "{$table}.{$idColumn}")
+                        ->whereIn("{$document}." . $type::getBranchColumn(), $allowed)));
+            }
+        });
     }
 
     /**

@@ -298,7 +298,11 @@ class MorphLookupFilterTest extends TestCase {
     }
 
     private function lookupReal(string $model, array $body) {
-        $this->app->instance(PermissionChecker::class, new PermissionChecker([]));
+        // Jadwal pembayaran hanya keluar bagi pengguna yang boleh `select` dokumen induknya (tugas lanjutan SEC-4, 10
+        // Desember 2026); yang diuji di sini penyaringan kolom, jadi izin atas Sales Invoice diberikan.
+        $this->app->instance(PermissionChecker::class, new PermissionChecker([
+            SalesInvoice::class => [0 => [['model' => SalesInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]],
+        ]));
 
         return $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
             ->postJson(route('model'), [...$body, 'model' => $model]);

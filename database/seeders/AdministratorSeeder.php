@@ -179,6 +179,10 @@ class AdministratorSeeder extends Seeder {
                     ['module' => 'Finances', 'model' => 'Fiscal Periods', 'profile' => ['select', 'read', 'write', 'submit', 'print', 'import', 'export', 'share']],
                     // Posting Profile baca-saja untuk operator (Q-P2-15, 2026-11-13): akun default posting hanya diubah profil `full`.
                     ['module' => 'Finances', 'model' => 'Posting Profiles', 'profile' => ['select', 'read']],
+                    // Jadwal pembayaran SO/PO ikut tersalin ke faktur hanya bila pemilih bisa membaca induknya (10 Desember 2026,
+                    // disetujui pemilik produk): Finance Officer memegang `select` saja atas Sales Order dan Purchase Order.
+                    ['module' => 'Sales', 'model' => 'Sales Orders', 'profile' => ['select']],
+                    ['module' => 'Purchase', 'model' => 'Purchase Orders', 'profile' => ['select']],
                 ],
             ],
             [

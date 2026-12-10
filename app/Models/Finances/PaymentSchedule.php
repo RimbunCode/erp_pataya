@@ -5,18 +5,76 @@ namespace App\Models\Finances;
 use App\Casts\Json;
 use App\Enums\FormStatus;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Sales\SalesOrder;
+use App\Services\Core\Lookup\LookupParentScope;
+use App\Services\Core\PermissionChecker;
+use App\Services\Report\ReportAccess;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PaymentSchedule extends Model {
-    use DataTable, HasUlids, SoftDeletes;
+    use DataTable, GuardsGenericLookup, HasUlids, SoftDeletes;
+
+    /**
+     * Jenis dokumen induk jadwal (`referenceTo`). Pada endpoint lookup umum jadwal hanya keluar bagi jenis induk yang
+     * izin `select`-nya dimiliki pengguna, dan hanya untuk induk yang lolos batas cabang (`LookupParentScope`).
+     *
+     * @var list<class-string>
+     */
+    private const PARENT_TYPES = [SalesInvoice::class, PurchaseInvoice::class, SalesOrder::class, PurchaseOrder::class];
 
     protected $withs = [
         'referenceTo',
     ];
+
+    /**
+     * Jadwal tidak punya satu induk tetap, jadi izin lookup-nya cukup `select` atas salah satu jenis induk
+     * (`LookupGuard::allows`).
+     *
+     * @return list<class-string>
+     */
+    public static function lookupPermissionModels(): array {
+        return self::PARENT_TYPES;
+    }
+
+    /** Jadwal tidak bisa dibatasi pada pembuat induknya: izin `select` induk yang hanya atas data sendiri tidak dihitung. */
+    public static function lookupRejectsOnlyCreator(): bool {
+        return true;
+    }
+
+    /**
+     * Dipanggil `LookupGuard::constrain()` sesudah izin lolos: hanya jadwal milik jenis induk yang boleh dibaca pengguna,
+     * dan bagi pengguna berbatas cabang hanya yang induknya lolos aturan cabang.
+     *
+     * @param  Builder<PaymentSchedule>  $query
+     */
+    public static function constrainLookupParent(Builder $query): void {
+        $checker = PermissionChecker::forUser(request());
+        $types   = \array_values(\array_filter(self::PARENT_TYPES, fn (string $type): bool => ReportAccess::allows($checker, $type)));
+        if ($types === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $column     = $query->getModel()->getTable() . '.payment_scheduleable_type';
+        $restricted = LookupParentScope::isRestricted();
+        $query->where(function (Builder $visible) use ($types, $column, $restricted): void {
+            foreach ($types as $type) {
+                if ($restricted) {
+                    $visible->orWhereHasMorph('referenceTo', [$type], fn (Builder $parent) => LookupParentScope::constrainParent($parent));
+                } else {
+                    $visible->orWhere($column, $type);
+                }
+            }
+        });
+    }
 
     protected static function loadRelationsOnShow() {
         return [
