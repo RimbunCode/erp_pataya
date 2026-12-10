@@ -13,6 +13,7 @@ use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PostingProfileAccount;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Closing\FxRevaluationService;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Ledger\JournalDraft;
@@ -162,6 +163,81 @@ class FxRevaluationBranchTest extends TestCase {
         $counters = $lines->slice(3)->values();
         $this->assertSame([$this->unrealizedGain->id], $counters->pluck('account_id')->unique()->values()->all());
         $this->assertSame([null, $this->branch->id, $this->other->id], $counters->pluck('branch_id')->all(), 'Baris lawan per cabang di akhir: tanpa cabang, lalu id cabang menaik.');
+    }
+
+    /**
+     * @return array<string, list<string|null>> nomor akun => cabang tiap barisnya di jurnal (urutan baris)
+     */
+    private function branchesByAccount(Journal $journal): array {
+        $rows = DB::table('general_ledgers as gl')->join('accounts as a', 'a.id', '=', 'gl.account_id')->where('gl.journal_id', $journal->id)->orderBy('gl.line_no')->get(['a.account_number', 'gl.branch_id']);
+        $by   = [];
+        foreach ($rows as $row) {
+            $by[(string) $row->account_number][] = $row->branch_id;
+        }
+
+        return $by;
+    }
+
+    private function assertEveryBranchGroupBalances(Journal $journal): void {
+        foreach ($this->sumsPerBranch($journal) as $key => $sum) {
+            $this->assertEqualsWithDelta($sum['debit'], $sum['credit'], 0.0001, "Kelompok '{$key}' harus seimbang sendiri.");
+        }
+    }
+
+    public function test_a_payable_position_takes_the_branch_of_its_purchase_invoice(): void {
+        $this->makeRate('USD', 'IDR', '15700', '2026-01-31', RateType::Closing);
+        $this->invoiceOf($this->branch, 1000);                        // piutang naik: untung 200.000, cabang utama
+        $purchase = $this->bookedPurchaseInvoice(500, '15500');       // utang naik: rugi 100.000
+        DB::table('purchase_invoices')->where('id', $purchase->id)->update(['branch_id' => $this->other->id]);
+        app(SourceBranchRegistry::class)->flush(); // cache dokumen berlaku per request/job; tes mengubah cabang di tengah
+
+        $revaluation = $this->service->post($this->period(), $this->user);
+
+        $by = $this->branchesByAccount($revaluation->journal);
+        $this->assertSame([$this->branch->id], $by[(string) $this->receivable->account_number]);
+        $this->assertSame([$this->other->id], $by[(string) $this->payable->account_number], 'Posisi utang mengikuti cabang Purchase Invoice.');
+        $this->assertSame([$this->branch->id], $by[(string) $this->unrealizedGain->account_number]);
+        $this->assertSame([$this->other->id], $by[(string) $this->unrealizedLoss->account_number]);
+        $this->assertNull($revaluation->journal->branch_id);
+        $this->assertEveryBranchGroupBalances($revaluation->journal);
+    }
+
+    public function test_a_return_position_takes_the_branch_of_the_return_not_the_original_invoice(): void {
+        $this->makeRate('USD', 'IDR', '15700', '2026-01-31', RateType::Closing);
+        $original = $this->invoiceOf($this->branch, 1000);
+        $this->approve($this->receipt($original, 1000, '15500')); // faktur asal lunas, sehingga retur menjadi kredit terbuka tersendiri
+        $main         = $this->branch;
+        $this->branch = $this->other;
+        try {
+            $return = $this->bookedSalesReturn($original->fresh(), 300, '15500');
+        } finally {
+            $this->branch = $main;
+        }
+        $this->assertSame($this->other->id, DB::table('sales_invoices')->where('id', $return->id)->value('branch_id'));
+
+        $revaluation = $this->service->post($this->period(), $this->user);
+
+        $by = $this->branchesByAccount($revaluation->journal);
+        $this->assertSame([$this->other->id], $by[(string) $this->receivable->account_number], 'Posisi retur terbuka mengikuti cabang dokumen retur, bukan faktur asal.');
+        $this->assertEveryBranchGroupBalances($revaluation->journal);
+    }
+
+    public function test_an_invoice_position_without_a_branch_joins_the_no_branch_group_with_cash_and_bank(): void {
+        $this->makeRate('USD', 'IDR', '15700', '2026-01-31', RateType::Closing);
+        $branchless = $this->invoiceOf($this->branch, 1000);
+        DB::table('sales_invoices')->where('id', $branchless->id)->update(['branch_id' => null]);
+        app(SourceBranchRegistry::class)->flush();
+        $this->invoiceOf($this->other, 400);
+        $this->bankLine('100', '15500');
+
+        $revaluation = $this->service->post($this->period(), $this->user);
+
+        $sums = $this->sumsPerBranch($revaluation->journal);
+        $this->assertEqualsCanonicalizing(['', $this->other->id], array_keys($sums), 'Faktur tanpa cabang dan kas/bank satu kelompok tanpa cabang.');
+        $this->assertEqualsWithDelta(220_000.0, $sums['']['debit'], 0.0001);
+        $this->assertEqualsWithDelta(80_000.0, $sums[$this->other->id]['debit'], 0.0001);
+        $this->assertEveryBranchGroupBalances($revaluation->journal);
+        $this->assertNull($revaluation->journal->branch_id);
     }
 
     public function test_the_scheduled_reversal_copies_the_branch_of_every_line(): void {
