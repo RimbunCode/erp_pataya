@@ -6,11 +6,13 @@ use App\Casts\FormStatusCast;
 use App\Enums\FormStatus;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseReceipt;
-use App\Services\Core\SchemaColumnCache;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
@@ -20,6 +22,17 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class GlPostingStatus extends Model {
     use DataTable, GuardsGenericLookup, HasUlids;
+
+    /**
+     * Jenis dokumen sumber yang menulis status posting. Dipakai pemuatan sumber dan lookup umum (tanpa memindai tabel);
+     * keputusan "jenis ini punya kolom cabang atau tidak" ada di `FinanceBranchAccess::sourceHasBranchColumn`.
+     *
+     * @var list<class-string<\Illuminate\Database\Eloquent\Model>>
+     */
+    public const SOURCE_TYPES = [
+        Asset::class, AssetDepreciationSchedule::class, AssetValueAdjustment::class, DeliveryNote::class,
+        PurchaseInvoice::class, PurchaseReceipt::class, SalesInvoice::class, SalesInvoiceItem::class,
+    ];
 
     protected $guarded = ['id'];
     protected $casts   = [
@@ -94,7 +107,7 @@ class GlPostingStatus extends Model {
      * @param  Builder<GlPostingStatus>  $query
      */
     public static function constrainLookupParent(Builder $query): void {
-        app(FinanceBranchAccess::class)->scopeSources($query);
+        app(FinanceBranchAccess::class)->scopeSources($query, types: self::SOURCE_TYPES);
     }
 
     /**
@@ -108,8 +121,8 @@ class GlPostingStatus extends Model {
      */
     public function referenceable(): MorphTo {
         $withoutBranchScope = [];
-        foreach (self::SOURCES_WITHOUT_BRANCH_COLUMN as $type) {
-            if (! SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn())) {
+        foreach (self::SOURCE_TYPES as $type) {
+            if (! FinanceBranchAccess::sourceHasBranchColumn($type)) {
                 $withoutBranchScope[$type] = fn (Builder $query) => $query->withoutGlobalScope('branch');
             }
         }
@@ -121,19 +134,12 @@ class GlPostingStatus extends Model {
     }
 
     /**
-     * Jenis sumber ber-`HasBranch` yang kolom cabangnya bisa tidak ada di tabelnya.
-     *
-     * @var list<class-string<\Illuminate\Database\Eloquent\Model>>
-     */
-    private const SOURCES_WITHOUT_BRANCH_COLUMN = [Asset::class, PurchaseReceipt::class, DeliveryNote::class];
-
-    /**
      * Dokumen sumber untuk ulang posting (pemuatan malas, tidak melewati `constrain` di atas): aturan scope cabang sama
      * dengan `referenceable()`.
      */
     public function sourceDocument(): ?\Illuminate\Database\Eloquent\Model {
         $type = $this->getRawOriginal('referenceable_type');
-        if (\in_array($type, self::SOURCES_WITHOUT_BRANCH_COLUMN, true) && ! SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn())) {
+        if (\in_array($type, self::SOURCE_TYPES, true) && ! FinanceBranchAccess::sourceHasBranchColumn($type)) {
             return $type::query()->withoutGlobalScope('branch')->find($this->getRawOriginal('referenceable_id'));
         }
 

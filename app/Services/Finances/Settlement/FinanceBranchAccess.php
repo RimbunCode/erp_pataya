@@ -335,6 +335,16 @@ final class FinanceBranchAccess {
      * @param  class-string<Model>  $type
      */
     private function hasBranchColumn(string $type): bool {
+        return self::sourceHasBranchColumn($type);
+    }
+
+    /**
+     * Satu-satunya tempat yang menentukan apakah sebuah jenis sumber punya kolom cabang di tabelnya (dipakai penilaian
+     * cabang di sini dan pemuatan sumber `GlPostingStatus`).
+     *
+     * @param  class-string  $type
+     */
+    public static function sourceHasBranchColumn(string $type): bool {
         return method_exists($type, 'getBranchColumn') && SchemaColumnCache::hasColumn((new $type)->getTable(), $type::getBranchColumn());
     }
 
@@ -360,20 +370,25 @@ final class FinanceBranchAccess {
      * sama dengan baris yang ditampilkan daftar, supaya jenis dari baris yang tidak tampil tidak ikut dinilai.
      *
      * @param  EloquentBuilder<Model>  $query
+     *                                         `$types` (daftar jenis eksplisit) menggantikan pemindaian jenis dari tabel: jalur yang dipanggil tiap lookup memakainya
+     *                                         supaya tidak ada query DISTINCT atas seluruh tabel; jenis di luar daftar tersembunyi bagi pengguna berbatas.
      * @param  array<string, list<string>>  $typeFilter
+     * @param  list<string>|null  $types
      */
-    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id', array $typeFilter = []): void {
+    public function scopeSources(EloquentBuilder $query, string $typeColumn = 'referenceable_type', string $idColumn = 'referenceable_id', array $typeFilter = [], ?array $types = null): void {
         $allowed = $this->allowedBranchIds();
         if ($allowed === null) {
             return;
         }
 
-        $table     = $query->getModel()->getTable();
-        $typeQuery = DB::table($table)->distinct();
-        foreach ($typeFilter as $column => $values) {
-            $typeQuery->whereIn($column, $values);
+        $table = $query->getModel()->getTable();
+        if ($types === null) {
+            $typeQuery = DB::table($table)->distinct();
+            foreach ($typeFilter as $column => $values) {
+                $typeQuery->whereIn($column, $values);
+            }
+            $types = $typeQuery->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
         }
-        $types = $typeQuery->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
 
         $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn): void {
             // Awal yang selalu salah: jenis yang tidak dikenali (bukan model) tetap tersembunyi.

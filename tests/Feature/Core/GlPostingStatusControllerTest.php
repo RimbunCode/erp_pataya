@@ -55,7 +55,7 @@ class GlPostingStatusControllerTest extends TestCase {
             }
         }
 
-        foreach ([User::class, FormatingSeries::class, GlPostingStatus::class, PurchaseInvoice::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, GlPostingStatus::class, PurchaseInvoice::class, SalesInvoice::class] as $model) {
             $model::initPermissions();
         }
 
@@ -596,19 +596,67 @@ class GlPostingStatusControllerTest extends TestCase {
         }
     }
 
-    public function test_retry_of_an_asset_status_is_not_blocked_by_the_branch_rule_for_a_limited_user(): void {
-        Event::fake([AssetScrapped::class]);
+    /**
+     * Aset dan penerimaan pembelian tidak punya kolom cabang di tabelnya: ulang posting oleh pengguna berbatas tidak
+     * dijawab 404 (cabang) maupun 500, dan benar-benar memicu ulang posting dokumen nyata.
+     *
+     * @param  class-string  $event
+     */
+    #[DataProvider('retryableSourcesWithoutBranchColumn')]
+    public function test_retry_of_a_source_without_a_branch_column_works_for_a_limited_user(string $type, string $event): void {
+        Event::fake([$event]);
         $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
-        $status = GlPostingStatus::create(['referenceable_type' => Asset::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-ASSET']);
+        $id     = $type === Asset::class ? Asset::factory()->create()->id : $this->makePurchaseReceiptId();
+        $status = GlPostingStatus::create(['referenceable_type' => $type, 'referenceable_id' => $id, 'status' => FormStatus::FAILED, 'last_error' => 'ERR-SOURCE']);
 
-        // Aset tidak punya kolom cabang: bukan 404 (cabang) dan bukan 500; sumber yang hilang dijawab pesan validasi.
         $response = $this->retryAs($this->limitedUser($own), $status, $own->id);
 
         $this->assertNotSame(500, $response->getStatusCode(), (string) ($response->exception?->getMessage()));
-        $this->assertNotSame(404, $response->getStatusCode());
-        $response->assertSessionHasErrors('retry');
+        $response->assertSessionDoesntHaveErrors();
+        $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
+        Event::assertDispatched($event);
     }
 
+    /**
+     * @return array<string, array{0: class-string, 1: class-string}>
+     */
+    public static function retryableSourcesWithoutBranchColumn(): array {
+        return [
+            'asset'            => [Asset::class, AssetScrapped::class],
+            'purchase receipt' => [PurchaseReceipt::class, PurchaseReceiptGeneralLedgerPostingRequested::class],
+        ];
+    }
+
+    public function test_lookup_of_posting_statuses_does_not_scan_the_table_for_source_types(): void {
+        $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $this->failedStatusFor($own);
+        $user = $this->limitedUser($own);
+        $this->lookupAs($user, $own->id, ['select' => true, 'read' => true], 'model')->assertOk();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $response    = $this->lookupAs($user, $own->id, ['select' => true, 'read' => true], 'model');
+        $typeQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'distinct') && str_contains($query['query'], 'referenceable_type'));
+        DB::disableQueryLog();
+
+        $response->assertOk();
+        $this->assertCount(1, $response->json('data'));
+        $this->assertCount(0, $typeQueries);
+    }
+
+    /**
+     * Jenis sumber ber-cabang yang barisnya tidak ada tetap mengikuti aturan cabang (tidak tampil bagi pengguna berbatas),
+     * walau jenisnya tidak ikut dipindai dari tabel.
+     */
+    public function test_lookup_of_posting_statuses_hides_unknown_source_types_for_a_limited_user(): void {
+        $own = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        GlPostingStatus::create(['referenceable_type' => 'App\Models\Tidak\Ada', 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-UNKNOWN']);
+        $mine = $this->failedStatusFor($own);
+
+        $ids = array_column($this->lookupAs($this->limitedUser($own), $own->id, ['select' => true, 'read' => true], 'model')->assertOk()->json('data'), 'id');
+
+        $this->assertSame([$mine->id], $ids);
+    }
     // ---- Endpoint lookup umum (I-4, 10 Desember 2026) -----------------------------------------------------------------
 
     /**
