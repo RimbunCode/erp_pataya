@@ -141,7 +141,9 @@ Lint/Pint dijalankan sekali di akhir.
     1. snapshot laporan semua cabang;
     2. dry-run;
     3. tinjau alasan cabang tak tentu;
-    4. backfill;
+    4. backfill, sambil mencatat waktu jalan per jenis sumber (menentukan perlu tidaknya `preload` untuk `AssetBranchSource`, yang kini satu query per jurnal aset);
+    4a. EXPLAIN UPDATE `journals` dan UPDATE baris `general_ledgers` (indeks terpakai, tidak ada pemindaian penuh);
+    4b. uji dua sesi paralel untuk `lockForUpdate`: sesi kedua yang mengisi header jurnal yang sama tidak menimpa dan terhitung `concurrent`, header dan baris tidak pernah berbeda cabang;
     5. rebuild;
     6. reconcile hijau;
     7. bandingkan snapshot (harus identik);
