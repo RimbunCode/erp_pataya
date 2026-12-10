@@ -69,7 +69,7 @@ Lint/Pint dijalankan sekali di akhir.
     - _Requirements: 2.1; U-G1b-3_
   - [x] 3.3 Delivery Note, Purchase Receipt (termasuk retur), Stock Entry (`item_receipt`, `item_issue`, biaya tambahan semua jenis). Test cadangan gudang dan gudang campuran
     - _Requirements: 2.1–2.2; U-G1b-7_
-  - [x] 3.4 (catatan putaran 1: pabrik aset memanggil registry sendiri, tidak menerima `?string $branchId` dari listener; listener tetap memilih `AssetCategoryAccount` lewat `$asset->branch()`; menunggu keputusan pemilik produk) Empat jalur aset: pabrik menerima cabang dari listener; listener memakai `AssetBranchSource` dan nilai lokasi yang sama untuk `AssetCategoryAccount`. Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, dan kasus lokasi beda cabang)
+  - [x] 3.4 Empat jalur aset: pabrik konteks menentukan cabang sendiri lewat registry dan `AssetBranchSource` (bentuk ini disetujui pemilik produk 10 Desember 2026, menggantikan rumusan "pabrik menerima cabang dari listener"); listener tetap memilih `AssetCategoryAccount` dari lokasi aset yang sama (`$asset->branch()`). Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, kasus lokasi beda cabang ujung ke ujung, dan kunci posting pelepasan dikunci terhadap `PostingService`)
     - _Requirements: 2.1, 2.3, 2.4; U-G1b-5, U-G1b-6_
   - [x] 3.5 Balik `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest`: jurnal otomatis membawa cabang dokumen
     - _Requirements: 7.6_
@@ -90,6 +90,10 @@ Lint/Pint dijalankan sekali di akhir.
     - **Validates: Requirements 4.3, 4.4, 11.3**
 
 - [ ] 6. Backfill
+  - Catatan wajib sebelum 6.1 (putaran perbaikan 1, 10 Desember 2026):
+    - Zona waktu: `asset_movements.transaction_date` adalah `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Ubah tanggal jurnal ke hari kalender perusahaan sebelum membangun `BranchSubject` historis, dan tambah test untuk perpindahan pada hari yang sama dan dekat tengah malam. Belum dikerjakan.
+    - Dry-run tidak dapat membedakan kolom `branch_id` dokumen yang tidak ada dari dokumen yang memang tanpa cabang (`document_without_branch`; daftar alasan dikunci Requirement 5.10). Laporan dry-run menyebut log peringatan pembaca dokumen sebagai pembedanya.
+    - Aturan keamanan yang disetujui pemilik produk: lokasi aset historis hanya bila perpindahan jelas (tujuan terakhir sama dengan lokasi sekarang; perpindahan `canceled` sesudah tanggal jurnal membuat lokasi tak tentu); cadangan gudang hanya bila baris bernilai (tidak dihapus, `quantity` bukan nol) berada pada satu gudang/cabang. Test 6.4 mencakup keduanya.
   - [ ] 6.1 `JournalBranchBackfillService` + `JournalBranchBackfillLog`: jendela primary key; pemeriksaan konsistensi header/baris; pembalik memakai subjek jurnal asal; `preload` + `resolve(historical)`; UPDATE query builder `WHERE branch_id IS NULL` pada `journals` dan `general_ledgers` (hanya `branch_id`, `updated_at`); log sebelum commit; `BalanceProjectionStatus::forget()` sebelum tulis pertama; keluaran sesuai design
     - _Requirements: 5.2–5.7, 5.9–5.11, 6.1_
   - [ ] 6.2 Perintah `finance:backfill-journal-branches {--dry-run} {--chunk=500} {--limit=}` dengan validasi rentang opsi (pola `BackfillPartyLinesCommand`) dan pesan langkah berikutnya (`finance:rebuild-balances`, `finance:reconcile-balances`)

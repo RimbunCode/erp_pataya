@@ -109,23 +109,26 @@ interface SourceBranchSource {
     /** @return list<string> morph class sumber jurnal yang ditangani */
     public function sourceTypes(): array;
 
-    /** Memuat dokumen (tanpa global scope, termasuk soft-deleted) untuk banyak subjek sekaligus; dipakai backfill. */
+    /** Petunjuk kinerja: memuat dokumen (tanpa global scope, termasuk soft-deleted) untuk banyak subjek sekaligus; dipakai backfill. Hasil `resolve` tidak boleh berbeda dengan atau tanpa pemanggilan ini. */
     public function preload(array $subjects): void;
 
-    /** Satu titik aturan; `$document` boleh diberikan pemanggil yang sudah memegangnya (pabrik konteks). */
-    public function resolve(BranchSubject $subject, ?Model $document = null): BranchResolution;
+    /** Satu titik aturan. Selalu membaca dokumen dari database lewat `DocumentBranchReader`; tidak menerima model dari pemanggil. */
+    public function resolve(BranchSubject $subject): BranchResolution;
+
+    /** Membuang cache dalam memori; dipanggil backfill sesudah tiap jendela. */
+    public function flush(): void;
 }
 ```
 
-`SourceBranchRegistry::resolve(BranchSubject, ?Model)` memilih sumber menurut `sourceType`. Tipe yang tidak terdaftar menghasilkan `UNKNOWN_SOURCE`, tidak melempar. Semua sumber memvalidasi hasil akhirnya lewat satu pemeriksa, `CompanyBranchCheck`. Pemeriksa ini menerima baris `branches` yang ada (termasuk yang di-soft-delete, karena cabang historis tetap sah untuk jurnal lama) **dan** tidak punya `branchable_type`/`branchable_id` (cabang perusahaan, SEC-11). Selain itu hasilnya `NOT_COMPANY_BRANCH`. Pemeriksa dibandingkan dengan `BranchAccess::companyBranches()` lewat test supaya definisi "cabang perusahaan" tidak bercabang dua.
+`SourceBranchRegistry::resolve(BranchSubject)` memilih sumber menurut `sourceType`. Pilihan implementer (dicatat 10 Desember 2026): `resolve` tidak punya parameter `?Model`, karena membaca ulang dokumen lewat `DocumentBranchReader` (cache satu request/job, didaftarkan `scoped`) lebih sederhana dan menjamin pabrik konteks serta backfill memakai jalur baca yang sama; pemanggil yang memegang model memakai pembantu `branchIdFor(Model, CarbonInterface, ?postingKey)`. Kolom `branch_id` dokumen yang tidak ada (skema uji, atau kolom runtime belum dibuat) dibaca sebagai "dokumen ada, tanpa cabang" (`document_without_branch`), bukan galat, dan pembaca menulis satu baris log peringatan per tabel per instance. Akibat untuk Task 6: dry-run tidak dapat membedakan masalah skema dari dokumen yang memang tanpa cabang, dan daftar alasan tidak ditambah karena dikunci Requirement 5.10; operator memeriksa log peringatan itu. Tipe yang tidak terdaftar menghasilkan `UNKNOWN_SOURCE`, tidak melempar. Semua sumber memvalidasi hasil akhirnya lewat satu pemeriksa, `CompanyBranchCheck`. Pemeriksa ini menerima baris `branches` yang ada (termasuk yang di-soft-delete, karena cabang historis tetap sah untuk jurnal lama) **dan** tidak punya `branchable_type`/`branchable_id` (cabang perusahaan, SEC-11). Selain itu hasilnya `NOT_COMPANY_BRANCH`. Pemeriksa dibandingkan dengan `BranchAccess::companyBranches()` lewat test supaya definisi "cabang perusahaan" tidak bercabang dua.
 
 ### Sumber per domain
 
 | Sumber | Lokasi | Tipe | Aturan |
 |---|---|---|---|
 | `DocumentBranchSource` | `Finances/Ledger/Branch` | `SalesInvoice`, `PurchaseInvoice`, `PaymentEntry`, `JournalVoucher` | Kolom `branch_id` dokumen (U-G1b-1, U-G1b-3, U-G1b-4). Untuk Journal Voucher hasilnya sama dengan perilaku sekarang |
-| `StockDocumentBranchSource` | `Inventory/Accounting` | `DeliveryNote`, `PurchaseReceipt`, `StockEntry` | Kolom `branch_id` dokumen. Bila kosong, cabang gudang semua baris (DN: `delivery_note_items.source_warehouse_id`; PR: `purchase_receipt_items.target_warehouse_id`; SE: `source_warehouse_id`/`target_warehouse_id` baris) bila tepat satu cabang; selain itu `MIXED_WAREHOUSES` (U-G1b-7) |
-| `AssetBranchSource` | `Asset/Accounting` | `AssetDepreciationSchedule`, `Asset`, `AssetValueAdjustment` | Jadwal dan penyesuaian: aset terkait. Aset: purpose `disposal:{item}` → cabang Sales Invoice baris itu, dengan catatan bila lokasi aset beda cabang (U-G1b-6); selain itu (scrap) lokasi aset. Lokasi: `assetLocation.branch_id` saat posting. Pada backfill (`historical`), lokasi pada tanggal jurnal direkonstruksi dari riwayat (lihat "Lokasi aset historis"). Tanpa lokasi: `ASSET_WITHOUT_LOCATION` (U-G1b-5, U-G1b-11) |
+| `StockDocumentBranchSource` | `Inventory/Accounting` | `DeliveryNote`, `PurchaseReceipt`, `StockEntry` | Kolom `branch_id` dokumen. Bila kosong, cabang gudang semua baris bernilai (baris item tidak dihapus dengan `quantity` bukan nol; DN: `delivery_note_items.source_warehouse_id`; PR: `purchase_receipt_items.target_warehouse_id`; SE: `source_warehouse_id`/`target_warehouse_id` baris) bila tepat satu cabang; selain itu `MIXED_WAREHOUSES` (U-G1b-7) |
+| `AssetBranchSource` | `Asset/Accounting` | `AssetDepreciationSchedule`, `Asset`, `AssetValueAdjustment` | Jadwal dan penyesuaian: aset terkait. Aset: purpose `disposal:{item}` → cabang Sales Invoice baris itu, dengan catatan bila lokasi aset beda cabang (U-G1b-6); selain itu (scrap) lokasi aset. Lokasi: `assetLocation.branch_id` saat posting. Pada backfill (`historical`), lokasi pada tanggal jurnal direkonstruksi dari riwayat hanya bila perpindahannya jelas (lihat "Lokasi aset historis"). Tanpa lokasi: `ASSET_WITHOUT_LOCATION` (U-G1b-5, U-G1b-11) |
 | `NoBranchSource` | `Finances/Ledger/Branch` | `FiscalYear` (penutup), `FxRevaluation`, sumber kosong | Selalu null dengan alasan `CLOSING`, `REVALUATION`, atau `MANUAL_WITHOUT_SOURCE` (U-G1b-9, U-G1b-12) |
 
 Kolom runtime `assets.branch_id` sengaja tidak dibaca. `AssetService` tidak pernah mengisinya, sehingga nilainya tidak bermakna.
@@ -135,7 +138,7 @@ Kolom runtime `assets.branch_id` sengaja tidak dibaca. `AssetService` tidak pern
 Setiap pabrik mengganti `branchId: null` dengan:
 
 ```php
-branchId: $this->branches->resolve(new BranchSubject($doc->getMorphClass(), (string) $doc->getKey(), null, $transactionDate), $doc)->branchId,
+branchId: $this->branches->branchIdFor($doc, $transactionDate),
 ```
 
 Ketentuan per titik:
@@ -143,7 +146,7 @@ Ketentuan per titik:
 - `SalesInvoicePostingContextFactory::forPosting`, `PurchaseInvoicePostingContextFactory`, `DeliveryNotePostingContextFactory::forPosting`, `PurchaseReceiptPostingContextFactory`, dan `StockEntryPostingContextFactory::forApproval` memakai dokumen yang sudah dipegang.
 - `PaymentEntryPostingContextFactory::forApproval` mengisi `'branchId'` pada array konteks. Konteks pelunasan (`settlementContext`) mewarisinya. `forGuard` boleh tetap null, karena konteks guard tidak memposting.
 - `AllocationReclassPoster::advanceApplication` memakai cabang Payment Entry. `creditNoteContext` memakai cabang dokumen retur. `assertCreditNoteAccount` tidak terpengaruh, karena resolusi akun tidak peka cabang.
-- `AssetPostingContextFactory` menerima `?string $branchId` dari listener (tanda tangan diperluas dengan parameter opsional). Keempat listener (`PostDepreciationEntry`, `PostScrapWriteOff`, `PostValueAdjustmentEntry`, `PostAssetDisposalGainLoss`) mengambil nilainya dari `AssetBranchSource`. Lokasi yang sama tetap dipakai untuk mencari `AssetCategoryAccount`, sehingga akun dan cabang tidak berbeda sumber (Requirement 2.4). Untuk pelepasan, `AssetCategoryAccount` tetap dicari dengan cabang lokasi aset (perilaku sekarang), sedangkan cabang jurnal adalah cabang faktur (U-G1b-6).
+- `AssetPostingContextFactory` menentukan cabang jurnal sendiri lewat `SourceBranchRegistry::branchIdFor` (disetujui pemilik produk 10 Desember 2026; menggantikan rancangan awal "listener mengoper `?string $branchId`"). Keempat listener (`PostDepreciationEntry`, `PostScrapWriteOff`, `PostValueAdjustmentEntry`, `PostAssetDisposalGainLoss`) tidak berubah dalam hal cabang: mereka tetap memilih `AssetCategoryAccount` dari lokasi aset (`$asset->branch()`), nilai yang sama dengan yang dibaca `AssetBranchSource` untuk cabang jurnal, sehingga akun dan cabang tidak berbeda sumber (Requirement 2.4). Untuk pelepasan, `AssetCategoryAccount` tetap dicari dengan cabang lokasi aset (perilaku sekarang), sedangkan cabang jurnal adalah cabang faktur (U-G1b-6). Kunci posting pelepasan dibangun ulang di pabrik dengan bentuk `{sourceType}:{sourceId}:{purpose}` (purpose dari `AssetDisposalRule::purpose($lineId)`), menyalin `PostingService::postingKey()`; `AutomaticJournalBranchTest` mengunci kunci itu terhadap kunci jurnal yang benar-benar ditulis.
 - `DiscountSplitMappingValidator` (konteks uji tanpa posting) tetap null.
 
 ### Cabang per baris
@@ -153,7 +156,7 @@ Ketentuan per titik:
 - `JournalService::insertJournal` menulis header `draft->branchId` bila tidak ada baris yang menimpa cabang. Bila baris memakai cabang sendiri, header diisi cabang itu bila semua baris sama; selain itu null.
 - `JournalDraftValidator::validate` menambah pemeriksaan: bila ada baris dengan `branchId` sendiri, kelompokkan baris menurut cabang efektif dan tolak (`InvalidJournalException`, pesan baru) bila suatu kelompok tidak seimbang dalam minor unit.
 - `NormalizedLine` dan `NormalizedJournal` membawa cabang efektif per baris supaya `AccountBalanceProjector::apply` membaca nilai baris yang tersimpan (projector sudah membaca `$line->branch_id` dari model tersimpan, jadi tidak berubah).
-- `JournalReversalService::reverse` mengisi `branchId: $line->branch_id` pada setiap `JournalLineDraft` dan tetap mengisi header dari `$original->branch_id`. Untuk jurnal satu cabang hasilnya sama dengan sekarang.
+- `JournalReversalService::reverse` mengisi `branchId: $line->branch_id` pada setiap `JournalLineDraft` dan tetap mengisi header dari `$original->branch_id`. Untuk jurnal satu cabang hasilnya sama dengan sekarang. Pengecualian jurnal legacy (disetujui pemilik produk 10 Desember 2026, Requirement 3.3): bila cabang baris jurnal asal tidak seimbang per kelompok (`JournalDraftValidator::branchGroupsBalanced`), semua baris pembalik memakai cabang header asal seperti sebelum G1b; akibatnya baris asal tanpa cabang pada jurnal semacam itu ikut cabang header. Jurnal sesudah G1b selalu seimbang per kelompok, jadi pengecualian ini hanya mengenai data lama.
 
 ### Revaluasi (Fase 6, U-G1b-8 disetujui 10 Desember 2026)
 
@@ -165,6 +168,8 @@ Ketentuan per titik:
 4. `posting_key`, `fx_revaluations`, dan `fx_revaluation_lines` tidak berubah bentuk. Jumlah baris lawan bertambah dari paling banyak 2 menjadi paling banyak 2 × jumlah cabang. Total laba dan rugi tetap sama.
 5. Pembalikan terjadwal (`AutoReverseRevaluationsCommand` → `JournalReversalService`) menyalin cabang per baris.
 6. `RevaluationPreview` dan halaman revaluasi tidak berubah, karena pratinjau menampilkan posisi, bukan baris lawan.
+7. Urutan baris: baris posisi tetap dalam urutan pratinjau; baris lawan per cabang (laba lalu rugi, kelompok cabang terurut, tanpa cabang lebih dulu) ditulis sesudahnya. Untuk satu kelompok urutannya sama dengan sebelum G1b.
+8. Risiko yang dicatat (10 Desember 2026, `requirements.md` risiko 5): revaluasi multi-cabang berheader kosong diperlakukan filter tingkat header sebagai jurnal tanpa cabang. Tidak diubah; dibahas pada peninjauan U-G1b-15 sesudah staging.
 
 ### Jurnal penutup tahun
 
@@ -214,10 +219,13 @@ Keluaran `run()` mengikuti bentuk `PartyLineBackfillService`:
 
 Untuk aset pada tanggal `D`:
 
-1. Ambil baris `asset_movement_items` milik aset dari `asset_movements` yang disetujui (status submitted, tidak dibatalkan, tidak dihapus), urut `transaction_date`, lalu `created_at`.
+1. Ambil baris `asset_movement_items` milik aset dari `asset_movements` yang disetujui (status submitted, tidak dihapus, bertujuan terisi), urut `transaction_date`, `created_at`, lalu `id`.
 2. Bila tidak ada perpindahan sesudah `D`: lokasi sekarang.
 3. Bila ada: lokasi = `source_location_id` dari perpindahan pertama sesudah `D`.
 4. Bila rantai tidak konsisten (lokasi tujuan perpindahan sebelumnya tidak sama dengan lokasi asal berikutnya) atau `source_location_id` kosong: `ASSET_HISTORY_UNCLEAR`.
+5. Dua syarat ketat tambahan (disetujui pemilik produk 10 Desember 2026): tujuan perpindahan terakhir harus sama dengan lokasi aset sekarang (bila tidak, lokasi diubah di luar perpindahan), dan perpindahan berstatus `canceled` bertujuan terisi sesudah `D` membuat lokasi tak tentu (pembatalan tidak mengembalikan lokasi dan statusnya tidak menunjukkan apakah pernah berlaku). Keduanya menghasilkan `ASSET_HISTORY_UNCLEAR`.
+
+Zona waktu (catatan Task 6, belum dikerjakan): `asset_movements.transaction_date` bertipe `date` dalam hari kalender perusahaan, sedangkan `journals.transaction_date` memakai konvensi hari penyimpanan. Sebelum `BranchSubject` historis dibangun, tanggal jurnal HARUS diubah ke hari kalender perusahaan; kalau tidak, perpindahan pada hari yang sama atau dekat tengah malam dapat dibaca sebelum/sesudah jurnal secara keliru. Task 6 menambah test untuk perpindahan pada hari yang sama dan dekat tengah malam.
 
 Posting baru tidak memakai ini (`historical = false`), karena lokasi sekarang memang lokasi saat posting. Ketepatan arti "disetujui" pada `asset_movements` (bentuk kolom `status` JSON `Submitable`) diverifikasi pada Task 1.
 
