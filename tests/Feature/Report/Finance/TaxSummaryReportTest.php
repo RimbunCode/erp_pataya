@@ -774,7 +774,8 @@ class TaxSummaryReportTest extends TestCase {
 
     // ---------------------------------------------------------------- cabang (P-10)
 
-    public function test_p10_the_branch_comes_from_the_document_and_a_restricted_user_never_sees_another_branch(): void {
+    /** Bagian jurnal menurut cabang baris jurnal (U-G1b-14); jurnal faktur membawa cabang fakturnya, jadi hasilnya sama dengan cabang faktur. */
+    public function test_p10_the_branch_follows_the_journal_lines_and_a_restricted_user_never_sees_another_branch(): void {
         $this->salesInvoice('2026-12-01', 1_200_000, branch: $this->north);
         $this->salesInvoice('2026-12-01', 2_400_000, branch: $this->south);
         $this->salesInvoice('2026-12-01', 3_600_000, branch: null);
@@ -806,7 +807,53 @@ class TaxSummaryReportTest extends TestCase {
         $this->assertSame(['count' => 1, 'amount' => '132000.0000'], array_intersect_key($north['unsplit']['sales'], array_flip(['count', 'amount'])));
     }
 
-    public function test_a_line_from_a_source_without_a_document_only_belongs_to_the_all_branches_report(): void {
+    /**
+     * U-G1b-14 (menggantikan U-5-39): bagian jurnal memakai cabang BARIS jurnal, bagian faktur memakai cabang FAKTUR. Jurnal
+     * faktur lama yang belum bercabang (sebelum backfill) tidak masuk bagian jurnal laporan cabang, tetapi fakturnya tetap
+     * masuk bagian faktur cabangnya; laporan semua cabang memuat keduanya.
+     */
+    public function test_the_journal_section_follows_the_journal_branch_and_the_invoice_section_follows_the_invoice_branch(): void {
+        $assigned   = $this->salesInvoice('2026-12-01', 1_200_000, faktur: 'F-A', branch: $this->north);
+        $unassigned = $this->salesInvoice('2026-12-02', 2_400_000, faktur: 'F-B', branch: $this->north);
+        DB::table('journals')->where('source_id', $unassigned->id)->update(['branch_id' => null]);
+        DB::table('general_ledgers')->whereIn('journal_id', DB::table('journals')->where('source_id', $unassigned->id)->pluck('id'))->update(['branch_id' => null]);
+        // Jurnal bercabang selatan atas faktur bercabang utara: bagian jurnal ikut jurnal, bagian faktur ikut faktur.
+        $moved = $this->salesInvoice('2026-12-03', 3_600_000, faktur: 'F-C', branch: $this->north);
+        DB::table('journals')->where('source_id', $moved->id)->update(['branch_id' => $this->south->id]);
+        DB::table('general_ledgers')->whereIn('journal_id', DB::table('journals')->where('source_id', $moved->id)->pluck('id'))->update(['branch_id' => $this->south->id]);
+
+        $all   = $this->summary(['branch_id' => '']);
+        $north = $this->summary(['branch_id' => $this->north->id]);
+        $south = $this->summary(['branch_id' => $this->south->id]);
+
+        $this->assertSame('792000.0000', $all['kpi'][0]['value']);
+        $this->assertSame('132000.0000', $north['kpi'][0]['value'], 'Hanya jurnal bercabang Utara: faktur A.');
+        $this->assertSame('396000.0000', $south['kpi'][0]['value'], 'Jurnal faktur C bercabang Selatan.');
+        // Bagian faktur: ketiga Faktur Pajak bercabang Utara.
+        $this->assertSame('792000.0000', $north['faktur']['faktur']);
+        $this->assertSame('0.0000', $south['faktur']['faktur']);
+    }
+
+    /**
+     * Populasi bagian faktur menurut cabang FAKTUR walau jurnalnya tanpa cabang atau bercabang lain (U-G1b-14): faktur Utara
+     * tanpa nomor seri yang jurnalnya tanpa cabang tetap terbaca oleh rekonsiliasi cabang Utara, dan selisihnya terhadap PPN
+     * bagian jurnal (yang menurut cabang baris) tampil sebagai sebab yang sudah ada (`other`), bukan hilang.
+     */
+    public function test_the_invoice_section_population_follows_the_invoice_branch_even_when_the_journal_branch_differs(): void {
+        $invoice = $this->salesInvoice('2026-12-02', 1_200_000, branch: $this->north);
+        DB::table('journals')->where('source_id', $invoice->id)->update(['branch_id' => null]);
+        DB::table('general_ledgers')->whereIn('journal_id', DB::table('journals')->where('source_id', $invoice->id)->pluck('id'))->update(['branch_id' => null]);
+
+        $north = $this->summary(['branch_id' => $this->north->id]);
+
+        $this->assertSame('0.0000', $north['kpi'][0]['value'], 'Bagian jurnal menurut cabang baris: jurnal tanpa cabang tidak ikut.');
+        $this->assertSame('0.0000', $north['faktur']['ledger'], 'Angka bagian jurnal sama dengan KPI.');
+        $other = collect($north['faktur']['components'])->firstWhere('key', 'other');
+        $this->assertSame('132000.0000', $other['amount'], 'Selisih terhadap bagian jurnal tampil sebagai sebab yang ada, tidak hilang.');
+    }
+
+    /** Jurnal tanpa sumber dokumen ikut cabang barisnya (U-G1b-14); jurnal tanpa cabang hanya masuk laporan semua cabang. */
+    public function test_a_line_from_a_source_without_a_document_follows_its_journal_branch(): void {
         app(JournalService::class)->post(new JournalDraft(
             CarbonImmutable::parse('2026-12-02 08:00:00', 'UTC'),
             [
@@ -816,12 +863,22 @@ class TaxSummaryReportTest extends TestCase {
             branchId: $this->north->id,
         ));
 
+        app(JournalService::class)->post(new JournalDraft(
+            CarbonImmutable::parse('2026-12-03 08:00:00', 'UTC'),
+            [
+                new JournalLineDraft($this->taxInput->id, debit: 7_000, taxRuleVersionId: $this->version($this->ppn)),
+                new JournalLineDraft($this->cash->id, credit: 7_000),
+            ],
+        ));
+
         $all   = $this->summary();
         $north = $this->summary(['branch_id' => $this->north->id]);
+        $south = $this->summary(['branch_id' => $this->south->id]);
 
         $this->assertSame(['other'], array_column($all['sections'], 'side'));
-        $this->assertSame('50000.0000', $all['sections'][0]['rows'][0]['ledger']);
-        $this->assertSame([], $north['sections'], 'Cabang menurut dokumen: sumber tanpa dokumen hanya masuk laporan semua cabang.');
+        $this->assertSame('57000.0000', $all['sections'][0]['rows'][0]['ledger']);
+        $this->assertSame('50000.0000', $north['sections'][0]['rows'][0]['ledger'], 'Cabang menurut baris jurnal.');
+        $this->assertSame([], $south['sections'], 'Jurnal tanpa cabang hanya masuk laporan semua cabang.');
         $this->assertSame('0.0000', $all['kpi'][0]['value'], 'Sumber lain tidak masuk PPN keluaran maupun masukan.');
     }
 
@@ -1039,6 +1096,13 @@ class TaxSummaryReportTest extends TestCase {
             $groups  = $builder->groups($filter, ['sales' => true, 'purchase' => true]);
             $sources = $groups['fakturSources'];
 
+            if (isset($values['branch_id'])) {
+                // Cabang: populasi faktur menurut cabang faktur, dibaca `faktur()` sendiri (U-G1b-14).
+                $this->assertNull($sources);
+                $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $sources));
+
+                continue;
+            }
             $this->assertIsArray($sources);
             $this->assertSame($sources, array_values(array_unique($sources)), 'Tanpa duplikat.');
             $this->assertEquals($builder->faktur($filter), $builder->faktur($filter, $sources), 'Bulan dan cabang: ' . json_encode($values));
@@ -1291,6 +1355,8 @@ class TaxSummaryReportTest extends TestCase {
                 taxRuleVersionId: $line[3] ?? null,
             ), $lines),
             source: $source,
+            // Jurnal otomatis membawa cabang dokumennya (G1b, 10 Desember 2026).
+            branchId: $source->branch_id,
         ));
     }
 

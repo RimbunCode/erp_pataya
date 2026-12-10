@@ -9,10 +9,14 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Finances\Ledger\JournalDraft;
+use App\Services\Finances\Ledger\JournalLineDraft;
+use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\Settlement\PartyLedgerService;
 use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\Finance\PartySearch;
 use App\Services\Report\Finance\PartyStatementReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
@@ -160,8 +164,11 @@ class PartyStatementReportTest extends TestCase {
         $props = $this->statement(['branch_id' => $this->south->id], current: $this->north, branches: [$this->north]);
         $this->assertSame('10.0000', $props['closing']);
         $this->assertCount(1, $props['rows']);
-        $this->assertContains('branch_incomplete', array_column($props['notices'], 'key'));
-        $this->assertContains('statement_branch', array_column($props['notices'], 'key'));
+        // G1b (10 Desember 2026): peringatan bersyarat dengan jumlah jurnal otomatis tanpa cabang (jurnal faktur di atas), dan
+        // kalimat "saldo tidak sama dengan umur" tidak lagi tetap tampil.
+        $notices = array_column($props['notices'], 'message', 'key');
+        $this->assertSame(__('report.finance.notice.branch_incomplete', ['count' => 1]), $notices['branch_incomplete']);
+        $this->assertArrayNotHasKey('statement_branch', $notices);
         $this->assertNotContains('branch_id', array_column($props['filterFields'], 'key'));
 
         $csv = $this->actingWithAccess(self::GRANTS, $this->north, [$this->north])->downloadCsv('customer_statement', $this->query(['branch_id' => $this->south->id]));
@@ -173,7 +180,36 @@ class PartyStatementReportTest extends TestCase {
             $data = $view->getData();
         });
         $this->actingWithAccess(self::GRANTS, $this->north, [$this->north])->get(route('reports.export', ['report' => 'customer_statement', 'format' => 'pdf'] + $this->query()))->assertOk();
-        $this->assertContains(__('report.finance.notice.branch_incomplete'), $data['notes']);
+        $this->assertContains(__('report.finance.notice.branch_incomplete', ['count' => 1]), $data['notes']);
+    }
+
+    public function test_a_branch_statement_without_unassigned_journals_has_no_incomplete_warning(): void {
+        $this->book(null, $this->receivable, 10, [Customer::class, $this->customerId], '2026-11-01', $this->north->id);
+        // Jurnal faktur yang sudah bercabang (setelah G1b atau sesudah backfill).
+        $invoice = $this->invoice(1000, '2026-11-03', extra: ['branch_id' => $this->north->id]);
+        DB::table('journals')->where('source_id', $invoice->id)->update(['branch_id' => $this->north->id]);
+        DB::table('general_ledgers')->whereIn('journal_id', DB::table('journals')->where('source_id', $invoice->id)->pluck('id'))->update(['branch_id' => $this->north->id]);
+
+        $props = $this->statement(['branch_id' => $this->north->id], current: $this->north, branches: [$this->north]);
+
+        $this->assertSame('1010.0000', $props['closing']);
+        $this->assertSame([], array_values(array_intersect(['branch_incomplete', 'statement_branch', 'branch_cross_allocation', 'branch_revaluation'], array_column($props['notices'], 'key'))));
+    }
+
+    public function test_a_branch_statement_warns_about_cross_branch_allocations_but_not_about_revaluation(): void {
+        $invoice = $this->invoice(1000, '2026-11-03', extra: ['branch_id' => $this->south->id]);
+        $payment = $this->receive($invoice, 400, '2026-11-10', $this->north->id);
+        // Persetujuan Payment Entry (cabang Utara) atas faktur cabang Selatan membuat satu alokasi aktif.
+        $this->assertSame(1, DB::table('payment_allocations')->where('payment_entry_id', $payment->id)->where('status', 'active')->count());
+        app(JournalService::class)->post(new JournalDraft(CarbonImmutable::parse('2026-11-11 08:00:00', 'UTC'), [
+            new JournalLineDraft($this->cash->id, debit: 5), new JournalLineDraft($this->sales->id, credit: 5),
+        ], branchId: null, isRevaluation: true));
+
+        $props = $this->statement(['branch_id' => $this->north->id]);
+
+        $notices = array_column($props['notices'], 'message', 'key');
+        $this->assertSame(__('report.finance.notice.branch_cross_allocation', ['count' => 1]), $notices['branch_cross_allocation']);
+        $this->assertArrayNotHasKey('branch_revaluation', $notices, 'Buku besar pihak tidak memuat jurnal revaluasi.');
     }
 
     public function test_access_follows_the_invoice_permission_of_each_side(): void {
