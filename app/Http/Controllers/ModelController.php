@@ -18,7 +18,6 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\LinkModelFilterConverter;
-use App\Services\Core\Lookup\FinancialData;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupJoinGate;
@@ -1422,7 +1421,7 @@ class ModelController extends Controller {
         $model         = $this->modelFromRequest($request->model);
         $showedColumns = $request->showedColumns;
         $this->enforceSelectForGuardedLookup($request, $model);
-        $this->enforceSelectForFinancialDataTable($request, $model);
+        $this->enforceSelectForDataTable($request, $model);
         // Endpoint ini tidak dipakai frontend dan mengirim baris utuh: relasi yang diminta bebas tidak dimuat, supaya
         // tidak menjadi jalan memutar ke data keuangan lewat model lain.
         $request->offsetUnset('with');
@@ -1470,14 +1469,12 @@ class ModelController extends Controller {
     }
 
     /**
-     * `model.datatable` mengirim semua kolom tampil tanpa penyaringan kolom lookup, jadi untuk data keuangan dan sumber
-     * laporan wajib izin `select` penuh: macro `dataTable` di sini tidak menerapkan batas `only_creator`.
+     * `model.datatable` mengirim semua kolom tampil tanpa penyaringan kolom lookup, jadi SEMUA model (data keuangan,
+     * sumber laporan, maupun model non-keuangan) wajib izin `select` penuh: macro `dataTable` di sini tidak menerapkan
+     * batas `only_creator`. Keputusan pemilik produk 11 Desember 2026 (butir E(2)): hanya endpoint ini yang diketatkan;
+     * `model` dan `model.selectData` tetap opt-in (Q-P2-17). Frontend tidak memakai endpoint ini.
      */
-    private function enforceSelectForFinancialDataTable(Request $request, string $model): void {
-        if (! FinancialData::contains($model)) {
-            return;
-        }
-
+    private function enforceSelectForDataTable(Request $request, string $model): void {
         $permissionModel = \method_exists($model, 'lookupPermissionModel') ? $model::lookupPermissionModel() : $model;
 
         abort_unless(ReportAccess::canRead($request, $permissionModel), 403);
