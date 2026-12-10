@@ -11,13 +11,15 @@ use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Core\SchemaColumnCache;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\DataTable;
+use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class GlPostingStatus extends Model {
-    use DataTable, HasUlids;
+    use DataTable, GuardsGenericLookup, HasUlids;
 
     protected $guarded = ['id'];
     protected $casts   = [
@@ -83,6 +85,16 @@ class GlPostingStatus extends Model {
 
     protected static function permissions(): array {
         return ['select', 'read', 'write'];
+    }
+
+    /**
+     * Lewat endpoint lookup umum status hanya keluar bila dokumen sumbernya boleh diakses pengguna (aturan cabang yang
+     * sama dengan halaman daftar: `FinanceBranchAccess::scopeSources`); jenis tanpa kolom cabang tetap tampil.
+     *
+     * @param  Builder<GlPostingStatus>  $query
+     */
+    public static function constrainLookupParent(Builder $query): void {
+        app(FinanceBranchAccess::class)->scopeSources($query);
     }
 
     /**

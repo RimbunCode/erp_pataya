@@ -609,6 +609,74 @@ class GlPostingStatusControllerTest extends TestCase {
         $response->assertSessionHasErrors('retry');
     }
 
+    // ---- Endpoint lookup umum (I-4, 10 Desember 2026) -----------------------------------------------------------------
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function lookupRoutes(): array {
+        return ['model' => ['model', 'data'], 'model.selectData' => ['model.selectData', 'data.data'], 'model.datatable' => ['model.datatable', 'data.data']];
+    }
+
+    private function lookupAs(User $user, ?string $currentBranch, array $permissions, string $route) {
+        foreach (Route::getRoutes() as $route2) {
+            $route2->flushController();
+        }
+        Auth::login($user);
+
+        return $this
+            ->withCredentials()
+            ->withSession([...$this->sessionWithPermission($permissions), 'currentBranch' => $currentBranch])
+            ->withCookie('lang', 'en')
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->actingAs($user)
+            ->postJson(route($route), ['model' => GlPostingStatus::class]);
+    }
+
+    #[DataProvider('lookupRoutes')]
+    public function test_generic_lookup_of_posting_statuses_follows_the_branch_of_the_source_document(string $route, string $path): void {
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $mine   = $this->failedStatusFor($own);
+        $theirs = $this->failedStatusFor($other);
+        $asset  = GlPostingStatus::create(['referenceable_type' => Asset::class, 'referenceable_id' => (string) Str::ulid(), 'status' => FormStatus::FAILED, 'last_error' => 'ERR-ASSET']);
+
+        $limited = array_column($this->lookupAs($this->limitedUser($own), $own->id, ['select' => true, 'read' => true], $route)->assertOk()->json($path), 'id');
+        $main    = array_column($this->lookupAs($this->user, $this->mainBranch->id, ['select' => true, 'read' => true], $route)->assertOk()->json($path), 'id');
+
+        $this->assertContains($mine->id, $limited);
+        $this->assertNotContains($theirs->id, $limited);
+        // Jenis sumber tanpa kolom cabang tetap tampil (aturan yang sama dengan daftar status posting).
+        $this->assertContains($asset->id, $limited);
+        $this->assertEqualsCanonicalizing([$mine->id, $theirs->id, $asset->id], $main);
+    }
+
+    #[DataProvider('lookupRoutes')]
+    public function test_generic_lookup_of_posting_statuses_needs_select_permission(string $route): void {
+        $this->failedStatusFor(null);
+
+        $this->lookupAs($this->user, $this->mainBranch->id, ['select' => false, 'read' => true], $route)->assertForbidden();
+    }
+
+    public function test_a_posting_status_of_another_branch_cannot_be_read_by_id_through_the_generic_lookup(): void {
+        $own    = Branch::create(['name' => 'Own', 'code' => 'OWN']);
+        $other  = Branch::create(['name' => 'Other', 'code' => 'OTH']);
+        $theirs = $this->failedStatusFor($other);
+        $this->failedStatusFor($own);
+
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+        $user = $this->limitedUser($own);
+        Auth::login($user);
+        $response = $this->withCredentials()
+            ->withSession([...$this->sessionWithPermission(['select' => true, 'read' => true]), 'currentBranch' => $own->id])
+            ->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($user)
+            ->postJson(route('model'), ['model' => GlPostingStatus::class, 'id' => $theirs->id])->assertOk();
+
+        $this->assertNull($response->json('id'));
+    }
+
     /**
      * Jumlah seluruh query daftar (bukan hanya query penyaring): selisihnya terhadap pengguna cabang utama (tanpa
      * penyaring) tidak boleh bertambah ketika baris bertambah. Pemuatan label per baris yang sudah ada sebelum perubahan ini
