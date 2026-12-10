@@ -626,8 +626,59 @@ class JournalBranchBackfillTest extends TestCase {
     }
 
     /**
+     * Ekor jalan: jendela terakhir tidak menulis apa pun, tetapi rekonsiliasi terjadwal selesai selama jendela itu diproses.
+     * Status dihapus lagi sesudah loop.
+     */
+    public function test_a_reconciliation_recorded_during_a_window_that_writes_nothing_does_not_leave_a_green_status(): void {
+        $this->invoiceJournal($this->other->id);
+        $this->legacy(SalesInvoice::class, (string) $this->invoice($this->branch->id)->id, branch: $this->other->id);
+        $timezone = app(FiscalPeriodService::class)->companyTimezone();
+        $windows  = 0;
+        DB::listen(function (QueryExecuted $query) use (&$windows, $timezone): void {
+            if (str_contains($query->sql, 'with_branch') && ++$windows === 2) {
+                app(BalanceProjectionStatus::class)->record(false, 0, [], $timezone);
+            }
+        });
+
+        $report = $this->service()->run(chunk: 1);
+
+        $this->assertSame(2, $windows);
+        $this->assertSame(1, $report['filled_journals']);
+        $this->assertNull(app(BalanceProjectionStatus::class)->current());
+    }
+
+    /**
+     * Jalur cadangan `$changed` (basis data tanpa kunci baris): header diisi proses lain SESUDAH jurnal dikunci dan sebelum UPDATE;
+     * UPDATE header tidak mengenai jurnal itu, sehingga barisnya tidak diisi dan header/baris tidak pernah berbeda cabang.
+     */
+    public function test_a_journal_whose_header_was_filled_after_the_lock_is_not_overwritten_and_its_lines_are_left_alone(): void {
+        $racing = $this->invoiceJournal($this->branch->id);
+        $plain  = $this->invoiceJournal($this->branch->id);
+        $log    = new class($this->backfillLogDirectory, (string) $racing->id, $this->other->id) extends JournalBranchBackfillLog
+        {
+            public function __construct(string $directory, private readonly string $journalId, private readonly string $branchId) {
+                parent::__construct($directory);
+            }
+
+            public function recordJournals(int $chunk, array $journals): void {
+                DB::table('journals')->where('id', $this->journalId)->update(['branch_id' => $this->branchId]);
+                parent::recordJournals($chunk, $journals);
+            }
+        };
+
+        $report = $this->service()->run(log: $log);
+
+        $this->assertSame(['header' => $this->other->id, 'lines' => [null, null]], $this->branchesOf($racing));
+        $this->assertAllBranch($this->branch->id, $plain);
+        $this->assertSame(1, $report['concurrent']);
+        $this->assertSame(1, $report['filled_journals']);
+        $this->assertSame(2, $report['filled_lines']);
+        $this->assertSame($report['filled_journals'], array_sum($report['filled_by_source']));
+    }
+
+    /**
      * Rekonsiliasi terjadwal yang selesai di tengah backfill (membaca sebelum jendela pertama di-commit) mencatat status hijau
-     * yang basi; status dihapus lagi sesudah setiap jendela yang di-commit dan di akhir jalan.
+     * yang basi; status dihapus lagi sesudah setiap jendela yang di-commit (dan sesudah loop, lihat tes ekor jalan).
      */
     public function test_a_reconciliation_recorded_in_the_middle_of_the_run_does_not_leave_a_green_status(): void {
         $this->invoiceJournal($this->other->id);

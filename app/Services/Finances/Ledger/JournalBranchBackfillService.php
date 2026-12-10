@@ -147,6 +147,11 @@ final class JournalBranchBackfillService {
             }
         }
 
+        // Ekor jalan tanpa tulis tidak memanggil `forget()` per jendela: rekonsiliasi yang selesai di sela tidak boleh meninggalkan status hijau basi.
+        if ($projectionReset) {
+            $this->projectionStatus->forget();
+        }
+
         $report['unresolved_total']                  = array_sum($report['unresolved']);
         $report['notes']['cross_branch_allocations'] = $this->crossBranchAllocations();
         $report['log_path']                          = $log?->hasEntries() ? $log->path() : null;

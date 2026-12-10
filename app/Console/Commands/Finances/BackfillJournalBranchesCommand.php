@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Finances;
 
+use App\Models\Finances\FiscalPeriod;
 use App\Services\Finances\Ledger\Branch\BranchResolution;
 use App\Services\Finances\Ledger\JournalBranchBackfillLog;
 use App\Services\Finances\Ledger\JournalBranchBackfillService;
@@ -87,7 +88,7 @@ class BackfillJournalBranchesCommand extends Command {
         }
 
         $this->warn('Hasil pemeriksaan tutup buku (putaran cek) yang sudah ada menjadi kedaluwarsa dan harus diulang sesudah finance:rebuild-balances; pemeriksaan proyeksi saldo gagal sampai saldo dibangun ulang.');
-        $softClosed = DB::table('fiscal_periods')->where('status', 'soft_closed')->count();
+        $softClosed = DB::table('fiscal_periods')->where('status', FiscalPeriod::STATUS_SOFT_CLOSED)->count();
         if ($softClosed > 0) {
             $this->warn("Ada {$softClosed} periode berstatus soft close; tutup permanennya harus menunggu rebuild dan putaran cek baru.");
         }
