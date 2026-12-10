@@ -127,7 +127,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - [ ] 12. Checkpoint akhir Fase 5
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
-  - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5. U-5-27 (cabang pada buku besar pihak) ikut selesai bersama tugas ini
+  - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5. U-5-27 (cabang pada buku besar pihak) ikut selesai bersama tugas ini. **Diperbarui oleh G1b (10 Desember 2026):** spek `finance-g1b-journal-branch` mengerjakannya (posting baru bercabang, backfill, peringatan G1 bersyarat, U-5-27 dan U-5-39 disesuaikan); staging dan checkpoint G1b (Task 8.2 dan 9 di spek itu) masih menunggu
   - Exit criteria: P-1…P-10 hijau; rekonsiliasi `account_balances` nol selisih di staging; TB cocok dengan baseline (selisih terklasifikasi); laporan ditinjau akuntan; keputusan D-11/D-19/D-20 terdokumentasi
   - Ensure all tests pass, ask the user if questions arise.
 
@@ -247,8 +247,8 @@ Berkas yang berubah: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceR
 
 ### Putaran penutup 4: keputusan 6 Desember 2026
 
-- G1: peringatan laporan per cabang pada kelima laporan keuangan (halaman, PDF, CSV Arus Kas), sesudah diverifikasi lewat test. Pembayaran ternyata juga tanpa cabang; kata "pembayaran" pada teks disetujui pemilik produk 6 Desember 2026.
-- G1b: pengisian cabang pada jurnal otomatis dicatat sebagai tugas khusus (Task 12, design Rollout 8).
+- G1: peringatan laporan per cabang pada kelima laporan keuangan (halaman, PDF, CSV Arus Kas), sesudah diverifikasi lewat test. Pembayaran ternyata juga tanpa cabang; kata "pembayaran" pada teks disetujui pemilik produk 6 Desember 2026. **Diperbarui oleh G1b (10 Desember 2026):** peringatan menjadi bersyarat dengan jumlah jurnal, ditambah keterangan revaluasi dan peringatan alokasi lintas cabang (U-G1b-13), serta peringatan saldo awal untuk laporan bersaldo awal (U-G1b-19) dan penghapusan `statement_branch` pada buku besar pihak (U-G1b-20, U-G1b-21), semuanya disetujui pemilik produk 10 Desember 2026.
+- G1b: pengisian cabang pada jurnal otomatis dicatat sebagai tugas khusus (Task 12, design Rollout 8). Dikerjakan di spek `finance-g1b-journal-branch` (10 Desember 2026; posting, backfill, dan laporan selesai di kode; staging menunggu).
 - G2: "Akun penyebab" di halaman dibatasi 20. Minor review: log dan penanda sekali sehari dijalankan sesudah transaksi laporan.
 - Berkas: `Finance/{CashFlowReport,FinanceConsistencyChecker,FinanceReportExport,FinanceReportNotices}`, `lang/{id,en}/report.php`, `Report/Finance/{AutomaticJournalBranchTest,BranchReportNoticeTest}` (baru), `CashFlowReportTest`, `ReturnCreditAllocationTest`, spek, decision log.
 
@@ -270,7 +270,7 @@ Berkas yang berubah:
 - Test: `Report/Finance/{AgingReportTest,AgingSettlementFlowTest,PartyStatementReportTest}`, `Support/BuildsPartyReports` (baru); `Support/BuildsLedgerReports`, `FinanceReportMenuTest`, `ReportExportRecountTest` (jumlah katalog 14 menjadi 18), `ReportArrayFilterTest`.
 ### Putaran perbaikan 5: keputusan 6 Desember 2026 dan temuan review Task 7
 
-- U-5-26, U-5-27, U-5-29, U-5-31 sampai U-5-34 disetujui seperti yang diterapkan; U-5-28 dan U-5-30 diubah (disetujui pemilik produk 6 Desember 2026 lewat pertanyaan langsung). Tugas lanjutan: Task 13 (selesai 10 Desember 2026); U-5-27 ikut selesai bersama G1b (Task 12).
+- U-5-26, U-5-27, U-5-29, U-5-31 sampai U-5-34 disetujui seperti yang diterapkan; U-5-28 dan U-5-30 diubah (disetujui pemilik produk 6 Desember 2026 lewat pertanyaan langsung). Tugas lanjutan: Task 13 (selesai 10 Desember 2026); U-5-27 ikut selesai bersama G1b (Task 12; diperbarui 10 Desember 2026: peringatan bersyarat dan `statement_branch` diganti peringatan alokasi lintas cabang).
 - Izin buku besar (U-5-30): pencocokan akun kontrol, akun, kode jurnal, dan deskripsi hanya dikirim dengan `select` `GeneralLedger`, di halaman, ekspor, banner, pemeriksaan, dan laporan masalah.
 - Kinerja: umur dihitung per kelompok 100 pihak (`PartyLedgerService::openItemsByParty`); `openItems` dan `balance` tidak berubah perilakunya.
 - Termin (U-5-28): kelebihan dipangkas dari termin terakhir, bagian tak tercakup jatuh tempo pada tanggal faktur; Requirement 7.2 diperbarui. Urutan pelunasan (U-5-35, disetujui) dan sisa pembulatan di bawah 0,01 ke termin terakhir (U-5-36, diubah pemilik produk) dicatat pada putaran perbaikan 6.
@@ -320,7 +320,7 @@ Berkas yang berubah:
 
 ### Putaran perbaikan 7: review Rekap Pajak dan keputusan 6 Desember 2026
 
-- U-5-38 sampai U-5-46 diputuskan pemilik produk (requirements, bagian "Putaran 6"): tanggal faktur tetap; cabang menurut faktur sampai G1b; izin buku besar DAN izin faktur; Faktur Pajak Masukan ditunda (Task 15); sebab selisih ditambah retur, pembalikan jurnal, dan belum diposting; blok "tidak terpisah" memuat semua faktur yang pajaknya tidak dipisah. Temuan konteks `assignTaxInvoice` tanpa pemanggil dicatat sebagai Task 16.
+- U-5-38 sampai U-5-46 diputuskan pemilik produk (requirements, bagian "Putaran 6"): tanggal faktur tetap; cabang menurut faktur sampai G1b (diperbarui oleh G1b, 10 Desember 2026: bagian jurnal menurut cabang baris jurnal, bagian faktur tetap menurut cabang faktur; U-5-39); izin buku besar DAN izin faktur; Faktur Pajak Masukan ditunda (Task 15); sebab selisih ditambah retur, pembalikan jurnal, dan belum diposting; blok "tidak terpisah" memuat semua faktur yang pajaknya tidak dipisah. Temuan konteks `assignTaxInvoice` tanpa pemanggil dicatat sebagai Task 16.
 - Temuan review: label sebab Faktur Pajak (I-1), pembuktian dengan mesin posting sungguhan (I-2; selisih nyata 0,01 pada valas dengan dua pajak potong, U-5-43), tanda rincian selisih (I-3), filter PPN blok Faktur Pajak sama dengan KPI (M-1), keterbatasan unclassified dan baris tanpa jurnal dicatat (M-3, M-7), tes jumlah query melewati batas potongan (M-4), tes izin hanya-pembuat pada bagian dokumen (M-5), tes batas masa pada tanggal faktur di zona non-UTC (M-6).
 - Berkas: `Finance/{TaxSummaryBuilder,TaxSummaryReport,FinanceReportExport,FinanceConsistencyChecker}`, `lang/{id,en}/report.php`, `Pages/Report/TaxSummary.rtl.test.jsx`, `Report/Finance/{TaxSummaryReportTest,TaxSummaryPostingEngineTest}` (baru), spek, decision log.
 

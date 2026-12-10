@@ -353,7 +353,7 @@ final class FinanceReportExport {
         if ($format === 'csv') {
             // Hanya CSV yang sudah punya baris keterangan; susunan CSV lain tidak berubah.
             $csvNotes = $basicVersionInCsv
-                ? [__($basicVersion), ...array_column(array_filter($report['notices'], fn (array $notice) => $notice['key'] === FinanceReportNotices::BRANCH_INCOMPLETE), 'message')]
+                ? [__($basicVersion), ...array_column(array_filter($report['notices'], fn (array $notice) => \in_array(preg_replace('/^compare_/', '', $notice['key']), FinanceReportNotices::BRANCH_NOTICE_KEYS, true)), 'message')]
                 : [];
 
             return $this->download($this->exporter->csvFile($definition, $summary, $kpi, $rows, $csvNotes), $definition, 'csv');

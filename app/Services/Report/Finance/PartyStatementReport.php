@@ -151,11 +151,18 @@ final class PartyStatementReport {
      * @return list<array{key: string, message: string, url: ?string, linkLabel: ?string}>
      */
     public function reportNotices(PartyStatementFilter $filter, PermissionChecker $permissions): array {
-        $notices = [];
-        if ($filter->branchId() !== null) {
-            $notices[] = $this->notices->notice(FinanceReportNotices::BRANCH_INCOMPLETE, __('report.finance.notice.' . FinanceReportNotices::BRANCH_INCOMPLETE));
-            $notices[] = $this->notices->notice('statement_branch', __('report.finance.notice.statement_branch'));
-        }
+        // Cabang menurut baris jurnal (U-5-27). Sejak G1b (10 Desember 2026) peringatannya bersyarat (jurnal otomatis tanpa
+        // cabang pada rentang) dan kalimat "saldo tidak sama dengan umur per cabang" diganti peringatan alokasi lintas cabang.
+        // Alokasi lintas cabang dihitung hanya atas faktur sisi laporan dan pihak yang dipilih (review putaran 3, M-4); saldo awal
+        // pihak ikut diperingatkan (I-3).
+        $notices = $this->notices->branchNotices(
+            $filter,
+            $filter->range(),
+            '',
+            [FinanceReportNotices::BRANCH_INCOMPLETE, FinanceReportNotices::BRANCH_OPENING, FinanceReportNotices::BRANCH_CROSS_ALLOCATION],
+            $filter->side(),
+            $filter->partyId(),
+        );
         array_push($notices, ...$this->notices->postingLag($filter->range()->to, $filter->branchId(), $permissions));
 
         return $notices;
