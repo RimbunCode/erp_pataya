@@ -76,7 +76,7 @@ Temuan ini mengubah anggapan di spek lama, yang menyebut jurnal otomatis "belum 
 
 ## Keputusan pemilik produk (10 Desember 2026)
 
-Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember 2026** (jawaban langsung di chat: "Setuju semua rekomendasi"). Setiap butir berlaku sebagaimana tertulis pada kolom Keputusan. Alasan singkatnya ada di bagian "Pertanyaan yang sudah dijawab" dan di `docs/prd/finance-decision-log.md`; alasan itu dirumuskan implementer, tidak dinyatakan pemilik produk.
+Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember 2026** (jawaban langsung di chat: "Setuju semua rekomendasi"). Butir U-G1b-19 sampai U-G1b-21 diputuskan pemilik produk pada hari yang sama (jawaban langsung di chat sesudah review independen putaran 3). Setiap butir berlaku sebagaimana tertulis pada kolom Keputusan. Alasan singkatnya ada di bagian "Pertanyaan yang sudah dijawab" dan di `docs/prd/finance-decision-log.md`; alasan itu dirumuskan implementer, tidak dinyatakan pemilik produk.
 
 | ID | Hal | Keputusan (sesuai rekomendasi) | Alternatif yang tidak dipilih | Requirement |
 |---|---|---|---|---|
@@ -98,6 +98,9 @@ Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember
 | U-G1b-16 | Sakelar | Tanpa sakelar konfigurasi. Posting baru langsung bercabang sesudah deploy; rollback cukup dengan revert kode, karena cabang yang sudah tertulis benar dan tidak mengubah angka | Sakelar `finance_journal_branch_enabled` seperti `finance_payment_allocation_enabled` | 10 |
 | U-G1b-17 | Pencocokan akun kontrol per cabang pada Umur (U-5-26) | Tetap tidak diperiksa per cabang di G1b (alokasi lintas cabang membuat selisih yang sah). Menjadi tugas lanjutan sesudah U-G1b-3 diputuskan bersama akuntan | Dinyalakan sekarang dengan rincian "alokasi lintas cabang" | 7 |
 | U-G1b-18 | FK `branch_id` jurnal `nullOnDelete` | Tidak diubah. `branches` memakai soft delete, sehingga hapus permanen jarang terjadi. Dicatat sebagai risiko | Ubah ke `restrictOnDelete` (migration pada tabel terbesar) | 4 |
+| U-G1b-19 | Peringatan saldo awal (review putaran 3, I-3) | **Ditambah** peringatan `branch_opening` pada laporan per cabang yang punya saldo awal (Neraca Saldo, Buku Besar, Arus Kas, Buku Besar Pihak): jurnal otomatis tanpa cabang SEBELUM tanggal mulai laporan membuat saldo awal cabang kurang. Kriteria hitungan sama dengan `branch_incomplete`; hilang sesudah backfill. Laba Rugi dan Neraca tidak mendapat peringatan ini (tanpa saldo awal, atau rentang tanpa tanggal mulai) | Membiarkan saldo awal tanpa peringatan; menghitung dari awal waktu untuk semua laporan | 7 |
+| U-G1b-20 | Tafsiran peringatan laporan | Tiga tafsiran implementer disetujui: (a) `statement_branch` Buku Besar Pihak diganti peringatan bersyarat (Requirement 7.3); (b) peringatan juga dihitung untuk rentang pembanding (kunci berawalan `compare_`); (c) alokasi lintas cabang dihitung menurut `allocated_at` dan status aktif SEKARANG, dengan cabang dari dokumen di kedua sisi (Payment Entry; pada nota kredit faktur retur), dan penyaringan tanggal memakai `journals.transaction_date` | Kalimat `statement_branch` tetap; aktif-pada-tanggal-akhir-rentang | 7 |
+| U-G1b-21 | Cakupan peringatan alokasi pada Buku Besar Pihak (review putaran 3, M-4) | Hitungan alokasi lintas cabang pada Buku Besar Pihak disaring ke faktur sisi laporan (penjualan untuk pelanggan, pembelian untuk pemasok) DAN ke pihak yang dipilih | Menghitung semua sisi dan semua pihak | 7 |
 
 ## Requirements
 
@@ -208,19 +211,22 @@ Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember
 
 #### Acceptance Criteria
 
-1. THE peringatan `branch_incomplete` (G1) SHALL menjadi bersyarat (U-G1b-13). Pada laporan per cabang, peringatan tampil bila dalam rentang laporan ada jurnal `posted`/`reversed` yang punya paling sedikit satu baris aktif tanpa cabang. Hitungan dibaca dari cabang **baris**, bukan header, karena header revaluasi multi-cabang sah kosong. Yang tidak dihitung:
+1. THE peringatan `branch_incomplete` (G1) SHALL menjadi bersyarat (U-G1b-13). Teks keterangan revaluasi SHALL menyebut bahwa revaluasi yang dibuat sebelum cabang dicatat pada jurnal tidak punya cabang sama sekali (tidak diisi backfill, U-G1b-12), bukan hanya baris kas/bank. Pada laporan per cabang, peringatan tampil bila dalam rentang laporan ada jurnal `posted`/`reversed` yang punya paling sedikit satu baris aktif tanpa cabang. Hitungan dibaca dari cabang **baris**, bukan header, karena header revaluasi multi-cabang sah kosong. Yang tidak dihitung:
    - jurnal manual (Journal Voucher dan jurnal tanpa sumber),
    - jurnal penutup,
    - baris kas/bank revaluasi, yang memang tanpa cabang (U-G1b-8). Teks peringatan menyebutnya sebagai keterangan tetap pada laporan per cabang yang rentangnya memuat revaluasi.
    
    Peringatan memuat jumlah jurnalnya. Batas rentang memakai `storageDayStart` yang sama dengan `BalanceReader`. Bila jumlahnya nol, peringatan tidak tampil.
-2. WHEN dalam rentang laporan per cabang ada jurnal pelunasan atau reklasifikasi yang mengalokasikan ke dokumen cabang lain, THE laporan SHALL menampilkan peringatan alokasi lintas cabang (U-G1b-3).
+2. WHEN dalam rentang laporan per cabang ada jurnal pelunasan atau reklasifikasi yang mengalokasikan ke dokumen cabang lain, THE laporan SHALL menampilkan peringatan alokasi lintas cabang (U-G1b-3). Hitungannya (U-G1b-20): alokasi aktif sekarang dengan `allocated_at` pada rentang, cabang sisi pemberi dibaca dari dokumen (Payment Entry; alokasi nota kredit tanpa Payment Entry memakai faktur retur pada `source_type`/`source_id`), dan definisi yang sama dipakai hitungan backfill.
 3. THE peringatan `statement_branch` pada Buku Besar Pihak (U-5-27) SHALL mengikuti aturan 7.1, dan kalimat tambahannya diganti dengan peringatan alokasi lintas cabang.
 4. THE Rekap Pajak (U-G1b-14, disetujui 10 Desember 2026) SHALL menyaring bagian jurnal menurut cabang baris jurnal dan bagian faktur menurut cabang faktur. `tax_summary_branch` SHALL diganti teks baru, dan entri U-5-39 SHALL diperbarui di spek Fase 5.
 5. THE Umur Piutang/Utang SHALL tetap memakai cabang dokumen tanpa pencocokan akun kontrol per cabang (U-5-26 tidak berubah; U-G1b-17).
 6. THE `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest` SHALL dibalik: jurnal otomatis membawa cabang dokumennya.
 7. THE ekspor PDF/CSV SHALL membawa peringatan yang sama dengan halaman, mengikuti aturan Requirement 9.4 dan 9.5 Fase 5.
 8. THE indikator posting lag (U-5-6) SHALL tidak berubah.
+9. THE laporan per cabang yang punya saldo awal (Neraca Saldo, Buku Besar, Arus Kas, dan Buku Besar Pihak) SHALL menampilkan peringatan `branch_opening` dengan jumlah jurnal otomatis tanpa cabang sebelum tanggal mulai rentang (kriteria hitungan sama dengan 7.1), pada halaman, PDF, dan CSV Arus Kas; peringatan hilang sesudah backfill (U-G1b-19).
+10. THE peringatan cakupan cabang SHALL juga dihitung untuk rentang pembanding yang tidak tercakup rentang laporan (kunci berawalan `compare_`), dan penyaringan tanggal memakai `journals.transaction_date` (U-G1b-20).
+11. THE hitungan alokasi lintas cabang pada Buku Besar Pihak SHALL disaring ke faktur sisi laporan dan pihak yang dipilih (U-G1b-21).
 
 ### Requirement 8: Visibilitas dan keamanan
 
@@ -280,7 +286,7 @@ Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember
 
 ## Pertanyaan yang sudah dijawab (ditutup 10 Desember 2026)
 
-Bahasa awam untuk pemilik produk. Pemilik produk menjawab "Setuju semua rekomendasi" pada 10 Desember 2026, sehingga tidak ada pertanyaan yang masih terbuka. Setiap butir di bawah tetap memuat usulan awalnya sebagai alasan keputusan; "U-G1b-n" merujuk tabel keputusan di atas.
+Bahasa awam untuk pemilik produk. Pemilik produk menjawab "Setuju semua rekomendasi" pada 10 Desember 2026, sehingga pertanyaan awal U-G1b-1 sampai U-G1b-18 sudah tertutup. Yang masih terbuka sesudah review putaran 3 hanya dua: (1) sikap backfill terhadap periode `soft_closed` (usulan di design, belum disetujui) dan (2) bentuk query peringatan bila angka MySQL di Task 8.2 di atas target (pilihan di decision log, "G1b putaran 3"); keduanya tidak mengubah acceptance criteria di atas. Setiap butir di bawah tetap memuat usulan awalnya sebagai alasan keputusan; "U-G1b-n" merujuk tabel keputusan di atas.
 
 1. **Cabang jurnal diambil dari mana? (U-G1b-1, U-G1b-2)** Setiap faktur, pembayaran, dan dokumen stok sudah mencatat cabang tempat dokumen itu dibuat. Usulan: jurnalnya ikut cabang itu, satu cabang untuk seluruh jurnal. Bila dokumen tidak punya cabang (misalnya data contoh atau hasil impor), jurnalnya dibiarkan tanpa cabang dan dihitung di laporan, bukan ditebak. **Keputusan 10 Desember 2026: setuju.**
 2. **Pembayaran dari cabang lain (U-G1b-3, U-G1b-17).** Kantor pusat bisa membayar atau mengalokasikan faktur milik cabang lain. Akuntansi yang benar untuk ini butuh akun khusus "antarcabang" yang harus dirancang akuntan. Usulan untuk sekarang: jurnal pembayaran masuk ke cabang pembayaran. Akibatnya laporan cabang pemilik faktur masih menunjukkan piutang/utang faktur itu, dan laporan memberi peringatan bila hal ini terjadi. Pilihan lain adalah melarang pembayaran lintas cabang. **Keputusan 10 Desember 2026: pakai usulan, dan jadwalkan pembahasan akun antarcabang dengan akuntan sebagai tugas lanjutan.**
@@ -297,6 +303,8 @@ Bahasa awam untuk pemilik produk. Pemilik produk menjawab "Setuju semua rekomend
 13. **Bentuk pengerjaan jalur aset (Requirement 2.4).** Spek awal meminta listener aset menghitung cabang lalu mengopernya ke pabrik. Implementer membuat pabrik memanggil registry sendiri, sementara listener tetap memilih akun kategori aset dari lokasi aset. Hasilnya sama, dan satu titik aturan dipakai posting dan backfill. **Keputusan 10 Desember 2026 (putaran perbaikan 1): setuju; bunyi Requirement 2.4 dan design diubah.**
 14. **Pembalikan jurnal lama bercabang campuran (Requirement 3.3).** Jurnal lama yang barisnya bercabang campuran dan tidak seimbang per cabang dibalik memakai cabang header, seperti sebelum G1b, bukan per baris. Baris asal tanpa cabang ikut cabang header pada kasus itu. **Keputusan 10 Desember 2026: setuju.**
 15. **Aturan aman pengisian data lama (Requirement 5.7).** Lokasi aset lama dipakai hanya bila riwayat perpindahannya jelas, dan cadangan gudang hanya bila baris bernilai berada pada satu gudang/cabang; selain itu dibiarkan tanpa cabang dan dilaporkan. **Keputusan 10 Desember 2026: setuju.**
+17. **Peringatan saldo awal (U-G1b-19).** Laporan cabang yang punya saldo awal bisa salah tanpa peringatan bila jurnal tanpa cabang ada SEBELUM tanggal mulai laporan. Ditambah peringatan ringan "saldo awal memuat N jurnal tanpa cabang". **Keputusan 10 Desember 2026 (jawaban langsung pemilik produk): tambah peringatan.**
+18. **Tiga tafsiran peringatan laporan (U-G1b-20) dan cakupan Buku Besar Pihak (U-G1b-21).** Kalimat `statement_branch` diganti peringatan bersyarat; peringatan juga untuk rentang pembanding; alokasi lintas cabang dihitung menurut tanggal alokasi dan status aktif sekarang; peringatan alokasi di Buku Besar Pihak hanya menghitung sisi laporan dan pihak yang dipilih. **Keputusan 10 Desember 2026 (jawaban langsung pemilik produk): setuju.**
 16. **Revaluasi multi-cabang berheader kosong (risiko 5).** Jurnal revaluasi yang barisnya bercabang lebih dari satu memakai header tanpa cabang, sehingga daftar Jurnal tingkat header tidak menampilkannya sebagai milik satu cabang. **Keputusan 10 Desember 2026: tidak diubah; dicatat sebagai risiko dan dibahas pada peninjauan U-G1b-15 sesudah staging.**
 
 ## Risiko yang dicatat
