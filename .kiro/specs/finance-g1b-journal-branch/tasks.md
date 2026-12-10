@@ -119,18 +119,19 @@ Lint/Pint dijalankan sekali di akhir.
     - `balance_amount` tidak berubah
     - _Requirements: 5, 6, 11.4_
 
-- [ ] 7. Laporan dan peringatan
-  - [ ] 7.1 `branch_incomplete` bersyarat dengan jumlah jurnal; teks baru `lang/{id,en}/report.php`; halaman, PDF, dan CSV Arus Kas mengikuti aturan Fase 5 Requirement 9.5
+- [x] 7. Laporan dan peringatan
+  - [x] 7.1 `branch_incomplete` bersyarat dengan jumlah jurnal; teks baru `lang/{id,en}/report.php`; halaman, PDF, dan CSV Arus Kas mengikuti aturan Fase 5 Requirement 9.5
     - _Requirements: 7.1, 7.7_
-  - [ ] 7.2 Peringatan `branch_cross_allocation` pada laporan per cabang; `statement_branch` Buku Besar Pihak diganti
+  - [x] 7.2 Peringatan `branch_cross_allocation` pada laporan per cabang; `statement_branch` Buku Besar Pihak diganti
     - _Requirements: 7.2, 7.3_
-  - [ ] 7.3 Rekap Pajak: bagian jurnal menurut cabang baris, bagian faktur menurut cabang faktur; `tax_summary_branch` diganti
+  - [x] 7.3 Rekap Pajak: bagian jurnal menurut cabang baris, bagian faktur menurut cabang faktur; `tax_summary_branch` diganti
     - _Requirements: 7.4_
-  - [ ] 7.4 Test laporan: peringatan muncul saat ada jurnal otomatis tanpa cabang dan hilang sesudah backfill; laporan semua cabang identik sebelum/sesudah; ukur biaya query peringatan pada dataset besar test (catat angka)
+  - [x] 7.4 Test laporan: peringatan muncul saat ada jurnal otomatis tanpa cabang dan hilang sesudah backfill; laporan semua cabang identik sebelum/sesudah; ukur biaya query peringatan pada dataset besar test (catat angka)
     - _Requirements: 7.1–7.4, 4.2, 11.5_
+    Hasil ukur 10 Desember 2026 (SQLite dalam memori di mesin pengembang RAM 8 GB, bukan MySQL; dataset dibuat dengan pengisi massal, bukan lewat service posting: 400.000 jurnal dan 1.080.000 baris `general_ledgers`, empat tahun, lima cabang, 5% jurnal bukan bersumber dokumen; skrip ukur sementara tidak disimpan di repo, karena default-nya memasukkan jutaan baris). Pada kasus terburuk sebelum backfill (99% jurnal tanpa cabang): bentuk awal (baris tanpa cabang lebih dulu, di-join ke jurnal) 1,8 sampai 2,2 detik karena SQLite memindai seluruh jurnal; bentuk final (jurnal menurut `transaction_date` lebih dulu, lalu `EXISTS` baris tanpa cabang lewat indeks `(journal_id, line_no)`) 0,28 detik untuk satu bulan, 0,45 detik untuk setahun, dan 1,06 detik tanpa batas tanggal. Sesudah backfill (1% tanpa cabang): sekitar 0,30 detik satu bulan, 0,56 detik setahun, dan 1,77 detik tanpa batas tanggal. **Target "tidak lebih dari 100 ms pada 1 juta baris" TIDAK tercapai di SQLite** (waktu bergantung pada jumlah jurnal dalam rentang karena tiap jurnal diperiksa lewat indeks). Angka MySQL belum ada: pengukuran MySQL, termasuk EXPLAIN, menjadi butir Task 8.2. Biaya query alokasi lintas cabang (`payment_allocations`) belum diukur karena dataset tidak memuat alokasi; query itu memakai indeks `(allocatable_type, allocatable_id, status)` dan tabel `payment_entries` dan faktur menurut kunci utama. Tes memastikan jumlah query peringatan tetap (tidak tumbuh bersama jumlah jurnal). Bila MySQL ternyata lambat, pilihan berikutnya: batasi peringatan pada rentang paling lebar tertentu, atau simpan hitungan jurnal tanpa cabang per periode pada proyeksi saldo.
 
-- [ ] 8. Dokumen, keputusan, dan staging
-  - [ ] 8.1 Perbarui `docs/prd/finance-engine-prd.md`:
+- [-] 8. Dokumen, keputusan, dan staging
+  - [x] 8.1 Perbarui `docs/prd/finance-engine-prd.md`:
     - butir 18.3 #4 (status G1b);
     - langkah deploy khusus G1b di 18.4 (urutan Requirement 10.1);
     - catatan efek visibilitas (Requirement 8.2).
