@@ -170,8 +170,11 @@ class PostedAccountPanelTest extends TestCase {
         $small = $this->salesInvoice([true, false]);
         $large = $this->salesInvoice([true, false, true, false, true, false, true, false]);
 
-        // Panggilan pertama membayar introspeksi skema dan cache setting; ukur setelah pemanasan.
+        // Panggilan pertama membayar introspeksi skema dan cache setting; ukur setelah pemanasan. Penentu cabang (Finance G1b)
+        // membaca cabang dokumen satu kali per dokumen (satu query, di-cache per request), bukan per baris; pemanasan memakai
+        // kedua dokumen supaya bacaan satu kali itu tidak jatuh pada salah satu ukuran saja.
         $this->panel()->build($small);
+        $this->panel()->build($large);
 
         $count = function (SalesInvoice $invoice): array {
             DB::flushQueryLog();
