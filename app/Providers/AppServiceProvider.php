@@ -10,11 +10,17 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Asset\Accounting\AssetBranchSource;
 use App\Services\Asset\Accounting\AssetValueAdjustmentPanelSource;
 use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryPanelSource;
 use App\Services\Finances\Accounting\PurchaseInvoicePanelSource;
+use App\Services\Finances\Ledger\Branch\CompanyBranchCheck;
+use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
+use App\Services\Finances\Ledger\Branch\DocumentBranchSource;
+use App\Services\Finances\Ledger\Branch\NoBranchSource;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\AccountPanel\PanelSourceRegistry;
 use App\Services\Finances\Posting\PostedAccountRecorderRegistry;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
@@ -22,6 +28,7 @@ use App\Services\Finances\Settlement\SettlementReadiness;
 use App\Services\Finances\Settlement\VerifiedSettlementReadiness;
 use App\Services\Finances\Tax\TaxRuleResolver;
 use App\Services\Inventory\Accounting\DeliveryNotePanelSource;
+use App\Services\Inventory\Accounting\StockDocumentBranchSource;
 use App\Services\Inventory\Accounting\StockEntryPanelSource;
 use App\Services\Purchase\Accounting\PurchaseReceiptPanelSource;
 use App\Services\Sales\Accounting\SalesInvoicePanelSource;
@@ -64,6 +71,16 @@ class AppServiceProvider extends ServiceProvider {
 
             return $registry;
         });
+        // Penentu cabang jurnal otomatis (Finance G1b): satu registry dipakai posting baru dan backfill. Sumber domain
+        // Inventory/Asset didaftarkan di sini, bukan diimpor lapisan Ledger. Scoped: cache dokumen berlaku satu request/job.
+        $this->app->scoped(DocumentBranchReader::class);
+        $this->app->scoped(CompanyBranchCheck::class);
+        $this->app->scoped(SourceBranchRegistry::class, fn ($app) => new SourceBranchRegistry([
+            $app->make(DocumentBranchSource::class),
+            $app->make(StockDocumentBranchSource::class),
+            $app->make(AssetBranchSource::class),
+            $app->make(NoBranchSource::class),
+        ]));
     }
 
     /**
