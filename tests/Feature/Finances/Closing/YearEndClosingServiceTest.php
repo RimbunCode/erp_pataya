@@ -940,7 +940,8 @@ class YearEndClosingServiceTest extends TestCase {
     /**
      * B-8 (Finance G1b, U-G1b-9): jurnal penutup tahun tanpa cabang tidak merusak keseimbangan per cabang. Jurnal bercabang
      * (cabang per baris) tetap seimbang per cabang sesudah penutup, dan kelompok "tanpa cabang" (penutup itu sendiri) seimbang
-     * sendiri; Neraca dan neraca saldo cabang A dan B tidak berubah oleh penutup.
+     * sendiri; neraca saldo cabang A dan B tidak berubah oleh penutup. Neraca (laba ditahan virtual per cabang) diuji di
+     * `YearEndClosingReportsTest::test_each_branch_balance_sheet_stays_balanced_after_a_closing_journal_without_branch`.
      */
     public function test_branch_balance_stays_balanced_after_a_year_end_closing_without_branch(): void {
         $branchA = $this->branch;

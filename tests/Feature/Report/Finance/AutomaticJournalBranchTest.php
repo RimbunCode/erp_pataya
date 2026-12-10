@@ -180,6 +180,27 @@ class AutomaticJournalBranchTest extends TestCase {
     }
 
     /**
+     * Pelepasan aset ujung ke ujung (U-G1b-6): cabang Sales Invoice yang menjual berbeda dari cabang lokasi aset. Jurnal
+     * mengikuti cabang faktur, tetap diposting, dan akun kategori aset tetap dipilih menurut lokasi aset.
+     */
+    public function test_a_disposal_follows_the_invoice_branch_when_the_asset_is_located_in_another_branch(): void {
+        $other      = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL', 'is_main_branch' => false]);
+        $receivable = $this->makeAccount('1200', 'Piutang', 'asset', 'debit', 'accounts_receivable');
+        $revenue    = $this->makeAccount('4000', 'Penjualan', 'income', 'credit', 'sales');
+        $this->enableEnginePosting(['receivable' => $receivable, 'revenue' => $revenue]);
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $item               = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 1500]);
+        DB::table('sales_invoices')->where('id', $item->sales_invoice_id)->update(['branch_id' => $other->id]);
+        $this->assertSame($this->branch->id, $asset->fresh()->branch()?->id);
+
+        (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($item));
+
+        $journal = Journal::query()->withoutGlobalScopes()->sole();
+        $this->assertSame([$other->id], [$journal->branch_id]);
+        $this->assertSame([$other->id], DB::table('general_ledgers')->where('journal_id', $journal->id)->pluck('branch_id')->unique()->values()->all());
+    }
+
+    /**
      * Membuat semua dokumen sumber dalam run ini tanpa cabang, walau fixture bersama mengisinya: trigger
      * SQLite mengosongkannya setelah setiap tulis. DDL SQLite ikut transaksi sehingga hilang saat run di-rollback.
      */

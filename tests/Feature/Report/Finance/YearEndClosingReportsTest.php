@@ -183,6 +183,41 @@ class YearEndClosingReportsTest extends TestCase {
         $this->assertSame('0.0000', $next['result:difference']['amount']);
     }
 
+    /**
+     * B-8 (Finance G1b, Requirement 9.2 dan 11.5, U-G1b-9): jurnal penutup tahun tetap tanpa cabang, tetapi Neraca tiap cabang
+     * pada tanggal sesudah penutupan tetap seimbang, dan laba ditahan virtual tiap cabang sama dengan laba 2026 cabang itu.
+     * Jurnal dokumen kini bercabang, jadi tiap cabang punya laba rugi sendiri.
+     */
+    public function test_each_branch_balance_sheet_stays_balanced_after_a_closing_journal_without_branch(): void {
+        $this->postEntry('1100', '4100', 200, '2026-03-01 05:00:00', $this->north->id);
+        $this->postEntry('5100', '1100', 60, '2026-04-01 05:00:00', $this->south->id);
+        $profit2026 = [];
+        foreach ([$this->branch, $this->north, $this->south] as $branch) {
+            $profit2026[$branch->id] = $this->rows($this->props('reports.incomeStatement', [...self::YEAR_2026, 'branch_id' => $branch->id]))['result:net_profit']['amount'];
+        }
+        $this->assertSame(['350.0000', '200.0000', '-60.0000'], array_values($profit2026));
+
+        $closing = $this->closeYear2026();
+
+        $this->assertNull($closing->branch_id);
+        $this->assertSame(0, DB::table('general_ledgers')->where('journal_id', $closing->id)->whereNotNull('branch_id')->count());
+        foreach ([$this->branch, $this->north, $this->south] as $branch) {
+            $props = $this->props('reports.balanceSheet', ['as_of' => '2027-03-31', 'branch_id' => $branch->id]);
+            $rows  = $this->rows($props);
+
+            $this->assertSame('0.0000', $rows['result:difference']['amount'], "Neraca cabang {$branch->code} harus seimbang.");
+            $this->assertSame([], $this->failures($props));
+            $this->assertSame($profit2026[$branch->id], $rows['virtual:retained_earnings']['amount'], "Laba ditahan virtual cabang {$branch->code} = laba 2026 cabang itu.");
+            $this->assertSame('0.0000', $rows[$this->id('3100')]['amount'] ?? '0.0000', 'Saldo akun laba ditahan ada pada jurnal penutup yang tanpa cabang.');
+        }
+        $this->assertSame('-20.0000', $this->rows($this->props('reports.balanceSheet', ['as_of' => '2027-03-31', 'branch_id' => $this->branch->id]))['virtual:current_earnings']['amount']);
+
+        // Semua cabang: akun laba ditahan memuat laba seluruh cabang (350 + 200 - 60) dan Neraca seimbang.
+        $all = $this->rows($this->props('reports.balanceSheet', ['as_of' => '2027-03-31']));
+        $this->assertSame('490.0000', $all[$this->id('3100')]['amount']);
+        $this->assertSame('0.0000', $all['result:difference']['amount']);
+    }
+
     public function test_the_balance_sheet_before_the_closing_date_is_not_affected(): void {
         $before = $this->rows($this->props('reports.balanceSheet', ['as_of' => '2026-06-30']));
         $this->closeYear2026();
