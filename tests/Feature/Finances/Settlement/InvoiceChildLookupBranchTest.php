@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Settlement;
 
+use App\Http\Middleware\AppMiddleware;
 use App\Models\Core\Branch;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
@@ -13,8 +14,12 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Sales\SalesOrder;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
+use Database\Seeders\AdministratorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -133,11 +138,12 @@ class InvoiceChildLookupBranchTest extends TestCase {
 
     /**
      * @param  array<class-string, array<string, bool>>  $grants
+     * @param  list<class-string>  $onlyCreator  model yang izinnya hanya atas data buatan sendiri
      */
-    private function http(User $user, ?string $currentBranch, array $grants): static {
+    private function http(User $user, ?string $currentBranch, array $grants, array $onlyCreator = []): static {
         $rows = [];
         foreach ($grants as $model => $actions) {
-            $rows[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $actions]]];
+            $rows[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => \in_array($model, $onlyCreator, true), 'permissions' => $actions]]];
         }
 
         $this->flushSession();
@@ -418,6 +424,56 @@ class InvoiceChildLookupBranchTest extends TestCase {
         }
 
         $this->assertSame($baseline, $overhead());
+    }
+
+    // ---- Peran Finance Officer bawaan (I-1, keputusan 10 Desember 2026) -------------------------------------------------
+
+    /**
+     * Peran bawaan hasil seeder: pengguna cabang utama dengan peran itu dan izin yang sama persis seperti saat login.
+     */
+    private function asFinanceOfficer(): static {
+        PurchaseOrder::initPermissions();
+        $this->branch->forceFill(['is_main_branch' => true])->save();
+        $this->seed(AdministratorSeeder::class);
+
+        $officer = User::factory()->create();
+        $officer->roles()->sync([Role::where('name', 'Finance Officer')->firstOrFail()->id]);
+        $officer->branches()->attach($this->branch->id);
+        $officer->forceFill(['default_branch_id' => $this->branch->id])->save();
+
+        $this->flushSession();
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+        BranchScopeCache::forget();
+
+        return $this->withCredentials()
+            ->withSession(['permissions' => AppMiddleware::resolvePermissionsFor($officer->id), 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withCookie('lang', 'en')
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->actingAs($officer);
+    }
+
+    public function test_the_default_finance_officer_role_may_select_sales_and_purchase_orders_only(): void {
+        PurchaseOrder::initPermissions();
+        $this->branch->forceFill(['is_main_branch' => true])->save();
+        $this->seed(AdministratorSeeder::class);
+
+        foreach ([SalesOrder::class, PurchaseOrder::class] as $model) {
+            $grant = RolePermission::where('role_id', Role::where('name', 'Finance Officer')->firstOrFail()->id)
+                ->where('permission_id', Permission::where('model', $model)->firstOrFail()->id)->firstOrFail()->permissions;
+
+            $this->assertTrue($grant['select'], "Finance Officer harus memegang select pada {$model}.");
+            $this->assertSame(['select'], array_keys(array_filter($grant)), "Finance Officer hanya boleh select pada {$model}.");
+        }
+    }
+
+    public function test_the_default_finance_officer_gets_the_payment_schedules_of_a_sales_order_and_a_purchase_order(): void {
+        $sales    = $this->asFinanceOfficer()->postJson(route('model'), ['model' => SalesOrder::class, 'id' => $this->salesOrderA->id, 'with' => ['paymentSchedules']])->assertOk();
+        $purchase = $this->asFinanceOfficer()->postJson(route('model'), ['model' => PurchaseOrder::class, 'id' => $this->purchaseOrderA->id, 'with' => ['paymentSchedules']])->assertOk();
+
+        $this->assertContains($this->schedule['salesOrderA'], array_column($sales->json('payment_schedules') ?? [], 'id'));
+        $this->assertContains($this->schedule['purchaseOrderA'], array_column($purchase->json('payment_schedules') ?? [], 'id'));
     }
 
     /**
