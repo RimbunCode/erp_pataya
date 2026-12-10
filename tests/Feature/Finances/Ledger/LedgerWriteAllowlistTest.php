@@ -50,11 +50,18 @@ class LedgerWriteAllowlistTest extends TestCase {
     private const BULK_MUTATION_PATTERN = '/GeneralLedger::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
         . '|table\(\s*[\'"]general_ledgers[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
         . '|(?:generalLedgerEntries|lines)\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\('
-        // Tabel `journals` (Finance G1b, Task 6.3): model `Journal`, query builder, dan closure/variabel bernama `...journal(s)...()`
-        // (mis. `$sourceJournals()->update(...)` pada `Submitable`). `\b` mencegah `JournalVoucher::` ikut cocok.
-        . '|\bJournal::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
-        . '|table\(\s*[\'"]journals[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
-        . '|\$\w*[jJ]ournals?\w*\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(/s';
+        . '|' . self::JOURNAL_MUTATION_ALTERNATIVES . '/s';
+
+    /**
+     * Update/delete massal tabel `journals` (Finance G1b, Task 6.3), tanpa pembatas pola: model `Journal`, query builder (juga dengan
+     * alias tabel), closure/variabel bernama `...journal(s)...()` (mis. `$sourceJournals()->update(...)` pada `Submitable`), dan
+     * relasi `journal()`/`journals()`. `\b` mencegah `JournalVoucher::` ikut cocok. Dipakai bersama oleh pola massal di atas dan oleh
+     * `test_journal_table_mutators_are_exactly_the_allowlisted_files`, supaya keduanya tidak melenceng.
+     */
+    private const JOURNAL_MUTATION_ALTERNATIVES = '\bJournal::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
+        . '|table\(\s*[\'"]journals(?:\s+as\s+\w+)?[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
+        . '|\$\w*[jJ]ournals?\w*\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\('
+        . '|->\s*journals?\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(';
 
     /**
      * Penulis resmi (Requirement 4.6).
@@ -212,17 +219,20 @@ class LedgerWriteAllowlistTest extends TestCase {
      */
     public static function bulkMutationSnippets(): array {
         return [
-            'static update'        => ['GeneralLedger::where("a", 1)->update(["deleted_at" => now()]);'],
-            'static delete'        => ['GeneralLedger::where("a", 1)->delete();'],
-            'query forceDelete'    => ['GeneralLedger::query()->whereIn("id", $ids)->forceDelete();'],
-            'db table update'      => ["DB::table('general_ledgers')->where('a', 1)->update(['debit' => 1]);"],
-            'db table delete'      => ["DB::table('general_ledgers')->delete();"],
-            'account relation'     => ['$account->generalLedgerEntries()->where("a", 1)->update(["debit" => 1]);'],
-            'journal lines delete' => ['$journal->lines()->delete();'],
-            'journals db update'   => ["DB::table('journals')->where('id', 1)->update(['status' => 'voided']);"],
-            'journals db delete'   => ["DB::table('journals')->delete();"],
-            'journals model'       => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["status" => "reversed"]);'],
-            'journals closure'     => ['$sourceJournals()->update(["status" => "voided"]);'],
+            'static update'         => ['GeneralLedger::where("a", 1)->update(["deleted_at" => now()]);'],
+            'static delete'         => ['GeneralLedger::where("a", 1)->delete();'],
+            'query forceDelete'     => ['GeneralLedger::query()->whereIn("id", $ids)->forceDelete();'],
+            'db table update'       => ["DB::table('general_ledgers')->where('a', 1)->update(['debit' => 1]);"],
+            'db table delete'       => ["DB::table('general_ledgers')->delete();"],
+            'account relation'      => ['$account->generalLedgerEntries()->where("a", 1)->update(["debit" => 1]);'],
+            'journal lines delete'  => ['$journal->lines()->delete();'],
+            'journals db update'    => ["DB::table('journals')->where('id', 1)->update(['status' => 'voided']);"],
+            'journals db delete'    => ["DB::table('journals')->delete();"],
+            'journals model'        => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["status" => "reversed"]);'],
+            'journals closure'      => ['$sourceJournals()->update(["status" => "voided"]);'],
+            'journals alias'        => ["DB::table('journals as j')->where('j.id', 1)->update(['status' => 'voided']);"],
+            'journals relasi'       => ['$allocation->journal()->update(["status" => "voided"]);'],
+            'journals relasi jamak' => ['$run->journals()->where("a", 1)->delete();'],
         ];
     }
 
@@ -445,23 +455,23 @@ class LedgerWriteAllowlistTest extends TestCase {
         $lines    = "DB::table('general_ledgers')->where('journal_id', 1)";
 
         return [
-            'journals debit'           => ["{$journals}->update(['total_debit' => 0]);"],
-            'journals status'          => ["{$journals}->update(['branch_id' => \$id, 'status' => 'voided']);"],
-            'journals posting_key'     => ["{$journals}->update(['posting_key' => null]);"],
-            'journals model update'    => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["reverses_journal_id" => $x]);'],
-            'journals variabel'        => ["{$journals}->update(\$values);"],
-            'journals spread'          => ["{$journals}->update([...\$values, 'branch_id' => \$id]);"],
-            'journals delete'          => ["{$journals}->delete();"],
-            'journals increment'       => ["{$journals}->increment('total_debit', 5);"],
-            'journals raw pada nilai'  => ["{$journals}->update(['branch_id' => DB::raw('total_debit')]);"],
-            'journals sql mentah'      => ["DB::statement('update journals set total_debit = 0');"],
-            'lines debit'              => ["{$lines}->update(['debit' => 0]);"],
-            'lines kredit disisipkan'  => ["{$lines}->update(['branch_id' => \$id, 'credit' => 1]);"],
-            'lines pihak'              => ["{$lines}->update(['partyable_type' => \$type]);"],
-            'lines akun'               => ["{$lines}->update(['account_id' => \$id]);"],
-            'lines delete'             => ["{$lines}->delete();"],
-            'lines sql mentah'         => ["DB::select('update general_ledgers set debit = 0 where journal_id = 1');"],
-            'lines pdo'                => ['DB::getPdo()->exec($sql);'],
+            'journals debit'          => ["{$journals}->update(['total_debit' => 0]);"],
+            'journals status'         => ["{$journals}->update(['branch_id' => \$id, 'status' => 'voided']);"],
+            'journals posting_key'    => ["{$journals}->update(['posting_key' => null]);"],
+            'journals model update'   => ['Journal::query()->withoutGlobalScopes()->whereKey($id)->update(["reverses_journal_id" => $x]);'],
+            'journals variabel'       => ["{$journals}->update(\$values);"],
+            'journals spread'         => ["{$journals}->update([...\$values, 'branch_id' => \$id]);"],
+            'journals delete'         => ["{$journals}->delete();"],
+            'journals increment'      => ["{$journals}->increment('total_debit', 5);"],
+            'journals raw pada nilai' => ["{$journals}->update(['branch_id' => DB::raw('total_debit')]);"],
+            'journals sql mentah'     => ["DB::statement('update journals set total_debit = 0');"],
+            'lines debit'             => ["{$lines}->update(['debit' => 0]);"],
+            'lines kredit disisipkan' => ["{$lines}->update(['branch_id' => \$id, 'credit' => 1]);"],
+            'lines pihak'             => ["{$lines}->update(['partyable_type' => \$type]);"],
+            'lines akun'              => ["{$lines}->update(['account_id' => \$id]);"],
+            'lines delete'            => ["{$lines}->delete();"],
+            'lines sql mentah'        => ["DB::select('update general_ledgers set debit = 0 where journal_id = 1');"],
+            'lines pdo'               => ['DB::getPdo()->exec($sql);'],
         ];
     }
 
@@ -510,21 +520,19 @@ class LedgerWriteAllowlistTest extends TestCase {
     }
 
     /**
-     * Pemindaian ulang penulis `journals` (Task 6.3): berkas yang mengubah tabel `journals` TANPA menulis `general_ledgers`
-     * hanya boleh `JournalReversalService`; semua penulis lain tercatat pada daftar izin. Kata `journals` pada pola hanya
-     * mencakup pemanggilan tulis, bukan pembacaan.
+     * Pemindaian ulang penulis `journals` (Task 6.3): berkas yang mengubah tabel `journals` (pola `JOURNAL_MUTATION_ALTERNATIVES`,
+     * hanya pemanggilan tulis, bukan pembacaan) persis daftar berikut, dan semuanya tercatat pada daftar izin.
      */
     public function test_journal_table_mutators_are_exactly_the_allowlisted_files(): void {
-        $journalOnly = '/\bJournal::[^;]*?->\s*(?:update|delete|forceDelete|truncate)\s*\('
-            . '|table\(\s*[\'"]journals[\'"]\s*\)[^;]*?->\s*(?:update|delete|truncate)\s*\('
-            . '|\$\w*[jJ]ournals?\w*\(\)[^;]*?->\s*(?:update|delete|forceDelete)\s*\(/s';
-
-        $this->assertSame([
+        $writers = [
             'Services/Finances/Ledger/JournalBranchBackfillService.php',
             'Services/Finances/Ledger/JournalReversalService.php',
             'Services/Finances/SalesInvoiceService.php',
             'Traits/Submitable.php',
-        ], $this->filesMatching($journalOnly));
+        ];
+
+        $this->assertSame($writers, $this->filesMatching('/' . self::JOURNAL_MUTATION_ALTERNATIVES . '/s'));
+        $this->assertSame([], array_diff($writers, self::ALLOWED_BULK_MUTATIONS));
     }
 
     #[DataProvider('writeSnippets')]
