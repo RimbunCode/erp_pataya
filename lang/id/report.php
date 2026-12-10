@@ -523,7 +523,7 @@ return [
         'notice' => [
             'aging_branch'                   => 'Laporan per cabang memakai cabang pada dokumen (faktur, retur, dan pembayaran). Dokumen tanpa cabang serta jurnal di luar dokumen itu tidak termasuk. Laporan semua cabang lengkap.',
             'tax_summary_scope'              => 'Rekap pajak internal untuk menyiapkan dan mencocokkan SPT, bukan pengganti SPT atau e-Faktur. Pajak diambil dari jurnal menurut tanggal jurnal (saat faktur disetujui); DPP dan Faktur Pajak dari dokumen menurut tanggal faktur. Versi dasar dengan susunan umum; format dapat disesuaikan oleh akuntan.',
-            'tax_summary_branch'             => 'Laporan per cabang memakai cabang pada faktur penjualan dan pembelian. Jurnal di luar faktur tidak termasuk. Laporan semua cabang lengkap.',
+            'tax_summary_branch'             => 'Laporan per cabang: bagian jurnal menurut cabang pada baris jurnal, bagian faktur (rekonsiliasi Faktur Pajak dan faktur yang tidak terpisah) menurut cabang pada faktur. Jurnal tanpa cabang hanya termasuk di laporan semua cabang.',
             'tax_summary_current_state'      => 'Rincian pajak dokumen, Faktur Pajak, dan status faktur dibaca menurut keadaan sekarang. Faktur yang dibatalkan sesudah masa ini tidak lagi termasuk.',
             'tax_summary_documents_sales'    => 'Tanpa izin melihat faktur penjualan, DPP, pajak menurut dokumen, rekonsiliasi Faktur Pajak, dan faktur penjualan yang tidak terpisah tidak ditampilkan.',
             'tax_summary_documents_purchase' => 'Tanpa izin melihat faktur pembelian, DPP, pajak menurut dokumen, dan faktur pembelian yang tidak terpisah tidak ditampilkan.',
@@ -533,11 +533,12 @@ return [
             'legacy_payments'                => ':count pembayaran lama belum punya alokasi, sehingga pembagian umur bergantung pada pemindahan data (finance:backfill-allocations): tagihannya dapat tampil belum dikurangi dan pembayarannya tampil sebagai uang muka.',
             'returns_without_credit'         => ':count retur belum punya nota kredit. Bila retur itu mengurangi faktur asalnya, faktur tersebut di sini tampil belum dikurangi dan returnya tampil sebagai kredit terbuka.',
             'settlement_off'                 => 'Sakelar jurnal pelunasan masih mati.',
-            'statement_branch'               => 'Karena cabang disaring menurut baris jurnal, buku besar pihak per cabang dapat tidak memuat faktur dan pembayaran, dan saldonya tidak sama dengan umur piutang atau utang per cabang.',
             'posting_lag'                    => 'Ada :total posting jurnal yang belum masuk buku besar (:pending menunggu, :failed gagal). Angka laporan belum lengkap.',
             'posting_lag_link'               => 'Buka monitoring posting',
             'accounts_link'                  => 'Atur kategori di bagan akun',
-            'branch_incomplete'              => 'Laporan per cabang belum lengkap: jurnal otomatis dari faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, dan reklasifikasi alokasi belum membawa penanda cabang, sehingga tidak termasuk di sini. Laporan gabungan (semua cabang) lengkap.',
+            'branch_incomplete'              => 'Laporan per cabang belum lengkap: :count jurnal dalam rentang ini tidak punya cabang, sehingga tidak termasuk di sini. Jurnal itu berasal dari jurnal otomatis atas faktur, pembayaran, pengiriman dan penerimaan barang, stok, aset, atau reklasifikasi alokasi yang berasal dari dokumen tanpa cabang atau dibuat sebelum cabang dicatat pada jurnal. Laporan gabungan (semua cabang) lengkap.',
+            'branch_revaluation'             => 'Baris kas dan bank pada jurnal revaluasi selisih kurs tidak punya cabang. Baris itu hanya termasuk di laporan gabungan (semua cabang).',
+            'branch_cross_allocation'        => ':count alokasi pembayaran dalam rentang ini melibatkan dua cabang (pembayaran dan faktur berbeda cabang). Jurnal pelunasannya tercatat di cabang pembayaran, sehingga piutang atau utang cabang pemilik faktur masih tampil belum berkurang di laporan per cabang ini, dan dapat berbeda dari umur piutang atau utang per cabang. Laporan gabungan (semua cabang) tidak terpengaruh.',
             'more_accounts'                  => ':accounts, dan :count lainnya',
 
             'posting_lag_undetermined' => 'Ada posting jurnal yang belum masuk buku besar dan cabangnya tidak dapat ditentukan. Angka laporan mungkin belum lengkap.',

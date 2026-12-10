@@ -523,7 +523,7 @@ return [
         'notice' => [
             'aging_branch'                   => 'The branch report uses the branch on the documents (invoices, returns, and payments). Documents without a branch and journals outside those documents are not included. The all-branches report is complete.',
             'tax_summary_scope'              => 'Internal tax summary for preparing and matching the tax return; it does not replace the tax return or e-Faktur. Tax comes from the journals by journal date (when the invoice is approved); the tax base and Tax Invoices come from the documents by invoice date. Basic version with a common layout; the accountant may adjust the format.',
-            'tax_summary_branch'             => 'The branch report uses the branch on sales and purchase invoices. Journals outside invoices are not included. The all-branches report is complete.',
+            'tax_summary_branch'             => 'Branch report: the journal section follows the branch on the journal lines, and the invoice section (tax invoice reconciliation and unsplit invoices) follows the branch on the invoices. Journals without a branch are only included in the all-branches report.',
             'tax_summary_current_state'      => 'The document tax breakdown, Tax Invoices, and invoice status are read as they are now. Invoices cancelled after this period are no longer included.',
             'tax_summary_documents_sales'    => 'Without permission to view sales invoices, the tax base, tax per document, Tax Invoice reconciliation, and unsplit sales invoices are not shown.',
             'tax_summary_documents_purchase' => 'Without permission to view purchase invoices, the tax base, tax per document, and unsplit purchase invoices are not shown.',
@@ -533,11 +533,12 @@ return [
             'legacy_payments'                => ':count old payments have no allocation yet, so the age split depends on the data migration (finance:backfill-allocations): their invoices may appear unreduced and the payments appear as advances.',
             'returns_without_credit'         => ':count returns have no credit note yet. Where a return reduces its original invoice, that invoice appears unreduced here and the return appears as an open credit.',
             'settlement_off'                 => 'The settlement journal switch is still off.',
-            'statement_branch'               => 'Because the branch filter follows the journal lines, a branch party statement may omit invoices and payments, and its balance will not match the branch aging.',
             'posting_lag'                    => ':total journal postings have not reached the ledger (:pending pending, :failed failed). The figures are incomplete.',
             'posting_lag_link'               => 'Open posting monitor',
             'accounts_link'                  => 'Set categories in the chart of accounts',
-            'branch_incomplete'              => 'This branch report is incomplete: automatic journals from invoices, payments, goods delivery and receipt, stock, assets, and allocation reclassifications do not carry a branch yet, so they are not included here. The combined report (all branches) is complete.',
+            'branch_incomplete'              => 'This branch report is incomplete: :count journals in this range have no branch, so they are not included here. They are automatic journals from invoices, payments, goods delivery and receipt, stock, assets, or allocation reclassifications that come from documents without a branch or were created before journals recorded a branch. The combined report (all branches) is complete.',
+            'branch_revaluation'             => 'The cash and bank lines of exchange rate revaluation journals have no branch. They are only included in the combined report (all branches).',
+            'branch_cross_allocation'        => ':count payment allocations in this range involve two branches (the payment and the invoice belong to different branches). The settlement journal is recorded in the payment branch, so the receivable or payable of the invoice branch still shows as not reduced in this branch report, and may differ from the branch aging. The combined report (all branches) is not affected.',
             'more_accounts'                  => ':accounts, and :count more',
 
             'posting_lag_undetermined' => 'Some journal postings have not reached the ledger and their branch cannot be determined. The figures may be incomplete.',
