@@ -69,7 +69,7 @@ Lint/Pint dijalankan sekali di akhir.
     - _Requirements: 2.1; U-G1b-3_
   - [x] 3.3 Delivery Note, Purchase Receipt (termasuk retur), Stock Entry (`item_receipt`, `item_issue`, biaya tambahan semua jenis). Test cadangan gudang dan gudang campuran
     - _Requirements: 2.1–2.2; U-G1b-7_
-  - [x] 3.4 Empat jalur aset: pabrik menerima cabang dari listener; listener memakai `AssetBranchSource` dan nilai lokasi yang sama untuk `AssetCategoryAccount`. Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, dan kasus lokasi beda cabang)
+  - [x] 3.4 (catatan putaran 1: pabrik aset memanggil registry sendiri, tidak menerima `?string $branchId` dari listener; listener tetap memilih `AssetCategoryAccount` lewat `$asset->branch()`; menunggu keputusan pemilik produk) Empat jalur aset: pabrik menerima cabang dari listener; listener memakai `AssetBranchSource` dan nilai lokasi yang sama untuk `AssetCategoryAccount`. Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, dan kasus lokasi beda cabang)
     - _Requirements: 2.1, 2.3, 2.4; U-G1b-5, U-G1b-6_
   - [x] 3.5 Balik `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest`: jurnal otomatis membawa cabang dokumen
     - _Requirements: 7.6_
