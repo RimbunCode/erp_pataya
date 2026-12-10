@@ -4,13 +4,16 @@ namespace App\Services\Finances\Ledger\Branch;
 
 use App\Services\Finances\InListLimit;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Membaca kolom `branch_id` dokumen langsung dari database (query builder: tanpa global scope, sehingga dokumen yang
  * di-soft-delete tetap terbaca; Requirement 1.2). Kolom `branch_id` model `Submitable` dibuat saat runtime oleh
  * `DataTable::initPermissions()`, jadi bisa saja belum ada (mis. skema uji): tabel tanpa kolom itu dibaca sebagai
- * "dokumen ada, tanpa cabang", tidak melempar galat (Requirement 1.3).
+ * "dokumen ada, tanpa cabang", tidak melempar galat (Requirement 1.3). Karena itu dry-run backfill tidak dapat membedakan masalah
+ * skema dari dokumen yang memang tanpa cabang (alasan `document_without_branch`, daftar alasan dikunci Requirement 5.10); pembeda
+ * hanya baris log peringatan di bawah, satu kali per tabel per instance.
  *
  * Cache hidup selama instance ini (didaftarkan `scoped`, jadi satu request/job): hasil `read()`/`preload()` per dokumen dan hasil
  * pemeriksaan kolom per tabel, termasuk "kolom tidak ada". Aman karena cabang dokumen yang sudah diajukan tidak berubah dan
@@ -62,7 +65,14 @@ final class DocumentBranchReader {
     }
 
     public function hasBranchColumn(string $table): bool {
-        return $this->tablesWithBranch[$table] ??= Schema::hasColumn($table, 'branch_id');
+        if (! isset($this->tablesWithBranch[$table])) {
+            $this->tablesWithBranch[$table] = Schema::hasColumn($table, 'branch_id');
+            if (! $this->tablesWithBranch[$table]) {
+                Log::warning('Tabel dokumen sumber jurnal tidak punya kolom branch_id; dokumennya dibaca sebagai tanpa cabang.', ['table' => $table]);
+            }
+        }
+
+        return $this->tablesWithBranch[$table];
     }
 
     /**

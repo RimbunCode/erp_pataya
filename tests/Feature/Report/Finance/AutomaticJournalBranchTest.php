@@ -17,6 +17,7 @@ use App\Listeners\Finances\Ledger\PostPurchaseInvoiceGeneralLedger;
 use App\Listeners\Finances\Ledger\PostSalesInvoiceGeneralLedger;
 use App\Listeners\Inventory\Ledger\PostDeliveryNoteGeneralLedger;
 use App\Listeners\Purchase\Ledger\PostPurchaseReceiptGeneralLedger;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\Branch;
@@ -38,6 +39,7 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use App\Services\Inventory\StockEntryService;
 use App\Services\Report\Finance\BalanceReader;
 use App\Services\Report\Finance\DateRange;
@@ -197,6 +199,9 @@ class AutomaticJournalBranchTest extends TestCase {
 
         $journal = Journal::query()->withoutGlobalScopes()->sole();
         $this->assertSame([$other->id], [$journal->branch_id]);
+        // Kunci posting yang dibangun ulang pabrik aset (`{sourceType}:{sourceId}:{purpose}`) harus sama dengan yang ditulis
+        // PostingService; bila bentuknya menyimpang, sumber cabang tak menemukan baris penjualan dan cabang jatuh ke lokasi aset.
+        $this->assertSame(Asset::class . ':' . $asset->id . ':' . AssetDisposalRule::purpose((string) $item->id), $journal->posting_key);
         $this->assertSame([$other->id], DB::table('general_ledgers')->where('journal_id', $journal->id)->pluck('branch_id')->unique()->values()->all());
     }
 

@@ -34,6 +34,7 @@ use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsAssetFixtures;
@@ -151,6 +152,17 @@ class SourceBranchRegistryTest extends TestCase {
         $reader->flush();
         $reader->read('sales_invoices', $invoice->id);
         $this->assertGreaterThan($beforeAgain, $queries, 'flush() mengosongkan cache dokumen.');
+    }
+
+    public function test_a_table_without_the_branch_column_is_read_as_no_branch_and_warns_once(): void {
+        Log::shouldReceive('warning')->once()->with(\Mockery::type('string'), ['table' => 'users']);
+        $reader = new DocumentBranchReader;
+
+        $first = $reader->read('users', (string) $this->user->id);
+        $reader->read('users', (string) $this->user->id);
+        $reader->hasBranchColumn('users');
+
+        $this->assertSame(['exists' => true, 'branch' => null], $first);
     }
 
     public function test_a_customer_address_branch_is_not_a_company_branch(): void {
