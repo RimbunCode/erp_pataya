@@ -218,9 +218,13 @@ final class FxRevaluationService {
         usort($positions, fn (array $a, array $b): int => [$a['kind'], $a['currency'], $a['key']] <=> [$b['kind'], $b['currency'], $b['key']]);
         $missingCurrencies = array_keys($missing);
         sort($missingCurrencies);
+        // Dari kurs yang benar-benar diambil (memo `$rates`), bukan dari pos: pos bersasaran nol memakai `zeroRate()` yang
+        // selalu bertanggal akhir periode dan tidak boleh menimpa tanggal kurs sungguhan.
         $rateDates = [];
-        foreach ($positions as $position) {
-            $rateDates[$position['currency']] = $position['rate_date'];
+        foreach ($rates as $currency => $found) {
+            if ($found !== null) {
+                $rateDates[$currency] = $found['date'];
+            }
         }
         ksort($rateDates);
 
@@ -239,6 +243,7 @@ final class FxRevaluationService {
             $next?->start_date->toDateString(),
             $next?->name,
             $rateDates,
+            // Hanya untuk teks pesan; sumbernya sama dengan `ExchangeRateService` (setting `fx_max_age_days`).
             max(0, (int) app(SettingsService::class)->getForRead(FinanceSetting::class)->fx_max_age_days),
         );
     }

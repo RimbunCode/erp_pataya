@@ -41,7 +41,7 @@ return [
         'count'          => 'Pos yang disesuaikan',
         'complete'       => 'Revaluasi lengkap: tidak ada penyesuaian yang tersisa.',
         'missing_rates'  => 'Kurs closing belum ada untuk :currencies pada tanggal :date atau sebelumnya dalam batas :days hari. Isi di halaman Kurs (tipe closing); kurs terbaru pada atau sebelum akhir periode yang dipakai.',
-        'stale_rates'    => 'Kurs closing bertanggal sebelum akhir periode :date dipakai: :rates. Tidak ada kurs closing yang bertanggal tepat akhir periode.',
+        'stale_rates'    => 'Kurs closing bertanggal sebelum akhir periode :date dipakai: :rates. Tidak ada kurs closing yang bertanggal tepat akhir periode untuk mata uang tersebut.',
         'missing_link'   => 'Buka halaman Kurs',
         'unmapped_roles' => 'Peran akun belum dipetakan di Posting Profile: :roles.',
         'skipped'        => ':count uang muka valas belum dicakup revaluasi.',

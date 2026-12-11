@@ -772,6 +772,36 @@ class FxRevaluationServiceTest extends TestCase {
         $this->assertSame('0.0000', app(PartyLedgerService::class)->balance(['type' => Customer::class, 'id' => $this->customerId], '2026-01-31'));
     }
 
+    public function test_a_settled_document_with_a_zero_target_does_not_overwrite_the_real_rate_date(): void {
+        // Akhir periode Sabtu 31 Januari, kurs hanya 30 Januari; bank USD bersaldo dan satu piutang lunas yang masih membawa
+        // revaluasi aktif (pos bersasaran nol, bertanggal akhir periode semu) tidak boleh menimpa tanggal kurs sungguhan.
+        $invoice = $this->bookedSalesInvoice(3, '100.0049');
+        $this->postBankLine('2026-01-05', '1000', '15500');
+        $this->closingRate('101', '2026-01-30');
+        $period = $this->period('2026-01');
+        $first  = $this->service->post($period, $this->user);
+        foreach (range(1, 3) as $ignored) {
+            $this->approve($this->receipt($invoice, 1, '100.0049', ['date' => '2026-01-20']));
+        }
+        $this->service->reverse($first, $this->user, 'pelunasan bertanggal mundur');
+
+        $preview = $this->service->preview($period);
+        $kinds   = array_column($preview->positions, 'kind');
+        $this->assertContains('cash_bank', $kinds);
+        $this->assertContains('receivable', $kinds);
+        $this->assertSame(['USD' => '2026-01-30'], $preview->rateDates);
+        $this->assertSame(['USD' => '2026-01-30'], $preview->staleRates());
+
+        $audited = null;
+        Event::listen(AuditableModelSaved::class, function (AuditableModelSaved $event) use (&$audited): void {
+            if ($event->action === FxRevaluationService::ACTION_POSTED) {
+                $audited = $event->dataAfter;
+            }
+        });
+        $this->service->post($period, $this->user, $preview->fingerprint());
+        $this->assertSame(['USD' => '2026-01-30'], $audited['rate_dates'] ?? null);
+    }
+
     // ------------------------------------------------------------------ pos tanpa jejak jumlah asing menurut nilai bersih (I-3, U-6-30)
 
     /**

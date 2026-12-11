@@ -41,7 +41,7 @@ return [
         'count'          => 'Positions adjusted',
         'complete'       => 'Revaluation complete: no adjustment left.',
         'missing_rates'  => 'No closing rate for :currencies dated :date or earlier within :days days. Enter it on the Exchange Rates page (type closing); the latest rate on or before the period end is used.',
-        'stale_rates'    => 'The closing rate dated before the period end :date is used: :rates. No closing rate is dated exactly the period end.',
+        'stale_rates'    => 'The closing rate dated before the period end :date is used: :rates. No closing rate is dated exactly the period end for those currencies.',
         'missing_link'   => 'Open Exchange Rates',
         'unmapped_roles' => 'Account roles not mapped in the Posting Profile: :roles.',
         'skipped'        => ':count foreign-currency advances are not covered by revaluation.',
