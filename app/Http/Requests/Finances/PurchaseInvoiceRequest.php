@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
@@ -28,6 +29,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 class PurchaseInvoiceRequest extends BaseFormRequest {
+    use ValidatesDerivedBranch;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -80,6 +83,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $this->validateDerivedBranch($validator, 'forPurchaseInvoice');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

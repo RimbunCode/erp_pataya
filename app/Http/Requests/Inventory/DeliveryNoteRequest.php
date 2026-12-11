@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DeliveryNoteRequest extends BaseFormRequest {
+    use ValidatesDerivedBranch;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -64,6 +67,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $this->validateDerivedBranch($validator, 'forDeliveryNote');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

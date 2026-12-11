@@ -2,14 +2,18 @@
 
 namespace App\Services\Finances\Settlement;
 
+use App\Models\Core\Branch;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\User\User;
+use App\Services\Asset\Accounting\AssetBranchSource;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\SchemaColumnCache;
+use App\Services\Finances\Ledger\Branch\BranchSubject;
+use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
@@ -140,6 +144,67 @@ final class FinanceBranchAccess {
         }
 
         return [$selected, $isMainUser || BranchAccess::owns($user, $selected) ? [$selected] : []];
+    }
+
+    /**
+     * Tanpa batas cabang sama sekali: tanpa pengguna login (antrean, perintah server) atau pengguna cabang utama.
+     * Dasar aturan dokumen turunan (keputusan pemilik produk 11 Desember 2026): pengguna cabang utama boleh membuat
+     * dokumen turunan dari cabang mana pun.
+     */
+    public function isUnrestricted(): bool {
+        $user = Auth::user();
+        if ($user === null) {
+            return true;
+        }
+
+        return $user instanceof User && BranchAccess::isMainBranchUser($user);
+    }
+
+    /**
+     * Apakah pengguna boleh MENJANGKAU `$branchId` sebagai cabang dokumen turunan, terlepas dari cabang aktifnya (keputusan
+     * pemilik produk 11 Desember 2026): pengguna tanpa batas (cabang utama) ke mana pun, pengguna lain hanya ke cabang
+     * yang menjadi miliknya dan masih aktif (`BranchAccess::canSwitchTo`). Berbeda dengan `canAccess()` yang mengikuti
+     * cabang aktif di sesi. Cabang kosong (dokumen lama tanpa cabang) hanya dapat dijangkau pengguna tanpa batas.
+     */
+    public function canReach(?string $branchId): bool {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        $user = Auth::user();
+
+        return $user instanceof User && $branchId !== null && BranchAccess::canSwitchTo($user, $branchId);
+    }
+
+    /**
+     * Pengguna tanpa batas, atau cabang itu miliknya: dasar membedakan pesan "cabang nonaktif" (boleh diberitahu) dari
+     * galat `exists` yang seragam (tidak boleh membocorkan keberadaan dokumen di cabang yang bukan miliknya).
+     */
+    public function ownsOrUnrestricted(string $branchId): bool {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        $user = Auth::user();
+
+        return $user instanceof User && BranchAccess::owns($user, $branchId);
+    }
+
+    /**
+     * Setelah dokumen turunan disimpan di cabang yang tidak dapat diakses lewat cabang aktif sekarang (aturan P3 dan scope
+     * `HasBranch` akan menjawab 404), cabang aktif dipindah otomatis ke cabang dokumen (keputusan pemilik produk 11 Desember
+     * 2026), hanya bila pengguna boleh berpindah ke sana (`BranchAccess::canSwitchTo`, mekanisme yang sama dengan menu
+     * ganti cabang). Pesan pemberitahuan dikirim lewat flash `branchSwitched`. Dokumen yang sudah dapat diakses dari
+     * cabang aktif (mis. pengguna cabang utama di cabang utama) tidak memindahkan apa pun.
+     */
+    public function followDocumentBranch(mixed $branchId): void {
+        $user = Auth::user();
+        if (! \is_string($branchId) || $branchId === '' || ! $user instanceof User || $this->canAccess($branchId) || ! BranchAccess::canSwitchTo($user, $branchId)) {
+            return;
+        }
+
+        $session = request()->session();
+        $session->put('currentBranch', $branchId);
+        $session->forget(BranchAccess::FALLBACK_SESSION_KEY);
+        $session->flash('branchSwitched', __('core/form.branchSwitched', ['branch' => (string) Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->value('name')]));
     }
 
     public function canAccess(mixed $branchId): bool {
@@ -305,6 +370,10 @@ final class FinanceBranchAccess {
      * Dokumen sumber yang jenisnya tersimpan sebagai teks (mis. `referenceable_type` pada status posting). Hanya jenis
      * dokumen berbatas cabang yang dinilai; jenis lain tidak punya cabang, jadi tidak dibatasi oleh aturan ini. Jenis
      * yang bukan model dinilai tidak boleh diakses saat dibatasi.
+     *
+     * Jenis sumber aset (aset, jadwal penyusutan, penyesuaian nilai) tidak memakai kolom cabang tabelnya (tidak pernah
+     * diisi); cabangnya diturunkan dari LOKASI aset lewat penentu cabang jurnal (`SourceBranchRegistry`/`AssetBranchSource`),
+     * keputusan pemilik produk 11 Desember 2026. Aset tanpa lokasi gagal-tertutup bagi pengguna berbatas.
      */
     public function canAccessSource(mixed $type, mixed $id): bool {
         if ($this->allowedBranchIds() === null) {
@@ -312,6 +381,11 @@ final class FinanceBranchAccess {
         }
         if (! \is_string($type) || ! is_subclass_of($type, Model::class)) {
             return false;
+        }
+        if (app(AssetBranchSource::class)->handles($type)) {
+            $branchId = app(SourceBranchRegistry::class)->resolve(new BranchSubject($type, \is_string($id) && $id !== '' ? $id : null, null, now()))->branchId;
+
+            return $branchId !== null && \in_array($branchId, $this->allowedBranchIds(), true);
         }
         // Baris faktur tidak punya cabang sendiri: mengikuti cabang fakturnya.
         if (isset(self::SOURCE_PARENTS[$type])) {
@@ -328,9 +402,10 @@ final class FinanceBranchAccess {
     }
 
     /**
-     * Jenis sumber yang benar-benar punya kolom cabang di tabelnya. Model ber-`HasBranch` belum tentu punya kolomnya
-     * (mis. aset menurunkan cabang dari lokasi, penerimaan pembelian dan nota pengiriman tanpa kolom `branch_id`);
-     * jenis seperti itu dinilai sebagai jenis tanpa kolom cabang.
+     * Jenis sumber yang benar-benar punya kolom cabang di tabelnya. Model ber-`HasBranch` belum tentu punya kolomnya.
+     * Di produksi kolom `branch_id` penerimaan pembelian, nota pengiriman, dan aset SUDAH ada (dibuat
+     * `DataTable::initPermissions()` untuk model `Submitable`); jenis yang kolomnya tidak ada (hanya skema uji tertentu)
+     * dinilai sebagai jenis tanpa kolom cabang. Jenis sumber aset tidak lewat sini: cabangnya dari lokasi aset.
      *
      * @param  class-string<Model>  $type
      */
@@ -349,8 +424,19 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Apakah dokumen sumber dimuat tanpa global scope cabang (`HasBranch`): jenis yang tabelnya tidak punya kolom cabang,
+     * dan jenis sumber aset, yang cabangnya dari lokasi (kolom `assets.branch_id` tidak pernah diisi, jadi scope itu akan
+     * menyembunyikan aset sendiri). Batas cabangnya dinilai terpisah oleh `canAccessSource()`/`scopeSources()`.
+     *
+     * @param  class-string  $type
+     */
+    public static function sourceLoadsWithoutBranchScope(string $type): bool {
+        return ! self::sourceHasBranchColumn($type) || app(AssetBranchSource::class)->handles($type);
+    }
+
+    /**
      * Jenis sumber berupa baris anak dokumen berbatas cabang: model baris => [model induk, kolom kunci induk]. Jenis lain
-     * tanpa kolom cabang (mis. jadwal penyusutan aset) tidak dinilai (sama dengan perilaku `canAccessSource` lama).
+     * tanpa kolom cabang yang bukan sumber aset tidak dinilai (sama dengan perilaku `canAccessSource` lama).
      *
      * @var array<class-string<Model>, array{0: class-string<Model>, 1: string}>
      */
@@ -363,8 +449,8 @@ final class FinanceBranchAccess {
      * Pasangan SQL dari `canAccessSource()` untuk daftar yang memuat dokumen sumber lewat kolom jenis dan id (mis.
      * `referenceable_type` dan `referenceable_id` pada status posting): baris tetap hanya bila sumbernya boleh diakses.
      * Tanpa batas cabang tidak ada saringan; saat dibatasi, jenis yang bukan model disembunyikan, baris faktur mengikuti
-     * cabang fakturnya, jenis ber-cabang dinilai dari kolom cabangnya (dokumen yang tidak ditemukan tidak tampil), dan
-     * jenis tanpa kolom cabang tetap tampil. Aturan jenis ada di `canAccessSource()`; ubah keduanya bersama.
+     * cabang fakturnya, jenis sumber aset dinilai dari lokasi asetnya, jenis ber-cabang dinilai dari kolom cabangnya
+     * (dokumen yang tidak ditemukan tidak tampil), dan jenis tanpa kolom cabang tetap tampil. Aturan jenis ada di `canAccessSource()`; ubah keduanya bersama.
      *
      * `$typeFilter` (kolom => nilai yang diizinkan) membatasi baris yang dipakai untuk mengenali jenis sumber, sebaiknya
      * sama dengan baris yang ditampilkan daftar, supaya jenis dari baris yang tidak tampil tidak ikut dinilai.
@@ -390,7 +476,8 @@ final class FinanceBranchAccess {
             $types = $typeQuery->pluck($typeColumn)->filter(fn ($type): bool => \is_string($type) && $type !== '')->all();
         }
 
-        $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn): void {
+        $assets = app(AssetBranchSource::class);
+        $query->where(function (EloquentBuilder $visible) use ($types, $allowed, $table, $typeColumn, $idColumn, $assets): void {
             // Awal yang selalu salah: jenis yang tidak dikenali (bukan model) tetap tersembunyi.
             $visible->whereRaw('1 = 0');
 
@@ -410,6 +497,14 @@ final class FinanceBranchAccess {
                             ->join($header, "{$header}.id", '=', "{$line}.{$foreignKey}")
                             ->whereColumn("{$line}.id", "{$table}.{$idColumn}")
                             ->whereIn("{$header}." . $this->branchColumn($parent), $allowed)));
+
+                    continue;
+                }
+
+                if ($assets->handles($type)) {
+                    $visible->orWhere(fn (EloquentBuilder $match) => $match
+                        ->where("{$table}.{$typeColumn}", $type)
+                        ->whereExists(fn (Builder $exists) => $assets->constrainToBranches($exists, $type, "{$table}.{$idColumn}", $allowed)));
 
                     continue;
                 }

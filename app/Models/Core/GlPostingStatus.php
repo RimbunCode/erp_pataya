@@ -102,7 +102,8 @@ class GlPostingStatus extends Model {
 
     /**
      * Lewat endpoint lookup umum status hanya keluar bila dokumen sumbernya boleh diakses pengguna (aturan cabang yang
-     * sama dengan halaman daftar: `FinanceBranchAccess::scopeSources`); jenis tanpa kolom cabang tetap tampil.
+     * sama dengan halaman daftar: `FinanceBranchAccess::scopeSources`); jenis tanpa kolom cabang yang bukan sumber aset tetap
+     * tampil, sumber aset dinilai dari lokasi asetnya.
      *
      * @param  Builder<GlPostingStatus>  $query
      */
@@ -115,14 +116,15 @@ class GlPostingStatus extends Model {
      * (`:asset.asset_name` pada jadwal depresiasi, `:asset`/`:item` pada baris Sales Invoice) karena child
      * morph di-SELECT tanpa relasi bersarang; tanpa ini label tampil sebagai token mentah (`:item`).
      *
-     * Sumber ber-`HasBranch` yang tabelnya tidak punya kolom cabang (aset, penerimaan pembelian, nota pengiriman) dimuat
-     * tanpa scope cabang: scope itu menambahkan kolom yang tidak ada dan membuat daftar atau ulang posting gagal bagi
-     * pengguna berbatas cabang. Batas cabang dokumen sumber dinilai terpisah (`FinanceBranchAccess`).
+     * Sumber ber-`HasBranch` yang tabelnya tidak punya kolom cabang, dan sumber aset (cabangnya dari lokasi aset; kolom
+     * `assets.branch_id` tidak pernah diisi), dimuat tanpa scope cabang: scope itu menambahkan kolom yang tidak ada atau
+     * kosong dan membuat daftar atau ulang posting gagal bagi pengguna berbatas cabang. Batas cabang dokumen sumber dinilai
+     * terpisah (`FinanceBranchAccess`).
      */
     public function referenceable(): MorphTo {
         $withoutBranchScope = [];
         foreach (self::SOURCE_TYPES as $type) {
-            if (! FinanceBranchAccess::sourceHasBranchColumn($type)) {
+            if (FinanceBranchAccess::sourceLoadsWithoutBranchScope($type)) {
                 $withoutBranchScope[$type] = fn (Builder $query) => $query->withoutGlobalScope('branch');
             }
         }
@@ -139,7 +141,7 @@ class GlPostingStatus extends Model {
      */
     public function sourceDocument(): ?\Illuminate\Database\Eloquent\Model {
         $type = $this->getRawOriginal('referenceable_type');
-        if (\in_array($type, self::SOURCE_TYPES, true) && ! FinanceBranchAccess::sourceHasBranchColumn($type)) {
+        if (\in_array($type, self::SOURCE_TYPES, true) && FinanceBranchAccess::sourceLoadsWithoutBranchScope($type)) {
             return $type::query()->withoutGlobalScope('branch')->find($this->getRawOriginal('referenceable_id'));
         }
 

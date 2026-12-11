@@ -38,6 +38,7 @@ use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Returns\ReturnedQuantityRestorer;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
@@ -258,10 +259,18 @@ class PurchaseInvoiceService implements SubmitableService {
 
     public function update(Model $purchaseInvoice, array $data): Model {
         $this->assertBranch($purchaseInvoice);
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang. Satu-satunya jalur yang boleh mengganti
+        // cabang draft adalah hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026),
+        // dinilai di sini oleh service sendiri; tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
-        $taxRules = $this->resolveTaxRules($data);
+        $derivedBranch = app(DerivedDocumentBranch::class)->forPurchaseInvoice($data);
+        $taxRules      = $this->resolveTaxRules($data);
 
-        $purchaseInvoice->fillForUpdate($this->fillRelations($data, $purchaseInvoice));
+        $attributes = $this->fillRelations($data, $purchaseInvoice);
+        if ($derivedBranch !== null) {
+            $attributes['branch_id'] = $derivedBranch;
+        }
+        $purchaseInvoice->fillForUpdate($attributes);
 
         $purchaseInvoice->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))

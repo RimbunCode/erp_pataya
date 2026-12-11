@@ -11,6 +11,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
@@ -143,9 +144,10 @@ class PurchaseInvoiceController extends Controller {
      */
     public function store(PurchaseInvoiceRequest $request) {
         $data = $request->validated();
-        // Cabang yang dipilih, atau cabang bawaan yang sah bila belum memilih; pengguna berbatas tanpa cabang yang boleh
-        // diakses ditolak sebelum apa pun ditulis (P2 dan P3).
-        $data['branch_id'] = app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/purchaseInvoice.validation.branch_forbidden'));
+        // Cabang dokumen referensi (PO, Purchase Receipt, dan faktur yang diretur) bila ada; tanpa referensi: cabang yang
+        // dipilih, atau cabang bawaan yang sah bila belum memilih. Pengguna berbatas tanpa cabang yang boleh diakses ditolak
+        // sebelum apa pun ditulis (P2 dan P3).
+        $data['branch_id'] = app(DerivedDocumentBranch::class)->forPurchaseInvoice($data) ?? app(FinanceBranchAccess::class)->branchForNewDocument('date', __('finances/purchaseInvoice.validation.branch_forbidden'));
         DB::beginTransaction();
 
         $data['created_by_id'] = $request->user()->id;
@@ -154,6 +156,7 @@ class PurchaseInvoiceController extends Controller {
         $purchaseInvoice = $this->service->create($data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseInvoice->branch_id);
 
         return redirect()->route('purchaseInvoices.show', $purchaseInvoice)->with('id', $purchaseInvoice->id);
     }
@@ -189,13 +192,15 @@ class PurchaseInvoiceController extends Controller {
      */
     public function update(PurchaseInvoiceRequest $request, PurchaseInvoice $purchaseInvoice) {
         $data = $request->validated();
-        // Cabang dokumen tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang; service menurunkan ulang cabang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
         DB::beginTransaction();
 
         $so = $this->service->update($purchaseInvoice, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($so->branch_id);
 
         return redirect()->back();
     }

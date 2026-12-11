@@ -168,7 +168,8 @@ final class InvoiceRateOverride {
      *
      * - retur: HANYA faktur asal (`return_against_id`), bukan SO/PO header;
      * - faktur biasa: SO/PO header yang sudah disetujui (bukan draft, menunggu persetujuan, ditolak, atau batal), tidak
-     *   dihapus lunak, dan cabangnya boleh diakses pengguna yang bertindak (aturan `FinanceBranchAccess`).
+     *   dihapus lunak, dan cabangnya dapat dijangkau pengguna yang bertindak (`FinanceBranchAccess::canReach`, bukan cabang
+     *   aktif; keputusan pemilik produk 11 Desember 2026).
      *
      * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
      * @param  array<string, mixed>  $transaction
@@ -204,16 +205,18 @@ final class InvoiceRateOverride {
         }
     }
 
-    /** SO/PO yang sudah disetujui dan berada di cabang yang boleh diakses pengguna yang bertindak. */
+    /**
+     * SO/PO yang sudah disetujui dan berada di cabang yang dapat dijangkau pengguna yang bertindak (aturan "dapat menjangkau",
+     * keputusan pemilik produk 11 Desember 2026: faktur boleh dibuat dari SO/PO cabang lain milik pengguna, jadi kurs yang
+     * sama dengan sumbernya tidak butuh izin override).
+     */
     private function isUsableOrder(object $order): bool {
         $statuses = json_decode((string) ($order->status ?? ''), true);
         if (! \is_array($statuses) || $statuses === [] || array_intersect($statuses, self::UNUSABLE_SOURCE_STATUSES) !== []) {
             return false;
         }
 
-        $allowed = app(FinanceBranchAccess::class)->allowedBranchIds();
-
-        return $allowed === null || (\is_string($order->branch_id ?? null) && \in_array($order->branch_id, $allowed, true));
+        return app(FinanceBranchAccess::class)->canReach(\is_string($order->branch_id ?? null) ? $order->branch_id : null);
     }
 
     /**

@@ -241,13 +241,20 @@ export function setupInertiaToast({ t }) {
     }, DELAY_MS);
   });
 
-  const offSuccess = router.on("success", () => {
+  const offSuccess = router.on("success", (event) => {
     // Hanya tampilkan toast success bila loading toast sempat muncul, agar
     // navigasi cepat (di bawah delay-threshold) tidak memunculkan toast.
     if (toastId != null) {
       settle(TOAST_TYPE.SUCCESS, t("core.toast.success"));
     } else {
       clearTimer();
+    }
+
+    // Dokumen turunan disimpan di cabang lain: server memindahkan cabang aktif
+    // dan mengirim pemberitahuannya lewat flash `branchSwitched` (satu kali).
+    const branchNotice = event?.detail?.page?.props?.flash?.branchSwitched;
+    if (typeof branchNotice === "string" && branchNotice !== "") {
+      toast.info(branchNotice, { duration: 8000 });
     }
   });
 

@@ -147,6 +147,34 @@ describe("setupInertiaToast", () => {
     });
   });
 
+  describe("pemberitahuan pindah cabang (flash branchSwitched)", () => {
+    it("menampilkan toast info dari flash saat visit sukses", () => {
+      getHandler("success")({
+        detail: {
+          page: {
+            props: {
+              flash: {
+                branchSwitched: "Cabang aktif dipindahkan ke Cabang A.",
+              },
+            },
+          },
+        },
+      });
+
+      expect(toastMock.info).toHaveBeenCalledTimes(1);
+      expect(toastMock.info.mock.calls[0][0]).toBe(
+        "Cabang aktif dipindahkan ke Cabang A.",
+      );
+    });
+
+    it("tidak menampilkan apa pun bila flash kosong atau tidak ada", () => {
+      getHandler("success")({ detail: { page: { props: { flash: {} } } } });
+      getHandler("success")({ detail: {} });
+
+      expect(toastMock.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe("error (validation, event 'error')", () => {
     it("menampilkan error toast dari pesan error pertama, TANPA tombol retry", () => {
       getHandler("error")({

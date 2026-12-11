@@ -17,6 +17,7 @@ use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Settlement\AllocationAccess;
 use App\Services\Finances\Settlement\AllocationInput;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
@@ -109,6 +110,27 @@ class PaymentEntryService implements SubmitableService {
     }
 
     /**
+     * Cabang Payment Entry baru: cabang faktur yang dibayar (satu cabang, dapat dijangkau pengguna, tidak nonaktif; galat
+     * seragam seperti `exists`), atau tanpa faktur cabang aktif yang boleh diakses (keputusan pemilik produk 11 Desember
+     * 2026, mengubah aturan cabang aktif P3 untuk pembuatan dari faktur).
+     *
+     * Dengan faktur, cabang dari faktur menimpa nilai apa pun di `$data` (cabang tidak pernah dari input).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function resolveCreatableBranch(array $data): array {
+        $derived = app(DerivedDocumentBranch::class)->forPaymentEntry($data);
+        if ($derived === null) {
+            $this->assertBranchAccess([$data['branch_id'] ?? null], []);
+
+            return $data;
+        }
+
+        return [...$data, 'branch_id' => $derived];
+    }
+
+    /**
      * Batas cabang (Finance Fase 4, Task 10; keputusan pemilik produk 4 Desember 2026, UI-1): cabang Payment Entry dan
      * seluruh dokumen yang dibayar atau dialokasikan harus boleh diakses pengguna yang bertindak. Galat cabang
      * pembayaran selalu pada `payment_type`, isian yang tampil untuk semua jenis pembayaran.
@@ -179,31 +201,6 @@ class PaymentEntryService implements SubmitableService {
     }
 
     /**
-     * Dokumen yang ditunjuk input create/update. Diperiksa sebelum apa pun dibaca dari dokumen itu (termasuk pengisian
-     * pihak otomatis, K-2).
-     *
-     * @param  array<string, mixed>  $data
-     * @return list<array{0: string, 1: class-string, 2: mixed}>
-     */
-    private function inputDocuments(array $data): array {
-        if (($data['payment_type'] ?? null) === 'internal_transfer') {
-            return [];
-        }
-
-        $documents     = [];
-        $paymentableId = $data['paymentable']['id'] ?? null;
-        if (PaymentPartyOwnership::isFilled($paymentableId)) {
-            $class       = app(PaymentPartyOwnership::class)->invoiceClass($data['payment_type'] ?? null, $paymentableId, $data['party_type'] ?? null);
-            $documents[] = ['paymentable', $class, $paymentableId];
-        }
-        foreach (array_values($data['allocations'] ?? []) as $index => $row) {
-            $documents[] = ["allocations.{$index}.document", $this->allocationClass($data['payment_type'] ?? null), data_get($row, 'id')];
-        }
-
-        return $documents;
-    }
-
-    /**
      * Kolom pihak dan dokumen yang dibayar. `internal_transfer` tidak punya keduanya (keputusan 3 Desember 2026, R-2):
      * kolomnya dikosongkan, juga saat draft jenis lain diubah menjadi transfer internal. Jenis pihak dan jenis dokumen
      * mengikuti `party_type`, bukan arah uang: pada pengembalian dana retur keduanya berlawanan (keputusan 4 Desember
@@ -260,7 +257,7 @@ class PaymentEntryService implements SubmitableService {
     }
 
     public function create(array $data): Model {
-        $this->assertBranchAccess([$data['branch_id'] ?? null], $this->inputDocuments($data));
+        $data = $this->resolveCreatableBranch($data);
         $this->assertPartyRules($data);
 
         return DB::transaction(function () use ($data): Model {
@@ -283,14 +280,21 @@ class PaymentEntryService implements SubmitableService {
             }
 
             // Cabang tersimpan dan yang diminta: pembayaran yang menunjuk cabang lain tidak boleh diubah maupun dialihkan.
-            $this->assertBranchAccess([$locked->branch_id, \array_key_exists('branch_id', $data) ? $data['branch_id'] : $locked->branch_id], []);
-            // Cabang pembayaran tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak memindahkannya (P3).
+            $this->assertBranchAccess([$locked->branch_id], []);
+            // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang. Faktur yang dibayar menentukan
+            // cabangnya lagi (keputusan pemilik produk 11 Desember 2026); faktur yang tidak dapat dijangkau, lintas cabang,
+            // atau milik cabang nonaktif ditolak di sini juga.
             unset($data['branch_id'], $data['branch']);
+            $derivedBranch = app(DerivedDocumentBranch::class)->forPaymentEntry($data);
             $this->assertStoredLinesVisible($locked);
             $this->assertStoredBranchAccess($locked);
-            $this->assertBranchAccess([], $this->inputDocuments($data));
             $this->assertPartyRules($data);
-            $locked->fillForUpdate($this->fillRelations($data, $locked));
+            $attributes = $this->fillRelations($data, $locked);
+            // Satu-satunya jalur ganti cabang draft: cabang faktur yang dibayar (11 Desember 2026), bukan input klien.
+            if ($derivedBranch !== null) {
+                $attributes['branch_id'] = $derivedBranch;
+            }
+            $locked->fillForUpdate($attributes);
 
             return $locked;
         });

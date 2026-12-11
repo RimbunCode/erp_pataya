@@ -9,6 +9,8 @@ use App\Models\Asset\Asset;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Purchase\PurchaseReceiptService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -129,14 +131,18 @@ class PurchaseReceiptController extends Controller {
      */
     public function store(PurchaseReceiptRequest $request) {
         $data = $request->validated();
+        // Cabang mengikuti dokumen referensi (PO dan dokumen yang diretur), bukan cabang aktif; tanpa cabang referensi cabang sesi
+        // seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau cabangnya tidak dapat dijangkau pengguna.
+        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseReceipt($data);
         DB::beginTransaction();
 
-        $data['branch_id']     = $request->session()->get('currentBranch');
+        $data['branch_id']     = $referenceBranch ?? $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
 
         $purchaseReceipt = $this->service->create($data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseReceipt->branch_id);
 
         return redirect()->route('purchaseReceipts.show', $purchaseReceipt)->with('id', $purchaseReceipt->id);
     }
@@ -176,11 +182,19 @@ class PurchaseReceiptController extends Controller {
      */
     public function update(PurchaseReceiptRequest $request, PurchaseReceipt $purchaseReceipt) {
         $data = $request->validated();
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
+        unset($data['branch_id'], $data['branch']);
+        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseReceipt($data);
+        if ($referenceBranch !== null) {
+            $data['branch_id'] = $referenceBranch;
+        }
         DB::beginTransaction();
 
-        $this->service->update($purchaseReceipt, $data);
+        $updated = $this->service->update($purchaseReceipt, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
 
         return redirect()->back();
     }

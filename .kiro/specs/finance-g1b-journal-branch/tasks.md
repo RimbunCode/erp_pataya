@@ -67,6 +67,7 @@ Lint/Pint dijalankan sekali di akhir.
     - _Requirements: 2.1, 4.1; U-G1b-1, U-G1b-4_
   - [x] 3.2 Payment Entry (bentuk Fase 2 dan pelunasan), `AllocationReclassPoster` (uang muka dan nota kredit). Test alokasi lintas cabang: seluruh jurnal di cabang sumber, angka sama
     - _Requirements: 2.1; U-G1b-3_
+    - Pembaruan 11 Desember 2026 (pemilik produk, mengubah U-G1b-3): Payment Entry pembayaran faktur kini memakai cabang faktur yang dibayar (`DerivedDocumentBranch::forPaymentEntry`), bukan cabang aktif; tes alokasi lintas cabang di atas memakai Payment Entry yang cabangnya diatur langsung, jadi tetap sah untuk kasus yang tersisa (Payment Entry lama, nota kredit, uang muka). Tes controller: `DerivedBranchControllersTest`.
   - [x] 3.3 Delivery Note, Purchase Receipt (termasuk retur), Stock Entry (`item_receipt`, `item_issue`, biaya tambahan semua jenis). Test cadangan gudang dan gudang campuran
     - _Requirements: 2.1–2.2; U-G1b-7_
   - [x] 3.4 Empat jalur aset: pabrik konteks menentukan cabang sendiri lewat registry dan `AssetBranchSource` (bentuk ini disetujui pemilik produk 10 Desember 2026, menggantikan rumusan "pabrik menerima cabang dari listener"); listener tetap memilih `AssetCategoryAccount` dari lokasi aset yang sama (`$asset->branch()`). Test: penyusutan, scrap, penyesuaian, pelepasan (cabang faktur, kasus lokasi beda cabang ujung ke ujung, dan kunci posting pelepasan dikunci terhadap `PostingService`)

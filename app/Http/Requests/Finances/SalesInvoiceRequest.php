@@ -4,6 +4,7 @@ namespace App\Http\Requests\Finances;
 
 use App\Enums\DefaultsDocumentType;
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Concerns\ValidatesRowTaxRequired;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
@@ -30,6 +31,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
 
 class SalesInvoiceRequest extends BaseFormRequest {
+    use ValidatesDerivedBranch;
     use ValidatesRowTaxRequired;
 
     /**
@@ -88,6 +90,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $this->validateDerivedBranch($validator, 'forSalesInvoice');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

@@ -9,6 +9,7 @@ use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -90,7 +91,9 @@ class PurchaseReceiptToleranceGuardTest extends TestCase {
             FixedAssetItemApproved::class,
         ]);
 
-        $this->user      = User::factory()->create();
+        $this->user = User::factory()->create();
+        // PO fixture tanpa cabang hanya dapat dirujuk pengguna cabang utama (aturan cabang dokumen turunan, 11 Desember 2026).
+        $this->user->branches()->attach(Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true])->id);
         $this->supplier  = SupplierFactory::new()->create();
         $this->warehouse = WarehouseFactory::new()->create();
         $this->actingAs($this->user);

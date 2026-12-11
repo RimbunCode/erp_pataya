@@ -3,12 +3,14 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AllocationRowRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Services\Finances\Settlement\PaymentRateOverride;
@@ -18,6 +20,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 class PaymentEntryRequest extends BaseFormRequest {
+    use ValidatesDerivedBranch;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -58,7 +62,6 @@ class PaymentEntryRequest extends BaseFormRequest {
         // (Requirement 5.2, 11.1; Task 10). Selagi mati dokumen tetap wajib (D2).
         $settlement       = app(PaymentSettlementSwitch::class)->isEnabled();
         $documentRequired = $settlement ? [] : ['required_unless:payment_type,internal_transfer'];
-        $allocationClass  = $this->input('payment_type') === 'pay' ? PurchaseInvoice::class : SalesInvoice::class;
 
         return [
             'date'              => ['required', 'date'],
@@ -73,20 +76,13 @@ class PaymentEntryRequest extends BaseFormRequest {
             'currency.*'        => ['nullable'],
             'exchange_rate'     => ExchangeRateInputRules::make(allowZero: true),
             'paymentable'       => ['nullable', ...$documentRequired, 'array', $noTransferValue],
-            'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices'), function (string $attribute, mixed $value, Closure $fail): void {
-                if (! $this->canAccessPaymentable()) {
-                    $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
-                }
-            }],
-            'notes' => ['nullable', 'string'],
+            'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices')],
+            'notes'             => ['nullable', 'string'],
             // Baris alokasi draft tanpa dokumen (Task 10). Hanya id dan jumlah; aturan alokasi diperiksa service.
+            // Batas cabang faktur yang dibayar/dialokasikan ada di `after()` (`ValidatesDerivedBranch`, aturan "dapat menjangkau"
+            // keputusan 11 Desember 2026), dengan galat `exists` yang seragam.
             ...AllocationRowRules::make(
                 ['nullable', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAllocationsNotAllowed($settlement, $value, $fail)],
-                [function (string $attribute, mixed $value, Closure $fail) use ($allocationClass): void {
-                    if (! app(FinanceBranchAccess::class)->canAccessDocument($allocationClass, $value)) {
-                        $fail(__('finances/paymentEntry.errors.document_branch_forbidden'));
-                    }
-                }],
             ),
             'exchange_rate_override_reason' => ['nullable', 'string', 'max:500'],
         ];
@@ -99,7 +95,10 @@ class PaymentEntryRequest extends BaseFormRequest {
      * @return list<Closure(Validator): void>
      */
     public function after(): array {
-        return [fn (Validator $validator) => $this->checkRateOverride($validator)];
+        return [
+            fn (Validator $validator) => $this->checkDerivedBranch($validator, 'forPaymentEntry'),
+            fn (Validator $validator) => $this->checkRateOverride($validator),
+        ];
     }
 
     private function checkRateOverride(Validator $validator): void {
@@ -135,10 +134,17 @@ class PaymentEntryRequest extends BaseFormRequest {
             return true;
         }
 
-        $access = app(FinanceBranchAccess::class);
+        if (! \is_string($id)) {
+            return false;
+        }
 
-        return $access->allowedBranchIds() === null
-            || (\is_string($id) && $access->canAccessDocument(app(PaymentPartyOwnership::class)->invoiceClass($this->input('payment_type'), $id, $this->input('party_type')), $id));
+        // Faktur yang ada tetapi tidak dapat dijangkau diperlakukan sama dengan yang tidak ada (galat `exists` seragam).
+        $class  = app(PaymentPartyOwnership::class)->invoiceClass($this->input('payment_type'), $id, $this->input('party_type'));
+        $reader = app(DocumentBranchReader::class);
+        $reader->flush();
+        $read = $reader->read((new $class)->getTable(), $id);
+
+        return ! $read['exists'] || app(FinanceBranchAccess::class)->canReach($read['branch']);
     }
 
     /**

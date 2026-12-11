@@ -304,6 +304,8 @@ describe("LinkModel multi-model -- Add per sumber", () => {
     expect(axiosPost).toHaveBeenCalledWith("model", {
       model: SUB,
       with: ["unit"],
+      fields: undefined,
+      cacheMode: false,
       id: "new-id",
     });
     await waitFor(() =>
@@ -311,5 +313,38 @@ describe("LinkModel multi-model -- Add per sumber", () => {
         expect.objectContaining({ id: "new-id", thisModel: SUB }),
       ),
     );
+  });
+
+  // Lookup by-id menyaring kolom seperti daftar: baris baru dari dialog harus meminta `fields`/`cacheMode` yang sama
+  // dengan dropdown, supaya kolom tambahan yang dibaca form tetap ada pada opsi yang baru dibuat.
+  it("Add main: fetch baris baru membawa fields, with, dan cacheMode dropdown yang sama", async () => {
+    const user = userEvent.setup({ delay: null });
+    await render(
+      <LinkModel
+        model={MAIN}
+        cache
+        fields={["currency", "rate"]}
+        with={["unit"]}
+        form={<div>form-main</div>}
+        titleDialog="Tambah Main"
+        subModels={[]}
+      />,
+    );
+
+    await openDropdown(user);
+    await act(async () => {
+      await user.click(await screen.findByText("Tambah Main"));
+    });
+    await act(async () => {
+      await user.click(await screen.findByText("save-Tambah Main"));
+    });
+
+    expect(axiosPost).toHaveBeenCalledWith("model", {
+      model: MAIN,
+      with: ["unit"],
+      fields: ["currency", "rate"],
+      cacheMode: true,
+      id: "new-id",
+    });
   });
 });

@@ -292,7 +292,9 @@ final class PaymentAllocationService {
 
         $documents = [];
         foreach ($requests as $index => $request) {
-            $documents[$index] = $request['type']::query()->find($request['id'])
+            // Tanpa saringan cabang aktif: draft Payment Entry boleh menunjuk faktur cabang lain yang dapat dijangkau pengguna
+            // (keputusan 11 Desember 2026); hak akses cabangnya sudah diperiksa pemanggil (request, service, atau controller).
+            $documents[$index] = $request['type']::query()->withoutGlobalScope('branch')->find($request['id'])
                 ?? $this->reject("allocations.{$index}.document", 'document_not_found');
         }
 
@@ -381,7 +383,7 @@ final class PaymentAllocationService {
             $this->reject('paymentable', 'document_invalid');
         }
 
-        $document = $type::query()->find($payment->paymentable_id);
+        $document = $type::query()->withoutGlobalScope('branch')->find($payment->paymentable_id);
         if ($document === null) {
             $this->reject('paymentable', 'document_not_found');
         }

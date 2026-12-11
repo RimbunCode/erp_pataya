@@ -14,6 +14,7 @@ use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use App\Services\Finances\Ledger\Branch\SourceBranchSource;
 use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -76,6 +77,37 @@ final class AssetBranchSource implements SourceBranchSource {
 
     public function flush(): void {
         $this->documents->flush();
+    }
+
+    /**
+     * Apakah `$sourceType` salah satu jenis sumber aset yang cabangnya diturunkan dari lokasi aset.
+     */
+    public function handles(mixed $sourceType): bool {
+        return \is_string($sourceType) && \in_array($sourceType, $this->sourceTypes(), true);
+    }
+
+    /**
+     * Pasangan SQL dari `resolve()` untuk batas akses (bukan jurnal): subquery `EXISTS` yang benar bila aset dari sumber
+     * `$idColumn` berada di lokasi yang cabangnya termasuk `$allowedBranchIds`. Aset tanpa lokasi atau sumber yang tidak
+     * ditemukan tidak lolos (gagal-tertutup). Definisinya sama dengan `locationBranch()` mode non-historis; ubah keduanya bersama.
+     *
+     * @param  list<string>  $allowedBranchIds
+     */
+    public function constrainToBranches(Builder $exists, string $sourceType, string $idColumn, array $allowedBranchIds): void {
+        $exists->selectRaw('1')
+            ->from('assets as src_asset')
+            ->join('asset_locations as src_location', 'src_location.id', '=', 'src_asset.asset_location_id')
+            ->whereIn('src_location.branch_id', $allowedBranchIds);
+
+        match ($sourceType) {
+            (new AssetDepreciationSchedule)->getMorphClass() => $exists
+                ->join('asset_depreciation_schedules as src_row', 'src_row.asset_id', '=', 'src_asset.id')
+                ->whereColumn('src_row.id', $idColumn),
+            (new AssetValueAdjustment)->getMorphClass() => $exists
+                ->join('asset_value_adjustments as src_row', 'src_row.asset_id', '=', 'src_asset.id')
+                ->whereColumn('src_row.id', $idColumn),
+            default => $exists->whereColumn('src_asset.id', $idColumn),
+        };
     }
 
     /**

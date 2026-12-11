@@ -88,8 +88,28 @@ class LookupFinanceBypassTest extends TestCase {
             ->assertJsonPath('data.data.0.id', $this->account->id);
     }
 
+    /**
+     * 11 Desember 2026 (disetujui pemilik produk, butir E(2)): `model.datatable` juga wajib izin `select` penuh untuk
+     * model non-keuangan. Endpoint lain (`model`, `model.selectData`) tidak berubah dan tetap opt-in (Q-P2-17).
+     */
+    public function test_datatable_endpoint_requires_full_select_on_non_financial_model(): void {
+        $this->actingWith([])->postJson(route('model.datatable'), ['model' => Country::class])->assertForbidden();
+        $this->actingWith([Country::class => [true]])->postJson(route('model.datatable'), ['model' => Country::class])->assertForbidden();
+        $this->actingWith([Account::class => [false]])->postJson(route('model.datatable'), ['model' => Country::class])->assertForbidden();
+
+        $this->actingWith([Country::class => [false]])
+            ->postJson(route('model.datatable'), ['model' => Country::class])
+            ->assertOk()
+            ->assertJsonPath('data.total', 1);
+    }
+
+    public function test_dropdown_endpoints_of_non_financial_model_stay_available_without_select(): void {
+        $this->actingWith([])->postJson(route('model'), ['model' => Country::class])->assertOk()->assertJsonPath('total', 1);
+        $this->actingWith([])->postJson(route('model.selectData'), ['model' => Country::class])->assertOk();
+    }
+
     public function test_datatable_endpoint_ignores_requested_relations(): void {
-        $response = $this->actingWith([])
+        $response = $this->actingWith([Country::class => [false]])
             ->postJson(route('model.datatable'), ['model' => Country::class, 'with' => ['truncate']])
             ->assertOk();
 

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Inventory;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
-use App\Models\Core\Branch;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
@@ -13,6 +12,8 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -191,15 +192,18 @@ class DeliveryNoteController extends Controller {
     public function store(DeliveryNoteRequest $request) {
         try {
             $data = $request->validated();
+            // Cabang mengikuti dokumen referensi (SO atau Internal Order, dan dokumen yang diretur); tanpa cabang referensi
+            // cabang sesi seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau di luar akses.
+            $referenceBranch = app(DerivedDocumentBranch::class)->forDeliveryNote($data);
             DB::beginTransaction();
 
-            // branch dari session
-            $data['branch_id']     = $request->session()->get('currentBranch');
+            $data['branch_id']     = $referenceBranch ?? $request->session()->get('currentBranch');
             $data['created_by_id'] = $request->user()->id;
 
             $deliveryNote = $this->service->create($data);
 
             DB::commit();
+            app(FinanceBranchAccess::class)->followDocumentBranch($deliveryNote->branch_id);
 
             return redirect()->route('deliveryNotes.show', $deliveryNote)
                 ->with('success', 'DeliveryNote successfully created!')
@@ -238,11 +242,19 @@ class DeliveryNoteController extends Controller {
      */
     public function update(DeliveryNoteRequest $request, DeliveryNote $deliveryNote) {
         $data = $request->validated();
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
+        unset($data['branch_id'], $data['branch']);
+        $referenceBranch = app(DerivedDocumentBranch::class)->forDeliveryNote($data);
+        if ($referenceBranch !== null) {
+            $data['branch_id'] = $referenceBranch;
+        }
         DB::beginTransaction();
 
-        $this->service->update($deliveryNote, $data);
+        $updated = $this->service->update($deliveryNote, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
 
         return redirect()->back();
     }
