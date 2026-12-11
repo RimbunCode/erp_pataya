@@ -328,10 +328,10 @@ class Asset extends Model {
 
         $writeOffAmount = $this->bookValue();
 
-        // Tanggal dokumen scrap = tanggal pelepasan (hari ini dalam zona waktu penyimpanan); jurnal penghapusan memakainya
+        // Tanggal dokumen scrap = tanggal pelepasan (hari ini dalam zona waktu perusahaan); jurnal penghapusan memakainya
         // lewat `bookingDate()` (Task 11.2, 12 Desember 2026). Periode tertutup menolak sebelum status aset berubah.
-        $disposalDay = now()->toDateString();
         $periods     = app(FiscalPeriodService::class);
+        $disposalDay = $periods->documentDay(null);
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());

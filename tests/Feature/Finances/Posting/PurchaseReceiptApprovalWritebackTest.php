@@ -226,6 +226,22 @@ class PurchaseReceiptApprovalWritebackTest extends TestCase {
         $this->assertDatabaseMissing('gl_posting_statuses', ['referenceable_id' => $receipt->id]);
     }
 
+    public function test_submit_in_a_hard_closed_period_is_rejected_before_any_effect(): void {
+        [$receipt, $periods, $date] = $this->receiptDatedInThePast();
+        app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
+        $periods->resolve($periods->bookingDate($date))->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $receipt->forceFill(['code' => 'TMP-PR'])->save();
+
+        try {
+            (new PurchaseReceiptService)->submit($receipt->fresh());
+            $this->fail('Submit pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame('TMP-PR', $receipt->fresh()->code, 'Kode tidak boleh terbit.');
+    }
+
     public function test_approval_with_two_lines_posts_a_journal_per_line_amount_and_records_each_account(): void {
         [$variantA, $unitA] = $this->makeVariant();
         [$variantB, $unitB] = $this->makeVariant();

@@ -17,6 +17,7 @@ use App\Services\Asset\AssetValueAdjustmentService;
 use App\Services\Finances\Closing\Checks\DepreciationPostedCheck;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
@@ -97,46 +98,86 @@ class AssetBookingDateTest extends TestCase {
         $this->assertSame(2, $this->ledgerOf($schedule)->count());
     }
 
-    public function test_schedule_in_a_closed_period_is_skipped_with_a_message_then_posted_after_reopening(): void {
+    public function test_schedule_in_a_closed_period_is_caught_up_to_the_first_open_period_with_a_marker(): void {
         ['asset' => $asset] = $this->makeAssetWithAccounts();
         $closedDate         = now()->subDays(35)->toDateString();
         $this->switchPeriodEnforcement();
         $period = $this->periodOf($closedDate);
         $period->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
-        $closed = $this->schedule($asset, $closedDate);
-        $open   = $this->schedule($asset, now()->subDay()->toDateString());
+        $next     = FiscalPeriod::query()->where('start_date', '>', $period->start_date)->orderBy('start_date')->firstOrFail();
+        $closed   = $this->schedule($asset, $closedDate);
+        $original = $closed->fresh()->schedule_date->toDateString();
 
-        Artisan::call('assets:post-depreciation');
-        $output = Artisan::output();
-
-        $this->assertStringContainsString('dilewati', $output);
-        $this->assertStringContainsString($period->name, $output);
-        $this->assertSame(0, GlPostingStatus::query()->where('referenceable_id', $closed->id)->count(), 'Jadwal yang dilewati tidak punya baris antrean.');
-        $this->assertSame(0, $this->ledgerOf($closed)->count());
-        $this->assertPostingStatus($open, 'posted');
-
-        // Penutupan periode berikutnya tetap ditahan check selama jadwal itu belum diproses (konsisten dengan perintah).
-        $this->assertSame('fail', (new DepreciationPostedCheck)->run($period)->status);
-
-        $period->forceFill(['status' => FiscalPeriod::STATUS_OPEN])->save();
         $this->artisan('assets:post-depreciation')->assertSuccessful();
 
+        $journal = $this->journalOf($closed);
         $this->assertPostingStatus($closed, 'posted');
-        $this->assertSame($closedDate, $this->periods->businessDay($this->journalOf($closed)->transaction_date));
-        $this->assertSame('pass', (new DepreciationPostedCheck)->run($period)->status);
+        $this->assertSame($next->start_date->toDateString(), $this->periods->businessDay($journal->transaction_date), 'Dibukukan pada awal periode terbuka pertama berikutnya.');
+        $this->assertSame($next->id, $journal->fiscal_period_id);
+        $this->assertStringContainsString('catch-up', (string) $journal->description);
+        $this->assertStringContainsString($original, (string) $journal->description);
+        $this->assertSame($original, $closed->fresh()->schedule_date->toDateString(), 'schedule_date tetap asli.');
+        $this->assertSame('pass', (new DepreciationPostedCheck)->run($period)->status, 'Jadwal yang sudah dikejar dihitung terposting.');
+
+        // Idempoten: jalan kedua tidak menyusutkan lagi.
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+        $this->assertSame(1, Journal::query()->where('source_type', AssetDepreciationSchedule::class)->where('source_id', $closed->id)->count());
     }
 
-    public function test_soft_closed_period_is_skipped_because_the_command_runs_without_a_user(): void {
+    public function test_closed_january_and_open_february_schedules_of_one_asset_are_processed_oldest_first(): void {
         ['asset' => $asset] = $this->makeAssetWithAccounts();
-        $date               = now()->subDays(35)->toDateString();
         $this->switchPeriodEnforcement();
-        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
-        $schedule = $this->schedule($asset, $date);
+        $this->periodOf('2026-01-15')->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $february = $this->schedule($asset, '2026-02-10');
+        $january  = $this->schedule($asset, '2026-01-15');
+
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+
+        $this->assertSame('2026-02-01', $this->periods->businessDay($this->journalOf($january)->transaction_date));
+        $this->assertSame('2026-02-10', $this->periods->businessDay($this->journalOf($february)->transaction_date));
+        $this->assertLessThan($this->journalOf($february)->getKey(), $this->journalOf($january)->getKey(), 'Jadwal lebih lama diposting lebih dulu.');
+        $this->assertPostingStatus($january, 'posted');
+        $this->assertPostingStatus($february, 'posted');
+    }
+
+    public function test_soft_closed_period_is_caught_up_because_the_command_runs_without_a_user(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $this->switchPeriodEnforcement();
+        $this->periodOf('2026-03-10')->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $schedule = $this->schedule($asset, '2026-03-10');
+
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+
+        $this->assertSame('2026-04-01', $this->periods->businessDay($this->journalOf($schedule)->transaction_date));
+    }
+
+    public function test_schedule_without_any_period_is_caught_up_to_the_first_open_period(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $this->switchPeriodEnforcement();
+        $first    = FiscalPeriod::query()->orderBy('start_date')->firstOrFail();
+        $schedule = $this->schedule($asset, '2001-05-05');
+
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+
+        $this->assertSame($first->start_date->toDateString(), $this->periods->businessDay($this->journalOf($schedule)->transaction_date));
+        $this->assertSame('2001-05-05', $schedule->fresh()->schedule_date->toDateString());
+    }
+
+    public function test_schedule_is_skipped_with_a_warning_when_no_open_period_follows(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $this->switchPeriodEnforcement();
+        FiscalPeriod::query()->update(['status' => FiscalPeriod::STATUS_HARD_CLOSED]);
+        $schedule = $this->schedule($asset, now()->subDays(35)->toDateString());
 
         Artisan::call('assets:post-depreciation');
 
         $this->assertStringContainsString('dilewati', Artisan::output());
-        $this->assertSame(0, GlPostingStatus::query()->where('referenceable_id', $schedule->id)->count());
+        $this->assertSame(0, GlPostingStatus::query()->where('referenceable_id', $schedule->id)->count(), 'Tanpa baris antrean.');
+        $this->assertSame(0, $this->ledgerOf($schedule)->count());
+
+        FiscalPeriod::query()->update(['status' => FiscalPeriod::STATUS_OPEN]);
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+        $this->assertPostingStatus($schedule, 'posted');
     }
 
     public function test_closed_period_does_not_block_depreciation_when_enforcement_is_off(): void {
@@ -174,6 +215,22 @@ class AssetBookingDateTest extends TestCase {
 
         Event::assertDispatched(AssetScrapped::class, fn (AssetScrapped $event) => $event->approvedById === (string) $this->user->id
             && $this->periods->businessDay($event->transactionDate) === $asset->fresh()->disposal_date->toDateString());
+    }
+
+    public function test_scrap_uses_the_company_timezone_day_not_the_utc_day(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts(['is_depreciable' => true]);
+        // 20.00 UTC = 03.00 WIB hari berikutnya: hari perusahaan sudah berganti, hari UTC belum.
+        Carbon::setTestNow('2026-12-12 20:00:00');
+        $this->assertSame('Asia/Jakarta', $this->periods->companyTimezone());
+
+        try {
+            $asset->scrap();
+
+            $this->assertSame('2026-12-13', $asset->fresh()->disposal_date->toDateString());
+            $this->assertSame('2026-12-13', $this->periods->businessDay($this->journalOf($asset)->transaction_date));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_scrap_in_a_hard_closed_period_is_rejected_before_any_effect(): void {

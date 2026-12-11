@@ -40,7 +40,7 @@ final class AssetPostingContextFactory {
         private readonly ?SourceBranchRegistry $branches = null,
     ) {}
 
-    public function depreciation(AssetDepreciationSchedule $schedule, AssetCategoryAccount $accounts, CarbonInterface $transactionDate): PostingContext {
+    public function depreciation(AssetDepreciationSchedule $schedule, AssetCategoryAccount $accounts, CarbonInterface $transactionDate, ?string $description = null): PostingContext {
         return new PostingContext(
             documentType: PostingDocumentType::AssetDepreciation,
             sourceType: $schedule->getMorphClass(),
@@ -49,6 +49,7 @@ final class AssetPostingContextFactory {
             branchId: $this->branch($schedule, $transactionDate),
             amounts: ['depreciation_amount' => (float) $schedule->depreciation_amount],
             masterAccounts: $this->masters($accounts, ['depreciation_expense', 'accumulated_depreciation']),
+            description: $description,
         );
     }
 

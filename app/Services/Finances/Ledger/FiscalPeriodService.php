@@ -343,6 +343,38 @@ final class FiscalPeriodService {
     }
 
     /**
+     * Tanggal pembukuan dengan catch-up (Finance Fase 6 Task 11.2, keputusan pemilik produk 12 Desember 2026; praktik
+     * SAP/Odoo): tanggal dokumen bila periodenya dapat diposting oleh `$user`; bila tidak (periode tertutup, atau tanpa
+     * periode, dan penegakan aktif), tanggal awal periode TERBUKA pertama pada atau sesudah hari dokumen. Mengembalikan
+     * `[tanggal pembukuan, apakah dikejar]`. Tanpa periode terbuka sesudahnya, galat penolakan asli dilempar ulang.
+     *
+     * @return array{0: CarbonImmutable, 1: bool}
+     *
+     * @throws ValidationException bila tidak ada periode terbuka pada atau sesudah hari dokumen
+     */
+    public function bookingDateWithCatchUp(\DateTimeInterface|string|null $documentDate, ?User $user): array {
+        $bookingDate = $this->bookingDate($documentDate);
+
+        try {
+            $this->assertDocumentDateCanBePosted($bookingDate, $user);
+
+            return [$bookingDate, false];
+        } catch (ValidationException $e) {
+            $period = FiscalPeriod::query()
+                ->whereDate('start_date', '>=', $this->documentDay($documentDate))
+                ->where('status', FiscalPeriod::STATUS_OPEN)
+                ->orderBy('start_date')
+                ->first();
+
+            if ($period === null) {
+                throw $e;
+            }
+
+            return [$this->bookingDate($period->start_date->toDateString()), true];
+        }
+    }
+
+    /**
      * Tahun kalender berisi 12 periode bulanan, semua `open`. Idempoten: tahun yang sudah ada dikembalikan dan
      * periode yang hilang dilengkapi.
      *

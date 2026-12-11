@@ -16,6 +16,13 @@ class PostAssetDepreciationCommand extends Command {
     protected $signature   = 'assets:post-depreciation';
     protected $description = 'Posting baris AssetDepreciationSchedule yang jatuh tempo dan belum diproses ke GeneralLedger via queued Job';
 
+    /**
+     * Penanda catch-up pada keterangan jurnal: jadwal aslinya tetap tercatat di `schedule_date` baris jadwal.
+     */
+    private static function catchUpNote(AssetDepreciationSchedule $schedule): string {
+        return 'Penyusutan jadwal ' . $schedule->schedule_date->toDateString() . ' (catch-up: periode jadwal tertutup, dibukukan di periode terbuka pertama berikutnya)';
+    }
+
     public function handle(): int {
         $count   = 0;
         $failed  = 0;
@@ -35,14 +42,13 @@ class PostAssetDepreciationCommand extends Command {
                     }
 
                     // Task 11.2 (12 Desember 2026): jurnal penyusutan bertanggal `schedule_date` (bukan saat perintah
-                    // dijalankan), jadi masuk ke periode jadwalnya. Jadwal pada periode tertutup (atau tak terdefinisi) dilewati
-                    // dengan pesan, tanpa baris antrean: ia diproses lagi pada jalan berikutnya setelah periodenya dibuka
-                    // kembali, dan `DepreciationPostedCheck` menahan penutupan periode yang masih memuat jadwal belum diproses.
-                    // Perintah berjalan tanpa pengguna, jadi periode soft close pun menolak.
-                    $bookingDate = $periods->bookingDate($schedule->schedule_date);
-
+                    // dijalankan), jadi masuk ke periode jadwalnya. Jadwal pada periode tertutup (atau tak terdefinisi) dikejar
+                    // (catch-up, keputusan pemilik produk 12 Desember 2026): dibukukan pada awal periode terbuka pertama
+                    // sesudahnya dengan penanda pada keterangan jurnal; `schedule_date` tetap asli. Tanpa periode terbuka,
+                    // dilewati dengan peringatan dan tanpa baris antrean. Perintah berjalan tanpa pengguna, jadi periode soft
+                    // close pun dianggap tertutup. Urutan per aset (jadwal lama lebih dulu) tetap terjaga.
                     try {
-                        $periods->assertDocumentDateCanBePosted($bookingDate, null);
+                        [$bookingDate, $caughtUp] = $periods->bookingDateWithCatchUp($schedule->schedule_date, null);
                     } catch (ValidationException $e) {
                         $this->warn("Jadwal {$schedule->id} (" . $schedule->schedule_date->toDateString() . ') dilewati: ' . implode(' ', $e->errors()['date'] ?? [$e->getMessage()]));
                         $skipped++;
@@ -51,13 +57,13 @@ class PostAssetDepreciationCommand extends Command {
                     }
 
                     try {
-                        DB::transaction(function () use ($schedule, $bookingDate) {
+                        DB::transaction(function () use ($schedule, $bookingDate, $caughtUp) {
                             GlPostingStatus::create([
                                 'referenceable_type' => AssetDepreciationSchedule::class,
                                 'referenceable_id'   => $schedule->id,
                                 'status'             => 'pending',
                             ]);
-                            event(new AssetDepreciationDue($schedule, $bookingDate));
+                            event(new AssetDepreciationDue($schedule, $bookingDate, null, $caughtUp ? self::catchUpNote($schedule) : null));
                         });
                     } catch (Throwable $e) {
                         // Eksekusi inline (D-1 opsi C): kegagalan satu baris menggulung transaksinya, lalu dicatat sebagai

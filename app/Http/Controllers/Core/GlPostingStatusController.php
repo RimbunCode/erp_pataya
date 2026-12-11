@@ -132,7 +132,7 @@ class GlPostingStatusController extends Controller {
             // nilai pada tanggal dokumen; ulangan membawa pengguna yang menekan ulang.
             $doc instanceof AssetDepreciationSchedule => new AssetDepreciationDue(
                 schedule: $doc,
-                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->schedule_date ?? now()),
+                transactionDate: app(FiscalPeriodService::class)->bookingDateWithCatchUp($doc->schedule_date ?? now(), Auth::user())[0],
                 approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
             $doc instanceof Asset => new AssetScrapped(

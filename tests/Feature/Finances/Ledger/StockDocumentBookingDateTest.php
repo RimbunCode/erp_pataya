@@ -20,6 +20,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Services\Inventory\StockEntryService;
@@ -261,6 +262,62 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->assertInstanceOf(DeliveryNoteGeneralLedgerPostingRequested::class, $event);
         $this->assertSame($date, $this->periods->businessDay($event->transactionDate));
         $this->assertSame((string) $this->user->id, $event->approvedById);
+    }
+
+    public function test_stock_entry_issue_submitted_in_a_hard_closed_period_leaves_no_reservation_or_code(): void {
+        $date    = $this->pastDate();
+        $fixture = $this->stockedVariant(100, 10);
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $entry = StockEntry::create([
+            'code'      => 'TMP-SE',
+            'date'      => $date,
+            'type'      => 'item_issue',
+            'status'    => [FormStatus::DRAFT],
+            'branch_id' => $this->branch->id,
+        ]);
+        $entry->items()->create([
+            'item_id'             => $fixture['variant']->id,
+            'item_unit_id'        => $fixture['itemUnit']->id,
+            'conversion_factor'   => 1,
+            'quantity'            => 3,
+            'basic_rate'          => 100,
+            'source_warehouse_id' => $fixture['warehouse']->id,
+        ]);
+        $reserved = (float) Stock::query()->sum('reserved_quantity');
+
+        try {
+            app(StockEntryService::class)->submit($entry->fresh());
+            $this->fail('Submit pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame($reserved, (float) Stock::query()->sum('reserved_quantity'), 'Stok tidak boleh tercadang.');
+        $this->assertSame('TMP-SE', $entry->fresh()->code, 'Kode tidak boleh terbit.');
+    }
+
+    public function test_delivery_note_submitted_in_a_hard_closed_period_does_not_cancel_other_drafts_or_take_a_code(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $note = $this->deliveryNote($date);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['code' => 'TMP-DN']);
+        $other = $this->deliveryNote($date);
+        DB::table('delivery_notes')->where('id', $other->id)->update([
+            'status'           => json_encode(['draft']), 'created_by_id' => User::factory()->create()->id,
+            'referenceable_id' => $note->referenceable_id, 'referenceable_type' => $note->referenceable_type,
+        ]);
+
+        try {
+            app(DeliveryNoteService::class)->submit($note->fresh());
+            $this->fail('Submit pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame('TMP-DN', DB::table('delivery_notes')->where('id', $note->id)->value('code'));
+        $this->assertStringNotContainsString('canceled', (string) DB::table('delivery_notes')->where('id', $other->id)->value('status'));
     }
 
     public function test_stock_entry_is_booked_on_its_document_date_and_period(): void {

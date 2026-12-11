@@ -266,6 +266,12 @@ class StockEntryService implements SubmitableService {
     }
 
     public function submit(Model $stockEntry): mixed {
+        // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
+        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
+        // Task 11.1, review 12 Desember 2026.
+        $periods = app(FiscalPeriodService::class);
+        $periods->assertDocumentDateCanBePosted($periods->bookingDate($stockEntry->date ?? now()), Auth::user());
+
         DB::beginTransaction();
 
         $stockEntry->update([

@@ -70,7 +70,7 @@ class PostDepreciationEntry implements ShouldQueue {
             // `AssetCategoryAccount` lewat konteks; `UnresolvedAccountRoleException` dan sejenisnya
             // membuat job gagal ke `failed`.
             $outcome = app(PostingGateway::class)->post(
-                app(AssetPostingContextFactory::class)->depreciation($schedule, $accounts, Carbon::instance($event->transactionDate)),
+                app(AssetPostingContextFactory::class)->depreciation($schedule, $accounts, Carbon::instance($event->transactionDate), $event->description ?? null),
             );
 
             // Q-P2-12: jangan menimpa `skipped` (dokumen dibatalkan sebelum job berjalan) menjadi `posted`.
