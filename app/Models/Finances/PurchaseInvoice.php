@@ -11,13 +11,14 @@ use App\Models\Purchase\Supplier;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\LimitsFinanceBranch;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseInvoice extends Model {
-    use DataTable, ExposesInvoicePrintTax, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, GuardsGenericLookup, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
 
     protected $appends = [
         'withholding_amount',
@@ -46,6 +47,11 @@ class PurchaseInvoice extends Model {
         'tax_invoice_ppnbm_amount'         => 'float',
     ];
     protected static string $defaultFormatCode = '@[branch_code]/PurchaseINV-@[iiii]/@[yy]';
+
+    /** Pemilih faktur memakai izin "hanya milik sendiri" (faktur buatan pengguna saja); lihat `GuardsGenericLookup`. */
+    public static function lookupHonorsOnlyCreator(): bool {
+        return true;
+    }
 
     public function codeRelations() {
         return [

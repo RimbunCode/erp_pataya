@@ -10,6 +10,7 @@ use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Report\ReportAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Penjaga endpoint lookup umum (`ModelController` dan `dashboard.quickList`) untuk model yang memakai
@@ -27,9 +28,6 @@ final class LookupGuard {
     /** Atribut request: kelas faktur yang boleh dicari lintas cabang yang dapat dijangkau (kotak "Faktur" form Payment Entry). */
     private const ACROSS_BRANCHES = 'acrossBranchesLookup';
 
-    /** Atribut request: izin `select` faktur itu hanya "milik sendiri", jadi opt-in lintas cabang hanya memuat dokumen buatan pengguna. */
-    private const ACROSS_BRANCHES_ONLY_CREATOR = 'acrossBranchesLookupOnlyCreator';
-
     /** Faktur yang mendukung opt-in `includeGlobalBranch` lintas cabang yang dapat dijangkau. */
     private const ACROSS_BRANCHES_MODELS = [SalesInvoice::class, PurchaseInvoice::class];
 
@@ -46,30 +44,22 @@ final class LookupGuard {
      * Opt-in form Payment Entry (keputusan pemilik produk 11 Desember 2026): lookup Sales Invoice atau Purchase Invoice yang
      * meminta `includeGlobalBranch` mencari di semua cabang yang dapat dijangkau pengguna (`FinanceBranchAccess`), bukan
      * hanya cabang aktif, sama dengan daftar alokasi dan jalur simpan. Hanya untuk model yang diminta langsung dan dua
-     * jenis faktur itu; model lain mengabaikannya. Opt-in hanya sah bila pengguna punya izin `select` atas faktur itu, dan
-     * bila izinnya "hanya milik sendiri" hasilnya hanya dokumen buatannya (sama dengan daftar alokasi); tanpa izin lookup
-     * kembali ke perilaku cabang aktif (bukan 403, supaya form tetap jalan). Himpunan cabangnya tidak pernah melampaui
-     * cabang milik pengguna (atau semua cabang bagi pengguna cabang utama).
+     * jenis faktur itu; model lain mengabaikannya. Faktur adalah model terjaga (`GuardsGenericLookup`): tanpa izin `select`
+     * permintaan sudah dijawab 403 sebelum opt-in dinilai, dan bila izinnya "hanya milik sendiri" hasilnya hanya dokumen
+     * buatan pengguna (`constrain()`). Pemeriksaan izin di sini cadangan berlapis: tanpa izin opt-in tidak berlaku. Himpunan
+     * cabangnya tidak pernah melampaui cabang milik pengguna (atau semua cabang bagi pengguna cabang utama).
      */
     public static function authorizeAcrossBranches(Request $request, string $model): void {
         $allowed = $request->boolean('includeGlobalBranch') && \in_array($model, self::ACROSS_BRANCHES_MODELS, true)
             && $request->input('model') === $model && $request->user() !== null;
-        $onlyCreator = $allowed ? FinancePermission::onlyCreator($model, 'select') : null;
-        $value       = $allowed && $onlyCreator !== null ? $model : null;
-        foreach ([$request, request()] as $target) {
-            $target->attributes->set(self::ACROSS_BRANCHES, $value);
-            $target->attributes->set(self::ACROSS_BRANCHES_ONLY_CREATOR, $value !== null && $onlyCreator === true);
-        }
+        $value = $allowed && FinancePermission::onlyCreator($model, 'select') !== null ? $model : null;
+        $request->attributes->set(self::ACROSS_BRANCHES, $value);
+        request()->attributes->set(self::ACROSS_BRANCHES, $value);
     }
 
     /** Apakah query faktur ini memakai aturan "dapat menjangkau" (opt-in sah pada request lookup ini yang aktif). */
     public static function acrossBranchesFor(string $model): bool {
         return self::isActive() && request()->attributes->get(self::ACROSS_BRANCHES) === $model;
-    }
-
-    /** Opt-in lintas cabang yang sah dan izin `select`-nya hanya "milik sendiri": hanya dokumen buatan pengguna. */
-    public static function acrossBranchesOnlyCreator(string $model): bool {
-        return self::acrossBranchesFor($model) && request()->attributes->get(self::ACROSS_BRANCHES_ONLY_CREATOR) === true;
     }
 
     /** Apakah request ini sedang menjalankan endpoint lookup umum (setelah `activate()`). */
@@ -118,8 +108,14 @@ final class LookupGuard {
 
         DataTableScope::constrainToActiveBranch($query);
 
-        // Model anak: baris hanya keluar bila dokumen induknya juga boleh dilihat (izin per jenis induk dan cabang).
         $model = $query->getModel();
+        // Dokumen finance yang izinnya "hanya milik sendiri": hanya dokumen buatan pengguna (pemilih faktur, butir E(3)).
+        if (\method_exists($model, 'lookupHonorsOnlyCreator') && $model::lookupHonorsOnlyCreator()
+            && FinancePermission::onlyCreator($model::lookupPermissionModel(), 'select') === true) {
+            $query->where($model->getTable() . '.created_by_id', Auth::id());
+        }
+
+        // Model anak: baris hanya keluar bila dokumen induknya juga boleh dilihat (izin per jenis induk dan cabang).
         if (\method_exists($model, 'constrainLookupParent')) {
             $model::constrainLookupParent($query);
         }
