@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Finances;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
+use App\Http\Requests\Finances\SalesTaxInvoiceReplaceRequest;
+use App\Http\Requests\Finances\SalesTaxInvoiceRequest;
+use App\Http\Requests\Finances\TaxInvoiceCancelRequest;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
@@ -14,9 +17,12 @@ use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
+use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
+use App\Services\Finances\TaxInvoice\TaxInvoicePanel;
 use App\Services\Sales\RentalDurationService;
 use App\Utils;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -25,6 +31,13 @@ class SalesInvoiceController extends Controller {
     public function __construct(Request $request, SalesInvoiceService $service) {
         $this->service = $service;
         parent::__construct($request, SalesInvoice::class);
+    }
+
+    /**
+     * Aksi Faktur Pajak Keluaran (spek finance-tax-invoice-issue, U-FP-1) memakai izin tambahan `issue_tax_invoice`.
+     */
+    protected function enforcePermission(string $method) {
+        return \in_array($method, ['recordTaxInvoice', 'cancelTaxInvoice', 'replaceTaxInvoice'], true) ? 'issue_tax_invoice' : parent::enforcePermission($method);
     }
 
     /**
@@ -200,7 +213,38 @@ class SalesInvoiceController extends Controller {
 
                 return $salesInvoice;
             },
+            'taxInvoice' => fn () => app(TaxInvoicePanel::class)->forSales($salesInvoice),
         ]);
+    }
+
+    /**
+     * Catat Faktur Pajak Keluaran hasil Coretax (nomor dan tanggal diketik dari Coretax). Syarat dan keunikan diperiksa
+     * ulang oleh service pada baris faktur terkunci.
+     */
+    public function recordTaxInvoice(SalesTaxInvoiceRequest $request, SalesInvoice $salesInvoice, SalesInvoiceTaxInvoiceService $taxInvoices): RedirectResponse {
+        $data = $request->validated();
+        $taxInvoices->record($salesInvoice, $data['tax_invoice_transaction_code'], $data['tax_invoice_serial_number'], $data['tax_invoice_date']);
+
+        return redirect()->back()->with('success', __('finances/taxInvoice.success.recorded'));
+    }
+
+    /**
+     * Tandai Faktur Pajak aktif dibatalkan (pembatalan dilakukan dan dikonfirmasi di Coretax; ERP hanya mencatat hasilnya).
+     */
+    public function cancelTaxInvoice(TaxInvoiceCancelRequest $request, SalesInvoice $salesInvoice, SalesInvoiceTaxInvoiceService $taxInvoices): RedirectResponse {
+        $taxInvoices->markCanceled($salesInvoice, $request->validated()['reason']);
+
+        return redirect()->back()->with('success', __('finances/taxInvoice.success.canceled'));
+    }
+
+    /**
+     * Catat Faktur Pajak pengganti hasil "Ganti/Amend" di Coretax, pada faktur ini atau hasil amend dari faktur asal.
+     */
+    public function replaceTaxInvoice(SalesTaxInvoiceReplaceRequest $request, SalesInvoice $salesInvoice, SalesInvoiceTaxInvoiceService $taxInvoices): RedirectResponse {
+        $data = $request->validated();
+        $taxInvoices->recordReplacement($salesInvoice, $data['tax_invoice_transaction_code'], $data['tax_invoice_serial_number'], $data['tax_invoice_date'], $data['reason'] ?? null);
+
+        return redirect()->back()->with('success', __('finances/taxInvoice.success.replaced'));
     }
 
     /**

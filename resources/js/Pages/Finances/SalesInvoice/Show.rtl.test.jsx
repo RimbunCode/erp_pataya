@@ -35,8 +35,10 @@ const stableT = (key) => key;
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT }),
 }));
+// Props halaman bisa diubah per test (mis. prop `taxInvoice` dari server).
+const page = vi.hoisted(() => ({ props: { flash: {} } }));
 vi.mock("@inertiajs/react", () => ({
-  usePage: () => ({ props: { flash: {} } }),
+  usePage: () => page,
 }));
 
 window.route = (name, params) =>
@@ -50,8 +52,9 @@ window.route = (name, params) =>
 // diverifikasi tanpa merender FormPage asli yang berat (AppLayout, useForm,
 // dsb).
 vi.mock("@/Pages/Core/FormPage", () => ({
-  FormPage: ({ isCreate, disabled, controls, children }) => (
+  FormPage: ({ isCreate, disabled, controls, cancelNote, children }) => (
     <div data-testid="stub-form-page">
+      <div data-testid="form-page-cancel-note">{cancelNote}</div>
       <div data-testid="form-page-meta">
         {JSON.stringify({ isCreate: !!isCreate, disabled: !!disabled })}
       </div>
@@ -111,6 +114,26 @@ vi.mock("@/Pages/Finances/Components/Settlement/AllocationPanel", () => ({
   ),
 }));
 
+// Panel dan dialog Faktur Pajak diuji terpisah di Components/TaxInvoice; di sini hanya penyambungannya.
+vi.mock("@/Pages/Finances/Components/TaxInvoice/TaxInvoicePanel", () => ({
+  default: ({ isNew }) => (
+    <div data-testid="tax-invoice-panel" data-new={String(!!isNew)} />
+  ),
+}));
+vi.mock("@/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog", () => ({
+  default: ({ open, mode, url }) =>
+    open ? (
+      <div data-testid="tax-dialog" data-mode={mode} data-url={url} />
+    ) : null,
+}));
+vi.mock(
+  "@/Pages/Finances/Components/TaxInvoice/TaxInvoiceCancelDialog",
+  () => ({
+    default: ({ open, url }) =>
+      open ? <div data-testid="tax-cancel-dialog" data-url={url} /> : null,
+  }),
+);
+
 import Show from "./Show";
 
 function baseSalesInvoice(overrides = {}) {
@@ -127,6 +150,7 @@ function baseSalesInvoice(overrides = {}) {
 describe("Show (SalesInvoice)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    page.props = { flash: {} };
   });
 
   it("memasang panel alokasi hanya pada invoice yang sudah diajukan", () => {
@@ -474,6 +498,158 @@ describe("Show (SalesInvoice)", () => {
       expect(
         screen.getByText("finances.salesInvoice.actions.create_credit_note"),
       ).toBeInTheDocument();
+    });
+  });
+
+  // --- Aksi Faktur Pajak (spek finance-tax-invoice-issue, Task 3.2) ----------------
+  describe("aksi Faktur Pajak", () => {
+    const tax = (overrides = {}) => ({
+      can_record: false,
+      can_cancel: false,
+      can_replace: false,
+      active: null,
+      ...overrides,
+    });
+
+    it("menu Aksi muncul untuk faktur lunas hanya karena aksi Faktur Pajak, dan hanya aksi yang berlaku", async () => {
+      const user = userEvent.setup({ delay: null });
+      page.props = { flash: {}, taxInvoice: tax({ can_record: true }) };
+      render(
+        <Show
+          salesInvoice={baseSalesInvoice({ status: "paid" })}
+          defaultData={{}}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+
+      expect(
+        await screen.findByText("finances.taxInvoice.actions.record"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("finances.taxInvoice.actions.cancel"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("finances.taxInvoice.actions.replace"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          "finances.salesInvoice.actions.create_payment_entry",
+        ),
+      ).not.toBeInTheDocument();
+    });
+
+    it("tanpa aksi Faktur Pajak (izin tidak ada) dan faktur lunas, tidak ada menu Aksi", () => {
+      page.props = { flash: {}, taxInvoice: tax() };
+      render(
+        <Show
+          salesInvoice={baseSalesInvoice({ status: "paid" })}
+          defaultData={{}}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("faktur yang sudah dibatalkan tetap punya aksi tandai dibatalkan bila Faktur Pajak aktif", async () => {
+      const user = userEvent.setup({ delay: null });
+      page.props = { flash: {}, taxInvoice: tax({ can_cancel: true }) };
+      render(
+        <Show
+          salesInvoice={baseSalesInvoice({ status: "canceled" })}
+          defaultData={{}}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+
+      expect(
+        await screen.findByText("finances.taxInvoice.actions.cancel"),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        "can_record",
+        "finances.taxInvoice.actions.record",
+        "tax-dialog",
+        "record",
+        "salesInvoices.taxInvoice.record/9",
+      ],
+      [
+        "can_replace",
+        "finances.taxInvoice.actions.replace",
+        "tax-dialog",
+        "replace",
+        "salesInvoices.taxInvoice.replace/9",
+      ],
+      [
+        "can_cancel",
+        "finances.taxInvoice.actions.cancel",
+        "tax-cancel-dialog",
+        null,
+        "salesInvoices.taxInvoice.cancel/9",
+      ],
+    ])(
+      "%s membuka dialog yang benar dengan rute aksinya",
+      async (flag, label, testId, mode, url) => {
+        const user = userEvent.setup({ delay: null });
+        page.props = { flash: {}, taxInvoice: tax({ [flag]: true }) };
+        render(
+          <Show salesInvoice={baseSalesInvoice({ id: 9 })} defaultData={{}} />,
+        );
+
+        await user.click(
+          screen.getByRole("button", { name: /core.form.actions/ }),
+        );
+        await user.click(await screen.findByText(label));
+
+        const dialog = screen.getByTestId(testId);
+        expect(dialog).toHaveAttribute("data-url", url);
+        if (mode) {
+          expect(dialog).toHaveAttribute("data-mode", mode);
+        }
+      },
+    );
+
+    it("pengingat di dialog batal faktur hanya ada bila ada Faktur Pajak aktif", () => {
+      const { unmount } = render(
+        <Show salesInvoice={baseSalesInvoice()} defaultData={{}} />,
+      );
+      expect(
+        screen.queryByTestId("tax-invoice-cancel-note"),
+      ).not.toBeInTheDocument();
+      unmount();
+
+      page.props = {
+        flash: {},
+        taxInvoice: tax({ active: { serial_number: "010.000-26.00000001" } }),
+      };
+      render(<Show salesInvoice={baseSalesInvoice()} defaultData={{}} />);
+      expect(screen.getByTestId("tax-invoice-cancel-note")).toHaveTextContent(
+        "finances.taxInvoice.cancel_invoice_note",
+      );
+    });
+
+    it("memasang panel Faktur Pajak: baru pada mode create, tersimpan pada mode edit", () => {
+      const { unmount } = render(<Show salesInvoice={null} defaultData={{}} />);
+      expect(screen.getByTestId("tax-invoice-panel")).toHaveAttribute(
+        "data-new",
+        "true",
+      );
+      unmount();
+
+      render(<Show salesInvoice={baseSalesInvoice()} defaultData={{}} />);
+      expect(screen.getByTestId("tax-invoice-panel")).toHaveAttribute(
+        "data-new",
+        "false",
+      );
     });
   });
 });

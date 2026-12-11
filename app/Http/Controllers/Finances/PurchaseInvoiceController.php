@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finances;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
+use App\Http\Requests\Finances\PurchaseTaxInvoiceRequest;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\PurchaseOrder;
@@ -15,7 +16,10 @@ use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
+use App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService;
+use App\Services\Finances\TaxInvoice\TaxInvoicePanel;
 use App\Utils;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -24,6 +28,13 @@ class PurchaseInvoiceController extends Controller {
     public function __construct(Request $request, PurchaseInvoiceService $service) {
         $this->service = $service;
         parent::__construct($request, PurchaseInvoice::class);
+    }
+
+    /**
+     * Aksi Faktur Pajak Masukan (spek finance-tax-invoice-issue, U-FP-1) memakai izin tambahan `record_tax_invoice`.
+     */
+    protected function enforcePermission(string $method) {
+        return $method === 'recordTaxInvoice' ? 'record_tax_invoice' : parent::enforcePermission($method);
     }
 
     /**
@@ -184,7 +195,19 @@ class PurchaseInvoiceController extends Controller {
                 return $purchaseInvoice;
             },
             'fixedAssets' => $fixedAssets,
+            'taxInvoice'  => fn () => app(TaxInvoicePanel::class)->forPurchase($purchaseInvoice),
         ]);
+    }
+
+    /**
+     * Catat atau ubah Faktur Pajak Masukan dari dokumen pemasok. Syarat dan keunikan diperiksa ulang oleh service pada baris
+     * faktur terkunci.
+     */
+    public function recordTaxInvoice(PurchaseTaxInvoiceRequest $request, PurchaseInvoice $purchaseInvoice, PurchaseInvoiceTaxInvoiceService $taxInvoices): RedirectResponse {
+        $data = $request->validated();
+        $taxInvoices->record($purchaseInvoice, $data['tax_invoice_transaction_code'], $data['tax_invoice_serial_number'], $data['tax_invoice_date']);
+
+        return redirect()->back()->with('success', __('finances/taxInvoice.success.input_recorded'));
     }
 
     /**

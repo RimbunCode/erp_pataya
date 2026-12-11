@@ -726,6 +726,7 @@ const FormPage = memo(
       defaultValues,
       deleteable = true,
       banner,
+      cancelNote,
       printable: _printable,
       usePasswordConfirmationForDelete,
       primaryKey = "id",
@@ -1365,6 +1366,7 @@ const FormPage = memo(
                     <AlertDialogDescription>
                       {t("core.form.confirmation_cancel.subtitle")}
                     </AlertDialogDescription>
+                    {cancelNote}
                     <AlertDialogFooter>
                       <AlertDialogCancel
                         className="h-8"

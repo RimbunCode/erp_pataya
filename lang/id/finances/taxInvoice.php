@@ -1,6 +1,76 @@
 <?php
 
 return [
+    // Layar Faktur Pajak (spek finance-tax-invoice-issue, Task 3). Nomor dan tanggal selalu diketik dari Coretax.
+    'title'   => 'Faktur Pajak',
+    'actions' => [
+        'record'       => 'Catat Faktur Pajak',
+        'cancel'       => 'Tandai Faktur Pajak dibatalkan',
+        'replace'      => 'Catat Faktur Pajak pengganti',
+        'record_input' => 'Catat Faktur Pajak Masukan',
+        'edit_input'   => 'Ubah Faktur Pajak Masukan',
+        'close'        => 'Batal',
+        'saving'       => 'Menyimpan...',
+    ],
+    'fields' => [
+        'transaction_code' => 'Kode Transaksi',
+        'serial_number'    => 'Nomor Faktur Pajak',
+        'serial_hint'      => 'Angka, titik, dan tanda hubung, maksimal 32 karakter.',
+        'date'             => 'Tanggal Faktur Pajak',
+        'reason'           => 'Alasan',
+        'reason_optional'  => 'Alasan (opsional)',
+    ],
+    'dialog' => [
+        'record' => [
+            'title'       => 'Catat Faktur Pajak',
+            'description' => 'Ketik nomor dan tanggal Faktur Pajak yang sudah terbit di Coretax. ERP tidak membuat nomor dan tidak menghubungi Coretax.',
+            'confirm'     => 'Catat',
+        ],
+        'replace' => [
+            'title'       => 'Catat Faktur Pajak pengganti',
+            'description' => 'Ketik nomor dan tanggal Faktur Pajak pengganti hasil "Ganti/Amend" di Coretax. Faktur Pajak lama ditandai diganti dan nomornya tetap tersimpan.',
+            'confirm'     => 'Catat pengganti',
+            'replaces'    => 'Yang diganti: :serial',
+            'replaces_on' => 'Yang diganti: :serial (pada faktur :invoice)',
+        ],
+        'cancel' => [
+            'title'       => 'Tandai Faktur Pajak dibatalkan',
+            'description' => 'Pembatalan dilakukan dan dikonfirmasi (termasuk konfirmasi pembeli) di Coretax. ERP hanya mencatat hasilnya. Nomor yang dibatalkan tidak dapat dipakai lagi.',
+            'confirm'     => 'Tandai dibatalkan',
+            'serial'      => 'Faktur Pajak: :serial',
+        ],
+        'input' => [
+            'title'       => 'Faktur Pajak Masukan',
+            'description' => 'Ketik nomor dan tanggal dari dokumen Faktur Pajak pemasok. DPP dan PPN dihitung dari faktur pembelian.',
+            'confirm'     => 'Simpan',
+        ],
+        'estimate'       => 'Perkiraan DPP :dpp dan PPN :ppn (:currency)',
+        'estimate_base'  => 'Perkiraan dalam :currency dengan kurs faktur: DPP :dpp dan PPN :ppn',
+        'period_warning' => 'Tanggal faktur berada pada bulan sebelum bulan berjalan. Bila masa itu sudah dilaporkan di SPT Masa PPN, perlu pembetulan SPT. ERP tidak tahu apakah SPT sudah dilaporkan.',
+    ],
+    'cancel_invoice_note' => 'Faktur ini punya Faktur Pajak aktif (:serial). Membatalkan faktur tidak membatalkan Faktur Pajak. Batalkan atau ganti Faktur Pajak di Coretax, lalu catat hasilnya lewat menu Aksi (Tandai Faktur Pajak dibatalkan atau Catat Faktur Pajak pengganti).',
+    'panel'               => [
+        'none'          => 'Faktur Pajak belum dicatat.',
+        'active'        => 'Faktur Pajak aktif',
+        'history'       => 'Riwayat',
+        'legacy'        => 'Nomor :serial tercatat pada faktur ini sebelum ada riwayat (data lama), sehingga tidak dapat ditandai dibatalkan atau diganti dari sini.',
+        'replaces'      => 'Mengganti :serial',
+        'replaced_by'   => 'Diganti oleh :serial',
+        'other_invoice' => 'Faktur asal: :invoice',
+        'columns'       => [
+            'serial'   => 'Nomor',
+            'kind'     => 'Jenis',
+            'status'   => 'Status',
+            'date'     => 'Tanggal',
+            'dpp'      => 'DPP',
+            'ppn'      => 'PPN',
+            'reason'   => 'Alasan',
+            'recorded' => 'Dicatat',
+            'code'     => 'Kode',
+        ],
+    ],
+    'kind'             => ['normal' => 'Normal', 'replacement' => 'Pengganti'],
+    'status'           => ['active' => 'Aktif', 'canceled' => 'Dibatalkan', 'replaced' => 'Diganti'],
     'transaction_code' => [
         'options' => [
             '01' => '01 - Penyerahan yang terutang PPN (selain kode 04-09)',
@@ -12,5 +82,27 @@ return [
             '09' => '09 - Penyerahan Aset (Pasal 16D)',
             '10' => '10 - Penyerahan dengan Tarif Lain',
         ],
+    ],
+    // Aksi Faktur Pajak hasil Coretax (spek finance-tax-invoice-issue). ERP hanya mencatat hasilnya.
+    'errors' => [
+        'status_not_allowed'  => 'Faktur Pajak hanya dapat dicatat pada faktur yang sudah disetujui dan belum dibatalkan.',
+        'is_return'           => 'Faktur retur tidak dapat diberi Faktur Pajak.',
+        'already_recorded'    => 'Faktur Pajak sudah tercatat.',
+        'serial_format'       => 'Nomor Faktur Pajak hanya boleh berisi angka, titik, dan tanda hubung, paling banyak 32 karakter.',
+        'serial_duplicate'    => 'Nomor Faktur Pajak ini sudah pernah dicatat.',
+        'code_invalid'        => 'Kode transaksi Faktur Pajak tidak valid.',
+        'date_before_invoice' => 'Tanggal Faktur Pajak tidak boleh sebelum tanggal faktur (:date).',
+        'date_in_future'      => 'Tanggal Faktur Pajak tidak boleh sesudah hari ini.',
+        'zero_ppn'            => 'Faktur ini tidak punya PPN. Faktur Pajak hanya dapat dicatat dengan kode transaksi 07 atau 08.',
+        'no_active'           => 'Faktur ini tidak punya Faktur Pajak aktif.',
+        'no_history'          => 'Faktur Pajak pada faktur ini tidak punya riwayat (data lama), sehingga tidak dapat ditandai dibatalkan atau diganti dari sini.',
+        'no_replace_target'   => 'Tidak ada Faktur Pajak aktif yang dapat diganti pada faktur ini atau faktur asal revisinya.',
+        'ambiguous_target'    => 'Lebih dari satu Faktur Pajak aktif ditemukan pada faktur asal revisi ini, sehingga yang diganti tidak dapat ditentukan.',
+    ],
+    'success' => [
+        'recorded'       => 'Faktur Pajak dicatat.',
+        'canceled'       => 'Faktur Pajak ditandai dibatalkan.',
+        'replaced'       => 'Faktur Pajak pengganti dicatat.',
+        'input_recorded' => 'Faktur Pajak Masukan dicatat.',
     ],
 ];

@@ -48,8 +48,10 @@ const stableT = (key) => key;
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT }),
 }));
+// Props halaman bisa diubah per test (mis. prop `taxInvoice` dari server).
+const page = vi.hoisted(() => ({ props: { flash: {} } }));
 vi.mock("@inertiajs/react", () => ({
-  usePage: () => ({ props: { flash: {} } }),
+  usePage: () => page,
 }));
 
 window.route = (name, params) =>
@@ -138,6 +140,19 @@ vi.mock("@/Pages/Finances/Components/Settlement/AllocationPanel", () => ({
   ),
 }));
 
+// Panel dan dialog Faktur Pajak diuji terpisah di Components/TaxInvoice; di sini hanya penyambungannya.
+vi.mock("@/Pages/Finances/Components/TaxInvoice/TaxInvoicePanel", () => ({
+  default: ({ isNew }) => (
+    <div data-testid="tax-invoice-panel" data-new={String(!!isNew)} />
+  ),
+}));
+vi.mock("@/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog", () => ({
+  default: ({ open, mode, url }) =>
+    open ? (
+      <div data-testid="tax-dialog" data-mode={mode} data-url={url} />
+    ) : null,
+}));
+
 import Show from "./Show";
 
 function basePurchaseInvoice(overrides = {}) {
@@ -154,6 +169,7 @@ function basePurchaseInvoice(overrides = {}) {
 describe("Show (PurchaseInvoice)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    page.props = { flash: {} };
   });
 
   it("memasang panel alokasi hanya pada invoice yang sudah diajukan", () => {
@@ -599,6 +615,97 @@ describe("Show (PurchaseInvoice)", () => {
           "finances.purchaseInvoice.actions.create_debit_note",
         ),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  // --- Aksi Faktur Pajak Masukan (spek finance-tax-invoice-issue, Task 3.2) -----------
+  describe("aksi Faktur Pajak Masukan", () => {
+    it("menu Aksi muncul untuk faktur lunas hanya karena can_record, memberi label catat atau ubah", async () => {
+      const user = userEvent.setup({ delay: null });
+      page.props = {
+        flash: {},
+        taxInvoice: { can_record: true, active: null },
+      };
+      const { unmount } = render(
+        <Show
+          purchaseInvoice={basePurchaseInvoice({ status: "paid" })}
+          defaultData={{}}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+      expect(
+        await screen.findByText("finances.taxInvoice.actions.record_input"),
+      ).toBeInTheDocument();
+      unmount();
+
+      page.props = {
+        flash: {},
+        taxInvoice: { can_record: true, active: { serial_number: "010" } },
+      };
+      render(
+        <Show
+          purchaseInvoice={basePurchaseInvoice({ status: "paid" })}
+          defaultData={{}}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+      expect(
+        await screen.findByText("finances.taxInvoice.actions.edit_input"),
+      ).toBeInTheDocument();
+    });
+
+    it("tanpa izin (can_record false) dan faktur lunas, tidak ada menu Aksi", () => {
+      page.props = { flash: {}, taxInvoice: { can_record: false } };
+      render(
+        <Show
+          purchaseInvoice={basePurchaseInvoice({ status: "paid" })}
+          defaultData={{}}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("aksi membuka dialog mode input dengan rute catat", async () => {
+      const user = userEvent.setup({ delay: null });
+      page.props = {
+        flash: {},
+        taxInvoice: { can_record: true, active: null },
+      };
+      render(
+        <Show
+          purchaseInvoice={basePurchaseInvoice({ id: 4 })}
+          defaultData={{}}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+      await user.click(
+        await screen.findByText("finances.taxInvoice.actions.record_input"),
+      );
+
+      const dialog = screen.getByTestId("tax-dialog");
+      expect(dialog).toHaveAttribute("data-mode", "input");
+      expect(dialog).toHaveAttribute(
+        "data-url",
+        "purchaseInvoices.taxInvoice.record/4",
+      );
+    });
+
+    it("memasang panel Faktur Pajak", () => {
+      render(<Show purchaseInvoice={basePurchaseInvoice()} defaultData={{}} />);
+      expect(screen.getByTestId("tax-invoice-panel")).toHaveAttribute(
+        "data-new",
+        "false",
+      );
     });
   });
 });

@@ -311,11 +311,12 @@ return [
                 'unexplained'  => 'Belum terjelaskan',
             ],
             'faktur' => [
-                'title'      => 'Rekonsiliasi Faktur Pajak',
-                'faktur'     => 'PPN pada Faktur Pajak (faktur penjualan bertanggal pada masa ini)',
-                'ledger'     => 'PPN Keluaran di jurnal masa ini',
-                'difference' => 'Selisih (Faktur Pajak dikurangi jurnal)',
-                'cause'      => [
+                'title'           => 'Rekonsiliasi Faktur Pajak',
+                'faktur'          => 'PPN pada Faktur Pajak (faktur penjualan bertanggal pada masa ini)',
+                'ledger'          => 'PPN Keluaran di jurnal masa ini',
+                'difference'      => 'Selisih (Faktur Pajak dikurangi jurnal)',
+                'not_issued_hint' => 'Faktur Pajak dicatat dari halaman detail Sales Invoice (menu Aksi, Catat Faktur Pajak) dengan nomor dan tanggal dari Coretax.',
+                'cause'           => [
                     'not_issued' => 'Faktur Pajak belum diterbitkan untuk faktur yang pajaknya sudah dijurnal',
                     'not_split'  => 'Faktur Pajak ada, tetapi pajaknya tidak dipisah di jurnal manapun (mis. faktur sebelum cutover)',
                     'timing'     => 'Beda masa: tanggal faktur dan tanggal jurnal jatuh di bulan yang berbeda',

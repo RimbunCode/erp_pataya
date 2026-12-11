@@ -1,6 +1,76 @@
 <?php
 
 return [
+    // Tax Invoice screens (spec finance-tax-invoice-issue, Task 3). The number and date are always typed from Coretax.
+    'title'   => 'Tax Invoice',
+    'actions' => [
+        'record'       => 'Record Tax Invoice',
+        'cancel'       => 'Mark Tax Invoice as canceled',
+        'replace'      => 'Record replacement Tax Invoice',
+        'record_input' => 'Record Input Tax Invoice',
+        'edit_input'   => 'Edit Input Tax Invoice',
+        'close'        => 'Cancel',
+        'saving'       => 'Saving...',
+    ],
+    'fields' => [
+        'transaction_code' => 'Transaction Code',
+        'serial_number'    => 'Tax Invoice Number',
+        'serial_hint'      => 'Digits, dots, and hyphens, up to 32 characters.',
+        'date'             => 'Tax Invoice Date',
+        'reason'           => 'Reason',
+        'reason_optional'  => 'Reason (optional)',
+    ],
+    'dialog' => [
+        'record' => [
+            'title'       => 'Record Tax Invoice',
+            'description' => 'Type the number and date of the Tax Invoice already issued in Coretax. The ERP does not create numbers and does not contact Coretax.',
+            'confirm'     => 'Record',
+        ],
+        'replace' => [
+            'title'       => 'Record replacement Tax Invoice',
+            'description' => 'Type the number and date of the replacement Tax Invoice created with "Replace/Amend" in Coretax. The old Tax Invoice is marked replaced and its number stays on record.',
+            'confirm'     => 'Record replacement',
+            'replaces'    => 'Replaces: :serial',
+            'replaces_on' => 'Replaces: :serial (on invoice :invoice)',
+        ],
+        'cancel' => [
+            'title'       => 'Mark Tax Invoice as canceled',
+            'description' => 'The cancellation is done and confirmed (including the buyer\'s confirmation) in Coretax. The ERP only records the result. A canceled number cannot be used again.',
+            'confirm'     => 'Mark as canceled',
+            'serial'      => 'Tax Invoice: :serial',
+        ],
+        'input' => [
+            'title'       => 'Input Tax Invoice',
+            'description' => 'Type the number and date from the supplier\'s Tax Invoice document. DPP and VAT are calculated from the purchase invoice.',
+            'confirm'     => 'Save',
+        ],
+        'estimate'       => 'Estimated DPP :dpp and VAT :ppn (:currency)',
+        'estimate_base'  => 'Estimate in :currency at the invoice rate: DPP :dpp and VAT :ppn',
+        'period_warning' => 'The invoice date falls in a month before the current month. If that period was already reported in the VAT return, the return needs a correction. The ERP does not know whether it was reported.',
+    ],
+    'cancel_invoice_note' => 'This invoice has an active Tax Invoice (:serial). Canceling the invoice does not cancel the Tax Invoice. Cancel or replace the Tax Invoice in Coretax, then record the result from the Actions menu (Mark Tax Invoice as canceled or Record replacement Tax Invoice).',
+    'panel'               => [
+        'none'          => 'No Tax Invoice recorded yet.',
+        'active'        => 'Active Tax Invoice',
+        'history'       => 'History',
+        'legacy'        => 'Number :serial was recorded on this invoice before history existed (legacy data), so it cannot be marked canceled or replaced from here.',
+        'replaces'      => 'Replaces :serial',
+        'replaced_by'   => 'Replaced by :serial',
+        'other_invoice' => 'Source invoice: :invoice',
+        'columns'       => [
+            'serial'   => 'Number',
+            'kind'     => 'Type',
+            'status'   => 'Status',
+            'date'     => 'Date',
+            'dpp'      => 'DPP',
+            'ppn'      => 'VAT',
+            'reason'   => 'Reason',
+            'recorded' => 'Recorded',
+            'code'     => 'Code',
+        ],
+    ],
+    'kind'             => ['normal' => 'Normal', 'replacement' => 'Replacement'],
+    'status'           => ['active' => 'Active', 'canceled' => 'Canceled', 'replaced' => 'Replaced'],
     'transaction_code' => [
         'options' => [
             '01' => '01 - Standard VAT-liable Supply (excl. codes 04-09)',
@@ -12,5 +82,27 @@ return [
             '09' => '09 - Asset Disposal (Article 16D)',
             '10' => '10 - Supply with Other Rate',
         ],
+    ],
+    // Tax invoice actions recorded from Coretax (spec finance-tax-invoice-issue). The ERP only records the outcome.
+    'errors' => [
+        'status_not_allowed'  => 'A tax invoice can only be recorded on an invoice that is approved and not canceled.',
+        'is_return'           => 'A return invoice cannot have a tax invoice.',
+        'already_recorded'    => 'The tax invoice is already recorded.',
+        'serial_format'       => 'The tax invoice number may only contain digits, dots, and hyphens, up to 32 characters.',
+        'serial_duplicate'    => 'This tax invoice number has already been recorded.',
+        'code_invalid'        => 'The tax invoice transaction code is not valid.',
+        'date_before_invoice' => 'The tax invoice date cannot be before the invoice date (:date).',
+        'date_in_future'      => 'The tax invoice date cannot be after today.',
+        'zero_ppn'            => 'This invoice has no VAT. A tax invoice can only be recorded with transaction code 07 or 08.',
+        'no_active'           => 'This invoice has no active tax invoice.',
+        'no_history'          => 'The tax invoice on this invoice has no history (legacy data), so it cannot be marked canceled or replaced from here.',
+        'no_replace_target'   => 'There is no active tax invoice to replace on this invoice or on the invoice it was amended from.',
+        'ambiguous_target'    => 'More than one active tax invoice was found on the amended-from invoices, so the one to replace cannot be determined.',
+    ],
+    'success' => [
+        'recorded'       => 'Tax invoice recorded.',
+        'canceled'       => 'Tax invoice marked as canceled.',
+        'replaced'       => 'Replacement tax invoice recorded.',
+        'input_recorded' => 'Input tax invoice recorded.',
     ],
 ];

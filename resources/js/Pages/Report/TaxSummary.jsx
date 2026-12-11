@@ -166,6 +166,16 @@ function Faktur({ faktur, numberFormat }) {
           <AmountRows lines={lines} numberFormat={numberFormat} />
         </tbody>
       </table>
+      {/* Petunjuk saja (Requirement 6.6): label sebab dan hitungan tidak berubah, dan Rekap tidak diberi aksi. */}
+      {faktur.components.some((part) => part.key === "not_issued") && (
+        <p
+          role="note"
+          data-testid="tax-summary-not-issued-hint"
+          className="border-t px-3 py-2 text-xs text-muted-foreground"
+        >
+          {t("report.finance.tax_summary.faktur.not_issued_hint")}
+        </p>
+      )}
     </section>
   );
 }

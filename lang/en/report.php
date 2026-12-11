@@ -311,11 +311,12 @@ return [
                 'unexplained'  => 'Unexplained',
             ],
             'faktur' => [
-                'title'      => 'Tax Invoice Reconciliation',
-                'faktur'     => 'VAT on Tax Invoices (sales invoices dated in this period)',
-                'ledger'     => 'Output VAT in the journals of this period',
-                'difference' => 'Difference (Tax Invoices minus journals)',
-                'cause'      => [
+                'title'           => 'Tax Invoice Reconciliation',
+                'faktur'          => 'VAT on Tax Invoices (sales invoices dated in this period)',
+                'ledger'          => 'Output VAT in the journals of this period',
+                'difference'      => 'Difference (Tax Invoices minus journals)',
+                'not_issued_hint' => 'Record the Tax Invoice from the Sales Invoice detail page (Actions menu, Record Tax Invoice) using the number and date from Coretax.',
+                'cause'           => [
                     'not_issued' => 'Tax Invoice not yet issued for invoices whose tax is already journalized',
                     'not_split'  => 'Tax Invoice exists, but its tax is not split in any journal (e.g. invoices before the cutover)',
                     'timing'     => 'Period mismatch: the invoice date and the journal date fall in different months',

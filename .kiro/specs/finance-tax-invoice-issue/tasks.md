@@ -2,7 +2,7 @@
 
 ## Overview
 
-Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); yang terbuka hanya U-FP-18 (tanggal dan nomor Faktur Pajak pengganti, untuk akuntan). Belum ada task yang dikerjakan.
+Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); yang terbuka hanya U-FP-18 (tanggal dan nomor Faktur Pajak pengganti, untuk akuntan). Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026; Task 0.2 menunggu akuntan.
 
 Urutan pengerjaan:
 
@@ -27,44 +27,44 @@ Urutan pengerjaan:
   - [x] 0.1 U-FP-1 sampai U-FP-17 diputuskan 11 Desember 2026 (jawaban langsung di chat; disetujui pemilik produk): U-FP-2 nomor diketik dari Coretax, U-FP-7 dan U-FP-8 mengikuti mekanisme Coretax (aksi tandai dibatalkan dan catat pengganti), U-FP-14 cabang aktif, sisanya sesuai rekomendasi. Dicatat di `requirements.md`, `design.md`, dan `docs/prd/finance-decision-log.md`; Fase 6 Task 11.3 dan PRD 18.5 butir 2 ditutup lewat U-FP-3
   - [ ] 0.2 U-FP-18 (tanggal dan nomor Faktur Pajak pengganti): tanyakan ke akuntan/konsultan pajak; sampai dijawab dipakai rekomendasi A. Catat jawabannya dan ubah Task 1.3 bila berbeda
 
-- [ ] 1. Backend Sales Invoice: Faktur Pajak keluaran
-  - [ ] 1.1 Migration dan model `sales_invoice_tax_invoices` (`SalesInvoiceTaxInvoice`), relasi dari `SalesInvoice`; konstanta status pasca-persetujuan di satu tempat bersama dengan `TaxSummaryBuilder` (perilaku Rekap tidak berubah)
+- [x] 1. Backend Sales Invoice: Faktur Pajak keluaran
+  - [x] 1.1 Migration dan model `sales_invoice_tax_invoices` (`SalesInvoiceTaxInvoice`), relasi dari `SalesInvoice`; konstanta status pasca-persetujuan di satu tempat bersama dengan `TaxSummaryBuilder` (perilaku Rekap tidak berubah)
     - _Requirements: 1.4, 3.2, 4.2, 4.5_
-  - [ ] 1.2 `SalesInvoiceTaxInvoiceService::record()`: kunci baris, cabang aktif, syarat status/retur/sudah tercatat, batas tanggal, normalisasi dan format nomor, keunikan (riwayat dan kolom faktur termasuk soft-delete, tangkap pelanggaran unik), nilai dari `TaxInvoiceAmounts`, PPN 0 kecuali 07/08, tulis riwayat dan kolom lewat query builder, audit. Periksa apakah template judul command-search dan `HaveTransactionsSyncService` membaca kolom Faktur Pajak; bila ya, panggil sinkronisasinya manual. Docblock `assignTaxInvoice()`: tidak dipakai aplikasi (U-FP-2)
+  - [x] 1.2 `SalesInvoiceTaxInvoiceService::record()`: kunci baris, cabang aktif, syarat status/retur/sudah tercatat, batas tanggal, normalisasi dan format nomor, keunikan (riwayat dan kolom faktur termasuk soft-delete, tangkap pelanggaran unik), nilai dari `TaxInvoiceAmounts`, PPN 0 kecuali 07/08, tulis riwayat dan kolom lewat query builder, audit. Periksa apakah template judul command-search dan `HaveTransactionsSyncService` membaca kolom Faktur Pajak; bila ya, panggil sinkronisasinya manual. Docblock `assignTaxInvoice()`: tidak dipakai aplikasi (U-FP-2)
     - _Requirements: 1.1-1.8, 2.2-2.6, 3.1, 4.10, 4.11_ (U-FP-2, U-FP-3, U-FP-4, U-FP-5, U-FP-6, U-FP-16, U-FP-17)
-  - [ ] 1.3 `markCanceled()` dan `recordReplacement()` (sasaran pada faktur sendiri atau rantai amend, kunci urut id, cabang kedua faktur, status riwayat dan tautan, kolom faktur asal dikosongkan, audit). Batas tanggal dan keunikan nomor pengganti mengikuti U-FP-18 (sementara rekomendasi A)
+  - [x] 1.3 `markCanceled()` dan `recordReplacement()` (sasaran pada faktur sendiri atau rantai amend, kunci urut id, cabang kedua faktur, status riwayat dan tautan, kolom faktur asal dikosongkan, audit). Batas tanggal dan keunikan nomor pengganti mengikuti U-FP-18 (sementara rekomendasi A)
     - _Requirements: 4.1-4.7, 4.12, 3.1, 3.2_ (U-FP-7, U-FP-8, U-FP-9, U-FP-18)
-  - [ ] 1.4 Izin `issue_tax_invoice`, `enforcePermission`, tiga request (bukan `BaseFormRequest`), tiga rute `POST` dengan parameter `{salesInvoice}`, aksi controller dengan flash; prop `taxInvoice` di `show()`. Periksa apakah peran bawaan mendapat izin baru otomatis; catat untuk catatan deploy
+  - [x] 1.4 Izin `issue_tax_invoice`, `enforcePermission`, tiga request (bukan `BaseFormRequest`), tiga rute `POST` dengan parameter `{salesInvoice}`, aksi controller dengan flash; prop `taxInvoice` di `show()`. Periksa apakah peran bawaan mendapat izin baru otomatis; catat untuk catatan deploy
     - _Requirements: 2.1, 2.2, 2.7, 2.8, 6.1, 6.2_ (U-FP-1, U-FP-10, U-FP-14)
-  - [ ] 1.5 `amendExcludedColumns()` kedua faktur mengecualikan kolom Faktur Pajak; pastikan riwayat tidak ikut disalin oleh `Submitable::amend()` dan amend tidak membuat pengganti
+  - [x] 1.5 `amendExcludedColumns()` kedua faktur mengecualikan kolom Faktur Pajak; pastikan riwayat tidak ikut disalin oleh `Submitable::amend()` dan amend tidak membuat pengganti
     - _Requirements: 4.6, 4.9_
-  - [ ] 1.6 Tes `SalesTaxInvoiceRecordTest`, `SalesTaxInvoiceCancelReplaceTest`, `TaxInvoiceAmendTest` (kasus di design); jalankan juga `TaxInvoiceAssignmentTest` dan `TaxSummaryPostingEngineTest`
+  - [x] 1.6 Tes `SalesTaxInvoiceRecordTest`, `SalesTaxInvoiceCancelReplaceTest`, `TaxInvoiceAmendTest` (kasus di design); jalankan juga `TaxInvoiceAssignmentTest` dan `TaxSummaryPostingEngineTest`
     - _Requirements: 8.1, 8.2, 8.5_
 
-- [ ] 2. Backend Purchase Invoice: Faktur Pajak masukan
-  - [ ] 2.1 `PurchaseInvoiceTaxInvoiceService::record()` (catat dan ubah), izin `record_tax_invoice`, request, rute `POST /purchaseInvoices/{purchaseInvoice}/tax-invoice`, prop `taxInvoice` di `show()`
+- [x] 2. Backend Purchase Invoice: Faktur Pajak masukan
+  - [x] 2.1 `PurchaseInvoiceTaxInvoiceService::record()` (catat dan ubah), izin `record_tax_invoice`, request, rute `POST /purchaseInvoices/{purchaseInvoice}/tax-invoice`, prop `taxInvoice` di `show()`
     - _Requirements: 5.1-5.5, 2.2-2.8, 3.1_ (U-FP-1, U-FP-9, U-FP-13)
-  - [ ] 2.2 Pembatalan Purchase Invoice mengosongkan kolom Faktur Pajak sesudah semua pemeriksaan penolakan, dengan audit
+  - [x] 2.2 Pembatalan Purchase Invoice mengosongkan kolom Faktur Pajak sesudah semua pemeriksaan penolakan, dengan audit
     - _Requirements: 5.6, 3.1_ (U-FP-13)
-  - [ ] 2.3 Tes `PurchaseTaxInvoiceRecordTest`
+  - [x] 2.3 Tes `PurchaseTaxInvoiceRecordTest`
     - _Requirements: 8.3, 8.5_
 
-- [ ] 3. Layar
-  - [ ] 3.1 `TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx` di `resources/js/Pages/Finances/Components/TaxInvoice/`
+- [x] 3. Layar
+  - [x] 3.1 `TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx` di `resources/js/Pages/Finances/Components/TaxInvoice/`
     - _Requirements: 6.2, 6.3, 4.1_
-  - [ ] 3.2 `SalesInvoice/Show.jsx` (menu Aksi diperluas, tiga aksi, panel, pengingat pada dialog batal faktur) dan `PurchaseInvoice/Show.jsx` (aksi masukan, panel)
+  - [x] 3.2 `SalesInvoice/Show.jsx` (menu Aksi diperluas, tiga aksi, panel, pengingat pada dialog batal faktur) dan `PurchaseInvoice/Show.jsx` (aksi masukan, panel)
     - _Requirements: 6.1, 6.3, 4.8_
-  - [ ] 3.3 Daftar Sales/Purchase Invoice: kolom dan saringan status Faktur Pajak (saringan kosong/tidak kosong yang ada, atau kolom turunan; catat pilihan di sini)
+  - [x] 3.3 Daftar Sales/Purchase Invoice: kolom dan saringan status Faktur Pajak (saringan kosong/tidak kosong yang ada, atau kolom turunan; catat pilihan di sini)
     - _Requirements: 6.4_
-  - [ ] 3.4 Teks id/en
+  - [x] 3.4 Teks id/en
     - _Requirements: 6.5_
-  - [ ] 3.5 Tes `.rtl.test.jsx` untuk komponen baru dan tambahan di kedua `Show`
+  - [x] 3.5 Tes `.rtl.test.jsx` untuk komponen baru dan tambahan di kedua `Show`
     - _Requirements: 8.4_
 
-- [ ] 4. Rekap Pajak
-  - [ ] 4.1 Kunci teks baru untuk petunjuk "Faktur Pajak dicatat dari halaman Sales Invoice" (`lang/id/report.php`, `lang/en/report.php`), tampil dekat sebab `not_issued`; label sebab yang ada tidak diubah; perhitungan tidak berubah
+- [x] 4. Rekap Pajak
+  - [x] 4.1 Kunci teks baru untuk petunjuk "Faktur Pajak dicatat dari halaman Sales Invoice" (`lang/id/report.php`, `lang/en/report.php`), tampil dekat sebab `not_issued`; label sebab yang ada tidak diubah; perhitungan tidak berubah
     - _Requirements: 6.6, 7.2_ (U-FP-14)
-  - [ ] 4.2 Tes tambahan `TaxSummaryReportTest`: aktif dihitung terbit, ditandai batal dihitung belum diterbitkan, pengganti tetap pada masa tanggal faktur
+  - [x] 4.2 Tes tambahan `TaxSummaryReportTest`: aktif dihitung terbit, ditandai batal dihitung belum diterbitkan, pengganti tetap pada masa tanggal faktur
     - _Requirements: 7.2, 8.2_
 
 - [ ] 5. Checkpoint putaran 1
@@ -88,3 +88,32 @@ Urutan pengerjaan:
 
 - Fase 5 Task 15 (rekonsiliasi Faktur Pajak Masukan) tidak termasuk spek ini (U-FP-15).
 - File yang diubah dicatat per task saat selesai.
+
+### Berkas yang diubah, tahap A (11 Desember 2026)
+
+- 1.1: `database/migrations/2026_12_11_100001_create_sales_invoice_tax_invoices_table.php`, `app/Models/Finances/SalesInvoiceTaxInvoice.php`, `app/Models/Finances/SalesInvoice.php` (relasi `taxInvoices`), `app/Services/Finances/TaxInvoice/TaxInvoiceRules.php` (konstanta status pasca-persetujuan bersama), `app/Services/Report/Finance/TaxSummaryBuilder.php` (hanya memakai konstanta bersama).
+- 1.2: `app/Services/Finances/TaxInvoice/SalesInvoiceTaxInvoiceService.php`, `app/Listeners/Core/Audit/RecordAuditLog.php`, `lang/id|en/finances/taxInvoice.php`, `app/Services/Finances/SalesInvoiceService.php` (docblock). Temuan: hook `saved` `LinkModel` (`HaveTransactionsSyncService`, `CommandSearchIndexService`) tidak membaca kolom Faktur Pajak, jadi tidak ada sinkronisasi manual.
+- 1.3: `SalesInvoiceTaxInvoiceService` (`markCanceled`, `recordReplacement`, `replacementTarget`).
+- 1.4: `app/Http/Controllers/Finances/SalesInvoiceController.php`, `app/Http/Requests/Finances/SalesTaxInvoiceRequest.php`, `SalesTaxInvoiceReplaceRequest.php`, `TaxInvoiceCancelRequest.php`, `routes/web.php`, `app/Services/Finances/TaxInvoice/TaxInvoicePanel.php`. Peran bawaan: lihat catatan deploy di `.superpowers/sdd/p5r16/report-a.md`.
+- 1.5: `app/Models/Finances/SalesInvoice.php`, `app/Models/Finances/PurchaseInvoice.php`, `app/Traits/Submitable.php` (hook `amendExcludedRelations()`).
+- 1.6: `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceRecordTest.php`, `SalesTaxInvoiceCancelReplaceTest.php`, `TaxInvoiceAmendTest.php`, `tests/Support/BuildsTaxInvoiceFixtures.php`.
+- 2.1: `app/Services/Finances/TaxInvoice/PurchaseInvoiceTaxInvoiceService.php`, `app/Http/Requests/Finances/PurchaseTaxInvoiceRequest.php`, `app/Http/Controllers/Finances/PurchaseInvoiceController.php`, `routes/web.php`, `TaxInvoicePanel.php`.
+- 2.2: `app/Services/Finances/PurchaseInvoiceService.php` (`cancel()` dan docblock `recordTaxInvoice()`).
+- 2.3: `tests/Feature/Finances/TaxInvoice/PurchaseTaxInvoiceRecordTest.php`.
+- 4.1: `lang/id/report.php`, `lang/en/report.php` (kunci `report.finance.tax_summary.faktur.not_issued_hint`; belum ditampilkan, menunggu layar tahap B).
+- 4.2: `tests/Feature/Report/Finance/TaxSummaryReportTest.php`.
+
+### Berkas yang diubah, tahap B (11 Desember 2026)
+
+- 3.1: `resources/js/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx`, `formatAmount.js`. Submit dialog memanggil `stopPropagation` agar tidak ikut men-submit form FormPage di atasnya (event React menembus portal).
+- 3.2: `resources/js/Pages/Finances/SalesInvoice/Show.jsx`, `PurchaseInvoice/Show.jsx` (menu Aksi diperluas dengan aksi Faktur Pajak; item Pembayaran dan Nota tetap hanya untuk status valid), `resources/js/Pages/Core/FormPage.jsx` (prop `cancelNote`), `resources/js/Pages/Report/TaxSummary.jsx` (petunjuk dekat sebab `not_issued`, label dan hitungan tidak berubah).
+- 3.3 (pilihan dicatat): tidak ada kolom turunan baru. Daftar memakai kolom `tax_invoice_serial_number`, `tax_invoice_date`, `tax_invoice_transaction_code` yang sudah terdaftar di model kedua faktur dan saringan kosong/tidak kosong yang sudah ada di `FilterItem2` (kolom nomor kosong = belum ada Faktur Pajak).
+- 3.4: `lang/id/finances/taxInvoice.php`, `lang/en/finances/taxInvoice.php` (satu tempat dengan pesan backend; design 3.4 disesuaikan).
+- 3.5: `Components/TaxInvoice/TaxInvoiceDialog.rtl.test.jsx`, `TaxInvoiceCancelDialog.rtl.test.jsx`, `TaxInvoicePanel.rtl.test.jsx`, tambahan di `SalesInvoice/Show.rtl.test.jsx`, `PurchaseInvoice/Show.rtl.test.jsx`, `Report/TaxSummary.rtl.test.jsx`.
+
+### Perbaikan review p5r16 (11 Desember 2026)
+
+- I-1: `app/Services/Finances/TaxInvoice/TaxInvoicePanel.php` (hari bisnis untuk tanggal masukan). Tes: `tests/Feature/Finances/TaxInvoice/TaxInvoicePanelTest.php`.
+- I-2: `app/Models/Finances/SalesInvoiceTaxInvoice.php` (`GuardsInvoiceChildLookup`, `templateLink()`; dua method kustom dihapus). Tes: `SalesTaxInvoiceLookupTest.php`.
+- M-1: `TaxInvoicePanel.php` (`can_replace` memeriksa cabang faktur sasaran). Tes di `TaxInvoicePanelTest.php`.
+- M-2: komentar alasan di `SalesInvoiceTaxInvoiceService::lockFamily()`.

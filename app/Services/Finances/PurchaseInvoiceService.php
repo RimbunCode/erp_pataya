@@ -6,6 +6,7 @@ use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
+use App\Events\Core\AuditableModelSaved;
 use App\Events\Core\DocumentSubmitted;
 use App\Events\Finances\PurchaseInvoiceGeneralLedgerPostingRequested;
 use App\Events\Purchase\Invoice\PurchaseInvoiceReturnStatusChanged;
@@ -47,6 +48,7 @@ use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
+use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
@@ -1091,9 +1093,20 @@ class PurchaseInvoiceService implements SubmitableService {
                 event(new PurchaseOrderBillStatusRecalculationRequested($purchaseInvoice->purchaseOrder, $purchaseInvoice->returnAgainst));
             }
 
+            // Faktur Pajak Masukan dikosongkan sesudah semua pemeriksaan penolakan lolos (spek finance-tax-invoice-issue,
+            // U-FP-13); nilai lamanya masuk audit.
+            $taxColumns    = array_keys(TaxInvoiceRules::emptyColumns());
+            $taxBefore     = $purchaseInvoice->only($taxColumns);
+            $hadTaxInvoice = ! empty($purchaseInvoice->tax_invoice_serial_number);
+
             $purchaseInvoice->update([
                 'status' => FormStatus::CANCELED,
+                ...($hadTaxInvoice ? TaxInvoiceRules::emptyColumns() : []),
             ]);
+
+            if ($hadTaxInvoice) {
+                event(new AuditableModelSaved($purchaseInvoice, 'tax_invoice_input_cleared', $taxBefore, TaxInvoiceRules::emptyColumns()));
+            }
         });
 
         return $purchaseInvoice;
@@ -1110,6 +1123,9 @@ class PurchaseInvoiceService implements SubmitableService {
      * karena Faktur Pajak Masukan diterbitkan pihak lain, bukan sistem ini.
      *
      * PPnBM belum didukung (Requirement 4 belum diimplementasi di spec ini), tax_invoice_ppnbm_amount tetap 0.
+     *
+     * Tidak dipakai aplikasi: aksi antarmuka memakai `TaxInvoice\PurchaseInvoiceTaxInvoiceService` (spek
+     * finance-tax-invoice-issue, Requirement 5). Method ini dibiarkan untuk tes yang ada.
      *
      * @param  string  $transactionCode  salah satu dari TaxInvoiceSerialAllocator::TRANSACTION_CODES
      */

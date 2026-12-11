@@ -11,6 +11,7 @@ use App\Services\Finances\InListLimit;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Query\Builder;
@@ -55,8 +56,8 @@ final class TaxSummaryBuilder {
     private const CHUNK            = 500;
     private const SIDE_SQL         = "CASE WHEN si.id IS NOT NULL THEN 'sales' WHEN pi.id IS NOT NULL THEN 'purchase' ELSE 'other' END";
 
-    /** Status faktur pasca-persetujuan (sama dengan `DocumentCoverageMatrix`); faktur `canceled` tidak termasuk. */
-    private const POST_APPROVAL = [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID, FormStatus::OVERDUE, FormStatus::RETURNED];
+    /** Status faktur pasca-persetujuan: satu daftar bersama dengan aksi Faktur Pajak (`TaxInvoiceRules::POST_APPROVAL`). */
+    private const POST_APPROVAL = TaxInvoiceRules::POST_APPROVAL;
 
     /** @var array{0: ?string, 1: int}|null */
     private ?array $base = null;

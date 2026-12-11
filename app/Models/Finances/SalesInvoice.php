@@ -238,9 +238,11 @@ class SalesInvoice extends Model {
      * Izin tambahan: menambah baris di luar dokumen sumber (ItemVariant/Asset bebas) --
      * harga/pajak baris itu berasal dari input (spec delivery-note-sales-invoice-off-source-items).
      * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (U-10-2; `InvoiceRateOverride`).
+     * `issue_tax_invoice`: mencatat, menandai dibatalkan, dan mencatat pengganti Faktur Pajak Keluaran hasil Coretax
+     * (spek finance-tax-invoice-issue, U-FP-1).
      */
     protected static function extraPermissions(): array {
-        return ['manage_off_source_items', 'override_exchange_rate'];
+        return ['manage_off_source_items', 'override_exchange_rate', 'issue_tax_invoice'];
     }
 
     protected static function loadRelationsOnShow() {
@@ -303,6 +305,13 @@ class SalesInvoice extends Model {
         return $this->hasMany(SalesInvoiceItem::class);
     }
 
+    /**
+     * Riwayat Faktur Pajak Keluaran faktur ini. Tidak ikut disalin saat amend (`amendExcludedRelations()`).
+     */
+    public function taxInvoices() {
+        return $this->hasMany(SalesInvoiceTaxInvoice::class, 'sales_invoice_id');
+    }
+
     public function customer() {
         return $this->belongsTo(Customer::class);
     }
@@ -353,7 +362,21 @@ class SalesInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id'];
+        return [
+            'tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id',
+            // Faktur Pajak dibuat di Coretax untuk dokumen asal; revisi tidak membawanya (nomor unik; spek finance-tax-invoice-issue, Requirement 4.9).
+            'tax_invoice_transaction_code', 'tax_invoice_serial_number', 'tax_invoice_date',
+            'tax_invoice_dpp_amount', 'tax_invoice_ppn_amount', 'tax_invoice_ppnbm_amount',
+        ];
+    }
+
+    /**
+     * Riwayat Faktur Pajak punya indeks unik pada nomor dan tertaut ke dokumen asal; tidak boleh direplikasi ke revisi.
+     *
+     * @return array<int, string>
+     */
+    protected function amendExcludedRelations(): array {
+        return ['taxInvoices'];
     }
 
     /**
