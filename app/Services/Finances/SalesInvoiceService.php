@@ -1037,6 +1037,10 @@ class SalesInvoiceService implements SubmitableService {
      * PPnBM belum didukung (data model kategori tax barang mewah -- Requirement 4 --
      * belum diimplementasi di spec ini), jadi tax_invoice_ppnbm_amount tetap 0.
      *
+     * Tidak dipakai aplikasi: aksi antarmuka mencatat nomor yang diketik dari Coretax lewat
+     * `TaxInvoice\SalesInvoiceTaxInvoiceService` (spek finance-tax-invoice-issue, U-FP-2) dan tidak memakai alokator nomor
+     * ini. Method ini tidak menulis riwayat Faktur Pajak; dibiarkan hanya untuk tes yang ada.
+     *
      * @param  string  $transactionCode  salah satu dari TaxInvoiceSerialAllocator::TRANSACTION_CODES
      */
     public function assignTaxInvoice(SalesInvoice $salesInvoice, string $transactionCode, string $statusCode = '0'): SalesInvoice {
