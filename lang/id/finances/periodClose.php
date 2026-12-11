@@ -191,7 +191,7 @@ return [
             'no_balance'    => 'Tidak ada saldo mata uang asing pada akhir periode; revaluasi tidak diperlukan.',
             'pass'          => 'Revaluasi FX belum terealisasi periode ini lengkap: tidak ada penyesuaian yang tersisa.',
             'fail'          => ':count pos mata uang asing masih perlu disesuaikan; posting revaluasi FX belum terealisasi periode ini.',
-            'missing_rates' => 'Kurs closing bertanggal akhir periode belum diisi untuk :count mata uang; isi di halaman Kurs lalu periksa ulang.',
+            'missing_rates' => 'Kurs closing pada atau sebelum akhir periode (dalam batas umur kurs) belum ada untuk :count mata uang; isi di halaman Kurs lalu periksa ulang.',
         ],
         'previous_periods_closed' => [
             'name'         => 'Periode sebelumnya tertutup',

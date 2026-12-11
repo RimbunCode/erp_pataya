@@ -10,6 +10,7 @@ use App\Exceptions\Finances\DuplicatePostingException;
 use App\Exceptions\Finances\NoExchangeRateException;
 use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Finances\Account;
+use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\FxRevaluationLine;
@@ -19,6 +20,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Closing\Exceptions\RevaluationException;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\FxEngine;
@@ -60,8 +62,14 @@ use Throwable;
  * tepat sesudah diposting, `preview()` tidak menemukan penyesuaian lagi (dasar keselarasan `FxRevaluationPostedCheck`).
  * Selisih positif (didebit pada akun pos) diakui ke `unrealized_fx_gain`, negatif ke `unrealized_fx_loss`.
  *
- * Fail-closed (tidak menebak nilai): kurs `closing` harus bertanggal tepat akhir periode (kurs lebih lama dari hari itu
- * tidak dipakai diam-diam; mata uangnya dilaporkan tanpa kurs dan menahan posting); akun kas/bank dan dokumen yang nilai
+ * Kurs penutup (U-6-28, diubah 12 Desember 2026): kurs `closing` TERBARU bertanggal pada atau sebelum akhir periode,
+ * dalam batas `fx_max_age_days` (IAS 21 / PSAK 10; praktik Odoo, ERPNext, SAP), sehingga akhir periode di akhir pekan
+ * atau hari libur tanpa kurs resmi tidak menahan penutupan. Tanggal kurs yang dipakai dicatat pada
+ * `fx_revaluation_lines.rate_date`, pratinjau (`rateDates`, peringatan bila bukan akhir periode), dan audit log. Kurs
+ * bertanggal sesudah akhir periode tidak pernah dipakai.
+ *
+ * Fail-closed (tidak menebak nilai): kurs yang lebih lama dari batas umur, atau tidak ada, dilaporkan sebagai mata uang
+ * tanpa kurs dan menahan posting; akun kas/bank dan dokumen yang nilai
  * bersih baris aktifnya tanpa jumlah asing tidak nol (selain jurnal revaluasi sendiri, baris penyerapan pembulatan
  * pelunasan, dan pasangan baris yang saling meniadakan) dilaporkan tidak dapat direvaluasi dan dilewati (U-6-30); peran
  * `unrealized_fx_*` yang belum dipetakan, serta pembalikan revaluasi periode sebelumnya yang masih tertunda, menahan posting.
@@ -125,14 +133,15 @@ final class FxRevaluationService {
         $day   = CarbonImmutable::createFromFormat('!Y-m-d', $asOf, $this->periods->companyTimezone());
         $end   = $this->periods->storageDayStart($asOf, 1);
         $rates = [];
-        $rate  = function (string $currency) use (&$rates, $day, $type, $base, $asOf): ?array {
+        // Kurs penutup = kurs terbaru bertanggal pada atau sebelum akhir periode dalam batas `fx_max_age_days` (U-6-28,
+        // 12 Desember 2026); `ExchangeRateService` tidak pernah memakai kurs bertanggal sesudah `$day`. Tanggal yang
+        // benar-benar dipakai dicatat per mata uang.
+        $rate = function (string $currency) use (&$rates, $day, $type, $base): ?array {
             if (! \array_key_exists($currency, $rates)) {
                 $rates[$currency] = null;
                 try {
-                    $conversion = $this->fx->convert('1', $currency, $base, $day, $type);
-                    if ($conversion->rateDate->toDateString() === $asOf) {
-                        $rates[$currency] = ['stored' => (string) $conversion->storedRate, 'inverse' => $conversion->inverse, 'rate' => $conversion->rate, 'date' => $asOf];
-                    }
+                    $conversion       = $this->fx->convert('1', $currency, $base, $day, $type);
+                    $rates[$currency] = ['stored' => (string) $conversion->storedRate, 'inverse' => $conversion->inverse, 'rate' => $conversion->rate, 'date' => $conversion->rateDate->toDateString()];
                 } catch (NoExchangeRateException) {
                     // Tanpa kurs: dilaporkan pada `missingCurrencies`.
                 }
@@ -209,6 +218,11 @@ final class FxRevaluationService {
         usort($positions, fn (array $a, array $b): int => [$a['kind'], $a['currency'], $a['key']] <=> [$b['kind'], $b['currency'], $b['key']]);
         $missingCurrencies = array_keys($missing);
         sort($missingCurrencies);
+        $rateDates = [];
+        foreach ($positions as $position) {
+            $rateDates[$position['currency']] = $position['rate_date'];
+        }
+        ksort($rateDates);
 
         return new RevaluationPreview(
             $period,
@@ -224,6 +238,8 @@ final class FxRevaluationService {
             $skipped,
             $next?->start_date->toDateString(),
             $next?->name,
+            $rateDates,
+            max(0, (int) app(SettingsService::class)->getForRead(FinanceSetting::class)->fx_max_age_days),
         );
     }
 
@@ -292,7 +308,7 @@ final class FxRevaluationService {
                 throw RevaluationException::because($blocker, ['period' => $locked->name, 'roles' => implode(', ', $preview->unmappedRoles)]);
             }
             if ($preview->missingCurrencies !== []) {
-                throw RevaluationException::because('missing_rates', ['currencies' => implode(', ', $preview->missingCurrencies), 'date' => $preview->asOf]);
+                throw RevaluationException::because('missing_rates', ['currencies' => implode(', ', $preview->missingCurrencies), 'date' => $preview->asOf, 'days' => $preview->rateMaxAgeDays]);
             }
             if ($fingerprint !== null && ! hash_equals($preview->fingerprint(), $fingerprint)) {
                 throw RevaluationException::because('preview_changed');
@@ -365,6 +381,7 @@ final class FxRevaluationService {
                 'lines'             => \count($pending),
                 'total_gain'        => $preview->totalGain(),
                 'total_loss'        => $preview->totalLoss(),
+                'rate_dates'        => $preview->rateDates,
                 'actor_id'          => $actor?->getKey(),
             ]));
 

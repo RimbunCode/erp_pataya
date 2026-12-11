@@ -308,11 +308,100 @@ class FxRevaluationServiceTest extends TestCase {
 
     // ------------------------------------------------------------------ penolakan dan idempotensi
 
-    public function test_rate_must_be_dated_on_the_period_end_and_missing_currencies_block_posting(): void {
+    /**
+     * U-6-28 (diubah 12 Desember 2026): kurs penutup = kurs `closing` terbaru pada atau sebelum akhir periode dalam batas
+     * `fx_max_age_days`. 31 Januari 2026 jatuh pada hari Sabtu, jadi kurs hari Jumat (30 Januari) yang dipakai. Tes lama
+     * "kurs harus bertanggal tepat akhir periode" sengaja dilonggarkan oleh keputusan itu; perilaku tanpa kurs tetap gagal tertutup.
+     */
+    public function test_a_rate_dated_exactly_the_period_end_is_used_without_a_warning(): void {
         $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $this->closingRate('15600', '2026-01-30');
+
+        $preview = $this->service->preview($this->period('2026-01'));
+
+        $this->assertSame('15700.00000000', $this->sole($preview->positions)['rate']);
+        $this->assertSame(['USD' => '2026-01-31'], $preview->rateDates);
+        $this->assertSame([], $preview->staleRates());
+    }
+
+    public function test_the_latest_earlier_closing_rate_is_used_recorded_and_audited_when_the_period_end_has_none(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15600', '2026-01-28');
         $this->closingRate('15700', '2026-01-30');
         $period = $this->period('2026-01');
 
+        $preview  = $this->service->preview($period);
+        $position = $this->sole($preview->positions);
+        $this->assertSame(['15700.00000000', '2026-01-30', '200000.0000'], [$position['rate'], $position['rate_date'], $position['adjustment']]);
+        $this->assertSame(['USD' => '2026-01-30'], $preview->staleRates());
+        $this->assertSame(7, $preview->rateMaxAgeDays);
+        $this->assertTrue($preview->canPost());
+
+        $audited = null;
+        Event::listen(AuditableModelSaved::class, function (AuditableModelSaved $event) use (&$audited): void {
+            if ($event->action === FxRevaluationService::ACTION_POSTED) {
+                $audited = $event->dataAfter;
+            }
+        });
+        $revaluation = $this->service->post($period, $this->user, $preview->fingerprint());
+
+        $line = $revaluation->lines()->sole();
+        $this->assertSame('2026-01-30', $line->rate_date->toDateString());
+        $this->assertSame(['USD' => '2026-01-30'], $audited['rate_dates'] ?? null);
+        // Tanggal akhir periode tetap menjadi tanggal revaluasi dan jurnal.
+        $this->assertSame('2026-01-31', $revaluation->as_of_date->toDateString());
+
+        // Pemeriksaan penutupan selaras: lulus sesudah posting dengan kurs yang lebih lama.
+        $this->assertTrue($this->service->preview($period)->isComplete());
+        $this->assertSame('pass', app(FxRevaluationPostedCheck::class)->run($period)->status);
+    }
+
+    public function test_a_posted_revaluation_keeps_its_rate_date_when_a_newer_rate_is_entered_later(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700', '2026-01-30');
+        $period      = $this->period('2026-01');
+        $revaluation = $this->service->post($period, $this->user);
+
+        $this->closingRate('15800');
+
+        $this->assertSame('2026-01-30', $revaluation->lines()->sole()->rate_date->toDateString());
+        $this->assertSame('15700000.0000', app(PartyLedgerService::class)->balance(['type' => Customer::class, 'id' => $this->customerId], '2026-01-31'));
+    }
+
+    public function test_a_rate_exactly_at_the_maximum_age_is_used_and_an_older_one_blocks_posting(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $period = $this->period('2026-01');
+
+        // Batas bawaan 7 hari: 24 Januari masih dipakai, 23 Januari tidak.
+        $this->closingRate('15700', '2026-01-24');
+        $this->assertSame([], $this->service->preview($period)->missingCurrencies);
+        $this->assertSame(['USD' => '2026-01-24'], $this->service->preview($period)->rateDates);
+
+        DB::table('exchange_rates')->where('rate_type', 'closing')->update(['rate_date' => '2026-01-23']);
+        $preview = $this->service->preview($period);
+        $this->assertSame(['USD'], $preview->missingCurrencies);
+        $this->assertFalse($preview->canPost());
+        $this->assertSame('fail', app(FxRevaluationPostedCheck::class)->run($period)->status);
+
+        try {
+            $this->service->post($period, $this->user);
+            $this->fail('Kurs lebih lama dari batas umur harus menahan posting.');
+        } catch (RevaluationException $e) {
+            $this->assertSame('missing_rates', $e->reason);
+        }
+        $this->assertSame(0, FxRevaluation::query()->count());
+    }
+
+    public function test_no_closing_rate_or_only_a_rate_after_the_period_end_blocks_posting(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $period = $this->period('2026-01');
+
+        $this->assertSame(['USD'], $this->service->preview($period)->missingCurrencies, 'Tanpa kurs.');
+
+        // Kurs bertanggal sesudah akhir periode tidak pernah dipakai, juga kurs tipe lain pada tanggal itu.
+        $this->closingRate('15900', '2026-02-01');
+        $this->makeRate('USD', 'IDR', '15650', '2026-01-31', RateType::Transaction);
         $preview = $this->service->preview($period);
         $this->assertSame(['USD'], $preview->missingCurrencies);
         $this->assertFalse($preview->canPost());
@@ -320,6 +409,31 @@ class FxRevaluationServiceTest extends TestCase {
         $this->expectException(RevaluationException::class);
         $this->expectExceptionMessage('USD');
         $this->service->post($period, $this->user);
+    }
+
+    public function test_a_rate_after_the_period_end_is_ignored_when_an_earlier_one_exists(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700', '2026-01-30');
+        $this->closingRate('15900', '2026-02-02');
+
+        $position = $this->sole($this->service->preview($this->period('2026-01'))->positions);
+
+        $this->assertSame(['15700.00000000', '2026-01-30'], [$position['rate'], $position['rate_date']]);
+    }
+
+    public function test_a_rerevaluation_after_reversal_uses_the_newly_entered_rate_and_its_date(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700', '2026-01-30');
+        $period = $this->period('2026-01');
+        $first  = $this->service->post($period, $this->user);
+
+        $this->service->reverse($first, $this->user, 'koreksi kurs');
+        $this->closingRate('15800');
+        $second = $this->service->post($period, $this->user);
+
+        $this->assertSame('100000.0000', $second->total_gain);
+        $this->assertSame('2026-01-31', $second->lines()->sole()->rate_date->toDateString());
+        $this->assertSame('2026-01-30', $first->lines()->sole()->rate_date->toDateString());
     }
 
     public function test_second_posting_of_the_same_period_is_refused_until_the_first_is_reversed(): void {

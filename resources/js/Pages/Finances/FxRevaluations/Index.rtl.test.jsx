@@ -96,6 +96,7 @@ const position = (overrides = {}) => ({
   target_base: "15700000.0000",
   adjustment: "200000.0000",
   rate: "15700.00000000",
+  rate_date: "2026-01-31",
   ...overrides,
 });
 
@@ -109,6 +110,9 @@ const previewOf = (overrides = {}) => ({
   blockers: [],
   unmapped_roles: [],
   missing_currencies: [],
+  rate_max_age_days: 7,
+  rate_dates: { USD: "2026-01-31" },
+  stale_rates: {},
   skipped_advances: 0,
   total_gain: "200000.0000",
   total_loss: "0.0000",
@@ -217,6 +221,35 @@ describe("Finances/FxRevaluations/Index", () => {
     expect(cells[2]).toHaveTextContent("-");
     expect(cells[3]).toHaveTextContent("-");
     expect(screen.getByTestId("position-row")).not.toHaveTextContent("SI-001");
+  });
+
+  it("shows the rate date and no warning when the rate is dated the period end", () => {
+    renderPage({ preview: previewOf() });
+
+    expect(screen.getByTestId("position-rate-date")).toHaveTextContent(
+      "2026-01-31",
+    );
+    expect(screen.queryByTestId("stale-rates")).not.toBeInTheDocument();
+  });
+
+  it("warns which earlier-dated closing rate is used for the period end", () => {
+    renderPage({
+      preview: previewOf({
+        rate_dates: { USD: "2026-01-30" },
+        stale_rates: { USD: "2026-01-30" },
+        positions: [position({ rate_date: "2026-01-30" })],
+      }),
+    });
+
+    const warning = screen.getByTestId("stale-rates");
+    expect(warning).toHaveTextContent(
+      "finances.fxRevaluation.preview.stale_rates",
+    );
+    expect(warning).toHaveTextContent("USD (2026-01-30)");
+    expect(warning).toHaveTextContent("2026-01-31");
+    expect(screen.getByTestId("position-rate-date")).toHaveTextContent(
+      "2026-01-30",
+    );
   });
 
   it("explains blockers and missing rates and disables posting", () => {
