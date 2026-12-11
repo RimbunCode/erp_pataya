@@ -127,26 +127,27 @@ function AmountRows({ lines, numberFormat }) {
   ));
 }
 
-// Rekonsiliasi Faktur Pajak (Requirement 8.2): jumlah sebab selisih sama dengan selisihnya.
-function Faktur({ faktur, numberFormat }) {
+// Rekonsiliasi Faktur Pajak (Requirement 8.2): jumlah sebab selisih sama dengan selisihnya. `scope` memilih kelompok
+// teks: "faktur" (Faktur Pajak keluaran, penjualan) atau "faktur_input" (Faktur Pajak Masukan, pembelian; Task 15).
+function Faktur({ faktur, numberFormat, scope = "faktur" }) {
   const { t } = useLaravelReactI18n();
-  const title = t("report.finance.tax_summary.faktur.title");
+  const title = t(`report.finance.tax_summary.${scope}.title`);
   const lines = [
     [
       "faktur",
-      t("report.finance.tax_summary.faktur.faktur"),
+      t(`report.finance.tax_summary.${scope}.faktur`),
       faktur.faktur,
       true,
     ],
     [
       "ledger",
-      t("report.finance.tax_summary.faktur.ledger"),
+      t(`report.finance.tax_summary.${scope}.ledger`),
       faktur.ledger,
       true,
     ],
     [
       "difference",
-      t("report.finance.tax_summary.faktur.difference"),
+      t(`report.finance.tax_summary.${scope}.difference`),
       faktur.difference,
       true,
     ],
@@ -170,10 +171,14 @@ function Faktur({ faktur, numberFormat }) {
       {faktur.components.some((part) => part.key === "not_issued") && (
         <p
           role="note"
-          data-testid="tax-summary-not-issued-hint"
+          data-testid={
+            scope === "faktur"
+              ? "tax-summary-not-issued-hint"
+              : "tax-summary-input-not-issued-hint"
+          }
           className="border-t px-3 py-2 text-xs text-muted-foreground"
         >
-          {t("report.finance.tax_summary.faktur.not_issued_hint")}
+          {t(`report.finance.tax_summary.${scope}.not_issued_hint`)}
         </p>
       )}
     </section>
@@ -230,6 +235,7 @@ export default function TaxSummary() {
     sections = [],
     documentAccess = {},
     faktur,
+    fakturInput,
     unsplit = {},
     total,
     checks,
@@ -240,15 +246,18 @@ export default function TaxSummary() {
   } = usePage().props;
   const numberFormat = preferences?.default_number_format;
 
-  const showFaktur =
-    faktur &&
-    (!isZero(faktur.faktur) ||
-      !isZero(faktur.ledger) ||
-      faktur.components.length > 0);
+  const hasFaktur = (value) =>
+    value &&
+    (!isZero(value.faktur) ||
+      !isZero(value.ledger) ||
+      value.components.length > 0);
+  const showFaktur = hasFaktur(faktur);
+  const showFakturInput = hasFaktur(fakturInput);
   const showUnsplit = Object.values(unsplit).some(
     (value) => value !== null && value.count > 0,
   );
-  const isEmpty = sections.length === 0 && !showFaktur && !showUnsplit;
+  const isEmpty =
+    sections.length === 0 && !showFaktur && !showFakturInput && !showUnsplit;
 
   return (
     <AppLayout>
@@ -276,6 +285,13 @@ export default function TaxSummary() {
           />
         ))}
         {showFaktur && <Faktur faktur={faktur} numberFormat={numberFormat} />}
+        {showFakturInput && (
+          <Faktur
+            faktur={fakturInput}
+            numberFormat={numberFormat}
+            scope="faktur_input"
+          />
+        )}
         {showUnsplit && (
           <Unsplit unsplit={unsplit} numberFormat={numberFormat} />
         )}

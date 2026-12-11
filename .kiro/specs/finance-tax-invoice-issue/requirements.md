@@ -149,7 +149,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 
 1. THE semua aksi Faktur Pajak SHALL tidak membuat, mengubah, membalik, atau menghapus jurnal, baris `general_ledgers`, atau `account_balances`. Tes SHALL membuktikannya.
 2. THE perhitungan Rekap Pajak SHALL tidak berubah: Rekap membaca kolom `tax_invoice_*` faktur (Faktur Pajak aktif); masa pajak tetap menurut tanggal faktur (U-5-40), sehingga Faktur Pajak pengganti tetap jatuh pada masa faktur yang sama.
-3. THE rekonsiliasi Faktur Pajak Masukan SHALL tetap di Fase 5 Task 15 (U-FP-15).
+3. THE rekonsiliasi Faktur Pajak Masukan SHALL tetap di Fase 5 Task 15 (U-FP-15); dikerjakan 11 Desember 2026 (U-5-57).
 
 ### Requirement 8: Tes
 
@@ -179,7 +179,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 | U-FP-12 | Data lama | Dicatat satu per satu, tanpa aksi massal. Sesuai rekomendasi |
 | U-FP-13 | Faktur Pajak Masukan | Dikosongkan saat faktur pembelian dibatalkan; satu Faktur Pajak untuk beberapa faktur tidak didukung; PPN dihitung dari faktur. Sesuai rekomendasi |
 | U-FP-14 | Tempat aksi dan cabang | Hanya halaman detail faktur; **aturan cabang aktif** (bukan "dapat menjangkau"); Rekap Pajak hanya teks petunjuk |
-| U-FP-15 | Task 15 | Tetap terpisah, sesudah spek ini. Sesuai rekomendasi |
+| U-FP-15 | Task 15 | Tetap terpisah, sesudah spek ini. Sesuai rekomendasi. **Status 11 Desember 2026:** dikerjakan sesudah spek ini selesai (Fase 5 Task 15, U-5-57) |
 | U-FP-16 | Periode tertutup | Tetap boleh. Sesuai rekomendasi |
 | U-FP-17 | Kode transaksi bawaan | 01. Sesuai rekomendasi |
 

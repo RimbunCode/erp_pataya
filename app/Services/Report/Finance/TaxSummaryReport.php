@@ -60,9 +60,11 @@ final class TaxSummaryReport {
         ];
         $anyDocuments = $sides[TaxSummaryBuilder::SIDE_SALES] || $sides[TaxSummaryBuilder::SIDE_PURCHASE];
 
-        ['groups' => $groups, 'stats' => $stats, 'fakturSources' => $fakturSources] = $this->builder->groups($filter, $sides);
-        $faktur                                                                     = $sides[TaxSummaryBuilder::SIDE_SALES] ? $this->builder->faktur($filter, $fakturSources) : null;
-        $unsplit                                                                    = [];
+        ['groups' => $groups, 'stats' => $stats, 'fakturSources' => $fakturSources, 'inputFakturSources' => $inputFakturSources] = $this->builder->groups($filter, $sides);
+        $faktur                                                                                                                  = $sides[TaxSummaryBuilder::SIDE_SALES] ? $this->builder->faktur($filter, $fakturSources) : null;
+        // Faktur Pajak Masukan (faktur pembelian; Task 15): hanya bagi yang boleh membaca faktur pembelian.
+        $fakturInput = $sides[TaxSummaryBuilder::SIDE_PURCHASE] ? $this->builder->faktur($filter, $inputFakturSources, TaxSummaryBuilder::SIDE_PURCHASE) : null;
+        $unsplit     = [];
         foreach ([TaxSummaryBuilder::SIDE_SALES, TaxSummaryBuilder::SIDE_PURCHASE] as $side) {
             $unsplit[$side] = $sides[$side] ? $this->presentUnsplit($this->builder->unsplit($filter, $side), $side) : null;
         }
@@ -74,13 +76,17 @@ final class TaxSummaryReport {
             'baseCurrency'   => $baseCurrency,
             'documentAccess' => $sides,
             'sections'       => $this->sections($rows),
-            'faktur'         => $faktur === null ? null : $this->presentFaktur($faktur, $this->ppnTotal($groups, TaxSummaryBuilder::SIDE_SALES)),
+            'faktur'         => $faktur === null ? null : $this->presentFaktur($faktur, $this->ppnTotal($groups, TaxSummaryBuilder::SIDE_SALES), 'faktur'),
+            'fakturInput'    => $fakturInput === null ? null : $this->presentFaktur($fakturInput, $this->ppnTotal($groups, TaxSummaryBuilder::SIDE_PURCHASE), 'faktur_input'),
             'unsplit'        => $unsplit,
             'total'          => \count($rows),
             'kpi'            => $this->kpi($groups),
             'checks'         => [
                 ...$this->checker->taxBreakdown($anyDocuments ? $stats : null, $minor),
                 ...$this->checker->taxFaktur($faktur, $minor),
+                // Pemeriksaan Faktur Pajak Masukan hanya ada bagi yang boleh membaca faktur pembelian: tanpa izin itu tidak ada
+                // data yang diperiksa, dan keterangannya sudah ada pada peringatan `tax_summary_documents_purchase`.
+                ...($fakturInput === null ? [] : $this->checker->taxFakturInput($fakturInput, $minor)),
             ],
             'notices' => $this->reportNotices($filter, $sides, $stats, $permissions),
         ];
@@ -193,16 +199,17 @@ final class TaxSummaryReport {
      * dengan selisih dan kedua blok tidak pernah berbeda diam-diam.
      *
      * @param  array{faktur: BigDecimal, ledger: BigDecimal, components: array<string, BigDecimal>, documents: int}  $faktur
+     * @param  string  $lang  kelompok teks: `faktur` (penjualan) atau `faktur_input` (pembelian, Task 15)
      * @return array{faktur: string, ledger: string, difference: string, documents: int, components: list<array{key: string, label: string, amount: string}>}
      */
-    private function presentFaktur(array $faktur, BigDecimal $ledger): array {
+    private function presentFaktur(array $faktur, BigDecimal $ledger, string $lang): array {
         $causes          = $faktur['components'];
         $causes['other'] = $faktur['ledger']->minus($ledger);
 
         $components = [];
         foreach ($causes as $key => $amount) {
             if (! $amount->isZero()) {
-                $components[] = ['key' => $key, 'label' => __("report.finance.tax_summary.faktur.cause.{$key}"), 'amount' => $this->amount($amount)];
+                $components[] = ['key' => $key, 'label' => __("report.finance.tax_summary.{$lang}.cause.{$key}"), 'amount' => $this->amount($amount)];
             }
         }
 

@@ -185,7 +185,7 @@ class TaxSummaryReportTest extends TestCase {
 
         $props = $this->summary();
 
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
         $this->assertSame(['132000.0000', '132000.0000'], [$this->check($props, 'tax_breakdown')['expected'], $this->check($props, 'tax_breakdown')['actual']]);
     }
 
@@ -407,7 +407,7 @@ class TaxSummaryReportTest extends TestCase {
         $this->assertSame(0, $props['total']);
         $this->assertSame([], $props['sections']);
         $this->assertSame(['0.0000', '0.0000', '0.0000'], array_column($props['kpi'], 'value'));
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
         $this->assertSame('0.0000', $props['faktur']['faktur']);
         $this->assertSame(0, $props['unsplit']['purchase']['count']);
     }

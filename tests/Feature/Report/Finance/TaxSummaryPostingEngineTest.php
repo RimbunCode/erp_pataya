@@ -21,6 +21,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Tax\TaxRuleVersionService;
+use App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Carbon\CarbonImmutable;
 use Database\Factories\Core\CountryFactory;
@@ -96,7 +97,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
         $this->assertSame('1320000.0000', $rows['PPN 12']['document']);
         $this->assertSame('200000.0000', $rows['PPh 23']['ledger']);
         $this->assertSame('0.0000', $rows['PPh 23']['difference']);
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
         $this->assertSame('0.0000', $props['faktur']['difference']);
         $this->assertSame('1320000.0000', $props['faktur']['faktur']);
     }
@@ -108,7 +109,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
 
         $props = $this->summary();
 
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
         foreach ($props['sections'][0]['rows'] as $row) {
             $this->assertSame('0.0000', $row['difference'], "{$row['tax']}: " . json_encode($row));
         }
@@ -165,7 +166,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
 
         $props = $this->summary();
 
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
         foreach ($props['sections'][0]['rows'] as $row) {
             $this->assertSame('0.0000', $row['difference'], "{$row['tax']}: " . json_encode($row));
         }
@@ -181,9 +182,26 @@ class TaxSummaryPostingEngineTest extends TestCase {
         $rows = collect($props['sections'][0]['rows'])->keyBy('tax');
         $this->assertSame('660000.0000', $rows['PPN 12']['ledger']);
         $this->assertSame('80000.0000', $rows['PPh 23']['ledger'], 'Pajak potong atas pembelian bersisi kredit.');
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
-        $this->assertSame('0.0000', $props['faktur']['faktur'], 'Faktur Pajak hanya untuk penjualan.');
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame('0.0000', $props['faktur']['faktur'], 'Blok Faktur Pajak keluaran hanya untuk penjualan.');
+        $this->assertSame('660000.0000', $props['fakturInput']['ledger'], 'PPN Masukan dari mesin posting.');
+        $this->assertSame(['not_issued' => '-660000.0000'], array_column($props['fakturInput']['components'], 'amount', 'key'), 'Faktur Pajak Masukan belum dicatat.');
         $this->assertSame('0.0000', $rows['PPN 12']['difference']);
+    }
+
+    public function test_a_purchase_invoice_with_a_recorded_input_tax_invoice_reconciles_to_zero(): void {
+        $invoice = $this->approvePurchase($this->purchaseInvoice([[$this->ppn, 6_000_000], [$this->pph23, 4_000_000]]));
+        $this->actingAs($this->user);
+        app(PurchaseInvoiceTaxInvoiceService::class)->record($invoice, '01', '010.000-26.00000001', CarbonImmutable::now()->toDateString());
+
+        $props = $this->summary();
+
+        $this->assertSame('660000.0000', $props['fakturInput']['faktur']);
+        $this->assertSame('660000.0000', $props['fakturInput']['ledger']);
+        $this->assertSame('0.0000', $props['fakturInput']['difference']);
+        $this->assertSame([], $props['fakturInput']['components']);
+        $this->assertSame(1, $props['fakturInput']['documents']);
+        $this->assertSame('ok', collect($props['checks'])->firstWhere('key', 'tax_faktur_input')['status']);
     }
 
     public function test_a_foreign_purchase_invoice_with_fractional_amounts_matches_its_breakdown(): void {

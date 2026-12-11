@@ -199,6 +199,17 @@ final class FinanceReportExport {
                 $rows[] = $row($title, $part['label'], ['difference' => $part['amount']]);
             }
         }
+        // Faktur Pajak Masukan (Task 15): blok yang sama dengan halaman, hanya bagi yang boleh membaca faktur pembelian.
+        if ($report['fakturInput'] !== null) {
+            $faktur = $report['fakturInput'];
+            $title  = __('report.finance.tax_summary.faktur_input.title');
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur_input.faktur'), ['document' => $faktur['faktur']]);
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur_input.ledger'), ['ledger' => $faktur['ledger']]);
+            $rows[] = $row($title, __('report.finance.tax_summary.faktur_input.difference'), ['difference' => $faktur['difference']]);
+            foreach ($faktur['components'] as $part) {
+                $rows[] = $row($title, $part['label'], ['difference' => $part['amount']]);
+            }
+        }
         foreach ($report['unsplit'] as $side => $unsplit) {
             if ($unsplit !== null) {
                 $rows[] = $row(__('report.finance.tax_summary.unsplit.title'), __("report.finance.tax_summary.unsplit.{$side}", ['count' => $unsplit['count'], 'returns' => $unsplit['returns']]), ['document' => $unsplit['amount']]);
