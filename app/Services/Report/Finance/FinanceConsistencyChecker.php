@@ -27,8 +27,11 @@ final class FinanceConsistencyChecker {
     public const TAX_BREAKDOWN = 'tax_breakdown';
     public const TAX_FAKTUR    = 'tax_faktur';
 
+    /** Faktur Pajak Masukan (faktur pembelian) pada Rekap Pajak, Fase 5 Task 15. */
+    public const TAX_FAKTUR_INPUT = 'tax_faktur_input';
+
     /** @var list<string> */
-    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS, self::AGING_CONTROL, self::TAX_BREAKDOWN, self::TAX_FAKTUR];
+    public const KEYS = [self::TB_MOVEMENT, self::TB_CLOSING, self::GL_CLOSING, self::BS_BALANCED, self::BS_EARNINGS, self::PL_EARNINGS, self::CF_CHANGE, self::CF_DETAIL, self::CF_EARNINGS, self::AGING_CONTROL, self::TAX_BREAKDOWN, self::TAX_FAKTUR, self::TAX_FAKTUR_INPUT];
 
     public const OK      = 'ok';
     public const FAILED  = 'failed';
@@ -172,16 +175,35 @@ final class FinanceConsistencyChecker {
      * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
      */
     public function taxFaktur(?array $faktur, int $minorUnit): array {
+        return $this->fakturCheck(self::TAX_FAKTUR, $faktur, $minorUnit);
+    }
+
+    /**
+     * Rekap Pajak: faktur pembelian yang punya Faktur Pajak Masukan dan PPN Masukan pada jurnal masa yang sama harus
+     * bernilai sama (Fase 5 Task 15). Aturannya sama dengan `taxFaktur()`.
+     *
+     * @param  array{amountDocuments: int, amountAbsolute: BigDecimal}|null  $faktur  null bila pengguna tidak boleh membaca faktur pembelian
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    public function taxFakturInput(?array $faktur, int $minorUnit): array {
+        return $this->fakturCheck(self::TAX_FAKTUR_INPUT, $faktur, $minorUnit);
+    }
+
+    /**
+     * @param  array{amountDocuments: int, amountAbsolute: BigDecimal}|null  $faktur
+     * @return list<array{key: string, name: string, expected: ?string, actual: ?string, status: string, detail: ?string}>
+     */
+    private function fakturCheck(string $key, ?array $faktur, int $minorUnit): array {
         if ($faktur === null) {
-            return [$this->result(self::TAX_FAKTUR, self::SKIPPED, null, null, __('report.finance.check.tax_faktur.no_permission'))];
+            return [$this->result($key, self::SKIPPED, null, null, __("report.finance.check.{$key}.no_permission"))];
         }
         if ($faktur['amountDocuments'] === 0) {
-            return [$this->result(self::TAX_FAKTUR, self::OK, null, null, null)];
+            return [$this->result($key, self::OK, null, null, null)];
         }
 
-        Log::warning('Laporan keuangan: Faktur Pajak berbeda dari PPN pada jurnal faktur yang sama', ['documents' => $faktur['amountDocuments'], 'absolute' => (string) $faktur['amountAbsolute'], 'minor' => $minorUnit]);
+        Log::warning('Laporan keuangan: Faktur Pajak berbeda dari PPN pada jurnal faktur yang sama', ['check' => $key, 'documents' => $faktur['amountDocuments'], 'absolute' => (string) $faktur['amountAbsolute'], 'minor' => $minorUnit]);
 
-        return [$this->result(self::TAX_FAKTUR, self::FAILED, null, null, __('report.finance.check.tax_faktur.failed', [
+        return [$this->result($key, self::FAILED, null, null, __("report.finance.check.{$key}.failed", [
             'count'      => $faktur['amountDocuments'],
             'difference' => (new ExportAmount((string) $faktur['amountAbsolute']))->forExport(false),
         ]))];

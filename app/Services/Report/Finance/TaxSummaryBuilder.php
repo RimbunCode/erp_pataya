@@ -30,7 +30,8 @@ use Throwable;
  *    per (jurnal, kelompok) agar pembulatan tidak menumpuk. Selisih tidak disembunyikan: rinciannya dipisah menjadi
  *    "tanpa rincian pajak dokumen", "tidak dipisah di ledger", dan sisa yang belum terjelaskan.
  * 2. `faktur()`: rekonsiliasi PPN Keluaran ledger dengan Faktur Pajak (`tax_invoice_ppn_amount`) faktur penjualan menurut
- *    tanggal faktur (`date`), dengan himpunan sebab selisih yang tetap (U-5-44).
+ *    tanggal faktur (`date`), dengan himpunan sebab selisih yang tetap (U-5-44). Dengan `$side` pembelian, rekonsiliasi yang
+ *    sama berlaku bagi PPN Masukan ledger dan Faktur Pajak Masukan faktur pembelian (Task 15, 11 Desember 2026).
  * 3. `unsplit()`: faktur dengan jurnal aktif tetapi tanpa baris pajak penambah (pra-cutover, atau tidak dapat dipisah).
  *
  * Cabang (U-G1b-14, diputuskan pemilik produk 10 Desember 2026, menggantikan U-5-39): bagian jurnal (`groups()`) menurut cabang
@@ -70,9 +71,10 @@ final class TaxSummaryBuilder {
 
     /**
      * @param  array{sales: bool, purchase: bool}  $documentSides  sisi yang dokumennya boleh dibaca pemanggil
-     * @return array{groups: list<array<string, mixed>>, stats: array<string, mixed>, fakturSources: list<string>|null} `fakturSources`: id faktur penjualan yang
-     *                                                                                                                  jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`; dengan filter cabang tetap tanpa filter
-     *                                                                                                                  cabang baris, karena populasi faktur menurut cabang faktur), null bila sisi dokumen penjualan tidak dibaca
+     * @return array{groups: list<array<string, mixed>>, stats: array<string, mixed>, fakturSources: list<string>|null, inputFakturSources: list<string>|null} `fakturSources`: id faktur penjualan yang
+     *                                                                                                                                                         jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`; dengan filter cabang tetap tanpa filter
+     *                                                                                                                                                         cabang baris, karena populasi faktur menurut cabang faktur), null bila sisi dokumen penjualan tidak dibaca;
+     *                                                                                                                                                         `inputFakturSources`: hal yang sama bagi faktur pembelian
      */
     public function groups(TaxSummaryFilter $filter, array $documentSides): array {
         $groups = [];
@@ -103,13 +105,14 @@ final class TaxSummaryBuilder {
             ];
         }
 
-        $stats         = ['journals' => 0, 'withoutBreakdown' => 0, 'mismatched' => 0, 'mismatchedAbsolute' => AccountBalanceBucket::amount(null), 'matchedLedger' => AccountBalanceBucket::amount(null), 'matchedDocument' => AccountBalanceBucket::amount(null)];
-        $fakturSources = null;
+        $stats              = ['journals' => 0, 'withoutBreakdown' => 0, 'mismatched' => 0, 'mismatchedAbsolute' => AccountBalanceBucket::amount(null), 'matchedLedger' => AccountBalanceBucket::amount(null), 'matchedDocument' => AccountBalanceBucket::amount(null)];
+        $fakturSources      = null;
+        $inputFakturSources = null;
         if ($documentSides['sales'] || $documentSides['purchase']) {
-            [$stats, $fakturSources] = $this->documentPass($filter, $documentSides, $groups, $stats);
+            [$stats, $fakturSources, $inputFakturSources] = $this->documentPass($filter, $documentSides, $groups, $stats);
         }
 
-        return ['groups' => array_values($groups), 'stats' => $stats, 'fakturSources' => $fakturSources];
+        return ['groups' => array_values($groups), 'stats' => $stats, 'fakturSources' => $fakturSources, 'inputFakturSources' => $inputFakturSources];
     }
 
     /**
@@ -120,14 +123,22 @@ final class TaxSummaryBuilder {
      * `ledger` di sini hanya jumlah PPN faktur yang terbaca; pemanggil menyandingkannya dengan total PPN keluaran bagian
      * jurnal (`groups()`) dan mencatat sisanya sebagai sebab tersendiri, supaya angka kedua blok tidak pernah berbeda diam-diam.
      *
-     * @param  list<string>|null  $ppnSources  id faktur penjualan yang jurnalnya memuat PPN penambah pada masa pajak, sudah dibaca
-     *                                         `groups()` (keluarannya `fakturSources`); null = dibaca di sini. Daftar kosong
+     * Sisi pembelian (Task 15): faktur pembelian dengan Faktur Pajak Masukan (`tax_invoice_ppn_amount`) dibandingkan dengan
+     * PPN Masukan (debit dikurangi kredit baris PPN penambah) pada jurnalnya; himpunan sebab, dasar tanggal (`date`), dan
+     * cabang (cabang faktur) sama dengan sisi penjualan.
+     *
+     * @param  list<string>|null  $ppnSources  id faktur sisi itu yang jurnalnya memuat PPN penambah pada masa pajak, sudah dibaca
+     *                                         `groups()` (keluarannya `fakturSources` atau `inputFakturSources`); null = dibaca di sini. Daftar kosong
      *                                         berarti "tidak ada faktur ber-PPN pada masa itu" dan dipercaya apa adanya: hanya
      *                                         berikan keluaran `groups()` dengan filter yang sama, jangan `[]` sebagai pengganti null
+     * @param  string  $side  `SIDE_SALES` atau `SIDE_PURCHASE`
      * @return array{faktur: BigDecimal, ledger: BigDecimal, components: array<string, BigDecimal>, documents: int, amountDocuments: int, amountAbsolute: BigDecimal}
      */
-    public function faktur(TaxSummaryFilter $filter, ?array $ppnSources = null): array {
-        $morph         = (new SalesInvoice)->getMorphClass();
+    public function faktur(TaxSummaryFilter $filter, ?array $ppnSources = null, string $side = self::SIDE_SALES): array {
+        $purchase      = $side === self::SIDE_PURCHASE;
+        $morph         = $purchase ? (new PurchaseInvoice)->getMorphClass() : (new SalesInvoice)->getMorphClass();
+        $table         = $purchase ? 'purchase_invoices' : 'sales_invoices';
+        $net           = $purchase ? 'gl.debit - gl.credit' : 'gl.credit - gl.debit';
         [$start, $end] = $this->bounds($filter);
         $zero          = AccountBalanceBucket::amount(null);
         $result        = [
@@ -143,12 +154,12 @@ final class TaxSummaryBuilder {
         ];
         $tolerance = FinanceConsistencyChecker::tolerance($this->minor());
 
-        foreach (array_chunk($this->fakturCandidates($filter, $morph, $start, $end, $ppnSources), $this->chunk) as $ids) {
-            $documents = DB::table('sales_invoices as si')
-                ->whereNull('si.deleted_at')
-                ->whereIn('si.id', $ids)
-                ->orderBy('si.id')
-                ->get(['si.id', 'si.date', 'si.status', 'si.tax_invoice_serial_number', 'si.tax_invoice_ppn_amount', 'si.exchange_rate', 'si.currency_code', 'si.return_against_id']);
+        foreach (array_chunk($this->fakturCandidates($filter, $morph, $table, $start, $end, $ppnSources), $this->chunk) as $ids) {
+            $documents = DB::table("{$table} as d")
+                ->whereNull('d.deleted_at')
+                ->whereIn('d.id', $ids)
+                ->orderBy('d.id')
+                ->get(['d.id', 'd.date', 'd.status', 'd.tax_invoice_serial_number', 'd.tax_invoice_ppn_amount', 'd.exchange_rate', 'd.currency_code', 'd.return_against_id']);
             if ($documents->isEmpty()) {
                 continue;
             }
@@ -166,9 +177,9 @@ final class TaxSummaryBuilder {
                 ->where('t.behavior', Tax::BEHAVIOR_ADDITIVE)
                 ->selectRaw(
                     'j.source_id AS source_id, COUNT(*) AS ppn_lines, '
-                    . 'SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? THEN gl.credit - gl.debit ELSE 0 END) AS net_in, '
+                    . "SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? THEN {$net} ELSE 0 END) AS net_in, "
                     // Pasangan pembalikan pada masa ini: jurnal pembalik, dan jurnal asal yang pembaliknya juga jatuh pada masa ini.
-                    . 'SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? AND (j.reverses_journal_id IS NOT NULL OR (j.status = \'reversed\' AND rj.transaction_date >= ? AND rj.transaction_date < ?)) THEN gl.credit - gl.debit ELSE 0 END) AS reversal_net, '
+                    . "SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? AND (j.reverses_journal_id IS NOT NULL OR (j.status = 'reversed' AND rj.transaction_date >= ? AND rj.transaction_date < ?)) THEN {$net} ELSE 0 END) AS reversal_net, "
                     . 'SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? AND j.reverses_journal_id IS NOT NULL THEN 1 ELSE 0 END) AS reversing_lines, '
                     // Jurnal aktif pada masa ini: termasuk jurnal asal yang pembaliknya jatuh di bulan lain (bagi masa asal, pembalikan itu belum terjadi).
                     . 'SUM(CASE WHEN gl.transaction_date >= ? AND gl.transaction_date < ? AND j.reverses_journal_id IS NULL AND NOT (j.status = \'reversed\' AND COALESCE(rj.transaction_date >= ? AND rj.transaction_date < ?, 0)) THEN 1 ELSE 0 END) AS active_lines',
@@ -220,7 +231,7 @@ final class TaxSummaryBuilder {
     }
 
     /**
-     * Id faktur penjualan yang menjadi populasi rekonsiliasi (belum dihapus, sesuai cabang): faktur bernomor seri Faktur
+     * Id faktur (tabel `$table`: penjualan atau pembelian) yang menjadi populasi rekonsiliasi (belum dihapus, sesuai cabang): faktur bernomor seri Faktur
      * Pajak yang bertanggal pada masa pajak, ditambah faktur yang jurnalnya memuat PPN pada masa pajak. Himpunan kedua
      * dibaca dari sisi jurnal (satu query atas baris pajak masa itu), bukan dengan `EXISTS` per faktur yang membuat waktu
      * naik sebanding seluruh faktur penjualan (kinerja, Task 9.1). Himpunannya sama dengan syarat `EXISTS` sebelumnya.
@@ -230,8 +241,8 @@ final class TaxSummaryBuilder {
      * @param  list<string>|null  $ppnSources  lihat `faktur()`
      * @return list<string> terurut
      */
-    private function fakturCandidates(TaxSummaryFilter $filter, string $morph, string $start, string $end, ?array $ppnSources = null): array {
-        $documents = fn (): Builder => DB::table('sales_invoices as si')
+    private function fakturCandidates(TaxSummaryFilter $filter, string $morph, string $table, string $start, string $end, ?array $ppnSources = null): array {
+        $documents = fn (): Builder => DB::table("{$table} as si")
             ->whereNull('si.deleted_at')
             ->when($filter->branchId() !== null, fn (Builder $q) => $q->where('si.branch_id', $filter->branchId()));
 
@@ -373,7 +384,7 @@ final class TaxSummaryBuilder {
      * @param  array<string, array<string, mixed>>  $groups
      * @param  array<string, mixed>  $stats
      * @param  array{sales: bool, purchase: bool}  $sides
-     * @return array{0: array<string, mixed>, 1: list<string>} statistik yang diperbarui dan id faktur penjualan bermuatan PPN penambah; `$groups` diperbarui lewat referensi
+     * @return array{0: array<string, mixed>, 1: list<string>|null, 2: list<string>|null} statistik yang diperbarui, lalu id faktur penjualan dan id faktur pembelian bermuatan PPN penambah (null bila sisinya tidak dibaca); `$groups` diperbarui lewat referensi
      */
     private function documentPass(TaxSummaryFilter $filter, array $sides, array &$groups, array $stats): array {
         $tolerance = FinanceConsistencyChecker::tolerance($this->minor());
@@ -406,19 +417,9 @@ final class TaxSummaryBuilder {
         // (U-G1b-14; `fakturCandidates` menyaring `si.branch_id`): id faktur dibaca dari baris pajak TANPA filter cabang
         // (jurnal faktur dapat tanpa cabang atau berbeda cabang dari fakturnya). Itu rencana cepat yang sama dengan laporan
         // semua cabang (review putaran 3, I-2), bukan `ppnLedgerLines` yang memindai seluruh jurnal penjualan.
-        $fakturSources = null;
-        if ($sides['sales']) {
-            $fakturSources = $filter->branchId() === null
-                ? $journals->filter(fn (object $row): bool => $row->side === self::SIDE_SALES && (int) $row->ppn_additive === 1)
-                    ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all()
-                : $this->lineQuery($filter, ignoreBranch: true)
-                    ->whereNotNull('l.journal_id')
-                    ->whereNotNull('si.id')
-                    ->where('t.behavior', Tax::BEHAVIOR_ADDITIVE)
-                    ->whereIn('t.category', Tax::PPN_CATEGORIES)
-                    ->distinct()
-                    ->pluck('l.source_id')->map(fn ($id): string => (string) $id)->values()->all();
-        }
+        // Sisi pembelian (Faktur Pajak Masukan, Task 15) memakai cara yang sama dengan alias `pi`.
+        $fakturSources      = $sides['sales'] ? $this->ppnSources($filter, $journals, self::SIDE_SALES) : null;
+        $inputFakturSources = $sides['purchase'] ? $this->ppnSources($filter, $journals, self::SIDE_PURCHASE) : null;
 
         foreach (array_chunk($journalIds, $this->chunk) as $ids) {
             $lines = $this->lineQuery($filter)
@@ -521,7 +522,30 @@ final class TaxSummaryBuilder {
 
         $this->fillVersions($groups);
 
-        return [$stats, $fakturSources];
+        return [$stats, $fakturSources, $inputFakturSources];
+    }
+
+    /**
+     * Id faktur sisi itu yang jurnalnya memuat PPN penambah pada masa pajak (bahan `faktur()`). Tanpa filter cabang diambil
+     * dari baris yang sudah dibaca `documentPass`; dengan filter cabang dibaca tanpa filter cabang baris (rencana yang sama,
+     * lihat catatan di `documentPass`).
+     *
+     * @param  Collection<int, object>  $journals  baris `documentPass` (sisi, jurnal, sumber, penanda PPN penambah)
+     * @return list<string>
+     */
+    private function ppnSources(TaxSummaryFilter $filter, Collection $journals, string $side): array {
+        if ($filter->branchId() === null) {
+            return $journals->filter(fn (object $row): bool => $row->side === $side && (int) $row->ppn_additive === 1)
+                ->pluck('source_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
+        }
+
+        return $this->lineQuery($filter, ignoreBranch: true)
+            ->whereNotNull('l.journal_id')
+            ->whereNotNull($side === self::SIDE_PURCHASE ? 'pi.id' : 'si.id')
+            ->where('t.behavior', Tax::BEHAVIOR_ADDITIVE)
+            ->whereIn('t.category', Tax::PPN_CATEGORIES)
+            ->distinct()
+            ->pluck('l.source_id')->map(fn ($id): string => (string) $id)->values()->all();
     }
 
     /**

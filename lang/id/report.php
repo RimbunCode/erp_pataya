@@ -327,6 +327,24 @@ return [
                     'other'      => 'Baris PPN di jurnal yang tidak dapat dikaitkan ke faktur penjualan (mis. baris tanpa jurnal)',
                 ],
             ],
+            // Faktur Pajak Masukan (faktur pembelian), Fase 5 Task 15: himpunan sebab sama dengan blok Faktur Pajak di atas.
+            'faktur_input' => [
+                'title'           => 'Rekonsiliasi Faktur Pajak Masukan',
+                'faktur'          => 'PPN pada Faktur Pajak Masukan (faktur pembelian bertanggal pada masa ini)',
+                'ledger'          => 'PPN Masukan di jurnal masa ini',
+                'difference'      => 'Selisih (Faktur Pajak Masukan dikurangi jurnal)',
+                'not_issued_hint' => 'Faktur Pajak Masukan dicatat dari halaman detail Purchase Invoice (menu Aksi, Catat Faktur Pajak Masukan) dengan nomor dan tanggal dari dokumen pemasok.',
+                'cause'           => [
+                    'not_issued' => 'Faktur Pajak Masukan belum dicatat untuk faktur pembelian yang pajaknya sudah dijurnal',
+                    'not_split'  => 'Faktur Pajak Masukan ada, tetapi PPN-nya tidak dipisah sebagai PPN Masukan di jurnal manapun (mis. faktur sebelum cutover, atau PPN yang tidak dapat dikreditkan)',
+                    'timing'     => 'Beda masa: tanggal faktur dan tanggal jurnal jatuh di bulan yang berbeda',
+                    'amount'     => 'Jumlah berbeda pada faktur yang sama',
+                    'return'     => 'Retur pembelian: retur mengurangi PPN Masukan di jurnal; Faktur Pajak Masukannya tidak dicatat pada faktur retur',
+                    'reversal'   => 'Jurnal faktur dibalik (mis. dibatalkan lewat pembalikan jurnal), sehingga PPN di jurnal berkurang atau nol',
+                    'not_posted' => 'Faktur sudah disetujui tetapi jurnalnya belum diposting (lihat peringatan posting jurnal)',
+                    'other'      => 'Baris PPN di jurnal yang tidak dapat dikaitkan ke faktur pembelian (mis. baris tanpa jurnal)',
+                ],
+            ],
             'unsplit' => [
                 'title'    => 'Tidak terpisah di jurnal',
                 'sales'    => 'Faktur penjualan tanpa baris pajak terpisah di jurnal (:count faktur, :returns retur)',
@@ -472,6 +490,11 @@ return [
                 'name'          => 'PPN pada Faktur Pajak sama dengan PPN di jurnal untuk faktur yang sama',
                 'no_permission' => 'Rekonsiliasi Faktur Pajak hanya ditampilkan bagi pengguna dengan izin melihat faktur penjualan.',
                 'failed'        => ':count faktur penjualan punya Faktur Pajak dan PPN di jurnal masa ini, tetapi jumlahnya berbeda. Jumlah selisih mutlaknya :difference. Angka tetap ditampilkan; lihat sebab selisih pada blok rekonsiliasi.',
+            ],
+            'tax_faktur_input' => [
+                'name'          => 'PPN pada Faktur Pajak Masukan sama dengan PPN Masukan di jurnal untuk faktur yang sama',
+                'no_permission' => 'Rekonsiliasi Faktur Pajak Masukan hanya ditampilkan bagi pengguna dengan izin melihat faktur pembelian.',
+                'failed'        => ':count faktur pembelian punya Faktur Pajak Masukan dan PPN Masukan di jurnal masa ini, tetapi jumlahnya berbeda. Jumlah selisih mutlaknya :difference. Angka tetap ditampilkan; lihat sebab selisih pada blok rekonsiliasi.',
             ],
             'status' => [
                 'ok'      => 'sesuai',

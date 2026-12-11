@@ -327,6 +327,24 @@ return [
                     'other'      => 'VAT lines in the journals that cannot be linked to a sales invoice (e.g. lines without a journal)',
                 ],
             ],
+            // Input Tax Invoices (purchase invoices), Phase 5 Task 15: same set of causes as the Tax Invoice block above.
+            'faktur_input' => [
+                'title'           => 'Input Tax Invoice Reconciliation',
+                'faktur'          => 'VAT on Input Tax Invoices (purchase invoices dated in this period)',
+                'ledger'          => 'Input VAT in the journals of this period',
+                'difference'      => 'Difference (Input Tax Invoices minus journals)',
+                'not_issued_hint' => 'Record the Input Tax Invoice from the Purchase Invoice detail page (Actions menu, Record Input Tax Invoice) using the number and date from the supplier document.',
+                'cause'           => [
+                    'not_issued' => 'Input Tax Invoice not yet recorded for purchase invoices whose tax is already journalized',
+                    'not_split'  => 'Input Tax Invoice exists, but its VAT is not split as input VAT in any journal (e.g. invoices before the cutover, or VAT that is not creditable)',
+                    'timing'     => 'Period mismatch: the invoice date and the journal date fall in different months',
+                    'amount'     => 'Different amounts on the same invoice',
+                    'return'     => 'Purchase return: the return reduces input VAT in the journals; no Input Tax Invoice is recorded on a return invoice',
+                    'reversal'   => 'The invoice journal was reversed (e.g. cancelled through a journal reversal), so the VAT in the journals is reduced or zero',
+                    'not_posted' => 'The invoice is approved but its journal is not posted yet (see the journal posting warning)',
+                    'other'      => 'VAT lines in the journals that cannot be linked to a purchase invoice (e.g. lines without a journal)',
+                ],
+            ],
             'unsplit' => [
                 'title'    => 'Not split in the journal',
                 'sales'    => 'Sales invoices without a separate tax line in the journal (:count invoices, :returns returns)',
@@ -472,6 +490,11 @@ return [
                 'name'          => 'VAT on the Tax Invoice equals the VAT in the journal for the same invoice',
                 'no_permission' => 'The Tax Invoice reconciliation is shown only to users who may view sales invoices.',
                 'failed'        => ':count sales invoices have a Tax Invoice and VAT in the journals of this period, but the amounts differ. The total absolute difference is :difference. Figures are still shown; see the causes in the reconciliation block.',
+            ],
+            'tax_faktur_input' => [
+                'name'          => 'VAT on the Input Tax Invoice equals the input VAT in the journal for the same invoice',
+                'no_permission' => 'The Input Tax Invoice reconciliation is shown only to users who may view purchase invoices.',
+                'failed'        => ':count purchase invoices have an Input Tax Invoice and input VAT in the journals of this period, but the amounts differ. The total absolute difference is :difference. Figures are still shown; see the causes in the reconciliation block.',
             ],
             'status' => [
                 'ok'      => 'passed',

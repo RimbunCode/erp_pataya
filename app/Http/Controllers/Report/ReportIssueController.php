@@ -51,6 +51,7 @@ class ReportIssueController extends Controller {
         abort_if($check === FinanceConsistencyChecker::TAX_BREAKDOWN
             && ! ReportAccess::canRead($request, SalesInvoice::class) && ! ReportAccess::canRead($request, PurchaseInvoice::class), 403);
         abort_if($check === FinanceConsistencyChecker::TAX_FAKTUR && ! ReportAccess::canRead($request, SalesInvoice::class), 403);
+        abort_if($check === FinanceConsistencyChecker::TAX_FAKTUR_INPUT && ! ReportAccess::canRead($request, PurchaseInvoice::class), 403);
 
         $ticket = $reporter->report(
             reportName: $definition->title,

@@ -208,6 +208,62 @@ describe("Report/TaxSummary", () => {
     ).not.toBeInTheDocument();
   });
 
+  // Fase 5 Task 15: blok Faktur Pajak Masukan (faktur pembelian) terpisah dari blok penjualan, dengan teksnya sendiri.
+  it("menampilkan blok Faktur Pajak Masukan terpisah dengan petunjuk dan teksnya sendiri", () => {
+    setProps({
+      documentAccess: { sales: true, purchase: true },
+      fakturInput: {
+        faktur: "33000.0000",
+        ledger: "66000.0000",
+        difference: "-33000.0000",
+        documents: 1,
+        components: [
+          {
+            key: "not_issued",
+            label: "Faktur Pajak Masukan belum dicatat",
+            amount: "-33000.0000",
+          },
+        ],
+      },
+    });
+    render(<TaxSummary />);
+
+    const input = screen.getByRole("region", {
+      name: "report.finance.tax_summary.faktur_input.title",
+    });
+    expect(
+      within(input).getByRole("row", { name: /faktur_input\.difference/ }),
+    ).toHaveTextContent("-33.000,00");
+    expect(
+      within(input).getByRole("row", {
+        name: /Faktur Pajak Masukan belum dicatat/,
+      }),
+    ).toHaveTextContent("-33.000,00");
+    expect(
+      within(input).getByTestId("tax-summary-input-not-issued-hint"),
+    ).toHaveTextContent(
+      "report.finance.tax_summary.faktur_input.not_issued_hint",
+    );
+    // Blok penjualan tetap ada dengan petunjuknya sendiri.
+    const sales = screen.getByRole("region", {
+      name: "report.finance.tax_summary.faktur.title",
+    });
+    expect(
+      within(sales).getByTestId("tax-summary-not-issued-hint"),
+    ).toBeInTheDocument();
+  });
+
+  it("tanpa Faktur Pajak Masukan (tanpa izin faktur pembelian), blok masukan tidak dirender", () => {
+    setProps({ fakturInput: null });
+    render(<TaxSummary />);
+
+    expect(
+      screen.queryByRole("region", {
+        name: "report.finance.tax_summary.faktur_input.title",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
   it("tanpa izin dokumen, blok rekonsiliasi dan faktur tidak terpisah tidak dirender", () => {
     setProps({
       documentAccess: { sales: false, purchase: false },

@@ -96,7 +96,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
         $this->assertSame('1320000.0000', $rows['PPN 12']['document']);
         $this->assertSame('200000.0000', $rows['PPh 23']['ledger']);
         $this->assertSame('0.0000', $rows['PPh 23']['difference']);
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
         $this->assertSame('0.0000', $props['faktur']['difference']);
         $this->assertSame('1320000.0000', $props['faktur']['faktur']);
     }
@@ -108,7 +108,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
 
         $props = $this->summary();
 
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
         foreach ($props['sections'][0]['rows'] as $row) {
             $this->assertSame('0.0000', $row['difference'], "{$row['tax']}: " . json_encode($row));
         }
@@ -165,7 +165,7 @@ class TaxSummaryPostingEngineTest extends TestCase {
 
         $props = $this->summary();
 
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'), json_encode($props['sections']));
         foreach ($props['sections'][0]['rows'] as $row) {
             $this->assertSame('0.0000', $row['difference'], "{$row['tax']}: " . json_encode($row));
         }
@@ -181,8 +181,8 @@ class TaxSummaryPostingEngineTest extends TestCase {
         $rows = collect($props['sections'][0]['rows'])->keyBy('tax');
         $this->assertSame('660000.0000', $rows['PPN 12']['ledger']);
         $this->assertSame('80000.0000', $rows['PPh 23']['ledger'], 'Pajak potong atas pembelian bersisi kredit.');
-        $this->assertSame(['ok', 'ok'], array_column($props['checks'], 'status'));
-        $this->assertSame('0.0000', $props['faktur']['faktur'], 'Faktur Pajak hanya untuk penjualan.');
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($props['checks'], 'status'));
+        $this->assertSame('0.0000', $props['faktur']['faktur'], 'Blok Faktur Pajak keluaran hanya untuk penjualan.');
         $this->assertSame('0.0000', $rows['PPN 12']['difference']);
     }
 
