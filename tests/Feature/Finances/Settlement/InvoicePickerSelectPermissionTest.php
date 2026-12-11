@@ -66,11 +66,15 @@ class InvoicePickerSelectPermissionTest extends TestCase {
 
     /**
      * @param  array<class-string, array<string, bool>>  $grants
+     * @param  bool|list<bool>  $onlyCreator  satu nilai, atau satu nilai per peran (urutan baris izin) untuk pengguna dua peran
      */
-    private function http(User $user, array $grants, bool $onlyCreator = false): static {
+    private function http(User $user, array $grants, bool|array $onlyCreator = false): static {
         $rows = [];
         foreach ($grants as $model => $actions) {
-            $rows[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => $onlyCreator, 'permissions' => $actions]]];
+            $rows[$model] = [0 => array_map(
+                fn (bool $flag) => ['model' => $model, 'level' => 0, 'only_creator' => $flag, 'permissions' => $actions],
+                (array) $onlyCreator,
+            )];
         }
 
         $this->flushSession();
@@ -159,6 +163,45 @@ class InvoicePickerSelectPermissionTest extends TestCase {
         // Faktur pembelian buatan orang lain tidak dapat diambil lewat id; milik sendiri tetap bisa.
         $this->assertNull($post('model', ['id' => $this->purchaseA->id])->json('id'));
         $this->assertSame($own->id, $post('model', ['id' => $own->id])->json('id'));
+    }
+
+    /**
+     * @return array<string, array{0: list<bool>, 1: bool}>
+     */
+    public static function twoRolePermissionRowsProvider(): array {
+        return [
+            'peran penuh lalu hanya milik sendiri' => [[false, true], false],
+            'hanya milik sendiri lalu peran penuh' => [[true, false], false],
+            'dua peran hanya milik sendiri'        => [[true, true], true],
+        ];
+    }
+
+    /**
+     * Izin paling longgar menang (keputusan pemilik produk 11 Desember 2026, follow-up M-2): pengguna dengan dua peran
+     * (satu penuh, satu hanya milik sendiri) melihat semua faktur cabang aktif, apa pun urutan baris izinnya.
+     *
+     * @param  list<bool>  $flags
+     *
+     * @dataProvider twoRolePermissionRowsProvider
+     */
+    public function test_a_user_with_two_roles_gets_the_loosest_select_permission_on_the_invoice_pickers(array $flags, bool $expectedOnlyCreator): void {
+        DB::table('sales_invoices')->where('id', $this->salesA->id)->update(['created_by_id' => $this->user->id]);
+        $own = $this->inBranch($this->makeUnpaidSalesInvoice(300), $this->branchA);
+        DB::table('sales_invoices')->where('id', $own->id)->update(['created_by_id' => $this->owner->id]);
+
+        DB::table('purchase_invoices')->where('id', $this->purchaseA->id)->update(['created_by_id' => $this->user->id]);
+
+        $grants = [SalesInvoice::class => self::SELECT, PurchaseInvoice::class => self::SELECT];
+
+        $sales = array_column($this->http($this->owner, $grants, $flags)->postJson(route('model'), ['model' => SalesInvoice::class])->assertOk()->json('data'), 'id');
+        $this->assertContains($own->id, $sales);
+        $this->assertSame(! $expectedOnlyCreator, in_array($this->salesA->id, $sales, true));
+
+        $purchase = array_column($this->http($this->owner, $grants, $flags)->postJson(route('model.selectData'), ['model' => PurchaseInvoice::class])->assertOk()->json('data.data'), 'id');
+        $this->assertSame(! $expectedOnlyCreator, in_array($this->purchaseA->id, $purchase, true));
+
+        $byId = $this->http($this->owner, $grants, $flags)->postJson(route('model'), ['model' => SalesInvoice::class, 'id' => $this->salesA->id])->assertOk();
+        $this->assertSame(! $expectedOnlyCreator, $byId->json('id') === $this->salesA->id);
     }
 
     public function test_the_default_roles_that_use_the_invoice_pickers_hold_select_on_both_invoices(): void {

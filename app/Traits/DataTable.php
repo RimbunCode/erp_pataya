@@ -962,18 +962,22 @@ trait DataTable {
             abort(403);
         }
 
+        // Izin paling longgar menang (keputusan pemilik produk 11 Desember 2026): hasil `true` (dibatasi ke dokumen
+        // buatan sendiri) hanya bila SEMUA entri yang memberi aksi bersifat only_creator. Satu entri tanpa only_creator
+        // yang memberi aksi membuat hasilnya `false`, apa pun urutan barisnya. Sama dengan PermissionChecker::isOnlyCreator().
         $allowed     = false;
-        $onlyCreator = false;
+        $onlyCreator = true;
         foreach ($levelPermissions as $levelPermission) {
             $check = \is_array($action)
                 ? \array_any($action, fn ($value) => $levelPermission['permissions'][$value] ?? false)
                 : ($levelPermission['permissions'][$action] ?? false);
 
-            if ($levelPermission['only_creator'] && $check) {
-                $allowed     = true;
-                $onlyCreator = true;
-            } elseif (! $levelPermission['only_creator'] && $check) {
-                $allowed     = true;
+            if (! $check) {
+                continue;
+            }
+
+            $allowed = true;
+            if (! $levelPermission['only_creator']) {
                 $onlyCreator = false;
             }
         }
