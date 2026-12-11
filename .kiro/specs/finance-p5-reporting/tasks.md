@@ -14,15 +14,16 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 
 ## Tasks
 
-- [ ] 1. Verifikasi dan audit
+- [x] 1. Verifikasi dan audit
   - [x] 1.1 Baca `ReportExporter` (`csv`, `pdf`), `ReportFilter`, `ReportKpi`, `ReportConsistencyChecker`, `ReportAccess`, `ReportFilterStore`, satu controller laporan (`SalesInvoiceReportController`), halaman `Report/SalesInvoice.jsx`, dan migration view `create_report_sales_invoice_view`; tentukan kebutuhan adaptor ekspor untuk statement (hapus `[TODO]` di design)
     - _Requirements: 1.4, 11.1–11.3_
   - [x] 1.2 Audit COA aktual: setiap akun berklasifikasi `root_type`/`report_type`/`balance_type` konsisten dengan induknya; akun HPP; akun ekuitas "Laba"; laporkan anomali ke akuntan (Q-P5-3). _(Diaudit terhadap seeder dan struktur karena produksi belum punya data; anomali di design.md.)_
     - _Requirements: 4.1, 5.2_
   - [x] 1.3 Verifikasi cara pembatasan cabang diterapkan pada laporan (`DataTableScope::applyBranchFilter`, `BranchScopeCache`) dan cara menerapkannya pada query agregat non-DataTable
     - _Requirements: 7.6, 11.2_
-  - [ ] 1.4 Ukur ukuran `general_ledgers` di staging/produksi untuk menetapkan target kinerja realistis
+  - [x] 1.4 Ukur ukuran `general_ledgers` di staging/produksi untuk menetapkan target kinerja realistis
     - _Requirements: 12.1_
+    - **Ditutup 12 Desember 2026 atas keputusan pemilik produk (jawaban langsung di chat):** produksi belum punya data (kosong) dan data staging hanya uji coba, jadi ukuran nyata tidak ada untuk diukur. Target kerja sudah ditetapkan (U-5-52 sampai U-5-56) dan terpenuhi pada data uji 1,1 juta baris (Task 9.1 dan 9.2). Pengukuran ulang `general_ledgers` di produksi menjadi pemantauan pascarilis, bukan penghalang.
 
 - [x] 2. Proyeksi saldo dan view dasar
   - [x] 2.1 Migration `create_account_balances_table` + model `AccountBalance`; migration `create_report_ledger_line_view` (pola view existing, aman SQLite) + model `LedgerLineRow`; test `initPermissions()` untuk model baru
@@ -108,14 +109,15 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - Yang wajib diukur (putaran 7): posting kini menjalankan satu `UPDATE accounts` cermin `balance_amount` per akun jurnal di samping satu upsert proyeksi; ikut dalam ukuran overhead Req. 12.3 (≤10%)
     - Yang wajib diukur (putaran 3): pembanding `LedgerEarnings::net` (Laba Rugi dan Neraca) menjumlahkan langsung dari view tanpa proyeksi. Bila rentang tanpa awal (Laba Rugi tanpa tahun fiskal yang mencakup hari ini, atau hanya tanggal akhir), seluruh riwayat akun laba rugi dipindai pada setiap permintaan, per kolom
 
-- [-] 10. Pensiun `balance_amount` sebagai sumber (10.1 dan 10.2 selesai putaran 7; 10.3 menunggu dua siklus tutup bulan hijau dan persetujuan)
+- [x] 10. Pensiun `balance_amount` sebagai sumber (10.1 dan 10.2 selesai putaran 7; 10.3 selesai 12 Desember 2026)
   - [x] 10.1 Hapus mutasi langsung `balance_amount` di `StockEntryService` (~572–639); `AccountBalanceProjector` memperbarui cermin dalam transaksi posting
     - _Requirements: 10.1_
     - Selesai putaran 7 (6 Desember 2026); lihat catatan putaran 7.
   - [x]* 10.2 Write tests: total saldo per akun sebelum/sesudah migrasi sama (selisih drift lama dilaporkan); tampilan akun existing tetap benar
     - **Validates: Requirements 10.1, 10.4**
-  - [ ] 10.3 **(Setelah dua siklus tutup bulan hijau, atas persetujuan)** ganti pembaca `balance_amount` ke `BalanceReader`, tandai kolom deprecated
+  - [x] 10.3 **(Diputuskan pemilik produk 12 Desember 2026: syarat "dua siklus tutup bulan hijau" tidak berlaku)** ganti pembaca `balance_amount` ke `BalanceReader`, tandai kolom deprecated
     - _Requirements: 10.2_
+    - **Selesai 12 Desember 2026 (putaran 19, keputusan pemilik produk).** Inventarisasi pembaca (catatan putaran 7) diperiksa ulang dengan grep `balance_amount` di `app`, `resources/js`, `database`, dan tes: tidak ada pembaca tampilan, laporan, atau keputusan yang tersisa (daftar/penyaring Akun, kartu dasbor, serialisasi, dan log audit sudah dilepas lewat U-5-48), jadi tidak ada kode tampilan yang perlu dialihkan; semua laporan sudah memakai `BalanceReader`. Yang tersisa dibiarkan sengaja karena BUKAN sumber angka: penulis cermin `AccountBalanceProjector`, rebuild/rekonsiliasi (cermin dibandingkan dengan ledger), baseline `BalanceSnapshotService` (Requirement 10.3: membandingkan baseline lama dengan proyeksi baru), cast dan `$hidden` model Akun, serta migration dan tes. Kolom ditandai deprecated lewat docblock `Account` (tanpa migration; kolom tidak dihapus). Tes baru `Report/Finance/BalanceMirrorNotASourceTest` (cermin diubah sengaja: `BalanceReader` tetap benar, rekonsiliasi melaporkan selisih cermin; serialisasi Akun tanpa cermin).
 
 - [x] 11. Antarmuka, terjemahan, dan menu
   - [x] 11.1 Halaman `Report/*` untuk seluruh laporan (filter, KPI/ringkasan, tabel/pohon, banner lag & konsistensi, ekspor, laporkan masalah) mengikuti pola halaman laporan existing; `.rtl.test.jsx` per halaman
@@ -152,7 +154,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
 - Jangan menduplikasi query sub-ledger di laporan; gunakan `PartyLedgerService`.
 - Task 1.1: `ReportExporter` cocok untuk baris objek, jadi adaptor tidak dibuat. Task 4/5 harus menangani nomor akun bertitik (`1251.1`) yang diformat sebagai angka oleh exporter.
 - Task `*` 2.5, 2.6, dan 3.3 dikerjakan (disetujui pemilik produk lewat arahan "lakukan test", 4 Desember 2026).
-- Task 1.4 (ukur `general_ledgers` di staging) manual dan belum dikerjakan; karena itu induk Task 1 belum dicentang.
+- Task 1.4 (ukur `general_ledgers` di staging) ditutup 12 Desember 2026 atas keputusan pemilik produk (produksi kosong; target kerja terpenuhi pada data uji 1,1 juta baris); pengukuran ulang di produksi menjadi pemantauan pascarilis.
 - Sesudah deploy: jalankan `finance:rebuild-balances` lalu `finance:reconcile-balances` (lihat Rollout di design).
 
 ### Putaran perbaikan 1 (5 Desember 2026)
