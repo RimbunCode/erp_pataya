@@ -31,8 +31,8 @@ Urutan pengerjaan:
 - [ ] 1. Backend Sales Invoice: penerbitan Faktur Pajak Keluaran
   - [ ] 1.1 Konstanta status pasca-persetujuan di satu tempat bersama, dipakai `TaxSummaryBuilder` dan service baru (perilaku Rekap Pajak tidak berubah)
     - _Requirements: 1.1, 7.2_ (U-FP-4)
-  - [ ] 1.2 `SalesInvoiceService::issueTaxInvoice()`: transaksi, kunci baris, `assertBranch`, pemeriksaan status, retur, sudah terbit (sebelum alokator), tanggal, PPN 0 kecuali 07/08, kode status pengganti, alokator, penulisan kolom Faktur Pajak lewat query builder (tanpa menggeser `submitted_at`), audit `tax_invoice_issued`. `assignTaxInvoice()` dipecah agar perhitungan dipakai bersama; penulisannya juga lewat query builder
-    - _Requirements: 1.1-1.7, 2.3-2.6, 3.1, 4.3_ (U-FP-2, U-FP-3, U-FP-4, U-FP-5, U-FP-6, U-FP-8, U-FP-16)
+  - [ ] 1.2 `SalesInvoiceService::issueTaxInvoice()`: transaksi, kunci baris, `assertBranch`, pemeriksaan status, retur, sudah terbit (sebelum alokator), tanggal, PPN 0 kecuali 07/08, kode status pengganti, alokator, penulisan kolom Faktur Pajak lewat query builder (tanpa menggeser `submitted_at`), audit `tax_invoice_issued`. `assignTaxInvoice()` dipecah agar perhitungan dipakai bersama; penulisannya juga lewat query builder. Periksa apakah template judul command-search dan `HaveTransactionsSyncService` membaca kolom Faktur Pajak; bila ya, panggil sinkronisasinya manual sesudah menulis (design, Risiko 2)
+    - _Requirements: 1.1-1.7, 2.3-2.6, 3.1, 4.3, 4.5-4.7_ (U-FP-2, U-FP-3, U-FP-4, U-FP-5, U-FP-6, U-FP-8, U-FP-16)
   - [ ] 1.3 Izin `issue_tax_invoice` di `SalesInvoice::extraPermissions()`; `SalesInvoiceController::enforcePermission()`; `IssueTaxInvoiceRequest` (bukan `BaseFormRequest`); rute `POST /salesInvoices/{salesInvoice}/tax-invoice` bernama `salesInvoices.issueTaxInvoice`; aksi controller dengan flash sukses. Periksa apakah peran bawaan mendapat izin baru otomatis, catat hasilnya untuk catatan deploy
     - _Requirements: 2.1, 2.2, 2.7, 2.8_ (U-FP-1, U-FP-14)
   - [ ] 1.4 Prop `taxInvoice` di `SalesInvoiceController::show()` (`can_issue`, tanggal bawaan dan batas, kode transaksi, perkiraan nilai dan rupiah bila valas, `replaces`)
@@ -65,7 +65,7 @@ Urutan pengerjaan:
     - _Requirements: 8.4_
 
 - [ ] 4. Rekap Pajak
-  - [ ] 4.1 Teks penjelasan sebab `not_issued` (`lang/id/report.php`, `lang/en/report.php`) ditambah petunjuk "terbitkan dari halaman Sales Invoice"; tanpa perubahan perhitungan
+  - [ ] 4.1 Kunci teks baru untuk petunjuk "terbitkan dari halaman Sales Invoice" (`lang/id/report.php`, `lang/en/report.php`), tampil dekat sebab `not_issued`; label sebab yang ada (dipakai ekspor CSV/PDF) tidak diubah; tanpa perubahan perhitungan
     - _Requirements: 6.6, 7.2_ (U-FP-14)
   - [ ]* 4.2 Tautan dari Rekap Pajak ke daftar Sales Invoice tersaring "belum terbit" pada masa itu (hanya bila U-FP-14 = B)
     - _Requirements: 6.6_ (U-FP-14)

@@ -93,7 +93,9 @@ Masalah yang diselesaikan: Rekap Pajak (Fase 5 Requirement 8.2, U-5-44) membandi
 2. THE `SalesInvoice::amendExcludedColumns()` dan `PurchaseInvoice::amendExcludedColumns()` SHALL mengecualikan keenam kolom Faktur Pajak, supaya amend tidak menabrak indeks unik dan revisi mulai tanpa Faktur Pajak. (Ini akibat langsung dari fitur, bukan pilihan.)
 3. WHEN Faktur Pajak diterbitkan pada Sales Invoice hasil amend yang faktur asalnya (`amended_from_id`) punya nomor Faktur Pajak, THE nomor baru SHALL berkode status `1` dan dialog SHALL menampilkan nomor yang diganti (bergantung U-FP-8).
 4. THE aksi SHALL tidak ditawarkan pada Sales Invoice retur (`is_return`); retur tetap tampil dengan sebab "retur" di Rekap Pajak (bergantung U-FP-5).
-5. THE data Faktur Pajak yang sudah terbit SHALL tidak dapat diubah atau dihapus lewat antarmuka; koreksi lewat batal lalu amend dan terbit pengganti (bergantung U-FP-9).
+5. WHEN Sales Invoice yang sudah punya Faktur Pajak diretur (sebagian atau seluruhnya) lewat faktur retur, THE data Faktur Pajak faktur asal SHALL tidak berubah; pengurangan PPN tampil di Rekap Pajak sebagai sebab "retur" dari faktur retur (U-5-44); Nota Retur di luar cakupan (U-FP-5).
+6. THE faktur berstatus `returned` (sudah diretur) yang belum punya Faktur Pajak SHALL tetap boleh diterbitkan, dengan nilai DPP/PPN dari faktur asal utuh (sama dengan aturan Fase 3; returnya tercatat terpisah) (bergantung U-FP-4, U-FP-5).
+7. THE data Faktur Pajak yang sudah terbit SHALL tidak dapat diubah atau dihapus lewat antarmuka; koreksi lewat batal lalu amend dan terbit pengganti (bergantung U-FP-9).
 
 ### Requirement 5: Mencatat Faktur Pajak Masukan pada Purchase Invoice
 
@@ -132,7 +134,7 @@ Masalah yang diselesaikan: Rekap Pajak (Fase 5 Requirement 8.2, U-5-44) membandi
 #### Acceptance Criteria
 
 1. THE `TaxInvoiceAssignmentTest` dan `TaxSummaryPostingEngineTest` yang ada SHALL tetap hijau (Fase 3 Requirement 9.6).
-2. THE tes fitur SHALL mencakup jalur HTTP sungguhan: berhasil; tanpa izin (403); izin hanya milik sendiri; cabang lain (404); status tidak memenuhi (draft, menunggu persetujuan, dibatalkan, retur); sudah terbit (tanpa nomor baru, `last_used` tidak naik); rentang belum diatur dan habis; PPN 0; `submitted_at` dan `status` tidak berubah; jurnal tidak berubah; audit tercatat; amend tidak membawa kolom; pengganti berkode status 1; Rekap Pajak menghitung faktur itu terbit.
+2. THE tes fitur SHALL mencakup jalur HTTP sungguhan: berhasil; tanpa izin (403); izin hanya milik sendiri; cabang lain (404); status tidak memenuhi (draft, menunggu persetujuan, dibatalkan, retur); sudah terbit (tanpa nomor baru, `last_used` tidak naik); rentang belum diatur dan habis; PPN 0; `submitted_at` dan `status` tidak berubah; jurnal tidak berubah; audit tercatat; amend tidak membawa kolom; pengganti berkode status 1; faktur asal tidak berubah sesudah diretur dan faktur `returned` masih bisa diterbitkan; Rekap Pajak menghitung faktur itu terbit.
 3. THE tes Purchase Invoice SHALL mencakup: berhasil; nomor ganda (422 tanpa galat database); format salah; ubah; batal mengosongkan data; izin dan cabang seperti Sales.
 4. THE tes antarmuka SHALL memakai `.rtl.test.jsx` (dialog, panel, tampil/tidaknya aksi menurut status dan izin, galat isian).
 5. THE tes SHALL dijalankan di SQLite saja; tidak ada perintah ke MySQL dev atau staging.
