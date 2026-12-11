@@ -11,6 +11,7 @@ use App\Models\Sales\SalesOrder;
 use App\Services\Finances\SalesInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\GuardsGenericLookup;
 use App\Traits\LimitsFinanceBranch;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesInvoice extends Model {
-    use DataTable, ExposesInvoicePrintTax, HasFactory, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, GuardsGenericLookup, HasFactory, HasUlids, LimitsFinanceBranch, SoftDeletes, Submitable;
 
     public static string $service = SalesInvoiceService::class;
     public string $formComponent  = 'Finances/SalesInvoice/Form';
@@ -43,6 +44,11 @@ class SalesInvoice extends Model {
         'tax_breakdown'                    => 'array',
     ];
     protected static string $defaultFormatCode = '@[branch_code]/SalesInvoice-@[iiii]/@[yy]';
+
+    /** Pemilih faktur memakai izin "hanya milik sendiri" (faktur buatan pengguna saja); lihat `GuardsGenericLookup`. */
+    public static function lookupHonorsOnlyCreator(): bool {
+        return true;
+    }
 
     public function codeRelations() {
         return [

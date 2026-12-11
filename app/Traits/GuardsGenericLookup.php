@@ -27,6 +27,14 @@ trait GuardsGenericLookup {
         return static::class;
     }
 
+    /**
+     * True bila izin `select` yang hanya `only_creator` membatasi baris ke dokumen buatan pengguna (kolom `created_by_id`),
+     * bukan membuka semua baris. Bawaannya false (perilaku lama); dokumen finance yang punya kolom pembuat memilihnya.
+     */
+    public static function lookupHonorsOnlyCreator(): bool {
+        return false;
+    }
+
     /** True bila izin yang hanya `only_creator` tidak cukup (aturan `ReportAccess`). */
     public static function lookupRejectsOnlyCreator(): bool {
         return false;
