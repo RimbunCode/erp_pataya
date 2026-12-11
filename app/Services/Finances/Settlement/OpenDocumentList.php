@@ -3,6 +3,7 @@
 namespace App\Services\Finances\Settlement;
 
 use App\Enums\FormStatus;
+use App\Models\Core\Branch;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\Currency\Decimal;
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\Auth;
 /**
  * Daftar tagihan terbuka satu pihak untuk isian alokasi (Finance Fase 4, Requirement 11.1; Task 10). Tiap tagihan dalam
  * mata uang fakturnya beserta nilai mata uang dasar pada kurs faktur; total per pihak dalam mata uang dasar (keputusan
- * pemilik produk 4 Desember 2026, UI-2). Hanya faktur pada cabang yang boleh diakses (UI-1).
+ * pemilik produk 4 Desember 2026, UI-2). Hanya faktur pada cabang yang boleh diakses (UI-1); untuk form Payment Entry
+ * (`$acrossBranches`): cabang yang dapat dijangkau pengguna, bukan hanya cabang aktif (keputusan pemilik produk 11 Desember 2026).
  *
  * Saldo buku besar pihak (`PartyLedgerService::balance`) mencakup seluruh cabang, jadi hanya diisi untuk pengguna tanpa
  * pembatasan cabang. Izin diperiksa pemanggil; `$onlyCreator` diteruskan dari izin `select` jenis fakturnya.
@@ -45,13 +47,13 @@ final class OpenDocumentList {
      * @param  bool  $sameCurrencyOnly  true untuk kredit retur: faktur harus semata uang
      * @return array{
      *     base_currency: ?string,
-     *     documents: list<array{type: string, id: string, code: string, date: ?string, currency_code: ?string, exchange_rate: ?string, amount: string, outstanding: string, outstanding_base: ?string, supported: bool, requires_payment_amount: bool}>,
+     *     documents: list<array{type: string, id: string, code: string, date: ?string, currency_code: ?string, exchange_rate: ?string, amount: string, outstanding: string, outstanding_base: ?string, supported: bool, requires_payment_amount: bool, branch_id: ?string, branch_name: ?string}>,
      *     total_outstanding_base: ?string,
      *     balance_base: ?string,
      *     truncated: bool
      * }
      */
-    public function forParty(string $invoiceClass, string $partyId, ?string $currency, bool $onlyCreator, bool $sameCurrencyOnly = false): array {
+    public function forParty(string $invoiceClass, string $partyId, ?string $currency, bool $onlyCreator, bool $sameCurrencyOnly = false, bool $acrossBranches = false): array {
         $base      = $this->fx->baseCurrency();
         $minorUnit = min(self::SCALE, DocumentTaxSnapshot::minorUnitFor($base));
         $isSales   = $invoiceClass === SalesInvoice::class;
@@ -66,11 +68,19 @@ final class OpenDocumentList {
         foreach (self::UNPAYABLE_STATUSES as $status) {
             $query->whereJsonDoesntContain('status', $status->value);
         }
-        $this->branches->scope($query);
+        if ($acrossBranches) {
+            // Aturan "dapat menjangkau" (keputusan pemilik produk 11 Desember 2026): cabang aktif tidak menyaring, termasuk
+            // scope `HasBranch`; yang berlaku cabang miliknya yang aktif, atau semua cabang bagi pengguna tanpa batas.
+            $query->withoutGlobalScope('branch');
+            $this->branches->scopeReachable($query);
+        } else {
+            $this->branches->scope($query);
+        }
 
-        $payment   = $currency === null || $currency === '' ? $base : $currency;
-        $invoices  = (clone $query)->orderBy('date')->orderBy('id')->limit(self::LIMIT + 1)->get();
-        $documents = [];
+        $payment     = $currency === null || $currency === '' ? $base : $currency;
+        $invoices    = (clone $query)->orderBy('date')->orderBy('id')->limit(self::LIMIT + 1)->get();
+        $branchNames = $acrossBranches ? $this->branchNames($invoices->take(self::LIMIT)->pluck('branch_id')->filter()->unique()->values()->all()) : [];
+        $documents   = [];
         foreach ($invoices->take(self::LIMIT) as $invoice) {
             $outstanding     = $this->outstanding($invoice);
             $invoiceCurrency = (string) $invoice->getAttribute('currency_code') ?: $base;
@@ -90,6 +100,8 @@ final class OpenDocumentList {
                 'outstanding_base'        => $outstandingBase === null ? null : (string) $outstandingBase->toScale(self::SCALE),
                 'supported'               => $same || (! $sameCurrencyOnly && $payment === $base),
                 'requires_payment_amount' => ! $same && ! $sameCurrencyOnly && $payment === $base,
+                'branch_id'               => $invoice->getAttribute('branch_id') === null ? null : (string) $invoice->getAttribute('branch_id'),
+                'branch_name'             => $branchNames[(string) $invoice->getAttribute('branch_id')] ?? null,
             ];
         }
 
@@ -98,7 +110,7 @@ final class OpenDocumentList {
             'documents'              => $documents,
             'total_outstanding_base' => $this->totalBase($query, $base, $minorUnit),
             // Saldo buku besar mencakup faktur orang lain, jadi tidak diberikan pada izin "hanya milik sendiri".
-            'balance_base' => $onlyCreator ? null : $this->balance($invoiceClass, $partyId),
+            'balance_base' => $onlyCreator ? null : $this->balance($invoiceClass, $partyId, $acrossBranches),
             'truncated'    => $invoices->count() > self::LIMIT,
         ];
     }
@@ -144,9 +156,27 @@ final class OpenDocumentList {
         return $rate->isPositive() ? $rate : null;
     }
 
-    /** Saldo pihak dalam mata uang dasar, positif = masih terutang; null bila pengguna dibatasi cabang. */
-    private function balance(string $invoiceClass, string $partyId): ?string {
-        if ($this->branches->allowedBranchIds() !== null) {
+    /**
+     * Nama cabang untuk kolom cabang pada daftar (satu query).
+     *
+     * @param  list<mixed>  $ids
+     * @return array<string, string>
+     */
+    private function branchNames(array $ids): array {
+        if ($ids === []) {
+            return [];
+        }
+
+        return Branch::query()->withoutGlobalScope('country')->whereIn('branches.id', $ids)->pluck('branches.name', 'branches.id')->mapWithKeys(fn ($name, $id): array => [(string) $id => (string) $name])->all();
+    }
+
+    /**
+     * Saldo pihak dalam mata uang dasar, positif = masih terutang; null bila pengguna dibatasi cabang. Pada daftar form
+     * Payment Entry (`$acrossBranches`) yang menentukan adalah ada tidaknya batas, bukan cabang aktif: daftarnya mencakup
+     * semua cabang bagi pengguna tanpa batas, sama dengan saldo buku besar.
+     */
+    private function balance(string $invoiceClass, string $partyId, bool $acrossBranches): ?string {
+        if ($acrossBranches ? ! $this->branches->isUnrestricted() : $this->branches->allowedBranchIds() !== null) {
             return null;
         }
 

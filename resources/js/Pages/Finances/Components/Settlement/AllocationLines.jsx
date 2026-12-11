@@ -96,6 +96,9 @@ export default function AllocationLines({
   // Baris tersimpan yang tagihannya tidak lagi terbuka tetap ditampilkan agar
   // dapat dihapus.
   const stale = (lines ?? []).filter((line) => !listed.has(line.id));
+  // Cabang faktur hanya ditampilkan bila daftarnya mencakup lebih dari satu cabang.
+  const showBranch =
+    new Set(documents.map((document) => document.branch_id ?? null)).size > 1;
   const needsPaymentAmount = documents.some(
     (document) => document.requires_payment_amount,
   );
@@ -134,6 +137,11 @@ export default function AllocationLines({
                   >
                     {document.code}
                   </Link>
+                  {showBranch && document.branch_name && (
+                    <p className="text-xs text-muted-foreground">
+                      {document.branch_name}
+                    </p>
+                  )}
                   {!document.supported && (
                     <p className="text-xs text-muted-foreground">
                       {t(`${LABEL}.unsupported_currency`)}

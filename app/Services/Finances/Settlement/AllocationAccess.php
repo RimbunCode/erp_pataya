@@ -64,6 +64,23 @@ final class AllocationAccess {
         return $this->canTouch($class, $id, 'select');
     }
 
+    /**
+     * Faktur pada pratinjau form Payment Entry boleh dilihat: cabangnya dapat DIJANGKAU pengguna (aturan simpan Payment
+     * Entry, keputusan pemilik produk 11 Desember 2026), bukan hanya cabang aktif, dan jenisnya boleh di-`select` (termasuk
+     * izin "hanya milik sendiri"). Faktur di luar jangkauan dan id yang tidak ada dijawab sama bagi pengguna berbatas.
+     * Khusus pratinjau; aksi uang muka dan kredit tetap memakai `canUseTarget` (cabang aktif).
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    public function canPreviewDocument(string $class, string $id): bool {
+        if (FinancePermission::onlyCreator($class, 'select') === null || ! $this->branches->canReachDocument($class, $id)) {
+            return false;
+        }
+        $document = $class::query()->withoutGlobalScope('branch')->find($id);
+
+        return $document === null || FinancePermission::allows($class, 'select', $document);
+    }
+
     public function canApplyAdvance(PaymentEntry $payment): bool {
         return $this->canAct(PaymentEntry::class, 'submit', $payment);
     }

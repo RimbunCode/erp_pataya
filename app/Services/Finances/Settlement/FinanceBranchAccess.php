@@ -176,6 +176,52 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Cabang yang dapat dijangkau pengguna (himpunan `canReach()`): null = semua cabang (pengguna tanpa batas), selain itu
+     * cabang miliknya yang masih aktif (kosong bila tidak ada). Tidak bergantung pada cabang aktif di sesi.
+     *
+     * @return list<string>|null
+     */
+    public function reachableBranchIds(): ?array {
+        if ($this->isUnrestricted()) {
+            return null;
+        }
+        $user = Auth::user();
+
+        return $user instanceof User ? BranchAccess::ownedEnabledBranchIds($user) : [];
+    }
+
+    /**
+     * Menyaring query menurut cabang yang dapat dijangkau (bukan cabang aktif). Pemanggil juga harus melepas global scope
+     * `HasBranch`, yang menyaring menurut cabang aktif di sesi.
+     */
+    public function scopeReachable(BuilderContract|Builder|EloquentBuilder $query, string $column = 'branch_id'): void {
+        $reachable = $this->reachableBranchIds();
+        if ($reachable !== null) {
+            $query->whereIn($column, $reachable);
+        }
+    }
+
+    /**
+     * Cabang dokumen tersimpan dapat dijangkau (`canReach()`). Id dari input pengguna: yang tidak ditemukan sama dengan
+     * tidak dapat dijangkau bagi pengguna berbatas. Dibaca langsung dari tabel tanpa global scope.
+     *
+     * @param  class-string<Model>  $class
+     */
+    public function canReachDocument(string $class, mixed $id): bool {
+        $reachable = $this->reachableBranchIds();
+        if ($reachable === null) {
+            return true;
+        }
+        if (! \is_string($id) || $id === '') {
+            return false;
+        }
+
+        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value($this->branchColumn($class));
+
+        return $branchId !== null && \in_array((string) $branchId, $reachable, true);
+    }
+
+    /**
      * Pengguna tanpa batas, atau cabang itu miliknya: dasar membedakan pesan "cabang nonaktif" (boleh diberitahu) dari
      * galat `exists` yang seragam (tidak boleh membocorkan keberadaan dokumen di cabang yang bukan miliknya).
      */

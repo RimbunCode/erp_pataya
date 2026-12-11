@@ -37,8 +37,8 @@ class PaymentAllocationController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'openDocuments', 'openCreditTargets', 'preview' => 'select',
-            'applyAdvance', 'allocateCredit', 'reverse'     => 'read',
-            default                                         => null,
+            'applyAdvance', 'allocateCredit', 'reverse' => 'read',
+            default => null,
         };
     }
 
@@ -49,7 +49,8 @@ class PaymentAllocationController extends Controller {
         $onlyCreator = FinancePermission::onlyCreator($class, 'select');
         abort_if($onlyCreator === null, 403);
 
-        return response()->json($list->forParty($class, $request->validated('party_id'), $request->validated('currency'), $onlyCreator));
+        // `across_branches`: form Payment Entry (aturan "dapat menjangkau"); dialog uang muka tetap cabang aktif.
+        return response()->json($list->forParty($class, $request->validated('party_id'), $request->validated('currency'), $onlyCreator, acrossBranches: $request->boolean('across_branches')));
     }
 
     /** Faktur terbuka milik pihak sebuah retur yang dapat menerima sisa kreditnya. */
@@ -71,10 +72,10 @@ class PaymentAllocationController extends Controller {
         $paymentableId = $data['paymentable']['id'] ?? null;
         if ($paymentableId !== null) {
             $class = $ownership->invoiceClass($data['payment_type'], $paymentableId, $data['party_type'] ?? null);
-            abort_unless($this->access->canSelectDocument($class, $paymentableId), 403);
+            abort_unless($this->access->canPreviewDocument($class, $paymentableId), 403);
         }
         foreach ($data['allocations'] ?? [] as $row) {
-            abort_unless($this->access->canSelectDocument($this->classFor($data['payment_type']), $row['id']), 403);
+            abort_unless($this->access->canPreviewDocument($this->classFor($data['payment_type']), $row['id']), 403);
         }
 
         return response()->json($preview->preview($data));
