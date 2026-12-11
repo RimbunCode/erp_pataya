@@ -161,7 +161,7 @@ Berlaku: Task `*` 8.2 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desem
 Keterbatasan yang diketahui (tidak dikerjakan di putaran ini):
 
 - **Baris jurnal lama tanpa jurnal** (`general_ledgers.journal_id` kini NOT NULL, jadi hanya mungkin pada data lama): barisnya ikut jumlah ledger dan total PPN keluaran pada blok Faktur Pajak (sebab `other`), tetapi tidak ikut pencocokan per jurnal; selisihnya tampil sebagai "belum terjelaskan".
-- **Penerbitan Faktur Pajak belum ada di antarmuka (Task 16):** `SalesInvoiceService::assignTaxInvoice` tidak punya pemanggil pada rute atau controller mana pun, jadi di produksi `tax_invoice_ppn_amount` tidak pernah terisi dan semua faktur penjualan tampil dengan sebab "Faktur Pajak belum diterbitkan". Kemungkinan perlu aksi penerbitan Faktur Pajak di antarmuka; tidak dikerjakan di putaran ini.
+- **Penerbitan Faktur Pajak belum ada di antarmuka (Task 16):** `SalesInvoiceService::assignTaxInvoice` tidak punya pemanggil pada rute atau controller mana pun, jadi di produksi `tax_invoice_ppn_amount` tidak pernah terisi dan semua faktur penjualan tampil dengan sebab "Faktur Pajak belum diterbitkan". Kemungkinan perlu aksi penerbitan Faktur Pajak di antarmuka; tidak dikerjakan di putaran ini. **Keputusan pemilik produk 11 Desember 2026: dibuat**, lewat spek `finance-tax-invoice-issue` (spek disusun, pertanyaan terbuka U-FP-1 sampai U-FP-17 menunggu keputusan).
 - **Faktur Pajak Masukan (pembelian):** ditunda, Task 15.
 
 ## Putaran 8: Kinerja (Task 9.1, 6 Desember 2026)

@@ -211,7 +211,7 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - _Requirements: 9.5_
   - [ ] 11.2 Depresiasi aset dijurnal pada `schedule_date` (perintah `assets:post-depreciation` saat ini mengirim `now()`), scrap dan penyesuaian nilai aset memakai tanggal dokumen
     - _Requirements: 9.5_
-  - [ ] 11.3 Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (pertanyaan terbuka)
+  - [ ] 11.3 Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur (pertanyaan terbuka; diajukan ulang sebagai U-FP-3 di spek `finance-tax-invoice-issue`, 11 Desember 2026)
     - _Requirements: 9.1_
 
 ## Catatan
