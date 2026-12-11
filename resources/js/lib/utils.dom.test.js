@@ -303,3 +303,44 @@ describe("checkPermission", () => {
     });
   });
 });
+
+describe("checkPermission pengguna dua peran (izin paling longgar menang)", () => {
+  const entry = (only_creator, permissions = { view: true }) => ({
+    only_creator,
+    permissions,
+  });
+  const build = (...entries) => ({ Model: { 0: entries } });
+
+  it("penuh lalu hanya milik sendiri: tidak dibatasi", () => {
+    expect(
+      checkPermission(build(entry(false), entry(true)), "Model", "view", 0),
+    ).toEqual({ allowed: true, onlyCreator: false });
+  });
+
+  it("hanya milik sendiri lalu penuh: tidak dibatasi", () => {
+    expect(
+      checkPermission(build(entry(true), entry(false)), "Model", "view", 0),
+    ).toEqual({ allowed: true, onlyCreator: false });
+  });
+
+  it("dua entri hanya milik sendiri: tetap dibatasi", () => {
+    expect(
+      checkPermission(build(entry(true), entry(true)), "Model", "view", 0),
+    ).toEqual({ allowed: true, onlyCreator: true });
+  });
+
+  it("hanya entri yang memberi aksi yang dihitung", () => {
+    const perms = build(entry(false, { view: false }), entry(true));
+    expect(checkPermission(perms, "Model", "view", 0)).toEqual({
+      allowed: true,
+      onlyCreator: true,
+    });
+  });
+
+  it("tanpa entri pemberi aksi: tidak diizinkan", () => {
+    expect(checkPermission(build(entry(true)), "Model", "delete", 0)).toEqual({
+      allowed: false,
+      onlyCreator: false,
+    });
+  });
+});

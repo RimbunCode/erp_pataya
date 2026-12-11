@@ -521,20 +521,15 @@ export function checkPermission(
   const levelPermissions = modelPermissions ? modelPermissions[level] : null;
   if (!levelPermissions) return { allowed: false, onlyCreator: false };
 
+  // Izin paling longgar menang: onlyCreator hanya true bila SEMUA entri yang
+  // memberi aksi bersifat only_creator (sama dengan DataTable::_checkPermission).
   let allowed = false;
-  let onlyCreator = false;
+  let onlyCreator = true;
   for (let levelPermission of Object.values(levelPermissions) ?? []) {
-    if (levelPermission.only_creator && levelPermission.permissions[action]) {
-      allowed = true;
-      onlyCreator = true;
-    } else if (
-      !levelPermission.only_creator &&
-      levelPermission.permissions[action]
-    ) {
-      allowed = true;
-      onlyCreator = false;
-    }
+    if (!levelPermission.permissions[action]) continue;
+    allowed = true;
+    if (!levelPermission.only_creator) onlyCreator = false;
   }
 
-  return { allowed, onlyCreator };
+  return { allowed, onlyCreator: allowed ? onlyCreator : false };
 }

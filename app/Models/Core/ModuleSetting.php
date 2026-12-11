@@ -204,18 +204,20 @@ abstract class ModuleSetting extends Model {
             abort(403);
         }
 
+        // Izin paling longgar menang (sama dengan DataTable::_checkPermission): true hanya bila SEMUA entri pemberi aksi only_creator.
         $allowed     = false;
-        $onlyCreator = false;
+        $onlyCreator = true;
         foreach ($levelPermissions as $levelPermission) {
             $check = \is_array($action)
                 ? \array_any($action, fn ($value) => $levelPermission['permissions'][$value] ?? false)
                 : ($levelPermission['permissions'][$action] ?? false);
 
-            if ($levelPermission['only_creator'] && $check) {
-                $allowed     = true;
-                $onlyCreator = true;
-            } elseif (! $levelPermission['only_creator'] && $check) {
-                $allowed     = true;
+            if (! $check) {
+                continue;
+            }
+
+            $allowed = true;
+            if (! $levelPermission['only_creator']) {
                 $onlyCreator = false;
             }
         }
