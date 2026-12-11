@@ -272,7 +272,7 @@ class SalesInvoiceService implements SubmitableService {
         // dinilai di sini oleh service sendiri; tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
         $derivedBranch = app(DerivedDocumentBranch::class)->forSalesInvoice($data);
-        $taxRules = $this->resolveTaxRules($data);
+        $taxRules      = $this->resolveTaxRules($data);
 
         $attributes = $this->fillRelations($data, $salesInvoice);
         if ($derivedBranch !== null) {
