@@ -29,6 +29,7 @@ use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Ledger\JournalService;
 use App\Services\Finances\Tax\TaxRuleVersionService;
+use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
 use App\Services\Report\Finance\TaxSummaryBuilder;
 use App\Services\Report\Finance\TaxSummaryFilter;
 use App\Services\Report\Finance\TaxSummaryReport;
@@ -456,6 +457,64 @@ class TaxSummaryReportTest extends TestCase {
         $this->assertSame(['not_issued' => '-264000.0000', 'not_split' => '132000.0000', 'timing' => '198000.0000', 'amount' => '-2000.0000'], array_column($faktur['components'], 'amount', 'key'));
         $this->assertSame('64000.0000', (string) array_reduce($faktur['components'], fn ($sum, $part) => BigDecimal::of($sum)->plus($part['amount']), '0'), 'Jumlah sebab = selisih.');
         $this->assertSame(4, $faktur['documents'], 'Faktur bertanggal Desember yang sudah punya Faktur Pajak.');
+    }
+
+    /**
+     * Spek finance-tax-invoice-issue, Requirement 7.2 (Task 4.2): Rekap membaca kolom `tax_invoice_*` faktur, yang kini diisi
+     * aksi "Catat Faktur Pajak". Faktur Pajak aktif dihitung terbit.
+     */
+    public function test_a_tax_invoice_recorded_through_the_action_counts_as_issued(): void {
+        $invoice = $this->salesInvoice('2026-12-01', 1_200_000);
+        $this->actingAs($this->user);
+        app(SalesInvoiceTaxInvoiceService::class)->record($invoice, '01', '010.000-26.00000001', '2026-12-01');
+
+        $faktur = $this->summary()['faktur'];
+
+        $this->assertTrue(BigDecimal::of($faktur['faktur'])->isEqualTo('132000'), 'PPN Faktur Pajak dihitung.');
+        $this->assertTrue(BigDecimal::of($faktur['difference'])->isEqualTo('0'));
+        $this->assertSame([], $faktur['components'], 'Tidak ada sebab selisih: Faktur Pajak sudah terbit.');
+        $this->assertSame(1, $faktur['documents']);
+    }
+
+    public function test_a_tax_invoice_marked_canceled_goes_back_to_not_issued(): void {
+        $invoice = $this->salesInvoice('2026-12-01', 1_200_000);
+        $this->actingAs($this->user);
+        $service = app(SalesInvoiceTaxInvoiceService::class);
+        $service->record($invoice, '01', '010.000-26.00000001', '2026-12-01');
+        $service->markCanceled($invoice->fresh(), 'Dibatalkan di Coretax');
+
+        $faktur = $this->summary()['faktur'];
+
+        $this->assertTrue(BigDecimal::of($faktur['faktur'])->isEqualTo('0'));
+        $this->assertSame(['not_issued' => '-132000.0000'], array_column($faktur['components'], 'amount', 'key'), 'Dihitung "belum diterbitkan" lagi.');
+        $this->assertSame(0, $faktur['documents']);
+    }
+
+    public function test_a_replacement_stays_in_the_month_of_the_invoice_date_not_the_tax_invoice_date(): void {
+        // Faktur bertanggal 20 November, dijurnal 1 Desember; Faktur Pajak pengganti bertanggal 1 Desember.
+        $invoice = $this->salesInvoice('2026-12-01', 1_200_000, invoiceDate: '2026-11-20');
+        $this->actingAs($this->user);
+        $service = app(SalesInvoiceTaxInvoiceService::class);
+        $service->record($invoice, '01', '010.000-26.00000001', '2026-11-25');
+        $service->recordReplacement($invoice->fresh(), '01', '010.000-26.00000002', '2026-12-01', 'Koreksi');
+
+        $november = $this->summary(['month' => '2026-11'])['faktur'];
+        $december = $this->summary(['month' => '2026-12'])['faktur'];
+
+        $this->assertTrue(BigDecimal::of($november['faktur'])->isEqualTo('132000'), 'Masa pajak mengikuti tanggal faktur (November).');
+        $this->assertSame(1, $november['documents']);
+        $this->assertTrue(BigDecimal::of($december['faktur'])->isEqualTo('0'), 'Tanggal Faktur Pajak pengganti tidak memindahkan masa.');
+        $this->assertSame(0, $december['documents']);
+    }
+
+    public function test_the_not_issued_hint_exists_in_both_languages_and_the_cause_label_is_unchanged(): void {
+        foreach (['id', 'en'] as $locale) {
+            $hint = trans('report.finance.tax_summary.faktur.not_issued_hint', [], $locale);
+            $this->assertNotSame('report.finance.tax_summary.faktur.not_issued_hint', $hint, "Kunci petunjuk hilang di {$locale}.");
+            $this->assertStringContainsString('Coretax', $hint);
+        }
+        $this->assertSame('Faktur Pajak belum diterbitkan untuk faktur yang pajaknya sudah dijurnal', trans('report.finance.tax_summary.faktur.cause.not_issued', [], 'id'));
+        $this->assertSame('Tax Invoice not yet issued for invoices whose tax is already journalized', trans('report.finance.tax_summary.faktur.cause.not_issued', [], 'en'));
     }
 
     public function test_the_faktur_block_names_a_return_as_its_own_cause(): void {
