@@ -34,7 +34,9 @@ class PostAssetDepreciationCommand extends Command {
         $failed   = 0;
         $skipped  = 0;
         $caughtUp = 0;
-        $periods  = app(FiscalPeriodService::class);
+        /** @var array<string, true> aset yang salah satu jadwalnya gagal pada run ini; sisa jadwalnya dilewati */
+        $failedAssets = [];
+        $periods      = app(FiscalPeriodService::class);
 
         // Per aset (bukan `chunkById` pada urutan `asset_id, schedule_date`, yang dapat melewatkan baris antar-chunk dan
         // memutus urutan): jadwal lebih lama diproses lebih dulu untuk setiap aset (review 12 Desember 2026).
@@ -50,6 +52,12 @@ class PostAssetDepreciationCommand extends Command {
             foreach ($schedules as $schedule) {
                 // Aset yang jurnal pelepasan seluruh qty-nya sudah terposting (tanpa DN) juga tidak disusutkan lagi.
                 if ($schedule->asset->isFullySold()) {
+                    continue;
+                }
+
+                // Urutan per aset dijaga (Requirement 9.5): bila satu jadwal aset ini gagal, jadwal sesudahnya TIDAK
+                // dijurnal lebih dulu (akan melompati yang gagal dan membalik urutan); ia menunggu retry/run berikutnya.
+                if (isset($failedAssets[$schedule->asset_id])) {
                     continue;
                 }
 
@@ -89,6 +97,7 @@ class PostAssetDepreciationCommand extends Command {
                         'last_error'         => $e->getMessage(),
                     ]);
                     $failed++;
+                    $failedAssets[$schedule->asset_id] = true;
 
                     continue;
                 }

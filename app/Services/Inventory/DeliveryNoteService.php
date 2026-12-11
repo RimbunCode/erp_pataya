@@ -161,7 +161,7 @@ class DeliveryNoteService implements SubmitableService {
         // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
         // Task 11.1, review 12 Desember 2026.
         $periods = app(FiscalPeriodService::class);
-        $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($deliveryNote->delivery_date ?? now()), Auth::user(), DeliveryNote::class);
+        $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($deliveryNote->delivery_date ?? now()), Auth::user(), $deliveryNote);
 
         DB::beginTransaction();
 

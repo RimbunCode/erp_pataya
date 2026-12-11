@@ -14,7 +14,7 @@ class AssetDepreciationDue {
      */
     public static function catchUpNote(AssetDepreciationSchedule $schedule, string $reason): string {
         return __('asset/depreciationCatchUp.note', [
-            'asset'  => (string) ($schedule->asset?->asset_name ?? $schedule->asset_id),
+            'asset'  => (string) ($schedule->asset?->code ?: $schedule->asset?->asset_name ?: $schedule->asset_id),
             'date'   => $schedule->schedule_date->toDateString(),
             'reason' => __('asset/depreciationCatchUp.reasons.' . $reason),
         ]);

@@ -22,6 +22,7 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\Permission;
+use App\Models\User\Role;
 use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
@@ -322,7 +323,10 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->assertStringNotContainsString('canceled', (string) DB::table('delivery_notes')->where('id', $other->id)->value('status'));
     }
 
-    private function approvalScheme(string $model, bool $withStep): void {
+    /**
+     * @param  list<array{type: string, id: string}>  $approvers  langkah berurutan; kosong bila $withStep true memakai satu pengguna acak
+     */
+    private function approvalScheme(string $model, bool $withStep, array $approvers = []): void {
         $scheme = ApprovalScheme::create([
             'name'          => 'Skema ' . class_basename($model),
             'permission_id' => Permission::query()->where('model', $model)->firstOrFail()->id,
@@ -331,9 +335,13 @@ class StockDocumentBookingDateTest extends TestCase {
             'is_active'     => true,
             'trigger_on'    => 'submit',
         ]);
-        if ($withStep) {
+        if ($withStep && $approvers === []) {
+            $approvers = [['type' => 'user', 'id' => User::factory()->create()->id]];
+        }
+        foreach ($approvers as $sequence => $approver) {
             $scheme->steps()->create([
-                'sequence' => 0, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => User::factory()->create()->id,
+                'sequence'          => $sequence, 'approver_type' => $approver['type'],
+                'approverable_type' => $approver['type'] === 'role' ? Role::class : User::class, 'approverable_id' => $approver['id'],
             ]);
         }
     }
@@ -343,9 +351,10 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->approvalScheme(DeliveryNote::class, true);
         $this->periodOf($this->pastDate())->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
 
+        $note = $this->deliveryNote($this->pastDate());
         foreach ([$this->pastDate(), '2001-05-05'] as $date) {
             try {
-                $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, DeliveryNote::class);
+                $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, $note);
                 $this->fail("Submit pada {$date} harus ditolak.");
             } catch (ValidationException $e) {
                 $this->assertArrayHasKey('date', $e->errors());
@@ -358,15 +367,52 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->switchPeriodEnforcement();
         $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
         $this->approvalScheme(DeliveryNote::class, true);
+        $note = $this->deliveryNote($date);
 
         // Staf tanpa izin: submit lolos (approver yang memposting dan diperiksa izinnya di onApproved).
-        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, DeliveryNote::class);
+        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, $note);
         $this->addToAssertionCount(1);
 
         // Tanpa skema aktif (auto-approve oleh pengirim), pengirim tanpa izin ditolak.
         $this->approvalScheme(StockEntry::class, false);
+        $entry = $this->stockEntry($date);
         $this->expectException(ValidationException::class);
-        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, StockEntry::class);
+        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, $entry);
+    }
+
+    public function test_submit_is_rejected_before_any_effect_when_the_requester_is_the_last_approver_in_a_soft_closed_period(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $role = Role::create(['name' => 'kepala-gudang-' . Str::random(4)]);
+        $this->user->roles()->attach($role->id);
+
+        // Pemohon cocok dengan langkah terakhir (sebagai pengguna, lalu sebagai peran): auto-approve oleh pemohon.
+        foreach ([['type' => 'user', 'id' => $this->user->id], ['type' => 'role', 'id' => $role->id]] as $approver) {
+            ApprovalScheme::query()->delete();
+            $this->approvalScheme(StockEntry::class, true, [['type' => 'user', 'id' => User::factory()->create()->id], $approver]);
+            $entry  = $this->stockEntry($date);
+            $before = DB::table('stock_entries')->where('id', $entry->id)->value('code');
+
+            try {
+                app(StockEntryService::class)->submit($entry);
+                $this->fail('Submit oleh pemohon yang juga approver terakhir harus ditolak.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('soft closed', $e->errors()['date'][0]);
+            }
+            $this->assertSame($before, DB::table('stock_entries')->where('id', $entry->id)->value('code'));
+            $this->assertSame(0, DB::table('journals')->where('source_id', $entry->id)->count());
+        }
+    }
+
+    public function test_submit_is_deferred_to_the_approver_when_the_requester_only_matches_a_non_final_step(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $this->approvalScheme(StockEntry::class, true, [['type' => 'user', 'id' => $this->user->id], ['type' => 'user', 'id' => User::factory()->create()->id]]);
+
+        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, $this->stockEntry($date));
+        $this->addToAssertionCount(1);
     }
 
     public function test_stock_entry_submitted_by_staff_in_a_soft_closed_period_is_approved_by_a_permitted_approver(): void {

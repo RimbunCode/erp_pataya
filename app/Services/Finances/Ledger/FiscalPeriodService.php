@@ -6,7 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
 use App\Http\Middleware\AppMiddleware;
-use App\Models\Core\ApprovalScheme;
+use App\Models\Core\ApprovalInstance;
 use App\Models\Core\CoreSetting;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
@@ -14,6 +14,7 @@ use App\Models\Finances\FiscalPeriodTransition;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\PeriodCloseRun;
+use App\Models\Model;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Notifications\PeriodReopenedNotification;
@@ -347,35 +348,22 @@ final class FiscalPeriodService {
      * Pra-pemeriksaan saat SUBMIT dokumen stok (Delivery Note, Purchase Receipt, Stock Entry; review 12 Desember 2026):
      * hanya yang tidak bergantung pada siapa yang kelak meng-approve ditolak di sini, yaitu periode `hard_closed` dan
      * tanpa periode (bila penegakan aktif). Periode `soft_closed` ditolak hanya bila submit itu akan auto-approve (tanpa
-     * skema approval aktif atau skema tanpa langkah), karena pemostingnya pengirim sendiri; pada approval manual
+     * skema approval aktif, skema tanpa langkah, atau pemohon cocok dengan langkah terakhir sehingga auto-approve pemohon), karena pemostingnya pengirim sendiri; pada approval manual
      * pemostingnya approver dan `onApproved` memeriksa izin `post_in_soft_closed` miliknya (Requirement 9.6).
-     *
-     * @param  class-string  $documentModel
      *
      * @throws ValidationException
      */
-    public function assertDocumentDateCanBeSubmitted(CarbonInterface $bookingDate, ?User $user, string $documentModel): void {
+    public function assertDocumentDateCanBeSubmitted(CarbonInterface $bookingDate, ?User $user, Model $document): void {
         try {
             $this->assertDocumentDateCanBePosted($bookingDate, $user);
         } catch (ValidationException $e) {
             $period = $this->resolveBusinessDay($this->businessDay($bookingDate), false);
-            if ($period !== null && $period->status === FiscalPeriod::STATUS_SOFT_CLOSED && ! $this->submitWillAutoApprove($documentModel)) {
+            if ($period !== null && $period->status === FiscalPeriod::STATUS_SOFT_CLOSED && ! ApprovalInstance::wouldAutoApproveOnSubmit($document)) {
                 return;
             }
 
             throw $e;
         }
-    }
-
-    /**
-     * Submit tanpa skema approval aktif (trigger `submit`) atau dengan skema tanpa langkah langsung memanggil `onApproved`.
-     *
-     * @param  class-string  $documentModel
-     */
-    private function submitWillAutoApprove(string $documentModel): bool {
-        $scheme = ApprovalScheme::query()->where('model', $documentModel)->where('trigger_on', 'submit')->where('is_active', true)->first();
-
-        return $scheme === null || ! $scheme->steps()->exists();
     }
 
     /**

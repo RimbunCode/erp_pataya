@@ -19,6 +19,7 @@ use App\Services\Finances\Closing\Checks\DepreciationPostedCheck;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +59,16 @@ class AssetBookingDateTest extends TestCase {
 
     private function schedule($asset, string $date, float $amount = 500): AssetDepreciationSchedule {
         return AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => $date, 'depreciation_amount' => $amount]);
+    }
+
+    /** Urutan id jadwal pada saat event penyusutan terkirim (urutan pemrosesan yang sebenarnya, bukan urutan kunci ULID). */
+    private function recordDueOrder(): Collection {
+        $order = new Collection;
+        Event::listen(AssetDepreciationDue::class, function (AssetDepreciationDue $event) use ($order) {
+            $order->push($event->schedule->id);
+        });
+
+        return $order;
     }
 
     private function journalOf(object $document): Journal {
@@ -132,12 +143,13 @@ class AssetBookingDateTest extends TestCase {
         $this->periodOf('2026-01-15')->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
         $february = $this->schedule($asset, '2026-02-10');
         $january  = $this->schedule($asset, '2026-01-15');
+        $order    = $this->recordDueOrder();
 
         $this->artisan('assets:post-depreciation')->assertSuccessful();
 
         $this->assertSame('2026-02-01', $this->periods->businessDay($this->journalOf($january)->transaction_date));
         $this->assertSame('2026-02-10', $this->periods->businessDay($this->journalOf($february)->transaction_date));
-        $this->assertLessThan($this->journalOf($february)->getKey(), $this->journalOf($january)->getKey(), 'Jadwal lebih lama diposting lebih dulu.');
+        $this->assertSame([$january->id, $february->id], $order->all(), 'Jadwal lebih lama diposting lebih dulu.');
         $this->assertPostingStatus($january, 'posted');
         $this->assertPostingStatus($february, 'posted');
     }
@@ -150,7 +162,10 @@ class AssetBookingDateTest extends TestCase {
 
         $this->artisan('assets:post-depreciation')->assertSuccessful();
 
-        $this->assertSame('2026-04-01', $this->periods->businessDay($this->journalOf($schedule)->transaction_date));
+        $journal = $this->journalOf($schedule);
+        $this->assertSame('2026-04-01', $this->periods->businessDay($journal->transaction_date));
+        $this->assertStringContainsString(__('asset/depreciationCatchUp.reasons.soft_closed'), (string) $journal->description);
+        $this->assertStringContainsString($asset->code, (string) $journal->description, 'Penanda memuat kode aset.');
     }
 
     public function test_schedule_without_any_period_is_caught_up_to_the_first_open_period(): void {
@@ -163,6 +178,28 @@ class AssetBookingDateTest extends TestCase {
 
         $this->assertSame($first->start_date->toDateString(), $this->periods->businessDay($this->journalOf($schedule)->transaction_date));
         $this->assertSame('2001-05-05', $schedule->fresh()->schedule_date->toDateString());
+        $this->assertStringContainsString(__('asset/depreciationCatchUp.reasons.no_period'), (string) $this->journalOf($schedule)->description);
+    }
+
+    public function test_remaining_schedules_of_an_asset_are_skipped_after_one_of_its_schedules_fails_but_other_assets_continue(): void {
+        ['asset' => $assetA] = $this->makeAssetWithAccounts();
+        ['asset' => $assetB] = $this->makeAssetWithAccounts();
+        $a1                  = $this->schedule($assetA, '2026-02-10');
+        $a2                  = $this->schedule($assetA, '2026-03-10');
+        $b1                  = $this->schedule($assetB, '2026-02-10');
+        $order               = $this->recordDueOrder();
+        Event::listen(AssetDepreciationDue::class, function (AssetDepreciationDue $event) use ($a1) {
+            if ($event->schedule->id === $a1->id) {
+                throw new \RuntimeException('gagal sengaja');
+            }
+        });
+
+        Artisan::call('assets:post-depreciation');
+
+        $this->assertSame(1, GlPostingStatus::query()->where('referenceable_id', $a1->id)->where('status', FormStatus::FAILED->value)->count());
+        $this->assertSame(0, GlPostingStatus::query()->where('referenceable_id', $a2->id)->count(), 'Jadwal berikutnya aset yang gagal tidak diproses pada run ini.');
+        $this->assertFalse($order->contains($a2->id), 'Jadwal berikutnya tidak dikirim, jadi tidak melompati yang gagal.');
+        $this->assertPostingStatus($b1, 'posted');
     }
 
     public function test_schedule_is_skipped_with_a_warning_when_no_open_period_follows(): void {
@@ -247,6 +284,7 @@ class AssetBookingDateTest extends TestCase {
             $assetIds[] = $asset->id;
         }
         PostAssetDepreciationCommand::$assetChunkSize = 2;
+        $order                                        = $this->recordDueOrder();
 
         try {
             $this->artisan('assets:post-depreciation')->assertSuccessful();
@@ -257,7 +295,7 @@ class AssetBookingDateTest extends TestCase {
         $this->assertSame(10, GlPostingStatus::query()->where('referenceable_type', AssetDepreciationSchedule::class)->where('status', 'posted')->count());
         foreach ($assetIds as $assetId) {
             $rows = AssetDepreciationSchedule::query()->where('asset_id', $assetId)->orderBy('schedule_date')->get();
-            $this->assertLessThan($this->journalOf($rows[1])->getKey(), $this->journalOf($rows[0])->getKey(), 'Jadwal lebih lama diposting lebih dulu.');
+            $this->assertLessThan($order->search($rows[1]->id), $order->search($rows[0]->id), 'Jadwal lebih lama diposting lebih dulu.');
         }
     }
 

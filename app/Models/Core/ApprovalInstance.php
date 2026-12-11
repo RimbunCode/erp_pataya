@@ -160,6 +160,61 @@ class ApprovalInstance extends Model {
         return $instance;
     }
 
+    /**
+     * Urutan langkah terakhir yang kandidat approvernya mencakup pemohon (`created_by_id` dokumen), langsung sebagai pengguna
+     * atau lewat peran; null bila tidak ada. Dipakai bersama oleh `runAutoApprovePass()` (langkah instance) dan
+     * `wouldAutoApproveOnSubmit()` (langkah skema): keduanya memiliki `is_advanced`, `approvers`, `approver_type`, dan
+     * `approverable_id` yang sama.
+     *
+     * @param  Collection<int, ApprovalInstanceStep|ApprovalSchemeStep>  $steps
+     */
+    public static function requesterMatchedSequence(Collection $steps, Model $data): int|string|null {
+        $requesterId = $data->created_by_id;
+        if (! $requesterId) {
+            return null;
+        }
+        $requesterRoleIds = User::find($requesterId)?->roles()->pluck('roles.id') ?? collect();
+
+        $matchedSeq = null;
+        foreach ($steps->sortBy('sequence') as $step) {
+            $candidates = $step->is_advanced
+                ? $step->approvers->map(fn ($a) => (object) ['approver_type' => $a->approver_type, 'approverable_id' => $a->approverable_id])
+                : collect([(object) ['approver_type' => $step->approver_type, 'approverable_id' => $step->approverable_id]]);
+
+            foreach ($candidates as $candidate) {
+                if (($candidate->approver_type === 'user' && $candidate->approverable_id === $requesterId)
+                    || ($candidate->approver_type === 'role' && $requesterRoleIds->contains($candidate->approverable_id))) {
+                    $matchedSeq = $step->sequence;
+
+                    break;
+                }
+            }
+        }
+
+        return $matchedSeq;
+    }
+
+    /**
+     * Apakah submit dokumen ini langsung ter-approve (tanpa menunggu approver lain), sehingga `onApproved` berjalan dalam
+     * alur submit oleh pengirim sendiri: tanpa skema aktif, skema tanpa langkah, atau pemohon cocok dengan langkah terakhir
+     * (auto-approve pemohon, `runAutoApprovePass()`).
+     */
+    public static function wouldAutoApproveOnSubmit(Model $data, string $triggerOn = 'submit'): bool {
+        $scheme = ApprovalScheme::query()->where('model', \get_class($data))->where('trigger_on', $triggerOn)->where('is_active', true)->first();
+        if ($scheme === null) {
+            return true;
+        }
+
+        $steps = $scheme->steps()->with('approvers')->get();
+        if ($steps->isEmpty()) {
+            return true;
+        }
+
+        $matched = static::requesterMatchedSequence($steps, $data);
+
+        return $matched !== null && (int) $matched === (int) $steps->max('sequence');
+    }
+
     private static function runAutoApprovePass(self $instance, Collection $steps, Model $data): void {
         $requesterId = $data->created_by_id;
         if (! $requesterId) {
@@ -167,25 +222,7 @@ class ApprovalInstance extends Model {
         }
         $requesterRoleIds = User::find($requesterId)?->roles()->pluck('roles.id') ?? collect();
 
-        $stepMatchesRequester = function (ApprovalInstanceStep $step) use ($requesterId, $requesterRoleIds): bool {
-            foreach ($step->approverCandidates() as $candidate) {
-                if ($candidate->approver_type === 'user' && $candidate->approverable_id === $requesterId) {
-                    return true;
-                }
-                if ($candidate->approver_type === 'role' && $requesterRoleIds->contains($candidate->approverable_id)) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
-
-        $matchedSeq = null;
-        foreach ($steps->sortBy('sequence') as $step) {
-            if ($stepMatchesRequester($step)) {
-                $matchedSeq = $step->sequence;
-            }
-        }
+        $matchedSeq = static::requesterMatchedSequence($steps, $data);
 
         if ($matchedSeq === null) {
             return;
