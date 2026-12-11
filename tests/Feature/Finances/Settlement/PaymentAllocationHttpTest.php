@@ -720,15 +720,17 @@ class PaymentAllocationHttpTest extends TestCase {
 
         $payload = [...$this->storePayload(700, []), 'paymentable' => ['id' => $invoice->id]];
         unset($payload['allocations']);
-        $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
-        $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['paymentable.id']);
+        // Membuat Payment Entry untuk faktur di cabang miliknya kini boleh walau belum ada cabang aktif yang sah: cabang
+        // dokumen mengikuti faktur dan hak dinilai dari cabang yang dapat dijangkau (keputusan 11 Desember 2026).
+        $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
         $submit = $this->http(user: $user)->put("/paymentEntries/{$draft->id}/submit");
         // Tanpa cabang bawaan yang sah pengguna ini tidak boleh mengakses cabang mana pun (batas cabang P3), tetapi ia memiliki
         // cabang drafnya: ia mendapat pesan yang bisa ditindaklanjuti (pilih cabang dulu; keputusan pemilik produk 8 Desember
         // 2026), bukan lagi galat isian jenis pembayaran dari service. Dokumen cabang yang bukan miliknya tetap 404 seragam.
         $submit->assertSessionHas('alert.message', trans('core/form.branchChoose', [], 'en'))->assertSessionHasErrors('branch_id');
         $this->assertContains(FormStatus::DRAFT, PaymentEntry::query()->withoutGlobalScopes()->findOrFail($draft->id)->status);
-        $this->assertSame(1, PaymentEntry::query()->withoutGlobalScopes()->count());
+        $this->assertSame(2, PaymentEntry::query()->withoutGlobalScopes()->count());
+        $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->whereKeyNot($draft->id)->sole()->branch_id);
     }
 
     /**
