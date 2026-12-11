@@ -173,6 +173,9 @@ class FxRevaluationController extends Controller {
             'blockers'           => $preview->blockers,
             'unmapped_roles'     => $preview->unmappedRoles,
             'missing_currencies' => $preview->missingCurrencies,
+            'rate_max_age_days'  => $preview->rateMaxAgeDays,
+            'rate_dates'         => (object) $preview->rateDates,
+            'stale_rates'        => (object) $preview->staleRates(),
             'skipped_advances'   => $preview->skippedAdvances,
             'total_gain'         => $preview->totalGain(),
             'total_loss'         => $preview->totalLoss(),
@@ -194,6 +197,7 @@ class FxRevaluationController extends Controller {
                 'target_base'    => $position['target_base'],
                 'adjustment'     => $position['adjustment'],
                 'rate'           => $position['rate'],
+                'rate_date'      => $position['rate_date'],
             ], $pending) : null,
             'non_revaluable' => array_map(fn (array $row): array => [
                 'kind'     => $row['kind'],

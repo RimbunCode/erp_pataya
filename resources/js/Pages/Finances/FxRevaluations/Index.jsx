@@ -77,6 +77,7 @@ export default function Index({
 
   const blocked = preview !== null && preview.blockers.length > 0;
   const missing = preview?.missing_currencies ?? [];
+  const staleRates = Object.entries(preview?.stale_rates ?? {});
   const postDisabled =
     !preview?.can_post || blocked || missing.length > 0 || !canPost;
   // Galat aksi dari server (kunci `revaluation`) tampil di halaman bila dialog sudah tertutup.
@@ -267,12 +268,26 @@ export default function Index({
                   </Notice>
                 )}
 
+                {staleRates.length > 0 && (
+                  <Notice testId="stale-rates">
+                    <p>
+                      {t("finances.fxRevaluation.preview.stale_rates", {
+                        date: preview.as_of,
+                        rates: staleRates
+                          .map(([currency, date]) => `${currency} (${date})`)
+                          .join(", "),
+                      })}
+                    </p>
+                  </Notice>
+                )}
+
                 {missing.length > 0 && (
                   <Notice testId="missing-rates">
                     <p>
                       {t("finances.fxRevaluation.preview.missing_rates", {
                         currencies: missing.join(", "),
                         date: preview.as_of,
+                        days: preview.rate_max_age_days ?? 0,
                       })}
                     </p>
                     <Link
@@ -419,6 +434,7 @@ export default function Index({
                               "target",
                               "adjustment",
                               "rate",
+                              "rate_date",
                             ].map((column) => (
                               <th key={column} className="px-3 py-2 text-right">
                                 {t(
@@ -462,6 +478,12 @@ export default function Index({
                               </td>
                               <td className="px-3 py-2 text-right tabular-nums">
                                 {position.rate}
+                              </td>
+                              <td
+                                className="px-3 py-2 text-right tabular-nums"
+                                data-testid="position-rate-date"
+                              >
+                                {position.rate_date}
                               </td>
                             </tr>
                           ))}

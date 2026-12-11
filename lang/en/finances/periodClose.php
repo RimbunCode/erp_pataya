@@ -191,7 +191,7 @@ return [
             'no_balance'    => 'No foreign currency balance at the end of the period; no revaluation needed.',
             'pass'          => 'The unrealized FX revaluation of the period is complete: no adjustment left.',
             'fail'          => ':count foreign currency position(s) still need adjusting; post the unrealized FX revaluation of the period.',
-            'missing_rates' => 'The closing rate dated the period end is missing for :count currency(ies); enter it on the Exchange Rates page and check again.',
+            'missing_rates' => 'No closing rate on or before the period end (within the maximum rate age) for :count currency(ies); enter it on the Exchange Rates page and check again.',
         ],
         'previous_periods_closed' => [
             'name'         => 'Previous periods closed',

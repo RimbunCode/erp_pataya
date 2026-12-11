@@ -21,10 +21,12 @@ use Brick\Math\BigDecimal;
 final class RevaluationPreview {
     /**
      * @param  list<array<string, string|null>>  $positions  hanya pos yang punya saldo asing atau nilai dasar tercatat
-     * @param  list<string>  $missingCurrencies  mata uang pos yang tidak punya kurs `closing` bertanggal akhir periode
+     * @param  list<string>  $missingCurrencies  mata uang pos yang tidak punya kurs `closing` pada atau sebelum akhir periode dalam batas umur
      * @param  list<array<string, mixed>>  $nonRevaluable
      * @param  list<string>  $blockers  kode penghalang posting (`finances/fxRevaluation.errors.{kode}`)
      * @param  list<string>  $unmappedRoles
+     * @param  array<string, string>  $rateDates  mata uang => tanggal kurs `closing` yang dipakai pos (pada atau sebelum `$asOf`)
+     * @param  int  $rateMaxAgeDays  batas umur kurs (`fx_max_age_days`) saat pratinjau
      */
     public function __construct(
         public readonly FiscalPeriod $period,
@@ -40,7 +42,19 @@ final class RevaluationPreview {
         public readonly int $skippedAdvances,
         public readonly ?string $reverseOn,
         public readonly ?string $nextPeriodName,
+        public readonly array $rateDates = [],
+        public readonly int $rateMaxAgeDays = 0,
     ) {}
+
+    /**
+     * Mata uang yang kursnya tidak bertanggal tepat akhir periode (kurs terbaru sebelumnya dipakai, U-6-28): mata uang =>
+     * tanggal kurs yang dipakai.
+     *
+     * @return array<string, string>
+     */
+    public function staleRates(): array {
+        return array_filter($this->rateDates, fn (string $date): bool => $date !== $this->asOf);
+    }
 
     /**
      * Pos yang masih perlu disesuaikan (penyesuaian tidak nol pada minor unit).
@@ -73,7 +87,7 @@ final class RevaluationPreview {
     public function fingerprint(): string {
         $rows = array_map(fn (array $position): array => [$position['key'], $position['adjustment'], $position['target_base']], $this->pending());
 
-        return hash('sha256', json_encode([$this->period->getKey(), $this->asOf, $this->rateType, $rows], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$this->period->getKey(), $this->asOf, $this->rateType, $rows, $this->rateDates], JSON_THROW_ON_ERROR));
     }
 
     private function sum(callable $filter, bool $negate): string {
