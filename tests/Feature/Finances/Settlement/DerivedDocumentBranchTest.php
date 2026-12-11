@@ -56,11 +56,13 @@ class DerivedDocumentBranchTest extends TestCase {
     }
 
     /** Pengguna cabang utama (tanpa batas) atau pengguna terbatas pada cabang A, dengan cabang sesi yang dipilih. */
-    private function actAs(string $kind, ?Branch $selected = null): void {
+    private function actAs(string $kind, ?Branch $selected = null, ?array $owned = null): void {
         $user = User::factory()->create();
         if ($kind === 'limited') {
-            $user->branches()->attach($this->branchA->id);
-            $user->forceFill(['default_branch_id' => $this->branchA->id])->save();
+            foreach ($owned ?? [$this->branchA] as $branch) {
+                $user->branches()->attach($branch->id);
+            }
+            $user->forceFill(['default_branch_id' => ($owned[0] ?? $this->branchA)->id])->save();
         } else {
             $main = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
             $user->branches()->attach($main->id);
@@ -113,19 +115,36 @@ class DerivedDocumentBranchTest extends TestCase {
     // ---- Purchase Receipt ---------------------------------------------------------------------------------------------
 
     public function test_purchase_receipt_takes_the_branch_of_its_purchase_order_not_the_session(): void {
-        $this->actAs('main', $this->branchB);
         $po = $this->purchaseOrder($this->branchA);
 
-        // Pengguna cabang utama yang memilih cabang B di sesi dibatasi ke B (aturan P3): rujukan ke A ditolak.
-        try {
-            $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $po]]);
-            $this->fail('Rujukan ke cabang di luar akses harus ditolak.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('purchase_order.id', $e->errors());
+        // Pengguna cabang utama boleh dari cabang mana pun, apa pun cabang aktifnya (keputusan 11 Desember 2026).
+        foreach ([null, $this->branchB] as $selected) {
+            $this->actAs('main', $selected);
+            $this->assertSame($this->branchA->id, $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $po]]));
         }
+    }
 
-        $this->actAs('main', null);
-        $this->assertSame($this->branchA->id, $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $po]]));
+    public function test_the_active_branch_does_not_have_to_equal_the_reference_branch_when_the_user_may_reach_it(): void {
+        // Pengguna memiliki A dan B, cabang aktifnya B, dokumen referensi di A: boleh, dokumen ikut A.
+        $this->actAs('limited', $this->branchB, [$this->branchA, $this->branchB]);
+
+        $this->assertSame($this->branchA->id, $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $this->purchaseOrder($this->branchA)]]));
+    }
+
+    public function test_a_limited_user_cannot_reach_a_branch_that_is_not_theirs_whatever_the_active_branch(): void {
+        $this->actAs('limited', $this->branchA);
+        $po = $this->purchaseOrder($this->branchB);
+
+        $this->expectException(ValidationException::class);
+        $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $po]]);
+    }
+
+    public function test_a_disabled_branch_cannot_be_reached_by_a_limited_user(): void {
+        $this->actAs('limited', $this->branchA);
+        $this->branchA->forceFill(['is_disabled' => true])->save();
+
+        $this->expectException(ValidationException::class);
+        $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $this->purchaseOrder($this->branchA)]]);
     }
 
     public function test_purchase_receipt_line_references_are_judged_through_their_purchase_order(): void {
@@ -289,8 +308,8 @@ class DerivedDocumentBranchTest extends TestCase {
     }
 
     /**
-     * Pengguna berbatas yang merujuk dokumen cabang lain, atau dokumen tanpa cabang, mendapat pesan yang sama dengan id
-     * yang tidak ada: keberadaan dokumen tidak bocor.
+     * Pengguna berbatas yang merujuk dokumen cabang lain, dokumen tanpa cabang, atau id yang tidak ada mendapat galat yang
+     * sama persis (kunci dan teks): keberadaan dokumen tidak bocor.
      *
      * @return array<string, array{0: bool}>
      */
@@ -303,20 +322,51 @@ class DerivedDocumentBranchTest extends TestCase {
         $this->actAs('limited', $this->branchA);
         $so = $this->salesOrder($inOtherBranch ? $this->branchB : null);
 
-        $messages = [];
+        $errors = [];
         foreach ([$so, (string) Str::ulid()] as $id) {
             try {
-                $result     = $this->derived->forSalesInvoice(['sales_order' => ['id' => $id]]);
-                $messages[] = $result === null ? 'lolos' : $result;
+                $this->derived->forSalesInvoice(['sales_order' => ['id' => $id]]);
+                $this->fail('Rujukan yang tidak boleh dijangkau harus ditolak.');
             } catch (ValidationException $e) {
-                $messages[] = $e->errors()['sales_order.id'][0];
+                $errors[] = $e->errors();
             }
         }
 
-        // Dokumen yang tidak ada dilewati penentu ini (galat `exists` diurus aturan validasi), yang ada tetapi tidak
-        // boleh diakses dijawab dengan pesan `validation.exists` yang sama dengan aturan validasi.
-        $this->assertSame(__('validation.exists', ['attribute' => 'sales_order.id']), $messages[0]);
-        $this->assertNotSame(__('core/form.branchConflict'), $messages[0]);
+        $this->assertSame($errors[0], $errors[1]);
+        $this->assertSame(['sales_order.id'], array_keys($errors[0]));
+        $this->assertNotSame(__('core/form.branchConflict'), $errors[0]['sales_order.id'][0]);
+    }
+
+    public function test_a_missing_line_reference_is_rejected_for_a_limited_user_with_the_real_row_index(): void {
+        $this->actAs('limited', $this->branchA);
+        $own = $this->line('sales_order_items', 'sales_order_id', $this->salesOrder($this->branchA));
+
+        try {
+            $this->derived->forSalesInvoice(['items' => [['sales_order_item' => ['id' => $own]], ['sales_order_item' => ['id' => (string) Str::ulid()]]]]);
+            $this->fail('Baris yang tidak ada harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['items.1.sales_order_item.id'], array_keys($e->errors()));
+        }
+    }
+
+    public function test_an_unrestricted_user_is_not_blocked_by_a_missing_reference(): void {
+        $this->actAs('main');
+
+        $this->assertNull($this->derived->forSalesInvoice(['sales_order' => ['id' => (string) Str::ulid()]]));
+    }
+
+    public function test_a_conflict_between_lines_is_reported_on_the_real_row_index(): void {
+        $this->actAs('main');
+        $a = $this->line('sales_order_items', 'sales_order_id', $this->salesOrder($this->branchA));
+        $b = $this->line('sales_order_items', 'sales_order_id', $this->salesOrder($this->branchB));
+
+        try {
+            $this->derived->forSalesInvoice(['items' => [['sales_order_item' => ['id' => $a]], ['sales_order_item' => ['id' => $b]]]]);
+            $this->fail('Referensi lintas cabang harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['items.1.sales_order_item.id'], array_keys($e->errors()));
+            $this->assertSame([__('core/form.branchConflict')], array_values($e->errors())[0]);
+        }
     }
 
     public function test_a_limited_user_is_not_told_about_other_branches_when_references_differ(): void {
@@ -329,7 +379,47 @@ class DerivedDocumentBranchTest extends TestCase {
             $this->derived->forSalesInvoice(['sales_order' => ['id' => $own], 'items' => [['sales_order_item' => ['id' => $line]]]]);
             $this->fail('Rujukan di luar akses harus ditolak.');
         } catch (ValidationException $e) {
-            $this->assertSame([__('validation.exists', ['attribute' => 'items.*.sales_order_item.id'])], array_values($e->errors())[0]);
+            $this->assertSame(['items.0.sales_order_item.id'], array_keys($e->errors()));
+            $this->assertNotSame(__('core/form.branchConflict'), array_values($e->errors())[0][0]);
         }
+    }
+
+    // ---- Payment Entry ------------------------------------------------------------------------------------------------
+
+    public function test_payment_entry_takes_the_branch_of_the_invoice_it_pays(): void {
+        $this->actAs('main');
+        $invoice = $this->document('sales_invoices', $this->branchB);
+
+        $this->assertSame($this->branchB->id, $this->derived->forPaymentEntry(['payment_type' => 'receive', 'party_type' => 'customer', 'paymentable' => ['id' => $invoice]]));
+        $this->assertSame($this->branchB->id, $this->derived->forPaymentEntry(['payment_type' => 'receive', 'allocations' => [['id' => $invoice]]]));
+    }
+
+    public function test_payment_entry_for_a_purchase_invoice_reads_the_purchase_invoice_table(): void {
+        $this->actAs('main');
+        $invoice = $this->document('purchase_invoices', $this->branchA);
+
+        $this->assertSame($this->branchA->id, $this->derived->forPaymentEntry(['payment_type' => 'pay', 'party_type' => 'supplier', 'paymentable' => ['id' => $invoice]]));
+        $this->assertSame($this->branchA->id, $this->derived->forPaymentEntry(['payment_type' => 'pay', 'allocations' => [['id' => $invoice]]]));
+    }
+
+    public function test_payment_entry_with_invoices_of_different_branches_is_rejected_with_the_clear_message(): void {
+        $this->actAs('main');
+        $a = $this->document('sales_invoices', $this->branchA);
+        $b = $this->document('sales_invoices', $this->branchB);
+
+        try {
+            $this->derived->forPaymentEntry(['payment_type' => 'receive', 'allocations' => [['id' => $a], ['id' => $b]]]);
+            $this->fail('Faktur lintas cabang harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['allocations.1.id'], array_keys($e->errors()));
+            $this->assertSame([__('core/form.branchConflict')], array_values($e->errors())[0]);
+        }
+    }
+
+    public function test_payment_entry_without_an_invoice_or_as_internal_transfer_keeps_the_active_branch(): void {
+        $this->actAs('main', $this->branchA);
+
+        $this->assertNull($this->derived->forPaymentEntry(['payment_type' => 'receive', 'party_type' => 'customer']));
+        $this->assertNull($this->derived->forPaymentEntry(['payment_type' => 'internal_transfer', 'paymentable' => ['id' => $this->document('sales_invoices', $this->branchB)]]));
     }
 }

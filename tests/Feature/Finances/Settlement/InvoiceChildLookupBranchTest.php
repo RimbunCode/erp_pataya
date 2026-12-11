@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances\Settlement;
 
 use App\Http\Middleware\AppMiddleware;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Core\Branch;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
@@ -522,6 +523,33 @@ class InvoiceChildLookupBranchTest extends TestCase {
 
         $this->assertContains($this->schedule['salesOrderA'], $ids);
         $this->assertContains($this->schedule['purchaseOrderA'], $ids);
+    }
+
+    /**
+     * Jalur nyata jadwal SO/PO ke faktur (butir I-1): halaman "buat faktur dari SO/PO" menyalin jadwal di server, dan
+     * jadwal itu hanya terbaca oleh peran yang boleh `select` induknya. Finance Officer bawaan mendapat jadwalnya.
+     */
+    public function test_the_default_finance_officer_gets_the_schedules_copied_into_an_invoice_created_from_an_order(): void {
+        // SQLite tidak punya `json_overlaps` (MySQL punya), yang dipakai halaman buat faktur untuk mencari draf yang ada.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) === [] ? 0 : 1);
+        $officer = $this->asFinanceOfficer();
+        $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())];
+
+        $sales    = $officer->get(route('salesInvoices.create', ['ref' => "salesOrder/{$this->salesOrderA->id}"]), $headers)->assertOk();
+        $purchase = $officer->get(route('purchaseInvoices.create', ['ref' => "purchaseOrder/{$this->purchaseOrderA->id}"]), $headers)->assertOk();
+
+        $this->assertCount(1, $sales->json('props.defaultData.payment_schedules'));
+        $this->assertCount(1, $purchase->json('props.defaultData.payment_schedules'));
+    }
+
+    /**
+     * Pengambilan satu record dengan `id` hanya mengembalikan relasi yang dikenal kolom model (E1): `paymentSchedules`
+     * pada SO/PO bukan kolom lookup, jadi tidak ikut walau diminta lewat `with` (sama dengan jalur daftar).
+     */
+    public function test_a_by_id_lookup_drops_a_relation_that_is_not_a_lookup_column(): void {
+        $response = $this->asFinanceOfficer()->postJson(route('model'), ['model' => SalesOrder::class, 'id' => $this->salesOrderA->id, 'with' => ['paymentSchedules']])->assertOk();
+
+        $this->assertArrayNotHasKey('payment_schedules', $response->json());
     }
 
     /**

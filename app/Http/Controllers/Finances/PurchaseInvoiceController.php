@@ -191,8 +191,13 @@ class PurchaseInvoiceController extends Controller {
      */
     public function update(PurchaseInvoiceRequest $request, PurchaseInvoice $purchaseInvoice) {
         $data = $request->validated();
-        // Cabang dokumen tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
+        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseInvoice($data);
+        if ($referenceBranch !== null) {
+            $data['derived_branch_id'] = $referenceBranch;
+        }
         DB::beginTransaction();
 
         $so = $this->service->update($purchaseInvoice, $data);

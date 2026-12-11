@@ -270,8 +270,8 @@ class PaymentEntryService implements SubmitableService {
         });
     }
 
-    public function update(Model $paymentEntry, array $data): Model {
-        return DB::transaction(function () use ($paymentEntry, $data) {
+    public function update(Model $paymentEntry, array $data, ?string $derivedBranch = null): Model {
+        return DB::transaction(function () use ($paymentEntry, $data, $derivedBranch) {
             // Kunci baris dan baca ulang status: update draft yang bersamaan dengan submit/onApproved tidak boleh
             // menimpa paid_amount atau akun Payment Entry yang baru diterapkan.
             $locked = PaymentEntry::whereKey($paymentEntry->getKey())->lockForUpdate()->firstOrFail();
@@ -283,14 +283,19 @@ class PaymentEntryService implements SubmitableService {
             }
 
             // Cabang tersimpan dan yang diminta: pembayaran yang menunjuk cabang lain tidak boleh diubah maupun dialihkan.
-            $this->assertBranchAccess([$locked->branch_id, \array_key_exists('branch_id', $data) ? $data['branch_id'] : $locked->branch_id], []);
+            $this->assertBranchAccess([$locked->branch_id, \array_key_exists('branch_id', $data) ? $data['branch_id'] : ($derivedBranch ?? $locked->branch_id)], []);
             // Cabang pembayaran tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak memindahkannya (P3).
             unset($data['branch_id'], $data['branch']);
             $this->assertStoredLinesVisible($locked);
             $this->assertStoredBranchAccess($locked);
             $this->assertBranchAccess([], $this->inputDocuments($data));
             $this->assertPartyRules($data);
-            $locked->fillForUpdate($this->fillRelations($data, $locked));
+            $attributes = $this->fillRelations($data, $locked);
+            // Satu-satunya jalur ganti cabang draft: cabang faktur yang dibayar (11 Desember 2026), bukan input klien.
+            if ($derivedBranch !== null) {
+                $attributes['branch_id'] = $derivedBranch;
+            }
+            $locked->fillForUpdate($attributes);
 
             return $locked;
         });

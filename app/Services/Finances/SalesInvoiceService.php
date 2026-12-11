@@ -266,10 +266,17 @@ class SalesInvoiceService implements SubmitableService {
 
     public function update(Model $salesInvoice, array $data): Model {
         $this->assertBranch($salesInvoice);
-        unset($data['branch_id'], $data['branch']);
+        // Cabang tidak pernah dari input; satu-satunya jalur yang boleh mengganti cabang draft adalah `derived_branch_id`,
+        // hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026).
+        $derivedBranch = $data['derived_branch_id'] ?? null;
+        unset($data['branch_id'], $data['branch'], $data['derived_branch_id']);
         $taxRules = $this->resolveTaxRules($data);
 
-        $salesInvoice->fillForUpdate($this->fillRelations($data, $salesInvoice), true);
+        $attributes = $this->fillRelations($data, $salesInvoice);
+        if ($derivedBranch !== null) {
+            $attributes['branch_id'] = $derivedBranch;
+        }
+        $salesInvoice->fillForUpdate($attributes, true);
         $salesInvoice->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))
             ->delete();

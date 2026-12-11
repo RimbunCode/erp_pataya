@@ -145,6 +145,35 @@ final class FinanceBranchAccess {
         return [$selected, $isMainUser || BranchAccess::owns($user, $selected) ? [$selected] : []];
     }
 
+    /**
+     * Tanpa batas cabang sama sekali: tanpa pengguna login (antrean, perintah server) atau pengguna cabang utama.
+     * Dasar aturan dokumen turunan (keputusan pemilik produk 11 Desember 2026): pengguna cabang utama boleh membuat
+     * dokumen turunan dari cabang mana pun.
+     */
+    public function isUnrestricted(): bool {
+        $user = Auth::user();
+        if ($user === null) {
+            return true;
+        }
+
+        return $user instanceof User && BranchAccess::isMainBranchUser($user);
+    }
+
+    /**
+     * Apakah pengguna boleh MENJANGKAU `$branchId` sebagai cabang dokumen turunan, terlepas dari cabang aktifnya (keputusan
+     * pemilik produk 11 Desember 2026): pengguna tanpa batas (cabang utama) ke mana pun, pengguna lain hanya ke cabang
+     * yang menjadi miliknya dan masih aktif (`BranchAccess::canSwitchTo`). Berbeda dengan `canAccess()` yang mengikuti
+     * cabang aktif di sesi. Cabang kosong (dokumen lama tanpa cabang) hanya dapat dijangkau pengguna tanpa batas.
+     */
+    public function canReach(?string $branchId): bool {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        $user = Auth::user();
+
+        return $user instanceof User && $branchId !== null && BranchAccess::canSwitchTo($user, $branchId);
+    }
+
     public function canAccess(mixed $branchId): bool {
         $allowed = $this->allowedBranchIds();
 

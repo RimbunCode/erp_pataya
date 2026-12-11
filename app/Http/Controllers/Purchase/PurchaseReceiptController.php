@@ -130,8 +130,8 @@ class PurchaseReceiptController extends Controller {
      */
     public function store(PurchaseReceiptRequest $request) {
         $data = $request->validated();
-        // Cabang mengikuti dokumen referensi (PO dan dokumen yang diretur), bukan cabang sesi; tanpa cabang referensi cabang sesi
-        // seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau di luar akses pengguna.
+        // Cabang mengikuti dokumen referensi (PO dan dokumen yang diretur), bukan cabang aktif; tanpa cabang referensi cabang sesi
+        // seperti dulu. Ditolak sebelum apa pun ditulis bila referensinya lintas cabang atau cabangnya tidak dapat dijangkau pengguna.
         $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseReceipt($data);
         DB::beginTransaction();
 
@@ -180,6 +180,13 @@ class PurchaseReceiptController extends Controller {
      */
     public function update(PurchaseReceiptRequest $request, PurchaseReceipt $purchaseReceipt) {
         $data = $request->validated();
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
+        unset($data['branch_id'], $data['branch']);
+        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseReceipt($data);
+        if ($referenceBranch !== null) {
+            $data['branch_id'] = $referenceBranch;
+        }
         DB::beginTransaction();
 
         $this->service->update($purchaseReceipt, $data);

@@ -13,6 +13,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\AllocationAccess;
 use App\Services\Finances\Settlement\AllocationPanel;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Settlement\PaymentRateOverride;
@@ -143,8 +144,10 @@ class PaymentEntryController extends Controller {
      */
     public function store(PaymentEntryRequest $request) {
         $data = $request->validated();
-        // Cabang yang dipilih, atau cabang bawaan pengguna bila belum memilih (keputusan 5 Desember 2026, P2).
-        $data['branch_id'] = app(FinanceBranchAccess::class)->effectiveBranchId();
+        // Cabang faktur yang dibayar (satu cabang; campur cabang ditolak 422), keputusan pemilik produk 11 Desember 2026.
+        // Pembayaran tanpa faktur (uang muka murni) memakai cabang yang dipilih, atau cabang bawaan pengguna bila belum
+        // memilih (keputusan 5 Desember 2026, P2).
+        $data['branch_id'] = app(DerivedDocumentBranch::class)->forPaymentEntry($data) ?? app(FinanceBranchAccess::class)->effectiveBranchId();
         $paymentEntry      = $this->service->create($data);
 
         return redirect()->route('paymentEntries.show', $paymentEntry)->with('id', $paymentEntry->id);
@@ -244,7 +247,9 @@ class PaymentEntryController extends Controller {
         $data = $request->validated();
         // Cabang pembayaran tetap sejak dibuat: nilai yang disisipkan dari cabang sesi tidak boleh memindahkannya.
         unset($data['branch_id'], $data['branch']);
-        $paymentEntry = $this->service->update($paymentEntry, $data);
+        // Faktur yang dibayar berganti: cabang diturunkan ulang dari faktur (11 Desember 2026); tanpa faktur tetap.
+        $derivedBranch = app(DerivedDocumentBranch::class)->forPaymentEntry($data);
+        $paymentEntry  = $this->service->update($paymentEntry, $data, $derivedBranch);
 
         return back();
     }

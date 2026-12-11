@@ -240,6 +240,13 @@ class DeliveryNoteController extends Controller {
      */
     public function update(DeliveryNoteRequest $request, DeliveryNote $deliveryNote) {
         $data = $request->validated();
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
+        unset($data['branch_id'], $data['branch']);
+        $referenceBranch = app(DerivedDocumentBranch::class)->forDeliveryNote($data);
+        if ($referenceBranch !== null) {
+            $data['branch_id'] = $referenceBranch;
+        }
         DB::beginTransaction();
 
         $this->service->update($deliveryNote, $data);

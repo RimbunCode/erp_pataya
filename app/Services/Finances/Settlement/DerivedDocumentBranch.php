@@ -8,33 +8,38 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Cabang dokumen turunan (keputusan pemilik produk 11 Desember 2026): Purchase Receipt (dari PO), Delivery Note (dari
- * SO atau Internal Order), Sales Invoice (dari SO), dan Purchase Invoice (dari PO dan Purchase Receipt) yang dibuat dari
- * dokumen referensi memakai cabang dokumen referensi itu, BUKAN cabang sesi pengguna. Dengan begitu cabang jurnal turunan
- * (G1b, mengikuti `branch_id` dokumen) sama dengan cabang dokumen asalnya. Dokumen tanpa referensi tetap memakai
- * cabang sesi (perilaku lama, urusan pemanggil); `customer_branch_id` adalah alamat pelanggan dan tidak dipakai di sini.
+ * SO atau Internal Order), Sales Invoice (dari SO), Purchase Invoice (dari PO dan Purchase Receipt), dan Payment Entry
+ * (dari faktur yang dibayar) SELALU memakai cabang dokumen referensinya, BUKAN cabang aktif pembuat. SO/PO dibuat
+ * menurut cabang aktif penggunanya; dokumen turunannya mengikuti SO/PO itu. Dengan begitu cabang jurnal turunan (G1b,
+ * mengikuti `branch_id` dokumen) sama dengan cabang dokumen asalnya. Dokumen tanpa referensi tetap memakai cabang aktif
+ * (perilaku lama, urusan pemanggil); `customer_branch_id` adalah alamat pelanggan dan tidak dipakai di sini.
  *
  * Referensi yang dihitung: referensi tingkat dokumen (PO, SO, Internal Order, dokumen yang diretur) dan referensi tingkat
  * baris (baris PO/SO/Internal Order/Purchase Receipt/dokumen yang diretur), yang dinilai lewat induk barisnya. Aturannya:
  *
  * - semua referensi yang punya cabang harus satu cabang; bila berbeda, galat validasi dengan pesan jelas (422);
- * - pengguna berbatas cabang yang merujuk dokumen di cabang yang tidak boleh ia akses, atau dokumen tanpa cabang,
- *   ditolak dengan pesan yang sama dengan id yang tidak ada (keberadaan dokumen cabang lain tidak bocor), dinilai sebelum
- *   pemeriksaan "cabang berbeda" supaya pesan tidak membocorkan cabang lain;
- * - pengguna cabang utama (tanpa batas) mengikuti cabang referensi; yang memilih cabang biasa di sesi mengikuti batas
- *   `FinanceBranchAccess` yang sama dengan faktur dan Payment Entry (P3);
- * - tanpa referensi yang bercabang, hasilnya null dan pemanggil memakai cabang sesi seperti dulu.
+ * - akses: pengguna boleh membuat dokumen turunan bila ia dapat MENJANGKAU cabang referensi (cabang miliknya yang aktif),
+ *   walau cabang aktifnya bukan cabang referensi; pengguna cabang utama boleh dari cabang mana pun (`FinanceBranchAccess::canReach`).
+ *   Cabang aktif TIDAK harus sama dengan cabang referensi;
+ * - pengguna yang tidak boleh menjangkau cabang referensi (termasuk dokumen lama tanpa cabang), dan referensi yang tidak
+ *   ada, ditolak dengan galat `exists` yang sama persis dengan aturan validasi (kunci dan teks yang sama, memakai Validator
+ *   Laravel), sehingga keberadaan dokumen cabang lain tidak bocor. Dinilai sebelum pemeriksaan "cabang berbeda";
+ * - tanpa referensi yang bercabang, hasilnya null dan pemanggil memakai cabang aktif seperti dulu.
+ *
+ * Saat draft diubah dan referensinya berganti, pemanggil menurunkan ulang cabang dengan penentu yang sama (cabang tidak
+ * pernah berasal dari input klien).
  *
  * Cabang dibaca langsung dari tabel (`DocumentBranchReader`, tanpa global scope, toleran kolom runtime yang belum ada).
- * Cabang dokumen yang sudah dibuat tidak diturunkan ulang saat draft diubah (cabang dokumen tetap sejak dibuat).
  *
- * Satu referensi = `['field' => nama isian untuk galat, 'table' => tabel, 'ids' => list id, 'parent' => [kolom induk, tabel induk]?]`;
- * `parent` ada pada referensi tingkat baris (tabel baris, kolom kunci ke induk, tabel induk).
+ * Satu referensi = `['field' => kunci isian galat (dengan indeks baris yang nyata), 'table' => tabel, 'id' => id,
+ * 'parent' => [kolom induk, tabel induk]?]`; `parent` ada pada referensi tingkat baris.
  *
- * @phpstan-type Reference array{field: string, table: string, ids: list<string>, parent?: array{0: string, 1: string}}
+ * @phpstan-type Reference array{field: string, table: string, id: string, parent?: array{0: string, 1: string}}
  */
 final class DerivedDocumentBranch {
     public function __construct(
@@ -66,10 +71,7 @@ final class DerivedDocumentBranch {
             ...$this->lines($data, 'return_against_item.id', 'delivery_note_items', 'delivery_note_id', 'delivery_notes'),
         ];
         foreach ([SalesOrderItem::class => ['sales_order_items', 'sales_order_id', 'sales_orders'], InternalOrderItem::class => ['internal_order_items', 'internal_order_id', 'internal_orders']] as $type => [$table, $key, $parent]) {
-            $ids = $this->rowValues($data, 'referenceable_id', fn (array $row): bool => ($row['referenceable_type'] ?? null) === $type);
-            if ($ids !== []) {
-                $refs[] = ['field' => 'items.*.referenceable_id', 'table' => $table, 'ids' => $ids, 'parent' => [$key, $parent]];
-            }
+            $refs = [...$refs, ...$this->lines($data, 'referenceable_id', $table, $key, $parent, fn (array $row): bool => ($row['referenceable_type'] ?? null) === $type)];
         }
 
         return $this->resolve($refs);
@@ -101,30 +103,70 @@ final class DerivedDocumentBranch {
     }
 
     /**
+     * Payment Entry mengikuti cabang faktur yang dibayar (keputusan pemilik produk 11 Desember 2026): faktur `paymentable`
+     * dan faktur pada baris alokasi harus satu cabang. Pembayaran tanpa faktur (uang muka murni) dan transfer internal
+     * menghasilkan null, jadi cabang aktif tetap dipakai.
+     *
+     * @param  array<string, mixed>  $data  hasil `validated()` Payment Entry
+     */
+    public function forPaymentEntry(array $data): ?string {
+        if (($data['payment_type'] ?? null) === 'internal_transfer') {
+            return null;
+        }
+        $paymentableTable = ($data['party_type'] ?? null) === 'supplier' ? 'purchase_invoices' : 'sales_invoices';
+        $allocationTable  = ($data['payment_type'] ?? null) === 'pay' ? 'purchase_invoices' : 'sales_invoices';
+
+        $refs = $this->document('paymentable.id', $paymentableTable, data_get($data, 'paymentable.id'));
+        foreach (array_values((array) ($data['allocations'] ?? [])) as $index => $row) {
+            $refs = [...$refs, ...$this->document("allocations.{$index}.id", $allocationTable, data_get($row, 'id'))];
+        }
+
+        return $this->resolve($refs);
+    }
+
+    /**
      * Cabang dari kumpulan referensi, atau null bila tak satu pun referensi punya cabang.
      *
-     * @param  list<array{field: string, table: string, ids: list<string>, parent?: array{0: string, 1: string}}>  $references
+     * @param  list<array{field: string, table: string, id: string, parent?: array{0: string, 1: string}}>  $references
      *
      * @throws ValidationException
      */
     public function resolve(array $references): ?string {
+        if ($references === []) {
+            return null;
+        }
         $this->reader->flush();
-        $allowed = $this->access->allowedBranchIds();
+        $unrestricted = $this->access->isUnrestricted();
+        $parents      = $this->parentMap($references);
 
         /** @var array<string, string> $branches cabang => isian rujukan pertamanya */
         $branches = [];
-        foreach ($this->documents($references) as [$field, $table, $id]) {
-            $read = $this->reader->read($table, $id);
+        foreach ($references as $reference) {
+            if (isset($reference['parent'])) {
+                $table = $reference['parent'][1];
+                $id    = $parents[$reference['table']][$reference['id']] ?? null;
+            } else {
+                $table = $reference['table'];
+                $id    = $reference['id'];
+            }
+            $read = $id === null ? ['exists' => false, 'branch' => null] : $this->reader->read($table, (string) $id);
+
             if (! $read['exists']) {
+                // Dokumen yang tidak ada dijawab sama dengan yang di luar akses; pengguna tanpa batas dibiarkan lewat
+                // (galat `exists` diurus aturan validasi, perilaku lama).
+                if (! $unrestricted) {
+                    $this->reject($reference['field']);
+                }
+
                 continue;
             }
 
             $branch = $read['branch'];
-            if ($allowed !== null && ($branch === null || ! \in_array($branch, $allowed, true))) {
-                throw ValidationException::withMessages([$field => __('validation.exists', ['attribute' => $field])]);
+            if (! $this->access->canReach($branch)) {
+                $this->reject($reference['field']);
             }
             if ($branch !== null) {
-                $branches[$branch] ??= $field;
+                $branches[$branch] ??= $reference['field'];
             }
         }
 
@@ -136,68 +178,68 @@ final class DerivedDocumentBranch {
     }
 
     /**
-     * Dokumen unik yang dirujuk: referensi tingkat baris diganti induk barisnya.
+     * Galat `exists` persis seperti aturan validasi (kunci dan teks atribut dari Validator Laravel).
      *
-     * @param  list<array{field: string, table: string, ids: list<string>, parent?: array{0: string, 1: string}}>  $references
-     * @return list<array{0: string, 1: string, 2: string}> [isian, tabel, id]
+     * @throws ValidationException
      */
-    private function documents(array $references): array {
-        $found = [];
+    private function reject(string $field): never {
+        $validator = Validator::make([], []);
+        $validator->addFailure($field, 'exists');
+
+        throw new ValidationException($validator);
+    }
+
+    /**
+     * Induk tiap baris yang dirujuk, satu query per tabel baris.
+     *
+     * @param  list<array{field: string, table: string, id: string, parent?: array{0: string, 1: string}}>  $references
+     * @return array<string, array<string, string|null>> tabel baris => [id baris => id induk]
+     */
+    private function parentMap(array $references): array {
+        $byTable = [];
         foreach ($references as $reference) {
             if (isset($reference['parent'])) {
-                [$key, $parentTable] = $reference['parent'];
-                $parents             = DB::table($reference['table'])->whereIn('id', $reference['ids'])->pluck($key)->filter()->unique()->all();
-                foreach ($parents as $parentId) {
-                    $found["{$parentTable}|{$parentId}"] ??= [$reference['field'], $parentTable, (string) $parentId];
-                }
-
-                continue;
-            }
-            foreach ($reference['ids'] as $id) {
-                $found["{$reference['table']}|{$id}"] ??= [$reference['field'], $reference['table'], $id];
+                $byTable[$reference['table']]['key']   = $reference['parent'][0];
+                $byTable[$reference['table']]['ids'][] = $reference['id'];
             }
         }
 
-        return array_values($found);
+        $map = [];
+        foreach ($byTable as $table => $info) {
+            $map[$table] = DB::table($table)->whereIn('id', array_unique($info['ids']))->pluck($info['key'], 'id')->all();
+        }
+
+        return $map;
     }
 
     /**
-     * @return list<array{field: string, table: string, ids: list<string>}>
+     * @return list<array{field: string, table: string, id: string}>
      */
     private function document(string $field, string $table, mixed $id): array {
-        return \is_string($id) && $id !== '' ? [['field' => $field, 'table' => $table, 'ids' => [$id]]] : [];
+        return \is_string($id) && $id !== '' ? [['field' => $field, 'table' => $table, 'id' => $id]] : [];
     }
 
     /**
-     * Referensi tingkat baris: nilai `$column` (dot-notation) pada tiap `items[]`.
+     * Referensi tingkat baris: nilai `$column` (dot-notation) pada tiap `items[]`, dengan indeks baris yang nyata pada
+     * kunci galat (sama dengan kunci aturan validasi, mis. `items.2.sales_order_item.id`).
      *
      * @param  array<string, mixed>  $data
-     * @return list<array{field: string, table: string, ids: list<string>, parent: array{0: string, 1: string}}>
-     */
-    private function lines(array $data, string $column, string $table, string $parentKey, string $parentTable): array {
-        $ids = $this->rowValues($data, $column);
-
-        return $ids === [] ? [] : [['field' => "items.*.{$column}", 'table' => $table, 'ids' => $ids, 'parent' => [$parentKey, $parentTable]]];
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
      * @param  (callable(array<string, mixed>): bool)|null  $only
-     * @return list<string>
+     * @return list<array{field: string, table: string, id: string, parent: array{0: string, 1: string}}>
      */
-    private function rowValues(array $data, string $column, ?callable $only = null): array {
-        $values = [];
-        foreach ((array) ($data['items'] ?? []) as $row) {
+    private function lines(array $data, string $column, string $table, string $parentKey, string $parentTable, ?callable $only = null): array {
+        $found = [];
+        foreach ((array) ($data['items'] ?? []) as $index => $row) {
             if (! \is_array($row) || ($only !== null && ! $only($row))) {
                 continue;
             }
             $value = data_get($row, $column);
             if (\is_string($value) && $value !== '') {
-                $values[$value] = true;
+                $found[] = ['field' => "items.{$index}.{$column}", 'table' => $table, 'id' => $value, 'parent' => [$parentKey, $parentTable]];
             }
         }
 
-        return array_map('strval', array_keys($values));
+        return $found;
     }
 
     /**
