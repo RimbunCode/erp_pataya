@@ -23,6 +23,11 @@ class Account extends Model {
      * `toArray()`/JSON, sehingga tidak terkirim ke klien lewat relasi akun pada halaman dokumen lain, daftar Akun, atau
      * log audit. Pembacaan internal memakai atribut atau query langsung.
      *
+     * DEPRECATED sebagai sumber angka (Finance Fase 5, Task 10.3, keputusan pemilik produk 12 Desember 2026): jangan
+     * membaca kolom ini untuk tampilan, laporan, atau keputusan; saldo akun dibaca lewat
+     * `App\Services\Report\Finance\BalanceReader`. Kolom tetap ditulis `AccountBalanceProjector` sebagai cermin
+     * (rebuild, rekonsiliasi, baseline snapshot audit) dan tidak dihapus.
+     *
      * @var list<string>
      */
     protected $hidden = ['balance_amount'];
