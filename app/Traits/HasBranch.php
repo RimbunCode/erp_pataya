@@ -5,6 +5,7 @@ namespace App\Traits;
 use App\Models\Core\Branch;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Core\Lookup\LookupGuard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,11 @@ trait HasBranch {
 
     public static function bootHasBranch() {
         static::addGlobalScope('branch', function (Builder $builder) {
+            // Opt-in kotak "Faktur" form Payment Entry: cabang yang dapat dijangkau diterapkan oleh `LimitsFinanceBranch`.
+            if (LookupGuard::acrossBranchesFor($builder->getModel()::class)) {
+                return;
+            }
+
             $user = Auth::user();
             if ($user) {
                 // BranchScopeCache (statis per proses, bukan static property

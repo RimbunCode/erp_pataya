@@ -56,7 +56,21 @@ final class PaymentSettlementPreview {
         }
 
         $paymentType = $input['payment_type'] ?? null;
-        $paid        = $this->amount($input['paid_amount'] ?? null);
+        if ($enabled && \in_array($paymentType, [SettlementCalculator::RECEIVE, SettlementCalculator::PAY], true)) {
+            // Satu Payment Entry satu cabang: faktur lintas cabang atau di cabang nonaktif diberi tahu sebelum menyimpan,
+            // dengan aturan dan pesan yang sama dengan simpan (`DerivedDocumentBranch`).
+            try {
+                app(DerivedDocumentBranch::class)->forPaymentEntry($input);
+            } catch (ValidationException $e) {
+                foreach ($e->errors() as $field => $messages) {
+                    $result['errors'][$field] = (string) ($messages[0] ?? '');
+                }
+
+                return $result;
+            }
+        }
+
+        $paid = $this->amount($input['paid_amount'] ?? null);
         if (! $enabled || $rate['error'] !== null || $paid === null || ! $paid->isPositive()
             || ! \in_array($paymentType, [SettlementCalculator::RECEIVE, SettlementCalculator::PAY], true)) {
             return $result;

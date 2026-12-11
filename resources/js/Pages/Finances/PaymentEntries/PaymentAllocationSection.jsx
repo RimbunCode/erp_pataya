@@ -81,6 +81,8 @@ export default function PaymentAllocationSection({
           payment_type: data.payment_type,
           party_id: partyId,
           currency: data.currency?.code,
+          // Faktur semua cabang yang dapat dijangkau, bukan hanya cabang aktif.
+          across_branches: 1,
         }
       : null,
   );

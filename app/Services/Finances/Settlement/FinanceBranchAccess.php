@@ -56,8 +56,16 @@ final class FinanceBranchAccess {
      */
     private WeakMap $resolved;
 
+    /**
+     * Cabang yang dapat dijangkau per request, lalu per pengguna (`reachableBranchIds()`).
+     *
+     * @var WeakMap<Request, array<string, list<string>>>
+     */
+    private WeakMap $reachable;
+
     public function __construct() {
-        $this->resolved = new WeakMap;
+        $this->resolved  = new WeakMap;
+        $this->reachable = new WeakMap;
     }
 
     /**
@@ -173,6 +181,75 @@ final class FinanceBranchAccess {
         $user = Auth::user();
 
         return $user instanceof User && $branchId !== null && BranchAccess::canSwitchTo($user, $branchId);
+    }
+
+    /**
+     * Cabang yang dapat dijangkau pengguna (himpunan `canReach()`): null = semua cabang (pengguna tanpa batas), selain itu
+     * cabang miliknya yang masih aktif (kosong bila tidak ada). Tidak bergantung pada cabang aktif di sesi.
+     *
+     * @return list<string>|null
+     */
+    public function reachableBranchIds(): ?array {
+        if ($this->isUnrestricted()) {
+            return null;
+        }
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        // Satu penilaian per request dan pengguna (seperti `current()`): pratinjau memanggilnya untuk tiap baris.
+        $request = request();
+        $known   = $this->reachable[$request] ?? [];
+        $key     = (string) $user->getAuthIdentifier();
+        if (! array_key_exists($key, $known)) {
+            $known[$key]               = BranchAccess::ownedEnabledBranchIds($user);
+            $this->reachable[$request] = $known;
+        }
+
+        return $known[$key];
+    }
+
+    /**
+     * Menyaring query menurut cabang yang dapat dijangkau (bukan cabang aktif). Pemanggil juga harus melepas global scope
+     * `HasBranch`, yang menyaring menurut cabang aktif di sesi. Pengguna tanpa batas tetap tidak mendapat dokumen di cabang
+     * nonaktif atau terhapus (simpan menolaknya untuk semua pengguna); dokumen tanpa cabang tetap boleh baginya.
+     */
+    public function scopeReachable(BuilderContract|Builder|EloquentBuilder $query, string $column = 'branch_id'): void {
+        $reachable = $this->reachableBranchIds();
+        if ($reachable !== null) {
+            $query->whereIn($column, $reachable);
+
+            return;
+        }
+
+        $query->where(fn ($visible) => $visible->whereNull($column)->orWhereExists(fn (Builder $branch) => $branch->selectRaw('1')
+            ->from('branches')
+            ->whereColumn('branches.id', $column)
+            ->where('branches.is_disabled', false)
+            ->whereNull('branches.deleted_at')));
+    }
+
+    /**
+     * Cabang dokumen tersimpan menjadi milik pengguna atau pengguna tanpa batas, walau cabangnya nonaktif: dasar pratinjau
+     * form Payment Entry supaya faktur di cabang miliknya yang dinonaktifkan mendapat pesan "cabang nonaktif" dari penentu
+     * cabang (sama dengan simpan) dan bukan 403. Faktur cabang yang bukan miliknya dan id yang tidak ada tetap tidak
+     * dapat dibedakan (false bagi keduanya).
+     *
+     * @param  class-string<Model>  $class
+     */
+    public function ownsOrUnrestrictedDocument(string $class, mixed $id): bool {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        $user = Auth::user();
+        if (! $user instanceof User || ! is_string($id) || $id === '') {
+            return false;
+        }
+
+        $branchId = DB::table((new $class)->getTable())->where('id', $id)->value($this->branchColumn($class));
+
+        return $branchId !== null && BranchAccess::owns($user, (string) $branchId);
     }
 
     /**

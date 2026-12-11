@@ -18,6 +18,7 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\DataTableConfigCache;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\SchemaColumnCache;
 use App\Services\Core\Setting\SettingsService;
@@ -188,6 +189,12 @@ class DataTableScope implements Scope {
         // Dokumen finance berbatas cabang milik pengguna (P3): irisan dengan aturan di bawah, bukan penggantinya.
         if (\method_exists($model, 'constrainFinanceBranch')) {
             $model::constrainFinanceBranch($query);
+            // Opt-in form Payment Entry: cabang yang dapat dijangkau sudah diterapkan di atas, cabang aktif tidak menyaring lagi.
+            if (LookupGuard::acrossBranchesFor($model::class)) {
+                $query->withoutGlobalScope('branch');
+
+                return;
+            }
         }
         if (! \method_exists($model, 'getBranchColumn')) {
             return;

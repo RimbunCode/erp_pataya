@@ -92,9 +92,191 @@ class PaymentAllocationHttpTest extends TestCase {
         // Saldo buku besar mencakup semua cabang, jadi tidak diberikan.
         $limited->assertJsonPath('balance_base', null)->assertJsonPath('total_outstanding_base', '500.0000');
 
-        // Pengguna cabang utama yang sedang memilih cabang lain hanya melihat cabang itu.
+        // Tanpa `across_branches` (dialog uang muka) cabang aktif tetap berlaku, karena aksinya memeriksa cabang aktif.
         $selected = $this->http(session: ['currentBranch' => $this->otherBranch->id])->getJson($this->openDocumentsUrl())->assertOk();
         $this->assertSame([$other->id], array_column($selected->json('documents'), 'id'));
+    }
+
+    // ---- Form Payment Entry mengikuti aturan "dapat menjangkau" (keputusan pemilik produk 11 Desember 2026) --------------
+
+    /**
+     * @return array{0: Branch, 1: Branch, 2: Branch} cabang aktif pengguna, cabang kedua miliknya, cabang yang bukan miliknya
+     */
+    private function reachBranches(): array {
+        return [Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']), $this->otherBranch, Branch::create(['name' => 'Cabang Asing', 'code' => 'CA'])];
+    }
+
+    public function test_the_payment_form_lists_open_invoices_of_every_reachable_branch(): void {
+        $this->enableSettlement();
+        [$active, $second, $foreign] = $this->reachBranches();
+        $inActive                    = $this->moveToBranch($this->bookedSalesInvoice(100, null, null), $active);
+        $inSecond                    = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $second);
+        $inForeign                   = $this->moveToBranch($this->bookedSalesInvoice(400, null, null), $foreign);
+        $owner                       = $this->branchOwner($active, $second);
+
+        $response = $this->http(user: $owner, session: ['currentBranch' => $active->id])->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+
+        $documents = collect($response->json('documents'))->keyBy('id');
+        $this->assertEqualsCanonicalizing([$inActive->id, $inSecond->id], $documents->keys()->all());
+        $this->assertNotContains($inForeign->id, $documents->keys()->all());
+        $this->assertSame([$second->id, 'Cabang Lain'], [$documents[$inSecond->id]['branch_id'], $documents[$inSecond->id]['branch_name']]);
+        // Total hanya cabang yang dapat dijangkau; saldo buku besar mencakup semua cabang sehingga tidak diberikan.
+        $response->assertJsonPath('total_outstanding_base', '300.0000')->assertJsonPath('balance_base', null);
+
+        // Cabang yang dinonaktifkan tidak lagi dapat dijangkau.
+        $second->forceFill(['is_disabled' => true])->save();
+        $afterDisable = $this->http(user: $owner, session: ['currentBranch' => $active->id])->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+        $this->assertSame([$inActive->id], array_column($afterDisable->json('documents'), 'id'));
+    }
+
+    public function test_the_payment_form_of_the_main_branch_user_lists_every_branch_even_when_a_normal_branch_is_active(): void {
+        $this->enableSettlement();
+        $mine  = $this->bookedSalesInvoice(700, null, null);
+        $other = $this->moveToBranch($this->bookedSalesInvoice(500, null, null), $this->otherBranch);
+
+        $response = $this->http(session: ['currentBranch' => $this->otherBranch->id])->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+
+        $this->assertEqualsCanonicalizing([$mine->id, $other->id], array_column($response->json('documents'), 'id'));
+        $response->assertJsonPath('total_outstanding_base', '1200.0000')->assertJsonPath('balance_base', '1200.0000');
+    }
+
+    public function test_the_payment_form_list_keeps_the_only_creator_limit_in_other_branches(): void {
+        $this->enableSettlement();
+        $mine   = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $theirs = $this->moveToBranch($this->bookedSalesInvoice(500, null, null), $this->otherBranch);
+        $owner  = $this->branchOwner($this->otherBranch, Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']));
+        DB::table('sales_invoices')->where('id', $mine->id)->update(['created_by_id' => $owner->id]);
+
+        $response = $this->http(user: $owner, onlyCreator: [SalesInvoice::class], session: ['currentBranch' => $this->otherBranch->id])->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+
+        $this->assertSame([$mine->id], array_column($response->json('documents'), 'id'));
+        $this->assertNotContains($theirs->id, array_column($response->json('documents'), 'id'));
+    }
+
+    public function test_the_preview_accepts_invoices_of_reachable_branches_and_refuses_the_rest_uniformly(): void {
+        $this->enableSettlement();
+        [$active, $second, $foreign] = $this->reachBranches();
+        $inSecond                    = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $second);
+        $inForeign                   = $this->moveToBranch($this->bookedSalesInvoice(400, null, null), $foreign);
+        $owner                       = $this->branchOwner($active, $second);
+        $session                     = ['currentBranch' => $active->id];
+
+        $allocated = $this->http(user: $owner, session: $session)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $inSecond->id, 'amount' => 200]]]))->assertOk();
+        $allocated->assertJsonPath('errors', [])->assertJsonPath('rows.0.document_id', $inSecond->id)->assertJsonPath('summary.allocated', '200.0000');
+        $linked = $this->http(user: $owner, session: $session)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'paymentable' => ['id' => $inSecond->id]]))->assertOk();
+        $linked->assertJsonPath('errors', [])->assertJsonPath('rows.0.document_id', $inSecond->id);
+
+        // Faktur cabang yang tidak dapat dijangkau dijawab sama dengan id yang tidak ada.
+        foreach ([fn (string $id) => ['allocations' => [['id' => $id, 'amount' => 100]]], fn (string $id) => ['paymentable' => ['id' => $id]]] as $build) {
+            $unreachable = $this->http(user: $owner, session: $session)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 100, ...$build($inForeign->id)]));
+            $missing     = $this->http(user: $owner, session: $session)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 100, ...$build((string) Str::ulid())]));
+            $unreachable->assertForbidden();
+            $missing->assertForbidden();
+            $this->assertSame($missing->getContent(), $unreachable->getContent());
+        }
+    }
+
+    public function test_the_preview_of_the_main_branch_user_reaches_every_branch(): void {
+        $this->enableSettlement();
+        $inOther = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+
+        $this->http(session: ['currentBranch' => Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK'])->id])
+            ->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $inOther->id, 'amount' => 200]]]))
+            ->assertOk()->assertJsonPath('errors', [])->assertJsonPath('rows.0.document_id', $inOther->id);
+    }
+
+    public function test_the_preview_keeps_the_only_creator_limit_in_a_reachable_branch(): void {
+        $this->enableSettlement();
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
+        $owner   = $this->branchOwner($this->otherBranch, $active);
+        $payload = $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $invoice->id, 'amount' => 200]]]);
+        $session = ['currentBranch' => $active->id];
+
+        $this->http(user: $owner, onlyCreator: [SalesInvoice::class], session: $session)->postJson('/paymentAllocations/preview', $payload)->assertForbidden();
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['created_by_id' => $owner->id]);
+        $this->http(user: $owner, onlyCreator: [SalesInvoice::class], session: $session)->postJson('/paymentAllocations/preview', $payload)->assertOk()->assertJsonPath('errors', []);
+    }
+
+    public function test_the_preview_flags_invoices_of_different_branches_and_of_a_disabled_branch(): void {
+        $this->enableSettlement();
+        $second  = Branch::create(['name' => 'Cabang Kedua', 'code' => 'CK2']);
+        $first   = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $later   = $this->moveToBranch($this->bookedSalesInvoice(300, null, null), $second);
+        $payload = $this->previewPayload(['paid_amount' => 500, 'allocations' => [['id' => $first->id, 'amount' => 200], ['id' => $later->id, 'amount' => 300]]]);
+
+        $this->http()->postJson('/paymentAllocations/preview', $payload)->assertOk()
+            ->assertJsonPath('errors', ['allocations.1.id' => __('core/form.branchConflict')])
+            ->assertJsonPath('rows', [])
+            ->assertJsonPath('summary', null);
+
+        $second->forceFill(['is_disabled' => true])->save();
+        $this->http()->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 300, 'allocations' => [['id' => $later->id, 'amount' => 300]]]))->assertOk()
+            ->assertJsonPath('errors', ['allocations.0.id' => __('core/form.branchDisabled')]);
+    }
+
+    public function test_the_payment_form_of_the_main_branch_user_hides_invoices_of_a_disabled_branch_but_keeps_those_without_branch(): void {
+        $this->enableSettlement();
+        $closed   = Branch::create(['name' => 'Cabang Tutup', 'code' => 'CT']);
+        $inClosed = $this->moveToBranch($this->bookedSalesInvoice(300, null, null), $closed);
+        $inOther  = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $noBranch = $this->bookedSalesInvoice(100, null, null);
+        $closed->forceFill(['is_disabled' => true])->save();
+        DB::table('sales_invoices')->where('id', $noBranch->id)->update(['branch_id' => null]);
+
+        $response = $this->http()->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+
+        $this->assertEqualsCanonicalizing([$inOther->id, $noBranch->id], array_column($response->json('documents'), 'id'));
+        $this->assertNotContains($inClosed->id, array_column($response->json('documents'), 'id'));
+        $response->assertJsonPath('total_outstanding_base', '300.0000');
+    }
+
+    public function test_the_payment_form_of_a_user_without_a_chosen_branch_lists_the_invoices_of_the_branches_he_owns(): void {
+        // Aturan "dapat menjangkau" (11 Desember 2026) tidak bergantung pada cabang terpilih, sama dengan jalur simpan;
+        // dialog uang muka tetap gagal-tertutup (U-10-7) karena aksinya memeriksa cabang aktif.
+        $this->enableSettlement();
+        $mine    = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $foreign = $this->bookedSalesInvoice(400, null, null);
+        $user    = $this->branchUser($this->otherBranch);
+        $payload = $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $mine->id, 'amount' => 200]]]);
+
+        $this->assertSame([$mine->id], array_column($this->http(user: $user)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk()->json('documents'), 'id'));
+        $this->assertNotContains($foreign->id, array_column($this->http(user: $user)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->json('documents'), 'id'));
+        $this->http(user: $user)->postJson('/paymentAllocations/preview', $payload)->assertOk()->assertJsonPath('errors', []);
+        $this->http(user: $user)->getJson($this->openDocumentsUrl())->assertOk()->assertJsonPath('documents', []);
+    }
+
+    public function test_the_payment_form_of_a_user_without_any_branch_stays_empty_and_refused(): void {
+        $this->enableSettlement();
+        $invoice      = $this->bookedSalesInvoice(200, null, null);
+        $unaffiliated = User::factory()->create();
+
+        $this->http(user: $unaffiliated)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk()->assertJsonPath('documents', []);
+        $this->http(user: $unaffiliated)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $invoice->id, 'amount' => 200]]]))->assertForbidden();
+    }
+
+    public function test_the_preview_tells_an_owner_that_the_branch_of_the_invoice_is_disabled(): void {
+        $this->enableSettlement();
+        $closed  = Branch::create(['name' => 'Cabang Tutup', 'code' => 'CT']);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $closed);
+        $owner   = $this->branchOwner($closed, $this->otherBranch);
+        $closed->forceFill(['is_disabled' => true])->save();
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])
+            ->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $invoice->id, 'amount' => 200]]]))
+            ->assertOk()
+            ->assertJsonPath('errors', ['allocations.0.id' => __('core/form.branchDisabled')]);
+    }
+
+    public function test_the_advance_dialog_list_still_follows_the_active_branch(): void {
+        $this->enableSettlement();
+        [$active, $second] = $this->reachBranches();
+        $inActive          = $this->moveToBranch($this->bookedSalesInvoice(100, null, null), $active);
+        $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $second);
+
+        $response = $this->http(user: $this->branchOwner($active, $second), session: ['currentBranch' => $active->id])->getJson($this->openDocumentsUrl())->assertOk();
+
+        $this->assertSame([$inActive->id], array_column($response->json('documents'), 'id'));
     }
 
     public function test_choosing_a_branch_in_the_session_does_not_grant_it(): void {

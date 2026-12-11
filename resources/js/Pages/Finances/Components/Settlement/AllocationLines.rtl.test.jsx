@@ -75,6 +75,34 @@ describe("AllocationLines", () => {
     expect(lines[0].amount).toBe("9876543210987.6543");
   });
 
+  it("menampilkan cabang faktur hanya bila daftarnya mencakup lebih dari satu cabang", () => {
+    window.route = (name) => `/${name}`;
+    const first = { ...invoice, branch_id: "b-1", branch_name: "Cabang Satu" };
+    const second = {
+      ...invoice,
+      id: "si-2",
+      code: "SI-2",
+      branch_id: "b-2",
+      branch_name: "Cabang Dua",
+    };
+    const { rerender } = render(
+      <AllocationLines
+        documents={[first, second]}
+        lines={[]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("Cabang Satu")).toBeInTheDocument();
+    expect(screen.getByText("Cabang Dua")).toBeInTheDocument();
+
+    rerender(
+      <AllocationLines documents={[first]} lines={[]} onChange={() => {}} />,
+    );
+
+    expect(screen.queryByText("Cabang Satu")).not.toBeInTheDocument();
+  });
+
   it("menghapus baris saat isian dikosongkan", async () => {
     const user = setup();
 

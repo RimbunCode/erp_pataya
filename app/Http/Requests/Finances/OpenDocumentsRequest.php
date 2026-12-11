@@ -19,6 +19,8 @@ class OpenDocumentsRequest extends FormRequest {
             'payment_type' => ['required', 'string', 'in:receive,pay'],
             'party_id'     => ['required', 'string', 'max:26'],
             'currency'     => ['nullable', 'string', 'max:10'],
+            // true hanya dari form Payment Entry: faktur semua cabang yang dapat dijangkau, bukan cabang aktif saja.
+            'across_branches' => ['nullable', 'boolean'],
         ];
     }
 }

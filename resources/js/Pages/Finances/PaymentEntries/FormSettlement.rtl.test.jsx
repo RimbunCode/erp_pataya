@@ -188,7 +188,12 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
       ["si-2", "700"],
     ]);
     expect(axiosGet).toHaveBeenCalledWith("/paymentAllocations.openDocuments", {
-      params: { payment_type: "receive", party_id: "cust-1", currency: "IDR" },
+      params: {
+        payment_type: "receive",
+        party_id: "cust-1",
+        currency: "IDR",
+        across_branches: 1,
+      },
     });
     await waitFor(
       () =>

@@ -42,6 +42,21 @@ final class BranchAccess {
         return self::isMainBranchUser($user) && self::enabledCompanyBranches(Branch::query())->whereKey($branchId)->exists();
     }
 
+    /**
+     * Cabang milik pengguna (pivot) yang masih ada dan tidak nonaktif: himpunan cabang yang lolos `canSwitchTo` lewat
+     * kepemilikan, tanpa pengguna cabang utama (yang dapat ke semua cabang perusahaan).
+     *
+     * @return list<string>
+     */
+    public static function ownedEnabledBranchIds(User $user): array {
+        $owned = self::pivotBranchIds($user);
+        if ($owned === []) {
+            return [];
+        }
+
+        return array_values(array_map('strval', Branch::query()->withoutGlobalScope('country')->whereIn('branches.id', $owned)->where('branches.is_disabled', false)->pluck('branches.id')->all()));
+    }
+
     /** Cabang ada (belum dihapus) dan tidak nonaktif. */
     public static function isEnabled(string $branchId): bool {
         return Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->where('branches.is_disabled', false)->exists();
