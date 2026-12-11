@@ -12,6 +12,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\StockEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFinanceFixtures;
@@ -79,6 +80,11 @@ class StockEntryPostingTest extends TestCase {
         return $entry->fresh();
     }
 
+    /** Hari dokumen (4 hari lalu) dalam zona waktu perusahaan, yang dipakai tanggal pembukuan (bukan tanggal UTC). */
+    private function documentDay(): string {
+        return app(FiscalPeriodService::class)->businessDay(now()->subDays(4));
+    }
+
     private function approve(StockEntry $entry): StockEntry {
         app(StockEntryService::class)->onApproved($entry);
 
@@ -99,7 +105,7 @@ class StockEntryPostingTest extends TestCase {
         $this->assertLedger($entry, [
             ['account' => $this->stock, 'against' => $this->difference, 'debit' => 10_000, 'credit' => 0],
             ['account' => $this->difference, 'against' => $this->stock, 'debit' => 0, 'credit' => 10_000],
-        ], now()->toDateString());
+        ], $this->documentDay());
 
         // F-09: cermin saldo diperbarui proyektor, bertanda menurut balance_type (kedua akun bersaldo normal debit).
         $this->assertEqualsWithDelta(10_000, $this->balance($this->stock), 0.01);
@@ -112,12 +118,13 @@ class StockEntryPostingTest extends TestCase {
         $this->assertSame(0, GlPostingStatus::where('referenceable_type', StockEntry::class)->count(), 'Stock Entry tidak dilacak GlPostingStatus.');
     }
 
-    public function test_gl_transaction_date_is_approval_time_not_document_date(): void {
-        // F-19 berlaku juga di Stock Entry: tanggal dokumen 4 hari lalu, GL memakai now().
+    public function test_gl_transaction_date_is_document_date_not_approval_time(): void {
+        // Task 11.1 (12 Desember 2026, disetujui pemilik produk): F-19 tidak lagi berlaku di Stock Entry; tanggal
+        // dokumen 4 hari lalu, GL memakai tanggal dokumen (sebelumnya now()).
         $entry = $this->receive();
 
-        $this->assertSame(now()->subDays(4)->toDateString(), $entry->date->toDateString());
-        $this->assertSame(now()->toDateString(), $this->ledgerOf($entry)->first()->transaction_date->toDateString());
+        $this->assertSame($this->documentDay(), $this->bookingDay($entry));
+        $this->assertSame($this->documentDay(), app(FiscalPeriodService::class)->businessDay($this->ledgerOf($entry)->first()->transaction_date));
     }
 
     public function test_item_issue_credits_stock_debits_difference_and_reverses_cached_balances(): void {
@@ -128,7 +135,7 @@ class StockEntryPostingTest extends TestCase {
         $this->assertLedger($issue, [
             ['account' => $this->difference, 'against' => $this->stock, 'debit' => 4000, 'credit' => 0],
             ['account' => $this->stock, 'against' => $this->difference, 'debit' => 0, 'credit' => 4000],
-        ], now()->toDateString());
+        ], $this->documentDay());
 
         $this->assertEqualsWithDelta(6000, $this->balance($this->stock), 0.01);
         $this->assertEqualsWithDelta(-6000, $this->balance($this->difference), 0.01);

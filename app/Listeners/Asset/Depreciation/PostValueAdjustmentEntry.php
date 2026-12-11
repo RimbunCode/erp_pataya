@@ -7,6 +7,7 @@ use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
+use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -23,7 +24,15 @@ class PostValueAdjustmentEntry implements ShouldQueue {
     public int $tries     = 3;
     public array $backoff = [10, 30, 60];
 
+    /**
+     * Dijalankan sebagai pengguna yang memicu posting (`$event->approvedById`), juga pada mode antrean, agar penegakan
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
+     */
     public function handle(AssetValueAdjustmentApproved $event): void {
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
+    }
+
+    private function process(AssetValueAdjustmentApproved $event): void {
         DB::transaction(function () use ($event) {
             $adjustment = $event->adjustment;
             $asset      = $adjustment->asset;

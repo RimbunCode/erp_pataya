@@ -1,0 +1,307 @@
+<?php
+
+namespace Tests\Feature\Finances\Ledger;
+
+use App\Enums\FormStatus;
+use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
+use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
+use App\Http\Controllers\Core\GlPostingStatusController;
+use App\Models\Core\GlPostingStatus;
+use App\Models\Finances\Account;
+use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FiscalYear;
+use App\Models\Finances\Journal;
+use App\Models\Finances\PostingProfile;
+use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\Item;
+use App\Models\Inventory\ItemVariant;
+use App\Models\Inventory\Stock;
+use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\StockLedgerEntry;
+use App\Models\Inventory\Unit;
+use App\Models\Inventory\Warehouse;
+use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Inventory\DeliveryNoteService;
+use App\Services\Inventory\StockEntryService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\EnablesEnginePosting;
+use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\TestCase;
+
+/**
+ * Finance Fase 6, Task 11.1 (12 Desember 2026, disetujui pemilik produk): tanggal pembukuan Delivery Note dan Stock Entry
+ * adalah tanggal dokumen (`FiscalPeriodService::bookingDate()`), bukan saat approve; dokumen bertanggal pada periode
+ * tertutup ditolak saat approve (hanya bila `finance_enforce_fiscal_period` aktif), sebelum efek apa pun. Purchase Receipt
+ * dicakup di `PurchaseReceiptApprovalWritebackTest`.
+ */
+class StockDocumentBookingDateTest extends TestCase {
+    use BuildsFinanceFixtures, EnablesEnginePosting, GrantsFiscalPeriodPermissions, RefreshDatabase;
+
+    private Account $stock;
+    private Account $cogs;
+    private Account $difference;
+    private FiscalPeriodService $periods;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        $this->setUpFinanceFixtures([PostingProfile::class, DeliveryNote::class, StockEntry::class, GlPostingStatus::class, StockLedgerEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, FiscalYear::class, FiscalPeriod::class]);
+        $this->stock      = $this->makeAccount('1300', 'Persediaan', 'asset', 'debit', 'stock');
+        $this->cogs       = $this->makeAccount('5100', 'HPP', 'income', 'debit', 'cost_of_goods_sold');
+        $this->difference = $this->makeAccount('5900', 'Selisih Stok', 'expense', 'debit', 'stock_adjustment');
+        $this->enableEnginePosting(['cost_of_goods_sold' => $this->cogs, 'stock' => $this->stock, 'stock_adjustment' => $this->difference]);
+
+        $this->periods = app(FiscalPeriodService::class);
+        foreach (array_unique([2026, now()->subDays(40)->year, now()->year]) as $year) {
+            $this->periods->generateYear($year);
+        }
+    }
+
+    private function pastDate(int $daysAgo = 35): string {
+        return now()->subDays($daysAgo)->toDateString();
+    }
+
+    private function periodOf(string $date): FiscalPeriod {
+        return $this->periods->resolve($this->periods->bookingDate($date)) ?? $this->fail("Tidak ada periode untuk {$date}");
+    }
+
+    /**
+     * @return array{variant: ItemVariant, warehouse: Warehouse, itemUnit: mixed}
+     */
+    private function stockedVariant(float $rate = 100, float $quantity = 10): array {
+        $fixture = $this->makeInventoryFixture('BK-' . Str::random(4));
+        Stock::create([
+            'item_variant_id'   => $fixture['variant']->id,
+            'warehouse_id'      => $fixture['warehouse']->id,
+            'conversion_factor' => 1,
+            'item_unit_id'      => $fixture['itemUnit']->id,
+            'quantity'          => $quantity,
+            'stock_queue'       => [['rate' => $rate, 'quantity' => $quantity, 'is_valuated' => true, 'sle_id' => null]],
+        ]);
+
+        return $fixture;
+    }
+
+    private function deliveryNote(string $date, float $quantity = 2): DeliveryNote {
+        $fixture      = $this->stockedVariant();
+        $warehouseId  = $fixture['warehouse']->id;
+        $permissionId = (string) Str::ulid();
+        DB::table('permissions')->insert([
+            'id'         => $permissionId, 'module' => 'inventory', 'name' => 'delivery_note_bk_' . Str::random(6), 'model' => DeliveryNote::class,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $id = (string) Str::ulid();
+        DB::table('delivery_notes')->insert([
+            'id'                 => $id,
+            'code'               => 'DN-BK-' . Str::random(4),
+            'created_by_id'      => $this->user->id,
+            'delivery_date'      => $date,
+            'reference_to_id'    => $permissionId,
+            'referenceable_type' => Warehouse::class,
+            'referenceable_id'   => $warehouseId,
+            'created_at'         => now(),
+            'updated_at'         => now(),
+        ]);
+        DB::table('delivery_note_items')->insert([
+            'id'                  => (string) Str::ulid(),
+            'delivery_note_id'    => $id,
+            'item_id'             => $fixture['variant']->id,
+            'item_unit_id'        => $fixture['itemUnit']->id,
+            'source_warehouse_id' => $warehouseId,
+            'quantity'            => $quantity,
+            'conversion_factor'   => 1,
+            'valuation_rates'     => json_encode([]),
+            'created_at'          => now(),
+            'updated_at'          => now(),
+        ]);
+
+        return DeliveryNote::withoutEvents(fn () => DeliveryNote::findOrFail($id));
+    }
+
+    private function stockEntry(string $date): StockEntry {
+        $fixture = $this->makeInventoryFixture('SE-' . Str::random(4));
+        $entry   = StockEntry::create([
+            'code'                  => 'SE-BK-' . Str::random(4),
+            'date'                  => $date,
+            'type'                  => 'item_receipt',
+            'status'                => [FormStatus::SUBMITTED],
+            'branch_id'             => $this->branch->id,
+            'difference_account_id' => $this->difference->id,
+        ]);
+        $entry->items()->create([
+            'item_id'             => $fixture['variant']->id,
+            'item_unit_id'        => $fixture['itemUnit']->id,
+            'conversion_factor'   => 1,
+            'quantity'            => 5,
+            'basic_rate'          => 2000,
+            'target_warehouse_id' => $fixture['warehouse']->id,
+        ]);
+
+        return $entry->fresh();
+    }
+
+    private function journalOf(object $document): Journal {
+        return Journal::query()->where('source_type', $document::class)->where('source_id', $document->getKey())->firstOrFail();
+    }
+
+    /** Mencegah event status pengiriman (butuh Sales Order sungguhan) berjalan; listener posting GL tetap berjalan. */
+    private function fakeStatusEvents(): void {
+        Event::fake([DocumentDeliveryStatusRecalculationRequested::class]);
+    }
+
+    public function test_delivery_note_is_booked_on_its_delivery_date_and_period(): void {
+        $this->fakeStatusEvents();
+        $date = $this->pastDate();
+        $note = $this->deliveryNote($date);
+
+        (new DeliveryNoteService)->onApproved($note);
+
+        $journal = $this->journalOf($note);
+        $this->assertSame($date, $this->periods->businessDay($journal->transaction_date));
+        $this->assertSame($this->periodOf($date)->id, $journal->fiscal_period_id, 'Jurnal masuk periode tanggal dokumen, bukan periode saat approve.');
+        $this->assertNotSame($this->periodOf(now()->toDateString())->id, $journal->fiscal_period_id);
+        $this->assertPostingStatus($note, 'posted');
+    }
+
+    public function test_delivery_notes_around_a_month_boundary_are_booked_on_their_own_days_and_periods(): void {
+        $this->fakeStatusEvents();
+        $first  = $this->deliveryNote('2026-11-30');
+        $second = $this->deliveryNote('2026-12-01');
+
+        (new DeliveryNoteService)->onApproved($first);
+        (new DeliveryNoteService)->onApproved($second);
+
+        $this->assertSame('2026-11-30', $this->periods->businessDay($this->journalOf($first)->transaction_date));
+        $this->assertSame('2026-12-01', $this->periods->businessDay($this->journalOf($second)->transaction_date));
+        $this->assertNotSame($this->journalOf($first)->fiscal_period_id, $this->journalOf($second)->fiscal_period_id);
+    }
+
+    public function test_delivery_note_event_carries_the_approver_and_the_booking_date(): void {
+        Event::fake([DocumentDeliveryStatusRecalculationRequested::class, DeliveryNoteGeneralLedgerPostingRequested::class]);
+        $date = $this->pastDate();
+        $note = $this->deliveryNote($date);
+
+        (new DeliveryNoteService)->onApproved($note);
+
+        Event::assertDispatched(DeliveryNoteGeneralLedgerPostingRequested::class, fn (DeliveryNoteGeneralLedgerPostingRequested $event) => $event->approvedById === (string) $this->user->id
+            && $this->periods->businessDay($event->transactionDate) === $date);
+    }
+
+    public function test_hard_closed_period_rejects_delivery_note_approval_before_any_effect(): void {
+        $this->fakeStatusEvents();
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $note     = $this->deliveryNote($date);
+        $stockQty = (float) Stock::query()->sum('quantity');
+        $sleCount = StockLedgerEntry::query()->count();
+
+        try {
+            (new DeliveryNoteService)->onApproved($note);
+            $this->fail('Delivery Note pada periode hard close harus ditolak saat approve.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($this->periodOf($date)->name, $e->errors()['date'][0]);
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame($stockQty, (float) Stock::query()->sum('quantity'), 'Stok tidak boleh berubah.');
+        $this->assertSame($sleCount, StockLedgerEntry::query()->count());
+        $this->assertSame(0, GlPostingStatus::query()->count());
+        $this->assertSame(0, Journal::query()->count());
+    }
+
+    public function test_soft_closed_period_needs_the_post_in_soft_closed_permission_for_a_delivery_note(): void {
+        $this->fakeStatusEvents();
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $note = $this->deliveryNote($date);
+
+        try {
+            (new DeliveryNoteService)->onApproved($note);
+            $this->fail('Pengguna tanpa izin tidak boleh menyetujui dokumen pada periode soft close.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('soft closed', $e->errors()['date'][0]);
+        }
+        $this->assertSame(0, Journal::query()->count());
+
+        $this->grantFiscalPeriodPermissions($this->user, ['post_in_soft_closed']);
+        (new DeliveryNoteService)->onApproved($note);
+
+        $this->assertTrue($this->journalOf($note)->posted_in_soft_closed);
+    }
+
+    public function test_closed_period_does_not_block_a_delivery_note_when_enforcement_is_off(): void {
+        $this->fakeStatusEvents();
+        $date = $this->pastDate();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $note = $this->deliveryNote($date);
+
+        (new DeliveryNoteService)->onApproved($note);
+
+        $this->assertSame($date, $this->periods->businessDay($this->journalOf($note)->transaction_date));
+    }
+
+    public function test_status_posting_retry_rebuilds_the_delivery_note_event_on_the_document_date(): void {
+        $date = $this->pastDate();
+        $note = $this->deliveryNote($date);
+
+        $controller = (new \ReflectionClass(GlPostingStatusController::class))->newInstanceWithoutConstructor();
+        $method     = new \ReflectionMethod($controller, 'resolveRetryEvent');
+        $status     = GlPostingStatus::create(['referenceable_type' => DeliveryNote::class, 'referenceable_id' => $note->id, 'status' => FormStatus::FAILED, 'retry_count' => 1]);
+
+        $event = $method->invoke($controller, $status->load('referenceable'));
+
+        $this->assertInstanceOf(DeliveryNoteGeneralLedgerPostingRequested::class, $event);
+        $this->assertSame($date, $this->periods->businessDay($event->transactionDate));
+        $this->assertSame((string) $this->user->id, $event->approvedById);
+    }
+
+    public function test_stock_entry_is_booked_on_its_document_date_and_period(): void {
+        $date  = $this->pastDate();
+        $entry = $this->stockEntry($date);
+
+        app(StockEntryService::class)->onApproved($entry);
+
+        $journal = $this->journalOf($entry);
+        $this->assertSame($date, $this->periods->businessDay($journal->transaction_date));
+        $this->assertSame($this->periodOf($date)->id, $journal->fiscal_period_id);
+    }
+
+    public function test_hard_closed_period_rejects_stock_entry_approval_before_any_effect(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $entry = $this->stockEntry($date);
+
+        try {
+            app(StockEntryService::class)->onApproved($entry);
+            $this->fail('Stock Entry pada periode hard close harus ditolak saat approve.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertContains(FormStatus::SUBMITTED, $entry->fresh()->status, 'Status dokumen tidak boleh berubah.');
+        $this->assertSame(0, StockLedgerEntry::query()->count());
+        $this->assertSame(0, Journal::query()->count());
+    }
+
+    public function test_stock_entry_dated_outside_every_period_is_rejected_when_enforcement_is_on(): void {
+        $this->switchPeriodEnforcement();
+        $entry = $this->stockEntry('2001-05-05');
+
+        try {
+            app(StockEntryService::class)->onApproved($entry);
+            $this->fail('Tanggal dokumen tanpa periode harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('2001-05-05', $e->errors()['date'][0]);
+        }
+        $this->assertSame(0, Journal::query()->count());
+    }
+}

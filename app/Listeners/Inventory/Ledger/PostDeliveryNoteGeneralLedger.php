@@ -5,6 +5,7 @@ namespace App\Listeners\Inventory\Ledger;
 use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Models\Core\GlPostingStatus;
+use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Accounting\DeliveryNotePostingContextFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,7 +22,15 @@ class PostDeliveryNoteGeneralLedger implements ShouldQueue {
     public int $tries     = 3;
     public array $backoff = [10, 30, 60];
 
+    /**
+     * Dijalankan sebagai pengguna yang meng-approve (`$event->approvedById`), juga pada mode antrean, agar penegakan
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
+     */
     public function handle(DeliveryNoteGeneralLedgerPostingRequested $event): void {
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
+    }
+
+    private function process(DeliveryNoteGeneralLedgerPostingRequested $event): void {
         DB::transaction(function () use ($event) {
             $deliveryNote = $event->deliveryNote;
 

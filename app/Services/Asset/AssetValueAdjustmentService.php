@@ -10,7 +10,9 @@ use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Model;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class AssetValueAdjustmentService implements SubmitableService {
@@ -112,7 +114,15 @@ class AssetValueAdjustmentService implements SubmitableService {
      * konfigurasi, sampai ke pengguna (Requirement 9.3 dan 13.7), bukan ditelan `PostingExecutionRouter`.
      */
     public function onApproved(Model $model): mixed {
-        DB::transaction(function () use ($model) {
+        // Tanggal pembukuan = tanggal dokumen penyesuaian (Task 11.2, 12 Desember 2026); periode tertutup atau tak
+        // terdefinisi menolak approve sebelum efek apa pun (hanya bila penegakan periode aktif).
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($model->date ?? now());
+        if ((float) $model->difference_amount !== 0.0) {
+            $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+        }
+
+        DB::transaction(function () use ($model, $bookingDate) {
             $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
             $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
             $statusValues[] = FormStatus::SUBMITTED->value;
@@ -125,7 +135,7 @@ class AssetValueAdjustmentService implements SubmitableService {
                     'referenceable_id'   => $model->id,
                     'status'             => 'pending',
                 ]);
-                event(new AssetValueAdjustmentApproved($model, now()));
+                event(new AssetValueAdjustmentApproved($model, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
             }
         });
 

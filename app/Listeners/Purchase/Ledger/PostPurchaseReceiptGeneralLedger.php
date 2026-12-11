@@ -5,6 +5,7 @@ namespace App\Listeners\Purchase\Ledger;
 use App\Enums\FormStatus;
 use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Models\Core\GlPostingStatus;
+use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Purchase\Accounting\PurchaseReceiptPostingContextFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,7 +22,15 @@ class PostPurchaseReceiptGeneralLedger implements ShouldQueue {
     public int $tries     = 3;
     public array $backoff = [10, 30, 60];
 
+    /**
+     * Dijalankan sebagai pengguna yang meng-approve (`$event->approvedById`), juga pada mode antrean, agar penegakan
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
+     */
     public function handle(PurchaseReceiptGeneralLedgerPostingRequested $event): void {
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
+    }
+
+    private function process(PurchaseReceiptGeneralLedgerPostingRequested $event): void {
         DB::transaction(function () use ($event) {
             $purchaseReceipt = $event->purchaseReceipt;
 

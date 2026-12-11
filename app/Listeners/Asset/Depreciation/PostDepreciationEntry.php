@@ -7,6 +7,7 @@ use App\Events\Asset\AssetDepreciationDue;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
+use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -24,7 +25,15 @@ class PostDepreciationEntry implements ShouldQueue {
     public int $tries     = 3;
     public array $backoff = [10, 30, 60];
 
+    /**
+     * Dijalankan sebagai pengguna yang memicu posting (`$event->approvedById`), juga pada mode antrean, agar penegakan
+     * status periode memeriksa izin `post_in_soft_closed` pengguna itu (lihat `PostingActor`).
+     */
     public function handle(AssetDepreciationDue $event): void {
+        PostingActor::runAs($event->approvedById ?? null, fn () => $this->process($event));
+    }
+
+    private function process(AssetDepreciationDue $event): void {
         $skipped = false;
 
         DB::transaction(function () use ($event, &$skipped) {

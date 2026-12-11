@@ -24,8 +24,10 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -152,6 +154,12 @@ class PurchaseReceiptService implements SubmitableService {
     }
 
     public function onApproved(Model $purchaseReceipt): mixed {
+        // Tanggal pembukuan = tanggal dokumen (D-21, diperluas ke titik posting lain pada 12 Desember 2026, Task 11.1).
+        // Periode tertutup atau tak terdefinisi menolak approve sebelum efek apa pun (hanya bila penegakan periode aktif).
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($purchaseReceipt->date ?? now());
+        $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+
         DB::beginTransaction();
         $returnAgainst = $purchaseReceipt->returnAgainst;
         $purchaseReceipt->update([
@@ -575,8 +583,9 @@ class PurchaseReceiptService implements SubmitableService {
                 $purchaseReceipt,
                 $returnAgainst ? $returnTotalForGL : $totalRatesForGL,
                 (bool) $returnAgainst,
-                now(),
+                $bookingDate,
                 $lineAmountsForGL,
+                Auth::id() === null ? null : (string) Auth::id(),
             ));
         }
 
