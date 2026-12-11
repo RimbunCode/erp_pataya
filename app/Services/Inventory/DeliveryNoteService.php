@@ -28,6 +28,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -156,6 +157,12 @@ class DeliveryNoteService implements SubmitableService {
 
     // submit function for delivery note
     public function submit(Model $deliveryNote): mixed {
+        // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
+        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
+        // Task 11.1, review 12 Desember 2026.
+        $periods = app(FiscalPeriodService::class);
+        $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($deliveryNote->delivery_date ?? now()), Auth::user(), $deliveryNote);
+
         DB::beginTransaction();
 
         $deliveryNote->update([
@@ -193,6 +200,13 @@ class DeliveryNoteService implements SubmitableService {
     }
 
     public function onApproved(Model $deliveryNote): mixed {
+        // Tanggal pembukuan = tanggal dokumen (D-21, diperluas ke titik posting lain pada 12 Desember 2026, Task 11.1):
+        // sejajar dengan Sales Invoice yang menagih pengiriman ini, sehingga pendapatan dan harga pokok jatuh pada
+        // hari dokumen masing-masing. Periode tertutup atau tak terdefinisi menolak approve sebelum efek apa pun.
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($deliveryNote->delivery_date ?? now());
+        $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+
         DB::beginTransaction();
         $returnAgainst = $deliveryNote->returnAgainst;
         $deliveryNote->update([
@@ -485,7 +499,8 @@ class DeliveryNoteService implements SubmitableService {
                 $deliveryNote,
                 $totalPicked,
                 (bool) $returnAgainst,
-                now(),
+                $bookingDate,
+                Auth::id() === null ? null : (string) Auth::id(),
             ));
         }
 

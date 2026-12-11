@@ -15,5 +15,7 @@ class PurchaseReceiptGeneralLedgerPostingRequested {
         public readonly \DateTimeInterface $transactionDate,
         /** @var array<string, float> nilai GL per baris receipt (id baris => nilai); kosong = jurnal tingkat dokumen */
         public readonly array $lineAmounts = [],
+        /** Pengguna yang meng-approve; listener (juga pada mode antrean) memeriksa izin periode soft close atas pengguna ini. */
+        public readonly ?string $approvedById = null,
     ) {}
 }

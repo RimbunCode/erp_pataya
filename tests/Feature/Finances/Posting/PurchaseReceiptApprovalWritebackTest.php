@@ -8,6 +8,10 @@ use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
+use App\Models\Finances\FinanceSetting;
+use App\Models\Finances\FiscalPeriod;
+use App\Models\Finances\FiscalYear;
+use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -22,11 +26,14 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
@@ -165,6 +172,76 @@ class PurchaseReceiptApprovalWritebackTest extends TestCase {
         $this->assertPostingStatus($receipt, 'posted');
         // Bila akumulasi menimpa (12.000 != 18.000), jurnal jatuh ke tingkat dokumen dan akun tidak tercatat.
         $this->assertSame($this->stock->id, $row->fresh()->posted_account_id);
+    }
+
+    /**
+     * Task 11.1 (12 Desember 2026, disetujui pemilik produk): tanggal pembukuan Purchase Receipt = tanggal dokumen.
+     *
+     * @return array{0: PurchaseReceipt, 1: FiscalPeriodService, 2: string}
+     */
+    private function receiptDatedInThePast(): array {
+        FiscalYear::initPermissions();
+        FiscalPeriod::initPermissions();
+        $periods = app(FiscalPeriodService::class);
+        foreach (array_unique([now()->subDays(40)->year, now()->year]) as $year) {
+            $periods->generateYear($year);
+        }
+
+        [$variant, $unit] = $this->makeVariant();
+        $poItem           = $this->makePoItem($variant, $unit, 10, 1000);
+        $this->seedApprovedInvoice([[$poItem, 4, 1500]]);
+        $date    = now()->subDays(35)->toDateString();
+        $receipt = $this->makeReceipt();
+        $receipt->forceFill(['date' => $date])->save();
+        $this->makeRow($receipt, $poItem, $variant, $unit, 4);
+
+        return [$receipt->fresh(), $periods, $date];
+    }
+
+    public function test_receipt_is_booked_on_its_document_date_and_period(): void {
+        [$receipt, $periods, $date] = $this->receiptDatedInThePast();
+
+        (new PurchaseReceiptService)->onApproved($receipt);
+
+        $journal = Journal::query()->where('source_type', PurchaseReceipt::class)->where('source_id', $receipt->id)->firstOrFail();
+        $this->assertSame($date, $periods->businessDay($journal->transaction_date));
+        $this->assertSame($periods->resolve($periods->bookingDate($date))->id, $journal->fiscal_period_id, 'Jurnal masuk periode tanggal dokumen, bukan periode saat approve.');
+    }
+
+    public function test_hard_closed_period_rejects_receipt_approval_before_any_effect(): void {
+        [$receipt, $periods, $date] = $this->receiptDatedInThePast();
+        app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
+        $periods->resolve($periods->bookingDate($date))->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $sleCount = StockLedgerEntry::query()->count();
+
+        try {
+            (new PurchaseReceiptService)->onApproved($receipt);
+            $this->fail('Purchase Receipt pada periode hard close harus ditolak saat approve.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame($sleCount, StockLedgerEntry::query()->count());
+        $this->assertSame(0, Journal::query()->count());
+        $this->assertDatabaseMissing('gl_posting_statuses', ['referenceable_id' => $receipt->id]);
+    }
+
+    public function test_submit_in_a_hard_closed_period_is_rejected_before_any_effect(): void {
+        [$receipt, $periods, $date] = $this->receiptDatedInThePast();
+        app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
+        $periods->resolve($periods->bookingDate($date))->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $original = $this->makeReceipt();
+        $receipt->forceFill(['code' => 'TMP-PR', 'return_against_id' => $original->id])->save();
+
+        try {
+            (new PurchaseReceiptService)->submit($receipt->fresh());
+            $this->fail('Submit pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame('TMP-PR', $receipt->fresh()->code, 'Kode tidak boleh terbit.');
+        $this->assertSame(0, ModelConnection::query()->where('reference_type', PurchaseReceipt::class)->where('reference_id', $receipt->id)->count(), 'Koneksi retur tidak boleh terbentuk.');
     }
 
     public function test_approval_with_two_lines_posts_a_journal_per_line_amount_and_records_each_account(): void {

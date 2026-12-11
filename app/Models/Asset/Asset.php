@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -327,11 +328,20 @@ class Asset extends Model {
 
         $writeOffAmount = $this->bookValue();
 
-        DB::transaction(function () {
+        // Tanggal dokumen scrap = tanggal pelepasan (hari ini dalam zona waktu perusahaan); jurnal penghapusan memakainya
+        // lewat `bookingDate()` (Task 11.2, 12 Desember 2026). Periode tertutup menolak sebelum status aset berubah.
+        $periods     = app(FiscalPeriodService::class);
+        $disposalDay = $periods->documentDay(null);
+        $bookingDate = $periods->bookingDate($disposalDay);
+        if ($this->is_depreciable && $writeOffAmount > 0) {
+            $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+        }
+
+        DB::transaction(function () use ($disposalDay) {
             $this->deleteUnpostedDepreciationSchedules();
 
             $this->status        = [...$this->removeStatuses([FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::OUT_OF_ORDER]), FormStatus::SCRAPPED];
-            $this->disposal_date = now();
+            $this->disposal_date = $disposalDay;
             $this->save();
         });
 
@@ -341,7 +351,7 @@ class Asset extends Model {
                 'referenceable_id'   => $this->id,
                 'status'             => 'pending',
             ]);
-            event(new AssetScrapped($this, $writeOffAmount, now()));
+            event(new AssetScrapped($this, $writeOffAmount, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
         }
     }
 

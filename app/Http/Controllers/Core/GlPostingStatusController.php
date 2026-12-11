@@ -106,7 +106,9 @@ class GlPostingStatusController extends Controller {
                 deliveryNote: $doc->load('items.item', 'items.returnAgainstItem'),
                 totalPicked: $this->recalcDeliveryNoteGL($doc),
                 isReturn: (bool) $doc->return_against_id,
-                transactionDate: now(),
+                // Task 11.1 (12 Desember 2026): tanggal pembukuan = tanggal dokumen, sama dengan saat approve.
+                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->delivery_date ?? now()),
+                approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
             $doc instanceof SalesInvoice => $this->salesInvoiceRetryEvent($doc),
             // Baris penjualan aset: status posting jurnal pelepasan dicatat per baris faktur (`SalesInvoiceItem`). Tanpa
@@ -126,21 +128,36 @@ class GlPostingStatusController extends Controller {
                 // tersimpan): ia sendiri harus memegang izin periode soft close, dan hard close tetap menolak.
                 approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
-            $doc instanceof AssetDepreciationSchedule => new AssetDepreciationDue(
-                schedule: $doc,
-                transactionDate: now(),
-            ),
-            $doc instanceof Asset => new AssetScrapped(
+            // Task 11.2 (12 Desember 2026): penyusutan dijurnal pada tanggal jadwal, scrap pada tanggal pelepasan, penyesuaian
+            // nilai pada tanggal dokumen; ulangan membawa pengguna yang menekan ulang.
+            $doc instanceof AssetDepreciationSchedule => $this->depreciationRetryEvent($doc),
+            $doc instanceof Asset                     => new AssetScrapped(
                 asset: $doc,
                 writeOffAmount: $doc->bookValue(),
-                transactionDate: now(),
+                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->disposal_date ?? now()),
+                approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
             $doc instanceof AssetValueAdjustment => new AssetValueAdjustmentApproved(
                 adjustment: $doc,
-                transactionDate: now(),
+                transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->date ?? now()),
+                approvedById: Auth::id() === null ? null : (string) Auth::id(),
             ),
             default => throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.unsupported_retry')]),
         };
+    }
+
+    /**
+     * Ulangan penyusutan memakai aturan catch-up yang sama dengan perintah, termasuk penanda pada keterangan jurnal.
+     */
+    private function depreciationRetryEvent(AssetDepreciationSchedule $schedule): AssetDepreciationDue {
+        [$bookingDate, $caughtUp, $reason] = app(FiscalPeriodService::class)->bookingDateWithCatchUp($schedule->schedule_date ?? now(), Auth::user());
+
+        return new AssetDepreciationDue(
+            schedule: $schedule,
+            transactionDate: $bookingDate,
+            approvedById: Auth::id() === null ? null : (string) Auth::id(),
+            description: $caughtUp ? AssetDepreciationDue::catchUpNote($schedule, (string) $reason) : null,
+        );
     }
 
     private function assetDisposalRetryEvent(SalesInvoiceItem $line): AssetSoldViaInvoice {
@@ -187,8 +204,9 @@ class GlPostingStatusController extends Controller {
             purchaseReceipt: $pr,
             totalRatesForGL: $lineAmounts !== [] ? (float) array_sum($lineAmounts) : $this->recalcPurchaseReceiptGL($pr),
             isReturn: (bool) $pr->return_against_id,
-            transactionDate: now(),
+            transactionDate: app(FiscalPeriodService::class)->bookingDate($pr->date ?? now()),
             lineAmounts: $lineAmounts,
+            approvedById: Auth::id() === null ? null : (string) Auth::id(),
         );
     }
 

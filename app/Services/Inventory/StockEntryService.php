@@ -14,9 +14,12 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Accounting\StockEntryPostingContextFactory;
 use App\Traits\HasDefaultDelete;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -263,6 +266,12 @@ class StockEntryService implements SubmitableService {
     }
 
     public function submit(Model $stockEntry): mixed {
+        // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
+        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
+        // Task 11.1, review 12 Desember 2026.
+        $periods = app(FiscalPeriodService::class);
+        $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
+
         DB::beginTransaction();
 
         $stockEntry->update([
@@ -325,10 +334,16 @@ class StockEntryService implements SubmitableService {
      * transaksi menggantung. `DB::transaction` bersarang aman dengan transaksi pemanggil (savepoint).
      */
     public function onApproved(Model $stockEntry): mixed {
-        return DB::transaction(fn () => $this->completeApproval($stockEntry));
+        // Tanggal pembukuan = tanggal dokumen (D-21, diperluas ke titik posting lain pada 12 Desember 2026, Task 11.1).
+        // Periode tertutup atau tak terdefinisi menolak approve sebelum efek apa pun (hanya bila penegakan periode aktif).
+        $periods     = app(FiscalPeriodService::class);
+        $bookingDate = $periods->bookingDate($stockEntry->date ?? now());
+        $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+
+        return DB::transaction(fn () => $this->completeApproval($stockEntry, $bookingDate));
     }
 
-    private function completeApproval(Model $stockEntry): mixed {
+    private function completeApproval(Model $stockEntry, CarbonInterface $bookingDate): mixed {
         $stockEntry->update([
             'status' => FormStatus::COMPLETED,
         ]);
@@ -580,7 +595,7 @@ class StockEntryService implements SubmitableService {
         // `UnresolvedAccountRoleException` dan sejenisnya menggulung seluruh approve.
         try {
             $outcome = app(PostingGateway::class)->post(
-                app(StockEntryPostingContextFactory::class)->forApproval($stockEntry, $items, $additionalCosts, (float) $totalBasicAmount, now()),
+                app(StockEntryPostingContextFactory::class)->forApproval($stockEntry, $items, $additionalCosts, (float) $totalBasicAmount, $bookingDate),
             );
         } catch (UnresolvedAccountRoleException $e) {
             // Requirement 13.7: galat validasi (bukan 500); `onApproved` membungkus seluruhnya dalam transaksi sehingga

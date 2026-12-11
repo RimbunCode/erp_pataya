@@ -47,7 +47,7 @@ class AssetDepreciationPostingTest extends TestCase {
         $this->assertLedger($schedule, [
             ['account' => $expense, 'against' => $accum, 'debit' => 500, 'credit' => 0],
             ['account' => $accum, 'against' => $expense, 'debit' => 0, 'credit' => 500],
-        ], now()->toDateString());
+        ], now()->subDay()->toDateString()); // Task 11.2 (12 Desember 2026): tanggal jurnal = `schedule_date`, bukan hari perintah dijalankan.
         $this->assertPostingStatus($schedule, 'posted');
     }
 

@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  *   sehingga `stock_adjustment` peka-barang dievaluasi per baris dan berjumlah `basic_total`.
  * - `additional_costs` = `{id, amount}` tiap biaya tambahan (semua jenis entri, T-6): satu jurnal `additional_cost:{id}`
  *   per biaya. Kolom akun dokumen (`difference_account_id`, `expense_account_id`) tidak dibaca (Requirement 7.4).
- * - Tanggal jurnal lama adalah `now()` (T-8), `sourceType` FQCN. `branchId` = cabang dokumen, dengan cadangan cabang gudang bila
+ * - Tanggal jurnal = tanggal dokumen (Fase 6 Task 11.1; semula `now()`, T-8), `sourceType` FQCN. `branchId` = cabang dokumen, dengan cadangan cabang gudang bila
  *   dokumen tanpa cabang (Finance G1b, U-G1b-7; `StockDocumentBranchSource`); null bila tak tentu.
  * - Mutasi `accounts.balance_amount` bukan urusan konteks maupun engine; cermin diperbarui `AccountBalanceProjector` (Finance Fase 5, Task 10.1).
  */

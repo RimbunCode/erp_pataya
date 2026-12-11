@@ -19,7 +19,7 @@ use App\Services\Finances\Posting\RoleLine;
  *
  * Kontrak konteks: `flags['entry_type']`; `lines[]` opsional dengan `amounts['amount']` (basic_amount per baris) yang
  * berjumlah `basic_total`, dipakai untuk `stock_adjustment` per baris (peka-barang); sisi `stock` tetap tingkat
- * dokumen. Tanggal jurnal lama adalah `now()` (T-8): pabrik konteks meneruskannya sebagai `transactionDate`.
+ * dokumen. Tanggal jurnal = tanggal dokumen lewat `bookingDate()` (Fase 6 Task 11.1; semula `now()`, T-8): pabrik konteks meneruskannya sebagai `transactionDate`.
  */
 final class StockEntryRule extends BasePostingRule {
     public function documentType(): PostingDocumentType {

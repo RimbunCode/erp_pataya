@@ -13,5 +13,7 @@ class DeliveryNoteGeneralLedgerPostingRequested {
         public readonly float $totalPicked,
         public readonly bool $isReturn,
         public readonly \DateTimeInterface $transactionDate,
+        /** Pengguna yang meng-approve; listener (juga pada mode antrean) memeriksa izin periode soft close atas pengguna ini. */
+        public readonly ?string $approvedById = null,
     ) {}
 }

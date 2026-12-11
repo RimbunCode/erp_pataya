@@ -7,6 +7,7 @@ use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PostingProfile;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsAssetFixtures;
 use Tests\Support\BuildsFinanceFixtures;
@@ -39,7 +40,7 @@ class AssetScrapPostingTest extends TestCase {
         $this->assertLedger($asset->fresh(), [
             ['account' => $accum, 'against' => $fixed, 'debit' => 1000, 'credit' => 0],
             ['account' => $fixed, 'against' => $accum, 'debit' => 0, 'credit' => 1000],
-        ], now()->toDateString());
+        ], app(FiscalPeriodService::class)->businessDay(now())); // hari zona waktu perusahaan (Task 11.2), bukan hari UTC
 
         $asset = $asset->fresh();
         $this->assertContains(FormStatus::SCRAPPED, $asset->status);

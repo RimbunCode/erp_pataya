@@ -17,9 +17,9 @@ waktu perusahaan (`CoreSetting.timezone`, bawaan `Asia/Jakarta`), yang juga mene
 | Ulangi posting dari halaman Status Posting (Purchase Invoice) | `now()` | Tanggal dokumen | Agar ulangan tidak pindah periode. Ulangi posting Sales Invoice memang belum didukung `GlPostingStatusController` (di luar scope). |
 | Payment Entry | `date ?? now()` | Tidak berubah | Sudah memakai tanggal dokumen. |
 | Alokasi pembayaran, selisih kurs terealisasi, nota kredit retur | yang terlambat dari `now()`, tanggal pembayaran, dan tanggal dokumen (`latestDate`) | Tidak berubah | Pelunasan terjadi saat dialokasikan, jadi jurnalnya jatuh pada hari alokasi (keputusan Fase 4). |
-| Delivery Note, Purchase Receipt, Stock Entry | `now()` saat approve | Tidak berubah | Tugas lanjutan (lihat "Tugas lanjutan dan pertanyaan terbuka"). |
-| Depresiasi aset | `now()` (perintah `PostAssetDepreciationCommand` mengirim `now()`, bukan `schedule_date`) | Tidak berubah | Tugas lanjutan Task 11.2 (menunggu akuntan melihat dampak ke harga pokok); spek Fase 6 mengira jurnal memakai tanggal jadwal, kenyataannya tidak. |
-| Scrap aset, penyesuaian nilai aset | `now()` | Tidak berubah | Tugas lanjutan Task 11.2 (menunggu akuntan melihat dampak ke harga pokok). |
+| Delivery Note, Purchase Receipt, Stock Entry | `now()` saat approve | **Tanggal dokumen** (12 Desember 2026, Task 11.1) | Penahanan "tunggu akuntan" dicabut pemilik produk karena produksi kosong. Pendapatan (Sales Invoice) dan harga pokok (Delivery Note) mengikuti tanggal dokumennya masing-masing. `StockLedgerEntry` Purchase Receipt dan Stock Entry tetap `now()`. |
+| Depresiasi aset | `now()` (perintah `PostAssetDepreciationCommand` mengirim `now()`, bukan `schedule_date`) | **`schedule_date`** (12 Desember 2026, Task 11.2) | Jadwal pada periode tertutup dikejar ke awal periode terbuka pertama (catch-up, penanda pada keterangan jurnal); tanpa periode terbuka dilewati dengan peringatan. |
+| Scrap aset, penyesuaian nilai aset | `now()` | **Tanggal dokumen** (tanggal pelepasan; `date` penyesuaian), 12 Desember 2026, Task 11.2 | Menolak periode tertutup sebelum efek apa pun. |
 | Journal Voucher | tanggal voucher | Tidak berubah | Sekarang memakai `assertCanPost()` pada pra-pemeriksaan, sama dengan `JournalService`. |
 | Jurnal pembalik | `date ?? now()` | Tidak berubah | Mengikuti Fase 1 Req. 5.5. |
 
@@ -35,7 +35,7 @@ waktu perusahaan (`CoreSetting.timezone`, bawaan `Asia/Jakarta`), yang juga mene
   Draft invoice lama berjam dini hari tepat pada tanggal mulai berlaku sebuah versi aturan dapat ditolak saat approve
   (`StaleTaxRuleVersionException`) karena versi tersimpan memakai hari UTC lama (jarang).
   `tax_invoice_date` (tanggal Faktur Pajak) tetap `now()` saat nomor faktur diberikan (`assignTaxInvoice`): tidak
-  diubah, dan dicatat sebagai pertanyaan.
+  diubah di Fase 6; pertanyaannya ditutup 11 Desember 2026 di spek `finance-tax-invoice-issue` (U-FP-3).
 - **Laporan Fase 5.** Neraca Saldo, Buku Besar, Laba Rugi, Neraca, dan Arus Kas membaca `transaction_date` jurnal,
   jadi faktur bertanggal September yang disetujui Oktober kini muncul di September (data lama tidak dibukukan ulang
   dan tetap pada tanggal approve-nya). Umur piutang/utang (`asOf`) membaca tanggal jurnal/dokumen yang sama.
@@ -70,14 +70,15 @@ selain tanggal jurnalnya.
 
 ### Tugas lanjutan dan pertanyaan terbuka
 
-Pelepasan aset lewat invoice kini ikut tanggal dokumen (keputusan 6 Desember 2026). Titik posting lain tetap tanggal
-approve sebagai tugas lanjutan (`tasks.md`, Task 11), menunggu akuntan melihat dampak ke harga pokok:
+Pelepasan aset lewat invoice ikut tanggal dokumen (keputusan 6 Desember 2026). **Titik posting lain dikerjakan 12 Desember 2026
+(`tasks.md`, Task 11, pemilik produk menyetujui; penahanan "tunggu akuntan" dicabut karena produksi kosong).** Daftar di
+bawah dipertahankan sebagai riwayat:
 
 1. Delivery Note, Purchase Receipt, dan Stock Entry. Selama belum diubah, pendapatan (invoice) dan harga pokok
    (Delivery Note) dapat jatuh pada bulan berbeda untuk barang yang dikirim dan ditagih di sekitar pergantian bulan.
 2. Depresiasi pada `schedule_date` (perintah saat ini memakai `now()`), scrap, dan penyesuaian nilai aset.
-3. Masih terbuka: apakah `tax_invoice_date` (tanggal Faktur Pajak) tetap saat nomor faktur diberikan atau mengikuti
-   tanggal faktur.
+3. ~~Masih terbuka: apakah `tax_invoice_date` (tanggal Faktur Pajak) tetap saat nomor faktur diberikan atau mengikuti
+   tanggal faktur.~~ Ditutup 11 Desember 2026 (spek `finance-tax-invoice-issue`, U-FP-3).
 
 ## 1.2 Audit akun mata uang asing dan jejak `foreign_*`
 
