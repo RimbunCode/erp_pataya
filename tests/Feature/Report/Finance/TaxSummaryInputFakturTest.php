@@ -133,7 +133,7 @@ class TaxSummaryInputFakturTest extends TestCase {
             foreach (['title', 'faktur', 'ledger', 'difference', 'not_issued_hint', 'cause.not_issued', 'cause.not_split', 'cause.timing', 'cause.amount', 'cause.return', 'cause.reversal', 'cause.not_posted', 'cause.other'] as $key) {
                 $this->assertNotSame("report.finance.tax_summary.faktur_input.{$key}", trans("report.finance.tax_summary.faktur_input.{$key}", [], $locale), "{$locale}: {$key}");
             }
-            foreach (['name', 'no_permission', 'failed'] as $key) {
+            foreach (['name', 'failed'] as $key) {
                 $this->assertNotSame("report.finance.check.tax_faktur_input.{$key}", trans("report.finance.check.tax_faktur_input.{$key}", [], $locale), "{$locale}: {$key}");
             }
         }

@@ -492,9 +492,8 @@ return [
                 'failed'        => ':count sales invoices have a Tax Invoice and VAT in the journals of this period, but the amounts differ. The total absolute difference is :difference. Figures are still shown; see the causes in the reconciliation block.',
             ],
             'tax_faktur_input' => [
-                'name'          => 'VAT on the Input Tax Invoice equals the input VAT in the journal for the same invoice',
-                'no_permission' => 'The Input Tax Invoice reconciliation is shown only to users who may view purchase invoices.',
-                'failed'        => ':count purchase invoices have an Input Tax Invoice and input VAT in the journals of this period, but the amounts differ. The total absolute difference is :difference. Figures are still shown; see the causes in the reconciliation block.',
+                'name'   => 'VAT on the Input Tax Invoice equals the input VAT in the journal for the same invoice',
+                'failed' => ':count purchase invoices have an Input Tax Invoice and input VAT in the journals of this period, but the amounts differ. The total absolute difference is :difference. Figures are still shown; see the causes in the reconciliation block.',
             ],
             'status' => [
                 'ok'      => 'passed',

@@ -492,9 +492,8 @@ return [
                 'failed'        => ':count faktur penjualan punya Faktur Pajak dan PPN di jurnal masa ini, tetapi jumlahnya berbeda. Jumlah selisih mutlaknya :difference. Angka tetap ditampilkan; lihat sebab selisih pada blok rekonsiliasi.',
             ],
             'tax_faktur_input' => [
-                'name'          => 'PPN pada Faktur Pajak Masukan sama dengan PPN Masukan di jurnal untuk faktur yang sama',
-                'no_permission' => 'Rekonsiliasi Faktur Pajak Masukan hanya ditampilkan bagi pengguna dengan izin melihat faktur pembelian.',
-                'failed'        => ':count faktur pembelian punya Faktur Pajak Masukan dan PPN Masukan di jurnal masa ini, tetapi jumlahnya berbeda. Jumlah selisih mutlaknya :difference. Angka tetap ditampilkan; lihat sebab selisih pada blok rekonsiliasi.',
+                'name'   => 'PPN pada Faktur Pajak Masukan sama dengan PPN Masukan di jurnal untuk faktur yang sama',
+                'failed' => ':count faktur pembelian punya Faktur Pajak Masukan dan PPN Masukan di jurnal masa ini, tetapi jumlahnya berbeda. Jumlah selisih mutlaknya :difference. Angka tetap ditampilkan; lihat sebab selisih pada blok rekonsiliasi.',
             ],
             'status' => [
                 'ok'      => 'sesuai',
