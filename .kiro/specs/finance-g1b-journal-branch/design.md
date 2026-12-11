@@ -281,7 +281,7 @@ U-G1b-18 diputuskan 10 Desember 2026: FK tidak diubah. Bila kelak FK diubah menj
 - **Backfill** (Task 6): menyiapkan jurnal tanpa cabang dengan memposting lewat engine lalu mengosongkan cabangnya dengan query builder di test, kemudian menjalankan service.
 - **Arsitektur**: `LedgerWriteAllowlistTest` diperluas ke `journals`.
 - **Laporan**: peringatan bersyarat, Rekap Pajak, Neraca per cabang sesudah penutupan.
-- **Staging** (Task 8): dry-run, backfill, rebuild, reconcile, dan pembanding laporan semua cabang sebelum/sesudah. Hasilnya dilampirkan ke PR. **Diubah 11 Desember 2026 (pemilik produk): tidak diperlukan sekarang (data staging hanya uji coba, produksi belum punya data); hanya pengukuran query peringatan di MySQL dan uji tampilan laporan yang tetap berguna, secara opsional.**
+- **Staging** (Task 8): dry-run, backfill, rebuild, reconcile, dan pembanding laporan semua cabang sebelum/sesudah. Hasilnya dilampirkan ke PR. **Diubah 11 Desember 2026 (pemilik produk): tidak diperlukan sekarang (data staging hanya uji coba, produksi belum punya data); backfill tidak perlu dijalankan. Pengukuran query peringatan di MySQL tetap SYARAT RILIS sebelum produksi berisi data nyata (bukan syarat menutup G1b), sama dengan requirements 10.2; uji tampilan laporan dengan pengguna cabang biasa opsional.**
 
 Tidak menjalankan test ke MySQL dev. Test berjalan di SQLite seperti biasa. Verifikasi MySQL dilakukan di staging.
 
