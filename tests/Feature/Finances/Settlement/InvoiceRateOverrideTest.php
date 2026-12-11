@@ -492,6 +492,8 @@ class InvoiceRateOverrideTest extends TestCase {
         $user  = User::factory()->create();
         $user->branches()->attach($own->id);
         $user->forceFill(['default_branch_id' => $own->id])->save();
+        // Faktur beli memuat PO bawaan; PO tanpa cabang tidak dapat dijangkau pengguna berbatas, jadi PO diberi cabang pengguna.
+        DB::table('purchase_orders')->where('id', $this->purchaseOrder->id)->update(['branch_id' => $own->id]);
         $make    = fn (Branch $branch) => tap($class === SalesInvoice::class ? $this->makeUnpaidSalesInvoice(100) : $this->makeUnpaidPurchaseInvoice(100), fn ($invoice) => DB::table($invoice->getTable())->where('id', $invoice->id)->update(['branch_id' => $branch->id]));
         $mine    = $make($own);
         $foreign = $make($other);
@@ -557,8 +559,11 @@ class InvoiceRateOverrideTest extends TestCase {
         $user->branches()->attach($own->id);
         $user->forceFill(['default_branch_id' => $own->id])->save();
 
+        // SO/PO cabang yang bukan miliknya tidak dapat dijangkau (11 Desember 2026): ditolak sebagai referensi dengan galat
+        // `exists` yang seragam, jadi kurs SO/PO itu tidak pernah menjadi kurs warisan.
+        $key     = $class === SalesInvoice::class ? 'sales_order' : 'purchase_order';
         $foreign = $this->sourceOrder($class, overrides: ['branch_id' => $other->id]);
-        $this->http($class, false, $user)->post($url, $this->payload($class, $foreign))->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
+        $this->http($class, false, $user)->post($url, $this->payload($class, $foreign))->assertSessionHasErrors(["{$key}.id"]);
         $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
 
         $mine = $this->sourceOrder($class, overrides: ['branch_id' => $own->id]);
@@ -619,9 +624,6 @@ class InvoiceRateOverrideTest extends TestCase {
 
     // ---- Cabang dokumen turunan lewat request dan service sungguhan (keputusan pemilik produk 11 Desember 2026) -------------
 
-    /**
-     * @param  Branch  ...$branches
-     */
     private function ownerOf(Branch ...$branches): User {
         $user = User::factory()->create();
         foreach ($branches as $branch) {
@@ -730,11 +732,11 @@ class InvoiceRateOverrideTest extends TestCase {
             $response = $this->http($class, false, $user, null)->postJson($url, $this->savedPayload($class, $order));
 
             $response->assertStatus(422)->assertJsonValidationErrors("{$key}.id");
-            $this->assertSame(__('core/form.branchDisabled'), $response->json("errors")["{$key}.id"][0]);
+            $this->assertSame(__('core/form.branchDisabled'), $response->json('errors')["{$key}.id"][0]);
         }
         $outsider = $this->http($class, false, $this->ownerOf($live), $live->id)->postJson($url, $this->savedPayload($class, $order));
         $outsider->assertStatus(422);
-        $this->assertNotSame(__('core/form.branchDisabled'), $outsider->json("errors")["{$key}.id"][0]);
+        $this->assertNotSame(__('core/form.branchDisabled'), $outsider->json('errors')["{$key}.id"][0]);
         $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
     }
 
