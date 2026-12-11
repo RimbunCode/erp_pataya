@@ -114,18 +114,20 @@ class PaymentEntryService implements SubmitableService {
      * seragam seperti `exists`), atau tanpa faktur cabang aktif yang boleh diakses (keputusan pemilik produk 11 Desember
      * 2026, mengubah aturan cabang aktif P3 untuk pembuatan dari faktur).
      *
+     * Dengan faktur, cabang dari faktur menimpa nilai apa pun di `$data` (cabang tidak pernah dari input).
+     *
      * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
      */
-    private function assertCreatableBranch(array $data): void {
+    private function resolveCreatableBranch(array $data): array {
         $derived = app(DerivedDocumentBranch::class)->forPaymentEntry($data);
         if ($derived === null) {
             $this->assertBranchAccess([$data['branch_id'] ?? null], []);
 
-            return;
+            return $data;
         }
-        if (($data['branch_id'] ?? null) !== $derived) {
-            throw ValidationException::withMessages(['payment_type' => __('finances/paymentEntry.errors.branch_forbidden')]);
-        }
+
+        return [...$data, 'branch_id' => $derived];
     }
 
     /**
@@ -255,7 +257,7 @@ class PaymentEntryService implements SubmitableService {
     }
 
     public function create(array $data): Model {
-        $this->assertCreatableBranch($data);
+        $data = $this->resolveCreatableBranch($data);
         $this->assertPartyRules($data);
 
         return DB::transaction(function () use ($data): Model {
