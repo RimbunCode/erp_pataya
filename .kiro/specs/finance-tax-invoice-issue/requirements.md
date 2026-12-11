@@ -193,3 +193,13 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 
 - Izin baru (`issue_tax_invoice`, `record_tax_invoice`) perlu diberikan ke peran yang membutuhkan; periksa saat implementasi apakah peran bawaan mendapatkannya otomatis.
 - Rentang nomor di Finances Settings tidak lagi diperlukan untuk aksi ini (U-FP-2).
+
+## Keputusan teknis implementasi tahap A (11 Desember 2026): perilaku diimplementasikan, menunggu konfirmasi pemilik produk
+
+Spek diam atau ambigu pada butir berikut; implementasi memilih perilaku teraman. Bila pemilik produk berbeda, ubah di sini dan di kode.
+
+1. Data lama (nomor di kolom faktur tanpa baris riwayat, mis. dari `assignTaxInvoice`): aksi catat ditolak sebagai "sudah tercatat"; aksi batal dan pengganti ditolak dengan pesan data lama (`no_history`). Tidak ada adopsi otomatis.
+2. Sasaran pengganti pada rantai amend: hanya faktur yang lebih awal di keluarga amend yang sama (akar dan revisi dengan id lebih kecil). Bila lebih dari satu Faktur Pajak aktif ditemukan, ditolak (`ambiguous_target`), tidak menebak.
+3. Kolom uang riwayat (`dpp_amount`, `ppn_amount`) bertipe `double`, sama dengan kolom `tax_invoice_*` pada faktur. Pada faktur, kolom uang tidak boleh null: "kosong" berarti 0, sedangkan kode, nomor, dan tanggal null.
+4. Faktur Pajak Masukan: tanggal tidak dibatasi bawah (hanya tidak boleh sesudah hari ini menurut zona waktu perusahaan) dan tidak ada aturan PPN nol hanya untuk kode 07/08 (aturan itu hanya untuk keluaran).
+5. Galat keadaan (status, retur, sudah tercatat, tidak ada yang aktif, cabang) dilaporkan pada kunci `tax_invoice`; galat isian pada kunci isiannya.

@@ -186,6 +186,28 @@ describe("Report/TaxSummary", () => {
     expect(none).not.toHaveTextContent("unsplit.purchase");
   });
 
+  // Spek finance-tax-invoice-issue, Requirement 6.6: petunjuk dekat sebab `not_issued`, tanpa mengubah label sebab.
+  it("menampilkan petunjuk pencatatan Faktur Pajak hanya bila ada sebab 'belum diterbitkan', label sebab tidak berubah", () => {
+    const { unmount } = render(<TaxSummary />);
+
+    const block = screen.getByRole("region", {
+      name: "report.finance.tax_summary.faktur.title",
+    });
+    expect(
+      within(block).getByTestId("tax-summary-not-issued-hint"),
+    ).toHaveTextContent("report.finance.tax_summary.faktur.not_issued_hint");
+    expect(
+      within(block).getByRole("row", { name: /Faktur Pajak belum terbit/ }),
+    ).toHaveTextContent("-264.000,00");
+    unmount();
+
+    setProps({ faktur: { ...faktur, components: [] } });
+    render(<TaxSummary />);
+    expect(
+      screen.queryByTestId("tax-summary-not-issued-hint"),
+    ).not.toBeInTheDocument();
+  });
+
   it("tanpa izin dokumen, blok rekonsiliasi dan faktur tidak terpisah tidak dirender", () => {
     setProps({
       documentAccess: { sales: false, purchase: false },

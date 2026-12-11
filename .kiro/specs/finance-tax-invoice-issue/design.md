@@ -125,7 +125,9 @@ Pembatalan Purchase Invoice (`PurchaseInvoiceService::cancel`) mengosongkan kolo
 - `Finances/PurchaseInvoice/Show.jsx`: menu "Catat/Ubah Faktur Pajak Masukan" dan panel.
 - Daftar: kolom `tax_invoice_serial_number` sudah terdaftar; pakai saringan kosong/tidak kosong yang ada, atau kolom turunan bila tidak didukung (dicatat di tasks).
 - Rekap Pajak: kunci teks baru di `lang/id|en/report.php` sebagai petunjuk dekat sebab `not_issued`; label sebab tidak diubah (dipakai ekspor, U-5-46).
-- Teks di `lang/id|en/finances/salesInvoice.php` dan `purchaseInvoice.php` (bagian `tax_invoice.*`).
+- Teks layar dan pesan galat backend berada di satu tempat: `lang/id|en/finances/taxInvoice.php` (`errors`, `success`, `actions`, `fields`, `dialog`, `panel`, `kind`, `status`, `cancel_invoice_note`); disesuaikan dengan kenyataan implementasi 11 Desember 2026, bukan di `salesInvoice.php`/`purchaseInvoice.php`.
+- `FormPage` mendapat prop `cancelNote` (node opsional) yang ditampilkan di dialog batal dokumen; `SalesInvoice/Show.jsx` mengisinya bila ada Faktur Pajak aktif (Requirement 4.8).
+- Daftar (Task 3.3): memakai kolom `tax_invoice_serial_number`, `tax_invoice_date`, dan `tax_invoice_transaction_code` yang sudah terdaftar di `$fields` kedua model dan saringan kosong/tidak kosong yang sudah ada di `FilterItem2`; tidak ada kolom turunan baru.
 
 ## Tes
 

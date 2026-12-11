@@ -2,7 +2,7 @@
 
 ## Overview
 
-Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); yang terbuka hanya U-FP-18 (tanggal dan nomor Faktur Pajak pengganti, untuk akuntan). Putaran 1 tahap A (backend, Task 1, 2, 4) selesai 11 Desember 2026; Task 3 (layar) tahap B dan Task 0.2 menunggu akuntan.
+Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); yang terbuka hanya U-FP-18 (tanggal dan nomor Faktur Pajak pengganti, untuk akuntan). Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026; Task 0.2 menunggu akuntan.
 
 Urutan pengerjaan:
 
@@ -49,16 +49,16 @@ Urutan pengerjaan:
   - [x] 2.3 Tes `PurchaseTaxInvoiceRecordTest`
     - _Requirements: 8.3, 8.5_
 
-- [ ] 3. Layar
-  - [ ] 3.1 `TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx` di `resources/js/Pages/Finances/Components/TaxInvoice/`
+- [x] 3. Layar
+  - [x] 3.1 `TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx` di `resources/js/Pages/Finances/Components/TaxInvoice/`
     - _Requirements: 6.2, 6.3, 4.1_
-  - [ ] 3.2 `SalesInvoice/Show.jsx` (menu Aksi diperluas, tiga aksi, panel, pengingat pada dialog batal faktur) dan `PurchaseInvoice/Show.jsx` (aksi masukan, panel)
+  - [x] 3.2 `SalesInvoice/Show.jsx` (menu Aksi diperluas, tiga aksi, panel, pengingat pada dialog batal faktur) dan `PurchaseInvoice/Show.jsx` (aksi masukan, panel)
     - _Requirements: 6.1, 6.3, 4.8_
-  - [ ] 3.3 Daftar Sales/Purchase Invoice: kolom dan saringan status Faktur Pajak (saringan kosong/tidak kosong yang ada, atau kolom turunan; catat pilihan di sini)
+  - [x] 3.3 Daftar Sales/Purchase Invoice: kolom dan saringan status Faktur Pajak (saringan kosong/tidak kosong yang ada, atau kolom turunan; catat pilihan di sini)
     - _Requirements: 6.4_
-  - [ ] 3.4 Teks id/en
+  - [x] 3.4 Teks id/en
     - _Requirements: 6.5_
-  - [ ] 3.5 Tes `.rtl.test.jsx` untuk komponen baru dan tambahan di kedua `Show`
+  - [x] 3.5 Tes `.rtl.test.jsx` untuk komponen baru dan tambahan di kedua `Show`
     - _Requirements: 8.4_
 
 - [x] 4. Rekap Pajak
@@ -102,3 +102,11 @@ Urutan pengerjaan:
 - 2.3: `tests/Feature/Finances/TaxInvoice/PurchaseTaxInvoiceRecordTest.php`.
 - 4.1: `lang/id/report.php`, `lang/en/report.php` (kunci `report.finance.tax_summary.faktur.not_issued_hint`; belum ditampilkan, menunggu layar tahap B).
 - 4.2: `tests/Feature/Report/Finance/TaxSummaryReportTest.php`.
+
+### Berkas yang diubah, tahap B (11 Desember 2026)
+
+- 3.1: `resources/js/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog.jsx`, `TaxInvoiceCancelDialog.jsx`, `TaxInvoicePanel.jsx`, `formatAmount.js`. Submit dialog memanggil `stopPropagation` agar tidak ikut men-submit form FormPage di atasnya (event React menembus portal).
+- 3.2: `resources/js/Pages/Finances/SalesInvoice/Show.jsx`, `PurchaseInvoice/Show.jsx` (menu Aksi diperluas dengan aksi Faktur Pajak; item Pembayaran dan Nota tetap hanya untuk status valid), `resources/js/Pages/Core/FormPage.jsx` (prop `cancelNote`), `resources/js/Pages/Report/TaxSummary.jsx` (petunjuk dekat sebab `not_issued`, label dan hitungan tidak berubah).
+- 3.3 (pilihan dicatat): tidak ada kolom turunan baru. Daftar memakai kolom `tax_invoice_serial_number`, `tax_invoice_date`, `tax_invoice_transaction_code` yang sudah terdaftar di model kedua faktur dan saringan kosong/tidak kosong yang sudah ada di `FilterItem2` (kolom nomor kosong = belum ada Faktur Pajak).
+- 3.4: `lang/id/finances/taxInvoice.php`, `lang/en/finances/taxInvoice.php` (satu tempat dengan pesan backend; design 3.4 disesuaikan).
+- 3.5: `Components/TaxInvoice/TaxInvoiceDialog.rtl.test.jsx`, `TaxInvoiceCancelDialog.rtl.test.jsx`, `TaxInvoicePanel.rtl.test.jsx`, tambahan di `SalesInvoice/Show.rtl.test.jsx`, `PurchaseInvoice/Show.rtl.test.jsx`, `Report/TaxSummary.rtl.test.jsx`.
