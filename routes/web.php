@@ -574,8 +574,18 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     });
     // Purchase Invoices
     Route::resourceDetail('purchaseInvoice', PurchaseInvoiceController::class, isSubmmitable: true);
+    // Faktur Pajak Masukan: dicatat dari dokumen pemasok (spek finance-tax-invoice-issue). POST: `PUT /{purchaseInvoice}/{level?}` milik
+    // `update` akan menangkap PUT lain.
+    Route::post('/purchaseInvoices/{purchaseInvoice}/tax-invoice', [PurchaseInvoiceController::class, 'recordTaxInvoice'])->name('purchaseInvoices.taxInvoice.record');
     // Sales Invoices
     Route::resourceDetail('salesInvoice', SalesInvoiceController::class, isSubmmitable: true);
+    // Faktur Pajak Keluaran hasil Coretax: catat, tandai dibatalkan, dan catat pengganti (spek finance-tax-invoice-issue). Semua POST
+    // dan berparameter `{salesInvoice}` (syarat penjaga cabang dan izin "hanya milik sendiri").
+    Route::prefix('/salesInvoices/{salesInvoice}/tax-invoice')->controller(SalesInvoiceController::class)->name('salesInvoices.taxInvoice.')->group(function () {
+        Route::post('/', 'recordTaxInvoice')->name('record');
+        Route::post('/cancel', 'cancelTaxInvoice')->name('cancel');
+        Route::post('/replace', 'replaceTaxInvoice')->name('replace');
+    });
     // Taxes
     Route::resourceDetail('tax', TaxesController::class);
     // Versi aturan pajak (Finance Fase 3, Requirement 2, 10.1): aksi dari tab "Versi Aturan" pada halaman Pajak
