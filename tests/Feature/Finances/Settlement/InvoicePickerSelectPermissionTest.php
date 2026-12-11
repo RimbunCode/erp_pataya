@@ -145,6 +145,22 @@ class InvoicePickerSelectPermissionTest extends TestCase {
         $this->assertNull($this->http($this->owner, $grants, true)->postJson(route('model'), ['model' => SalesInvoice::class, 'id' => $this->salesA->id])->assertOk()->json('id'));
     }
 
+    public function test_an_own_only_select_permission_on_purchase_invoices_lists_only_the_ones_the_user_created(): void {
+        DB::table('purchase_invoices')->where('id', $this->purchaseA->id)->update(['created_by_id' => $this->user->id]);
+        $own = $this->inBranch($this->makeUnpaidPurchaseInvoice(300), $this->branchA);
+        DB::table('purchase_invoices')->where('id', $own->id)->update(['created_by_id' => $this->owner->id]);
+
+        $grants = [PurchaseInvoice::class => self::SELECT];
+        $post   = fn (string $route, array $extra = []) => $this->http($this->owner, $grants, true)->postJson(route($route), ['model' => PurchaseInvoice::class, ...$extra])->assertOk();
+
+        $this->assertSame([$own->id], array_column($post('model')->json('data'), 'id'));
+        $this->assertSame([$own->id], array_column($post('model', ['includeGlobalBranch' => true])->json('data'), 'id'));
+        $this->assertSame([$own->id], array_column($post('model.selectData')->json('data.data'), 'id'));
+        // Faktur pembelian buatan orang lain tidak dapat diambil lewat id; milik sendiri tetap bisa.
+        $this->assertNull($post('model', ['id' => $this->purchaseA->id])->json('id'));
+        $this->assertSame($own->id, $post('model', ['id' => $own->id])->json('id'));
+    }
+
     public function test_the_default_roles_that_use_the_invoice_pickers_hold_select_on_both_invoices(): void {
         $this->seed(AdministratorSeeder::class);
 
