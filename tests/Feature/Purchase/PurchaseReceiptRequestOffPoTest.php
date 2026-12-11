@@ -4,6 +4,7 @@ namespace Tests\Feature\Purchase;
 
 use App\Enums\FormStatus;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
@@ -69,7 +70,9 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
         ]);
         CountryFactory::new()->create(['code' => 'IDN']);
 
-        $this->user      = User::factory()->create();
+        $this->user = User::factory()->create();
+        // PO fixture tanpa cabang hanya dapat dirujuk pengguna cabang utama (aturan cabang dokumen turunan, 11 Desember 2026).
+        $this->user->branches()->attach(Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true])->id);
         $this->supplier  = SupplierFactory::new()->create();
         $this->warehouse = WarehouseFactory::new()->create();
         $this->actingAs($this->user);
