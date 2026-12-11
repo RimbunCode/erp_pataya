@@ -11,6 +11,7 @@ use App\Services\Finances\Closing\FxRevaluationService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
@@ -73,6 +74,19 @@ class FxRevaluationControllerTest extends TestCase {
         $this->assertSame(['2026-01', '2026-01-31', '200000.00', 1, false], [$props['preview']['period']['name'], $props['preview']['as_of'], $props['preview']['total_gain'], $props['preview']['count'], $props['canPost']]);
         $this->assertSame('1110 - Bank USD', $props['preview']['positions'][0]['account']);
         $this->assertSame(64, \strlen($props['preview']['fingerprint']));
+        $this->assertSame(['2026-01-31', 7, [], ['USD' => '2026-01-31']], [$props['preview']['positions'][0]['rate_date'], $props['preview']['rate_max_age_days'], (array) $props['preview']['stale_rates'], (array) $props['preview']['rate_dates']]);
+    }
+
+    public function test_the_preview_warns_when_an_earlier_closing_rate_is_used_for_the_period_end(): void {
+        // Kurs akhir periode diganti kurs hari sebelumnya (akhir pekan tanpa kurs resmi): dipakai dan ditandai (U-6-28).
+        DB::table('exchange_rates')->where('rate_type', 'closing')->update(['rate_date' => '2026-01-30']);
+
+        $this->actingWith(['select', 'read']);
+        $props = $this->props('?period=' . $this->periodNamed('2026-01')->id);
+
+        $this->assertSame(['USD' => '2026-01-30'], (array) $props['preview']['stale_rates']);
+        $this->assertSame('2026-01-30', $props['preview']['positions'][0]['rate_date']);
+        $this->assertSame([], $props['preview']['missing_currencies']);
     }
 
     public function test_an_unknown_period_id_is_ignored_and_the_earliest_open_period_is_used(): void {
