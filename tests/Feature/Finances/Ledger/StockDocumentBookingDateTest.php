@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Http\Controllers\Core\GlPostingStatusController;
+use App\Models\Core\ApprovalScheme;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalPeriod;
@@ -20,6 +21,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
@@ -318,6 +320,79 @@ class StockDocumentBookingDateTest extends TestCase {
 
         $this->assertSame('TMP-DN', DB::table('delivery_notes')->where('id', $note->id)->value('code'));
         $this->assertStringNotContainsString('canceled', (string) DB::table('delivery_notes')->where('id', $other->id)->value('status'));
+    }
+
+    private function approvalScheme(string $model, bool $withStep): void {
+        $scheme = ApprovalScheme::create([
+            'name'          => 'Skema ' . class_basename($model),
+            'permission_id' => Permission::query()->where('model', $model)->firstOrFail()->id,
+            'name_model'    => class_basename($model),
+            'model'         => $model,
+            'is_active'     => true,
+            'trigger_on'    => 'submit',
+        ]);
+        if ($withStep) {
+            $scheme->steps()->create([
+                'sequence' => 0, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => User::factory()->create()->id,
+            ]);
+        }
+    }
+
+    public function test_submit_check_rejects_hard_closed_and_missing_periods_even_with_an_approval_scheme(): void {
+        $this->switchPeriodEnforcement();
+        $this->approvalScheme(DeliveryNote::class, true);
+        $this->periodOf($this->pastDate())->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+
+        foreach ([$this->pastDate(), '2001-05-05'] as $date) {
+            try {
+                $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, DeliveryNote::class);
+                $this->fail("Submit pada {$date} harus ditolak.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('date', $e->errors());
+            }
+        }
+    }
+
+    public function test_submit_check_defers_soft_closed_periods_to_the_approver_when_an_approval_scheme_exists(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $this->approvalScheme(DeliveryNote::class, true);
+
+        // Staf tanpa izin: submit lolos (approver yang memposting dan diperiksa izinnya di onApproved).
+        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, DeliveryNote::class);
+        $this->addToAssertionCount(1);
+
+        // Tanpa skema aktif (auto-approve oleh pengirim), pengirim tanpa izin ditolak.
+        $this->approvalScheme(StockEntry::class, false);
+        $this->expectException(ValidationException::class);
+        $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, StockEntry::class);
+    }
+
+    public function test_stock_entry_submitted_by_staff_in_a_soft_closed_period_is_approved_by_a_permitted_approver(): void {
+        $date = $this->pastDate();
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $this->approvalScheme(StockEntry::class, true);
+        $entry = $this->stockEntry($date);
+
+        app(StockEntryService::class)->submit($entry);
+        $this->assertContains(FormStatus::NEED_APPROVAL, $entry->fresh()->status);
+
+        // Approver tanpa izin ditolak oleh onApproved; approver berizin berhasil.
+        try {
+            app(StockEntryService::class)->onApproved($entry->fresh());
+            $this->fail('Approver tanpa izin tidak boleh memposting ke periode soft close.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('soft closed', $e->errors()['date'][0]);
+        }
+
+        $approver = User::factory()->create();
+        $this->grantFiscalPeriodPermissions($approver, ['post_in_soft_closed']);
+        $this->actingAs($approver);
+        app(StockEntryService::class)->onApproved($entry->fresh());
+
+        $this->assertTrue($this->journalOf($entry)->posted_in_soft_closed);
     }
 
     public function test_stock_entry_is_booked_on_its_document_date_and_period(): void {

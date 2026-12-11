@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Ledger;
 
+use App\Console\Commands\Asset\PostAssetDepreciationCommand;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetDepreciationDue;
 use App\Events\Asset\AssetScrapped;
@@ -30,8 +31,9 @@ use Tests\TestCase;
 /**
  * Finance Fase 6, Task 11.2 (12 Desember 2026, disetujui pemilik produk): penyusutan aset dijurnal pada `schedule_date`
  * jadwalnya (bukan saat perintah `assets:post-depreciation` dijalankan); scrap dan penyesuaian nilai aset memakai tanggal
- * dokumennya. Periode tertutup menolak (hanya bila `finance_enforce_fiscal_period` aktif); perintah melewati jadwalnya
- * dengan pesan, tanpa baris antrean, sehingga diproses lagi setelah periode dibuka kembali.
+ * dokumennya. Periode tertutup menolak (hanya bila `finance_enforce_fiscal_period` aktif); jadwal penyusutan pada periode
+ * tertutup dikejar (catch-up) ke awal periode terbuka pertama dengan penanda pada keterangan jurnal, dan dilewati dengan
+ * peringatan hanya bila tidak ada periode terbuka sesudahnya.
  */
 class AssetBookingDateTest extends TestCase {
     use BuildsAssetFixtures, BuildsFinanceFixtures, EnablesEnginePosting, GrantsFiscalPeriodPermissions, RefreshDatabase;
@@ -215,6 +217,48 @@ class AssetBookingDateTest extends TestCase {
 
         Event::assertDispatched(AssetScrapped::class, fn (AssetScrapped $event) => $event->approvedById === (string) $this->user->id
             && $this->periods->businessDay($event->transactionDate) === $asset->fresh()->disposal_date->toDateString());
+    }
+
+    public function test_status_posting_retry_of_a_caught_up_schedule_keeps_the_catch_up_marker(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $this->switchPeriodEnforcement();
+        $this->periodOf('2026-01-15')->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $schedule = $this->schedule($asset, '2026-01-15');
+
+        $controller = (new \ReflectionClass(GlPostingStatusController::class))->newInstanceWithoutConstructor();
+        $method     = new \ReflectionMethod($controller, 'resolveRetryEvent');
+        $status     = GlPostingStatus::create(['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id, 'status' => FormStatus::FAILED, 'retry_count' => 1]);
+
+        $event = $method->invoke($controller, $status->load('referenceable'));
+
+        $this->assertSame('2026-02-01', $this->periods->businessDay($event->transactionDate));
+        $this->assertStringContainsString('catch-up', (string) $event->description);
+        $this->assertStringContainsString('2026-01-15', (string) $event->description);
+        $this->assertStringContainsString('hard closed', (string) $event->description);
+    }
+
+    public function test_more_due_schedules_than_one_chunk_are_all_processed_oldest_first_per_asset(): void {
+        $assetIds = [];
+        for ($i = 0; $i < 5; $i++) {
+            ['asset' => $asset] = $this->makeAssetWithAccounts();
+            // Jadwal yang lebih baru dibuat lebih dulu: urutan `id` berlawanan dengan urutan tanggal.
+            $this->schedule($asset, '2026-03-10');
+            $this->schedule($asset, '2026-02-10');
+            $assetIds[] = $asset->id;
+        }
+        PostAssetDepreciationCommand::$assetChunkSize = 2;
+
+        try {
+            $this->artisan('assets:post-depreciation')->assertSuccessful();
+        } finally {
+            PostAssetDepreciationCommand::$assetChunkSize = 100;
+        }
+
+        $this->assertSame(10, GlPostingStatus::query()->where('referenceable_type', AssetDepreciationSchedule::class)->where('status', 'posted')->count());
+        foreach ($assetIds as $assetId) {
+            $rows = AssetDepreciationSchedule::query()->where('asset_id', $assetId)->orderBy('schedule_date')->get();
+            $this->assertLessThan($this->journalOf($rows[1])->getKey(), $this->journalOf($rows[0])->getKey(), 'Jadwal lebih lama diposting lebih dulu.');
+        }
     }
 
     public function test_scrap_uses_the_company_timezone_day_not_the_utc_day(): void {

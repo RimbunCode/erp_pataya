@@ -130,12 +130,8 @@ class GlPostingStatusController extends Controller {
             ),
             // Task 11.2 (12 Desember 2026): penyusutan dijurnal pada tanggal jadwal, scrap pada tanggal pelepasan, penyesuaian
             // nilai pada tanggal dokumen; ulangan membawa pengguna yang menekan ulang.
-            $doc instanceof AssetDepreciationSchedule => new AssetDepreciationDue(
-                schedule: $doc,
-                transactionDate: app(FiscalPeriodService::class)->bookingDateWithCatchUp($doc->schedule_date ?? now(), Auth::user())[0],
-                approvedById: Auth::id() === null ? null : (string) Auth::id(),
-            ),
-            $doc instanceof Asset => new AssetScrapped(
+            $doc instanceof AssetDepreciationSchedule => $this->depreciationRetryEvent($doc),
+            $doc instanceof Asset                     => new AssetScrapped(
                 asset: $doc,
                 writeOffAmount: $doc->bookValue(),
                 transactionDate: app(FiscalPeriodService::class)->bookingDate($doc->disposal_date ?? now()),
@@ -148,6 +144,20 @@ class GlPostingStatusController extends Controller {
             ),
             default => throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.unsupported_retry')]),
         };
+    }
+
+    /**
+     * Ulangan penyusutan memakai aturan catch-up yang sama dengan perintah, termasuk penanda pada keterangan jurnal.
+     */
+    private function depreciationRetryEvent(AssetDepreciationSchedule $schedule): AssetDepreciationDue {
+        [$bookingDate, $caughtUp, $reason] = app(FiscalPeriodService::class)->bookingDateWithCatchUp($schedule->schedule_date ?? now(), Auth::user());
+
+        return new AssetDepreciationDue(
+            schedule: $schedule,
+            transactionDate: $bookingDate,
+            approvedById: Auth::id() === null ? null : (string) Auth::id(),
+            description: $caughtUp ? AssetDepreciationDue::catchUpNote($schedule, (string) $reason) : null,
+        );
     }
 
     private function assetDisposalRetryEvent(SalesInvoiceItem $line): AssetSoldViaInvoice {

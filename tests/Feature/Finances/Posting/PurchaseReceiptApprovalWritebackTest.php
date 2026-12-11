@@ -230,7 +230,8 @@ class PurchaseReceiptApprovalWritebackTest extends TestCase {
         [$receipt, $periods, $date] = $this->receiptDatedInThePast();
         app(SettingsService::class)->update(FinanceSetting::class, ['enforce_fiscal_period' => true]);
         $periods->resolve($periods->bookingDate($date))->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
-        $receipt->forceFill(['code' => 'TMP-PR'])->save();
+        $original = $this->makeReceipt();
+        $receipt->forceFill(['code' => 'TMP-PR', 'return_against_id' => $original->id])->save();
 
         try {
             (new PurchaseReceiptService)->submit($receipt->fresh());
@@ -240,6 +241,7 @@ class PurchaseReceiptApprovalWritebackTest extends TestCase {
         }
 
         $this->assertSame('TMP-PR', $receipt->fresh()->code, 'Kode tidak boleh terbit.');
+        $this->assertSame(0, ModelConnection::query()->where('reference_type', PurchaseReceipt::class)->where('reference_id', $receipt->id)->count(), 'Koneksi retur tidak boleh terbentuk.');
     }
 
     public function test_approval_with_two_lines_posts_a_journal_per_line_amount_and_records_each_account(): void {
