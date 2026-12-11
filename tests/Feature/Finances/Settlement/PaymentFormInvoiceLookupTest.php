@@ -6,10 +6,12 @@ use App\Models\Core\Branch;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Model as BaseModel;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Core\Lookup\LookupGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -68,10 +70,10 @@ class PaymentFormInvoiceLookupTest extends TestCase {
     /**
      * @param  array<class-string, array<string, bool>>  $grants
      */
-    private function http(User $user, ?string $currentBranch, ?array $grants = null): static {
+    private function http(User $user, ?string $currentBranch, ?array $grants = null, bool $onlyCreator = false): static {
         $rows = [];
         foreach ($grants ?? [SalesInvoice::class => self::SELECT, PurchaseInvoice::class => self::SELECT, SalesOrder::class => self::SELECT, PaymentSchedule::class => self::SELECT] as $model => $actions) {
-            $rows[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $actions]]];
+            $rows[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => $onlyCreator, 'permissions' => $actions]]];
         }
 
         $this->flushSession();
@@ -158,5 +160,65 @@ class PaymentFormInvoiceLookupTest extends TestCase {
 
     public function test_a_user_without_branches_gets_nothing_even_with_the_opt_in(): void {
         $this->assertSame([], $this->listed(User::factory()->create(), null, ['includeGlobalBranch' => true]));
+    }
+
+    public function test_the_opt_in_without_select_permission_on_the_invoice_falls_back_to_the_active_branch(): void {
+        foreach ([[SalesOrder::class => self::SELECT], [SalesInvoice::class => ['read' => true]]] as $grants) {
+            $response = $this->http($this->owner, $this->branchA->id, $grants)
+                ->postJson(route('model'), ['model' => SalesInvoice::class, 'includeGlobalBranch' => true])->assertOk();
+
+            $this->assertSame([$this->salesA->id], array_column($response->json('data'), 'id'));
+        }
+    }
+
+    public function test_the_opt_in_with_only_own_select_permission_lists_only_own_invoices_of_reachable_branches(): void {
+        DB::table('sales_invoices')->where('id', $this->salesA->id)->update(['created_by_id' => $this->user->id]);
+        DB::table('sales_invoices')->where('id', $this->salesB->id)->update(['created_by_id' => $this->owner->id]);
+        DB::table('sales_invoices')->where('id', $this->salesC->id)->update(['created_by_id' => $this->owner->id]);
+
+        $grants = [SalesInvoice::class => self::SELECT];
+        $ids    = fn (array $extra) => array_column(
+            $this->http($this->owner, $this->branchA->id, $grants, true)->postJson(route('model'), ['model' => SalesInvoice::class, ...$extra])->assertOk()->json('data'),
+            'id',
+        );
+
+        // Cabang B milik pengguna dan dibuatnya sendiri; cabang A bukan buatannya; cabang C bukan cabangnya.
+        $this->assertSame([$this->salesB->id], $ids(['includeGlobalBranch' => true]));
+        // Tanpa opt-in perilaku lookup tidak berubah (cabang aktif).
+        $this->assertSame([$this->salesA->id], $ids([]));
+    }
+
+    public function test_the_opt_in_through_select_data_lists_invoices_of_every_reachable_branch(): void {
+        $post = fn (array $extra) => $this->http($this->owner, $this->branchA->id)->postJson(route('model.selectData'), ['model' => SalesInvoice::class, ...$extra])->assertOk();
+
+        $this->assertEqualsCanonicalizing([$this->salesA->id, $this->salesB->id], array_column($post(['includeGlobalBranch' => true])->json('data.data'), 'id'));
+        $this->assertSame([$this->salesA->id], array_column($post([])->json('data.data'), 'id'));
+    }
+
+    public function test_the_opt_in_is_ignored_when_select_data_reaches_the_invoice_through_a_relation(): void {
+        $response = $this->http($this->owner, $this->branchA->id)->postJson(route('model.selectData'), [
+            'model' => SalesInvoiceItem::class, 'select' => 'salesInvoice', 'includeGlobalBranch' => true,
+        ])->assertOk();
+
+        $ids = array_column($response->json('data.data'), 'id');
+        $this->assertContains($this->salesA->id, $ids);
+        $this->assertNotContains($this->salesB->id, $ids);
+        $this->assertNotContains($this->salesC->id, $ids);
+    }
+
+    public function test_the_across_branches_flag_only_counts_while_the_lookup_guard_is_active(): void {
+        $attributes = request()->attributes;
+        $attributes->set('acrossBranchesLookup', SalesInvoice::class);
+
+        $attributes->remove('genericLookup');
+        $this->assertFalse(LookupGuard::acrossBranchesFor(SalesInvoice::class));
+
+        $attributes->set('genericLookup', true);
+        $this->assertTrue(LookupGuard::acrossBranchesFor(SalesInvoice::class));
+        $this->assertFalse(LookupGuard::acrossBranchesFor(PurchaseInvoice::class));
+
+        // Setiap lookup baru memulai dari keadaan bersih.
+        LookupGuard::activate(request());
+        $this->assertFalse(LookupGuard::acrossBranchesFor(SalesInvoice::class));
     }
 }

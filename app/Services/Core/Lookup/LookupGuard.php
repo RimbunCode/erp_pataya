@@ -6,6 +6,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Scopes\DataTableScope;
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Report\ReportAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -26,6 +27,9 @@ final class LookupGuard {
     /** Atribut request: kelas faktur yang boleh dicari lintas cabang yang dapat dijangkau (kotak "Faktur" form Payment Entry). */
     private const ACROSS_BRANCHES = 'acrossBranchesLookup';
 
+    /** Atribut request: izin `select` faktur itu hanya "milik sendiri", jadi opt-in lintas cabang hanya memuat dokumen buatan pengguna. */
+    private const ACROSS_BRANCHES_ONLY_CREATOR = 'acrossBranchesLookupOnlyCreator';
+
     /** Faktur yang mendukung opt-in `includeGlobalBranch` lintas cabang yang dapat dijangkau. */
     private const ACROSS_BRANCHES_MODELS = [SalesInvoice::class, PurchaseInvoice::class];
 
@@ -33,26 +37,39 @@ final class LookupGuard {
         $request->attributes->set(self::ATTRIBUTE, true);
         // Form Request adalah salinan: scope model membaca request milik container.
         request()->attributes->set(self::ATTRIBUTE, true);
+        // Setiap lookup memulai dari keadaan bersih: opt-in lintas cabang hanya sah setelah `authorizeAcrossBranches()`.
+        $request->attributes->set(self::ACROSS_BRANCHES, null);
+        request()->attributes->set(self::ACROSS_BRANCHES, null);
     }
 
     /**
      * Opt-in form Payment Entry (keputusan pemilik produk 11 Desember 2026): lookup Sales Invoice atau Purchase Invoice yang
      * meminta `includeGlobalBranch` mencari di semua cabang yang dapat dijangkau pengguna (`FinanceBranchAccess`), bukan
      * hanya cabang aktif, sama dengan daftar alokasi dan jalur simpan. Hanya untuk model yang diminta langsung dan dua
-     * jenis faktur itu; model lain mengabaikannya. Izin dan batas dokumen lain tidak berubah, dan himpunan cabangnya tidak
-     * pernah melampaui cabang milik pengguna (atau semua cabang bagi pengguna cabang utama).
+     * jenis faktur itu; model lain mengabaikannya. Opt-in hanya sah bila pengguna punya izin `select` atas faktur itu, dan
+     * bila izinnya "hanya milik sendiri" hasilnya hanya dokumen buatannya (sama dengan daftar alokasi); tanpa izin lookup
+     * kembali ke perilaku cabang aktif (bukan 403, supaya form tetap jalan). Himpunan cabangnya tidak pernah melampaui
+     * cabang milik pengguna (atau semua cabang bagi pengguna cabang utama).
      */
     public static function authorizeAcrossBranches(Request $request, string $model): void {
         $allowed = $request->boolean('includeGlobalBranch') && \in_array($model, self::ACROSS_BRANCHES_MODELS, true)
             && $request->input('model') === $model && $request->user() !== null;
-        $value = $allowed ? $model : null;
-        $request->attributes->set(self::ACROSS_BRANCHES, $value);
-        request()->attributes->set(self::ACROSS_BRANCHES, $value);
+        $onlyCreator = $allowed ? FinancePermission::onlyCreator($model, 'select') : null;
+        $value       = $allowed && $onlyCreator !== null ? $model : null;
+        foreach ([$request, request()] as $target) {
+            $target->attributes->set(self::ACROSS_BRANCHES, $value);
+            $target->attributes->set(self::ACROSS_BRANCHES_ONLY_CREATOR, $value !== null && $onlyCreator === true);
+        }
     }
 
-    /** Apakah query faktur ini memakai aturan "dapat menjangkau" (opt-in sah pada request lookup ini). */
+    /** Apakah query faktur ini memakai aturan "dapat menjangkau" (opt-in sah pada request lookup ini yang aktif). */
     public static function acrossBranchesFor(string $model): bool {
-        return request()->attributes->get(self::ACROSS_BRANCHES) === $model;
+        return self::isActive() && request()->attributes->get(self::ACROSS_BRANCHES) === $model;
+    }
+
+    /** Opt-in lintas cabang yang sah dan izin `select`-nya hanya "milik sendiri": hanya dokumen buatan pengguna. */
+    public static function acrossBranchesOnlyCreator(string $model): bool {
+        return self::acrossBranchesFor($model) && request()->attributes->get(self::ACROSS_BRANCHES_ONLY_CREATOR) === true;
     }
 
     /** Apakah request ini sedang menjalankan endpoint lookup umum (setelah `activate()`). */

@@ -6,6 +6,7 @@ use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Dokumen finance yang dibatasi menurut cabang milik pengguna lewat `FinanceBranchAccess` (satu titik aturan; Finance
@@ -49,6 +50,9 @@ trait LimitsFinanceBranch {
         // Opt-in kotak "Faktur" form Payment Entry (`LookupGuard::authorizeAcrossBranches`): cabang yang dapat dijangkau.
         if (LookupGuard::acrossBranchesFor($query->getModel()::class)) {
             app(FinanceBranchAccess::class)->scopeReachable($query, $column);
+            if (LookupGuard::acrossBranchesOnlyCreator($query->getModel()::class)) {
+                $query->where($query->getModel()->getTable() . '.created_by_id', Auth::id());
+            }
 
             return;
         }

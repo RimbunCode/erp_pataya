@@ -72,7 +72,7 @@ final class OpenDocumentList {
             // Aturan "dapat menjangkau" (keputusan pemilik produk 11 Desember 2026): cabang aktif tidak menyaring, termasuk
             // scope `HasBranch`; yang berlaku cabang miliknya yang aktif, atau semua cabang bagi pengguna tanpa batas.
             $query->withoutGlobalScope('branch');
-            $this->branches->scopeReachable($query);
+            $this->branches->scopeReachable($query, $query->qualifyColumn('branch_id'));
         } else {
             $this->branches->scope($query);
         }
