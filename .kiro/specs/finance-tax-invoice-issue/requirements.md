@@ -2,168 +2,194 @@
 
 ## Introduction
 
-Spek ini mengerjakan **Finance Fase 5 Task 16**: aksi penerbitan Faktur Pajak di antarmuka. **Keputusan pemilik produk 11 Desember 2026: "Buat sekarang".** Spek disusun 11 Desember 2026; isinya belum diputuskan selain keputusan untuk membuatnya. Semua pilihan yang tidak bisa dijawab dari spek lama atau kode ditulis sebagai pertanyaan terbuka **U-FP-1 sampai U-FP-17** (bagian "Pertanyaan terbuka"). Requirement di bawah ditulis menurut **rekomendasi** tiap pertanyaan; butir yang bergantung pada pertanyaan terbuka diberi tanda "(bergantung U-FP-n)" dan harus diubah bila pemilik produk memilih lain.
+Spek ini mengerjakan **Finance Fase 5 Task 16**: Faktur Pajak di antarmuka. **Keputusan pemilik produk 11 Desember 2026: "Buat sekarang".** Spek disusun 11 Desember 2026. Pada hari yang sama, pemilik produk menjawab pertanyaan terbuka U-FP-1 sampai U-FP-17 (jawaban langsung di chat; lihat "Keputusan pemilik produk"). Yang masih terbuka hanya **U-FP-18** (tanggal dan masa Faktur Pajak pengganti; untuk akuntan/konsultan pajak).
 
 Masalah yang diselesaikan: Rekap Pajak (Fase 5 Requirement 8.2, U-5-44) membandingkan PPN keluaran di jurnal dengan `tax_invoice_ppn_amount` faktur penjualan. Kolom itu hanya terisi lewat `SalesInvoiceService::assignTaxInvoice`, yang tidak punya pemanggil di aplikasi. Akibatnya semua faktur penjualan tampil dengan sebab "Faktur Pajak belum diterbitkan". Hal yang sama berlaku untuk Faktur Pajak Masukan (`PurchaseInvoiceService::recordTaxInvoice`).
+
+**Prinsip yang diputuskan (11 Desember 2026, disetujui pemilik produk):** Faktur Pajak dibuat, diganti, dan dibatalkan di aplikasi DJP (Coretax). ERP **tidak mengendalikan** proses itu (integrasi di luar cakupan, U-FP-11) melainkan **mencatat hasilnya**: nomor dan tanggal diketik dari Coretax, pembatalan dan penggantian ditandai di ERP sesudah dilakukan di Coretax. Mekanisme koreksi mengikuti Coretax (lihat "Rujukan Coretax").
 
 ### Kondisi nyata (diverifikasi di kode, 11 Desember 2026)
 
 1. **Penerbitan sudah ada di service, tetapi tanpa pemanggil.** Pencarian `assignTaxInvoice` dan `recordTaxInvoice` di `app/`, `routes/`, dan `resources/` hanya menemukan definisinya sendiri dan satu komentar. Pemanggilnya hanya tes (`tests/Feature/TaxInvoiceAssignmentTest.php`, `tests/Feature/Report/Finance/TaxSummaryPostingEngineTest.php`).
-2. **`SalesInvoiceService::assignTaxInvoice($invoice, $transactionCode, $statusCode = '0')`**: memeriksa kode transaksi, mengambil nomor dari `TaxInvoiceSerialAllocator::nextSerial()`, lalu menulis `tax_invoice_transaction_code`, `tax_invoice_serial_number`, `tax_invoice_date = now()`, `tax_invoice_dpp_amount`, dan `tax_invoice_ppn_amount` lewat `$invoice->update([...])`. Nilai DPP/PPN dari `Tax/TaxInvoiceAmounts::fromBreakdown()` (Fase 3 Requirement 9, Q-P3-9): hanya komponen PPN bila `tax_breakdown` terklasifikasi; selain itu jumlah item (perilaku lama). PPnBM tetap 0. **Tidak ada** pemeriksaan status faktur, cabang, izin, nomor yang sudah ada, atau kunci baris faktur.
-3. **`PurchaseInvoiceService::recordTaxInvoice($invoice, $transactionCode, $serialNumber, $taxInvoiceDate)`**: nomor dan tanggal diketik dari dokumen pemasok (tidak memakai alokator), DPP/PPN dihitung dari faktur pembelian dengan aturan yang sama. Tidak ada pemeriksaan status, format nomor, atau nomor ganda; nomor ganda akan menabrak indeks unik dan menjadi galat database, bukan pesan yang jelas.
-4. **Alokator nomor seri** (`TaxInvoiceSerialAllocator`): kode transaksi yang diterima `01, 02, 03, 04, 07, 08, 09, 10`; nomor berikutnya `max(last_used + 1, range_start)`, ditolak bila rentang belum diatur atau habis (pesan `finances/setting.tax_invoice.range_not_configured` / `range_exhausted`); format hasil `<kode transaksi><kode status>.<13 digit>`. Pengaturan rentang ada di Finances Settings tab "Faktur Pajak" (`FinanceSetting::tax_invoice_serial_range_start/_end`, `_last_used` baca-saja; spek `module-settings-foundation` Requirement 2 dan 6). Penghitung dikunci lewat `SettingsService::lockedCurrent()` (`lockForUpdate`) di dalam `DB::transaction`. Kode status (`statusCode`) tidak diperiksa nilainya.
-5. **Kolom** (`2026_08_16_140254_...sales_invoices`, `2026_08_16_140255_...purchase_invoices`): `tax_invoice_transaction_code`, `tax_invoice_serial_number` (nullable, **unik**), `tax_invoice_date` (timestamp), `tax_invoice_dpp_amount`, `tax_invoice_ppn_amount`, `tax_invoice_ppnbm_amount` (double, default 0). Nilai disimpan dalam **mata uang faktur**; Rekap Pajak mengalikannya dengan kurs dokumen.
-6. **Kolom itu tidak bisa diisi lewat form.** `SalesInvoiceRequest` dan `PurchaseInvoiceRequest` tidak punya aturan untuk `tax_invoice_*`, jadi `validated()` tidak membawanya. Kolom itu hanya terdaftar sebagai kolom DataTable (judul id/en di `lang/*/finances/salesInvoice.php` dan `purchaseInvoice.php`, pilihan kode di `lang/*/finances/taxInvoice.php`). Halaman `Finances/SalesInvoice/Show.jsx` dan `Finances/PurchaseInvoice/Show.jsx` tidak menampilkannya.
-7. **Menulis faktur yang sudah diajukan lewat model mengubah `submitted_at`.** Hook `saving` di `app/Traits/Submitable.php` mengisi `submitted_at = now()` setiap kali dokumen yang statusnya bukan draft disimpan. Jadi `assignTaxInvoice` yang sekarang, bila dipanggil pada faktur yang sudah disetujui, ikut menggeser `submitted_at`. Tes yang ada memakai faktur draft, jadi efek ini belum pernah teruji.
-8. **Amend menyalin kolom Faktur Pajak.** `Submitable::amend()` menyalin semua kolom kecuali yang dikecualikan; `SalesInvoice::amendExcludedColumns()` dan `PurchaseInvoice::amendExcludedColumns()` hanya mengecualikan `tax_breakdown`, `credited_amount`, dan dua kolom override kurs. Begitu Faktur Pajak bisa diterbitkan, amend faktur yang dibatalkan dan sudah punya nomor akan **gagal** karena indeks unik `tax_invoice_serial_number`.
-9. **Rekap Pajak** (`TaxSummaryBuilder`): Faktur Pajak dianggap terbit bila nomor seri terisi, status pasca-persetujuan (`unpaid`, `partially_paid`, `paid`, `overdue`, `returned`), dan tidak `canceled` (`isIssued()`); faktur dibatalkan diabaikan. Masa pajak memakai **tanggal faktur** (`date`), bukan `tax_invoice_date` (U-5-40). Laporan tidak menampilkan kode dokumen (U-5-38).
-10. **Jurnal tidak membaca kolom Faktur Pajak.** Pencarian `tax_invoice_` di seluruh repo hanya menemukan model, kedua service, alokator, `TaxInvoiceAmounts`, `TaxSummaryBuilder`, kode pengaturan (`SettingsService`, `PreferenceMigrator`, `config/settings.php`), migration kolom dan view laporan faktur (`report_sales_invoice_view`, `report_purchase_invoice_view`), seeder, dan tes. Tidak ada berkas posting, buku besar, atau penutupan periode yang membacanya.
-11. **Aturan izin dan cabang untuk aksi pada dokumen yang sudah ada.** Controller dasar memetakan aksi ke izin (`Controller::__construct`, `match ($method)`); aksi lain lewat `enforcePermission()` (contoh: `JournalController` memetakan `reverse` ke izin `reverse`). Izin tambahan per model lewat `extraPermissions()` (contoh: `SalesInvoice` punya `manage_off_source_items` dan `override_exchange_rate`). Cabang diperiksa `Controller::guardFinanceBranch()` (dokumen cabang lain dijawab 404, P3) **bila nama parameter rute persis `{salesInvoice}` / `{purchaseInvoice}`**, dan di service lewat `FinanceBranchAccess::assertCanActOn`. Keputusan pemilik produk 11 Desember 2026 (PR 385/386, decision log butir D dan G "Cabang dokumen turunan"): aturan "dapat menjangkau" berlaku untuk **membuat** dokumen turunan dan form Payment Entry, sedangkan "aksi lain (ajukan, setujui, batalkan) tetap menuntut cabang aktif" dan "membuka dokumen cabang lain yang sudah ada tetap lewat menu ganti cabang".
+2. **`SalesInvoiceService::assignTaxInvoice($invoice, $transactionCode, $statusCode = '0')`**: memeriksa kode transaksi, mengambil nomor dari `TaxInvoiceSerialAllocator::nextSerial()`, lalu menulis `tax_invoice_transaction_code`, `tax_invoice_serial_number`, `tax_invoice_date = now()`, `tax_invoice_dpp_amount`, dan `tax_invoice_ppn_amount` lewat `$invoice->update([...])`. Nilai DPP/PPN dari `Tax/TaxInvoiceAmounts::fromBreakdown()` (Fase 3 Requirement 9, Q-P3-9). PPnBM tetap 0. Tidak ada pemeriksaan status faktur, cabang, izin, nomor yang sudah ada, atau kunci baris faktur.
+3. **`PurchaseInvoiceService::recordTaxInvoice($invoice, $transactionCode, $serialNumber, $taxInvoiceDate)`**: nomor dan tanggal diketik dari dokumen pemasok, DPP/PPN dihitung dari faktur pembelian dengan aturan yang sama. Tidak ada pemeriksaan status, format nomor, atau nomor ganda; nomor ganda akan menabrak indeks unik dan menjadi galat database.
+4. **Alokator nomor seri** (`TaxInvoiceSerialAllocator`) mengambil nomor berurutan dari rentang di Finances Settings (tab "Faktur Pajak"; spek `module-settings-foundation`). Kode transaksi yang diterima `01, 02, 03, 04, 07, 08, 09, 10` (`TRANSACTION_CODES`). **Sesudah keputusan U-FP-2 (11 Desember 2026), alokator tidak dipakai aksi spek ini**; kode, pengaturan rentang, dan tesnya dibiarkan, tidak dihapus.
+5. **Kolom** (`2026_08_16_140254_...sales_invoices`, `2026_08_16_140255_...purchase_invoices`): `tax_invoice_transaction_code`, `tax_invoice_serial_number` (nullable, **unik**), `tax_invoice_date` (timestamp), `tax_invoice_dpp_amount`, `tax_invoice_ppn_amount`, `tax_invoice_ppnbm_amount` (double, default 0). Nilai dalam mata uang faktur; Rekap Pajak mengalikannya dengan kurs dokumen. Kolom ini hanya menyimpan **satu** Faktur Pajak; tidak ada tempat untuk riwayat (nomor yang dibatalkan atau diganti).
+6. **Kolom itu tidak bisa diisi lewat form.** `SalesInvoiceRequest` dan `PurchaseInvoiceRequest` tidak punya aturan untuk `tax_invoice_*`. Halaman `Show.jsx` kedua faktur tidak menampilkannya.
+7. **Menulis faktur yang sudah diajukan lewat model mengubah `submitted_at`.** Hook `saving` di `app/Traits/Submitable.php` mengisi `submitted_at = now()` setiap kali dokumen non-draft disimpan.
+8. **Amend menyalin kolom Faktur Pajak.** `amendExcludedColumns()` kedua faktur tidak mengecualikan `tax_invoice_*`, sehingga amend faktur yang sudah bernomor akan gagal karena indeks unik.
+9. **Rekap Pajak** (`TaxSummaryBuilder`): Faktur Pajak dianggap terbit bila `tax_invoice_serial_number` terisi, status pasca-persetujuan (`unpaid`, `partially_paid`, `paid`, `overdue`, `returned`), dan tidak `canceled` (`isIssued()`). Masa pajak memakai tanggal faktur (`date`), bukan `tax_invoice_date` (U-5-40). Laporan tidak menampilkan kode dokumen (U-5-38).
+10. **Jurnal tidak membaca kolom Faktur Pajak.** Pencarian `tax_invoice_` di seluruh repo hanya menemukan model, kedua service, alokator, `TaxInvoiceAmounts`, `TaxSummaryBuilder`, kode pengaturan, migration kolom dan view laporan faktur, seeder, dan tes. Tidak ada berkas posting, buku besar, atau penutupan periode yang membacanya.
+11. **Izin dan cabang untuk aksi pada dokumen yang sudah ada.** Aksi dipetakan ke izin di `Controller::__construct`; aksi lain lewat `enforcePermission()` (contoh `JournalController` untuk `reverse`). Izin tambahan per model lewat `extraPermissions()`. Cabang diperiksa `Controller::guardFinanceBranch()` (404, P3) bila nama parameter rute persis `{salesInvoice}`/`{purchaseInvoice}`, dan di service lewat `FinanceBranchAccess::assertCanActOn`. Decision log (11 Desember 2026, butir D dan G "Cabang dokumen turunan"): aturan "dapat menjangkau" hanya untuk membuat dokumen turunan dan form Payment Entry; aksi pada dokumen yang sudah ada tetap menuntut cabang aktif.
+
+### Rujukan Coretax (sumber sekunder; teks PER-11/PJ/2025 belum diverifikasi)
+
+Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go.id "status waiting for amendment cancellation"; pajakku.com "E-Faktur Ganti, Cara Buat Faktur Pengganti via Coretax"; online-pajak.com "syarat pembatalan faktur pajak"; klikpajak.id "cara membuat faktur pajak pengganti dan ketentuannya"; ortax.org "penggantian dan pembatalan faktur pajak tak bisa lagi lewat aplikasi desktop".
+
+- Kesalahan pengisian atau penulisan (selain identitas pembeli) dikoreksi dengan **Ganti/Amend** (Faktur Pajak Pengganti), hanya lewat Coretax, bukan e-Faktur Desktop.
+- **Pembatalan** dipakai bila transaksi batal atau Faktur Pajak seharusnya tidak terbit.
+- Kesalahan **identitas pembeli**: Faktur Pajak lama **dibatalkan** dulu, lalu diterbitkan Faktur Pajak baru (normal).
+- Pembatalan dan penggantian memerlukan konfirmasi pembeli di Coretax.
+- Masa pajak Faktur Pajak pengganti mengacu pada masa pajak Faktur Pajak normal yang diganti; sumber berbeda soal tanggal dan nomor pengganti (U-FP-18, terbuka).
+- Bila masa itu sudah dilaporkan dalam SPT Masa PPN, perlu pembetulan SPT.
 
 ### Keputusan lama yang dipakai (tidak diulang)
 
-- Fase 3 Requirement 9 dan Q-P3-9 (27 November 2026): sumber DPP/PPN Faktur Pajak dan perlakuan komponen `unclassified`. Tidak diubah.
-- Fase 3 Requirement 9.5: penerbitan tidak mengubah nomor seri, kode transaksi, atau cara alokasi `TaxInvoiceSerialAllocator`.
-- Spek `dpp-discount-and-tax-compliance` Requirement 7 dan Task 13.1 (16 Agustus 2026): data Faktur Pajak disimpan pada Sales/Purchase Invoice yang ada, bukan modul baru; daftar kode transaksi; nomor dari rentang yang diatur (PER-03/PJ/2022); Faktur Pajak Masukan dicatat apa adanya dari dokumen pemasok.
-- Spek `module-settings-foundation`: tempat dan cara mengunci pengaturan rentang nomor.
-- Fase 5 U-5-38 (izin Rekap Pajak, tanpa kode dokumen di laporan), U-5-40 (masa pajak menurut tanggal faktur), U-5-44 (sebab selisih; Faktur Pajak Masukan ditunda ke Task 15).
-- PRD bagian lingkup: "e-Faktur API" di luar cakupan program Finance Engine; D-11: Rekap Pajak adalah rekap internal, bukan SPT atau e-Faktur.
+- Fase 3 Requirement 9 dan Q-P3-9: sumber DPP/PPN Faktur Pajak. Tidak diubah.
+- Spek `dpp-discount-and-tax-compliance` Task 13.1 (16 Agustus 2026): data Faktur Pajak disimpan pada Sales/Purchase Invoice, bukan modul terpisah; daftar kode transaksi. Requirement 7.3 spek itu (nomor dari rentang yang diatur) **digantikan** untuk aksi ini oleh U-FP-2 (11 Desember 2026): nomor diketik dari Coretax.
+- Fase 5 U-5-38, U-5-40, U-5-44 (Faktur Pajak Masukan ditunda ke Task 15).
+- PRD: "e-Faktur API" di luar cakupan; D-11.
 
 ### Di luar cakupan
 
-- Kirim atau tarik data ke aplikasi DJP (e-Faktur/Coretax), cetak Faktur Pajak resmi, ekspor berkas impor DJP (U-FP-11).
-- Nota Retur untuk faktur retur (U-FP-5).
-- PPnBM (tetap 0, Fase 3 Requirement 4 belum dikerjakan).
-- Kurs resmi pajak untuk faktur valas (U-FP-10).
-- Rekonsiliasi Faktur Pajak Masukan pada Rekap Pajak (Fase 5 Task 15; rekomendasi U-FP-15: spek terpisah sesudah spek ini).
-- Mengubah cara jurnal, buku besar, proyeksi saldo, atau penutupan periode bekerja.
+- Kirim atau tarik data ke Coretax/e-Faktur, cetak Faktur Pajak resmi, ekspor berkas impor (U-FP-11).
+- Konfirmasi pembeli, pelaporan SPT, dan pembetulan SPT (dilakukan di Coretax).
+- Nota Retur (U-FP-5). PPnBM. Kurs pajak resmi untuk valas (U-FP-10).
+- Rekonsiliasi Faktur Pajak Masukan pada Rekap Pajak (Fase 5 Task 15, U-FP-15).
+- Pembatalan atau penggantian Faktur Pajak Masukan sebagai catatan riwayat (data masukan cukup diubah dengan audit, U-FP-9, dan dikosongkan saat faktur pembelian dibatalkan, U-FP-13).
+- Mengubah jurnal, buku besar, proyeksi saldo, atau penutupan periode.
+- Menghapus `TaxInvoiceSerialAllocator` atau pengaturan rentang nomor (dibiarkan; keputusan terpisah bila ingin dihapus atau disembunyikan).
 
 ## Glossary
 
-- **Faktur Pajak Keluaran**: Faktur Pajak yang diterbitkan perusahaan atas penjualan; dicatat pada Sales Invoice.
-- **Faktur Pajak Masukan**: Faktur Pajak dari pemasok atas pembelian; dicatat pada Purchase Invoice.
-- **Menerbitkan**: memberi nomor seri, kode transaksi, tanggal, dan nilai DPP/PPN pada Sales Invoice.
-- **Mencatat**: menyalin nomor, kode transaksi, dan tanggal dari Faktur Pajak pemasok ke Purchase Invoice.
-- **Status pasca-persetujuan**: `unpaid`, `partially_paid`, `paid`, `overdue`, `returned` (sama dengan `TaxSummaryBuilder::POST_APPROVAL`).
-- **Kolom Faktur Pajak**: keenam kolom `tax_invoice_*` pada faktur.
+- **Faktur Pajak Keluaran**: Faktur Pajak atas penjualan, dibuat di Coretax, dicatat pada Sales Invoice.
+- **Faktur Pajak Masukan**: Faktur Pajak dari pemasok, dicatat pada Purchase Invoice.
+- **Faktur Pajak aktif**: Faktur Pajak keluaran yang tercatat pada kolom `tax_invoice_*` faktur dan belum ditandai dibatalkan atau diganti. Inilah yang dibaca Rekap Pajak.
+- **Riwayat Faktur Pajak**: semua nomor Faktur Pajak keluaran yang pernah dicatat, termasuk yang dibatalkan atau diganti (tabel baru, design).
+- **Pengganti**: Faktur Pajak hasil "Ganti/Amend" di Coretax, tertaut ke Faktur Pajak yang diganti.
+- **Status pasca-persetujuan**: `unpaid`, `partially_paid`, `paid`, `overdue`, `returned`.
 
 ## Requirements
 
-### Requirement 1: Menerbitkan Faktur Pajak Keluaran pada Sales Invoice
+### Requirement 1: Mencatat Faktur Pajak Keluaran (normal) pada Sales Invoice
 
-**User Story:** Sebagai staf pajak, saya ingin menerbitkan Faktur Pajak dari halaman Sales Invoice, supaya nomor dan nilai PPN-nya tercatat dan Rekap Pajak bisa mencocokkannya.
+**User Story:** Sebagai staf pajak, sesudah membuat Faktur Pajak di Coretax, saya ingin mencatat nomor dan tanggalnya pada Sales Invoice, supaya Rekap Pajak bisa mencocokkannya.
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL menyediakan aksi "Terbitkan Faktur Pajak" pada Sales Invoice yang berstatus pasca-persetujuan, bukan retur, belum dibatalkan, dan belum punya nomor Faktur Pajak (bergantung U-FP-4, U-FP-5).
-2. WHEN aksi dijalankan, THE pengguna SHALL memilih kode transaksi dari daftar `TaxInvoiceSerialAllocator::TRANSACTION_CODES` (bawaan `01`, U-FP-17) dan tanggal Faktur Pajak (bawaan tanggal faktur; tidak sebelum tanggal faktur dan tidak sesudah hari ini menurut zona waktu perusahaan; bergantung U-FP-3).
-3. THE nomor seri SHALL diambil dari `TaxInvoiceSerialAllocator` (rentang di Finances Settings), bukan diketik pengguna (bergantung U-FP-2). Rentang belum diatur atau habis SHALL ditolak dengan pesan yang sudah ada (`range_not_configured`, `range_exhausted`).
-4. THE `tax_invoice_dpp_amount` dan `tax_invoice_ppn_amount` SHALL dihitung oleh `TaxInvoiceAmounts::fromBreakdown()` dengan jatuhan jumlah item, tanpa perubahan aturan (Fase 3 Requirement 9, Q-P3-9); pengguna tidak dapat mengetik nilainya. `tax_invoice_ppnbm_amount` tetap 0.
-5. IF hasil PPN 0 dan kode transaksi bukan `07` atau `08`, THEN THE aksi SHALL ditolak dengan pesan bahwa faktur tidak memuat PPN (bergantung U-FP-6).
-6. THE kode status pada nomor SHALL `0` (normal), kecuali faktur hasil amend dari faktur yang sudah punya Faktur Pajak, yang SHALL memakai `1` (pengganti) (bergantung U-FP-8).
-7. THE penerbitan SHALL boleh dilakukan pada masa yang periodenya sudah ditutup (bergantung U-FP-16), karena tidak menulis jurnal (Requirement 7).
+1. THE sistem SHALL menyediakan aksi "Catat Faktur Pajak" pada Sales Invoice berstatus pasca-persetujuan (apa pun status bayarnya), bukan retur, belum dibatalkan, dan tanpa Faktur Pajak aktif (U-FP-4, U-FP-5).
+2. THE pengguna SHALL mengisi kode transaksi (daftar `TRANSACTION_CODES`, bawaan `01`; U-FP-17), **nomor Faktur Pajak yang diketik dari Coretax** (U-FP-2), dan tanggal Faktur Pajak (bawaan tanggal faktur; tidak sebelum tanggal faktur dan tidak sesudah hari ini menurut zona waktu perusahaan; U-FP-3).
+3. THE nomor SHALL dinormalkan (spasi di tepi dibuang) dan diperiksa formatnya (hanya angka, titik, dan tanda hubung; panjang maksimum 32). Format resmi Coretax tidak dikodekan.
+4. THE nomor SHALL unik terhadap semua nomor keluaran yang pernah dicatat (riwayat, termasuk yang dibatalkan atau diganti, dan baris faktur soft-delete). Nomor yang sudah ada SHALL ditolak dengan 422 yang jelas, tanpa menyebut kode faktur lain. Nomor yang pernah dicatat SHALL tidak dapat dipakai lagi.
+5. THE `TaxInvoiceSerialAllocator` SHALL tidak dipakai aksi ini (U-FP-2); alokator dan pengaturan rentang dibiarkan.
+6. THE DPP dan PPN SHALL dihitung oleh `TaxInvoiceAmounts::fromBreakdown()` dengan jatuhan jumlah item (Fase 3 Requirement 9), tidak diketik. PPnBM tetap 0.
+7. IF PPN 0 dan kode transaksi bukan `07` atau `08`, THEN THE aksi SHALL ditolak (U-FP-6).
+8. THE aksi SHALL boleh pada masa yang periodenya sudah ditutup (U-FP-16), karena tidak menulis jurnal.
 
 ### Requirement 2: Keamanan, idempoten, dan kunci
 
-**User Story:** Sebagai pemilik produk, saya ingin penerbitan hanya dilakukan orang yang berhak, tidak pernah memakai satu nomor dua kali, dan tidak membuang nomor bila tombol ditekan dua kali.
-
 #### Acceptance Criteria
 
-1. THE aksi SHALL memerlukan izin tambahan baru `issue_tax_invoice` pada Sales Invoice (lewat `extraPermissions()`), bukan izin `write` atau `submit` (bergantung U-FP-1). Izin "hanya milik sendiri" SHALL berlaku seperti aksi dokumen lain (dokumen buatan orang lain dijawab 403).
-2. THE aksi SHALL mengikuti aturan cabang aksi dokumen yang sudah ada: faktur yang cabangnya tidak dapat diakses dari cabang aktif dijawab 404 (`guardFinanceBranch`, P3), dan service menolaknya lagi (`assertCanActOn`). Aturan "dapat menjangkau" (PR 385/386) tidak dipakai karena aksi hanya ada di halaman detail (bergantung U-FP-14).
-3. THE service SHALL, dalam satu transaksi: mengunci baris faktur (`lockForUpdate`), memeriksa ulang syarat Requirement 1.1 dan 1.5 sesudah kunci, baru meminta nomor dari alokator (yang mengunci `finance_settings`). Urutan kunci SHALL selalu faktur lalu `finance_settings`.
-4. IF faktur sudah punya nomor saat diperiksa di dalam kunci, THEN THE service SHALL tidak meminta nomor baru, tidak mengubah apa pun, dan menjawab dengan pesan "Faktur Pajak sudah diterbitkan" (permintaan kedua dari klik ganda tidak menghabiskan nomor).
-5. IF penulisan faktur gagal sesudah nomor diambil, THEN THE seluruh transaksi SHALL dibatalkan sehingga `tax_invoice_serial_last_used` kembali (alokator berjalan di dalam transaksi yang sama), dan tidak ada nomor yang hilang.
-6. THE penerbitan SHALL hanya menulis kolom Faktur Pajak (dan `updated_at`); `submitted_at`, `status`, `code`, dan kolom lain SHALL tidak berubah (Kondisi nyata 7).
-7. THE request SHALL hanya menerima kode transaksi dan tanggal (dan nomor bila U-FP-2 memilih diketik); isian lain diabaikan. Request SHALL tidak memakai `BaseFormRequest` supaya `branch_id` dari sesi tidak disisipkan.
-8. THE rute SHALL `POST`, bukan `PUT`, karena rute `PUT /salesInvoices/{salesInvoice}/{level?}` milik `update` akan menangkap `PUT` berakhiran lain.
+1. THE semua aksi Faktur Pajak keluaran (catat, tandai dibatalkan, catat pengganti) SHALL memerlukan izin tambahan baru `issue_tax_invoice` pada Sales Invoice (`extraPermissions()`); aksi masukan memerlukan `record_tax_invoice` pada Purchase Invoice (U-FP-1). Izin "hanya milik sendiri" berlaku seperti aksi dokumen lain (403).
+2. THE aksi SHALL memakai aturan **cabang aktif** untuk aksi pada dokumen yang sudah ada, bukan aturan "dapat menjangkau" (U-FP-14): faktur yang cabangnya tidak dapat diakses dari cabang aktif dijawab 404 (`guardFinanceBranch`), dan service menolaknya lagi (`assertCanActOn`).
+3. THE service SHALL, dalam satu transaksi, mengunci baris faktur (`lockForUpdate`) dan memeriksa ulang semua syarat pada baris terkunci sebelum menulis.
+4. IF faktur sudah punya Faktur Pajak aktif saat diperiksa di dalam kunci, THEN aksi "Catat Faktur Pajak" SHALL tidak mengubah apa pun dan menjawab "Faktur Pajak sudah tercatat" (klik ganda aman).
+5. IF dua pengguna mencatat nomor yang sama bersamaan, THEN THE indeks unik SHALL mencegah duplikat dan pelanggarannya SHALL diubah menjadi pesan 422 yang sama dengan Requirement 1.4.
+6. THE aksi SHALL hanya menulis kolom Faktur Pajak (dan `updated_at`) pada faktur, serta baris riwayat; `submitted_at`, `status`, `code`, dan kolom lain SHALL tidak berubah.
+7. THE request SHALL hanya menerima isian aksinya; request SHALL tidak memakai `BaseFormRequest` (agar `branch_id` sesi tidak disisipkan).
+8. THE rute SHALL `POST`, karena `PUT /salesInvoices/{salesInvoice}/{level?}` milik `update` akan menangkap `PUT` lain.
 
 ### Requirement 3: Jejak audit
 
 #### Acceptance Criteria
 
-1. WHEN Faktur Pajak diterbitkan atau dicatat, THE sistem SHALL mengirim `AuditableModelSaved` dengan aksi `tax_invoice_issued` (Sales) atau `tax_invoice_recorded` (Purchase), berisi nilai kolom Faktur Pajak sebelum dan sesudah.
-2. WHEN data Faktur Pajak Masukan diubah atau dikosongkan (Requirement 5.5, 5.6), THE sistem SHALL mencatat audit dengan nilai sebelum dan sesudah.
+1. THE setiap aksi SHALL mengirim `AuditableModelSaved` pada faktur dengan aksi `tax_invoice_recorded`, `tax_invoice_canceled`, `tax_invoice_replaced` (keluaran), `tax_invoice_input_recorded`, atau `tax_invoice_input_cleared` (masukan), berisi nilai sebelum dan sesudah.
+2. THE riwayat Faktur Pajak keluaran SHALL menyimpan siapa dan kapan mencatat, menandai batal, atau mencatat pengganti, beserta alasannya.
 
-### Requirement 4: Pembatalan, amend, dan retur sesudah Faktur Pajak terbit
+### Requirement 4: Pembatalan dan penggantian Faktur Pajak keluaran (mengikuti Coretax)
+
+**User Story:** Sebagai staf pajak, sesudah membatalkan atau mengganti Faktur Pajak di Coretax, saya ingin mencatat hasilnya di ERP, supaya data ERP sama dengan Coretax dan nomor lama tetap tercatat. (U-FP-7, U-FP-8, diputuskan 11 Desember 2026: mengikuti mekanisme Coretax; disetujui pemilik produk.)
 
 #### Acceptance Criteria
 
-1. WHEN Sales Invoice yang sudah punya Faktur Pajak dibatalkan, THE pembatalan SHALL tetap diizinkan, data Faktur Pajak SHALL tetap tersimpan, dan nomornya SHALL tidak pernah dipakai lagi (bergantung U-FP-7). Dialog batal SHALL menampilkan peringatan bahwa Faktur Pajak juga perlu dibatalkan di aplikasi DJP.
-2. THE `SalesInvoice::amendExcludedColumns()` dan `PurchaseInvoice::amendExcludedColumns()` SHALL mengecualikan keenam kolom Faktur Pajak, supaya amend tidak menabrak indeks unik dan revisi mulai tanpa Faktur Pajak. (Ini akibat langsung dari fitur, bukan pilihan.)
-3. WHEN Faktur Pajak diterbitkan pada Sales Invoice hasil amend yang faktur asalnya (`amended_from_id`) punya nomor Faktur Pajak, THE nomor baru SHALL berkode status `1` dan dialog SHALL menampilkan nomor yang diganti (bergantung U-FP-8).
-4. THE aksi SHALL tidak ditawarkan pada Sales Invoice retur (`is_return`); retur tetap tampil dengan sebab "retur" di Rekap Pajak (bergantung U-FP-5).
-5. WHEN Sales Invoice yang sudah punya Faktur Pajak diretur (sebagian atau seluruhnya) lewat faktur retur, THE data Faktur Pajak faktur asal SHALL tidak berubah; pengurangan PPN tampil di Rekap Pajak sebagai sebab "retur" dari faktur retur (U-5-44); Nota Retur di luar cakupan (U-FP-5).
-6. THE faktur berstatus `returned` (sudah diretur) yang belum punya Faktur Pajak SHALL tetap boleh diterbitkan, dengan nilai DPP/PPN dari faktur asal utuh (sama dengan aturan Fase 3; returnya tercatat terpisah) (bergantung U-FP-4, U-FP-5).
-7. THE data Faktur Pajak yang sudah terbit SHALL tidak dapat diubah atau dihapus lewat antarmuka; koreksi lewat batal lalu amend dan terbit pengganti (bergantung U-FP-9).
+1. THE sistem SHALL menyediakan aksi **"Tandai Faktur Pajak dibatalkan"** pada Sales Invoice yang punya Faktur Pajak aktif, termasuk Sales Invoice yang sudah dibatalkan.
+   - Alasan SHALL wajib diisi.
+   - Dialog SHALL menyatakan bahwa pembatalan dilakukan dan dikonfirmasi (termasuk konfirmasi pembeli) di Coretax, dan ERP hanya mencatat hasilnya.
+   - IF tanggal faktur berada pada bulan sebelum bulan berjalan (zona waktu perusahaan), THEN THE dialog SHALL memperingatkan bahwa bila masa itu sudah dilaporkan di SPT Masa PPN, perlu pembetulan SPT. ERP tidak tahu apakah SPT sudah dilaporkan; peringatan ini informatif.
+2. WHEN ditandai dibatalkan, THE baris riwayat SHALL berstatus `canceled` (nomor, alasan, waktu, dan pengguna tetap tersimpan), dan kolom `tax_invoice_*` faktur SHALL dikosongkan (nomor, kode, tanggal null; nilai 0) sehingga Rekap Pajak menghitung faktur itu "belum diterbitkan". Nomor yang dibatalkan SHALL tidak dapat dicatat lagi (Requirement 1.4).
+3. WHEN Faktur Pajak dibatalkan karena salah identitas pembeli, THE pengguna SHALL dapat mencatat Faktur Pajak baru (normal) pada faktur yang sama lewat Requirement 1 sesudah pembatalan ditandai.
+4. THE sistem SHALL menyediakan aksi **"Catat Faktur Pajak pengganti"**:
+   - pada Sales Invoice yang punya Faktur Pajak aktif (penggantian pada faktur yang sama), ATAU
+   - pada Sales Invoice hasil amend yang belum punya Faktur Pajak aktif, bila faktur pada rantai amend asalnya (`amended_from_id`) masih punya Faktur Pajak aktif.
+   Isian: nomor dan tanggal dari Coretax (validasi Requirement 1.2 sampai 1.4) dan kode transaksi; alasan opsional.
+5. WHEN pengganti dicatat, THE baris riwayat yang diganti SHALL berstatus `replaced` dan tertaut ke baris baru; baris baru SHALL berjenis `replacement` (setara kode status pengganti) dan tertaut ke yang diganti. Kolom `tax_invoice_*` faktur tempat pengganti dicatat SHALL berisi pengganti (DPP/PPN dihitung ulang dari faktur itu). Bila yang diganti ada pada faktur asal (amend), kolom `tax_invoice_*` faktur asal SHALL dikosongkan.
+6. THE pengganti SHALL tidak dibuat otomatis saat amend; hanya lewat aksi Requirement 4.4.
+7. THE data Faktur Pajak keluaran aktif SHALL tidak dapat diubah langsung; koreksi hanya lewat "Tandai dibatalkan" atau "Catat pengganti" (U-FP-9).
+8. WHEN Sales Invoice yang punya Faktur Pajak aktif dibatalkan, THE pembatalan SHALL tetap diizinkan, data Faktur Pajak SHALL tetap tersimpan, dan dialog batal SHALL mengingatkan untuk membatalkan atau mengganti Faktur Pajak di Coretax lalu mencatat hasilnya (aksi 4.1 atau 4.4). Rekap Pajak sudah mengabaikan faktur yang dibatalkan.
+9. THE `amendExcludedColumns()` kedua model SHALL mengecualikan keenam kolom Faktur Pajak (akibat langsung, bukan pilihan).
+10. THE aksi SHALL tidak ditawarkan pada faktur retur (U-FP-5). WHEN faktur yang sudah ber-Faktur Pajak diretur, THE data Faktur Pajak faktur asal SHALL tidak berubah; pengurangan PPN tampil sebagai sebab "retur" di Rekap Pajak.
+11. THE faktur berstatus `returned` tanpa Faktur Pajak SHALL tetap boleh dicatat, dengan DPP/PPN dari faktur asal utuh (U-FP-4).
+12. THE tanggal pengganti SHALL memakai batas yang sama dengan Requirement 1.2 sampai U-FP-18 diputuskan.
 
 ### Requirement 5: Mencatat Faktur Pajak Masukan pada Purchase Invoice
-
-**User Story:** Sebagai staf pajak, saya ingin mencatat nomor Faktur Pajak dari pemasok pada Purchase Invoice, supaya PPN masukan punya bukti dan kelak bisa direkonsiliasi (Task 15).
 
 #### Acceptance Criteria
 
 1. THE sistem SHALL menyediakan aksi "Catat Faktur Pajak Masukan" pada Purchase Invoice berstatus pasca-persetujuan, bukan retur, dan belum dibatalkan.
-2. THE pengguna SHALL mengisi kode transaksi, nomor Faktur Pajak (diketik dari dokumen pemasok), dan tanggal Faktur Pajak (tidak sesudah hari ini). DPP/PPN SHALL dihitung dari faktur pembelian (Fase 3 Requirement 9), tidak diketik (bergantung U-FP-13).
-3. THE nomor SHALL diperiksa formatnya (hanya angka, titik, dan tanda hubung; panjang terbatas) dan keunikannya; nomor yang sudah dipakai faktur pembelian lain SHALL ditolak dengan pesan 422 yang jelas, bukan galat database. Pesan SHALL tidak menyebut kode faktur lain bila pengguna tidak boleh membacanya.
-4. THE aksi SHALL memerlukan izin tambahan baru `record_tax_invoice` pada Purchase Invoice, dengan aturan cabang, kunci baris, dan penulisan kolom yang sama dengan Requirement 2 (tanpa alokator).
-5. WHERE data sudah tercatat, THE pemegang izin SHALL dapat mengubahnya (mis. salah ketik), dengan audit (bergantung U-FP-9).
-6. WHEN Purchase Invoice yang punya data Faktur Pajak Masukan dibatalkan, THE data itu SHALL dikosongkan supaya nomor pemasok yang sama dapat dicatat pada faktur pengganti; nilai lamanya SHALL tetap ada di audit (bergantung U-FP-13).
+2. THE pengguna SHALL mengisi kode transaksi, nomor dari dokumen pemasok, dan tanggal (tidak sesudah hari ini). DPP/PPN dihitung dari faktur pembelian (U-FP-13).
+3. THE nomor SHALL diperiksa format dan keunikannya terhadap faktur pembelian lain (termasuk soft-delete) dengan pesan 422 tanpa kode faktur lain; satu Faktur Pajak untuk beberapa faktur pembelian tidak didukung (U-FP-13).
+4. THE aksi SHALL memakai izin `record_tax_invoice`, aturan cabang aktif, kunci baris, dan penulisan kolom yang sama dengan Requirement 2.
+5. WHERE data sudah tercatat, THE pemegang izin SHALL dapat mengubahnya dengan audit (U-FP-9).
+6. WHEN Purchase Invoice dibatalkan, THE data Faktur Pajak Masukan SHALL dikosongkan dengan audit nilai lama (U-FP-13).
 
 ### Requirement 6: Layar
 
 #### Acceptance Criteria
 
-1. THE halaman detail Sales Invoice SHALL menampilkan aksi "Terbitkan Faktur Pajak" pada menu Aksi bila Requirement 1.1 terpenuhi DAN pengguna punya izin; menu Aksi SHALL muncul juga untuk faktur `paid`/`overdue` yang sebelumnya tidak punya aksi lain.
-2. THE aksi SHALL membuka dialog berisi: kode transaksi (pilihan dengan teks `finances/taxInvoice.transaction_code.options`), tanggal, perkiraan DPP dan PPN yang akan tercatat (mata uang faktur, dan perkiraan rupiah memakai kurs faktur bila valas; U-FP-10), dan nomor yang diganti bila pengganti. Galat 422 SHALL tampil pada isian yang bersangkutan.
-3. THE halaman detail Sales Invoice dan Purchase Invoice SHALL menampilkan panel "Faktur Pajak" baca-saja (kode transaksi, nomor, tanggal, DPP, PPN) bila data ada.
-4. THE daftar Sales Invoice dan Purchase Invoice SHALL dapat menampilkan dan menyaring status Faktur Pajak (sudah/belum), memakai kolom `tax_invoice_serial_number` yang sudah terdaftar.
-5. THE semua teks baru SHALL tersedia dalam bahasa Indonesia dan Inggris.
-6. THE Rekap Pajak SHALL tidak diberi aksi penerbitan (laporan tidak menampilkan kode dokumen, U-5-38). Penjelasan sebab "Faktur Pajak belum diterbitkan" SHALL menyebut bahwa Faktur Pajak diterbitkan dari halaman Sales Invoice (bergantung U-FP-14).
+1. THE halaman detail Sales Invoice SHALL menampilkan aksi "Catat Faktur Pajak", "Tandai Faktur Pajak dibatalkan", dan "Catat Faktur Pajak pengganti" pada menu Aksi sesuai syarat dan izin; menu Aksi SHALL muncul juga untuk faktur `paid`/`overdue`/`canceled` bila ada aksi Faktur Pajak yang berlaku.
+2. THE dialog SHALL berisi isian aksinya, perkiraan DPP dan PPN (mata uang faktur, dan perkiraan rupiah dengan kurs faktur bila valas; U-FP-10), nomor yang diganti (pengganti), dan teks keterangan Coretax/SPT (Requirement 4.1). Galat 422 tampil pada isiannya.
+3. THE halaman detail Sales Invoice SHALL menampilkan panel "Faktur Pajak" baca-saja: Faktur Pajak aktif dan riwayatnya (nomor, jenis normal/pengganti, status aktif/dibatalkan/diganti, tanggal, alasan). Purchase Invoice menampilkan data masukan.
+4. THE daftar Sales Invoice dan Purchase Invoice SHALL dapat menampilkan dan menyaring status Faktur Pajak (sudah/belum).
+5. THE teks baru SHALL tersedia dalam bahasa Indonesia dan Inggris.
+6. THE Rekap Pajak SHALL tidak diberi aksi (U-5-38, U-FP-14); hanya teks petunjuk baru bahwa Faktur Pajak dicatat dari halaman Sales Invoice. Label sebab `not_issued` tidak diubah.
 
 ### Requirement 7: Hubungan dengan jurnal dan Rekap Pajak
 
 #### Acceptance Criteria
 
-1. THE penerbitan dan pencatatan Faktur Pajak SHALL tidak membuat, mengubah, membalik, atau menghapus jurnal, baris `general_ledgers`, atau `account_balances` (Kondisi nyata 10). Tes SHALL membuktikan jumlah dan isi jurnal faktur sama sebelum dan sesudah aksi.
-2. THE perhitungan Rekap Pajak SHALL tidak berubah: faktur yang diterbitkan lewat aksi ini dihitung "terbit" oleh `isIssued()` yang ada; masa pajak tetap menurut tanggal faktur (U-5-40).
-3. THE rekonsiliasi Faktur Pajak Masukan pada Rekap Pajak SHALL tetap di luar spek ini (Fase 5 Task 15; bergantung U-FP-15).
+1. THE semua aksi Faktur Pajak SHALL tidak membuat, mengubah, membalik, atau menghapus jurnal, baris `general_ledgers`, atau `account_balances`. Tes SHALL membuktikannya.
+2. THE perhitungan Rekap Pajak SHALL tidak berubah: Rekap membaca kolom `tax_invoice_*` faktur (Faktur Pajak aktif); masa pajak tetap menurut tanggal faktur (U-5-40), sehingga Faktur Pajak pengganti tetap jatuh pada masa faktur yang sama.
+3. THE rekonsiliasi Faktur Pajak Masukan SHALL tetap di Fase 5 Task 15 (U-FP-15).
 
 ### Requirement 8: Tes
 
 #### Acceptance Criteria
 
-1. THE `TaxInvoiceAssignmentTest` dan `TaxSummaryPostingEngineTest` yang ada SHALL tetap hijau (Fase 3 Requirement 9.6).
-2. THE tes fitur SHALL mencakup jalur HTTP sungguhan: berhasil; tanpa izin (403); izin hanya milik sendiri; cabang lain (404); status tidak memenuhi (draft, menunggu persetujuan, dibatalkan, retur); sudah terbit (tanpa nomor baru, `last_used` tidak naik); rentang belum diatur dan habis; PPN 0; `submitted_at` dan `status` tidak berubah; jurnal tidak berubah; audit tercatat; amend tidak membawa kolom; pengganti berkode status 1; faktur asal tidak berubah sesudah diretur dan faktur `returned` masih bisa diterbitkan; Rekap Pajak menghitung faktur itu terbit.
-3. THE tes Purchase Invoice SHALL mencakup: berhasil; nomor ganda (422 tanpa galat database); format salah; ubah; batal mengosongkan data; izin dan cabang seperti Sales.
-4. THE tes antarmuka SHALL memakai `.rtl.test.jsx` (dialog, panel, tampil/tidaknya aksi menurut status dan izin, galat isian).
-5. THE tes SHALL dijalankan di SQLite saja; tidak ada perintah ke MySQL dev atau staging.
+1. THE `TaxInvoiceAssignmentTest` dan `TaxSummaryPostingEngineTest` SHALL tetap hijau.
+2. THE tes fitur keluaran SHALL lewat HTTP sungguhan dan mencakup: catat berhasil; 403 tanpa izin; hanya-milik-sendiri; 404 cabang lain; status tidak memenuhi (draft, menunggu persetujuan, ditolak, dibatalkan, retur); sudah tercatat; format salah; nomor ganda (termasuk nomor yang dibatalkan atau diganti dan faktur soft-delete); alokator tidak dipanggil (`tax_invoice_serial_last_used` tetap); PPN 0; batas tanggal; `submitted_at`/`status`/`code` tidak berubah; jurnal tidak berubah; audit dan riwayat; tandai dibatalkan (alasan wajib, kolom dikosongkan, nomor tidak bisa dipakai lagi, boleh pada faktur dibatalkan, catat normal baru sesudahnya); pengganti pada faktur yang sama dan pada hasil amend (tautan dua arah, kolom faktur asal dikosongkan); amend tidak membawa kolom; faktur asal tidak berubah sesudah diretur; Rekap Pajak menghitung Faktur Pajak aktif dan "belum diterbitkan" sesudah ditandai batal.
+3. THE tes masukan SHALL mencakup: berhasil; ubah; nomor ganda; format salah; izin dan cabang; batal mengosongkan data.
+4. THE tes antarmuka SHALL memakai `.rtl.test.jsx`.
+5. THE tes SHALL dijalankan di SQLite saja.
 
-## Pertanyaan terbuka (menunggu pemilik produk)
+## Keputusan pemilik produk (11 Desember 2026, jawaban langsung di chat; disetujui pemilik produk)
 
-Semua butir di bawah **belum diputuskan**. Rekomendasi adalah usulan penyusun spek. Butir bertanda "akuntan" sebaiknya ditanyakan ke akuntan/konsultan pajak lebih dulu.
+| ID | Pertanyaan | Keputusan |
+|---|---|---|
+| U-FP-1 | Siapa yang boleh | Izin baru `issue_tax_invoice` (Sales Invoice, semua aksi keluaran) dan `record_tax_invoice` (Purchase Invoice). Sesuai rekomendasi |
+| U-FP-2 | Nomor otomatis atau diketik | **Diketik dari aplikasi DJP/Coretax.** `TaxInvoiceSerialAllocator` tidak dipakai aksi ini; alokator dan pengaturan rentang dibiarkan, tidak dihapus. Validasi format dan keunikan tetap. Menggantikan rekomendasi awal (otomatis bila rentang masih dipakai) |
+| U-FP-3 | Tanggal Faktur Pajak | Dipilih pengguna, bawaan tanggal faktur, tidak sebelum tanggal faktur dan tidak di masa depan. Sesuai rekomendasi. Menutup Fase 6 Task 11.3 dan PRD 18.5 butir 2 (tanggal pengganti: U-FP-18) |
+| U-FP-4 | Kapan boleh dicatat | Sesudah faktur disetujui, apa pun status bayarnya. Sesuai rekomendasi |
+| U-FP-5 | Faktur retur | Aksi tidak ditawarkan; Nota Retur di luar cakupan. Sesuai rekomendasi |
+| U-FP-6 | Faktur tanpa PPN | Ditolak, kecuali kode 07 dan 08. Sesuai rekomendasi |
+| U-FP-7 | Faktur dibatalkan sesudah Faktur Pajak tercatat | **Mengikuti mekanisme Coretax:** pembatalan Sales Invoice boleh dengan peringatan dan nomor tetap tersimpan; pembatalan Faktur Pajak dilakukan di Coretax lalu dicatat lewat aksi "Tandai Faktur Pajak dibatalkan" (alasan wajib, audit, nomor tidak dipakai ulang, peringatan pembetulan SPT). Menggantikan rekomendasi awal |
+| U-FP-8 | Faktur Pajak pengganti | **Mengikuti mekanisme Coretax:** pengganti dibuat di Coretax lalu dicatat lewat aksi "Catat Faktur Pajak pengganti" (nomor dan tanggal dari Coretax, tertaut ke yang diganti, jenis pengganti), **bukan** dibuat otomatis saat amend. Menggantikan rekomendasi awal |
+| U-FP-9 | Ubah data sesudah tercatat | Keluaran tidak bisa diubah langsung (koreksi lewat batal atau pengganti); masukan bisa dengan audit. Sesuai rekomendasi |
+| U-FP-10 | Faktur valas | Nilai dalam mata uang faktur; perkiraan rupiah dengan kurs faktur; kurs pajak resmi di luar cakupan. Sesuai rekomendasi |
+| U-FP-11 | Integrasi Coretax/e-Faktur | Di luar cakupan; ERP hanya mencatat. Sesuai rekomendasi |
+| U-FP-12 | Data lama | Dicatat satu per satu, tanpa aksi massal. Sesuai rekomendasi |
+| U-FP-13 | Faktur Pajak Masukan | Dikosongkan saat faktur pembelian dibatalkan; satu Faktur Pajak untuk beberapa faktur tidak didukung; PPN dihitung dari faktur. Sesuai rekomendasi |
+| U-FP-14 | Tempat aksi dan cabang | Hanya halaman detail faktur; **aturan cabang aktif** (bukan "dapat menjangkau"); Rekap Pajak hanya teks petunjuk |
+| U-FP-15 | Task 15 | Tetap terpisah, sesudah spek ini. Sesuai rekomendasi |
+| U-FP-16 | Periode tertutup | Tetap boleh. Sesuai rekomendasi |
+| U-FP-17 | Kode transaksi bawaan | 01. Sesuai rekomendasi |
+
+## Pertanyaan terbuka
 
 | ID | Apa yang ditanyakan (bahasa awam) | Mengapa penting | Opsi | Rekomendasi | Dampak bila salah |
 |---|---|---|---|---|---|
-| U-FP-1 | **Siapa yang boleh menerbitkan Faktur Pajak?** | Faktur Pajak adalah dokumen pajak resmi; nomornya terbatas dan tidak bisa ditarik kembali | (A) izin baru khusus (`issue_tax_invoice` untuk penjualan, `record_tax_invoice` untuk pembelian); (B) siapa pun yang boleh mengubah faktur (`write`); (C) siapa pun yang boleh mengajukan (`submit`) | **A.** Bisa diberikan hanya ke staf pajak. Catatan deploy: izin baru perlu diberikan ke peran yang membutuhkannya | B/C: staf penjualan biasa bisa memakai nomor Faktur Pajak tanpa sengaja |
-| U-FP-2 | **Nomor seri dibuat otomatis atau diketik?** (akuntan) | Aplikasi ini dibangun dengan anggapan perusahaan menerima rentang nomor dan sistem memakai nomor berurutan (alokator; spek `dpp-discount-and-tax-compliance` Req 7.3). Bila nomor kini diberikan aplikasi DJP saat Faktur Pajak dibuat di sana, nomor harus diketik dari aplikasi DJP | (A) otomatis dari rentang di Finances Settings (yang sudah ada); (B) diketik dari aplikasi DJP; (C) keduanya, dipilih lewat pengaturan | **A** bila akuntan mengonfirmasi perusahaan masih memakai rentang nomor; bila tidak, **B**. Hindari C (dua jalur untuk diuji dan dijaga). Lihat "Bila U-FP-2 = B" di design | Nomor di aplikasi tidak sama dengan nomor resmi; Rekap Pajak tampak benar padahal data salah |
-| U-FP-3 | **Tanggal Faktur Pajak memakai tanggal apa?** (akuntan) | Sama dengan pertanyaan terbuka Fase 6 Task 11.3 dan PRD 18.5 butir 2. Sekarang `assignTaxInvoice` memakai waktu tombol ditekan. Rekap Pajak tidak terpengaruh karena memakai tanggal faktur (U-5-40) | (A) waktu tombol ditekan (perilaku sekarang); (B) tanggal faktur, tidak bisa diubah; (C) dipilih pengguna, bawaan tanggal faktur, tidak sebelum tanggal faktur dan tidak di masa depan | **C.** Bila diputuskan, Fase 6 Task 11.3 dan PRD 18.5 butir 2 ikut ditutup | Tanggal Faktur Pajak tidak sesuai aturan saat terutang; perlu pembetulan di aplikasi DJP |
-| U-FP-4 | **Kapan Faktur Pajak boleh diterbitkan?** | Sebelum disetujui, faktur masih bisa ditolak; nomor yang sudah terpakai tidak bisa kembali | (A) hanya sesudah faktur disetujui, apa pun status pembayarannya (belum bayar, sebagian, lunas, jatuh tempo); (B) sesudah diajukan walau belum disetujui; (C) hanya sesudah lunas | **A.** Sama dengan arti "terbit" di Rekap Pajak | B: nomor terbuang bila faktur ditolak. C: Faktur Pajak terlambat untuk penjualan kredit |
-| U-FP-5 | **Bagaimana dengan faktur retur?** (akuntan) | Retur penjualan dalam pajak memakai Nota Retur, bukan Faktur Pajak | (A) aksi tidak ditawarkan pada faktur retur; Nota Retur di luar cakupan; (B) catat nomor Nota Retur pada faktur retur | **A.** Nota Retur dibuat spek lain bila dibutuhkan | B tanpa aturan yang jelas bisa menghasilkan data retur yang salah arti |
-| U-FP-6 | **Faktur tanpa PPN boleh diberi Faktur Pajak?** | Ada faktur yang hanya berisi PPh atau tanpa pajak | (A) tolak bila PPN 0, kecuali kode 07 (tidak dipungut) dan 08 (dibebaskan); (B) selalu boleh; (C) selalu tolak bila PPN 0 | **A** | B: Faktur Pajak bernilai nol untuk penyerahan biasa. C: kode 07/08 tidak bisa dipakai |
-| U-FP-7 | **Bila Sales Invoice dibatalkan sesudah Faktur Pajak terbit?** | Nomor Faktur Pajak tidak boleh dipakai ulang; di aplikasi DJP Faktur Pajak juga perlu dibatalkan | (A) batal tetap boleh, data Faktur Pajak disimpan, muncul peringatan; (B) batal ditolak sampai Faktur Pajak "dibatalkan" lewat aksi tersendiri; (C) batal boleh dan data Faktur Pajak dikosongkan | **A.** Rekap Pajak sudah mengabaikan faktur batal; nomor tetap tercatat sebagai bukti | C: jejak nomor hilang dari aplikasi. B: butuh status dan aksi baru |
-| U-FP-8 | **Faktur pengganti (amend) mendapat Faktur Pajak pengganti?** (akuntan) | Faktur yang dibatalkan lalu diperbaiki lewat amend biasanya butuh Faktur Pajak pengganti (kode status 1) | (A) otomatis kode status 1 bila faktur asal punya nomor, nomor lama ditampilkan; (B) pengguna memilih normal atau pengganti; (C) selalu normal | **A** | C: Faktur Pajak pengganti dilaporkan sebagai Faktur Pajak baru |
-| U-FP-9 | **Bolehkah data Faktur Pajak diubah sesudah tercatat?** | Salah pilih kode transaksi atau salah ketik nomor | (A) Keluaran: tidak bisa diubah (koreksi lewat batal + amend + pengganti); Masukan: boleh diubah pemegang izin dengan audit; (B) keduanya boleh diubah; (C) keduanya tidak bisa | **A.** Nomor keluaran dari rentang tidak boleh diubah tangan; data masukan hanya salinan dokumen pemasok | B: nomor keluaran bisa diubah tanpa jejak pajak |
-| U-FP-10 | **Faktur dalam mata uang asing?** (akuntan) | Faktur Pajak valas wajib menyebut rupiah dengan kurs resmi pajak (kurs Menteri Keuangan), yang bisa berbeda dengan kurs faktur | (A) simpan dalam mata uang faktur seperti sekarang, tampilkan perkiraan rupiah dengan kurs faktur, kurs pajak di luar cakupan; (B) tambah kolom kurs pajak dan nilai rupiah; (C) tolak penerbitan untuk faktur valas | **A** untuk versi ini; B sebagai spek lanjutan bila akuntan meminta | A: rupiah di aplikasi bisa beda dengan Faktur Pajak resmi (hanya tampilan, Rekap Pajak sudah memakai kurs dokumen) |
-| U-FP-11 | **Integrasi dengan aplikasi DJP (e-Faktur/Coretax)?** | Banyak pekerjaan; PRD menaruh "e-Faktur API" di luar cakupan | (A) di luar cakupan, fitur ini hanya mencatat; (B) ekspor berkas impor DJP; (C) kirim langsung lewat API | **A** | Tanpa integrasi, data diketik dua kali (di aplikasi DJP dan di sini) |
-| U-FP-12 | **Data lama (faktur yang sudah disetujui sebelum fitur ini)?** | Rekap Pajak menampilkannya "belum diterbitkan" | (A) terbitkan satu per satu dari halaman faktur, tanpa aksi massal; (B) aksi massal; (C) skrip isi data | **A.** Produksi belum punya data nyata (keputusan G1b 11 Desember 2026), jadi data lama hanya data uji di staging | B/C: nomor terpakai untuk faktur yang tidak perlu |
-| U-FP-13 | **Aturan Faktur Pajak Masukan** | Nomor masukan unik di database; satu Faktur Pajak pemasok kadang mencakup beberapa faktur pembelian; faktur pembelian yang dibatalkan masih memegang nomornya | (a) Saat Purchase Invoice dibatalkan: (A1) kosongkan data Faktur Pajak Masukan (nilai lama di audit), (A2) biarkan; (b) satu Faktur Pajak untuk beberapa faktur: (B1) tidak didukung, ditolak dengan pesan jelas, (B2) didukung (indeks unik diubah, butuh migration); (c) nilai PPN: (C1) dihitung dari faktur pembelian, (C2) diketik dari Faktur Pajak pemasok | **A1, B1, C1.** C2 lebih berguna untuk rekonsiliasi Task 15; bila Task 15 dikerjakan, tinjau ulang | A2: faktur pengganti tidak bisa mencatat nomor yang sama. B2: perubahan skema. C1: selisih dengan Faktur Pajak pemasok tidak terlihat |
-| U-FP-14 | **Di mana aksinya, dan aturan cabangnya?** | Rekap Pajak tidak menampilkan kode dokumen (U-5-38). Aturan "dapat menjangkau" hanya untuk membuat dokumen turunan dan form Payment Entry (PR 385/386) | (A) hanya di halaman detail faktur, aturan cabang aksi dokumen yang ada (cabang aktif); Rekap Pajak hanya diberi teks petunjuk; (B) A ditambah tautan dari Rekap Pajak ke daftar Sales Invoice yang tersaring "belum terbit" pada masa itu; (C) aksi di daftar atau Rekap Pajak lintas cabang (butuh aturan jangkauan) | **A.** B boleh ditambahkan bila pemilik produk ingin jalan pintas | C: perlu keputusan izin dan cabang baru |
-| U-FP-15 | **Task 15 (rekonsiliasi Faktur Pajak Masukan) masuk spek ini?** | Task 15 butuh data masukan yang tercatat, dan aturan pengkreditan PPN masukan (masa kredit) perlu akuntan | (A) terpisah, dikerjakan sesudah spek ini; (B) digabung ke spek ini | **A.** Spek ini menyediakan datanya (Requirement 5); Task 15 tetap di Fase 5 dengan rujukan ke spek ini | B: review lebih besar dan menunggu jawaban akuntan |
-| U-FP-16 | **Boleh menerbitkan bila periode akuntansi sudah ditutup?** | Penutupan periode hanya mengunci jurnal; penerbitan tidak menulis jurnal | (A) boleh; (B) ditolak bila tanggal faktur di periode tertutup | **A** | B: Faktur Pajak terlambat tidak bisa dicatat sesudah tutup buku |
-| U-FP-17 | **Kode transaksi bawaan** | Kode menentukan jenis penyerahan (mis. 02/03 untuk pemungut PPN) | (A) bawaan 01, pengguna memilih; (B) bawaan per pelanggan (butuh kolom baru) | **A** | Salah kode bila pengguna lupa mengganti; dikoreksi lewat pengganti (U-FP-9) |
+| U-FP-18 | **Tanggal dan nomor Faktur Pajak pengganti** (akuntan/konsultan pajak). Sumber sekunder sepakat masa pajak pengganti mengikuti masa Faktur Pajak yang diganti, tetapi berbeda soal tanggal yang tertera dan apakah nomornya baru atau mengikuti nomor lama | Menentukan batas tanggal yang diterima ERP untuk pengganti dan apakah nomor pengganti boleh sama dengan nomor lama (sekarang: harus berbeda, Requirement 1.4) | (A) catat apa adanya dari Coretax: tanggal dengan batas sama seperti Faktur Pajak normal, nomor wajib berbeda; (B) tanggal pengganti wajib dalam masa (bulan) yang sama dengan Faktur Pajak yang diganti; (C) izinkan nomor pengganti sama dengan nomor lama | **A** sampai akuntan menjawab: ERP mencatat hasil Coretax, dan Rekap Pajak memakai tanggal faktur, jadi masa di Rekap tidak bergeser. Bila akuntan menyatakan nomor pengganti bisa sama, ubah aturan keunikan (C) | A salah: data ERP bisa menerima tanggal yang tidak sah (hanya catatan, Coretax yang berlaku), atau menolak nomor pengganti yang sah sehingga tidak bisa dicatat |
 
 ## Catatan deploy
 
-- Izin baru (`issue_tax_invoice`, `record_tax_invoice`) muncul di pengaturan peran lewat `extraPermissions()`. Periksa saat implementasi apakah peran bawaan (seeder) mendapatkannya otomatis; bila tidak, peran yang membutuhkan perlu diberi manual.
-- Rentang nomor Faktur Pajak di Finances Settings harus diisi sebelum aksi dipakai (bila U-FP-2 = A).
+- Izin baru (`issue_tax_invoice`, `record_tax_invoice`) perlu diberikan ke peran yang membutuhkan; periksa saat implementasi apakah peran bawaan mendapatkannya otomatis.
+- Rentang nomor di Finances Settings tidak lagi diperlukan untuk aksi ini (U-FP-2).

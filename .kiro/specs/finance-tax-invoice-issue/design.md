@@ -1,139 +1,150 @@
-# Design Document: Penerbitan Faktur Pajak di Antarmuka
+# Design Document: Faktur Pajak di Antarmuka (mencatat hasil Coretax)
 
 ## Overview
 
-Bagian inti sudah ada: kolom `tax_invoice_*`, alokator nomor (`TaxInvoiceSerialAllocator`), perhitungan DPP/PPN (`TaxInvoiceAmounts`), dan dua method service tanpa pemanggil (`assignTaxInvoice`, `recordTaxInvoice`). Yang ditambahkan spek ini:
+Keputusan pemilik produk 11 Desember 2026 (disetujui pemilik produk; lihat `requirements.md`): nomor Faktur Pajak keluaran **diketik dari Coretax** (U-FP-2), pembatalan dan penggantian **mengikuti Coretax** dan dicatat di ERP sebagai hasil (U-FP-7, U-FP-8), aturan **cabang aktif** (U-FP-14), sisanya sesuai rekomendasi.
 
-1. **Jalur aman di service**: method baru yang memeriksa status, cabang, nomor yang sudah ada, dan mengunci baris faktur, lalu memakai logika lama untuk nomor dan nilai.
-2. **Rute, request, dan izin** untuk dua aksi baru.
+Yang sudah ada dan dipakai: kolom `tax_invoice_*` (menyimpan Faktur Pajak aktif, dibaca Rekap Pajak), perhitungan DPP/PPN (`TaxInvoiceAmounts`), `recordTaxInvoice` (pola pencatatan nomor yang diketik). Yang ditambahkan:
+
+1. **Tabel riwayat Faktur Pajak keluaran** supaya nomor yang dibatalkan atau diganti tetap tersimpan dan tidak dipakai ulang.
+2. **Tiga aksi keluaran** (catat, tandai dibatalkan, catat pengganti) dan **satu aksi masukan** (catat/ubah), dengan izin, cabang aktif, kunci baris, audit.
 3. **Perbaikan akibat langsung**: amend tidak menyalin kolom Faktur Pajak; penulisan tidak menggeser `submitted_at`.
-4. **Layar**: menu Aksi, dialog, panel baca-saja, kolom dan saringan di daftar, teks id/en.
+4. **Layar**: menu Aksi, dialog, panel riwayat, kolom dan saringan, teks id/en.
 
-Jurnal, buku besar, proyeksi saldo, dan perhitungan Rekap Pajak tidak berubah (Requirement 7).
+`TaxInvoiceSerialAllocator` **tidak dipakai** aksi ini; kode, pengaturan rentang di Finances Settings, dan tesnya **dibiarkan, tidak dihapus**. `assignTaxInvoice()` (memakai alokator) juga dibiarkan untuk tes yang ada, dengan docblock "tidak dipakai aplikasi; aksi antarmuka memakai nomor dari Coretax (U-FP-2)".
 
-Rancangan di bawah mengikuti **rekomendasi** U-FP-1 sampai U-FP-17. Bagian yang bergantung pada pertanyaan terbuka diberi tanda.
+Jurnal, buku besar, proyeksi saldo, dan perhitungan Rekap Pajak tidak berubah.
 
-## Alur penerbitan (Sales Invoice)
+## Data
+
+### Tabel baru `sales_invoice_tax_invoices` (riwayat keluaran)
+
+| Kolom | Isi |
+|---|---|
+| `id` | ulid |
+| `sales_invoice_id` | FK `sales_invoices`, `restrictOnDelete` (faktur bernomor tidak dihapus; faktur pasca-persetujuan memang tidak bisa dihapus) |
+| `serial_number` | string(32), **unik** (seluruh nomor keluaran yang pernah dicatat) |
+| `transaction_code` | string(2) |
+| `tax_invoice_date` | date |
+| `kind` | `normal` / `replacement` |
+| `status` | `active` / `canceled` / `replaced` |
+| `replaces_id` | FK ke baris riwayat yang diganti (nullable) |
+| `dpp_amount`, `ppn_amount` | decimal, salinan nilai saat dicatat (mata uang faktur) |
+| `reason` | teks (wajib untuk `canceled`; opsional untuk pengganti) |
+| `recorded_by_id`, `recorded_at` | pencatat |
+| `status_changed_by_id`, `status_changed_at` | penanda batal/diganti |
+
+Invarian: paling banyak satu baris `active` per faktur; kolom `tax_invoice_*` faktur = salinan baris `active` (atau kosong bila tidak ada). Rekap Pajak tetap membaca kolom faktur, sehingga `TaxSummaryBuilder` tidak berubah.
+
+Model `SalesInvoiceTaxInvoice` di `app/Models/Finances/` (relasi `salesInvoice`, `replaces`, `replacedBy`), tanpa form/CRUD sendiri; diserialkan hanya lewat prop halaman detail faktur (izin baca faktur). Tidak didaftarkan pada endpoint lookup umum.
+
+### Keunikan nomor keluaran
+
+Pemeriksaan di service (pesan 422 generik, tanpa kode faktur lain):
+- `sales_invoice_tax_invoices.serial_number` (semua status), dan
+- `sales_invoices.tax_invoice_serial_number` termasuk baris soft-delete (data lama yang tercatat lewat `assignTaxInvoice` sebelum tabel riwayat ada).
+
+Indeks unik tabel riwayat dan kolom faktur menjadi pengaman terakhir; `UniqueConstraintViolationException` saat menulis diubah ke pesan yang sama. Bila U-FP-18 memutuskan nomor pengganti boleh sama dengan nomor lama, indeks unik tabel riwayat diganti (mis. unik pada `serial_number` + `kind`) lewat migration terpisah.
+
+## Alur
 
 ```mermaid
 sequenceDiagram
     participant U as Pengguna
-    participant C as SalesInvoiceController::issueTaxInvoice
-    participant R as IssueTaxInvoiceRequest
-    participant S as SalesInvoiceService::issueTaxInvoice
-    participant A as TaxInvoiceSerialAllocator
-    U->>C: POST /salesInvoices/{salesInvoice}/tax-invoice
-    Note over C: Controller::__construct: izin issue_tax_invoice (enforcePermission), hanya-milik-sendiri, guardFinanceBranch (404)
-    C->>R: validasi kode transaksi + tanggal
-    C->>S: issueTaxInvoice(invoice, code, date)
-    S->>S: DB::transaction, lockForUpdate baris faktur, assertCanActOn
-    S->>S: periksa: status pasca-persetujuan, bukan retur, belum batal, belum bernomor, PPN > 0 atau kode 07/08
-    S->>A: nextSerial(code, statusCode) (kunci finance_settings)
-    S->>S: tulis kolom tax_invoice_* saja (tanpa hook saving)
-    S->>S: event AuditableModelSaved('tax_invoice_issued')
-    C-->>U: redirect back + flash sukses
+    participant C as SalesInvoiceController
+    participant S as SalesInvoiceTaxInvoiceService
+    U->>C: POST /salesInvoices/{salesInvoice}/tax-invoice (catat) | /tax-invoice/cancel | /tax-invoice/replace
+    Note over C: izin issue_tax_invoice (enforcePermission), hanya-milik-sendiri, guardFinanceBranch (cabang aktif, 404)
+    C->>S: record / markCanceled / recordReplacement
+    S->>S: DB::transaction, lockForUpdate baris faktur (dan faktur asal bila pengganti lintas amend, urut id), assertCanActOn
+    S->>S: periksa syarat pada baris terkunci, validasi nomor (format, unik)
+    S->>S: tulis riwayat + kolom tax_invoice_* (query builder, tanpa hook saving)
+    S->>S: AuditableModelSaved
+    C-->>U: redirect back + flash
 ```
 
-### Service
+### Service `App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService`
 
-`SalesInvoiceService::issueTaxInvoice(SalesInvoice $invoice, string $transactionCode, CarbonInterface $taxInvoiceDate): SalesInvoice`
+Satu service baru (folder `{Domain}/{Feature}`), dipanggil controller. `SalesInvoiceService` tidak dibebani tiga method tambahan.
 
-- Seluruhnya di dalam `DB::transaction`.
-- Baca ulang faktur dengan `SalesInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail()`. Semua pemeriksaan memakai baris terkunci ini, bukan model dari route binding.
-- `assertBranch()` (sudah ada, memakai `FinanceBranchAccess::assertCanActOn`).
-- Pemeriksaan, masing-masing `ValidationException` dengan kunci isian yang jelas:
-  - status memuat salah satu status pasca-persetujuan dan tidak memuat `canceled` (konstanta yang sama dengan `TaxSummaryBuilder::POST_APPROVAL`; pindahkan ke satu tempat bersama, mis. konstanta publik di `TaxInvoiceAmounts` atau enum helper, agar kedua tempat tidak berbeda) (U-FP-4);
-  - `is_return` false (U-FP-5);
-  - `tax_invoice_serial_number` kosong; bila terisi, lempar pesan "sudah diterbitkan" **sebelum** alokator dipanggil (Requirement 2.4);
-  - tanggal: tidak sebelum tanggal faktur dan tidak sesudah hari ini, dibandingkan sebagai hari dalam zona waktu perusahaan (`FiscalPeriodService::companyTimezone()`, pola `JournalReverseRequest`) (U-FP-3). Pemeriksaan ini juga ada di request untuk pesan isian; service memeriksanya lagi karena service bisa dipanggil tanpa request.
-- Nilai: `TaxInvoiceAmounts::fromBreakdown($invoice->tax_breakdown)` dengan jatuhan jumlah item, sama dengan `assignTaxInvoice`. Bila PPN 0 dan kode bukan `07`/`08`, tolak (U-FP-6).
-- Kode status: `'1'` bila `amended_from_id` terisi dan faktur asalnya punya `tax_invoice_serial_number`; selain itu `'0'` (U-FP-8). Faktur asal dibaca tanpa kunci (hanya dibaca nomornya).
-- Nomor: `app(TaxInvoiceSerialAllocator::class)->nextSerial($code, $statusCode)`. Alokator memakai `DB::transaction` sendiri; di dalam transaksi luar Laravel menjadikannya savepoint, jadi bila transaksi luar dibatalkan, kenaikan `tax_invoice_serial_last_used` ikut batal (Requirement 2.5). Urutan kunci: baris faktur lalu `finance_settings`. Pemanggil `lockedCurrent()` lain yang diketahui (`ModuleDefaultRulesService`) tidak mengunci faktur, jadi urutan terbalik yang menyebabkan deadlock tidak terlihat; diperiksa ulang di review (Risiko 3).
-- Penulisan: hanya kolom Faktur Pajak dan `updated_at`, **tidak** lewat `$model->update()` karena hook `saving` di `Submitable` mengisi ulang `submitted_at` (Kondisi nyata 7). Pilihan: `SalesInvoice::query()->whereKey($id)->update([...])` (query builder Eloquent, tanpa event model) lalu `refresh()`. Ini sengaja tidak memicu hook model; audit dikirim manual (di bawah).
-- Audit: `event(new AuditableModelSaved($invoice, 'tax_invoice_issued', $before, $after))` dengan `$before`/`$after` berisi keenam kolom Faktur Pajak saja.
-
-`assignTaxInvoice()` lama dipertahankan untuk tes yang ada (Fase 3 Requirement 9.6); isinya dipecah sehingga perhitungan nilai dan pengambilan nomor dipakai bersama oleh `issueTaxInvoice()`. Penulisan di `assignTaxInvoice()` ikut diganti ke query builder supaya tidak menggeser `submitted_at`; perilaku lain tidak berubah. Docblock-nya diberi catatan "tanpa pemeriksaan status, cabang, dan kunci; pemanggil aplikasi memakai `issueTaxInvoice`".
+- **`record(SalesInvoice, code, serial, date)`** (Requirement 1): kunci baris faktur; `assertCanActOn`; syarat: status pasca-persetujuan dan tidak `canceled` (konstanta status bersama dengan `TaxSummaryBuilder::POST_APPROVAL`, dipindah ke satu tempat), bukan retur, tidak ada baris riwayat `active` (bila ada: pesan "sudah tercatat", tanpa perubahan); tanggal dalam batas (zona `FiscalPeriodService::companyTimezone()`); nomor dinormalkan, format, unik; nilai dari `TaxInvoiceAmounts` dengan jatuhan jumlah item; PPN 0 hanya untuk `07`/`08`. Tulis baris riwayat `normal/active`, lalu kolom `tax_invoice_*` faktur.
+- **`markCanceled(SalesInvoice, reason)`** (Requirement 4.1, 4.2): kunci; `assertCanActOn`; harus ada baris `active`; boleh walau faktur `canceled`. Baris → `canceled` dengan alasan dan pelaku; kolom `tax_invoice_*` faktur dikosongkan (null/0). Faktur yang dibatalkan sesudah itu bisa dicatat Faktur Pajak normal baru (Requirement 4.3).
+- **`recordReplacement(SalesInvoice, code, serial, date, ?reason)`** (Requirement 4.4, 4.5):
+  - Sasaran yang diganti: baris `active` faktur ini; bila tidak ada dan faktur ini hasil amend, baris `active` pada faktur di rantai `amended_from_id` (dicari naik ke akar). Bila tidak ditemukan: 422.
+  - Kunci kedua faktur dengan urutan id agar tidak deadlock. Cabang faktur asal diperiksa dengan `assertCanActOn` juga (faktur hasil amend satu cabang dengan asalnya karena amend menyalin `branch_id`; tetap diperiksa).
+  - Faktur tempat pengganti dicatat harus memenuhi syarat status `record` (bukan dibatalkan, pasca-persetujuan, bukan retur).
+  - Baris lama → `replaced`; baris baru `replacement/active` dengan `replaces_id`; kolom `tax_invoice_*` faktur ini = pengganti (nilai dihitung dari faktur ini); bila baris lama milik faktur asal, kolom faktur asal dikosongkan.
+  - Batas tanggal sama dengan `record` sampai U-FP-18 diputuskan.
+- **Penulisan kolom faktur** lewat query builder (`SalesInvoice::query()->whereKey()->update([...])`), bukan `$model->update()`, karena hook `saving` `Submitable` mengisi ulang `submitted_at`. Akibatnya hook `saved` `LinkModel` (`HaveTransactionsSyncService`, `CommandSearchIndexService::syncFromModel`) tidak terpanggil; Task 1.2 memeriksa apakah keduanya membaca kolom Faktur Pajak dan bila ya memanggilnya manual (Risiko 2).
+- **Audit**: `AuditableModelSaved($invoice, 'tax_invoice_recorded' | 'tax_invoice_canceled' | 'tax_invoice_replaced', $before, $after)` berisi kolom Faktur Pajak; pada pengganti lintas amend, faktur asal juga diberi audit.
 
 ### Rute, controller, request
 
-- Rute ditambahkan di grup yang sama dengan `Route::resourceDetail('salesInvoice', ...)`:
-  `Route::post('/salesInvoices/{salesInvoice}/tax-invoice', [SalesInvoiceController::class, 'issueTaxInvoice'])->name('salesInvoices.issueTaxInvoice');`
-  - `POST`, bukan `PUT`: `PUT /salesInvoices/{salesInvoice}/{level?}` (update) menangkap semua `PUT` berakhiran satu segmen (Requirement 2.8).
-  - Nama parameter **harus** `{salesInvoice}`: `guardFinanceBranch()` mencari parameter bernama `Str::camel(class_basename(model))`, dan pemeriksaan hanya-milik-sendiri di `Controller::__construct` mencari parameter bertipe model.
-- `SalesInvoiceController::enforcePermission(string $method)`: `'issueTaxInvoice' => 'issue_tax_invoice'`, selain itu `parent::enforcePermission($method)` (pola `JournalController`).
-- `SalesInvoice::extraPermissions()`: tambah `'issue_tax_invoice'`. `PurchaseInvoice::extraPermissions()`: tambah `'record_tax_invoice'` (U-FP-1).
-- `App\Http\Requests\Finances\IssueTaxInvoiceRequest extends FormRequest` (bukan `BaseFormRequest`, supaya `branch_id` sesi tidak disisipkan; pola `JournalReverseRequest`):
-  - `transaction_code`: `required`, `Rule::in(TaxInvoiceSerialAllocator::TRANSACTION_CODES)`;
-  - `tax_invoice_date`: `required`, `date_format:Y-m-d`, batas tanggal di `after()`.
-- Controller: panggil service, `redirect()->back()->with('success', __('finances/salesInvoice.tax_invoice.issued', ['number' => ...]))`. Tidak ada `DB::beginTransaction` di controller (transaksi di service).
+Di grup yang sama dengan `Route::resourceDetail('salesInvoice', ...)`, semua `POST` (Requirement 2.8) dan bernama parameter `{salesInvoice}` (syarat `guardFinanceBranch` dan pemeriksaan hanya-milik-sendiri):
 
-### Props halaman detail
+| Rute | Nama | Method controller | Request |
+|---|---|---|---|
+| `POST /salesInvoices/{salesInvoice}/tax-invoice` | `salesInvoices.taxInvoice.record` | `recordTaxInvoice` | `SalesTaxInvoiceRequest` (kode, nomor, tanggal) |
+| `POST /salesInvoices/{salesInvoice}/tax-invoice/cancel` | `salesInvoices.taxInvoice.cancel` | `cancelTaxInvoice` | `TaxInvoiceCancelRequest` (alasan wajib, maks 1000) |
+| `POST /salesInvoices/{salesInvoice}/tax-invoice/replace` | `salesInvoices.taxInvoice.replace` | `replaceTaxInvoice` | `SalesTaxInvoiceRequest` + alasan opsional |
+| `POST /purchaseInvoices/{purchaseInvoice}/tax-invoice` | `purchaseInvoices.taxInvoice.record` | `recordTaxInvoice` | `PurchaseTaxInvoiceRequest` |
 
-`SalesInvoiceController::show()` menambah prop `taxInvoice` (closure, ringan):
+- `SalesInvoiceController::enforcePermission()`: ketiga method → `issue_tax_invoice`; `PurchaseInvoiceController::enforcePermission()`: `recordTaxInvoice` → `record_tax_invoice` (pola `JournalController`).
+- `extraPermissions()`: tambah `issue_tax_invoice` (SalesInvoice) dan `record_tax_invoice` (PurchaseInvoice).
+- Request turunan `FormRequest`, bukan `BaseFormRequest`. Nomor: `required|string|max:32|regex:/^[0-9.\-]+$/` sesudah `trim`; kode: `Rule::in(TaxInvoiceSerialAllocator::TRANSACTION_CODES)` (hanya daftar kodenya yang dipakai; pindahkan konstanta ke tempat bersama bila diinginkan, tanpa mengubah alokator); tanggal: `date_format:Y-m-d` dan batas di `after()`.
 
-- `can_issue`: izin `issue_tax_invoice` (helper privat `hasPermission()` seperti di `JournalController`, yang belum ada di `SalesInvoiceController`; bila dipakai di dua controller, pertimbangkan memindahkannya ke tempat bersama) DAN syarat Requirement 1.1 terpenuhi. Hanya petunjuk tampilan; server tetap memeriksa ulang.
-- `default_date`: tanggal faktur (Y-m-d, zona perusahaan), `max_date`: hari ini.
-- `transaction_codes`: daftar kode.
-- `estimate`: DPP dan PPN yang akan tercatat (dari `TaxInvoiceAmounts` dengan jatuhan yang sama), mata uang, kurs, dan perkiraan rupiah bila valas (U-FP-10).
-- `replaces`: nomor Faktur Pajak faktur asal bila akan menjadi pengganti (U-FP-8); hanya dikirim bila pengguna boleh membaca faktur asal (faktur asal satu cabang dengan faktur hasil amend).
+### Props halaman detail Sales Invoice
 
-## Faktur Pajak Masukan (Purchase Invoice)
+`show()` menambah prop `taxInvoice` (closure):
+- `active`, `history` (baris riwayat faktur ini, plus baris di rantai amend yang relevan untuk pengganti);
+- `can_record`, `can_cancel`, `can_replace` (izin lewat helper privat `hasPermission()` seperti di `JournalController`, dan syarat; hanya petunjuk tampilan, server memeriksa ulang);
+- `replace_target` (nomor yang akan diganti, bila `can_replace`);
+- `default_date`, `min_date`, `max_date`, `transaction_codes`;
+- `estimate` (DPP, PPN, mata uang, perkiraan rupiah dengan kurs faktur bila valas);
+- `period_warning` (tanggal faktur sebelum bulan berjalan, untuk peringatan SPT).
 
-`PurchaseInvoiceService::saveTaxInvoice(PurchaseInvoice $invoice, string $transactionCode, string $serialNumber, CarbonInterface $taxInvoiceDate): PurchaseInvoice`
+## Faktur Pajak Masukan
 
-- Transaksi, kunci baris, `assertBranch()` yang sudah ada di `PurchaseInvoiceService` (`assertCanActOn`), status pasca-persetujuan, bukan retur, belum batal.
-- Nomor dinormalkan (buang spasi di tepi), format: hanya angka, titik, dan tanda hubung, panjang maksimum yang aman untuk kolom `string` (mis. 32). Format resmi tidak dikodekan di sini (lihat U-FP-2).
-- Keunikan: periksa dulu dengan query (`where tax_invoice_serial_number = ? and id != ?`, termasuk baris soft-delete karena indeks unik juga berlaku untuk baris itu); pesan generik "Nomor Faktur Pajak ini sudah dicatat pada faktur pembelian lain" tanpa kode faktur lain. Tangkap juga `UniqueConstraintViolationException` saat menulis (balapan dua pengguna) dan ubah menjadi pesan yang sama.
-- Boleh dipanggil lagi untuk mengubah data yang sudah ada (U-FP-9); audit `tax_invoice_recorded` dengan nilai sebelum dan sesudah.
-- Penulisan dengan query builder seperti sisi Sales.
-- Rute `POST /purchaseInvoices/{purchaseInvoice}/tax-invoice` (`purchaseInvoices.recordTaxInvoice`), izin `record_tax_invoice`, request `RecordTaxInvoiceRequest` (kode, nomor, tanggal tidak sesudah hari ini).
-- `recordTaxInvoice()` lama dipertahankan untuk tes yang ada.
+`App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService::record(PurchaseInvoice, code, serial, date)`: kunci, `assertCanActOn`, status pasca-persetujuan, bukan retur, belum batal; format dan keunikan terhadap `purchase_invoices.tax_invoice_serial_number` lain (termasuk soft-delete); tangkap `UniqueConstraintViolationException`; boleh dipanggil lagi untuk mengubah (U-FP-9); nilai dari `TaxInvoiceAmounts`; penulisan query builder; audit `tax_invoice_input_recorded` dengan sebelum/sesudah. Tanpa tabel riwayat (di luar cakupan). `recordTaxInvoice()` lama dibiarkan untuk tes.
 
-**Pembatalan (U-FP-13 A1):** `PurchaseInvoiceService::cancel()` mengosongkan keenam kolom Faktur Pajak (nomor, kode, tanggal menjadi null; nilai menjadi 0) di dalam transaksi pembatalan yang ada, lalu mengirim audit `tax_invoice_cleared` dengan nilai lama. Ditaruh sesudah semua pemeriksaan penolakan pembatalan, supaya pembatalan yang ditolak tidak mengubah apa pun.
+Pembatalan Purchase Invoice (`PurchaseInvoiceService::cancel`) mengosongkan kolom Faktur Pajak sesudah semua pemeriksaan penolakan, dengan audit `tax_invoice_input_cleared` (U-FP-13).
 
-## Pembatalan dan amend Sales Invoice
+## Pembatalan dan amend faktur
 
-- `cancel()` tidak diubah (U-FP-7 A): data Faktur Pajak tetap. Dialog batal di frontend menampilkan peringatan bila `tax_invoice_serial_number` terisi.
-- `amendExcludedColumns()` pada kedua model ditambah `tax_invoice_transaction_code`, `tax_invoice_serial_number`, `tax_invoice_date`, `tax_invoice_dpp_amount`, `tax_invoice_ppn_amount`, `tax_invoice_ppnbm_amount`. Kolom nilai berdefault 0 di database, jadi tidak disalin berarti 0.
+- `SalesInvoiceService::cancel()` tidak diubah: data Faktur Pajak dan baris riwayat `active` tetap. Dialog batal di frontend menampilkan pengingat Requirement 4.8 bila ada Faktur Pajak aktif.
+- `amendExcludedColumns()` kedua model ditambah keenam kolom Faktur Pajak. Riwayat tidak disalin (relasi `HasMany` ke tabel riwayat tidak boleh ikut direplikasi oleh `Submitable::amend`, yang menyalin relasi `HasMany` yang ter-load: relasi riwayat tidak didaftarkan sebagai relasi yang di-load saat amend, atau dikecualikan; diuji di Task 1.5).
+- Amend tidak membuat pengganti otomatis (Requirement 4.6).
 
 ## Layar
 
-- `Finances/SalesInvoice/Show.jsx`: syarat tampil menu Aksi diperluas dengan `taxInvoice?.can_issue`; tambah `DropdownMenuItem` "Terbitkan Faktur Pajak" yang membuka dialog.
-- Komponen baru `resources/js/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog.jsx` (dipakai Sales dan Purchase, dengan mode `issue` dan `record`): pilihan kode transaksi, tanggal, nomor (hanya mode `record`), ringkasan perkiraan nilai, nomor yang diganti, kirim lewat `useForm().post(route(...))`, galat per isian.
-- Komponen baru `TaxInvoicePanel.jsx`: baca-saja, tampil bila nomor terisi (di bawah `TaxBreakdownPanel`).
-- `Finances/PurchaseInvoice/Show.jsx`: menu "Catat Faktur Pajak Masukan" / "Ubah Faktur Pajak Masukan".
-- Daftar: kolom `tax_invoice_serial_number` sudah terdaftar di model. Pastikan kolom itu bisa ditampilkan dan disaring kosong/tidak kosong dengan saringan DataTable yang ada; bila saringan "kosong" belum didukung untuk kolom teks, tambahkan kolom turunan `tax_invoice_status` (terbit/belum) mengikuti pola kolom turunan yang ada. Keputusan teknis ini diambil implementer dan dicatat di tasks.
-- Rekap Pajak: kunci teks **baru** untuk petunjuk "terbitkan dari halaman Sales Invoice" di `lang/id/report.php` dan `lang/en/report.php`, ditampilkan di halaman dekat sebab `not_issued` (U-FP-14 A). Label sebab `not_issued` yang ada tidak diubah, karena dipakai juga di ekspor CSV/PDF (U-5-46) dan mungkin dicocokkan tes.
-- Teks baru di `lang/id|en/finances/salesInvoice.php` dan `purchaseInvoice.php` (bagian `tax_invoice.*`: judul aksi, judul dialog, label, pesan sukses, pesan galat, peringatan batal).
-
-## Bila U-FP-2 = B (nomor diketik)
-
-Perubahan dari rancangan di atas, bila pemilik produk memilih nomor diketik dari aplikasi DJP:
-
-- `issueTaxInvoice()` menerima `$serialNumber` dan tidak memanggil alokator; pemeriksaan format dan keunikan sama dengan sisi Purchase.
-- Kode status dari nomor yang diketik, bukan dari `amended_from_id`.
-- Pengaturan rentang di Finances Settings tidak lagi dipakai untuk penerbitan (dibiarkan, tidak dihapus; keputusan terpisah).
-- Requirement 1.3, 1.6, 2.3 (bagian alokator), 2.5, dan 4.3 diubah; tes alokator di spek ini dihapus dari daftar.
+- `Finances/SalesInvoice/Show.jsx`: syarat menu Aksi diperluas dengan `can_record || can_cancel || can_replace`; tiga item menu.
+- `resources/js/Pages/Finances/Components/TaxInvoice/`:
+  - `TaxInvoiceDialog.jsx` (mode `record`, `replace`, `input` untuk masukan): kode, nomor, tanggal, alasan (pengganti), perkiraan nilai, nomor yang diganti, teks "nomor dan tanggal dari Coretax".
+  - `TaxInvoiceCancelDialog.jsx`: alasan wajib, teks "pembatalan dilakukan dan dikonfirmasi di Coretax; ERP hanya mencatat", peringatan SPT bila `period_warning`.
+  - `TaxInvoicePanel.jsx`: Faktur Pajak aktif dan tabel riwayat.
+- `Finances/PurchaseInvoice/Show.jsx`: menu "Catat/Ubah Faktur Pajak Masukan" dan panel.
+- Daftar: kolom `tax_invoice_serial_number` sudah terdaftar; pakai saringan kosong/tidak kosong yang ada, atau kolom turunan bila tidak didukung (dicatat di tasks).
+- Rekap Pajak: kunci teks baru di `lang/id|en/report.php` sebagai petunjuk dekat sebab `not_issued`; label sebab tidak diubah (dipakai ekspor, U-5-46).
+- Teks di `lang/id|en/finances/salesInvoice.php` dan `purchaseInvoice.php` (bagian `tax_invoice.*`).
 
 ## Tes
 
 | Berkas | Isi |
 |---|---|
-| `tests/Feature/Finances/TaxInvoice/SalesInvoiceTaxInvoiceIssueTest.php` (baru) | Jalur HTTP sungguhan (rute, request, controller, service): berhasil (nomor, kode, tanggal, DPP/PPN, `last_used` naik satu); 403 tanpa izin; 403 izin hanya-milik-sendiri pada faktur orang lain; 404 cabang lain; ditolak untuk draft, menunggu persetujuan, ditolak, dibatalkan, retur; sudah terbit (tanpa nomor baru, `last_used` tetap); rentang belum diatur dan habis; PPN 0 dengan kode 01 ditolak dan dengan 07 diterima; tanggal sebelum faktur dan masa depan ditolak; `submitted_at`, `status`, `code` tidak berubah; jumlah dan isi `journals`/`general_ledgers` faktur sama sebelum dan sesudah; audit `tax_invoice_issued` tercatat; transaksi gagal sesudah alokasi (paksa galat penulisan) mengembalikan `last_used` |
-| `tests/Feature/Finances/TaxInvoice/TaxInvoiceAmendTest.php` (baru) | Amend faktur batal yang bernomor berhasil dan tidak membawa kolom; penerbitan pada hasil amend berkode status 1 dan `replaces` berisi nomor lama; Purchase Invoice juga |
-| `tests/Feature/Finances/TaxInvoice/PurchaseInvoiceTaxInvoiceRecordTest.php` (baru) | Berhasil; ubah dengan audit sebelum/sesudah; nomor ganda 422 (juga terhadap faktur soft-delete) tanpa galat database dan tanpa kode faktur lain di pesan; format salah; izin dan cabang; batal mengosongkan data dan audit `tax_invoice_cleared`; jurnal tidak berubah |
-| `tests/Feature/Report/Finance/TaxSummaryReportTest.php` (tambah) | Faktur yang diterbitkan lewat rute baru dihitung terbit pada Rekap Pajak; teks petunjuk `not_issued` |
-| `TaxInvoiceAssignmentTest`, `TaxSummaryPostingEngineTest` | Tetap hijau tanpa diubah (kecuali bila penulisan tanpa hook membutuhkan `refresh()` di tes; catat bila ada) |
-| `resources/js/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog.rtl.test.jsx` (baru) | Isian per mode, nilai bawaan, perkiraan valas, nomor yang diganti, galat isian dari server |
-| `TaxInvoicePanel.rtl.test.jsx` (baru) | Tampil hanya bila ada nomor; isi kolom |
-| `Finances/SalesInvoice/Show.rtl.test.jsx`, `Finances/PurchaseInvoice/Show.rtl.test.jsx` (tambah) | Menu muncul/tidak menurut `can_issue`; menu Aksi muncul untuk faktur lunas yang hanya punya aksi Faktur Pajak; peringatan batal |
-| `Finances/SalesInvoice/Index.rtl.test.jsx` (tambah bila kolom turunan dibuat) | Kolom status Faktur Pajak |
+| `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceRecordTest.php` | Requirement 1, 2, 3 lewat HTTP: berhasil; 403; hanya-milik-sendiri; 404 cabang lain; status (draft, menunggu, ditolak, dibatalkan, retur); sudah tercatat; format; nomor ganda (riwayat aktif/batal/diganti, faktur soft-delete, kolom data lama); alokator tidak dipanggil (`tax_invoice_serial_last_used` tetap, rentang kosong tidak menghalangi); PPN 0 dengan 01 ditolak dan 07 diterima; batas tanggal; `submitted_at`/`status`/`code` tetap; jurnal dan `general_ledgers` faktur sama sebelum/sesudah; audit; `returned` boleh |
+| `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceCancelReplaceTest.php` | Tandai batal (alasan wajib, kolom kosong, riwayat `canceled`, nomor tidak bisa dicatat lagi, boleh pada faktur dibatalkan, catat normal baru sesudahnya); pengganti pada faktur yang sama; pengganti pada hasil amend (rantai dua tingkat, kolom faktur asal kosong, tautan dua arah); pengganti tanpa sasaran 422; izin dan cabang untuk kedua aksi; jurnal tidak berubah |
+| `tests/Feature/Finances/TaxInvoice/TaxInvoiceAmendTest.php` | Amend faktur batal bernomor berhasil, tidak membawa kolom maupun riwayat, tidak membuat pengganti otomatis; Purchase Invoice juga; faktur asal tidak berubah sesudah diretur |
+| `tests/Feature/Finances/TaxInvoice/PurchaseTaxInvoiceRecordTest.php` | Requirement 5 |
+| `TaxSummaryReportTest` (tambah) | Faktur Pajak aktif dihitung terbit; sesudah ditandai batal dihitung "belum diterbitkan"; pengganti tetap pada masa tanggal faktur; teks petunjuk |
+| `TaxInvoiceAssignmentTest`, `TaxSummaryPostingEngineTest` | Tetap hijau tanpa diubah |
+| `.rtl.test.jsx`: `TaxInvoiceDialog`, `TaxInvoiceCancelDialog`, `TaxInvoicePanel`, tambahan `SalesInvoice/Show`, `PurchaseInvoice/Show` | Isian per mode, bawaan, perkiraan valas, nomor yang diganti, alasan wajib, peringatan SPT, riwayat, tampil/tidaknya menu menurut prop, galat isian |
 
-Kunci baris tidak dapat diuji sungguhan di SQLite (tidak ada `SELECT ... FOR UPDATE`). Yang diuji: pemeriksaan "sudah terbit" dilakukan pada baris yang dibaca ulang di dalam transaksi (panggilan kedua dengan model basi tidak mengambil nomor). Urutan kunci diperiksa lewat review kode.
+Kunci baris tidak bisa diuji sungguhan di SQLite; yang diuji: pemeriksaan dilakukan pada baris yang dibaca ulang di dalam transaksi, dan pelanggaran unik diubah menjadi 422 (dengan menyisipkan nomor yang sama langsung ke tabel sebelum memanggil service).
 
 ## Risiko
 
-1. **Pertanyaan U-FP-2 belum dijawab akuntan.** Bila jawabannya B, task yang ditandai U-FP-2 berubah (lihat bagian di atas). Karena itu Task 0 harus selesai sebelum Task 1.
-2. **Penulisan tanpa hook model** melewati semua hook `saved`. Yang diperiksa 11 Desember 2026: pencarian `observe(`/`ObservedBy` pada model (tidak ada untuk kedua faktur), dan hook `saved` dari trait `LinkModel` (`bootLinkModel`), yang memanggil `HaveTransactionsSyncService::syncFromModel` dan `CommandSearchIndexService::syncFromModel`. Indeks command-search memakai judul dari template judul model (`resolveTemplateTitle`), bukan `$searchScope`; `$searchScope` (yang memuat `tax_invoice_serial_number`) adalah pencarian `LIKE` saat query di `DataTable`, jadi pencarian daftar menurut nomor Faktur Pajak tetap jalan tanpa hook. Belum dipastikan: apakah template judul Sales/Purchase Invoice memuat kolom Faktur Pajak dan apakah `HaveTransactionsSyncService` membaca kolom itu. Task 1.2 memeriksanya; bila ya, service memanggil sinkronisasi itu secara manual sesudah menulis. Hook lain yang kelak ditambahkan tidak ikut terpanggil; docblock menjelaskan alasannya.
-3. **Urutan kunci.** Pemanggil `SettingsService::lockedCurrent()` lain saat ini hanya `ModuleDefaultRulesService` (pengaturan modul, tidak mengunci faktur). Klaim "tidak ada jalur yang mengunci `finance_settings` lalu faktur" diperiksa ulang pada review (Task 6).
-4. **Izin baru** tidak otomatis dimiliki peran yang ada; tanpa pemberian izin, tombol tidak muncul bagi siapa pun selain peran yang mendapat semua izin.
+1. **U-FP-18 terbuka.** Bila akuntan menyatakan nomor pengganti boleh sama dengan nomor lama atau tanggal pengganti wajib dalam masa tertentu, aturan keunikan atau batas tanggal pengganti berubah (migration indeks dan validasi). Task 1.3 bergantung padanya; bagian lain tidak.
+2. **Penulisan tanpa hook model** melewati hook `saved` `LinkModel`. Diperiksa 11 Desember 2026: tidak ada `observe`/`ObservedBy` untuk kedua faktur; indeks command-search memakai template judul (`resolveTemplateTitle`), bukan `$searchScope` (yang adalah pencarian `LIKE` saat query di `DataTable`). Belum dipastikan: isi template judul dan `HaveTransactionsSyncService`; Task 1.2 memeriksanya.
+3. **Urutan kunci.** Pengganti lintas amend mengunci dua faktur; selalu urut id. Pemeriksaan ulang di review (Task 6).
+4. **Data dua tempat** (kolom faktur dan riwayat) bisa tidak sinkron bila ada penulis lain. Penulisnya hanya service ini (dan `assignTaxInvoice`/`recordTaxInvoice` lama yang hanya dipakai tes); `assignTaxInvoice` tidak menulis riwayat, jadi docblock-nya menyatakan tidak untuk aplikasi. Review memeriksa tidak ada pemanggil baru.
+5. **Izin baru** tidak otomatis dimiliki peran yang ada.
