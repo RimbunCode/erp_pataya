@@ -1,0 +1,6 @@
+{
+  "specId": "d5405aec-b39a-4721-86b9-0e579c871ed6",
+  "workflowType": "requirements-first",
+  "specType": "feature",
+  "description": "Pencatatan Faktur Pajak Keluaran (nomor dan tanggal dari Coretax, tandai dibatalkan, catat pengganti) pada Sales Invoice dan Faktur Pajak Masukan pada Purchase Invoice di antarmuka (Finance Fase 5 Task 16; keputusan pemilik produk 11 Desember 2026: buat), supaya kolom tax_invoice_* terisi dan Rekap Pajak tidak lagi menampilkan semua faktur penjualan sebagai 'Faktur Pajak belum diterbitkan'. Tanpa mengubah jurnal atau buku besar."
+}
