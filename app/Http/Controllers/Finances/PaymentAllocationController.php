@@ -37,8 +37,8 @@ class PaymentAllocationController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'openDocuments', 'openCreditTargets', 'preview' => 'select',
-            'applyAdvance', 'allocateCredit', 'reverse' => 'read',
-            default => null,
+            'applyAdvance', 'allocateCredit', 'reverse'     => 'read',
+            default                                         => null,
         };
     }
 
