@@ -29,7 +29,7 @@ Jurnal, buku besar, proyeksi saldo, dan perhitungan Rekap Pajak tidak berubah.
 | `kind` | `normal` / `replacement` |
 | `status` | `active` / `canceled` / `replaced` |
 | `replaces_id` | FK ke baris riwayat yang diganti (nullable) |
-| `dpp_amount`, `ppn_amount` | decimal, salinan nilai saat dicatat (mata uang faktur) |
+| `dpp_amount`, `ppn_amount` | `double`, salinan nilai saat dicatat (mata uang faktur); kosong berarti 0 (keputusan tahap A butir 3, 12 Desember 2026) |
 | `reason` | teks (wajib untuk `canceled`; opsional untuk pengganti) |
 | `recorded_by_id`, `recorded_at` | pencatat |
 | `status_changed_by_id`, `status_changed_at` | penanda batal/diganti |
@@ -70,7 +70,7 @@ Satu service baru (folder `{Domain}/{Feature}`), dipanggil controller. `SalesInv
 - **`record(SalesInvoice, code, serial, date)`** (Requirement 1): kunci baris faktur; `assertCanActOn`; syarat: status pasca-persetujuan dan tidak `canceled` (konstanta status bersama dengan `TaxSummaryBuilder::POST_APPROVAL`, dipindah ke satu tempat), bukan retur, tidak ada baris riwayat `active` (bila ada: pesan "sudah tercatat", tanpa perubahan); tanggal dalam batas (zona `FiscalPeriodService::companyTimezone()`); nomor dinormalkan, format, unik; nilai dari `TaxInvoiceAmounts` dengan jatuhan jumlah item; PPN 0 hanya untuk `07`/`08`. Tulis baris riwayat `normal/active`, lalu kolom `tax_invoice_*` faktur.
 - **`markCanceled(SalesInvoice, reason)`** (Requirement 4.1, 4.2): kunci; `assertCanActOn`; harus ada baris `active`; boleh walau faktur `canceled`. Baris → `canceled` dengan alasan dan pelaku; kolom `tax_invoice_*` faktur dikosongkan (null/0). Faktur yang dibatalkan sesudah itu bisa dicatat Faktur Pajak normal baru (Requirement 4.3).
 - **`recordReplacement(SalesInvoice, code, serial, date, ?reason)`** (Requirement 4.4, 4.5):
-  - Sasaran yang diganti: baris `active` faktur ini; bila tidak ada dan faktur ini hasil amend, baris `active` pada faktur di rantai `amended_from_id` (dicari naik ke akar). Bila tidak ditemukan: 422.
+  - Sasaran yang diganti: baris `active` faktur ini; bila tidak ada dan faktur ini hasil amend, baris `active` pada faktur di rantai `amended_from_id` (dicari naik ke akar; hanya faktur yang lebih awal di keluarga amend yang sama, yaitu akar dan revisi dengan id lebih kecil). Bila tidak ditemukan: 422. Bila lebih dari satu baris `active` ditemukan: 422 `ambiguous_target`, tidak menebak (keputusan tahap A butir 2, 12 Desember 2026).
   - Kunci kedua faktur dengan urutan id agar tidak deadlock. Cabang faktur asal diperiksa dengan `assertCanActOn` juga (faktur hasil amend satu cabang dengan asalnya karena amend menyalin `branch_id`; tetap diperiksa).
   - Faktur tempat pengganti dicatat harus memenuhi syarat status `record` (bukan dibatalkan, pasca-persetujuan, bukan retur).
   - Baris lama → `replaced`; baris baru `replacement/active` dengan `replaces_id`; kolom `tax_invoice_*` faktur ini = pengganti (nilai dihitung dari faktur ini); bila baris lama milik faktur asal, kolom faktur asal dikosongkan.
