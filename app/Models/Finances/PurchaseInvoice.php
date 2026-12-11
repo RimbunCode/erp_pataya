@@ -191,7 +191,7 @@ class PurchaseInvoice extends Model {
      * `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (U-10-2; `InvoiceRateOverride`).
      */
     protected static function extraPermissions(): array {
-        return ['override_exchange_rate'];
+        return ['override_exchange_rate', 'record_tax_invoice'];
     }
 
     protected static function loadRelationsOnShow() {
@@ -321,7 +321,12 @@ class PurchaseInvoice extends Model {
      * @return array<int, string>
      */
     protected function amendExcludedColumns(): array {
-        return ['tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id'];
+        return [
+            'tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id',
+            // Faktur Pajak Masukan menempel pada dokumen asal; nomornya unik, jadi revisi tidak membawanya (spek finance-tax-invoice-issue, Requirement 4.9).
+            'tax_invoice_transaction_code', 'tax_invoice_serial_number', 'tax_invoice_date',
+            'tax_invoice_dpp_amount', 'tax_invoice_ppn_amount', 'tax_invoice_ppnbm_amount',
+        ];
     }
 
     /**

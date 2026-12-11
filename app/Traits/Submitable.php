@@ -277,6 +277,16 @@ trait Submitable {
         return [];
     }
 
+    /**
+     * Nama relasi `HasMany`/`MorphMany` yang tidak boleh disalin ke revisi hasil amend (mis. riwayat yang terikat pada
+     * dokumen asal dan punya indeks unik). Model dapat menimpa; default kosong.
+     *
+     * @return array<int, string>
+     */
+    protected function amendExcludedRelations(): array {
+        return [];
+    }
+
     public function amend($withRelations = true) {
         DB::beginTransaction();
         $this->loadAllRelations(HasMany::class, MorphMany::class);
@@ -316,7 +326,11 @@ trait Submitable {
                 // approval instance, role, permission, ...) sambil memicu hook saved() tiap model
                 // (reindex command-search berantai). Item direplikasi manual di bawah.
                 $newData->save();
+                $excludedRelations = $this->amendExcludedRelations();
                 foreach ($this->getRelations() as $key => $value) {
+                    if (\in_array($key, $excludedRelations, true)) {
+                        continue;
+                    }
                     if ($value instanceof Collection) {
                         $foreignKey = $newData->$key()->getForeignKeyName();
 

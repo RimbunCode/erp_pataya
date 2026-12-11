@@ -30,6 +30,12 @@ class RecordAuditLog {
         // Finance Fase 6: penutupan dan pembukaan kembali tahun buku (Requirement 6, 7.2, 8.4).
         'year_end_closed'   => ['en' => ':user closed this fiscal year',   'id' => ':user telah menutup tahun buku ini'],
         'year_end_reopened' => ['en' => ':user reopened this fiscal year', 'id' => ':user telah membuka kembali tahun buku ini'],
+        // Finance Fase 5 Task 16: Faktur Pajak hasil Coretax dicatat di Sales/Purchase Invoice (spek finance-tax-invoice-issue, Requirement 3.1).
+        'tax_invoice_recorded'       => ['en' => ':user recorded a tax invoice for this',          'id' => ':user telah mencatat Faktur Pajak untuk ini'],
+        'tax_invoice_canceled'       => ['en' => ':user marked the tax invoice of this canceled', 'id' => ':user telah menandai Faktur Pajak ini dibatalkan'],
+        'tax_invoice_replaced'       => ['en' => ':user recorded a replacement tax invoice',       'id' => ':user telah mencatat Faktur Pajak pengganti'],
+        'tax_invoice_input_recorded' => ['en' => ':user recorded the input tax invoice of this',   'id' => ':user telah mencatat Faktur Pajak Masukan untuk ini'],
+        'tax_invoice_input_cleared'  => ['en' => ':user cleared the input tax invoice of this',    'id' => ':user telah mengosongkan Faktur Pajak Masukan ini'],
         // Finance Fase 2: aktivasi dan pensiun Posting Profile (Requirement 2.6).
         'activated' => ['en' => ':user activated this',       'id' => ':user telah mengaktifkan ini'],
         'retired'   => ['en' => ':user retired this',         'id' => ':user telah memensiunkan ini'],
