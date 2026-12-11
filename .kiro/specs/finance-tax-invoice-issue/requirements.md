@@ -194,9 +194,9 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 - Izin baru (`issue_tax_invoice`, `record_tax_invoice`) perlu diberikan ke peran yang membutuhkan; periksa saat implementasi apakah peran bawaan mendapatkannya otomatis.
 - Rentang nomor di Finances Settings tidak lagi diperlukan untuk aksi ini (U-FP-2).
 
-## Keputusan teknis implementasi tahap A (11 Desember 2026): perilaku diimplementasikan, menunggu konfirmasi pemilik produk
+## Keputusan teknis implementasi tahap A (11 Desember 2026): butir 1 sampai 4 DIPUTUSKAN 12 Desember 2026; butir 5 menunggu konfirmasi pemilik produk
 
-Spek diam atau ambigu pada butir berikut; implementasi memilih perilaku teraman. Bila pemilik produk berbeda, ubah di sini dan di kode.
+Spek diam atau ambigu pada butir berikut; implementasi memilih perilaku teraman. **Butir 1 sampai 4 diputuskan pemilik produk 12 Desember 2026 (jawaban langsung di chat, disetujui pemilik produk) dan berlaku sebagai final; alasan: pilihan teraman bila spek diam atau ambigu. Perubahannya kelak mengikuti prosedur perubahan keputusan biasa.** Butir 5 belum termasuk keputusan 12 Desember 2026 dan tetap menunggu konfirmasi.
 
 1. Data lama (nomor di kolom faktur tanpa baris riwayat, mis. dari `assignTaxInvoice`): aksi catat ditolak sebagai "sudah tercatat"; aksi batal dan pengganti ditolak dengan pesan data lama (`no_history`). Tidak ada adopsi otomatis.
 2. Sasaran pengganti pada rantai amend: hanya faktur yang lebih awal di keluarga amend yang sama (akar dan revisi dengan id lebih kecil). Bila lebih dari satu Faktur Pajak aktif ditemukan, ditolak (`ambiguous_target`), tidak menebak.
