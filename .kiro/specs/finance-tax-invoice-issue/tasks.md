@@ -110,3 +110,10 @@ Urutan pengerjaan:
 - 3.3 (pilihan dicatat): tidak ada kolom turunan baru. Daftar memakai kolom `tax_invoice_serial_number`, `tax_invoice_date`, `tax_invoice_transaction_code` yang sudah terdaftar di model kedua faktur dan saringan kosong/tidak kosong yang sudah ada di `FilterItem2` (kolom nomor kosong = belum ada Faktur Pajak).
 - 3.4: `lang/id/finances/taxInvoice.php`, `lang/en/finances/taxInvoice.php` (satu tempat dengan pesan backend; design 3.4 disesuaikan).
 - 3.5: `Components/TaxInvoice/TaxInvoiceDialog.rtl.test.jsx`, `TaxInvoiceCancelDialog.rtl.test.jsx`, `TaxInvoicePanel.rtl.test.jsx`, tambahan di `SalesInvoice/Show.rtl.test.jsx`, `PurchaseInvoice/Show.rtl.test.jsx`, `Report/TaxSummary.rtl.test.jsx`.
+
+### Perbaikan review p5r16 (11 Desember 2026)
+
+- I-1: `app/Services/Finances/TaxInvoice/TaxInvoicePanel.php` (hari bisnis untuk tanggal masukan). Tes: `tests/Feature/Finances/TaxInvoice/TaxInvoicePanelTest.php`.
+- I-2: `app/Models/Finances/SalesInvoiceTaxInvoice.php` (`GuardsInvoiceChildLookup`, `templateLink()`; dua method kustom dihapus). Tes: `SalesTaxInvoiceLookupTest.php`.
+- M-1: `TaxInvoicePanel.php` (`can_replace` memeriksa cabang faktur sasaran). Tes di `TaxInvoicePanelTest.php`.
+- M-2: komentar alasan di `SalesInvoiceTaxInvoiceService::lockFamily()`.

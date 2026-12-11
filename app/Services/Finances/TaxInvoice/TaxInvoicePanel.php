@@ -5,6 +5,7 @@ namespace App\Services\Finances\TaxInvoice;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceTaxInvoice;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Illuminate\Database\Eloquent\Model;
@@ -34,9 +35,11 @@ class TaxInvoicePanel {
         $eligible  = $this->sales->isRecordable($invoice);
         $target    = $permitted && $eligible ? $this->sales->replacementTarget($invoice) : ['entry' => null, 'invoice' => null, 'ambiguous' => false];
 
-        $canRecord  = $permitted && $eligible && $own === null && ! $hasLegacy;
-        $canCancel  = $permitted && $own !== null;
-        $canReplace = $permitted && $eligible && $target['entry'] !== null;
+        $canRecord = $permitted && $eligible && $own === null && ! $hasLegacy;
+        $canCancel = $permitted && $own !== null;
+        // Faktur sasaran pada rantai amend bisa berada di cabang yang tidak dapat dijangkau; service menolaknya, jadi menu tidak ditawarkan.
+        $targetReachable = $target['invoice'] === null || app(FinanceBranchAccess::class)->canAccess($target['invoice']->branch_id);
+        $canReplace      = $permitted && $eligible && $target['entry'] !== null && $targetReachable;
 
         $history = SalesInvoiceTaxInvoice::query()
             ->with(self::RELATIONS)
@@ -94,7 +97,8 @@ class TaxInvoicePanel {
             'active' => $recorded ? [
                 'serial_number'    => $invoice->tax_invoice_serial_number,
                 'transaction_code' => $invoice->tax_invoice_transaction_code,
-                'tax_invoice_date' => $invoice->tax_invoice_date?->toDateString(),
+                // Kolom disimpan sebagai awal hari zona perusahaan dalam zona simpan: kembalikan ke hari bisnisnya.
+                'tax_invoice_date' => $invoice->tax_invoice_date === null ? null : app(FiscalPeriodService::class)->businessDay($invoice->tax_invoice_date),
                 'dpp_amount'       => $invoice->tax_invoice_dpp_amount,
                 'ppn_amount'       => $invoice->tax_invoice_ppn_amount,
             ] : null,

@@ -203,3 +203,11 @@ Spek diam atau ambigu pada butir berikut; implementasi memilih perilaku teraman.
 3. Kolom uang riwayat (`dpp_amount`, `ppn_amount`) bertipe `double`, sama dengan kolom `tax_invoice_*` pada faktur. Pada faktur, kolom uang tidak boleh null: "kosong" berarti 0, sedangkan kode, nomor, dan tanggal null.
 4. Faktur Pajak Masukan: tanggal tidak dibatasi bawah (hanya tidak boleh sesudah hari ini menurut zona waktu perusahaan) dan tidak ada aturan PPN nol hanya untuk kode 07/08 (aturan itu hanya untuk keluaran).
 5. Galat keadaan (status, retur, sudah tercatat, tidak ada yang aktif, cabang) dilaporkan pada kunci `tax_invoice`; galat isian pada kunci isiannya.
+
+## Perbaikan hasil review p5r16 (11 Desember 2026)
+
+Sesuai spek; dicatat agar reviewer berikutnya tidak menemukannya lagi.
+
+1. Tanggal Faktur Pajak Masukan pada prop `taxInvoice` dikembalikan ke hari bisnis zona perusahaan (`FiscalPeriodService::businessDay`), karena kolom disimpan sebagai awal hari zona perusahaan dalam zona simpan. Tanpa itu, tampilan dan isian awal dialog "ubah" mundur sehari dan bergeser setiap kali disimpan.
+2. Riwayat Faktur Pajak pada lookup generik dijaga `GuardsInvoiceChildLookup` (`$parentRelation = 'salesInvoice'`): izin `select` dan batas cabang mengikuti Sales Invoice induk, dan izin "hanya milik sendiri" ditolak untuk baris anak (keputusan 10 Desember 2026 untuk baris anak faktur).
+3. Aksi "Catat pengganti" tidak ditawarkan di layar bila faktur sasaran pada rantai amend berada di cabang yang tidak dapat dijangkau pengguna (server sudah menolaknya).

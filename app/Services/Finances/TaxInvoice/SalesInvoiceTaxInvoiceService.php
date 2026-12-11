@@ -191,6 +191,8 @@ class SalesInvoiceTaxInvoiceService {
      * @return Collection<string, SalesInvoice>
      */
     private function lockFamily(SalesInvoice $invoice): Collection {
+        // Daftar keluarga dibaca sebelum dikunci, tetapi aman: sasaran penggantian ditentukan ulang (`resolveTarget`) dari baris
+        // yang sudah terkunci, dan revisi yang muncul sesudah pembacaan ini ber-id lebih besar sehingga bukan sasaran.
         $ids = [(string) $invoice->getKey(), ...$this->earlierFamilyIds($invoice)];
         sort($ids);
 

@@ -4,6 +4,7 @@ namespace App\Models\Finances;
 
 use App\Models\Model;
 use App\Models\User\User;
+use App\Traits\GuardsInvoiceChildLookup;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -15,11 +16,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * `active` itu dan itulah yang dibaca Rekap Pajak.
  *
  * Hanya `SalesInvoiceTaxInvoiceService` yang menulis (`forceCreate()`/query builder). Tidak memakai `DataTable` dan tidak
- * punya entri izin sendiri; seperti `FiscalPeriodTransition`, lookup generiknya dijaga lewat
- * `lookupRequiresSelectPermission()` dan mengikuti izin `select` `SalesInvoice`.
+ * punya entri izin sendiri; lookup generiknya dijaga `GuardsInvoiceChildLookup` (izin `select` dan batas cabang
+ * Sales Invoice induknya, seperti baris faktur).
  */
 class SalesInvoiceTaxInvoice extends Model {
-    use HasUlids;
+    use GuardsInvoiceChildLookup, HasUlids;
+
+    /** Lookup generik mengikuti izin dan batas cabang Sales Invoice induk (nomor, alasan, dan pelaku tidak bocor). */
+    public static $parentRelation = 'salesInvoice';
 
     public const KIND_NORMAL      = 'normal';
     public const KIND_REPLACEMENT = 'replacement';
@@ -31,6 +35,13 @@ class SalesInvoiceTaxInvoice extends Model {
     protected $guarded = ['*'];
 
     public string $translateKey = 'finances.salesInvoice';
+
+    /**
+     * Label baris pada lookup generik (`ModelController` memanggilnya untuk model apa pun yang dicari berdasarkan id).
+     */
+    public static function templateLink(): string {
+        return ':serial_number';
+    }
 
     /**
      * @return array<string, string>
@@ -63,20 +74,5 @@ class SalesInvoiceTaxInvoice extends Model {
 
     public function statusChangedBy(): BelongsTo {
         return $this->belongsTo(User::class, 'status_changed_by_id');
-    }
-
-    /**
-     * Lookup generik (`ModelController`) wajib memeriksa izin: nomor Faktur Pajak, alasan, dan pelaku tidak boleh bocor
-     * tanpa izin. Model ini tidak punya entri izin sendiri, jadi mengikuti izin `select` `SalesInvoice`.
-     */
-    public static function lookupRequiresSelectPermission(): bool {
-        return true;
-    }
-
-    /**
-     * @return class-string
-     */
-    public static function lookupPermissionModel(): string {
-        return SalesInvoice::class;
     }
 }
