@@ -215,6 +215,59 @@ class PaymentAllocationHttpTest extends TestCase {
             ->assertJsonPath('errors', ['allocations.0.id' => __('core/form.branchDisabled')]);
     }
 
+    public function test_the_payment_form_of_the_main_branch_user_hides_invoices_of_a_disabled_branch_but_keeps_those_without_branch(): void {
+        $this->enableSettlement();
+        $closed   = Branch::create(['name' => 'Cabang Tutup', 'code' => 'CT']);
+        $inClosed = $this->moveToBranch($this->bookedSalesInvoice(300, null, null), $closed);
+        $inOther  = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $noBranch = $this->bookedSalesInvoice(100, null, null);
+        $closed->forceFill(['is_disabled' => true])->save();
+        DB::table('sales_invoices')->where('id', $noBranch->id)->update(['branch_id' => null]);
+
+        $response = $this->http()->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk();
+
+        $this->assertEqualsCanonicalizing([$inOther->id, $noBranch->id], array_column($response->json('documents'), 'id'));
+        $this->assertNotContains($inClosed->id, array_column($response->json('documents'), 'id'));
+        $response->assertJsonPath('total_outstanding_base', '300.0000');
+    }
+
+    public function test_the_payment_form_of_a_user_without_a_chosen_branch_lists_the_invoices_of_the_branches_he_owns(): void {
+        // Aturan "dapat menjangkau" (11 Desember 2026) tidak bergantung pada cabang terpilih, sama dengan jalur simpan;
+        // dialog uang muka tetap gagal-tertutup (U-10-7) karena aksinya memeriksa cabang aktif.
+        $this->enableSettlement();
+        $mine    = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $this->otherBranch);
+        $foreign = $this->bookedSalesInvoice(400, null, null);
+        $user    = $this->branchUser($this->otherBranch);
+        $payload = $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $mine->id, 'amount' => 200]]]);
+
+        $this->assertSame([$mine->id], array_column($this->http(user: $user)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk()->json('documents'), 'id'));
+        $this->assertNotContains($foreign->id, array_column($this->http(user: $user)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->json('documents'), 'id'));
+        $this->http(user: $user)->postJson('/paymentAllocations/preview', $payload)->assertOk()->assertJsonPath('errors', []);
+        $this->http(user: $user)->getJson($this->openDocumentsUrl())->assertOk()->assertJsonPath('documents', []);
+    }
+
+    public function test_the_payment_form_of_a_user_without_any_branch_stays_empty_and_refused(): void {
+        $this->enableSettlement();
+        $invoice      = $this->bookedSalesInvoice(200, null, null);
+        $unaffiliated = User::factory()->create();
+
+        $this->http(user: $unaffiliated)->getJson($this->openDocumentsUrl(['across_branches' => 1]))->assertOk()->assertJsonPath('documents', []);
+        $this->http(user: $unaffiliated)->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $invoice->id, 'amount' => 200]]]))->assertForbidden();
+    }
+
+    public function test_the_preview_tells_an_owner_that_the_branch_of_the_invoice_is_disabled(): void {
+        $this->enableSettlement();
+        $closed  = Branch::create(['name' => 'Cabang Tutup', 'code' => 'CT']);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(200, null, null), $closed);
+        $owner   = $this->branchOwner($closed, $this->otherBranch);
+        $closed->forceFill(['is_disabled' => true])->save();
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])
+            ->postJson('/paymentAllocations/preview', $this->previewPayload(['paid_amount' => 200, 'allocations' => [['id' => $invoice->id, 'amount' => 200]]]))
+            ->assertOk()
+            ->assertJsonPath('errors', ['allocations.0.id' => __('core/form.branchDisabled')]);
+    }
+
     public function test_the_advance_dialog_list_still_follows_the_active_branch(): void {
         $this->enableSettlement();
         [$active, $second] = $this->reachBranches();

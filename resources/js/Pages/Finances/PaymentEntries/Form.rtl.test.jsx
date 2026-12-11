@@ -497,6 +497,14 @@ describe("PaymentEntries Form", () => {
       );
     });
 
+    it("kotak faktur mencari di semua cabang yang dapat dijangkau (opt-in lookup)", () => {
+      renderSchedules();
+
+      expect(paymentablePropsSpy.mock.calls.at(-1)[0].includeGlobalBranch).toBe(
+        true,
+      );
+    });
+
     it("tabel jadwal memuat jumlah, dibayar, nota kredit, dan sisa secara hanya baca", () => {
       const columns = renderSchedules().filter((column) =>
         amountColumns.includes(column.name),

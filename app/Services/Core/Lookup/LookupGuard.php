@@ -2,6 +2,8 @@
 
 namespace App\Services\Core\Lookup;
 
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Scopes\DataTableScope;
 use App\Services\Core\PermissionChecker;
 use App\Services\Report\ReportAccess;
@@ -21,10 +23,36 @@ use Illuminate\Http\Request;
 final class LookupGuard {
     private const ATTRIBUTE = 'genericLookup';
 
+    /** Atribut request: kelas faktur yang boleh dicari lintas cabang yang dapat dijangkau (kotak "Faktur" form Payment Entry). */
+    private const ACROSS_BRANCHES = 'acrossBranchesLookup';
+
+    /** Faktur yang mendukung opt-in `includeGlobalBranch` lintas cabang yang dapat dijangkau. */
+    private const ACROSS_BRANCHES_MODELS = [SalesInvoice::class, PurchaseInvoice::class];
+
     public static function activate(Request $request): void {
         $request->attributes->set(self::ATTRIBUTE, true);
         // Form Request adalah salinan: scope model membaca request milik container.
         request()->attributes->set(self::ATTRIBUTE, true);
+    }
+
+    /**
+     * Opt-in form Payment Entry (keputusan pemilik produk 11 Desember 2026): lookup Sales Invoice atau Purchase Invoice yang
+     * meminta `includeGlobalBranch` mencari di semua cabang yang dapat dijangkau pengguna (`FinanceBranchAccess`), bukan
+     * hanya cabang aktif, sama dengan daftar alokasi dan jalur simpan. Hanya untuk model yang diminta langsung dan dua
+     * jenis faktur itu; model lain mengabaikannya. Izin dan batas dokumen lain tidak berubah, dan himpunan cabangnya tidak
+     * pernah melampaui cabang milik pengguna (atau semua cabang bagi pengguna cabang utama).
+     */
+    public static function authorizeAcrossBranches(Request $request, string $model): void {
+        $allowed = $request->boolean('includeGlobalBranch') && \in_array($model, self::ACROSS_BRANCHES_MODELS, true)
+            && $request->input('model') === $model && $request->user() !== null;
+        $value = $allowed ? $model : null;
+        $request->attributes->set(self::ACROSS_BRANCHES, $value);
+        request()->attributes->set(self::ACROSS_BRANCHES, $value);
+    }
+
+    /** Apakah query faktur ini memakai aturan "dapat menjangkau" (opt-in sah pada request lookup ini). */
+    public static function acrossBranchesFor(string $model): bool {
+        return request()->attributes->get(self::ACROSS_BRANCHES) === $model;
     }
 
     /** Apakah request ini sedang menjalankan endpoint lookup umum (setelah `activate()`). */

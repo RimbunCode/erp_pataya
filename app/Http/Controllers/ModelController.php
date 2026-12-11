@@ -574,6 +574,7 @@ class ModelController extends Controller {
         $search                 = $isCache ? '' : ($request->search ?? '');
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $model);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
+        LookupGuard::authorizeAcrossBranches($request, $model);
         $template = $model::templateLink();
         // Ekstrak daftar atribut dari template
         preg_match_all('/:((\w[\w]+{:[\w]+})|(\w[\w.]*))/', $template, $matches);
@@ -1154,6 +1155,7 @@ class ModelController extends Controller {
         $this->enforceSelectForGuardedLookup($request, $target);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $target);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
+        LookupGuard::authorizeAcrossBranches($request, $target);
         $columns       = $target::getColumns(1);
         $showedColumns = $request->columns ?? [];
 

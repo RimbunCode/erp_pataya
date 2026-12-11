@@ -45,6 +45,14 @@ trait LimitsFinanceBranch {
      * @param  Builder<Model>  $query
      */
     public static function constrainFinanceBranch(Builder $query): void {
-        app(FinanceBranchAccess::class)->scope($query, $query->getModel()->getTable() . '.' . static::getBranchColumn());
+        $column = $query->getModel()->getTable() . '.' . static::getBranchColumn();
+        // Opt-in kotak "Faktur" form Payment Entry (`LookupGuard::authorizeAcrossBranches`): cabang yang dapat dijangkau.
+        if (LookupGuard::acrossBranchesFor($query->getModel()::class)) {
+            app(FinanceBranchAccess::class)->scopeReachable($query, $column);
+
+            return;
+        }
+
+        app(FinanceBranchAccess::class)->scope($query, $column);
     }
 }

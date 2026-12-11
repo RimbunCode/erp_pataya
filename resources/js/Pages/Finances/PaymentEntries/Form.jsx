@@ -484,6 +484,9 @@ export default function Form() {
                         ? "App\\Models\\Finances\\PurchaseInvoice"
                         : null
                   }
+                  // Faktur semua cabang yang dapat dijangkau, sama dengan daftar
+                  // alokasi dan jalur simpan (bukan hanya cabang aktif).
+                  includeGlobalBranch
                   disabledAddButton={true}
                   fields={[
                     "payment_schedules.due_date",
