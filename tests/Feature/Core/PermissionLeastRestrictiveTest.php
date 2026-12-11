@@ -104,6 +104,18 @@ class PermissionLeastRestrictiveTest extends TestCase {
         $this->assertFalse(Supplier::_checkPermission('read'));
     }
 
+    public function test_an_array_of_actions_means_any_so_one_unrestricted_grant_lifts_the_limit_for_that_check(): void {
+        // Peran penuh hanya memberi `create`; peran hanya-milik-sendiri memberi `write`. Untuk daftar aksi (any) ada
+        // pemberi aksi tanpa batas, jadi tidak dibatasi; untuk `write` tunggal tetap dibatasi.
+        Session::put(['permissions' => [Supplier::class => [0 => [
+            ['model' => Supplier::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['create' => true, 'write' => false]],
+            ['model' => Supplier::class, 'level' => 0, 'only_creator' => true, 'permissions' => ['write' => true]],
+        ]]]]);
+
+        $this->assertFalse(Supplier::_checkPermission(['write', 'create']));
+        $this->assertTrue(Supplier::_checkPermission('write'));
+    }
+
     public function test_the_helper_still_aborts_with_403_when_no_entry_grants_the_action(): void {
         foreach ([[false], [true], [false, true], [true, false]] as $flags) {
             Session::put($this->permissions($flags, ['select' => true, 'delete' => false]));
