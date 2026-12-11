@@ -79,6 +79,22 @@ class TaxInvoicePanelTest extends TestCase {
         $this->assertNull($panel['replace_target']);
     }
 
+    public function test_replace_is_offered_to_a_branch_limited_user_when_source_and_revision_are_in_their_branch(): void {
+        [$limited, $own] = $this->limitedTaxUser();
+        $original        = $this->taxSalesInvoice(['branch_id' => $own->id]);
+        $this->seedActiveTaxInvoice($original, '010.000-26.00000001');
+        $revision = $original->fresh()->amend();
+        DB::table('sales_invoices')->where('id', $revision->id)->update([
+            'branch_id' => $own->id, 'status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00',
+        ]);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], user: $limited, currentBranch: $own->id);
+        $panel = app(TaxInvoicePanel::class)->forSales(SalesInvoice::query()->findOrFail($revision->id));
+
+        $this->assertTrue($panel['can_replace']);
+        $this->assertSame('010.000-26.00000001', $panel['replace_target']['serial_number']);
+    }
+
     public function test_replace_is_offered_when_the_amend_source_is_reachable(): void {
         $original = $this->taxSalesInvoice();
         $this->seedActiveTaxInvoice($original, '010.000-26.00000001');
