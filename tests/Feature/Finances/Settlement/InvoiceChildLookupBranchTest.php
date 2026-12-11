@@ -390,11 +390,16 @@ class InvoiceChildLookupBranchTest extends TestCase {
     }
 
     public function test_schedules_requested_through_an_invoice_without_select_on_it_are_not_returned(): void {
-        // Izin hanya atas dokumen lain: jadwal faktur tersaring walau fakturnya sendiri tidak dijaga izin lookup.
-        $response = $this->http($this->user, $this->branch->id, [SalesInvoice::class => self::SELECT, PaymentSchedule::class => self::SELECT])
-            ->postJson(route('model'), ['model' => PurchaseInvoice::class, 'id' => $this->purchaseA->id, 'with' => ['paymentSchedules']])->assertOk();
+        // Izin hanya atas dokumen lain. Diubah 11 Desember 2026 (butir E(3), pemilik produk "Wajibkan izin select"): faktur
+        // sendiri kini juga dijaga izin lookup, jadi permintaan langsung atas faktur tanpa izin dijawab 403 (sebelumnya 200
+        // dengan jadwal kosong). Pengetatan; jadwal faktur tanpa izin tetap tidak keluar lewat pemilih jadwal.
+        $grants = [SalesInvoice::class => self::SELECT, PaymentSchedule::class => self::SELECT];
+        $this->http($this->user, $this->branch->id, $grants)
+            ->postJson(route('model'), ['model' => PurchaseInvoice::class, 'id' => $this->purchaseA->id, 'with' => ['paymentSchedules']])->assertForbidden();
 
-        $this->assertSame([], $response->json('payment_schedules') ?? []);
+        $ids = array_column($this->http($this->user, $this->branch->id, $grants)->postJson(route('model'), ['model' => PaymentSchedule::class])->assertOk()->json('data'), 'id');
+        $this->assertContains($this->schedule['salesA'], $ids);
+        $this->assertNotContains($this->schedule['purchaseA'], $ids);
     }
 
     // ---- Biaya query ----------------------------------------------------------------------------------------------

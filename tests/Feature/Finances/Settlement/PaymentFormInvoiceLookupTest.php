@@ -162,12 +162,14 @@ class PaymentFormInvoiceLookupTest extends TestCase {
         $this->assertSame([], $this->listed(User::factory()->create(), null, ['includeGlobalBranch' => true]));
     }
 
-    public function test_the_opt_in_without_select_permission_on_the_invoice_falls_back_to_the_active_branch(): void {
+    /**
+     * Diubah 11 Desember 2026 (butir E(3), pemilik produk "Wajibkan izin select"): pemilih faktur kini ditolak 403 tanpa izin
+     * `select` (sebelumnya kembali ke cabang aktif). Pengetatan, bukan pelonggaran; lihat `InvoicePickerSelectPermissionTest`.
+     */
+    public function test_the_opt_in_without_select_permission_on_the_invoice_is_forbidden(): void {
         foreach ([[SalesOrder::class => self::SELECT], [SalesInvoice::class => ['read' => true]]] as $grants) {
-            $response = $this->http($this->owner, $this->branchA->id, $grants)
-                ->postJson(route('model'), ['model' => SalesInvoice::class, 'includeGlobalBranch' => true])->assertOk();
-
-            $this->assertSame([$this->salesA->id], array_column($response->json('data'), 'id'));
+            $this->http($this->owner, $this->branchA->id, $grants)
+                ->postJson(route('model'), ['model' => SalesInvoice::class, 'includeGlobalBranch' => true])->assertForbidden();
         }
     }
 
@@ -184,8 +186,9 @@ class PaymentFormInvoiceLookupTest extends TestCase {
 
         // Cabang B milik pengguna dan dibuatnya sendiri; cabang A bukan buatannya; cabang C bukan cabangnya.
         $this->assertSame([$this->salesB->id], $ids(['includeGlobalBranch' => true]));
-        // Tanpa opt-in perilaku lookup tidak berubah (cabang aktif).
-        $this->assertSame([$this->salesA->id], $ids([]));
+        // Tanpa opt-in tetap cabang aktif. Diubah 11 Desember 2026 (butir E(3)): izin "hanya milik sendiri" kini juga berlaku di
+        // lookup biasa, jadi faktur cabang aktif yang bukan buatannya tidak keluar (sebelumnya keluar karena izinnya tidak dihitung).
+        $this->assertSame([], $ids([]));
     }
 
     public function test_the_opt_in_through_select_data_lists_invoices_of_every_reachable_branch(): void {
