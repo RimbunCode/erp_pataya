@@ -239,8 +239,12 @@ class PaymentAllocationHttpTest extends TestCase {
         $outside = $this->branchUser($this->otherBranch);
         $session = ['currentBranch' => $this->otherBranch->id];
 
-        $this->http(user: $outside, session: $session)->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
-            ->assertSessionHasErrors(['allocations.0.id' => trans('finances/paymentEntry.errors.document_branch_forbidden', [], 'en')]);
+        // Aturan "dapat menjangkau" (11 Desember 2026): galat seragam `exists`, sama persis dengan id yang tidak ada.
+        $unreachable = $this->http(user: $outside, session: $session)->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]));
+        $unreachable->assertSessionHasErrors('allocations.0.id');
+        $missing = $this->http(user: $outside, session: $session)->post('/paymentEntries', $this->storePayload(700, [['id' => (string) Str::ulid(), 'amount' => 700]]));
+        $this->assertSame($missing->baseResponse->getSession()->get('errors')->get('allocations.0.id'), $unreachable->baseResponse->getSession()->get('errors')->get('allocations.0.id'));
+        $this->assertNotSame(trans('finances/paymentEntry.errors.document_branch_forbidden', [], 'en'), $unreachable->baseResponse->getSession()->get('errors')->first('allocations.0.id'));
 
         $linked = $this->storePayload(700, []);
         unset($linked['partyable']);
@@ -248,6 +252,89 @@ class PaymentAllocationHttpTest extends TestCase {
             // Pemilik faktur tidak terisi otomatis untuk faktur yang tidak boleh diakses.
             ->assertSessionHasErrors(['paymentable.id', 'partyable']);
         $this->assertSame(0, PaymentEntry::query()->count());
+    }
+
+    // ---- Cabang Payment Entry mengikuti faktur yang dibayar (keputusan pemilik produk 11 Desember 2026) -----------------
+
+    private function branchOwner(Branch ...$branches): User {
+        $user = User::factory()->create();
+        foreach ($branches as $branch) {
+            $user->branches()->attach($branch->id);
+        }
+        $user->forceFill(['default_branch_id' => $branches[0]->id])->save();
+
+        return $user;
+    }
+
+    public function test_an_owner_of_two_branches_pays_an_invoice_of_the_inactive_branch_and_follows_it(): void {
+        $this->enableSettlement();
+        $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+
+        $this->http(user: $this->branchOwner($this->otherBranch, $active), session: ['currentBranch' => $active->id])
+            ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('currentBranch', $this->otherBranch->id)
+            ->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang Lain']));
+
+        $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
+    }
+
+    public function test_the_main_branch_user_on_a_normal_branch_follows_the_branch_of_the_invoice(): void {
+        $this->enableSettlement();
+        $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+
+        $this->http(session: ['currentBranch' => $active->id])
+            ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('currentBranch', $this->otherBranch->id);
+
+        $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
+    }
+
+    public function test_saving_a_draft_again_with_an_invoice_of_another_reachable_branch_moves_the_payment_to_that_branch(): void {
+        $this->enableSettlement();
+        $second = Branch::create(['name' => 'Cabang Kedua', 'code' => 'CK2']);
+        $first  = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $later  = $this->moveToBranch($this->bookedSalesInvoice(500, null, null), $second);
+        $owner  = $this->branchOwner($this->otherBranch, $second);
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->post('/paymentEntries', $this->storePayload(700, [['id' => $first->id, 'amount' => 700]]))->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->withoutGlobalScopes()->sole();
+        $this->assertSame($this->otherBranch->id, $draft->branch_id);
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->put("/paymentEntries/{$draft->id}", $this->storePayload(500, [['id' => $later->id, 'amount' => 500]]))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('currentBranch', $second->id);
+
+        $this->assertSame($second->id, $draft->fresh()->branch_id);
+    }
+
+    public function test_saving_a_draft_again_without_an_invoice_keeps_its_stored_branch(): void {
+        $this->enableSettlement();
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+        $owner   = $this->branchOwner($this->otherBranch);
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->withoutGlobalScopes()->sole();
+
+        $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->put("/paymentEntries/{$draft->id}", $this->storePayload(300, []))->assertSessionHasNoErrors();
+
+        $this->assertSame($this->otherBranch->id, $draft->fresh()->branch_id);
+    }
+
+    public function test_an_invoice_of_a_disabled_branch_is_refused_for_every_user_with_a_clear_message(): void {
+        $this->enableSettlement();
+        $closed  = Branch::create(['name' => 'Cabang Tutup', 'code' => 'CT']);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $closed);
+        $closed->forceFill(['is_disabled' => true])->save();
+        $payload = $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]);
+
+        foreach ([$this->user, $this->branchOwner($this->otherBranch, $closed)] as $user) {
+            $this->http(user: $user)->post('/paymentEntries', $payload)->assertSessionHasErrors(['allocations.0.id' => __('core/form.branchDisabled')]);
+        }
+        $this->assertSame(0, PaymentEntry::query()->withoutGlobalScopes()->count());
     }
 
     public function test_approval_and_cancellation_check_the_branch_of_the_acting_user(): void {

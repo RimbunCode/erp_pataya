@@ -28,6 +28,8 @@ return [
     ],
     'branchChoose'         => 'Choose one of your branches first (branch menu), then repeat this action.',
     'branchConflict'       => 'The referenced documents belong to different branches. A document can only be created from documents of one branch.',
+    'branchDisabled'       => 'The branch of the referenced document has been disabled, so the derived document cannot be created or changed.',
+    'branchSwitched'       => 'The document was saved in branch :branch. Your active branch was switched to :branch.',
     'select'               => 'Select',
     'select.placeholder'   => 'Select an option',
     'all'                  => 'All',

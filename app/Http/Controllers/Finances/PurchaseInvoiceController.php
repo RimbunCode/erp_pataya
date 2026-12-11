@@ -156,6 +156,7 @@ class PurchaseInvoiceController extends Controller {
         $purchaseInvoice = $this->service->create($data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseInvoice->branch_id);
 
         return redirect()->route('purchaseInvoices.show', $purchaseInvoice)->with('id', $purchaseInvoice->id);
     }
@@ -191,18 +192,15 @@ class PurchaseInvoiceController extends Controller {
      */
     public function update(PurchaseInvoiceRequest $request, PurchaseInvoice $purchaseInvoice) {
         $data = $request->validated();
-        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang, lalu diturunkan ulang dari
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang; service menurunkan ulang cabang dari
         // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
-        $referenceBranch = app(DerivedDocumentBranch::class)->forPurchaseInvoice($data);
-        if ($referenceBranch !== null) {
-            $data['derived_branch_id'] = $referenceBranch;
-        }
         DB::beginTransaction();
 
         $so = $this->service->update($purchaseInvoice, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($so->branch_id);
 
         return redirect()->back();
     }

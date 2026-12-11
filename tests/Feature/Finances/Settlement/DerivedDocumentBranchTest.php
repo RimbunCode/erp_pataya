@@ -422,4 +422,58 @@ class DerivedDocumentBranchTest extends TestCase {
         $this->assertNull($this->derived->forPaymentEntry(['payment_type' => 'receive', 'party_type' => 'customer']));
         $this->assertNull($this->derived->forPaymentEntry(['payment_type' => 'internal_transfer', 'paymentable' => ['id' => $this->document('sales_invoices', $this->branchB)]]));
     }
+
+    // ---- Putaran perbaikan kedua: cabang nonaktif untuk semua (M-4) dan satu penilaian per cabang (M-3) ---------------------
+
+    public function test_a_disabled_branch_is_refused_for_the_main_branch_user_too_with_a_clear_message(): void {
+        $this->actAs('main');
+        $po = $this->purchaseOrder($this->branchA);
+        $this->branchA->forceFill(['is_disabled' => true])->save();
+
+        try {
+            $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $po]]);
+            $this->fail('Cabang nonaktif harus ditolak bagi pengguna cabang utama.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['purchase_order.id' => [__('core/form.branchDisabled')]], $e->errors());
+        }
+    }
+
+    public function test_a_disabled_branch_the_limited_user_owns_gets_the_clear_message_and_one_they_do_not_own_gets_the_uniform_error(): void {
+        $this->actAs('limited', $this->branchB, [$this->branchA, $this->branchB]);
+        $owned = $this->purchaseOrder($this->branchA);
+        $this->branchA->forceFill(['is_disabled' => true])->save();
+
+        try {
+            $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $owned]]);
+            $this->fail('Cabang nonaktif harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('core/form.branchDisabled')], $e->errors()['purchase_order.id']);
+        }
+
+        $this->actAs('limited', $this->branchB, [$this->branchB]);
+        try {
+            $this->derived->forPurchaseReceipt(['purchase_order' => ['id' => $owned]]);
+            $this->fail('Cabang nonaktif yang bukan miliknya harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertNotSame([__('core/form.branchDisabled')], $e->errors()['purchase_order.id']);
+        }
+    }
+
+    public function test_the_reachability_of_a_branch_is_judged_once_however_many_rows_refer_to_it(): void {
+        $this->actAs('limited', $this->branchB, [$this->branchA, $this->branchB]);
+        $po   = $this->purchaseOrder($this->branchA);
+        $rows = [];
+        foreach (range(1, 12) as $unused) {
+            $rows[] = ['purchase_order_item_id' => $this->line('purchase_order_items', 'purchase_order_id', $po)];
+        }
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->assertSame($this->branchA->id, $this->derived->forPurchaseReceipt(['items' => $rows]));
+        $branchQueries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "branches"'))->count();
+        DB::disableQueryLog();
+
+        // Ditentukan oleh jumlah cabang berbeda yang dirujuk (satu), bukan jumlah baris (12).
+        $this->assertLessThanOrEqual(4, $branchQueries);
+    }
 }

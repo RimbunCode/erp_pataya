@@ -125,11 +125,10 @@ class DerivedBranchControllersTest extends TestCase {
         $recorder        = new \stdClass;
         $recorder->calls = [];
         $this->mock($service, function ($mock) use ($model, $recorder): void {
-            $make = fn (): Model => (new $model)->forceFill(['id' => (string) Str::ulid()]);
-            $mock->shouldReceive('create')->andReturnUsing(function (array $data) use ($recorder, $make): Model {
+            $mock->shouldReceive('create')->andReturnUsing(function (array $data) use ($recorder, $model): Model {
                 $recorder->calls[] = $data;
 
-                return $make();
+                return (new $model)->forceFill(['id' => (string) Str::ulid(), 'branch_id' => $data['branch_id'] ?? null]);
             });
             $mock->shouldReceive('update')->andReturnUsing(function (Model $document, array $data, mixed ...$rest) use ($recorder): Model {
                 $recorder->calls[] = [...$data, '_extra' => $rest];
@@ -139,6 +138,77 @@ class DerivedBranchControllersTest extends TestCase {
         });
 
         return $recorder;
+    }
+
+    private function ownerOfBoth(): User {
+        $user = $this->limitedUser($this->branchA);
+        $user->branches()->attach($this->branchB->id);
+
+        return $user;
+    }
+
+    // ---- Pindah cabang aktif otomatis setelah simpan (I-2, keputusan 11 Desember 2026) ----------------------------------
+
+    /**
+     * Satu permintaan per kasus: `DeliveryNoteController::store` memanggil `DB::rollBack()` pada galat.
+     *
+     * @return array<string, array{0: string, 1: string, 2: string, 3: array<string, mixed>}>
+     */
+    public static function storesOfDerivedDocuments(): array {
+        return [
+            'sales invoice'    => ['salesInvoices.store', SalesInvoiceService::class, 'sales_orders', ['sales_order' => ['id' => '@ref']]],
+            'purchase invoice' => ['purchaseInvoices.store', PurchaseInvoiceService::class, 'purchase_orders', ['purchase_order' => ['id' => '@ref']]],
+            'delivery note'    => ['deliveryNotes.store', DeliveryNoteService::class, 'sales_orders', ['referenceable_type' => SalesOrder::class, 'referenceable_id' => '@ref']],
+            'payment entry'    => ['paymentEntries.store', PaymentEntryService::class, 'sales_invoices', ['payment_type' => 'receive', 'party_type' => 'customer', 'paymentable' => ['id' => '@ref']]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function withReference(array $payload, string $id): array {
+        array_walk_recursive($payload, function (mixed &$value) use ($id): void {
+            if ($value === '@ref') {
+                $value = $id;
+            }
+        });
+
+        return $payload;
+    }
+
+    #[DataProvider('storesOfDerivedDocuments')]
+    public function test_a_restricted_user_is_switched_to_the_branch_of_the_saved_derived_document(string $route, string $service, string $table, array $payload): void {
+        $this->stub($service, str_contains($route, 'purchaseInvoices') ? PurchaseInvoice::class : (str_contains($route, 'salesInvoices') ? SalesInvoice::class : (str_contains($route, 'deliveryNotes') ? DeliveryNote::class : PaymentEntry::class)));
+
+        $response = $this->send('POST', $route, null, $this->ownerOfBoth(), $this->branchB->id, $this->withReference($payload, $this->document($table, $this->branchA)));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionHas('branchSwitched');
+    }
+
+    #[DataProvider('storesOfDerivedDocuments')]
+    public function test_the_main_branch_user_on_a_normal_branch_is_switched_to_the_branch_of_the_saved_derived_document(string $route, string $service, string $table, array $payload): void {
+        $this->stub($service, str_contains($route, 'purchaseInvoices') ? PurchaseInvoice::class : (str_contains($route, 'salesInvoices') ? SalesInvoice::class : (str_contains($route, 'deliveryNotes') ? DeliveryNote::class : PaymentEntry::class)));
+
+        $response = $this->send('POST', $route, null, $this->mainUser(), $this->branchB->id, $this->withReference($payload, $this->document($table, $this->branchA)));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionHas('branchSwitched');
+    }
+
+    public function test_nothing_is_switched_when_the_document_is_saved_in_the_active_branch(): void {
+        $this->stub(SalesInvoiceService::class, SalesInvoice::class);
+
+        $response = $this->send('POST', 'salesInvoices.store', null, $this->ownerOfBoth(), $this->branchA->id, ['sales_order' => ['id' => $this->document('sales_orders', $this->branchA)]]);
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionMissing('branchSwitched');
+    }
+
+    public function test_the_switch_notice_names_the_branch_in_the_user_language(): void {
+        $this->stub(SalesInvoiceService::class, SalesInvoice::class);
+
+        $response = $this->send('POST', 'salesInvoices.store', null, $this->ownerOfBoth(), $this->branchB->id, ['sales_order' => ['id' => $this->document('sales_orders', $this->branchA)]]);
+
+        $response->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang A']));
     }
 
     // ---- Sales Invoice ------------------------------------------------------------------------------------------------
@@ -187,18 +257,20 @@ class DerivedBranchControllersTest extends TestCase {
         $this->assertSame($this->branchA->id, $recorder->calls[0]['branch_id']);
     }
 
-    public function test_updating_a_sales_invoice_never_takes_the_branch_from_the_session_but_derives_it_from_the_reference(): void {
+    /**
+     * Service sungguhan menurunkan cabang saat update (lihat `DerivedBranchRealServicesTest`); controller hanya membuang
+     * cabang sesi dan tidak pernah meneruskan cabang atau penanda cabang di `$data`.
+     */
+    public function test_updating_a_sales_invoice_drops_the_session_branch_and_passes_no_branch_to_the_service(): void {
         $recorder = $this->stub(SalesInvoiceService::class, SalesInvoice::class);
         $invoice  = $this->document('sales_invoices', $this->branchA);
         $soB      = $this->document('sales_orders', $this->branchB);
 
-        $this->send('PUT', 'salesInvoices.update', $invoice, $this->mainUser(), $this->branchA->id, ['date' => now()->toDateString()])->assertRedirect();
-        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
-        $this->assertArrayNotHasKey('derived_branch_id', $recorder->calls[0]);
+        $this->send('PUT', 'salesInvoices.update', $invoice, $this->mainUser(), $this->branchA->id, ['date' => now()->toDateString(), 'sales_order' => ['id' => $soB]])->assertRedirect();
 
-        $this->send('PUT', 'salesInvoices.update', $invoice, $this->mainUser(), null, ['sales_order' => ['id' => $soB]])->assertRedirect();
-        $this->assertArrayNotHasKey('branch_id', $recorder->calls[1]);
-        $this->assertSame($this->branchB->id, $recorder->calls[1]['derived_branch_id']);
+        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('branch', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('derived_branch_id', $recorder->calls[0]);
     }
 
     // ---- Purchase Invoice ---------------------------------------------------------------------------------------------
@@ -224,16 +296,15 @@ class DerivedBranchControllersTest extends TestCase {
         $this->assertSame([], $recorder->calls);
     }
 
-    public function test_updating_a_purchase_invoice_derives_the_branch_from_its_reference(): void {
+    public function test_updating_a_purchase_invoice_drops_the_session_branch_and_passes_no_branch_to_the_service(): void {
         $recorder = $this->stub(PurchaseInvoiceService::class, PurchaseInvoice::class);
         $invoice  = $this->document('purchase_invoices', $this->branchA);
 
-        $this->send('PUT', 'purchaseInvoices.update', $invoice, $this->mainUser(), $this->branchA->id, ['date' => now()->toDateString()])->assertRedirect();
-        $this->assertArrayNotHasKey('derived_branch_id', $recorder->calls[0]);
-        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
+        $this->send('PUT', 'purchaseInvoices.update', $invoice, $this->mainUser(), $this->branchA->id, ['date' => now()->toDateString(), 'purchase_order' => ['id' => $this->document('purchase_orders', $this->branchB)]])->assertRedirect();
 
-        $this->send('PUT', 'purchaseInvoices.update', $invoice, $this->mainUser(), null, ['purchase_order' => ['id' => $this->document('purchase_orders', $this->branchB)]])->assertRedirect();
-        $this->assertSame($this->branchB->id, $recorder->calls[1]['derived_branch_id']);
+        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('branch', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('derived_branch_id', $recorder->calls[0]);
     }
 
     // ---- Delivery Note ------------------------------------------------------------------------------------------------
@@ -296,6 +367,18 @@ class DerivedBranchControllersTest extends TestCase {
         $this->assertSame($this->branchA->id, $recorder->calls[0]['branch_id']);
     }
 
+    public function test_updating_a_delivery_note_whose_reference_has_no_branch_passes_no_branch_to_the_service(): void {
+        $recorder = $this->stub(DeliveryNoteService::class, DeliveryNote::class);
+        $note     = $this->deliveryNote($this->branchA);
+        $so       = $this->document('sales_orders', null);
+
+        $this->send('PUT', 'deliveryNotes.update', $note, $this->mainUser(), $this->branchB->id, ['referenceable_type' => SalesOrder::class, 'referenceable_id' => $so])->assertRedirect();
+
+        // Cabang sesi (B) yang disisipkan request tidak boleh lolos: cabang tersimpan (A) dipertahankan oleh service.
+        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('branch', $recorder->calls[0]);
+    }
+
     // ---- Payment Entry ------------------------------------------------------------------------------------------------
 
     public function test_payment_entry_takes_the_branch_of_the_invoice_it_pays(): void {
@@ -327,16 +410,15 @@ class DerivedBranchControllersTest extends TestCase {
         $this->assertSame($this->branchA->id, $recorder->calls[0]['branch_id']);
     }
 
-    public function test_updating_a_payment_entry_derives_the_branch_again_only_from_the_invoice(): void {
+    public function test_updating_a_payment_entry_drops_the_session_branch_and_passes_no_branch_to_the_service(): void {
         $recorder = $this->stub(PaymentEntryService::class, PaymentEntry::class);
         $entry    = $this->document('payment_entries', $this->branchA, ['payment_type' => 'receive']);
 
-        $this->send('PUT', 'paymentEntries.update', $entry, $this->mainUser(), $this->branchA->id, ['payment_type' => 'receive', 'party_type' => 'customer'])->assertRedirect();
-        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
-        $this->assertSame([null], $recorder->calls[0]['_extra']);
+        $this->send('PUT', 'paymentEntries.update', $entry, $this->mainUser(), $this->branchA->id, ['payment_type' => 'receive', 'party_type' => 'customer', 'paymentable' => ['id' => $this->document('sales_invoices', $this->branchB)]])->assertRedirect();
 
-        $this->send('PUT', 'paymentEntries.update', $entry, $this->mainUser(), null, ['payment_type' => 'receive', 'party_type' => 'customer', 'paymentable' => ['id' => $this->document('sales_invoices', $this->branchB)]])->assertRedirect();
-        $this->assertSame([$this->branchB->id], $recorder->calls[1]['_extra']);
+        $this->assertArrayNotHasKey('branch_id', $recorder->calls[0]);
+        $this->assertArrayNotHasKey('branch', $recorder->calls[0]);
+        $this->assertSame([], $recorder->calls[0]['_extra']);
     }
 }
 

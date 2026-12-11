@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Purchase;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
@@ -13,6 +14,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 class PurchaseReceiptRequest extends BaseFormRequest {
+    use ValidatesDerivedBranch;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -54,6 +57,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $this->validateDerivedBranch($validator, 'forPurchaseReceipt');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

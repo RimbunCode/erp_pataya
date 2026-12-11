@@ -10,6 +10,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Purchase\PurchaseReceiptService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -141,6 +142,7 @@ class PurchaseReceiptController extends Controller {
         $purchaseReceipt = $this->service->create($data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseReceipt->branch_id);
 
         return redirect()->route('purchaseReceipts.show', $purchaseReceipt)->with('id', $purchaseReceipt->id);
     }
@@ -189,9 +191,10 @@ class PurchaseReceiptController extends Controller {
         }
         DB::beginTransaction();
 
-        $this->service->update($purchaseReceipt, $data);
+        $updated = $this->service->update($purchaseReceipt, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
 
         return redirect()->back();
     }

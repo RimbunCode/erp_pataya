@@ -44,6 +44,7 @@ use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Returns\ReturnedQuantityRestorer;
+use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
@@ -266,10 +267,11 @@ class SalesInvoiceService implements SubmitableService {
 
     public function update(Model $salesInvoice, array $data): Model {
         $this->assertBranch($salesInvoice);
-        // Cabang tidak pernah dari input; satu-satunya jalur yang boleh mengganti cabang draft adalah `derived_branch_id`,
-        // hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026).
-        $derivedBranch = $data['derived_branch_id'] ?? null;
-        unset($data['branch_id'], $data['branch'], $data['derived_branch_id']);
+        // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang. Satu-satunya jalur yang boleh mengganti
+        // cabang draft adalah hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026),
+        // dinilai di sini oleh service sendiri; tanpa referensi bercabang cabang tersimpan tetap.
+        unset($data['branch_id'], $data['branch']);
+        $derivedBranch = app(DerivedDocumentBranch::class)->forSalesInvoice($data);
         $taxRules = $this->resolveTaxRules($data);
 
         $attributes = $this->fillRelations($data, $salesInvoice);

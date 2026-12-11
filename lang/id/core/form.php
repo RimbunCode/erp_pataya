@@ -28,6 +28,8 @@ return [
     ],
     'branchChoose'         => 'Pilih cabang yang Anda miliki terlebih dahulu (menu cabang), lalu ulangi tindakan ini.',
     'branchConflict'       => 'Dokumen yang dirujuk berasal dari cabang yang berbeda. Satu dokumen hanya boleh dibuat dari dokumen satu cabang.',
+    'branchDisabled'       => 'Cabang dokumen yang dirujuk sudah dinonaktifkan, jadi dokumen turunannya tidak dapat dibuat atau diubah.',
+    'branchSwitched'       => 'Dokumen disimpan di cabang :branch. Cabang aktif Anda dipindahkan ke :branch.',
     'select'               => 'Pilih',
     'select.placeholder'   => 'Pilih salah satu',
     'all'                  => 'Semua',

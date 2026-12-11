@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Settlement;
 
+use App\Models\Core\Branch;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -172,6 +173,38 @@ final class FinanceBranchAccess {
         $user = Auth::user();
 
         return $user instanceof User && $branchId !== null && BranchAccess::canSwitchTo($user, $branchId);
+    }
+
+    /**
+     * Pengguna tanpa batas, atau cabang itu miliknya: dasar membedakan pesan "cabang nonaktif" (boleh diberitahu) dari
+     * galat `exists` yang seragam (tidak boleh membocorkan keberadaan dokumen di cabang yang bukan miliknya).
+     */
+    public function ownsOrUnrestricted(string $branchId): bool {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        $user = Auth::user();
+
+        return $user instanceof User && BranchAccess::owns($user, $branchId);
+    }
+
+    /**
+     * Setelah dokumen turunan disimpan di cabang yang tidak dapat diakses lewat cabang aktif sekarang (aturan P3 dan scope
+     * `HasBranch` akan menjawab 404), cabang aktif dipindah otomatis ke cabang dokumen (keputusan pemilik produk 11 Desember
+     * 2026), hanya bila pengguna boleh berpindah ke sana (`BranchAccess::canSwitchTo`, mekanisme yang sama dengan menu
+     * ganti cabang). Pesan pemberitahuan dikirim lewat flash `branchSwitched`. Dokumen yang sudah dapat diakses dari
+     * cabang aktif (mis. pengguna cabang utama di cabang utama) tidak memindahkan apa pun.
+     */
+    public function followDocumentBranch(mixed $branchId): void {
+        $user = Auth::user();
+        if (! \is_string($branchId) || $branchId === '' || ! $user instanceof User || $this->canAccess($branchId) || ! BranchAccess::canSwitchTo($user, $branchId)) {
+            return;
+        }
+
+        $session = request()->session();
+        $session->put('currentBranch', $branchId);
+        $session->forget(BranchAccess::FALLBACK_SESSION_KEY);
+        $session->flash('branchSwitched', __('core/form.branchSwitched', ['branch' => (string) Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->value('name')]));
     }
 
     public function canAccess(mixed $branchId): bool {

@@ -616,4 +616,146 @@ class InvoiceRateOverrideTest extends TestCase {
         DB::table($original->getTable())->where('id', $original->id)->update(['deleted_at' => now()]);
         $this->assertSame('exchange_rate', $overrider->check(null, $class, 'USD', now()->toDateString(), 8000, '', $transaction)[0] ?? null);
     }
+
+    // ---- Cabang dokumen turunan lewat request dan service sungguhan (keputusan pemilik produk 11 Desember 2026) -------------
+
+    /**
+     * @param  Branch  ...$branches
+     */
+    private function ownerOf(Branch ...$branches): User {
+        $user = User::factory()->create();
+        foreach ($branches as $branch) {
+            $user->branches()->attach($branch->id);
+        }
+        $user->forceFill(['default_branch_id' => $branches[0]->id])->save();
+
+        return $user;
+    }
+
+    /**
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function savedPayload(string $class, array $extra = []): array {
+        return [...$this->payload($class), ...$extra];
+    }
+
+    /**
+     * Mengubah draft dengan referensi di cabang lain mengganti cabang dokumen (service sungguhan, bukan stub); pengguna
+     * cabang utama yang sedang memilih cabang lain tetap dapat menyimpannya.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_draft_with_a_reference_in_another_branch_takes_that_branch_when_saved_again(string $class, string $url): void {
+        $first   = Branch::create(['name' => 'Cabang pertama', 'code' => 'C1-' . Str::random(4)]);
+        $second  = Branch::create(['name' => 'Cabang kedua', 'code' => 'C2-' . Str::random(4)]);
+        $payload = $this->payload($class);
+
+        $this->http($class, false, null, $first->id)->post($url, $payload)->assertSessionHasNoErrors();
+        $invoice = $this->only($class);
+        $this->assertSame($first->id, $invoice->branch_id);
+
+        $rows     = ['items' => $invoice->items->map(fn ($item): array => $this->rowOf($class, $item))->all()];
+        $response = $this->http($class, false, null, $first->id)->put("{$url}/{$invoice->id}", [...$payload, ...$rows, ...$this->sourceOrder($class, 'USD', 9000, ['branch_id' => $second->id])]);
+
+        $response->assertSessionHasNoErrors()->assertRedirect()->assertSessionHas('currentBranch', $second->id)->assertSessionHas('branchSwitched');
+        $this->assertSame($second->id, $invoice->fresh()->branch_id);
+    }
+
+    /**
+     * Pengguna berbatas yang memiliki dua cabang: membuat dari referensi di cabang lain yang dimilikinya (bukan cabang
+     * aktif) berhasil, dokumennya ikut cabang referensi, dan mengubah draft ke referensi cabang miliknya yang lain juga.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_restricted_user_saves_from_a_reachable_branch_that_is_not_the_active_one(string $class, string $url): void {
+        $first  = Branch::create(['name' => 'Cabang pertama', 'code' => 'C1-' . Str::random(4)]);
+        $second = Branch::create(['name' => 'Cabang kedua', 'code' => 'C2-' . Str::random(4)]);
+        $user   = $this->ownerOf($first, $second);
+
+        $created = $this->http($class, false, $user, $second->id)->post($url, $this->savedPayload($class, $this->sourceOrder($class, 'USD', 9000, ['branch_id' => $first->id])));
+        $created->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $first->id);
+        $invoice = $this->only($class);
+        $this->assertSame($first->id, $invoice->branch_id);
+
+        $rows = ['items' => $invoice->items->map(fn ($item): array => $this->rowOf($class, $item))->all()];
+        $this->http($class, false, $user, $first->id)->put("{$url}/{$invoice->id}", [...$this->payload($class), ...$rows, ...$this->sourceOrder($class, 'USD', 9000, ['branch_id' => $second->id])])
+            ->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $second->id);
+        $this->assertSame($second->id, $invoice->fresh()->branch_id);
+    }
+
+    /**
+     * Galat referensi tidak membedakan dokumen cabang yang bukan milik pengguna dari dokumen yang tidak ada, juga saat
+     * isian lain ikut salah (kunci dan teks diperiksa lewat validator sungguhan).
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_the_reference_error_is_the_same_for_an_unowned_branch_and_a_missing_document(string $class, string $url): void {
+        $own     = Branch::create(['name' => 'Cabang sendiri', 'code' => 'CS-' . Str::random(4)]);
+        $other   = Branch::create(['name' => 'Cabang lain', 'code' => 'CL-' . Str::random(4)]);
+        $user    = $this->ownerOf($own);
+        $key     = $class === SalesInvoice::class ? 'sales_order' : 'purchase_order';
+        $foreign = $this->sourceOrder($class, 'USD', 9000, ['branch_id' => $other->id]);
+        $absent  = [$key => ['id' => (string) Str::ulid()]];
+
+        foreach ([[], ['date' => 'bukan-tanggal']] as $broken) {
+            $a = $this->http($class, false, $user, $own->id)->postJson($url, $this->savedPayload($class, [...$foreign, ...$broken]));
+            $b = $this->http($class, false, $user, $own->id)->postJson($url, $this->savedPayload($class, [...$absent, ...$broken]));
+
+            $a->assertStatus(422)->assertJsonValidationErrors("{$key}.id");
+            $this->assertSame($b->json('errors'), $a->json('errors'), 'isian lain salah: ' . json_encode($broken));
+        }
+        $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
+    }
+
+    /**
+     * Cabang referensi yang dinonaktifkan ditolak untuk semua pengguna, termasuk cabang utama, dengan pesan yang jelas;
+     * bagi yang bukan pemiliknya galatnya tetap `exists` yang seragam.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_disabled_reference_branch_is_rejected_for_every_user(string $class, string $url): void {
+        $closed = Branch::create(['name' => 'Cabang tutup', 'code' => 'CT-' . Str::random(4)]);
+        $live   = Branch::create(['name' => 'Cabang hidup', 'code' => 'CH-' . Str::random(4)]);
+        $order  = $this->sourceOrder($class, 'USD', 9000, ['branch_id' => $closed->id]);
+        $closed->forceFill(['is_disabled' => true])->save();
+        $key = $class === SalesInvoice::class ? 'sales_order' : 'purchase_order';
+
+        foreach ([$this->user, $this->ownerOf($live, $closed)] as $user) {
+            $response = $this->http($class, false, $user, null)->postJson($url, $this->savedPayload($class, $order));
+
+            $response->assertStatus(422)->assertJsonValidationErrors("{$key}.id");
+            $this->assertSame(__('core/form.branchDisabled'), $response->json("errors")["{$key}.id"][0]);
+        }
+        $outsider = $this->http($class, false, $this->ownerOf($live), $live->id)->postJson($url, $this->savedPayload($class, $order));
+        $outsider->assertStatus(422);
+        $this->assertNotSame(__('core/form.branchDisabled'), $outsider->json("errors")["{$key}.id"][0]);
+        $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
+    }
+
+    /**
+     * Kurs yang sama persis dengan kurs SO/PO tidak butuh izin override walau SO/PO berada di cabang lain milik pengguna
+     * (aturan "dapat menjangkau", bukan cabang aktif), I-3 putaran perbaikan kedua.
+     *
+     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     */
+    #[DataProvider('invoiceTypes')]
+    public function test_a_rate_equal_to_the_rate_of_an_order_in_another_owned_branch_needs_no_permission(string $class, string $url): void {
+        $this->enableSettlement();
+        $first  = Branch::create(['name' => 'Cabang pertama', 'code' => 'C1-' . Str::random(4)]);
+        $second = Branch::create(['name' => 'Cabang kedua', 'code' => 'C2-' . Str::random(4)]);
+        $user   = $this->ownerOf($first, $second);
+
+        $this->http($class, false, $user, $second->id)->post($url, $this->savedPayload($class, $this->sourceOrder($class, 'USD', 9000, ['branch_id' => $first->id])))
+            ->assertSessionHasNoErrors();
+
+        $invoice = $this->only($class);
+        $this->assertSame($first->id, $invoice->branch_id);
+        $this->assertSame([9000.0, null, null], [$invoice->exchange_rate, $invoice->exchange_rate_override_reason, $invoice->exchange_rate_override_by_id]);
+    }
 }

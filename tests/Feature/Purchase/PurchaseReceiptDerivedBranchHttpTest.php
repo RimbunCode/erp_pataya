@@ -279,4 +279,87 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
             ->assertJsonValidationErrors('purchase_order.id');
         $this->assertSame(0, PurchaseReceipt::withoutGlobalScopes()->count());
     }
+
+    // ---- Pindah cabang aktif otomatis (I-2) dan cabang nonaktif (M-4) --------------------------------------------------
+
+    public function test_a_restricted_user_is_switched_to_the_branch_of_the_saved_receipt(): void {
+        $user = $this->limitedUser($this->branchA);
+        $user->branches()->attach($this->branchB->id);
+        [$po, $line] = $this->orderIn($this->branchA);
+
+        $response = $this->store($user, $this->branchB->id, $this->payload($po, [$line]));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id);
+        $response->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang A']));
+    }
+
+    public function test_the_main_branch_user_on_a_normal_branch_is_switched_to_the_branch_of_the_saved_receipt(): void {
+        [$po, $line] = $this->orderIn($this->branchA);
+
+        $response = $this->store($this->mainUser(), $this->branchB->id, $this->payload($po, [$line]));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id);
+        $response->assertSessionHas('branchSwitched');
+    }
+
+    public function test_no_switch_and_no_notice_when_the_receipt_is_saved_in_the_active_branch(): void {
+        [$po, $line] = $this->orderIn($this->branchA);
+
+        $response = $this->store($this->limitedUser($this->branchA), $this->branchA->id, $this->payload($po, [$line]));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionMissing('branchSwitched');
+    }
+
+    public function test_updating_a_draft_into_another_reachable_branch_switches_the_active_branch(): void {
+        [$poA, $lineA] = $this->orderIn($this->branchA);
+        [$poB, $lineB] = $this->orderIn($this->branchB);
+        $user          = $this->limitedUser($this->branchA);
+        $user->branches()->attach($this->branchB->id);
+        $this->store($user, $this->branchA->id, $this->payload($poA, [$lineA]))->assertRedirect();
+        $receipt = PurchaseReceipt::withoutGlobalScopes()->sole();
+
+        $response = $this->update($user, $this->branchA->id, $receipt, $this->payload($poB, [$lineB]));
+
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id);
+        $this->assertSame($this->branchB->id, $receipt->fresh()->branch_id);
+    }
+
+    public function test_a_disabled_reference_branch_is_rejected_for_every_user_with_a_clear_message(): void {
+        [$po, $line] = $this->orderIn($this->branchA);
+        $this->branchA->forceFill(['is_disabled' => true])->save();
+        $owner = $this->limitedUser($this->branchB);
+        $owner->branches()->attach($this->branchA->id);
+
+        foreach ([$this->mainUser(), $owner] as $user) {
+            $response = $this->store($user, null, $this->payload($po, [$line]));
+
+            $response->assertStatus(422);
+            $this->assertSame(__('core/form.branchDisabled'), collect($response->json('errors'))->flatten()->first());
+        }
+        $this->assertSame(0, PurchaseReceipt::withoutGlobalScopes()->count());
+    }
+
+    public function test_a_disabled_branch_the_user_does_not_own_gives_the_uniform_error(): void {
+        [$po, $line] = $this->orderIn($this->branchA);
+        $this->branchA->forceFill(['is_disabled' => true])->save();
+
+        $response = $this->store($this->limitedUser($this->branchB), $this->branchB->id, $this->payload($po, [$line]));
+
+        $response->assertStatus(422)->assertJsonValidationErrors('purchase_order.id');
+        $this->assertNotSame(__('core/form.branchDisabled'), collect($response->json('errors'))->flatten()->first());
+    }
+
+    // ---- Update draft tanpa referensi bercabang (M-7) ------------------------------------------------------------------
+
+    public function test_saving_a_draft_whose_purchase_order_has_no_branch_keeps_the_stored_branch_whatever_the_session_says(): void {
+        [$poA, $lineA]       = $this->orderIn($this->branchA);
+        [$poNone, $lineNone] = $this->orderIn(null);
+        $user                = $this->mainUser();
+        $this->store($user, null, $this->payload($poA, [$lineA]))->assertRedirect();
+        $receipt = PurchaseReceipt::withoutGlobalScopes()->sole();
+
+        $this->update($user, $this->branchB->id, $receipt, $this->payload($poNone, [$lineNone]))->assertRedirect();
+
+        $this->assertSame($this->branchA->id, $receipt->fresh()->branch_id);
+    }
 }

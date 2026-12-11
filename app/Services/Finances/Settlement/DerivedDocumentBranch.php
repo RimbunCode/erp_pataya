@@ -6,6 +6,7 @@ use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Core\BranchAccess;
 use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -138,6 +139,8 @@ final class DerivedDocumentBranch {
         $this->reader->flush();
         $unrestricted = $this->access->isUnrestricted();
         $parents      = $this->parentMap($references);
+        /** @var array<string, array{0: bool, 1: bool}> $verdicts cabang => [dapat dijangkau, nonaktif dan boleh diberitahu] (satu penilaian per cabang) */
+        $verdicts = [];
 
         /** @var array<string, string> $branches cabang => isian rujukan pertamanya */
         $branches = [];
@@ -162,12 +165,23 @@ final class DerivedDocumentBranch {
             }
 
             $branch = $read['branch'];
-            if (! $this->access->canReach($branch)) {
+            if ($branch === null) {
+                if (! $unrestricted) {
+                    $this->reject($reference['field']);
+                }
+
+                continue;
+            }
+            $verdicts[$branch] ??= [$this->access->canReach($branch), ! BranchAccess::isEnabled($branch) && $this->access->ownsOrUnrestricted($branch)];
+            // Cabang nonaktif ditolak untuk semua pengguna yang boleh mengetahuinya, termasuk cabang utama (SEC-19); yang
+            // bukan miliknya tetap mendapat galat `exists` yang seragam.
+            if ($verdicts[$branch][1]) {
+                throw ValidationException::withMessages([$reference['field'] => __('core/form.branchDisabled')]);
+            }
+            if (! $verdicts[$branch][0]) {
                 $this->reject($reference['field']);
             }
-            if ($branch !== null) {
-                $branches[$branch] ??= $reference['field'];
-            }
+            $branches[$branch] ??= $reference['field'];
         }
 
         if (\count($branches) > 1) {
@@ -183,10 +197,41 @@ final class DerivedDocumentBranch {
      * @throws ValidationException
      */
     private function reject(string $field): never {
-        $validator = Validator::make([], []);
-        $validator->addFailure($field, 'exists');
+        throw self::rejection($field);
+    }
 
-        throw new ValidationException($validator);
+    /**
+     * Galat `exists` seragam untuk referensi yang tidak boleh dijangkau atau tidak ada.
+     */
+    public static function rejection(string $field): ValidationException {
+        return new UnreachableReferenceException($field);
+    }
+
+    /**
+     * Pemeriksaan yang sama dari dalam FormRequest (`after`), memakai masukan mentah, supaya galat referensi keluar bersama
+     * galat isian lain dan tidak membedakan id yang ada di cabang lain dari id yang tidak ada. Galat pada isian yang sudah
+     * punya galat validator (mis. `exists` untuk id yang tidak ada) tidak digandakan.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  callable(array<string, mixed>): ?string  $resolver  salah satu `forXxx` penentu ini
+     */
+    public function addErrorsTo(\Illuminate\Contracts\Validation\Validator $validator, array $input, callable $resolver): void {
+        try {
+            $resolver($input);
+        } catch (UnreachableReferenceException $e) {
+            // Pesan dibuat validator request sendiri, jadi identik dengan aturan `exists` yang gagal pada id yang tidak ada.
+            if (! $validator->errors()->has($e->field)) {
+                $validator->addFailure($e->field, 'exists');
+            }
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $key => $messages) {
+                if (! $validator->errors()->has($key)) {
+                    foreach ($messages as $message) {
+                        $validator->errors()->add($key, $message);
+                    }
+                }
+            }
+        }
     }
 
     /**

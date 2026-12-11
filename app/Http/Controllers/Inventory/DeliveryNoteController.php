@@ -13,6 +13,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -202,6 +203,7 @@ class DeliveryNoteController extends Controller {
             $deliveryNote = $this->service->create($data);
 
             DB::commit();
+            app(FinanceBranchAccess::class)->followDocumentBranch($deliveryNote->branch_id);
 
             return redirect()->route('deliveryNotes.show', $deliveryNote)
                 ->with('success', 'DeliveryNote successfully created!')
@@ -249,9 +251,10 @@ class DeliveryNoteController extends Controller {
         }
         DB::beginTransaction();
 
-        $this->service->update($deliveryNote, $data);
+        $updated = $this->service->update($deliveryNote, $data);
 
         DB::commit();
+        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
 
         return redirect()->back();
     }
