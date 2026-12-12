@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Mockery;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class SalesOrderPermissionTest extends TestCase {
-    use \Tests\Support\AffiliatesWithMainBranch, RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 

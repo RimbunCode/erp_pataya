@@ -10,10 +10,11 @@ use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class SalesOrderEmailPreviewTest extends TestCase {
-    use \Tests\Support\AffiliatesWithMainBranch, RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
