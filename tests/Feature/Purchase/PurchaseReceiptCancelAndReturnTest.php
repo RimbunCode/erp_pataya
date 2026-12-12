@@ -1,0 +1,343 @@
+<?php
+
+namespace Tests\Feature\Purchase;
+
+use App\Enums\FormStatus;
+use App\Models\Core\ModelConnection;
+use App\Models\Finances\Account;
+use App\Models\Finances\PostingProfile;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
+use App\Models\Inventory\Item;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
+use App\Models\Inventory\Stock;
+use App\Models\Inventory\StockLedgerEntry;
+use App\Models\Inventory\Unit;
+use App\Models\Inventory\Warehouse;
+use App\Models\Model as BaseModel;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Purchase\PurchaseOrderItem;
+use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Finances\Posting\PostingProfileService;
+use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Purchase\PurchaseReceiptService;
+use Database\Factories\Inventory\ItemFactory;
+use Database\Factories\Inventory\ItemVariantFactory;
+use Database\Factories\Inventory\WarehouseFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\BuildsFinanceFixtures;
+use Tests\TestCase;
+
+/**
+ * Pembatalan Purchase Receipt dan retur Purchase Receipt (keputusan pemilik produk 13 Desember 2026): pembatalan membalik
+ * stok, layer queue, reservasi `incomings`, `received_quantity` PO, dan returned_quantity; ditolak bila ada retur atau
+ * Purchase Invoice aktif atau barangnya sudah terpakai. Perbaikan retur: batas jumlah di server, satuan returned_quantity,
+ * tanggal SLE retur.
+ */
+class PurchaseReceiptCancelAndReturnTest extends TestCase {
+    use BuildsFinanceFixtures, RefreshDatabase;
+
+    private Account $payable;
+    private Account $srnb;
+    private Account $stockAccount;
+    private Warehouse $warehouse;
+    private ItemVariant $variant;
+    private ItemUnit $itemUnit;
+    private PurchaseOrder $po;
+    private PurchaseOrderItem $poItem;
+    private PurchaseReceiptService $service;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        $this->setUpFinanceFixtures([PostingProfile::class, PurchaseInvoice::class, PurchaseOrder::class, PurchaseReceipt::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
+
+        $this->payable      = $this->makeAccount('2000', 'Utang Usaha', 'liability', 'credit', 'accounts_payable');
+        $this->srnb         = $this->makeAccount('2100', 'SRNB', 'liability', 'credit', 'stock_received_but_not_billed');
+        $this->stockAccount = $this->makeAccount('1300', 'Persediaan', 'asset', 'debit', 'stock');
+
+        $profiles = app(PostingProfileService::class);
+        $profiles->activate($profiles->createDraft('Profil stok', '2020-01-01', null, [
+            'payable'                       => $this->payable->id,
+            'expense'                       => $this->srnb->id,
+            'stock'                         => $this->stockAccount->id,
+            'stock_received_but_not_billed' => $this->srnb->id,
+        ]));
+
+        $this->warehouse = WarehouseFactory::new()->create();
+        $item            = ItemFactory::new()->create(['is_fixed_asset' => false]);
+        $this->variant   = ItemVariantFactory::new()->create(['item_id' => $item->id, 'is_stock_item' => true]);
+        $unit            = Unit::create(['code' => 'PCS-' . fake()->unique()->numerify('####'), 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $this->itemUnit  = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
+        $this->variant->update(['default_unit_id' => $unit->id]);
+
+        $this->po = BaseModel::withoutEvents(fn () => PurchaseOrder::create([
+            'code'          => 'PO-CAN-1',
+            'date'          => now(),
+            'status'        => [FormStatus::SUBMITTED],
+            'created_by_id' => $this->user->id,
+        ]));
+        $this->poItem = PurchaseOrderItem::create([
+            'purchase_order_id'   => $this->po->id,
+            'item_id'             => $this->variant->id,
+            'quantity'            => 10,
+            'rate'                => 1000,
+            'target_warehouse_id' => $this->warehouse->id,
+            'item_unit_id'        => $this->itemUnit->id,
+        ]);
+
+        $stock = Stock::create([
+            'item_variant_id'   => $this->variant->id,
+            'warehouse_id'      => $this->warehouse->id,
+            'conversion_factor' => 1,
+            'item_unit_id'      => $this->itemUnit->id,
+            'stock_queue'       => [],
+        ]);
+        $stock->updateDetails('increment', 'incomings', $this->po->code, 10);
+
+        $this->service = app(PurchaseReceiptService::class);
+    }
+
+    /** @param  array<string, mixed>  $rowAttributes */
+    private function approveReceipt(float $quantity = 4, array $rowAttributes = [], ?PurchaseReceipt $returnAgainst = null, ?string $date = null): PurchaseReceipt {
+        $receipt = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code'              => 'PR-' . fake()->unique()->randomNumber(8),
+            'date'              => $date ?? now()->subDay(),
+            'purchase_order_id' => $this->po->id,
+            'created_by_id'     => $this->user->id,
+            'return_against_id' => $returnAgainst?->id,
+        ]));
+        ModelConnection::create([
+            'model_type'     => PurchaseOrder::class,
+            'model_id'       => $this->po->id,
+            'reference_type' => PurchaseReceipt::class,
+            'reference_id'   => $receipt->id,
+        ]);
+        PurchaseReceiptItem::create([
+            'purchase_receipt_id'    => $receipt->id,
+            'purchase_order_item_id' => $this->poItem->id,
+            'item_id'                => $this->variant->id,
+            'item_unit_id'           => $this->itemUnit->id,
+            'quantity'               => $quantity,
+            'target_warehouse_id'    => $this->warehouse->id,
+            ...$rowAttributes,
+        ]);
+
+        $this->service->onApproved($receipt);
+
+        return $receipt->fresh();
+    }
+
+    private function approveInvoice(float $quantity = 4): PurchaseInvoice {
+        $invoice = PurchaseInvoice::create([
+            'date'                    => now(),
+            'expanse_head_account_id' => $this->srnb->id,
+            'credit_account_id'       => $this->payable->id,
+            'purchase_order_id'       => $this->po->id,
+            'branch_id'               => $this->branch->id,
+            'status'                  => [FormStatus::SUBMITTED],
+        ]);
+        $invoice->forceFill(['submitted_at' => now()])->save();
+        ModelConnection::create([
+            'model_type'     => PurchaseOrder::class,
+            'model_id'       => $this->po->id,
+            'reference_type' => PurchaseInvoice::class,
+            'reference_id'   => $invoice->id,
+        ]);
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id'    => $invoice->id,
+            'purchase_order_item_id' => $this->poItem->id,
+            'item_id'                => $this->variant->id,
+            'quantity'               => $quantity,
+            'rate'                   => 1000,
+            'tax_rate'               => 0,
+            'discount_amount'        => 0,
+        ]);
+        app(PurchaseInvoiceService::class)->onApproved($invoice);
+
+        return $invoice->fresh();
+    }
+
+    private function stock(): Stock {
+        return Stock::query()->where('item_variant_id', $this->variant->id)->where('warehouse_id', $this->warehouse->id)->firstOrFail();
+    }
+
+    private function incomings(): float {
+        return (float) ($this->stock()->details['incomings'][$this->po->code] ?? 0);
+    }
+
+    private function receivedQuantity(): float {
+        return (float) $this->poItem->fresh()->received_quantity;
+    }
+
+    private function rowOf(PurchaseReceipt $receipt): PurchaseReceiptItem {
+        return $receipt->items()->firstOrFail();
+    }
+
+    private function assertRejected(callable $action, string $key = 'status'): void {
+        try {
+            $action();
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey($key, $exception->errors());
+        }
+    }
+
+    #[Test]
+    public function cancel_reverses_stock_queue_incomings_and_received_quantity(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+        $this->assertEqualsWithDelta(4.0, $this->receivedQuantity(), 0.0001);
+        $this->assertSame(1, StockLedgerEntry::count());
+
+        $this->service->cancel($receipt);
+
+        $this->assertSame([FormStatus::CANCELED], $receipt->fresh()->status);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertSame([], array_values(array_filter($this->stock()->stock_queue, fn (array $layer): bool => (float) $layer['quantity'] > 0)));
+        $this->assertEqualsWithDelta(10.0, $this->incomings(), 0.0001);
+        $this->assertEqualsWithDelta(0.0, $this->receivedQuantity(), 0.0001);
+        $this->assertSame(0, StockLedgerEntry::count());
+    }
+
+    #[Test]
+    public function cancel_of_a_draft_receipt_only_changes_the_status(): void {
+        $draft = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code' => 'PR-DRAFT', 'date' => now(), 'purchase_order_id' => $this->po->id, 'created_by_id' => $this->user->id,
+        ]));
+
+        $this->service->cancel($draft);
+
+        $this->assertSame([FormStatus::CANCELED], $draft->fresh()->status);
+        $this->assertEqualsWithDelta(10.0, $this->incomings(), 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_rejected_when_the_goods_were_already_partly_used(): void {
+        $receipt = $this->approveReceipt(4);
+        $stock   = $this->stock();
+        // Barang dipakai pengiriman: queue tinggal 1 dari 4, stok 1.
+        $queue                = $stock->stock_queue;
+        $queue[0]['quantity'] = 1;
+        $stock->update(['quantity' => 1, 'stock_queue' => $queue]);
+
+        $this->assertRejected(fn () => $this->service->cancel($receipt));
+
+        $this->assertNotContains(FormStatus::CANCELED, $receipt->fresh()->status);
+        $this->assertEqualsWithDelta(1.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, $this->receivedQuantity(), 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_rejected_while_an_active_return_exists_and_allowed_after_the_return_is_cancelled(): void {
+        $receipt = $this->approveReceipt(4);
+        $return  = $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id], $receipt);
+
+        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
+        $this->assertEqualsWithDelta(3.0, (float) $this->stock()->quantity, 0.0001);
+
+        $this->service->cancel($return);
+        $this->service->cancel($receipt->fresh());
+
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, $this->receivedQuantity(), 0.0001);
+        $this->assertEqualsWithDelta(10.0, $this->incomings(), 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_rejected_while_an_active_invoice_has_taken_the_value_and_allowed_after_it_is_cancelled(): void {
+        $receipt = $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(4);
+
+        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
+        $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+
+        DB::table('purchase_invoices')->where('id', $invoice->id)->update(['status' => json_encode([FormStatus::CANCELED->value]), 'canceled_at' => now()]);
+
+        $this->service->cancel($receipt->fresh());
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function return_limit_is_enforced_on_the_server_and_returned_quantity_stays_in_the_origin_unit(): void {
+        $original = $this->approveReceipt(4);
+        $row      = $this->rowOf($original);
+
+        $this->approveReceipt(3, ['return_against_item_id' => $row->id], $original);
+        $this->assertEqualsWithDelta(3.0, (float) $row->fresh()->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(1.0, (float) $row->fresh()->unreturned_quantity, 0.0001);
+
+        $this->assertRejected(fn () => $this->approveReceipt(2, ['return_against_item_id' => $row->id], $original), 'items');
+        $this->assertEqualsWithDelta(3.0, (float) $row->fresh()->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(1.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function returned_quantity_uses_the_origin_line_unit_when_the_stock_unit_differs(): void {
+        $original = $this->approveReceipt(1, ['conversion_factor' => 2]);
+        $row      = $this->rowOf($original);
+        $this->assertEqualsWithDelta(2.0, (float) $this->stock()->quantity, 0.0001);
+
+        $this->approveReceipt(1, ['return_against_item_id' => $row->id, 'conversion_factor' => 2], $original);
+
+        $this->assertEqualsWithDelta(1.0, (float) $row->fresh()->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $row->fresh()->unreturned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function return_stock_ledger_entry_uses_the_document_date(): void {
+        $original = $this->approveReceipt(4);
+        $return   = $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($original)->id], $original, '2026-11-20');
+
+        $entry = StockLedgerEntry::query()->where('referenceable_id', $return->id)->firstOrFail();
+        $this->assertSame('2026-11-20', $entry->transaction_date->toDateString());
+    }
+
+    #[Test]
+    public function cancelling_a_return_restores_stock_queue_incomings_received_quantity_and_returned_quantity(): void {
+        $original = $this->approveReceipt(4);
+        $row      = $this->rowOf($original);
+        $return   = $this->approveReceipt(3, ['return_against_item_id' => $row->id], $original);
+        $this->assertEqualsWithDelta(1.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(1.0, $this->receivedQuantity(), 0.0001);
+        $this->assertEqualsWithDelta(9.0, $this->incomings(), 0.0001);
+
+        $this->service->cancel($return);
+
+        $this->assertSame([FormStatus::CANCELED], $return->fresh()->status);
+        $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) array_sum(array_column($this->stock()->stock_queue, 'quantity')), 0.0001);
+        $this->assertEqualsWithDelta(4.0, $this->receivedQuantity(), 0.0001);
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $row->fresh()->returned_quantity, 0.0001);
+        $this->assertSame(0, DB::table('stock_return_applications')->whereNull('reversed_at')->count());
+
+        // Jumlah itu dapat diretur lagi.
+        $this->approveReceipt(4, ['return_against_item_id' => $row->id], $original);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancelling_a_return_puts_the_taken_layer_back_even_when_it_was_dropped_from_the_queue(): void {
+        $original = $this->approveReceipt(4);
+        $row      = $this->rowOf($original);
+        $return   = $this->approveReceipt(4, ['return_against_item_id' => $row->id], $original);
+        // Layer asal habis diambil retur lalu dibuang dari queue oleh proses lain.
+        $this->stock()->update(['stock_queue' => []]);
+
+        $this->service->cancel($return);
+
+        $queue = $this->stock()->stock_queue;
+        $this->assertCount(1, $queue);
+        $this->assertEqualsWithDelta(4.0, (float) $queue[0]['quantity'], 0.0001);
+        $this->assertSame($row->id, $queue[0]['receipt_item_id']);
+        $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+    }
+}

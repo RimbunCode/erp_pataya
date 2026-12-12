@@ -4,6 +4,7 @@ namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
+use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;
@@ -108,7 +109,36 @@ class DeliveryNoteRequest extends BaseFormRequest {
             OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
             $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
+            $this->validateReturnRows($validator, $rows, $assetIds);
         });
+    }
+
+    /**
+     * Retur: tiap baris barang menunjuk baris Delivery Note asal (barang dan satuan sama) dan jumlahnya tidak melebihi sisa
+     * yang dapat diretur. Pemeriksaan diulang saat approve di bawah kunci (`DeliveryNoteService::onApproved`). Baris asset
+     * (retur sewa) tidak melacak `returned_quantity` sehingga dilewati.
+     *
+     * @param  array<int|string, array<string,mixed>>  $rows
+     * @param  array<int|string, ?string>  $assetIds
+     */
+    private function validateReturnRows(Validator $validator, array $rows, array $assetIds): void {
+        $returnAgainstId = $this->input('return_against.id');
+        if (blank($returnAgainstId)) {
+            return;
+        }
+
+        $itemRows = [];
+        foreach ($rows as $index => $row) {
+            $isAsset = filled($assetIds[$index] ?? null) || (blank($row['referenceable_id'] ?? null) && blank($row['item']['id'] ?? null));
+            if ($isAsset) {
+                continue;
+            }
+
+            $row['return_against_item_id'] = $row['return_against_item']['id'] ?? null;
+            $itemRows[$index]              = $row;
+        }
+
+        ReturnAgainstItemRules::validate($validator, $itemRows, (string) $returnAgainstId, 'delivery_note_items', 'delivery_note_id', '', ['unit.id' => 'item_unit_id']);
     }
 
     /**

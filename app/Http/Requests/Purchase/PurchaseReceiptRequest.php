@@ -4,6 +4,7 @@ namespace App\Http\Requests\Purchase;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
+use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
@@ -64,8 +65,11 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
 
             // Retur memakai baris receipt asal (return_against_item_id): aturan
-            // substitusi/sisa PO Item hanya untuk receipt biasa.
+            // substitusi/sisa PO Item hanya untuk receipt biasa. Yang berlaku untuk retur: baris menunjuk baris
+            // receipt yang diretur (satuan sama) dan jumlahnya tidak melebihi sisa yang dapat diretur.
             if ($this->input('return_against.id')) {
+                ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), (string) $this->input('return_against.id'), 'purchase_receipt_items', 'purchase_receipt_id', '', ['unit.id' => 'item_unit_id']);
+
                 return;
             }
 
