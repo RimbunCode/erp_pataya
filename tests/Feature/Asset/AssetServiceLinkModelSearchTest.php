@@ -16,6 +16,7 @@ use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ use Tests\TestCase;
  * item/customer/price saat baris referenceable dipilih.
  */
 class AssetServiceLinkModelSearchTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -47,6 +48,8 @@ class AssetServiceLinkModelSearchTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        // Sejak SEC-10 pencarian model bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji cabang utama tidak dibatasi.
+        $this->affiliateWithMainBranch($this->user);
     }
 
     private function search(string $model, array $with = []): array {
