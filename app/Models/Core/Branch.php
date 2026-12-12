@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Branch extends Model {
     /** @use HasFactory<BranchFactory> */
@@ -74,6 +75,13 @@ class Branch extends Model {
         parent::boot();
         static::addGlobalScope('country', function (Builder $builder) {
             $builder->with(['billingCountry', 'shippingCountry']);
+        });
+
+        // Cabang utama perusahaan tidak boleh dinonaktifkan (keputusan pemilik produk 13 Desember 2026, SEC-19).
+        static::saving(function (Branch $branch): void {
+            if ($branch->is_disabled && $branch->isCompanyMainBranch()) {
+                throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);
+            }
         });
     }
 

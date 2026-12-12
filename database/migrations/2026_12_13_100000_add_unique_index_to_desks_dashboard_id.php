@@ -39,6 +39,11 @@ return new class extends Migration
     }
 
     public function down(): void {
+        // Di MySQL FK `dashboard_id` bisa memakai indeks unik ini, dan indeks implisit FK dibuang saat indeks unik dibuat.
+        // Pulihkan indeks biasa dengan nama bawaan FK lebih dulu, baru buang indeks unik.
+        Schema::table('desks', function (Blueprint $table) {
+            $table->index('dashboard_id', 'desks_dashboard_id_foreign');
+        });
         Schema::table('desks', function (Blueprint $table) {
             $table->dropUnique('desks_dashboard_id_unique');
         });

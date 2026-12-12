@@ -24,9 +24,15 @@ vi.mock("@/Components/DashboardCanvas", () => ({
 }));
 
 const reload = vi.fn();
+let finishReload = () => {};
 vi.mock("@inertiajs/react", () => ({
   Head: ({ title }) => <title>{title}</title>,
-  router: { reload: (...args) => reload(...args) },
+  router: {
+    reload: (...args) => {
+      reload(...args);
+      finishReload = args[0]?.onFinish ?? (() => {});
+    },
+  },
 }));
 
 const post = vi.fn();
@@ -64,7 +70,24 @@ describe("Dashboard page", () => {
     await user.click(screen.getByRole("button", { name: /simpan/i }));
 
     expect(post).toHaveBeenCalledTimes(1);
-    expect(reload).toHaveBeenCalledWith({ only: ["dashboard"] });
+    expect(reload).toHaveBeenCalledWith(
+      expect.objectContaining({ only: ["dashboard"] }),
+    );
+  });
+
+  it("menonaktifkan Edit sampai muat ulang selesai", async () => {
+    post.mockResolvedValue({});
+    const user = userEvent.setup();
+    await act(async () => {
+      render(<Dashboard dashboard={dashboard(["a"])} canEdit />);
+    });
+
+    await user.click(screen.getByRole("button", { name: /edit/i }));
+    await user.click(screen.getByRole("button", { name: /simpan/i }));
+
+    expect(screen.getByRole("button", { name: /edit/i })).toBeDisabled();
+    await act(async () => finishReload());
+    expect(screen.getByRole("button", { name: /edit/i })).toBeEnabled();
   });
 
   it("tidak memuat ulang bila simpan gagal", async () => {

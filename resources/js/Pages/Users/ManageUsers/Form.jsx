@@ -356,10 +356,14 @@ function Form() {
               value={data.default_branch_id}
               onValueChange={(val) => setData("default_branch_id", val)}
               options={
-                branches?.map((x) => ({
-                  value: x.id,
-                  label: x.name,
-                })) ?? []
+                branches
+                  ?.filter(
+                    (x) => !x.is_disabled || x.id === data.default_branch_id,
+                  )
+                  .map((x) => ({
+                    value: x.id,
+                    label: x.name,
+                  })) ?? []
               }
             />
           </FormInput>

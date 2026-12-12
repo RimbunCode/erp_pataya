@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Http;
 
+use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\ResolveActiveDesk;
 use App\Models\Core\Branch;
+use App\Models\Core\Country;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
@@ -347,5 +350,48 @@ class BranchAccessTest extends TestCase {
         // Data lama yang tidak diubah tetap diterima (tidak memblokir penyimpanan pengguna); cabang bawaan itu tidak dipakai.
         $this->user->forceFill(['default_branch_id' => $disabled->id])->save();
         $this->assertTrue($rule(null)->passes());
+    }
+
+    public function test_company_main_branch_cannot_be_disabled(): void {
+        $this->expectException(ValidationException::class);
+
+        $this->mainBranch->update(['is_disabled' => true]);
+    }
+
+    public function test_main_branch_cannot_be_disabled_through_the_branch_form(): void {
+        $this->withoutMiddleware([AppMiddleware::class]);
+        $payload = $this->mainBranch->only(['code', 'name']) + [
+            'is_disabled'      => true,
+            'shipping_street'  => 'Jl', 'shipping_city' => 'K', 'shipping_state' => 'S', 'shipping_zip_code' => '1',
+            'shipping_country' => ['code' => Country::query()->value('code') ?? 'ID'],
+        ];
+
+        $response = $this->withSession(['permissions' => [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withHeader('Accept', 'application/json')->actingAs($this->user)
+            ->put(route('branches.update', $this->mainBranch), $payload);
+
+        $this->assertContains($response->getStatusCode(), [422, 302]);
+        $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
+    }
+
+    public function test_ordinary_customer_and_company_branches_can_still_be_disabled(): void {
+        $this->otherBranch->update(['is_disabled' => true]);
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true, 'is_disabled' => true]);
+
+        $this->assertTrue((bool) $this->otherBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $customerMain->fresh()->is_disabled);
+    }
+
+    public function test_migration_reenables_disabled_company_main_branches_only(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        DB::table('branches')->whereIn('id', [$this->mainBranch->id, $this->otherBranch->id, $customerMain->id])->update(['is_disabled' => true]);
+
+        (require database_path('migrations/2026_12_13_100001_reenable_disabled_main_branches.php'))->up();
+
+        $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $this->otherBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $customerMain->fresh()->is_disabled);
     }
 }

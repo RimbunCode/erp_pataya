@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
  */
 trait GuardsWidgetSourceRoutes {
     /** @var list<string> */
-    private const WIDGET_RECORD_ACTIONS = [
+    public const WIDGET_RECORD_ACTIONS = [
         'destroy', 'destroyMany',
         'addComment', 'editComment', 'removeComment',
         'addTag', 'removeTag',

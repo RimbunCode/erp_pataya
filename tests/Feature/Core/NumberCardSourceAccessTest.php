@@ -3,7 +3,10 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Controllers\Core\NumberCardController;
+use App\Models\Core\Log;
 use App\Models\Core\NumberCard;
+use App\Models\Core\Tag;
+use App\Models\Core\Todo;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model as AppModel;
@@ -19,7 +22,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WidgetAccessRecord extends AppModel {
@@ -610,5 +615,38 @@ class NumberCardSourceAccessTest extends TestCase {
 
         $this->assertNotNull(NumberCard::find($readable->id));
         $this->assertNotNull(NumberCard::find($denied->id));
+    }
+
+    public function test_every_record_route_is_guarded_or_checks_source_itself(): void {
+        $actions = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_contains($route->uri(), '{numberCard}'))
+            ->map(fn ($route) => $route->getActionMethod())
+            ->unique()
+            ->diff(['show', 'update', 'getValue', 'getData'])
+            ->values()
+            ->all();
+
+        $this->assertEqualsCanonicalizing(array_values(array_diff(NumberCardController::WIDGET_RECORD_ACTIONS, ['destroyMany'])), $actions);
+    }
+
+    public function test_remaining_legacy_record_routes_rejected_when_source_model_is_not_readable(): void {
+        $record = $this->card(WidgetAccessGuardedRecord::class, ['is_shared_all' => true]);
+        $log    = Log::create(['user_id' => $this->user->id, 'loggable_id' => $record->id, 'loggable_type' => $record::class, 'type' => 'comment', 'activity' => 'catatan']);
+        $tag    = Tag::create(['name' => 'tagx']);
+        $fileId = (string) Str::ulid();
+        DB::table('files')->insert(['id' => $fileId, 'name' => 'f', 'mime_type' => 'text/plain', 'created_at' => now(), 'updated_at' => now()]);
+        $todo   = Todo::factory()->create(['reference_id' => $record->id, 'reference_type' => $record::class]);
+        $acting = fn () => $this->actingWith([WidgetAccessRecord::class]);
+
+        $acting()->put(route('numberCards.editComment', [$record, $log]), ['comment' => 'ubahan'])->assertForbidden();
+        $acting()->delete(route('numberCards.removeComment', [$record, $log]))->assertForbidden();
+        $acting()->delete(route('numberCards.removeTag', [$record, $tag]))->assertForbidden();
+        $acting()->post(route('numberCards.addFile', $record), ['filesId' => [$fileId]])->assertForbidden();
+        $acting()->delete(route('numberCards.removeFile', [$record, $fileId]))->assertForbidden();
+        $acting()->post(route('numberCards.addAssignee', $record), [])->assertForbidden();
+        $acting()->delete(route('numberCards.removeAssignee', [$record, $todo]))->assertForbidden();
+
+        $this->assertNotNull($log->fresh());
+        $this->assertNotNull($todo->fresh());
     }
 }

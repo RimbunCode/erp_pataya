@@ -46,6 +46,7 @@ export default memo(function Form() {
           </FormInput>
           <FormCheckbox
             checked={data.is_disabled}
+            disabled={Boolean(data.is_main_branch && !data.branchable_type)}
             onCheckedChange={(val) => {
               setData("is_disabled", val);
             }}
