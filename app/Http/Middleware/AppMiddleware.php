@@ -23,15 +23,26 @@ class AppMiddleware extends Middleware {
     public function handle(Request $request, Closure $next): Response {
         $user = $request->user();
         if ($user) {
-            $currentBranch            = BranchAccess::activate($request->session(), $user, $request->session()->get('currentBranch'));
+            BranchAccess::activate($request->session(), $user, $request->session()->get('currentBranch'));
+            // Tab basi: permintaan ubah data yang membawa cabang berbeda dengan cabang aktif sesi ditolak (409).
+            BranchAccess::rejectStaleBranchTab($request);
+
+            // Izin sesi dimuat ulang SEBELUM controller dibangun: konstruktor `Controller` menilai izin dari sesi.
             $permissions              = $request->session()->get('permissions');
             $permissionsVersion       = $request->session()->get('permissions_version');
             $latestPermissionsVersion = $this->resolvePermissionsVersion($user->id);
-            if ($permissions === null || $permissionsVersion !== $latestPermissionsVersion) {
+            // Sesi yang membawa izin tetapi tanpa penanda versi bukan hasil middleware ini (selalu menyimpan keduanya): izin itu
+            // dipertahankan, hanya penanda versinya dilengkapi. Dengan begitu pemuatan ulang izin SEBELUM controller (I-1) tidak
+            // menimpa izin yang disuntikkan langsung ke sesi (fixture tes).
+            if ($permissions !== null && $permissionsVersion === null) {
+                $request->session()->put('permissions_version', $latestPermissionsVersion);
+            } elseif ($permissions === null || $permissionsVersion !== $latestPermissionsVersion) {
                 $permissions = self::resolvePermissionsFor($user->id);
                 $request->session()->put('permissions', $permissions);
                 $request->session()->put('permissions_version', $latestPermissionsVersion);
             }
+
+            $currentBranch = $request->session()->get('currentBranch');
 
             // Ketiganya once prop: dikirim sekali lalu dipakai ulang browser selama
             // kuncinya sama, jadi pindah halaman tak mengirim ulang (permissions ~18 KB)
@@ -87,6 +98,14 @@ class AppMiddleware extends Middleware {
                     ->as($onceKey('branchSettings', (string) $currentBranch))
                     ->until(self::SHARED_PROPS_TTL),
             ]);
+
+            // Rincian lewat tautan: konstruktor `Controller` mengirim halaman konfirmasi bila cabang dokumen berbeda dari
+            // cabang aktif (SEC-10), jadi controller dibangun di sini, sebelum route-model binding (hasilnya disimpan
+            // route dan dipakai ulang) tetapi setelah prop bersama di atas dibagikan (halaman konfirmasi memakai layout).
+            $route = $request->route();
+            if ($route !== null && $request->isMethodSafe() && $route->getControllerClass() !== null) {
+                $route->getController();
+            }
         }
 
         return parent::handle($request, $next);

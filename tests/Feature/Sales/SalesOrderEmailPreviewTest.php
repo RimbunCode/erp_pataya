@@ -10,10 +10,11 @@ use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class SalesOrderEmailPreviewTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -43,6 +44,7 @@ class SalesOrderEmailPreviewTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create(['name' => 'Budi Santoso']);
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

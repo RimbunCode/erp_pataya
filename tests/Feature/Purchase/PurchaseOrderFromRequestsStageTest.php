@@ -21,10 +21,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class PurchaseOrderFromRequestsStageTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
     private array $permissions;
@@ -40,6 +41,9 @@ class PurchaseOrderFromRequestsStageTest extends TestCase {
         }
         PurchaseRequest::initPermissions();
         $this->user = User::factory()->create();
+        // Sejak SEC-10 scope `HasBranch` gagal-tertutup bagi pengguna tanpa afiliasi cabang; sesi uji tanpa cabang aktif memakai
+        // pengguna cabang utama (tidak dibatasi).
+        $this->affiliateWithMainBranch($this->user);
         $this->actingAs($this->user);
         foreach ([PurchaseOrder::class => ['create' => true], PurchaseRequest::class => ['select' => true, 'read' => true]] as $model => $actions) {
             $this->permissions[$model] = [0 => [[

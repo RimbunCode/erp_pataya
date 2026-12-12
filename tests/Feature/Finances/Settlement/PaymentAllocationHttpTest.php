@@ -24,6 +24,7 @@ use App\Services\Finances\Settlement\OpenDocumentList;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -448,7 +449,7 @@ class PaymentAllocationHttpTest extends TestCase {
         return $user;
     }
 
-    public function test_an_owner_of_two_branches_pays_an_invoice_of_the_inactive_branch_and_follows_it(): void {
+    public function test_an_owner_of_two_branches_pays_an_invoice_of_the_inactive_branch_and_stays_on_the_active_branch(): void {
         $this->enableSettlement();
         $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
         $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
@@ -456,13 +457,13 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(user: $this->branchOwner($this->otherBranch, $active), session: ['currentBranch' => $active->id])
             ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $this->otherBranch->id)
+            ->assertSessionHas('currentBranch', $active->id)
             ->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang Lain']));
 
         $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
     }
 
-    public function test_the_main_branch_user_on_a_normal_branch_follows_the_branch_of_the_invoice(): void {
+    public function test_the_main_branch_user_on_a_normal_branch_saves_in_the_invoice_branch_without_switching(): void {
         $this->enableSettlement();
         $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
         $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
@@ -470,7 +471,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(session: ['currentBranch' => $active->id])
             ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $this->otherBranch->id);
+            ->assertSessionHas('currentBranch', $active->id);
 
         $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
     }
@@ -488,7 +489,7 @@ class PaymentAllocationHttpTest extends TestCase {
 
         $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->put("/paymentEntries/{$draft->id}", $this->storePayload(500, [['id' => $later->id, 'amount' => 500]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $second->id);
+            ->assertSessionHas('currentBranch', $this->otherBranch->id);
 
         $this->assertSame($second->id, $draft->fresh()->branch_id);
     }
@@ -531,8 +532,12 @@ class PaymentAllocationHttpTest extends TestCase {
             try {
                 app(PaymentEntryService::class)->onApproved($payment->fresh());
                 $this->fail('Persetujuan lintas cabang harus ditolak.');
-            } catch (ValidationException $e) {
-                $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+            } catch (ValidationException|ModelNotFoundException $e) {
+                // Sesi tanpa cabang sah: dokumen tidak terbaca (scope cabang) atau ditolak validasi; keduanya penolakan tanpa efek.
+                if ($e instanceof ValidationException) {
+                    // Pembayaran bertaut faktur: dokumen tersembunyi scope cabang (galat di baris alokasi); tanpa faktur: galat cabang.
+                    $this->assertNotEmpty($e->errors());
+                }
             }
         }
         $this->assertSame(0, PaymentAllocation::query()->withoutGlobalScopes()->count());
@@ -540,8 +545,12 @@ class PaymentAllocationHttpTest extends TestCase {
         Auth::login($this->user);
         $paid = $this->approve($linked);
         Auth::login($this->branchUserWithDefault($this->otherBranch));
-        $this->expectException(ValidationException::class);
-        app(PaymentEntryService::class)->cancel($paid);
+        try {
+            app(PaymentEntryService::class)->cancel($paid);
+            $this->fail('Pembatalan lintas cabang harus ditolak.');
+        } catch (ValidationException|ModelNotFoundException) {
+            $this->addToAssertionCount(1);
+        }
     }
 
     public function test_creating_from_an_invoice_of_another_branch_is_forbidden(): void {
@@ -978,8 +987,10 @@ class PaymentAllocationHttpTest extends TestCase {
         try {
             app(PaymentEntryService::class)->onApproved($draft->fresh());
             $this->fail('Pembayaran tanpa cabang hanya untuk pengguna tanpa batasan.');
-        } catch (ValidationException $e) {
-            $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+        } catch (ValidationException|ModelNotFoundException $e) {
+            if ($e instanceof ValidationException) {
+                $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+            }
         }
 
         Auth::login($this->user);
@@ -1135,9 +1146,10 @@ class PaymentAllocationHttpTest extends TestCase {
         $mine    = $this->bookedSalesInvoice(700, null, null);
         $other   = $this->moveToBranch($this->bookedSalesInvoice(300, null, null), $this->otherBranch);
 
-        // Pembayaran di cabang utama, pengguna cabang lain.
+        // Pembayaran di cabang utama, pengguna cabang lain: sejak SEC-10 pembayaran cabang lain tak terbaca scope cabang dan dijawab
+        // 404 seragam (keberadaannya tidak bocor), bukan 403.
         $this->http(user: $this->branchUser($this->otherBranch))
-            ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100]]])->assertForbidden();
+            ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100]]])->assertNotFound();
 
         // Pengguna hanya cabang utama-nya yang dipilih: faktur cabang lain di daftar ditolak seluruhnya.
         $this->http(session: ['currentBranch' => $this->otherBranch->id])

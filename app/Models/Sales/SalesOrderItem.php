@@ -12,6 +12,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Warehouse;
 use App\Models\Model;
 use App\Traits\ExposesInvoiceItemTaxes;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesOrderItem extends Model {
     use ExposesInvoiceItemTaxes, HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     /** Izin lihat kolom harga jual: pembuat SalesOrder atau SalesInvoice. */
     private const PRICE_VISIBILITY = [

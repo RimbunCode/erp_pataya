@@ -57,6 +57,8 @@ class InternalOrderSourceWarehouseTest extends TestCase {
 
         $this->user   = User::factory()->create();
         $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB', 'is_main_branch' => true]);
+        // Sejak SEC-10 rincian dokumen bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji terafiliasi ke cabang utama.
+        $this->user->branches()->attach($this->branch->id);
     }
 
     private function sessionWithInternalOrderPermissions(): array {

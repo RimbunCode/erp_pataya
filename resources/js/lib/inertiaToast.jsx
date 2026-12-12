@@ -63,6 +63,21 @@ const httpErrorMessage = (status, tf) => {
 };
 
 /**
+ * @param {unknown} data - body respons (string JSON atau objek)
+ * @returns {string|null}
+ */
+const parseServerMessage = (data) => {
+  try {
+    const parsed = typeof data === "string" ? JSON.parse(data) : data;
+    return typeof parsed?.message === "string" && parsed.message !== ""
+      ? parsed.message
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Menyusun pesan error dari payload event Inertia.
  *
  * Menangani tiga bentuk kegagalan:
@@ -83,6 +98,13 @@ const extractError = (detail, tf) => {
   const status = detail?.response?.status;
 
   if (typeof status === "number" && status >= 400 && status < 600) {
+    if (status === 409) {
+      // Cabang aktif berubah di tab lain: server mengirim pesan yang jelas.
+      const serverMessage = parseServerMessage(detail?.response?.data);
+      if (serverMessage) {
+        return serverMessage;
+      }
+    }
     return httpErrorMessage(status, tf);
   }
 
@@ -284,8 +306,10 @@ export function setupInertiaToast({ t }) {
     shownErrorSignature = signature;
     fail(event.detail, { withRetry: false });
   });
+  // 409 (cabang aktif berubah di tab lain): mengulang permintaan yang sama pasti
+  // ditolak lagi, jadi tanpa tombol "Coba lagi" (pengguna perlu memuat ulang).
   const offHttpException = router.on("httpException", (event) =>
-    fail(event.detail),
+    fail(event.detail, { withRetry: event.detail?.response?.status !== 409 }),
   );
   const offNetworkError = router.on("networkError", (event) =>
     fail(event.detail),

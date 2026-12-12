@@ -22,6 +22,7 @@ use App\Models\User\User;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -29,6 +30,7 @@ use Tests\TestCase;
  * prefill create), 5 (module placement/permission gate).
  */
 class ItemRequestControllerTest extends TestCase {
+    use AffiliatesWithMainBranch;
     use RefreshDatabase;
 
     protected function setUp(): void {
@@ -79,6 +81,16 @@ class ItemRequestControllerTest extends TestCase {
                 ]],
             ],
         ];
+    }
+
+    /**
+     * Sejak SEC-10 rincian dan daftar dokumen bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji terafiliasi ke cabang utama.
+     */
+    private function branchUser(): User {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+
+        return $user;
     }
 
     private function sessionData(): array {
@@ -155,7 +167,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_index_returns_shortage_rows(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionData())
             ->get(route('itemRequests.index'));
 
@@ -171,7 +183,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_stage_batch_then_create_purchase_request_prefills_items(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $stageResponse = $this->actingAs(User::factory()->create())
+        $stageResponse = $this->actingAs($this->branchUser())
             ->withSession($this->sessionData())
             ->post(route('itemRequests.stageBatch'), [
                 'document_type' => 'purchaseRequest',
@@ -198,7 +210,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_stage_batch_then_create_purchase_order_prefills_items(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $stageResponse = $this->actingAs(User::factory()->create())
+        $stageResponse = $this->actingAs($this->branchUser())
             ->withSession($this->sessionData())
             ->post(route('itemRequests.stageBatch'), [
                 'document_type' => 'purchaseOrder',
@@ -224,7 +236,7 @@ class ItemRequestControllerTest extends TestCase {
         $sessionWithoutSelect['permissions'][PurchaseRequest::class][0][0]['permissions']['select'] = false;
         $sessionWithoutSelect['permissions'][PurchaseOrder::class][0][0]['permissions']['select']   = false;
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($sessionWithoutSelect)
             ->get(route('itemRequests.index'));
 
@@ -240,7 +252,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_index_is_allowed_with_only_purchase_order_select_permission(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionWithOnly(PurchaseOrder::class))
             ->get(route('itemRequests.index'));
 
@@ -250,7 +262,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_stage_batch_purchase_order_allowed_with_only_purchase_order_create_permission(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionWithOnly(PurchaseOrder::class))
             ->post(route('itemRequests.stageBatch'), [
                 'document_type' => 'purchaseOrder',
@@ -270,7 +282,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_stage_batch_purchase_request_blocked_with_only_purchase_order_create_permission(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionWithOnly(PurchaseOrder::class))
             ->post(route('itemRequests.stageBatch'), [
                 'document_type' => 'purchaseRequest',
@@ -285,7 +297,7 @@ class ItemRequestControllerTest extends TestCase {
     public function test_stage_batch_purchase_order_blocked_with_only_purchase_request_create_permission(): void {
         [$item] = $this->makeShortageSalesOrderItem(quantity: 10);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionWithOnly(PurchaseRequest::class))
             ->post(route('itemRequests.stageBatch'), [
                 'document_type' => 'purchaseOrder',
@@ -299,7 +311,7 @@ class ItemRequestControllerTest extends TestCase {
 
     public function test_regular_create_without_ref_still_works(): void {
         // Regression: case baru di switch tidak mengubah alur create() tanpa ref.
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->branchUser())
             ->withSession($this->sessionData())
             ->get(route('purchaseRequests.create'));
 

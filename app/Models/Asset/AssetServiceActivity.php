@@ -6,6 +6,7 @@ use App\Casts\FormStatusCast;
 use App\Models\Core\File;
 use App\Models\Model;
 use App\Models\User\User;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AssetServiceActivity extends Model {
     use HasFactory, HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     public static $parentRelation = 'assetService';
     protected $guarded            = ['id'];

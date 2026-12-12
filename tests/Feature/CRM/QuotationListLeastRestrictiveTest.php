@@ -32,6 +32,7 @@ class QuotationListLeastRestrictiveTest extends QuotationTestCase {
      */
     public function test_the_list_page_follows_the_loosest_permission_entry(array $flags, bool $expectedOnlyCreator): void {
         $other = User::factory()->create();
+        $this->affiliateWithMainBranch($other);
         $this->user->branches()->attach($this->branch->id);
 
         $mine   = $this->storeQuotation();

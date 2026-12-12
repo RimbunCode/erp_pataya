@@ -12,6 +12,7 @@ use App\Models\User\User;
 use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -188,6 +189,10 @@ class SalesTaxInvoiceRecordTest extends TestCase {
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('tax_invoice', $e->errors());
             $this->assertStringNotContainsString($other->name, json_encode($e->errors()));
+        } catch (ModelNotFoundException) {
+            // Sejak SEC-10 baca-ulang terkunci faktur memakai scope cabang (gagal-tertutup): faktur yang tak terjangkau ditolak
+            // sebagai tidak ditemukan, sebelum pemeriksaan cabang milik service sendiri. Keduanya penolakan tanpa efek.
+            $this->addToAssertionCount(1);
         }
         $this->assertSame(0, SalesInvoiceTaxInvoice::query()->count());
     }

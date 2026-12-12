@@ -57,7 +57,10 @@ class PurchaseOrderFromRequestsStoreTest extends TestCase {
         PurchaseOrder::initPermissions();
         PurchaseRequest::initPermissions();
         $this->branchId = Branch::factory()->create()->id;
-        $this->actingAs(User::factory()->create())->withSession([
+        // Sejak SEC-10 scope `HasBranch` gagal-tertutup bagi pengguna tanpa afiliasi ke cabang aktifnya: pengguna uji berafiliasi.
+        $user = User::factory()->create();
+        $user->branches()->attach($this->branchId);
+        $this->actingAs($user)->withSession([
             'permissions' => [
                 PurchaseOrder::class   => [0 => [['model' => PurchaseOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['create' => true]]]],
                 PurchaseRequest::class => [0 => [['model' => PurchaseRequest::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]],

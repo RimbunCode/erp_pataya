@@ -23,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -31,7 +32,7 @@ use Tests\TestCase;
  * tanpa itu form tampil sebagai penerimaan biasa dan bagian rujukan retur tersembunyi.
  */
 class PurchaseReceiptReturnPrefillTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
     private PurchaseReceipt $receipt;
@@ -67,6 +68,8 @@ class PurchaseReceiptReturnPrefillTest extends TestCase {
 
         $this->withoutMiddleware([QueryDetectorMiddleware::class]);
         $this->user = User::factory()->create();
+        // Sejak SEC-10 rincian dokumen bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji cabang utama tidak dibatasi.
+        $this->affiliateWithMainBranch($this->user);
         $this->actingAs($this->user)
             ->withSession([
                 'permissions' => [

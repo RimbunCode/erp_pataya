@@ -3,6 +3,7 @@
 namespace App\Services\Core\Lookup;
 
 use App\Models\Scopes\DataTableScope;
+use App\Services\Core\BranchAccess;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,12 @@ final class LookupParentScope {
      */
     public static function whereParentVisible(Builder $query, string $relation): void {
         if (! self::isRestricted()) {
+            return;
+        }
+
+        // Induk tanpa kolom cabang (mis. skema yang belum memuatnya) tidak punya batas cabang untuk diturunkan ke baris anak.
+        $parentModel = $query->getModel()->{$relation}()->getRelated();
+        if (! BranchAccess::isDocumentGuarded($parentModel::class)) {
             return;
         }
 

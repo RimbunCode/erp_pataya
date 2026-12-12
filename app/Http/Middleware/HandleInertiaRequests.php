@@ -54,8 +54,10 @@ class HandleInertiaRequests extends Middleware {
             'auth' => [
                 'user' => $sharedUser,
             ],
-            'lang'  => $request->cookie('lang') ?? 'en',
-            'ziggy' => fn () => [
+            'lang' => $request->cookie('lang') ?? 'en',
+            // Cabang yang tampil saat halaman dimuat: klien mengirimnya kembali (`X-Branch-Id`) pada permintaan ubah data.
+            'activeBranchId' => fn () => $request->user() ? $request->session()->get('currentBranch') : null,
+            'ziggy'          => fn () => [
                 ...(new Ziggy)->toArray(),
                 'location' => $request->url(),
                 'query'    => \count($request->query()) > 0 ? $request->query() : null,

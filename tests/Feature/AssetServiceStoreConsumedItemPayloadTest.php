@@ -18,10 +18,11 @@ use App\Models\Inventory\Unit;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();
@@ -84,7 +85,9 @@ class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
         // Requirement 4.5, spec asset-service-billing: FE kirim ItemVariant
         // (bukan Item langsung) sejak AssetServiceConsumedItem.item_id
         // direwire ke ItemVariant — lihat Asset/Services/Form.jsx.
-        $user        = User::factory()->create();
+        $user = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($user);
         $asset       = Asset::factory()->create();
         $item        = Item::factory()->create();
         $itemVariant = ItemVariant::factory()->create(['item_id' => $item->id]);
@@ -125,7 +128,9 @@ class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
     }
 
     public function test_store_rejects_consumed_item_missing_unit(): void {
-        $user        = User::factory()->create();
+        $user = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($user);
         $asset       = Asset::factory()->create();
         $itemVariant = ItemVariant::factory()->create();
 
@@ -155,7 +160,9 @@ class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
      * "must be a string" walau field memang seharusnya kosong.
      */
     public function test_store_accepts_null_asset_maintenance_task_id_when_type_repair(): void {
-        $user  = User::factory()->create();
+        $user = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($user);
         $asset = Asset::factory()->create();
 
         $response = $this->actingAs($user)
@@ -178,7 +185,9 @@ class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
      * sudah tersimpan tidak pernah tampil lagi setelah reload/reopen.
      */
     public function test_show_returns_consumed_items_with_camel_case_key_and_unit_alias(): void {
-        $user        = User::factory()->create();
+        $user = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($user);
         $asset       = Asset::factory()->create();
         $item        = Item::factory()->create();
         $itemVariant = ItemVariant::factory()->create(['item_id' => $item->id]);

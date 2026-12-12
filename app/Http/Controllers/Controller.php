@@ -19,6 +19,7 @@ use App\Models\Core\Todo;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\Approval\SignatureResolverService;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
@@ -126,6 +127,7 @@ abstract class Controller {
         if (! $model) {
             return;
         }
+
         Inertia::share([
             'model'        => $model,
             'translateKey' => (new $model)->translateKey ?? null,
@@ -177,6 +179,7 @@ abstract class Controller {
                     };
                     if ($keyPermission) {
                         $this->onlyCreator = $this->guard($keyPermission, 0);
+                        $this->confirmDocumentBranchOnce($request);
                         $request->merge(['onlyCreator' => $this->onlyCreator ?? false]);
 
                         foreach ($currentRoute->parameters() as $value) {
@@ -204,37 +207,59 @@ abstract class Controller {
             }
         }
 
+        $this->confirmDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
     }
 
+    private bool $documentBranchFollowed = false;
+
     /**
-     * Dokumen finance berbatas cabang milik pengguna (`LimitsFinanceBranch`; P3): setiap route yang menunjuk satu dokumen
-     * (rincian, ubah, hapus, ajukan, batalkan, revisi, cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus
-     * massal diperiksa di sini, sebelum validasi request dan sebelum apa pun dibaca dari dokumen. Cabang dibaca langsung
-     * dari tabel (bukan dari model hasil route-binding yang tersaring cabang sesi), dan dokumen cabang lain dijawab 404
-     * seperti dokumen yang tidak ada, supaya keberadaannya tidak bocor. Pengecualian: pengguna yang memiliki cabang dokumen
-     * tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan "pilih cabang dulu" (lihat
-     * `FinanceBranchAccess::assertDocumentAccessible`).
+     * Rincian lewat tautan (GET/HEAD): bila cabang dokumen berbeda dari cabang aktif, halaman konfirmasi pindah cabang (aturan cabang, SEC-10), SETELAH izin dasar
+     * model lolos (pengguna tanpa izin tidak melihat nama cabang) dan SEBELUM `onlyCreator`/penjaga cabang dinilai.
+     * Konstruktor ini dijalankan lebih awal oleh `AppMiddleware`, sebelum route-model binding.
      */
-    private function guardFinanceBranch(Request $request): void {
-        if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
+    private function confirmDocumentBranchOnce(Request $request): void {
+        if ($this->documentBranchFollowed) {
             return;
         }
+        $this->documentBranchFollowed = true;
+        if ($request->user() instanceof User) {
+            BranchAccess::confirmDocumentBranch($request, $request->user(), $this->model, (bool) $this->onlyCreator);
+        }
+    }
+
+    /**
+     * Rincian dan aksi per dokumen ber-cabang (SEMUA model berkolom cabang, termasuk finance; keputusan pemilik produk
+     * 12 Desember 2026, SEC-10): setiap route yang menunjuk satu dokumen (rincian, ubah, hapus, ajukan, batalkan, revisi,
+     * cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus massal diperiksa di sini, sebelum validasi request
+     * dan sebelum apa pun dibaca dari dokumen. Aturan ada di `BranchAccess::assertDocumentsAccessible`; halaman
+     * konfirmasi pindah cabang untuk GET dikirim lebih awal oleh `AppMiddleware` (`BranchAccess::confirmDocumentBranch`).
+     */
+    private function guardFinanceBranch(Request $request): void {
         $route = Route::getCurrentRoute();
-        if ($route === null) {
+        $model = $this->model;
+        if ($route === null || ! \is_string($model)) {
             return;
         }
 
-        $access    = app(FinanceBranchAccess::class);
-        $parameter = Str::camel(class_basename($this->model));
+        $user      = $request->user();
+        $user      = $user instanceof User ? $user : null;
+        $parameter = Str::camel(class_basename($model));
+        // Aksi ubah data atas dokumen finance berbatas cabang milik pengguna (P3/P4) tetap dinilai lebih dulu oleh aturannya sendiri
+        // (rincian GET mengikuti aturan final: tanpa batas bagi cabang utama, konfirmasi pindah cabang bagi lainnya): pengguna cabang
+        // utama yang sedang memilih cabang biasa terbatas pada cabang itu, dan pemilik cabang yang belum punya cabang aktif sah
+        // mendapat pesan "pilih cabang dulu". Penjaga umum di bawahnya berlaku tambahan, bukan pengganti.
+        $finance = ! $request->isMethodSafe() && method_exists($model, 'financeBranchLimited') && $model::financeBranchLimited() ? app(FinanceBranchAccess::class) : null;
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
             $id    = $value instanceof Model ? $value->getKey() : $value;
-            $access->assertDocumentAccessible($this->model, is_scalar($id) ? (string) $id : null);
+            $finance?->assertDocumentAccessible($model, is_scalar($id) ? (string) $id : null);
+            BranchAccess::assertDocumentsAccessible($user, $model, [$id]);
         }
 
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
-            $access->assertDocumentsAccessible($this->model, $request->input('ids'));
+            $finance?->assertDocumentsAccessible($model, $request->input('ids'));
+            BranchAccess::assertDocumentsAccessible($user, $model, $request->input('ids'));
         }
     }
 

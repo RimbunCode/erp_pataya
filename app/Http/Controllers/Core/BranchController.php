@@ -9,6 +9,7 @@ use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class BranchController extends Controller {
@@ -37,10 +38,15 @@ class BranchController extends Controller {
     public function switch(Request $request, string $id) {
         abort_unless(BranchAccess::canSwitchTo($request->user(), $id), 403);
 
+        $from = $request->session()->get('currentBranch');
         $request->session()->put('currentBranch', $id);
         $request->session()->forget(BranchAccess::FALLBACK_SESSION_KEY);
 
-        return back();
+        // Konfirmasi pindah cabang dari halaman dokumen: tujuan hanya path internal (bukan open redirect).
+        $redirect = BranchAccess::internalRedirect($request->input('redirect'));
+        Log::info('Cabang aktif dipindah oleh pengguna', ['user_id' => $request->user()->getKey(), 'from_branch_id' => $from, 'branch_id' => $id, 'source' => $redirect !== null ? 'confirmation' : 'menu']);
+
+        return $redirect !== null ? redirect($redirect) : back();
     }
 
     /**

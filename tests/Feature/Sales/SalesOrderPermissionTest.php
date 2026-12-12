@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Mockery;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class SalesOrderPermissionTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -50,6 +51,7 @@ class SalesOrderPermissionTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

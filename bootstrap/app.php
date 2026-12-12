@@ -13,6 +13,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -55,6 +56,25 @@ return Application::configure(dirname(__DIR__))
             'onboarded' => EnsureUserIsOnboarded::class,
             'desk'      => ResolveActiveDesk::class,
         ]);
+
+        // Pilihan cabang aktif (`BranchAccess::activate`) harus beres SEBELUM route-model binding: binding membaca model
+        // ber-`HasBranch`, yang disaring menurut cabang aktif di sesi (SEC-10). Tanpa urutan ini, request pertama dengan
+        // nilai sesi lama atau kosong memuat dokumen memakai nilai sebelum diperbaiki. `AppMiddleware` juga mengirim
+        // halaman konfirmasi pindah cabang untuk GET rincian dan menolak tab basi (`X-Branch-Id`). Akibat pengurutan
+        // prioritas, middleware ini berjalan sebelum `lang` dan `onboarded`: untuk GET dokumen, 403/404 atau halaman konfirmasi dari
+        // konstruktor `Controller` dilempar sebelum kedua middleware itu (halaman galat memakai bahasa dari cookie `lang`
+        // yang dibaca langsung, bukan dari middleware, dan pengguna yang belum onboarding mendapat galat itu, bukan
+        // pengalihan). Selain itu tidak ada ketergantungan.
+        $middleware->prependToPriorityList(
+            before: SubstituteBindings::class,
+            prepend: AppMiddleware::class,
+        );
+        // `HandleInertiaRequests` harus sudah berjalan sebelum `AppMiddleware` melempar halaman konfirmasi/galat dari konstruktor
+        // `Controller`: tanpa itu respons Inertia tersebut tidak membawa prop bersama (pengguna, ziggy, bahasa) dan layout gagal.
+        $middleware->prependToPriorityList(
+            before: AppMiddleware::class,
+            prepend: HandleInertiaRequests::class,
+        );
 
         // Legacy SSO POST datang dari domain aplikasi lama (cross-origin) —
         // tidak mungkin membawa CSRF token app ini. Diamankan lewat HMAC

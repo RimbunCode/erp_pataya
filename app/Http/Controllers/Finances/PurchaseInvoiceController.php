@@ -167,7 +167,7 @@ class PurchaseInvoiceController extends Controller {
         $purchaseInvoice = $this->service->create($data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseInvoice->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($purchaseInvoice->branch_id);
 
         return redirect()->route('purchaseInvoices.show', $purchaseInvoice)->with('id', $purchaseInvoice->id);
     }
@@ -223,7 +223,7 @@ class PurchaseInvoiceController extends Controller {
         $so = $this->service->update($purchaseInvoice, $data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($so->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($so->branch_id);
 
         return redirect()->back();
     }
