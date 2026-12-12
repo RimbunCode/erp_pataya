@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import AppLayout from "@/Layouts/AppLayout";
 import { Button } from "@/Components/ui/button";
 import DashboardCanvas from "@/Components/DashboardCanvas";
-import { Head } from "@inertiajs/react";
+import { Head, router } from "@inertiajs/react";
 import { PencilIcon } from "lucide-react";
 import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
@@ -93,11 +93,19 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
         setDraftBeforeEdit(null);
         setIsEditing(false);
         gooeyToast.success("Dashboard tersimpan.");
+        // Muat ulang props dasbor supaya widget baru memakai id dari server
+        // (bukan id sementara) pada simpan berikutnya.
+        // isSaving tetap true sampai props baru tiba, supaya Edit tidak terbuka
+        // sebelum id dari server terpasang.
+        router.reload({
+          only: ["dashboard"],
+          onFinish: () => setIsSaving(false),
+        });
       })
       .catch(() => {
         gooeyToast.error("Gagal menyimpan perubahan dashboard.");
-      })
-      .finally(() => setIsSaving(false));
+        setIsSaving(false);
+      });
   };
 
   return (
@@ -119,7 +127,12 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
               </Button>
             </div>
           ) : (
-            <Button type="button" variant="outline" onClick={startEditing}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={startEditing}
+              disabled={isSaving}
+            >
               <PencilIcon className="size-4" />
               Edit
             </Button>

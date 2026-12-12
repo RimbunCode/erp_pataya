@@ -5,6 +5,7 @@ namespace App\Services\Core\Mention;
 use App\Enums\Permission as PermissionAction;
 use App\Models\User\Permission;
 use App\Models\User\RolePermission;
+use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -141,21 +142,18 @@ class MentionAudienceResolver {
             return $candidateIds;
         }
 
-        // whereNull('branches.deleted_at'): query builder mentah melewati global scope
-        // SoftDeletes milik Branch, jadi cabang terhapus harus disaring di sini sendiri.
-        $affiliated = DB::table('user_branch')
+        // Pengguna cabang utama dinilai lewat BranchAccess (satu sumber aturan); sisanya lewat pivot ke cabang dokumen.
+        // whereNull('branches.deleted_at'): query builder mentah melewati global scope SoftDeletes milik Branch.
+        $owners = DB::table('user_branch')
             ->join('branches', 'branches.id', '=', 'user_branch.branch_id')
             ->whereIn('user_branch.user_id', $candidateIds)
             ->whereNull('branches.deleted_at')
-            ->where(function ($query) use ($branchId): void {
-                $query->where('user_branch.branch_id', $branchId)
-                    ->orWhere(fn ($main) => $main->where('branches.is_main_branch', true)
-                        ->whereNull('branches.branchable_type')
-                        ->whereNull('branches.branchable_id'));
-            })
+            ->where('user_branch.branch_id', $branchId)
             ->pluck('user_branch.user_id')
             ->map(fn ($id) => (string) $id)
             ->all();
+
+        $affiliated = [...$owners, ...BranchAccess::mainBranchUserIds($candidateIds)];
 
         return array_values(array_filter(
             $candidateIds,

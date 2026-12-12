@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Core;
 
+use App\Http\Controllers\Core\ChartController;
 use App\Models\Core\Chart;
+use App\Models\Core\Log;
+use App\Models\Core\Tag;
+use App\Models\Core\Todo;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Model as AppModel;
 use App\Models\User\Permission as PermissionModel;
@@ -15,7 +19,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ChartAccessRecord extends AppModel {
@@ -413,5 +419,61 @@ class ChartSourceAccessTest extends TestCase {
         $this->assertNull($fresh->model_id);
         $this->assertNull($fresh->group_by_based_on);
         $this->assertNull($fresh->filters);
+    }
+
+    // ---- Route per-record bawaan (hapus, komentar, tag, berkas, penerima tugas) -----------------
+
+    public function test_legacy_record_routes_rejected_when_source_model_is_not_readable(): void {
+        $chart  = $this->chart(ChartAccessGuardedRecord::class, ['is_shared_all' => true]);
+        $acting = fn () => $this->actingWith([ChartAccessRecord::class]);
+
+        $acting()->post(route('charts.addComment', $chart), ['comment' => 'catatan'])->assertForbidden();
+        $acting()->post(route('charts.addTag', $chart), ['name' => 'tagx', 'isNew' => true])->assertForbidden();
+        $acting()->delete(route('charts.destroy', $chart))->assertForbidden();
+        $acting()->delete(route('charts.destroyMany'), ['ids' => [$chart->id]])->assertForbidden();
+
+        $this->assertNotNull(Chart::find($chart->id));
+        $this->assertSame(0, DB::table('logs')->where('loggable_id', $chart->id)->where('type', 'comment')->count());
+    }
+
+    public function test_legacy_record_routes_still_work_when_source_model_is_readable(): void {
+        $chart = $this->chart(ChartAccessRecord::class);
+
+        $this->actingWith([ChartAccessRecord::class])->post(route('charts.addComment', $chart), ['comment' => 'catatan'])->assertRedirect();
+        $this->actingWith([ChartAccessRecord::class])->delete(route('charts.destroy', $chart))->assertRedirect();
+        $this->assertNull(Chart::find($chart->id));
+    }
+
+    public function test_every_record_route_is_guarded_or_checks_source_itself(): void {
+        $actions = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_contains($route->uri(), '{chart}'))
+            ->map(fn ($route) => $route->getActionMethod())
+            ->unique()
+            ->diff(['show', 'update', 'getValue', 'getData'])
+            ->values()
+            ->all();
+
+        $this->assertEqualsCanonicalizing(array_values(array_diff(ChartController::WIDGET_RECORD_ACTIONS, ['destroyMany'])), $actions);
+    }
+
+    public function test_remaining_legacy_record_routes_rejected_when_source_model_is_not_readable(): void {
+        $record = $this->chart(ChartAccessGuardedRecord::class, ['is_shared_all' => true]);
+        $log    = Log::create(['user_id' => $this->user->id, 'loggable_id' => $record->id, 'loggable_type' => $record::class, 'type' => 'comment', 'activity' => 'catatan']);
+        $tag    = Tag::create(['name' => 'tagx']);
+        $fileId = (string) Str::ulid();
+        DB::table('files')->insert(['id' => $fileId, 'name' => 'f', 'mime_type' => 'text/plain', 'created_at' => now(), 'updated_at' => now()]);
+        $todo   = Todo::factory()->create(['reference_id' => $record->id, 'reference_type' => $record::class]);
+        $acting = fn () => $this->actingWith([ChartAccessRecord::class]);
+
+        $acting()->put(route('charts.editComment', [$record, $log]), ['comment' => 'ubahan'])->assertForbidden();
+        $acting()->delete(route('charts.removeComment', [$record, $log]))->assertForbidden();
+        $acting()->delete(route('charts.removeTag', [$record, $tag]))->assertForbidden();
+        $acting()->post(route('charts.addFile', $record), ['filesId' => [$fileId]])->assertForbidden();
+        $acting()->delete(route('charts.removeFile', [$record, $fileId]))->assertForbidden();
+        $acting()->post(route('charts.addAssignee', $record), [])->assertForbidden();
+        $acting()->delete(route('charts.removeAssignee', [$record, $todo]))->assertForbidden();
+
+        $this->assertNotNull($log->fresh());
+        $this->assertNotNull($todo->fresh());
     }
 }

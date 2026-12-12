@@ -2,7 +2,7 @@
 
 namespace App\Rules;
 
-use App\Models\Core\Branch;
+use App\Services\Core\BranchAccess;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Auth;
@@ -29,15 +29,11 @@ class UserHasBranchAccess implements ValidationRule {
             return;
         }
 
-        $branches = $user->branches()
-            ->withoutGlobalScope('country')
-            ->get(['branches.id', 'branches.is_main_branch', 'branches.branchable_type', 'branches.branchable_id']);
-
-        if ($branches->contains(fn (Branch $branch) => $branch->isCompanyMainBranch())) {
+        if (BranchAccess::isMainBranchUser($user)) {
             return;
         }
 
-        if (! $branches->contains('id', $value)) {
+        if (! BranchAccess::owns($user, $value)) {
             $fail('validation.exists')->translate();
         }
     }
