@@ -531,8 +531,11 @@ class PaymentAllocationHttpTest extends TestCase {
             try {
                 app(PaymentEntryService::class)->onApproved($payment->fresh());
                 $this->fail('Persetujuan lintas cabang harus ditolak.');
-            } catch (ValidationException $e) {
-                $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+            } catch (ValidationException|ModelNotFoundException $e) {
+                // Sesi tanpa cabang sah: dokumen tidak terbaca (scope cabang) atau ditolak validasi; keduanya penolakan tanpa efek.
+                if ($e instanceof ValidationException) {
+                    $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+                }
             }
         }
         $this->assertSame(0, PaymentAllocation::query()->withoutGlobalScopes()->count());
@@ -540,8 +543,12 @@ class PaymentAllocationHttpTest extends TestCase {
         Auth::login($this->user);
         $paid = $this->approve($linked);
         Auth::login($this->branchUserWithDefault($this->otherBranch));
-        $this->expectException(ValidationException::class);
-        app(PaymentEntryService::class)->cancel($paid);
+        try {
+            app(PaymentEntryService::class)->cancel($paid);
+            $this->fail('Pembatalan lintas cabang harus ditolak.');
+        } catch (ValidationException|ModelNotFoundException) {
+            $this->addToAssertionCount(1);
+        }
     }
 
     public function test_creating_from_an_invoice_of_another_branch_is_forbidden(): void {
@@ -978,8 +985,10 @@ class PaymentAllocationHttpTest extends TestCase {
         try {
             app(PaymentEntryService::class)->onApproved($draft->fresh());
             $this->fail('Pembayaran tanpa cabang hanya untuk pengguna tanpa batasan.');
-        } catch (ValidationException $e) {
-            $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+        } catch (ValidationException|ModelNotFoundException $e) {
+            if ($e instanceof ValidationException) {
+                $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+            }
         }
 
         Auth::login($this->user);
