@@ -245,10 +245,11 @@ abstract class Controller {
         $user      = $request->user();
         $user      = $user instanceof User ? $user : null;
         $parameter = Str::camel(class_basename($model));
-        // Dokumen finance berbatas cabang milik pengguna (P3/P4) tetap dinilai lebih dulu oleh aturannya sendiri: pengguna cabang
+        // Aksi ubah data atas dokumen finance berbatas cabang milik pengguna (P3/P4) tetap dinilai lebih dulu oleh aturannya sendiri
+        // (rincian GET mengikuti aturan final: tanpa batas bagi cabang utama, konfirmasi pindah cabang bagi lainnya): pengguna cabang
         // utama yang sedang memilih cabang biasa terbatas pada cabang itu, dan pemilik cabang yang belum punya cabang aktif sah
         // mendapat pesan "pilih cabang dulu". Penjaga umum di bawahnya berlaku tambahan, bukan pengganti.
-        $finance = method_exists($model, 'financeBranchLimited') && $model::financeBranchLimited() ? app(FinanceBranchAccess::class) : null;
+        $finance = ! $request->isMethodSafe() && method_exists($model, 'financeBranchLimited') && $model::financeBranchLimited() ? app(FinanceBranchAccess::class) : null;
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
             $id    = $value instanceof Model ? $value->getKey() : $value;

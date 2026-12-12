@@ -1146,9 +1146,10 @@ class PaymentAllocationHttpTest extends TestCase {
         $mine    = $this->bookedSalesInvoice(700, null, null);
         $other   = $this->moveToBranch($this->bookedSalesInvoice(300, null, null), $this->otherBranch);
 
-        // Pembayaran di cabang utama, pengguna cabang lain.
+        // Pembayaran di cabang utama, pengguna cabang lain: sejak SEC-10 pembayaran cabang lain tak terbaca scope cabang dan dijawab
+        // 404 seragam (keberadaannya tidak bocor), bukan 403.
         $this->http(user: $this->branchUser($this->otherBranch))
-            ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100]]])->assertForbidden();
+            ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100]]])->assertNotFound();
 
         // Pengguna hanya cabang utama-nya yang dipilih: faktur cabang lain di daftar ditolak seluruhnya.
         $this->http(session: ['currentBranch' => $this->otherBranch->id])
