@@ -310,7 +310,7 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
         $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionMissing('branchSwitched');
     }
 
-    public function test_updating_a_draft_into_another_reachable_branch_switches_the_active_branch(): void {
+    public function test_updating_a_draft_into_another_reachable_branch_keeps_the_active_branch(): void {
         [$poA, $lineA] = $this->orderIn($this->branchA);
         [$poB, $lineB] = $this->orderIn($this->branchB);
         $user          = $this->limitedUser($this->branchA);
@@ -320,7 +320,8 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
 
         $response = $this->update($user, $this->branchA->id, $receipt, $this->payload($poB, [$lineB]));
 
-        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id);
+        // Aturan cabang 12 Desember 2026: disimpan di cabang lain tidak memindahkan cabang aktif; hanya pemberitahuan.
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionHas('branchSwitched');
         $this->assertSame($this->branchB->id, $receipt->fresh()->branch_id);
     }
 

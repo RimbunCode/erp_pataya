@@ -679,13 +679,14 @@ class InvoiceRateOverrideTest extends TestCase {
         $user   = $this->ownerOf($first, $second);
 
         $created = $this->http($class, false, $user, $second->id)->post($url, $this->savedPayload($class, $this->sourceOrder($class, 'USD', 9000, ['branch_id' => $first->id])));
-        $created->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $first->id);
+        // Aturan cabang 12 Desember 2026: dokumen turunan yang disimpan di cabang lain tidak memindahkan cabang aktif; hanya pemberitahuan.
+        $created->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $second->id)->assertSessionHas('branchSwitched');
         $invoice = $this->only($class);
         $this->assertSame($first->id, $invoice->branch_id);
 
         $rows = ['items' => $invoice->items->map(fn ($item): array => $this->rowOf($class, $item))->all()];
         $this->http($class, false, $user, $first->id)->put("{$url}/{$invoice->id}", [...$this->payload($class), ...$rows, ...$this->sourceOrder($class, 'USD', 9000, ['branch_id' => $second->id])])
-            ->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $second->id);
+            ->assertSessionHasNoErrors()->assertSessionHas('currentBranch', $first->id)->assertSessionHas('branchSwitched');
         $this->assertSame($second->id, $invoice->fresh()->branch_id);
     }
 
