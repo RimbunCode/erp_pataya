@@ -34,7 +34,7 @@ return [
     'branchStale'          => 'Cabang aktif berubah di tab lain, muat ulang halaman, lalu ulangi aksinya.',
     'branchConflict'       => 'Dokumen yang dirujuk berasal dari cabang yang berbeda. Satu dokumen hanya boleh dibuat dari dokumen satu cabang.',
     'branchDisabled'       => 'Cabang dokumen yang dirujuk sudah dinonaktifkan, jadi dokumen turunannya tidak dapat dibuat atau diubah.',
-    'branchSwitched'       => 'Dokumen disimpan di cabang :branch. Cabang aktif Anda dipindahkan ke :branch.',
+    'branchSwitched'       => 'Dokumen disimpan di cabang :branch. Cabang aktif Anda tidak berubah; pindah ke cabang itu untuk membukanya.',
     'select'               => 'Pilih',
     'select.placeholder'   => 'Pilih salah satu',
     'all'                  => 'Semua',

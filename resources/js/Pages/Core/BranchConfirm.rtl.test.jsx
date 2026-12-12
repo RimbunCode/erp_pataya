@@ -19,12 +19,6 @@ vi.mock("laravel-react-i18n", () => ({
   }),
 }));
 
-vi.mock("@/Layouts/AppLayout", () => ({
-  default: ({ children }) => (
-    <div data-testid="stub-app-layout">{children}</div>
-  ),
-}));
-
 import BranchConfirm from "./BranchConfirm";
 
 const props = {

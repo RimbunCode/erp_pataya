@@ -1,7 +1,6 @@
 import { Head, router } from "@inertiajs/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
 
-import AppLayout from "@/Layouts/AppLayout";
 import { Button } from "@/Components/ui/button";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useState } from "react";
@@ -15,7 +14,6 @@ import { useState } from "react";
  *   documentBranch: {id: string, name: string},
  *   currentBranch: {id: string, name: string},
  *   redirect: string|null,
- *   useAppLayout?: boolean,
  * }} props
  * @returns {React.JSX.Element}
  */
@@ -23,7 +21,6 @@ export default function BranchConfirm({
   documentBranch,
   currentBranch,
   redirect = null,
-  useAppLayout = true,
 }) {
   const { t } = useLaravelReactI18n();
   const [processing, setProcessing] = useState(false);
@@ -49,11 +46,13 @@ export default function BranchConfirm({
     router.visit(window.route("dashboard"));
   };
 
+  // Layout ringkas (tanpa sidebar/pemilih desk): halaman ini dilempar sebelum
+  // middleware desk dan tema berjalan, jadi tidak membawa prop untuk keduanya.
   const title = t("core.form.branchConfirmTitle");
-  const content = (
+  return (
     <>
       <Head title={title} />
-      <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <Card className="w-full max-w-lg">
           <CardHeader>
             <CardTitle>{title}</CardTitle>
@@ -78,10 +77,4 @@ export default function BranchConfirm({
       </div>
     </>
   );
-
-  if (!useAppLayout) {
-    return content;
-  }
-
-  return <AppLayout className="justify-center">{content}</AppLayout>;
 }

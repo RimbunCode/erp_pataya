@@ -662,7 +662,7 @@ class InvoiceRateOverrideTest extends TestCase {
         $rows     = ['items' => $invoice->items->map(fn ($item): array => $this->rowOf($class, $item))->all()];
         $response = $this->http($class, false, null, $first->id)->put("{$url}/{$invoice->id}", [...$payload, ...$rows, ...$this->sourceOrder($class, 'USD', 9000, ['branch_id' => $second->id])]);
 
-        $response->assertSessionHasNoErrors()->assertRedirect()->assertSessionHas('currentBranch', $second->id)->assertSessionHas('branchSwitched');
+        $response->assertSessionHasNoErrors()->assertRedirect()->assertSessionHas('currentBranch', $first->id)->assertSessionHas('branchSwitched');
         $this->assertSame($second->id, $invoice->fresh()->branch_id);
     }
 

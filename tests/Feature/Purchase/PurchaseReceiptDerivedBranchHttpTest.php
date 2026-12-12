@@ -280,25 +280,25 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
         $this->assertSame(0, PurchaseReceipt::withoutGlobalScopes()->count());
     }
 
-    // ---- Pindah cabang aktif otomatis (I-2) dan cabang nonaktif (M-4) --------------------------------------------------
+    // ---- Pemberitahuan tanpa pindah cabang (diubah 12 Desember 2026, pemilik produk; sebelumnya pindah otomatis, I-2) dan cabang nonaktif (M-4) --------------------------------------------------
 
-    public function test_a_restricted_user_is_switched_to_the_branch_of_the_saved_receipt(): void {
+    public function test_a_restricted_user_is_notified_without_switching_when_the_receipt_is_saved_in_another_branch(): void {
         $user = $this->limitedUser($this->branchA);
         $user->branches()->attach($this->branchB->id);
         [$po, $line] = $this->orderIn($this->branchA);
 
         $response = $this->store($user, $this->branchB->id, $this->payload($po, [$line]));
 
-        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id);
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id);
         $response->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang A']));
     }
 
-    public function test_the_main_branch_user_on_a_normal_branch_is_switched_to_the_branch_of_the_saved_receipt(): void {
+    public function test_the_main_branch_user_on_a_normal_branch_is_notified_without_switching_when_the_receipt_is_saved_in_another_branch(): void {
         [$po, $line] = $this->orderIn($this->branchA);
 
         $response = $this->store($this->mainUser(), $this->branchB->id, $this->payload($po, [$line]));
 
-        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id);
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id);
         $response->assertSessionHas('branchSwitched');
     }
 

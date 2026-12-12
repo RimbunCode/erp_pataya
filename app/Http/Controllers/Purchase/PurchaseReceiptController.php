@@ -142,7 +142,7 @@ class PurchaseReceiptController extends Controller {
         $purchaseReceipt = $this->service->create($data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($purchaseReceipt->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($purchaseReceipt->branch_id);
 
         return redirect()->route('purchaseReceipts.show', $purchaseReceipt)->with('id', $purchaseReceipt->id);
     }
@@ -194,7 +194,7 @@ class PurchaseReceiptController extends Controller {
         $updated = $this->service->update($purchaseReceipt, $data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($updated->branch_id);
 
         return redirect()->back();
     }

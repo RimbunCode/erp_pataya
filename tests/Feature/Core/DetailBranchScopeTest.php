@@ -353,6 +353,41 @@ class DetailBranchScopeTest extends TestCase {
             ->getJson(route('salesOrders.email.preview', $doc))->assertOk();
     }
 
+    public function test_only_own_documents_user_gets_no_confirmation_for_documents_of_others(): void {
+        $this->permissions[SalesOrder::class][0][0]['only_creator'] = true;
+        $others                                                     = $this->makeIn(SalesOrder::class, $this->branchC);
+        $mine                                                       = $this->makeIn(SalesOrder::class, $this->branchC);
+        DB::table('sales_orders')->where('id', $others->id)->update(['created_by_id' => User::factory()->create()->id]);
+        DB::table('sales_orders')->where('id', $mine->id)->update(['created_by_id' => $this->limited->id]);
+
+        $response = $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $others))->assertNotFound();
+        $this->assertStringNotContainsString('Cabang C', $response->getContent());
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $mine))->assertStatus(409)->assertJsonPath('documentBranch.name', 'Cabang C');
+    }
+
+    public function test_full_html_load_of_the_confirmation_has_status_conflict_and_inertia_visit_stays_ok(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        $response = $this->httpAs($this->branchA->id)->get(route('salesOrders.show', $doc))->assertStatus(409);
+        $this->assertStringContainsString('Core\/BranchConfirm', $response->getContent());
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_head_request_gets_the_confirmation_without_switching(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        $this->httpAs($this->branchA->id)->withHeader('Accept', 'application/json')->call('HEAD', route('salesOrders.email.preview', $doc))->assertStatus(409);
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_branch_switch_is_not_blocked_by_a_stale_tab(): void {
+        $this->httpAs($this->branchA->id)
+            ->withHeader(BranchAccess::BRANCH_HEADER, $this->branchC->id)
+            ->put(route('branch.switch', $this->branchC->id), ['redirect' => '/dashboard'])
+            ->assertRedirect();
+        $this->assertSame($this->branchC->id, session('currentBranch'));
+    }
+
     public function test_bulk_ids_beyond_limit_are_rejected_before_any_query(): void {
         $ids = array_map(fn (int $i): string => (string) $i, range(1, 501));
 

@@ -203,7 +203,7 @@ class DeliveryNoteController extends Controller {
             $deliveryNote = $this->service->create($data);
 
             DB::commit();
-            app(FinanceBranchAccess::class)->followDocumentBranch($deliveryNote->branch_id);
+            app(FinanceBranchAccess::class)->noticeSavedBranch($deliveryNote->branch_id);
 
             return redirect()->route('deliveryNotes.show', $deliveryNote)
                 ->with('success', 'DeliveryNote successfully created!')
@@ -254,7 +254,7 @@ class DeliveryNoteController extends Controller {
         $updated = $this->service->update($deliveryNote, $data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($updated->branch_id);
 
         return redirect()->back();
     }

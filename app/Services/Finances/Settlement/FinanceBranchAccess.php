@@ -267,21 +267,19 @@ final class FinanceBranchAccess {
 
     /**
      * Setelah dokumen turunan disimpan di cabang yang tidak dapat diakses lewat cabang aktif sekarang (aturan P3 dan scope
-     * `HasBranch` akan menjawab 404), cabang aktif dipindah otomatis ke cabang dokumen (keputusan pemilik produk 11 Desember
-     * 2026), hanya bila pengguna boleh berpindah ke sana (`BranchAccess::canSwitchTo`, mekanisme yang sama dengan menu
-     * ganti cabang). Pesan pemberitahuan dikirim lewat flash `branchSwitched`. Dokumen yang sudah dapat diakses dari
-     * cabang aktif (mis. pengguna cabang utama di cabang utama) tidak memindahkan apa pun.
+     * `HasBranch` akan menjawab 404), cabang aktif TIDAK dipindahkan (keputusan pemilik produk 12 Desember 2026, menggantikan
+     * perpindahan otomatis 11 Desember 2026): pengguna diberi pemberitahuan lewat flash `branchSwitched` ("Dokumen disimpan di
+     * cabang X ..."). Halaman tujuan pengalihan (rincian dokumen) menampilkan konfirmasi pindah cabang bila pengguna boleh
+     * berpindah ke cabang itu (`BranchAccess::canSwitchTo`, tombol "Pindah dan buka" lewat `branch.switch`). Dokumen yang
+     * sudah dapat diakses dari cabang aktif tidak memberi pemberitahuan apa pun.
      */
-    public function followDocumentBranch(mixed $branchId): void {
+    public function noticeSavedBranch(mixed $branchId): void {
         $user = Auth::user();
         if (! \is_string($branchId) || $branchId === '' || ! $user instanceof User || $this->canAccess($branchId) || ! BranchAccess::canSwitchTo($user, $branchId)) {
             return;
         }
 
-        $session = request()->session();
-        $session->put('currentBranch', $branchId);
-        $session->forget(BranchAccess::FALLBACK_SESSION_KEY);
-        $session->flash('branchSwitched', __('core/form.branchSwitched', ['branch' => (string) Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->value('name')]));
+        request()->session()->flash('branchSwitched', __('core/form.branchSwitched', ['branch' => (string) Branch::query()->withoutGlobalScope('country')->whereKey($branchId)->value('name')]));
     }
 
     public function canAccess(mixed $branchId): bool {

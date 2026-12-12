@@ -192,7 +192,7 @@ class SalesInvoiceController extends Controller {
         $so = $this->service->create($data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($so->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($so->branch_id);
 
         return redirect()->route('salesInvoices.show', $so)->with('id', $so->id);
     }
@@ -260,7 +260,7 @@ class SalesInvoiceController extends Controller {
         $updated = $this->service->update($salesInvoice, $data);
 
         DB::commit();
-        app(FinanceBranchAccess::class)->followDocumentBranch($updated->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($updated->branch_id);
 
         return redirect()->back();
     }

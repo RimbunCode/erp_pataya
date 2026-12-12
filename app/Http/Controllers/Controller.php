@@ -223,7 +223,7 @@ abstract class Controller {
         }
         $this->documentBranchFollowed = true;
         if ($request->user() instanceof User) {
-            BranchAccess::confirmDocumentBranch($request, $request->user(), $this->model);
+            BranchAccess::confirmDocumentBranch($request, $request->user(), $this->model, (bool) $this->onlyCreator);
         }
     }
 

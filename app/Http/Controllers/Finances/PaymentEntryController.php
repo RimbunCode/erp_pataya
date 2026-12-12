@@ -149,7 +149,7 @@ class PaymentEntryController extends Controller {
         // memilih (keputusan 5 Desember 2026, P2).
         $data['branch_id'] = app(DerivedDocumentBranch::class)->forPaymentEntry($data) ?? app(FinanceBranchAccess::class)->effectiveBranchId();
         $paymentEntry      = $this->service->create($data);
-        app(FinanceBranchAccess::class)->followDocumentBranch($paymentEntry->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($paymentEntry->branch_id);
 
         return redirect()->route('paymentEntries.show', $paymentEntry)->with('id', $paymentEntry->id);
     }
@@ -250,7 +250,7 @@ class PaymentEntryController extends Controller {
         unset($data['branch_id'], $data['branch']);
         // Faktur yang dibayar berganti: service menurunkan ulang cabang dari faktur (11 Desember 2026); tanpa faktur tetap.
         $paymentEntry = $this->service->update($paymentEntry, $data);
-        app(FinanceBranchAccess::class)->followDocumentBranch($paymentEntry->branch_id);
+        app(FinanceBranchAccess::class)->noticeSavedBranch($paymentEntry->branch_id);
 
         return back();
     }

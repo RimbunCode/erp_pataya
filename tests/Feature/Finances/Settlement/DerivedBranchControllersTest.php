@@ -177,25 +177,27 @@ class DerivedBranchControllersTest extends TestCase {
         return $payload;
     }
 
+    // Diubah 12 Desember 2026 (pemilik produk, menggantikan perpindahan otomatis 11 Desember 2026): dokumen turunan yang disimpan
+    // di cabang lain TIDAK memindahkan cabang aktif; pengguna diberi pemberitahuan dan membuka dokumen lewat konfirmasi pindah cabang.
     #[DataProvider('storesOfDerivedDocuments')]
-    public function test_a_restricted_user_is_switched_to_the_branch_of_the_saved_derived_document(string $route, string $service, string $table, array $payload): void {
+    public function test_a_restricted_user_is_notified_without_switching_when_the_derived_document_is_saved_in_another_branch(string $route, string $service, string $table, array $payload): void {
         $this->stub($service, str_contains($route, 'purchaseInvoices') ? PurchaseInvoice::class : (str_contains($route, 'salesInvoices') ? SalesInvoice::class : (str_contains($route, 'deliveryNotes') ? DeliveryNote::class : PaymentEntry::class)));
 
         $response = $this->send('POST', $route, null, $this->ownerOfBoth(), $this->branchB->id, $this->withReference($payload, $this->document($table, $this->branchA)));
 
-        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionHas('branchSwitched');
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id)->assertSessionHas('branchSwitched');
     }
 
     #[DataProvider('storesOfDerivedDocuments')]
-    public function test_the_main_branch_user_on_a_normal_branch_is_switched_to_the_branch_of_the_saved_derived_document(string $route, string $service, string $table, array $payload): void {
+    public function test_the_main_branch_user_on_a_normal_branch_is_notified_without_switching_when_the_derived_document_is_saved_in_another_branch(string $route, string $service, string $table, array $payload): void {
         $this->stub($service, str_contains($route, 'purchaseInvoices') ? PurchaseInvoice::class : (str_contains($route, 'salesInvoices') ? SalesInvoice::class : (str_contains($route, 'deliveryNotes') ? DeliveryNote::class : PaymentEntry::class)));
 
         $response = $this->send('POST', $route, null, $this->mainUser(), $this->branchB->id, $this->withReference($payload, $this->document($table, $this->branchA)));
 
-        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchA->id)->assertSessionHas('branchSwitched');
+        $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id)->assertSessionHas('branchSwitched');
     }
 
-    public function test_nothing_is_switched_when_the_document_is_saved_in_the_active_branch(): void {
+    public function test_nothing_is_noticed_when_the_document_is_saved_in_the_active_branch(): void {
         $this->stub(SalesInvoiceService::class, SalesInvoice::class);
 
         $response = $this->send('POST', 'salesInvoices.store', null, $this->ownerOfBoth(), $this->branchA->id, ['sales_order' => ['id' => $this->document('sales_orders', $this->branchA)]]);

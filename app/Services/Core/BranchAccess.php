@@ -76,11 +76,12 @@ final class BranchAccess {
      * Aturan cabang untuk rincian dan aksi per dokumen, SEMUA model ber-cabang termasuk finance (keputusan pemilik produk
      * 12 Desember 2026; menggantikan "cabang aktif harus dipilih eksplisit" untuk rincian):
      *
-     * - membuka rincian lewat tautan (GET/HEAD): langsung diizinkan dan cabang aktif berpindah otomatis ke cabang dokumen,
-     *   asal cabang itu boleh dipakai pengguna (`canSwitchTo`: afiliasi dan tidak nonaktif). Perpindahannya dilakukan
-     *   `followDocumentBranch` dari konstruktor `Controller`, yang dibangun lebih awal oleh `AppMiddleware`, sebelum route-model binding;
-     * - aksi yang mengubah data (POST/PUT/PATCH/DELETE): TIDAK berpindah otomatis; cabang aktif harus sama dengan cabang
-     *   dokumen (halaman rincian sudah memindahkannya), selain itu 404;
+     * - membuka rincian lewat tautan (GET/HEAD): cabang dokumen yang bukan cabang aktif tetapi boleh dipakai pengguna
+     *   (`canSwitchTo`: afiliasi dan tidak nonaktif) menampilkan halaman KONFIRMASI pindah cabang (`confirmDocumentBranch`,
+     *   dipicu dari konstruktor `Controller` yang dibangun lebih awal oleh `AppMiddleware`, sebelum route-model binding);
+     *   tidak ada perpindahan otomatis. Penjaga ini menjawab 404 untuk cabang yang tidak boleh dipakai;
+     * - aksi yang mengubah data (POST/PUT/PATCH/DELETE): tidak pernah berpindah; cabang aktif harus sama dengan cabang
+     *   dokumen (pengguna memindahkannya lewat konfirmasi atau menu cabang), selain itu 404;
      * - pengguna cabang utama dan proses tanpa pengguna login tidak dibatasi; dokumen tanpa cabang hanya boleh bagi model
      *   yang menampilkannya di daftar (`branchFilterIncludesUnassigned`).
      *
@@ -134,7 +135,7 @@ final class BranchAccess {
      * tidak dibatasi. Dipanggil `AppMiddleware` SEBELUM route-model binding; parameter route dibaca mentah dan cabang
      * dokumen dibaca dari tabel (bukan dari input yang bisa dipalsukan).
      */
-    public static function confirmDocumentBranch(Request $request, User $user, string $class): void {
+    public static function confirmDocumentBranch(Request $request, User $user, string $class, bool $onlyCreator = false): void {
         $route = $request->route();
         if ($route === null || ! $request->isMethodSafe() || self::isMainBranchUser($user) || ! self::isDocumentGuarded($class)) {
             return;
@@ -154,8 +155,13 @@ final class BranchAccess {
         if (\in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
             $query->whereNull($table . '.deleted_at');
         }
-        $doc     = $query->value($table . '.' . $class::getBranchColumn());
+        $row     = $query->first([$table . '.' . $class::getBranchColumn() . ' as doc_branch', ...(SchemaColumnCache::hasColumn($table, 'created_by_id') ? [$table . '.created_by_id as doc_creator'] : [])]);
+        $doc     = $row->doc_branch ?? null;
         $current = (string) session('currentBranch');
+        // Izin "hanya milik sendiri": keberadaan dokumen orang lain tidak boleh terlihat lewat halaman konfirmasi.
+        if ($onlyCreator && ($row === null || (string) ($row->doc_creator ?? '') !== (string) $user->getKey())) {
+            return;
+        }
         if (! \is_string($doc) || $doc === $current || ! self::canSwitchTo($user, $doc)) {
             return;
         }
@@ -174,7 +180,13 @@ final class BranchAccess {
             ], 409));
         }
 
-        throw new HttpResponseException(Inertia::render('Core/BranchConfirm', [...$payload, 'useAppLayout' => true])->toResponse($request));
+        // Respons HTML penuh (bukan navigasi Inertia) berstatus 409 agar pemanggil non-browser (mis. unduhan) tidak menganggapnya berhasil.
+        $response = Inertia::render('Core/BranchConfirm', $payload)->toResponse($request);
+        if (! $request->header('X-Inertia')) {
+            $response->setStatusCode(409);
+        }
+
+        throw new HttpResponseException($response);
     }
 
     /**
@@ -211,10 +223,11 @@ final class BranchAccess {
     /**
      * Tab basi: permintaan ubah data membawa cabang yang tampil saat halaman dimuat (`X-Branch-Id`); bila berbeda dengan
      * cabang aktif sesi (diganti di tab lain), permintaan ditolak 409 supaya tidak tersimpan di cabang yang tidak terlihat.
-     * Tanpa header (klien non-browser) perilaku tetap memakai cabang sesi.
+     * Tanpa header (klien non-browser) perilaku tetap memakai cabang sesi. `branch.switch` dikecualikan: tujuannya eksplisit
+     * dan memperbaiki tab basi.
      */
     public static function rejectStaleBranchTab(Request $request): void {
-        if ($request->isMethodSafe()) {
+        if ($request->isMethodSafe() || $request->route()?->getName() === 'branch.switch') {
             return;
         }
         $sent = $request->headers->get(self::BRANCH_HEADER);

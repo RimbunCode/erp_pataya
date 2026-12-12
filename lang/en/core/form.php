@@ -34,7 +34,7 @@ return [
     'branchStale'          => 'The active branch changed in another tab. Reload this page, then repeat the action.',
     'branchConflict'       => 'The referenced documents belong to different branches. A document can only be created from documents of one branch.',
     'branchDisabled'       => 'The branch of the referenced document has been disabled, so the derived document cannot be created or changed.',
-    'branchSwitched'       => 'The document was saved in branch :branch. Your active branch was switched to :branch.',
+    'branchSwitched'       => 'The document was saved in branch :branch. Your active branch did not change; switch to that branch to open the document.',
     'select'               => 'Select',
     'select.placeholder'   => 'Select an option',
     'all'                  => 'All',

@@ -306,8 +306,10 @@ export function setupInertiaToast({ t }) {
     shownErrorSignature = signature;
     fail(event.detail, { withRetry: false });
   });
+  // 409 (cabang aktif berubah di tab lain): mengulang permintaan yang sama pasti
+  // ditolak lagi, jadi tanpa tombol "Coba lagi" (pengguna perlu memuat ulang).
   const offHttpException = router.on("httpException", (event) =>
-    fail(event.detail),
+    fail(event.detail, { withRetry: event.detail?.response?.status !== 409 }),
   );
   const offNetworkError = router.on("networkError", (event) =>
     fail(event.detail),
