@@ -15,6 +15,7 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Sales\Customer;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
+use App\Rules\AllowedDefaultBranch;
 use App\Rules\UserHasBranchAccess;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
@@ -288,5 +289,63 @@ class BranchAccessTest extends TestCase {
         DataTableScope::forgetBranchMainStatusCache();
         $this->assertSame([], $call($this->otherBranch->id)->json('data.data'));
         $this->assertSame([], $call(null)->json('data.data'));
+    }
+
+    // ---- Cabang bawaan dan sumber aturan cabang utama (lanjutan SEC-19) ------------------------
+
+    public function test_disabled_or_deleted_branch_cannot_be_a_default_branch(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+        $deleted  = Branch::create(['name' => 'Hapus', 'code' => 'HP']);
+        $deleted->delete();
+        $affiliated = [$this->branch->id, $disabled->id, $deleted->id];
+
+        $this->assertTrue(BranchAccess::canBeDefault($affiliated, $this->branch->id));
+        $this->assertFalse(BranchAccess::canBeDefault($affiliated, $disabled->id));
+        $this->assertFalse(BranchAccess::canBeDefault($affiliated, $deleted->id));
+    }
+
+    public function test_main_branch_user_cannot_default_to_a_disabled_company_branch(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+
+        $this->assertTrue(BranchAccess::canBeDefault([$this->mainBranch->id], $this->otherBranch->id));
+        $this->assertFalse(BranchAccess::canBeDefault([$this->mainBranch->id], $disabled->id));
+    }
+
+    public function test_main_branch_checks_share_one_source(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $mainUser  = $this->mainBranchUser();
+        $plainUser = User::factory()->create();
+        $plainUser->branches()->attach([$this->branch->id, $customerMain->id]);
+        BranchScopeCache::forget();
+
+        $this->assertTrue(BranchAccess::isMainBranch($this->mainBranch->id));
+        $this->assertFalse(BranchAccess::isMainBranch($this->otherBranch->id));
+        $this->assertFalse(BranchAccess::isMainBranch($customerMain->id));
+
+        $this->assertTrue(BranchAccess::isMainBranchUser($mainUser));
+        $this->assertFalse(BranchAccess::isMainBranchUser($plainUser));
+        $this->assertSame([(string) $mainUser->id], BranchAccess::mainBranchUserIds([(string) $mainUser->id, (string) $plainUser->id]));
+        $this->assertSame([], BranchAccess::mainBranchUserIds([]));
+
+        $this->actingAs($mainUser);
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->passes());
+        $this->actingAs($plainUser);
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->fails());
+        $this->assertTrue(Validator::make(['branch_id' => $this->branch->id], ['branch_id' => [new UserHasBranchAccess]])->passes());
+    }
+
+    public function test_default_branch_rule_rejects_a_disabled_branch_but_keeps_unchanged_legacy_value(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+        $this->user->branches()->attach($disabled->id);
+        $rule = fn (?array $submitted) => Validator::make(['default_branch_id' => $disabled->id], [
+            'default_branch_id' => [new AllowedDefaultBranch($this->user, $submitted)],
+        ]);
+
+        $this->assertTrue($rule(null)->fails());
+
+        // Data lama yang tidak diubah tetap diterima (tidak memblokir penyimpanan pengguna); cabang bawaan itu tidak dipakai.
+        $this->user->forceFill(['default_branch_id' => $disabled->id])->save();
+        $this->assertTrue($rule(null)->passes());
     }
 }

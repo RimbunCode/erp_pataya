@@ -28,11 +28,41 @@ final class BranchAccess {
     /** Kunci sesi: cabang aktif yang diisi cadangan otomatis, bukan pilihan pengguna maupun cabang bawaannya. */
     public const FALLBACK_SESSION_KEY = 'fallbackBranch';
 
+    /**
+     * Satu-satunya sumber aturan "pengguna cabang utama": terafiliasi ke cabang PERUSAHAAN `is_main_branch`. Pemanggil
+     * lain (validasi, penyaring penerima, finance) memakai ini atau `isMainBranch()` / `mainBranchUserIds()`, bukan
+     * menulis ulang kondisinya.
+     */
     public static function isMainBranchUser(User $user): bool {
         return BranchScopeCache::userIsMainBranch(
             $user->getKey(),
-            fn () => self::companyBranches($user->branches()->getQuery())->where('branches.is_main_branch', true)->exists(),
+            fn () => self::mainCompanyBranches($user->branches()->getQuery())->exists(),
         );
+    }
+
+    /** Cabang ini adalah cabang utama perusahaan (bukan alamat utama pelanggan/pemasok) dan belum dihapus. */
+    public static function isMainBranch(string $branchId): bool {
+        return self::mainCompanyBranches(Branch::query())->whereKey($branchId)->exists();
+    }
+
+    /**
+     * Dari kandidat, id pengguna yang berafiliasi ke cabang utama perusahaan (aturan sama dengan `isMainBranchUser`,
+     * dinilai sekaligus untuk banyak pengguna).
+     *
+     * @param  list<string>  $userIds
+     * @return list<string>
+     */
+    public static function mainBranchUserIds(array $userIds): array {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return User::query()
+            ->whereKey($userIds)
+            ->whereHas('branches', fn (Builder $branches) => self::mainCompanyBranches($branches))
+            ->pluck('users.id')
+            ->map(fn ($id) => (string) $id)
+            ->all();
     }
 
     public static function owns(User $user, mixed $branchId): bool {
@@ -364,11 +394,16 @@ final class BranchAccess {
      * @param  list<string>  $affiliatedIds
      */
     public static function canBeDefault(array $affiliatedIds, string $branchId): bool {
+        // Cabang nonaktif atau terhapus tidak boleh menjadi cabang bawaan (SEC-19).
+        if (! self::isEnabled($branchId)) {
+            return false;
+        }
+
         if (\in_array($branchId, $affiliatedIds, true)) {
             return true;
         }
 
-        return self::companyBranches(Branch::query())->whereKey($affiliatedIds)->where('branches.is_main_branch', true)->exists()
+        return self::mainCompanyBranches(Branch::query())->whereKey($affiliatedIds)->exists()
             && self::isCompanyBranch($branchId);
     }
 
@@ -390,6 +425,14 @@ final class BranchAccess {
      */
     private static function enabledCompanyBranches(Builder $query): Builder {
         return self::companyBranches($query)->where('branches.is_disabled', false);
+    }
+
+    /**
+     * @param  Builder<Branch>  $query
+     * @return Builder<Branch>
+     */
+    private static function mainCompanyBranches(Builder $query): Builder {
+        return self::companyBranches($query)->where('branches.is_main_branch', true);
     }
 
     /**
