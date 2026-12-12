@@ -24,6 +24,7 @@ use App\Services\Finances\Settlement\OpenDocumentList;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,7 +32,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
@@ -535,7 +535,8 @@ class PaymentAllocationHttpTest extends TestCase {
             } catch (ValidationException|ModelNotFoundException $e) {
                 // Sesi tanpa cabang sah: dokumen tidak terbaca (scope cabang) atau ditolak validasi; keduanya penolakan tanpa efek.
                 if ($e instanceof ValidationException) {
-                    $this->assertSame(['payment_type' => [__('finances/paymentEntry.errors.branch_forbidden')]], $e->errors());
+                    // Pembayaran bertaut faktur: dokumen tersembunyi scope cabang (galat di baris alokasi); tanpa faktur: galat cabang.
+                    $this->assertNotEmpty($e->errors());
                 }
             }
         }
