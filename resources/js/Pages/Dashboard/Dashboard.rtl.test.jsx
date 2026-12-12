@@ -1,0 +1,94 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/Layouts/AppLayout", () => ({
+  default: ({ children, actions }) => (
+    <div>
+      <div data-testid="actions">{actions}</div>
+      {children}
+    </div>
+  ),
+}));
+
+const canvasProps = {};
+vi.mock("@/Components/DashboardCanvas", () => ({
+  default: (props) => {
+    canvasProps.widgets = props.widgets;
+    return (
+      <div data-testid="canvas">
+        {props.widgets.map((w) => w.ref).join(",")}
+      </div>
+    );
+  },
+}));
+
+const reload = vi.fn();
+vi.mock("@inertiajs/react", () => ({
+  Head: ({ title }) => <title>{title}</title>,
+  router: { reload: (...args) => reload(...args) },
+}));
+
+const post = vi.fn();
+vi.mock("axios", () => ({
+  default: { post: (...args) => post(...args) },
+}));
+
+vi.mock("@/lib/gooeyToast", () => ({
+  gooeyToast: { success: vi.fn(), error: vi.fn() },
+}));
+
+window.route = (name) => name;
+
+import Dashboard from "./Dashboard";
+
+const dashboard = (ids) => ({
+  title: "Home",
+  widgets: ids.map((id) => ({ id, type: "text", children: [] })),
+});
+
+describe("Dashboard page", () => {
+  beforeEach(() => {
+    reload.mockClear();
+    post.mockReset();
+  });
+
+  it("memuat ulang props dasbor setelah simpan berhasil", async () => {
+    post.mockResolvedValue({});
+    const user = userEvent.setup();
+    await act(async () => {
+      render(<Dashboard dashboard={dashboard(["a"])} canEdit />);
+    });
+
+    await user.click(screen.getByRole("button", { name: /edit/i }));
+    await user.click(screen.getByRole("button", { name: /simpan/i }));
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledWith({ only: ["dashboard"] });
+  });
+
+  it("tidak memuat ulang bila simpan gagal", async () => {
+    post.mockRejectedValue(new Error("gagal"));
+    const user = userEvent.setup();
+    await act(async () => {
+      render(<Dashboard dashboard={dashboard(["a"])} canEdit />);
+    });
+
+    await user.click(screen.getByRole("button", { name: /edit/i }));
+    await user.click(screen.getByRole("button", { name: /simpan/i }));
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("memakai id server dari props baru setelah dimuat ulang", async () => {
+    const { rerender } = await act(async () =>
+      render(<Dashboard dashboard={dashboard(["tmp"])} canEdit />),
+    );
+    expect(screen.getByTestId("canvas")).toHaveTextContent("tmp");
+
+    await act(async () => {
+      rerender(<Dashboard dashboard={dashboard(["real"])} canEdit />);
+    });
+    expect(screen.getByTestId("canvas")).toHaveTextContent("real");
+  });
+});

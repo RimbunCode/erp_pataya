@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import AppLayout from "@/Layouts/AppLayout";
 import { Button } from "@/Components/ui/button";
 import DashboardCanvas from "@/Components/DashboardCanvas";
-import { Head } from "@inertiajs/react";
+import { Head, router } from "@inertiajs/react";
 import { PencilIcon } from "lucide-react";
 import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
@@ -93,6 +93,9 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
         setDraftBeforeEdit(null);
         setIsEditing(false);
         gooeyToast.success("Dashboard tersimpan.");
+        // Muat ulang props dasbor supaya widget baru memakai id dari server
+        // (bukan id sementara) pada simpan berikutnya.
+        router.reload({ only: ["dashboard"] });
       })
       .catch(() => {
         gooeyToast.error("Gagal menyimpan perubahan dashboard.");
