@@ -11,6 +11,7 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -210,7 +211,9 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
         $this->actingAs($limited);
         session(['currentBranch' => null]);
 
-        $this->expectException(ValidationException::class);
+        // Sejak SEC-10 baca-ulang terkunci faktur memakai scope cabang (gagal-tertutup): faktur yang tak terjangkau ditolak
+        // sebagai tidak ditemukan, tanpa efek apa pun.
+        $this->expectException(ModelNotFoundException::class);
         try {
             app(PurchaseInvoiceTaxInvoiceService::class)->record($foreign, '01', self::SERIAL, '2026-11-20');
         } finally {
