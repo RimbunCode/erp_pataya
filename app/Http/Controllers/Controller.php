@@ -127,11 +127,6 @@ abstract class Controller {
             return;
         }
 
-        // Rincian lewat tautan (GET/HEAD): cabang aktif berpindah ke cabang dokumen SEBELUM izin dan penjaga cabang dinilai
-        // (aturan cabang, SEC-10). Konstruktor ini dijalankan lebih awal oleh `AppMiddleware`, sebelum route-model binding.
-        if ($request->user() instanceof User) {
-            BranchAccess::followDocumentBranch($request, $request->user(), $model);
-        }
         Inertia::share([
             'model'        => $model,
             'translateKey' => (new $model)->translateKey ?? null,
@@ -183,6 +178,7 @@ abstract class Controller {
                     };
                     if ($keyPermission) {
                         $this->onlyCreator = $this->guard($keyPermission, 0);
+                        $this->followDocumentBranchOnce($request);
                         $request->merge(['onlyCreator' => $this->onlyCreator ?? false]);
 
                         foreach ($currentRoute->parameters() as $value) {
@@ -210,7 +206,25 @@ abstract class Controller {
             }
         }
 
+        $this->followDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
+    }
+
+    private bool $documentBranchFollowed = false;
+
+    /**
+     * Rincian lewat tautan (GET/HEAD): cabang aktif berpindah ke cabang dokumen (aturan cabang, SEC-10), SETELAH izin dasar
+     * model lolos (pengguna tanpa izin tidak memindahkan cabang) dan SEBELUM `onlyCreator`/penjaga cabang dinilai.
+     * Konstruktor ini dijalankan lebih awal oleh `AppMiddleware`, sebelum route-model binding.
+     */
+    private function followDocumentBranchOnce(Request $request): void {
+        if ($this->documentBranchFollowed) {
+            return;
+        }
+        $this->documentBranchFollowed = true;
+        if ($request->user() instanceof User) {
+            BranchAccess::followDocumentBranch($request, $request->user(), $this->model);
+        }
     }
 
     /**

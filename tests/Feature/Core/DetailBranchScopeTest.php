@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Core;
 
+use App\Enums\Permission as PermissionEnum;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
@@ -13,6 +15,9 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
@@ -222,6 +227,111 @@ class DetailBranchScopeTest extends TestCase {
             $this->httpAs($this->branchA->id)->{$verb . 'Json'}(route($route, $doc))->assertNotFound();
             $this->assertSame($this->branchA->id, session('currentBranch'));
         }
+    }
+
+    public function test_stale_tab_is_rejected_with_clear_message_and_synced_tab_passes(): void {
+        $own = $this->makeIn(SalesOrder::class, $this->branchA);
+
+        $this->httpAs($this->branchA->id)
+            ->withHeader(BranchAccess::BRANCH_HEADER, $this->branchC->id)
+            ->postJson(route('salesOrders.addComment', $own), ['comment' => 'x'])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'The active branch changed in another tab. Reload this page, then repeat the action.');
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+
+        $this->assertNotSame(409, $this->httpAs($this->branchA->id)->withHeader(BranchAccess::BRANCH_HEADER, $this->branchA->id)
+            ->postJson(route('salesOrders.addComment', $own), ['comment' => 'x'])->getStatusCode());
+    }
+
+    public function test_changing_request_without_branch_header_uses_the_session_branch(): void {
+        $own = $this->makeIn(SalesOrder::class, $this->branchA);
+
+        $this->assertNotSame(409, $this->httpAs($this->branchA->id)->postJson(route('salesOrders.addComment', $own), ['comment' => 'x'])->getStatusCode());
+    }
+
+    public function test_cross_site_navigation_does_not_switch_branch_and_asks_to_switch_first(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        foreach (['cross-site', 'same-site'] as $site) {
+            $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', $site)
+                ->getJson(route('salesOrders.email.preview', $doc))
+                ->assertStatus(409)
+                ->assertJsonPath('message', 'This document belongs to branch Cabang C. Switch to that branch first (branch menu), then open the document again.');
+            $this->assertSame($this->branchA->id, session('currentBranch'));
+        }
+    }
+
+    public function test_cross_site_navigation_to_a_document_of_the_active_branch_opens(): void {
+        $own = $this->makeIn(SalesOrder::class, $this->branchA);
+
+        $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', 'cross-site')->getJson(route('salesOrders.email.preview', $own))->assertOk();
+    }
+
+    #[DataProvider('ownNavigationSites')]
+    public function test_same_origin_and_typed_navigation_switch_branch(string $site): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', $site)->getJson(route('salesOrders.email.preview', $doc))->assertOk();
+        $this->assertSame($this->branchC->id, session('currentBranch'));
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function ownNavigationSites(): array {
+        return ['same-origin' => ['same-origin'], 'none (diketik/bookmark)' => ['none']];
+    }
+
+    public function test_prefetch_does_not_switch_branch(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        foreach (['Purpose' => 'prefetch', 'Sec-Purpose' => 'prefetch;prerender'] as $header => $value) {
+            $this->httpAs($this->branchA->id)->withHeader($header, $value)->getJson(route('salesOrders.email.preview', $doc))->assertNotFound();
+            $this->assertSame($this->branchA->id, session('currentBranch'));
+        }
+    }
+
+    public function test_user_without_read_permission_does_not_switch_branch(): void {
+        $doc                                                                = $this->makeIn(SalesOrder::class, $this->branchC);
+        $this->permissions[SalesOrder::class][0][0]['permissions']['print'] = false;
+
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))->assertForbidden();
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_soft_deleted_document_does_not_switch_branch(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+        $doc->delete();
+
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc->id))->assertNotFound();
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_switch_notice_is_sent_in_the_same_response_with_the_active_branch(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        $response = $this->httpAs($this->branchA->id)
+            ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? ''])
+            ->get(route('salesOrders.show', $doc));
+
+        $response->assertOk()
+            ->assertJsonPath('props.activeBranchId', $this->branchC->id)
+            ->assertJsonPath('props.branchFollowNotice', 'Active branch switched to Cabang C, the branch of this document.');
+    }
+
+    public function test_session_without_loaded_permissions_opens_the_document_link(): void {
+        $doc  = $this->makeIn(SalesOrder::class, $this->branchA);
+        $role = Role::create(['name' => 'role-' . uniqid()]);
+        $this->limited->roles()->attach($role->id);
+        $permission = Permission::create(['name' => 'Perm ' . uniqid(), 'model' => SalesOrder::class, 'module' => 'Sales', 'permissions' => [PermissionEnum::Print->value]]);
+        RolePermission::create([
+            'role_id' => $role->id, 'permission_id' => $permission->id, 'model' => SalesOrder::class, 'module' => 'Sales', 'name' => 'Perm',
+            'level'   => 0, 'only_creator' => false, 'permissions' => [PermissionEnum::Print->value => true],
+        ]);
+
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $this->branchA->id])->withCookie('lang', 'en')->actingAs($this->limited)
+            ->getJson(route('salesOrders.email.preview', $doc))->assertOk();
     }
 
     public function test_bulk_ids_beyond_limit_are_rejected_before_any_query(): void {

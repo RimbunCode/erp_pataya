@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Core\Changelog;
 use App\Models\Core\Country;
 use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,8 +55,12 @@ class HandleInertiaRequests extends Middleware {
             'auth' => [
                 'user' => $sharedUser,
             ],
-            'lang'  => $request->cookie('lang') ?? 'en',
-            'ziggy' => fn () => [
+            'lang' => $request->cookie('lang') ?? 'en',
+            // Cabang yang tampil saat halaman dimuat: klien mengirimnya kembali (`X-Branch-Id`) pada permintaan ubah data,
+            // dan notifikasi bila cabang berpindah otomatis karena tautan dokumen (respons yang sama, bukan flash).
+            'activeBranchId'     => $user ? $request->session()->get('currentBranch') : null,
+            'branchFollowNotice' => $request->attributes->get(BranchAccess::FOLLOW_NOTICE_ATTRIBUTE),
+            'ziggy'              => fn () => [
                 ...(new Ziggy)->toArray(),
                 'location' => $request->url(),
                 'query'    => \count($request->query()) > 0 ? $request->query() : null,

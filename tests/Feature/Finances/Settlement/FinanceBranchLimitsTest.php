@@ -521,6 +521,15 @@ class FinanceBranchLimitsTest extends TestCase {
 
         $this->http($user, null)->get(route("{$routeBase}.show", $this->{$other}->id))->assertNotFound();
         $this->http($user, null)->put(route("{$routeBase}.cancel", $this->{$other}->id))->assertNotFound();
+
+        // Aksi ubah data atas dokumen cabang milik sendiri yang BUKAN cabang aktif sesi: 404 dan data tidak berubah
+        // (hanya rincian yang berpindah otomatis, aksi tidak).
+        $user->branches()->attach($this->{$other}->branch_id);
+        BranchScopeCache::forget();
+        $before = $this->{$other}->fresh()->getAttributes();
+        $this->http($user, $this->branchA->id)->put(route("{$routeBase}.cancel", $this->{$other}->id))->assertNotFound();
+        $this->assertSame($before, $this->{$other}->fresh()->getAttributes());
+        $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 
     // ---- Mengubah draft tidak memindahkan cabang, dan kontrol positif aksi cabang sendiri --------------------------

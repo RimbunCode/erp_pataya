@@ -11,6 +11,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createInertiaApp } from "@inertiajs/react";
 import { createQueryClient } from "@/lib/queryClient";
 import { resolvePageComponent } from "laravel-vite-plugin/inertia-helpers";
+import { setupBranchHeader } from "@/lib/branchHeader";
 
 const appName = import.meta.env.VITE_APP_NAME || "ERP";
 
@@ -33,6 +34,9 @@ createInertiaApp({
     ),
   setup({ el, App, props }) {
     const queryClient = createQueryClient();
+    if (!import.meta.env.SSR) {
+      setupBranchHeader(props.initialPage.props);
+    }
     const langFiles = import.meta.glob("/lang/*.json");
     // Glob sengaja TIDAK eager: JSON lang (php_en + php_id) besar dan akan
     // masuk bundle utama semua halaman. Sebagai gantinya I18nReadyGate

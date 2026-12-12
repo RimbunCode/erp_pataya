@@ -8,6 +8,8 @@ use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +54,12 @@ final class BranchAccess {
 
     /** Batas jumlah id pada hapus massal yang diperiksa penjaga rincian. */
     public const MAX_BULK_IDS = 500;
+
+    /** Header yang dikirim klien: id cabang yang tampil saat halaman dimuat. */
+    public const BRANCH_HEADER = 'X-Branch-Id';
+
+    /** Atribut request berisi pemberitahuan perpindahan cabang (dibagikan sebagai prop pada respons yang sama). */
+    public const FOLLOW_NOTICE_ATTRIBUTE = 'branchFollowNotice';
 
     /**
      * Model yang rincian dan aksinya dijaga menurut cabang dokumennya: punya kolom cabang di tabelnya. Aset dikecualikan
@@ -142,16 +150,79 @@ final class BranchAccess {
         }
 
         $table = (new $class)->getTable();
-        $doc   = DB::table($table)->where($table . '.id', $value)->value($table . '.' . $class::getBranchColumn());
+        $query = DB::table($table)->where($table . '.id', $value);
+        if (\in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
+            $query->whereNull($table . '.deleted_at');
+        }
+        $doc = $query->value($table . '.' . $class::getBranchColumn());
         if (! \is_string($doc) || $doc === (string) session('currentBranch') || ! self::canSwitchTo($user, $doc)) {
             return;
         }
 
+        // Prefetch (hover/preload) tidak boleh mengubah sesi: dokumen baru ditampilkan setelah pengguna membukanya.
+        if (self::isPrefetch($request)) {
+            return;
+        }
+
+        $branchName = (string) Branch::query()->withoutGlobalScope('country')->whereKey($doc)->value('name');
+        // Perpindahan hanya untuk navigasi dari aplikasi sendiri atau yang diketik/bookmark (`none`). Tautan dari situs lain
+        // (`cross-site`/`same-site`) tidak memindahkan cabang: pengguna diminta pindah cabang dulu lewat menu cabang.
+        if (! self::isOwnNavigation($request)) {
+            abort(409, self::requestLocaleMessage($request, 'branchSwitchFirst', ['branch' => $branchName]));
+        }
+
         $request->session()->put('currentBranch', $doc);
         $request->session()->forget(self::FALLBACK_SESSION_KEY);
-        $branchName = Branch::query()->withoutGlobalScope('country')->whereKey($doc)->value('name');
-        $request->session()->flash('alert', ['message' => __('core/form.branchSwitched', ['branch' => $branchName])]);
+        // Dikirim pada respons yang sama sebagai prop bersama (flash GET baru terbaca di request berikutnya).
+        $request->attributes->set(self::FOLLOW_NOTICE_ATTRIBUTE, self::requestLocaleMessage($request, 'branchFollowed', ['branch' => $branchName]));
         Log::info('Cabang aktif berpindah otomatis ke cabang dokumen', ['user_id' => $user->getKey(), 'branch_id' => $doc, 'model' => $class]);
+    }
+
+    /**
+     * Pesan memakai bahasa cookie `lang`: middleware `lang` belum berjalan saat penjaga ini dipanggil (lihat urutan di
+     * `bootstrap/app.php`).
+     *
+     * @param  array<string, string>  $replace
+     */
+    private static function requestLocaleMessage(Request $request, string $key, array $replace = []): string {
+        $locale = $request->cookie('lang');
+
+        return (string) __('core/form.' . $key, $replace, \is_string($locale) && $locale !== '' ? $locale : null);
+    }
+
+    /** Request prefetch (`Purpose`/`Sec-Purpose`: prefetch) dari browser atau Inertia. */
+    public static function isPrefetch(Request $request): bool {
+        foreach (['Purpose', 'Sec-Purpose'] as $header) {
+            if (str_contains(strtolower((string) $request->headers->get($header)), 'prefetch')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** `Sec-Fetch-Site` kosong (klien lama/non-browser), `same-origin`, atau `none` (diketik, bookmark, aplikasi surel). */
+    public static function isOwnNavigation(Request $request): bool {
+        $site = strtolower((string) $request->headers->get('Sec-Fetch-Site', ''));
+
+        return \in_array($site, ['', 'same-origin', 'none'], true);
+    }
+
+    /**
+     * Tab basi: permintaan ubah data membawa cabang yang tampil saat halaman dimuat (`X-Branch-Id`); bila berbeda dengan
+     * cabang aktif sesi (diganti di tab lain), permintaan ditolak 409 supaya tidak tersimpan di cabang yang tidak terlihat.
+     * Tanpa header (klien non-browser) perilaku tetap memakai cabang sesi.
+     */
+    public static function rejectStaleBranchTab(Request $request): void {
+        if ($request->isMethodSafe()) {
+            return;
+        }
+        $sent = $request->headers->get(self::BRANCH_HEADER);
+        if ($sent === null || $sent === '' || $sent === (string) $request->session()->get('currentBranch')) {
+            return;
+        }
+
+        throw new HttpResponseException(response()->json(['message' => self::requestLocaleMessage($request, 'branchStale')], 409));
     }
 
     /**

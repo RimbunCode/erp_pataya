@@ -15,11 +15,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
-use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class TicketTest extends TestCase {
-    use AffiliatesWithMainBranch, RefreshDatabase;
+    use RefreshDatabase;
 
     private User $user;
 
@@ -83,7 +82,6 @@ class TicketTest extends TestCase {
         });
 
         $this->user = User::factory()->create();
-        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

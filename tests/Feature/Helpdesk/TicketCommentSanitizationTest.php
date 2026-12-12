@@ -9,11 +9,10 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
-use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class TicketCommentSanitizationTest extends TestCase {
-    use AffiliatesWithMainBranch, RefreshDatabase;
+    use RefreshDatabase;
 
     private User $user;
 
@@ -49,7 +48,6 @@ class TicketCommentSanitizationTest extends TestCase {
         }
 
         $this->user = User::factory()->create();
-        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

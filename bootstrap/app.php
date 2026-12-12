@@ -60,8 +60,11 @@ return Application::configure(dirname(__DIR__))
         // Pilihan cabang aktif (`BranchAccess::activate`) harus beres SEBELUM route-model binding: binding membaca model
         // ber-`HasBranch`, yang disaring menurut cabang aktif di sesi (SEC-10). Tanpa urutan ini, request pertama dengan
         // nilai sesi lama atau kosong memuat dokumen memakai nilai sebelum diperbaiki. `AppMiddleware` juga memindahkan
-        // cabang aktif ke cabang dokumen untuk GET rincian. Akibat pengurutan prioritas, middleware ini kini juga berjalan
-        // sebelum `lang` dan `onboarded` (tidak ada ketergantungan; hanya satu query izin tambahan sebelum pengalihan).
+        // cabang aktif ke cabang dokumen untuk GET rincian dan menolak tab basi (`X-Branch-Id`). Akibat pengurutan
+        // prioritas, middleware ini berjalan sebelum `lang` dan `onboarded`: untuk GET dokumen, 403/404/409 dari
+        // konstruktor `Controller` dilempar sebelum kedua middleware itu (halaman galat memakai bahasa dari cookie `lang`
+        // yang dibaca langsung, bukan dari middleware, dan pengguna yang belum onboarding mendapat galat itu, bukan
+        // pengalihan). Selain itu tidak ada ketergantungan.
         $middleware->prependToPriorityList(
             before: SubstituteBindings::class,
             prepend: AppMiddleware::class,
@@ -85,13 +88,14 @@ return Application::configure(dirname(__DIR__))
                 config('app.debug')
                 || $request->expectsJson()
                 || ! $request->user()
-                || ! \in_array($response->getStatusCode(), [403, 404, 500, 503], true)
+                || ! \in_array($response->getStatusCode(), [403, 404, 409, 500, 503], true)
             ) {
                 return $response;
             }
 
             return Inertia::render('Error', [
                 'status'       => $response->getStatusCode(),
+                'message'      => $response->getStatusCode() === 409 ? $exception->getMessage() : null,
                 'useAppLayout' => true,
             ])->toResponse($request)->setStatusCode($response->getStatusCode());
         });
