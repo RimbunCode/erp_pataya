@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -37,7 +38,7 @@ class QuickListSubmitableTestDoc extends AppModel {
  * depth-aware (DashboardWidgetRequest).
  */
 class DeskDashboardBuilderTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -62,6 +63,10 @@ class DeskDashboardBuilderTest extends TestCase {
         }
 
         $this->user = User::factory()->create();
+
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+
+        $this->affiliateWithMainBranch($this->user);
     }
 
     private function ownDesk(): Desk {
@@ -88,6 +93,10 @@ class DeskDashboardBuilderTest extends TestCase {
         $desk->update(['is_shared_all' => true]);
 
         $otherUser = User::factory()->create();
+
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+
+        $this->affiliateWithMainBranch($otherUser);
 
         $session = [
             'permissions' => [
@@ -138,7 +147,7 @@ class DeskDashboardBuilderTest extends TestCase {
         $payload = [
             'widgets' => [
                 ['ref' => 'sec1', 'type' => 'section', 'config' => ['label' => ['json' => [], 'html' => 'Judul'], 'description' => null], 'width' => 12],
-                ['ref' => 'lc1', 'type' => 'link_card', 'parent_ref' => 'sec1', 'config' => ['label' => 'Laporan'], 'width' => 6],
+                ['ref'  => 'lc1', 'type' => 'link_card', 'parent_ref' => 'sec1', 'config' => ['label' => 'Laporan'], 'width' => 6],
                 ['type' => 'link_card_item', 'parent_ref' => 'lc1', 'config' => ['label' => 'Item A', 'link_type' => 'url', 'link_to' => '/foo'], 'width' => 4],
                 ['type' => 'link_card_item', 'parent_ref' => 'lc1', 'config' => ['label' => 'Item B', 'link_type' => 'url', 'link_to' => '/bar'], 'width' => 4],
             ],
@@ -839,6 +848,8 @@ class DeskDashboardBuilderTest extends TestCase {
      */
     public function test_quick_list_hides_other_users_draft_for_submitable_model(): void {
         $otherUser = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($otherUser);
 
         $ownDraft = QuickListSubmitableTestDoc::create([
             'created_by_id' => $this->user->id,
@@ -875,6 +886,8 @@ class DeskDashboardBuilderTest extends TestCase {
      */
     public function test_quick_list_restricts_to_own_rows_when_only_creator_scoped(): void {
         $otherUser = User::factory()->create();
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; pengguna uji berada di cabang utama.
+        $this->affiliateWithMainBranch($otherUser);
 
         $mine = Dashboard::create(['title' => 'Milik Saya', 'created_by_id' => $this->user->id]);
         Dashboard::create(['title' => 'Milik Orang Lain', 'created_by_id' => $otherUser->id]);
