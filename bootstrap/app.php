@@ -13,6 +13,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -55,6 +56,14 @@ return Application::configure(dirname(__DIR__))
             'onboarded' => EnsureUserIsOnboarded::class,
             'desk'      => ResolveActiveDesk::class,
         ]);
+
+        // Pilihan cabang aktif (`BranchAccess::activate`) harus beres SEBELUM route-model binding: binding membaca model
+        // ber-`HasBranch`, yang disaring menurut cabang aktif di sesi (SEC-10). Tanpa urutan ini, request pertama dengan
+        // nilai sesi lama atau kosong memuat dokumen memakai nilai sebelum diperbaiki.
+        $middleware->prependToPriorityList(
+            before: SubstituteBindings::class,
+            prepend: AppMiddleware::class,
+        );
 
         // Legacy SSO POST datang dari domain aplikasi lama (cross-origin) —
         // tidak mungkin membawa CSRF token app ini. Diamankan lewat HMAC

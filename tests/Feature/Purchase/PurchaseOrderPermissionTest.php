@@ -17,10 +17,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class PurchaseOrderPermissionTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -52,6 +53,7 @@ class PurchaseOrderPermissionTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

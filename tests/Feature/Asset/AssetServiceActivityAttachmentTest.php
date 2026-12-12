@@ -19,10 +19,11 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class AssetServiceActivityAttachmentTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();
@@ -112,7 +113,8 @@ class AssetServiceActivityAttachmentTest extends TestCase {
     }
 
     public function test_store_activity_with_files_id_attaches_to_activity_not_service(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $service = $this->approvedService();
         $file    = File::create(['name' => 'draft.pdf', 'path' => 'files/draft.pdf', 'mime_type' => 'application/pdf', 'is_draft' => true, 'user_id' => $user->id]);
 
@@ -141,7 +143,8 @@ class AssetServiceActivityAttachmentTest extends TestCase {
     }
 
     public function test_store_activity_without_files_creates_no_fileable(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $service = $this->approvedService();
 
         $this->actingAs($user)
@@ -158,7 +161,8 @@ class AssetServiceActivityAttachmentTest extends TestCase {
 
     public function test_add_activity_file_uploads_and_attaches(): void {
         Storage::fake('local');
-        $user     = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $service  = $this->approvedService();
         $activity = $service->activities()->create([
             'action_date' => now(),
@@ -183,7 +187,8 @@ class AssetServiceActivityAttachmentTest extends TestCase {
     }
 
     public function test_add_and_remove_activity_file_rejected_when_service_not_approved(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create();
         $service = AssetService::factory()->create([
             'type'     => AssetServiceType::REPAIR,
@@ -207,7 +212,8 @@ class AssetServiceActivityAttachmentTest extends TestCase {
     }
 
     public function test_remove_activity_file_soft_deletes_only_that_link(): void {
-        $user     = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $service  = $this->approvedService();
         $activity = $service->activities()->create([
             'action_date' => now(),

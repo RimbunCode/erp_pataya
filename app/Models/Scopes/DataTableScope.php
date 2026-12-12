@@ -201,7 +201,7 @@ class DataTableScope implements Scope {
         }
 
         $user = Auth::user();
-        if ($user !== null && ! BranchAccess::isMainBranchUser($user) && ! BranchAccess::owns($user, session('currentBranch'))) {
+        if ($user !== null && ! BranchAccess::isMainBranchUser($user) && ! BranchAccess::usableActive($user, session('currentBranch'))) {
             $query->whereRaw('1 = 0');
 
             return;

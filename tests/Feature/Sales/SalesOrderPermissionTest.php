@@ -18,7 +18,7 @@ use Mockery;
 use Tests\TestCase;
 
 class SalesOrderPermissionTest extends TestCase {
-    use RefreshDatabase;
+    use \Tests\Support\AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -50,6 +50,7 @@ class SalesOrderPermissionTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

@@ -19,6 +19,7 @@ use App\Models\Core\Todo;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\Approval\SignatureResolverService;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
@@ -148,22 +149,22 @@ abstract class Controller {
                         abort(403);
                     }
                     $keyPermission = match ($method) {
-                        'index'                  => 'select',
-                        'create'                 => 'create',
-                        'store'                  => 'create',
-                        'show'                   => 'read',
-                        'update'                 => 'write',
+                        'index'  => 'select',
+                        'create' => 'create',
+                        'store'  => 'create',
+                        'show'   => 'read',
+                        'update' => 'write',
                         'destroy', 'destroyMany' => 'delete',
-                        'import'                 => 'import',
-                        'export'                 => 'export',
-                        'share'                  => 'share',
-                        'submit'                 => 'submit',
-                        'cancel'                 => 'cancel',
-                        'print'                  => 'print',
-                        'printPdf'               => 'print',
-                        'emailPreview'           => 'print',
-                        'sendEmail'              => 'print',
-                        'amend'                  => 'amend',
+                        'import'       => 'import',
+                        'export'       => 'export',
+                        'share'        => 'share',
+                        'submit'       => 'submit',
+                        'cancel'       => 'cancel',
+                        'print'        => 'print',
+                        'printPdf'     => 'print',
+                        'emailPreview' => 'print',
+                        'sendEmail'    => 'print',
+                        'amend'        => 'amend',
                         'addComment',
                         'editComment',
                         'addTag',
@@ -217,11 +218,13 @@ abstract class Controller {
      * `FinanceBranchAccess::assertDocumentAccessible`).
      */
     private function guardFinanceBranch(Request $request): void {
-        if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
-            return;
-        }
         $route = Route::getCurrentRoute();
         if ($route === null) {
+            return;
+        }
+        if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
+            $this->guardDocumentBranch($request, $route);
+
             return;
         }
 
@@ -235,6 +238,32 @@ abstract class Controller {
 
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
             $access->assertDocumentsAccessible($this->model, $request->input('ids'));
+        }
+    }
+
+    /**
+     * Rincian dan aksi per dokumen ber-`HasBranch` di luar finance (SEC-10): aturan listing, lewat
+     * `BranchAccess::assertDocumentAccessible`. Model tanpa kolom cabang dan aset (cabangnya dari lokasi aset, bukan
+     * kolomnya) tidak dinilai di sini.
+     */
+    private function guardDocumentBranch(Request $request, \Illuminate\Routing\Route $route): void {
+        $model = $this->model;
+        if (! \is_string($model) || ! method_exists($model, 'getBranchColumn') || FinanceBranchAccess::sourceLoadsWithoutBranchScope($model)) {
+            return;
+        }
+
+        $user      = $request->user();
+        $user      = $user instanceof User ? $user : null;
+        $parameter = Str::camel(class_basename($model));
+        if ($route->hasParameter($parameter)) {
+            $value = $route->parameter($parameter);
+            BranchAccess::assertDocumentAccessible($user, $model, $value instanceof Model ? $value->getKey() : $value);
+        }
+
+        if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
+            foreach ($request->input('ids') as $id) {
+                BranchAccess::assertDocumentAccessible($user, $model, $id);
+            }
         }
     }
 

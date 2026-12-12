@@ -22,10 +22,11 @@ use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class AssetServiceActivityGatingTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();
@@ -85,7 +86,8 @@ class AssetServiceActivityGatingTest extends TestCase {
     }
 
     public function test_creating_activity_on_draft_service_is_rejected(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create();
         $service = AssetService::factory()->create([
             'type'     => AssetServiceType::REPAIR,
@@ -103,7 +105,8 @@ class AssetServiceActivityGatingTest extends TestCase {
     }
 
     public function test_creating_activity_on_approved_service_is_accepted(): void {
-        $user  = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset = Asset::factory()->create();
         // NEED_CONFIRMATION, bukan APPROVED lagi -- spec asset-service-progress-workflow
         // Req 1 AC2, APPROVED tidak lagi persisten pasca-onApproved().
@@ -132,7 +135,8 @@ class AssetServiceActivityGatingTest extends TestCase {
      * Requirement 9 AC8: action_date tidak boleh sebelum activity pertama.
      */
     public function test_action_date_before_first_activity_is_rejected(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create();
         $service = AssetService::factory()->create([
             'type'     => AssetServiceType::REPAIR,
@@ -162,7 +166,8 @@ class AssetServiceActivityGatingTest extends TestCase {
      * SETELAH activity terbesar yang sudah ada.
      */
     public function test_completed_action_date_not_latest_is_rejected(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create();
         $service = AssetService::factory()->create([
             'type'     => AssetServiceType::REPAIR,
@@ -191,7 +196,8 @@ class AssetServiceActivityGatingTest extends TestCase {
      * Requirement 9 AC9: activity tidak bisa ditambah lagi setelah COMPLETED.
      */
     public function test_creating_activity_after_completed_is_rejected(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create();
         $service = AssetService::factory()->create([
             'type'     => AssetServiceType::REPAIR,
@@ -216,7 +222,8 @@ class AssetServiceActivityGatingTest extends TestCase {
      * ready_quantity (BUKAN quantity/actual_quantity), difilter branch_id.
      */
     public function test_stock_availability_filters_stock_item_and_branch(): void {
-        $user   = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $branch = Branch::create(['name' => 'Test Branch', 'is_main_branch' => true]);
         $asset  = Asset::factory()->create();
 

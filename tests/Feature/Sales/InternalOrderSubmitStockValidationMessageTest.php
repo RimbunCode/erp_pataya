@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -31,7 +32,7 @@ use Tests\TestCase;
  * dibandingkan apple-to-apple oleh user.
  */
 class InternalOrderSubmitStockValidationMessageTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
     private Branch $branch;
@@ -58,7 +59,8 @@ class InternalOrderSubmitStockValidationMessageTest extends TestCase {
             'updated_at' => now(),
         ]);
 
-        $this->user   = User::factory()->create();
+        $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
         $this->branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB', 'is_main_branch' => true]);
     }
 

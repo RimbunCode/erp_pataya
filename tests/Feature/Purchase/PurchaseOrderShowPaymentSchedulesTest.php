@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -26,7 +27,7 @@ use Tests\TestCase;
  * sudah memuat 'paymentSchedules' & 'paymentSchedules.paymentMethod'.
  */
 class PurchaseOrderShowPaymentSchedulesTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -56,6 +57,7 @@ class PurchaseOrderShowPaymentSchedulesTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

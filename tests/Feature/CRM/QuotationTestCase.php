@@ -24,6 +24,7 @@ use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
  * izin dikirim lewat session seperti test controller lain.
  */
 abstract class QuotationTestCase extends TestCase {
+    use AffiliatesWithMainBranch;
     use RefreshDatabase {
         migrateDatabases as protected migrateDatabasesFromTrait;
     }
@@ -61,7 +63,8 @@ abstract class QuotationTestCase extends TestCase {
         CountryFactory::new()->create(['code' => 'IDN']);
         app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'UTC']);
 
-        $this->user     = User::factory()->create();
+        $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
         $this->branch   = BranchFactory::new()->create(['code' => 'HQ']);
         $this->customer = CustomerFactory::new()->create();
         $this->variant  = ItemVariantFactory::new()->create();

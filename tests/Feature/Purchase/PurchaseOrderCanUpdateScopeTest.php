@@ -11,6 +11,7 @@ use Database\Factories\Purchase\PurchaseOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -19,7 +20,7 @@ use Tests\TestCase;
  * (ModelController::selectData). Requirement 1.7, 4.1, 6.2.
  */
 class PurchaseOrderCanUpdateScopeTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
 
@@ -49,6 +50,7 @@ class PurchaseOrderCanUpdateScopeTest extends TestCase {
         ]);
 
         $this->user = User::factory()->create();
+        $this->affiliateWithMainBranch($this->user);
 
         $this->sessionData = [
             'permissions' => [

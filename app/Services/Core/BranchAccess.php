@@ -6,6 +6,8 @@ use App\Models\Core\Branch;
 use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Cabang yang boleh dipakai pengguna sebagai cabang aktif dan cabang bawaan (keputusan pemilik produk 5 Desember 2026,
@@ -28,6 +30,47 @@ final class BranchAccess {
 
     public static function owns(User $user, mixed $branchId): bool {
         return \is_string($branchId) && \in_array($branchId, self::pivotBranchIds($user), true);
+    }
+
+    /**
+     * Cabang di sesi sah dipakai membatasi baris dokumen (daftar dan rincian per cabang, SEC-10): milik pengguna (pivot)
+     * dan tidak nonaktif. Satu aturan untuk `DataTableScope::constrainToActiveBranch` dan global scope `HasBranch`, supaya
+     * daftar dan rincian tidak bisa berbeda. Nilai kosong, bukan milik pengguna, atau nonaktif tidak sah (gagal-tertutup).
+     * Pengguna cabang utama tidak dinilai di sini; pemanggil melewatkannya lebih dulu.
+     */
+    public static function usableActive(User $user, mixed $branchId): bool {
+        if (! self::owns($user, $branchId)) {
+            return false;
+        }
+
+        return BranchScopeCache::branchEnabled($branchId, fn (): bool => self::isEnabled($branchId));
+    }
+
+    /**
+     * Penjaga rincian dan aksi per dokumen ber-`HasBranch` di luar finance (SEC-10; keputusan pemilik produk 12 Desember
+     * 2026): aturannya sama dengan listing. Pengguna cabang utama tidak dibatasi; pengguna lain hanya boleh membuka
+     * dokumen yang cabangnya sama dengan cabang aktif di sesi, dan hanya bila cabang itu sah (`usableActive`). Cabang
+     * dokumen dibaca langsung dari tabel, bukan dari model hasil route-binding (nilai sesi saat binding bisa basi), dan
+     * dokumen yang dilarang dijawab 404 seperti dokumen yang tidak ada. Dokumen tanpa cabang tidak dapat dibuka pengguna
+     * berbatas (sama dengan listing). Tanpa pengguna login (queue, perintah server) tidak ada pembatasan.
+     *
+     * @param  class-string<Model>  $class
+     */
+    public static function assertDocumentAccessible(?User $user, string $class, mixed $id): void {
+        if ($user === null || self::isMainBranchUser($user)) {
+            return;
+        }
+
+        $current = session('currentBranch');
+        if (! self::usableActive($user, $current) || ! \is_scalar($id)) {
+            abort(404);
+        }
+
+        $table  = (new $class)->getTable();
+        $exists = DB::table($table)->where('id', (string) $id)->where($table . '.' . $class::getBranchColumn(), $current)->exists();
+        if (! $exists) {
+            abort(404);
+        }
     }
 
     /**
