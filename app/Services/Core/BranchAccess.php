@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 
 /**
  * Cabang yang boleh dipakai pengguna sebagai cabang aktif dan cabang bawaan (keputusan pemilik produk 5 Desember 2026,
@@ -57,9 +57,6 @@ final class BranchAccess {
 
     /** Header yang dikirim klien: id cabang yang tampil saat halaman dimuat. */
     public const BRANCH_HEADER = 'X-Branch-Id';
-
-    /** Atribut request berisi pemberitahuan perpindahan cabang (dibagikan sebagai prop pada respons yang sama). */
-    public const FOLLOW_NOTICE_ATTRIBUTE = 'branchFollowNotice';
 
     /**
      * Model yang rincian dan aksinya dijaga menurut cabang dokumennya: punya kolom cabang di tabelnya. Aset dikecualikan
@@ -129,12 +126,15 @@ final class BranchAccess {
     }
 
     /**
-     * Perpindahan cabang aktif otomatis saat pengguna membuka rincian lewat tautan (GET/HEAD): dipanggil `AppMiddleware`
-     * SEBELUM route-model binding. Parameter route dibaca mentah dan model-nya dari tipe parameter action (bukan dari
-     * input yang bisa dipalsukan); hanya cabang yang lolos `canSwitchTo` (afiliasi, tidak nonaktif) yang dipakai, sama
-     * dengan `branch.switch`. Perubahan diberi tahu lewat pesan flash dan dicatat. Pengguna cabang utama tidak berpindah.
+     * Rincian lewat tautan (GET/HEAD) atas dokumen cabang lain (keputusan pemilik produk 12 Desember 2026): pengguna tidak
+     * dipindahkan tanpa disadari. Bila cabang dokumen berbeda dari cabang aktif tetapi boleh dipakai pengguna
+     * (`canSwitchTo`: afiliasi, tidak nonaktif), respons berupa halaman KONFIRMASI (GET tanpa efek samping pada sesi; aman
+     * untuk prefetch) yang meminta persetujuan lewat `branch.switch`. Cabang di luar jangkauan, nonaktif, atau dokumen tanpa
+     * cabang tidak ditangani di sini (penjaga `Controller` menjawab 404 seragam, tanpa nama cabang). Pengguna cabang utama
+     * tidak dibatasi. Dipanggil `AppMiddleware` SEBELUM route-model binding; parameter route dibaca mentah dan cabang
+     * dokumen dibaca dari tabel (bukan dari input yang bisa dipalsukan).
      */
-    public static function followDocumentBranch(Request $request, User $user, string $class): void {
+    public static function confirmDocumentBranch(Request $request, User $user, string $class): void {
         $route = $request->route();
         if ($route === null || ! $request->isMethodSafe() || self::isMainBranchUser($user) || ! self::isDocumentGuarded($class)) {
             return;
@@ -154,28 +154,46 @@ final class BranchAccess {
         if (\in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
             $query->whereNull($table . '.deleted_at');
         }
-        $doc = $query->value($table . '.' . $class::getBranchColumn());
-        if (! \is_string($doc) || $doc === (string) session('currentBranch') || ! self::canSwitchTo($user, $doc)) {
+        $doc     = $query->value($table . '.' . $class::getBranchColumn());
+        $current = (string) session('currentBranch');
+        if (! \is_string($doc) || $doc === $current || ! self::canSwitchTo($user, $doc)) {
             return;
         }
 
-        // Prefetch (hover/preload) tidak boleh mengubah sesi: dokumen baru ditampilkan setelah pengguna membukanya.
-        if (self::isPrefetch($request)) {
-            return;
+        $names   = Branch::query()->withoutGlobalScope('country')->whereIn('id', array_filter([$doc, $current]))->pluck('name', 'id');
+        $payload = [
+            'documentBranch' => ['id' => $doc, 'name' => (string) ($names[$doc] ?? '')],
+            'currentBranch'  => ['id' => $current, 'name' => (string) ($names[$current] ?? '')],
+            'redirect'       => self::internalRedirect($request->getRequestUri()),
+        ];
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            throw new HttpResponseException(response()->json([
+                'message' => self::requestLocaleMessage($request, 'branchConfirmMessage', ['target' => $payload['documentBranch']['name'], 'current' => $payload['currentBranch']['name']]),
+                ...$payload,
+            ], 409));
         }
 
-        $branchName = (string) Branch::query()->withoutGlobalScope('country')->whereKey($doc)->value('name');
-        // Perpindahan hanya untuk navigasi dari aplikasi sendiri atau yang diketik/bookmark (`none`). Tautan dari situs lain
-        // (`cross-site`/`same-site`) tidak memindahkan cabang: pengguna diminta pindah cabang dulu lewat menu cabang.
-        if (! self::isOwnNavigation($request)) {
-            abort(409, self::requestLocaleMessage($request, 'branchSwitchFirst', ['branch' => $branchName]));
+        throw new HttpResponseException(Inertia::render('Core/BranchConfirm', [...$payload, 'useAppLayout' => true])->toResponse($request));
+    }
+
+    /**
+     * Tujuan pengalihan yang aman: hanya path internal (diawali satu `/`, tanpa skema, host, backslash, atau karakter
+     * kontrol). Selain itu null (pemanggil memakai halaman awal).
+     */
+    public static function internalRedirect(mixed $target): ?string {
+        if (! \is_string($target) || $target === '' || \strlen($target) > 2000) {
+            return null;
+        }
+        if ($target[0] !== '/' || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x1F\x7F]/', $target) === 1) {
+            return null;
+        }
+        $parts = parse_url($target);
+        if ($parts === false || isset($parts['scheme']) || isset($parts['host'])) {
+            return null;
         }
 
-        $request->session()->put('currentBranch', $doc);
-        $request->session()->forget(self::FALLBACK_SESSION_KEY);
-        // Dikirim pada respons yang sama sebagai prop bersama (flash GET baru terbaca di request berikutnya).
-        $request->attributes->set(self::FOLLOW_NOTICE_ATTRIBUTE, self::requestLocaleMessage($request, 'branchFollowed', ['branch' => $branchName]));
-        Log::info('Cabang aktif berpindah otomatis ke cabang dokumen', ['user_id' => $user->getKey(), 'branch_id' => $doc, 'model' => $class]);
+        return $target;
     }
 
     /**
@@ -188,24 +206,6 @@ final class BranchAccess {
         $locale = $request->cookie('lang');
 
         return (string) __('core/form.' . $key, $replace, \is_string($locale) && $locale !== '' ? $locale : null);
-    }
-
-    /** Request prefetch (`Purpose`/`Sec-Purpose`: prefetch) dari browser atau Inertia. */
-    public static function isPrefetch(Request $request): bool {
-        foreach (['Purpose', 'Sec-Purpose'] as $header) {
-            if (str_contains(strtolower((string) $request->headers->get($header)), 'prefetch')) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** `Sec-Fetch-Site` kosong (klien lama/non-browser), `same-origin`, atau `none` (diketik, bookmark, aplikasi surel). */
-    public static function isOwnNavigation(Request $request): bool {
-        $site = strtolower((string) $request->headers->get('Sec-Fetch-Site', ''));
-
-        return \in_array($site, ['', 'same-origin', 'none'], true);
     }
 
     /**

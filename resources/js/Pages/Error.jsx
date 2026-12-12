@@ -10,10 +10,6 @@ const statuses = {
     title: "404: Page Not Found",
     description: "The page you are looking for could not be found.",
   },
-  409: {
-    title: "409: Switch branch first",
-    description: "This document belongs to another branch.",
-  },
   500: {
     title: "500: Server Error",
     description: "Something went wrong on our side.",
@@ -24,14 +20,8 @@ const statuses = {
   },
 };
 
-export default function Error({
-  status,
-  message = null,
-  useAppLayout = false,
-}) {
-  const base = statuses[status] ?? statuses[500];
-  const page =
-    status === 409 && message ? { ...base, description: message } : base;
+export default function Error({ status, useAppLayout = false }) {
+  const page = statuses[status] ?? statuses[500];
 
   const content = (
     <>

@@ -22,9 +22,6 @@ vi.mock("@inertiajs/react", () => ({
   },
 }));
 
-const infoMock = vi.fn();
-vi.mock("@/lib/gooeyToast", () => ({ gooeyToast: { info: infoMock } }));
-
 const {
   BRANCH_HEADER,
   setActiveBranchId,
@@ -34,7 +31,6 @@ const {
 
 describe("branchHeader", () => {
   beforeEach(() => {
-    infoMock.mockClear();
     setActiveBranchId(null);
   });
 
@@ -52,49 +48,18 @@ describe("branchHeader", () => {
     expect(withBranchHeader("post", {})[BRANCH_HEADER]).toBeUndefined();
   });
 
-  it("memperbarui cabang saat navigasi dan menampilkan pemberitahuan sekali", () => {
-    const teardown = setupBranchHeader({
-      activeBranchId: "branch-a",
-      branchFollowNotice: "Pindah ke A",
-    });
-    expect(infoMock).toHaveBeenCalledTimes(1);
+  it("memperbarui cabang saat navigasi dan melepas listener saat teardown", () => {
+    const teardown = setupBranchHeader({ activeBranchId: "branch-a" });
     expect(requestHandler({ method: "post", headers: {} }).headers).toEqual({
       [BRANCH_HEADER]: "branch-a",
     });
 
     navigateHandler({
-      detail: {
-        page: {
-          props: {
-            activeBranchId: "branch-b",
-            branchFollowNotice: "Pindah ke A",
-          },
-        },
-      },
+      detail: { page: { props: { activeBranchId: "branch-b" } } },
     });
-    expect(infoMock).toHaveBeenCalledTimes(1);
     expect(
       requestHandler({ method: "put", headers: {} }).headers[BRANCH_HEADER],
     ).toBe("branch-b");
-
-    navigateHandler({
-      detail: {
-        page: {
-          props: { activeBranchId: "branch-b", branchFollowNotice: null },
-        },
-      },
-    });
-    navigateHandler({
-      detail: {
-        page: {
-          props: {
-            activeBranchId: "branch-b",
-            branchFollowNotice: "Pindah ke A",
-          },
-        },
-      },
-    });
-    expect(infoMock).toHaveBeenCalledTimes(2);
 
     teardown();
     expect(offNavigate).toHaveBeenCalled();

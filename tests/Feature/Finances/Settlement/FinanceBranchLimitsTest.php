@@ -483,11 +483,12 @@ class FinanceBranchLimitsTest extends TestCase {
 
     /**
      * Diubah 12 Desember 2026 (aturan cabang final pemilik produk, menutup Requirement 11.6): pengguna yang memiliki
-     * cabang A dan B dan sedang memilih A membuka rincian dokumen cabang B langsung (cabang aktif berpindah ke B);
-     * aksi yang mengubah data tidak berpindah otomatis dan dijawab 404 seragam bila cabang aktif bukan cabang dokumen.
+     * cabang A dan B dan sedang memilih A, membuka rincian dokumen cabang B, mendapat halaman KONFIRMASI pindah cabang
+     * (tanpa perpindahan otomatis); aksi yang mengubah data juga tidak berpindah dan dijawab 404 seragam bila cabang
+     * aktif bukan cabang dokumen.
      */
     #[DataProvider('documentRoutes')]
-    public function test_a_multi_branch_user_follows_the_document_branch_for_details_but_not_for_actions(string $routeBase, string $own, string $other): void {
+    public function test_a_multi_branch_user_gets_a_branch_confirmation_for_details_and_no_switch_for_actions(string $routeBase, string $own, string $other): void {
         $multi = User::factory()->create();
         $multi->branches()->attach([$this->branchA->id, $this->branchB->id]);
         $multi->forceFill(['default_branch_id' => $this->branchA->id])->save();
@@ -499,15 +500,17 @@ class FinanceBranchLimitsTest extends TestCase {
         $this->http($multi, $this->branchA->id)->put(route("{$routeBase}.cancel", $this->{$other}->id))->assertNotFound();
         $this->assertSame($before, (array) DB::table($table)->where('id', $this->{$other}->id)->first());
 
-        $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertOk();
-        $this->assertSame($this->branchB->id, session('currentBranch'));
+        $this->http($multi, $this->branchA->id)->getJson(route("{$routeBase}.show", $this->{$other}->id))
+            ->assertStatus(409)
+            ->assertJsonPath('documentBranch.id', $this->branchB->id);
+        $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 
     // ---- Pengguna yang memiliki cabang dokumen tetapi belum punya cabang terpilih atau bawaan yang sah ---------------
 
     /**
      * Diubah 12 Desember 2026 (aturan cabang final pemilik produk): pesan "pilih cabang dulu" untuk rincian digantikan
-     * perpindahan otomatis. Pengguna yang memiliki cabang dokumen membukanya langsung; dokumen cabang yang TIDAK
+     * halaman konfirmasi pindah cabang bila cabang dokumen bukan cabang aktif. Pengguna yang cabang aktifnya sama membukanya langsung; dokumen cabang yang TIDAK
      * dimilikinya tetap 404 seragam, tanpa petunjuk apa pun.
      */
     #[DataProvider('documentRoutes')]

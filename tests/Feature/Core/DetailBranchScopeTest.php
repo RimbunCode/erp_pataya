@@ -203,12 +203,85 @@ class DetailBranchScopeTest extends TestCase {
         $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $other))->assertNotFound();
     }
 
-    public function test_get_detail_of_other_owned_branch_switches_active_branch(): void {
+    public function test_get_detail_of_other_owned_branch_asks_confirmation_and_does_not_switch(): void {
         $doc = $this->makeIn(SalesOrder::class, $this->branchC);
 
-        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))->assertOk();
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))
+            ->assertStatus(409)
+            ->assertJsonPath('documentBranch.name', 'Cabang C')
+            ->assertJsonPath('currentBranch.name', 'Cabang A')
+            ->assertJsonPath('message', 'This document is in branch Cabang C. Switch from branch Cabang A to branch Cabang C to open it?');
 
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_confirmation_page_is_an_inertia_page_without_side_effects(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        foreach ([[], ['Purpose' => 'prefetch', 'Sec-Purpose' => 'prefetch;prerender']] as $extra) {
+            $this->httpAs($this->branchA->id)
+                ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? '', ...$extra])
+                ->get(route('salesOrders.show', $doc))
+                ->assertOk()
+                ->assertJsonPath('component', 'Core/BranchConfirm')
+                ->assertJsonPath('props.documentBranch.id', $this->branchC->id)
+                ->assertJsonPath('props.currentBranch.id', $this->branchA->id)
+                ->assertJsonPath('props.redirect', route('salesOrders.show', $doc, false))
+                ->assertJsonPath('props.activeBranchId', $this->branchA->id)
+                ->assertJsonPath('props.auth.user.id', $this->limited->id)
+                ->assertJsonPath('props.lang', 'en');
+            $this->assertSame($this->branchA->id, session('currentBranch'));
+        }
+    }
+
+    public function test_confirmation_never_names_a_branch_outside_the_reach_of_the_user(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchB);
+
+        $response = $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))->assertNotFound();
+        $this->assertStringNotContainsString('Cabang B', $response->getContent());
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_approved_confirmation_switches_branch_and_redirects_to_the_document(): void {
+        $doc  = $this->makeIn(SalesOrder::class, $this->branchC);
+        $path = route('salesOrders.show', $doc, false);
+
+        $this->httpAs($this->branchA->id)->put(route('branch.switch', $this->branchC->id), ['redirect' => $path])
+            ->assertRedirect(url($path));
         $this->assertSame($this->branchC->id, session('currentBranch'));
+    }
+
+    public function test_confirmation_cannot_switch_to_a_branch_outside_the_reach_of_the_user(): void {
+        $this->httpAs($this->branchA->id)->put(route('branch.switch', $this->branchB->id), ['redirect' => '/dashboard'])->assertForbidden();
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    #[DataProvider('unsafeRedirects')]
+    public function test_confirmation_ignores_redirect_targets_outside_the_application(string $target): void {
+        $response = $this->httpAs($this->branchA->id)->put(route('branch.switch', $this->branchC->id), ['redirect' => $target]);
+
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringNotContainsString('evil.example', $location);
+        $this->assertSame($this->branchC->id, session('currentBranch'));
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function unsafeRedirects(): array {
+        return [
+            'absolute url'      => ['https://evil.example/path'],
+            'protocol-relative' => ['//evil.example/path'],
+            'backslash'         => ['/\evil.example'],
+            'no leading slash'  => ['evil.example/path'],
+            'scheme only'       => ['javascript:alert(1)'],
+        ];
+    }
+
+    public function test_branch_switch_is_not_reachable_with_get(): void {
+        $this->httpAs($this->branchA->id)->get(route('branch.switch', $this->branchC->id))->assertStatus(405);
+        $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 
     public function test_get_detail_of_disabled_owned_branch_does_not_switch_and_is_not_found(): void {
@@ -249,49 +322,7 @@ class DetailBranchScopeTest extends TestCase {
         $this->assertNotSame(409, $this->httpAs($this->branchA->id)->postJson(route('salesOrders.addComment', $own), ['comment' => 'x'])->getStatusCode());
     }
 
-    public function test_cross_site_navigation_does_not_switch_branch_and_asks_to_switch_first(): void {
-        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
-
-        foreach (['cross-site', 'same-site'] as $site) {
-            $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', $site)
-                ->getJson(route('salesOrders.email.preview', $doc))
-                ->assertStatus(409)
-                ->assertJsonPath('message', 'This document belongs to branch Cabang C. Switch to that branch first (branch menu), then open the document again.');
-            $this->assertSame($this->branchA->id, session('currentBranch'));
-        }
-    }
-
-    public function test_cross_site_navigation_to_a_document_of_the_active_branch_opens(): void {
-        $own = $this->makeIn(SalesOrder::class, $this->branchA);
-
-        $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', 'cross-site')->getJson(route('salesOrders.email.preview', $own))->assertOk();
-    }
-
-    #[DataProvider('ownNavigationSites')]
-    public function test_same_origin_and_typed_navigation_switch_branch(string $site): void {
-        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
-
-        $this->httpAs($this->branchA->id)->withHeader('Sec-Fetch-Site', $site)->getJson(route('salesOrders.email.preview', $doc))->assertOk();
-        $this->assertSame($this->branchC->id, session('currentBranch'));
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function ownNavigationSites(): array {
-        return ['same-origin' => ['same-origin'], 'none (diketik/bookmark)' => ['none']];
-    }
-
-    public function test_prefetch_does_not_switch_branch(): void {
-        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
-
-        foreach (['Purpose' => 'prefetch', 'Sec-Purpose' => 'prefetch;prerender'] as $header => $value) {
-            $this->httpAs($this->branchA->id)->withHeader($header, $value)->getJson(route('salesOrders.email.preview', $doc))->assertNotFound();
-            $this->assertSame($this->branchA->id, session('currentBranch'));
-        }
-    }
-
-    public function test_user_without_read_permission_does_not_switch_branch(): void {
+    public function test_user_without_read_permission_gets_no_confirmation(): void {
         $doc                                                                = $this->makeIn(SalesOrder::class, $this->branchC);
         $this->permissions[SalesOrder::class][0][0]['permissions']['print'] = false;
 
@@ -299,24 +330,12 @@ class DetailBranchScopeTest extends TestCase {
         $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 
-    public function test_soft_deleted_document_does_not_switch_branch(): void {
+    public function test_soft_deleted_document_gets_no_confirmation(): void {
         $doc = $this->makeIn(SalesOrder::class, $this->branchC);
         $doc->delete();
 
         $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc->id))->assertNotFound();
         $this->assertSame($this->branchA->id, session('currentBranch'));
-    }
-
-    public function test_switch_notice_is_sent_in_the_same_response_with_the_active_branch(): void {
-        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
-
-        $response = $this->httpAs($this->branchA->id)
-            ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? ''])
-            ->get(route('salesOrders.show', $doc));
-
-        $response->assertOk()
-            ->assertJsonPath('props.activeBranchId', $this->branchC->id)
-            ->assertJsonPath('props.branchFollowNotice', 'Active branch switched to Cabang C, the branch of this document.');
     }
 
     public function test_session_without_loaded_permissions_opens_the_document_link(): void {

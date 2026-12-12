@@ -37,12 +37,6 @@ class AppMiddleware extends Middleware {
                 $request->session()->put('permissions_version', $latestPermissionsVersion);
             }
 
-            // Rincian lewat tautan: konstruktor `Controller` memindahkan cabang aktif ke cabang dokumen (SEC-10), jadi
-            // controller dibangun di sini, sebelum route-model binding (hasilnya disimpan route dan dipakai ulang).
-            $route = $request->route();
-            if ($route !== null && $request->isMethodSafe() && $route->getControllerClass() !== null) {
-                $route->getController();
-            }
             $currentBranch = $request->session()->get('currentBranch');
 
             // Ketiganya once prop: dikirim sekali lalu dipakai ulang browser selama
@@ -99,6 +93,14 @@ class AppMiddleware extends Middleware {
                     ->as($onceKey('branchSettings', (string) $currentBranch))
                     ->until(self::SHARED_PROPS_TTL),
             ]);
+
+            // Rincian lewat tautan: konstruktor `Controller` mengirim halaman konfirmasi bila cabang dokumen berbeda dari
+            // cabang aktif (SEC-10), jadi controller dibangun di sini, sebelum route-model binding (hasilnya disimpan
+            // route dan dipakai ulang) tetapi setelah prop bersama di atas dibagikan (halaman konfirmasi memakai layout).
+            $route = $request->route();
+            if ($route !== null && $request->isMethodSafe() && $route->getControllerClass() !== null) {
+                $route->getController();
+            }
         }
 
         return parent::handle($request, $next);

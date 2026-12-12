@@ -178,7 +178,7 @@ abstract class Controller {
                     };
                     if ($keyPermission) {
                         $this->onlyCreator = $this->guard($keyPermission, 0);
-                        $this->followDocumentBranchOnce($request);
+                        $this->confirmDocumentBranchOnce($request);
                         $request->merge(['onlyCreator' => $this->onlyCreator ?? false]);
 
                         foreach ($currentRoute->parameters() as $value) {
@@ -206,24 +206,24 @@ abstract class Controller {
             }
         }
 
-        $this->followDocumentBranchOnce($request);
+        $this->confirmDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
     }
 
     private bool $documentBranchFollowed = false;
 
     /**
-     * Rincian lewat tautan (GET/HEAD): cabang aktif berpindah ke cabang dokumen (aturan cabang, SEC-10), SETELAH izin dasar
-     * model lolos (pengguna tanpa izin tidak memindahkan cabang) dan SEBELUM `onlyCreator`/penjaga cabang dinilai.
+     * Rincian lewat tautan (GET/HEAD): bila cabang dokumen berbeda dari cabang aktif, halaman konfirmasi pindah cabang (aturan cabang, SEC-10), SETELAH izin dasar
+     * model lolos (pengguna tanpa izin tidak melihat nama cabang) dan SEBELUM `onlyCreator`/penjaga cabang dinilai.
      * Konstruktor ini dijalankan lebih awal oleh `AppMiddleware`, sebelum route-model binding.
      */
-    private function followDocumentBranchOnce(Request $request): void {
+    private function confirmDocumentBranchOnce(Request $request): void {
         if ($this->documentBranchFollowed) {
             return;
         }
         $this->documentBranchFollowed = true;
         if ($request->user() instanceof User) {
-            BranchAccess::followDocumentBranch($request, $request->user(), $this->model);
+            BranchAccess::confirmDocumentBranch($request, $request->user(), $this->model);
         }
     }
 
@@ -231,8 +231,8 @@ abstract class Controller {
      * Rincian dan aksi per dokumen ber-cabang (SEMUA model berkolom cabang, termasuk finance; keputusan pemilik produk
      * 12 Desember 2026, SEC-10): setiap route yang menunjuk satu dokumen (rincian, ubah, hapus, ajukan, batalkan, revisi,
      * cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus massal diperiksa di sini, sebelum validasi request
-     * dan sebelum apa pun dibaca dari dokumen. Aturan ada di `BranchAccess::assertDocumentsAccessible`; perpindahan
-     * cabang otomatis untuk GET dilakukan lebih awal oleh `AppMiddleware` (`BranchAccess::followDocumentBranch`).
+     * dan sebelum apa pun dibaca dari dokumen. Aturan ada di `BranchAccess::assertDocumentsAccessible`; halaman
+     * konfirmasi pindah cabang untuk GET dikirim lebih awal oleh `AppMiddleware` (`BranchAccess::confirmDocumentBranch`).
      */
     private function guardFinanceBranch(Request $request): void {
         $route = Route::getCurrentRoute();
