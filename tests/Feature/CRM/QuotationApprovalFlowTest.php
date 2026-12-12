@@ -55,7 +55,7 @@ class QuotationApprovalFlowTest extends QuotationTestCase {
     public function test_final_manual_approval_marks_quotation_as_submitted(): void {
         $approver = User::factory()->create();
         $this->affiliateWithMainBranch($approver);
-        $scheme   = $this->createApprovalScheme('Quotation Manual Approval');
+        $scheme = $this->createApprovalScheme('Quotation Manual Approval');
         $scheme->steps()->create([
             'sequence'          => 0,
             'approver_type'     => 'user',
@@ -94,7 +94,7 @@ class QuotationApprovalFlowTest extends QuotationTestCase {
     public function test_final_manual_rejection_marks_quotation_as_rejected(): void {
         $approver = User::factory()->create();
         $this->affiliateWithMainBranch($approver);
-        $scheme   = $this->createApprovalScheme('Quotation Manual Rejection');
+        $scheme = $this->createApprovalScheme('Quotation Manual Rejection');
         $scheme->steps()->create([
             'sequence'          => 0,
             'approver_type'     => 'user',

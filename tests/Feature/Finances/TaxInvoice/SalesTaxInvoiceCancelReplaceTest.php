@@ -208,8 +208,8 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
             } catch (ValidationException $e) {
                 $this->assertArrayHasKey('tax_invoice', $e->errors());
             } catch (ModelNotFoundException) {
-            // Sejak SEC-10 baca-ulang terkunci faktur memakai scope cabang (gagal-tertutup): faktur yang tak terjangkau ditolak
-            // sebagai tidak ditemukan, sebelum pemeriksaan cabang milik service sendiri. Keduanya penolakan tanpa efek.
+                // Sejak SEC-10 baca-ulang terkunci faktur memakai scope cabang (gagal-tertutup): faktur yang tak terjangkau ditolak
+                // sebagai tidak ditemukan, sebelum pemeriksaan cabang milik service sendiri. Keduanya penolakan tanpa efek.
                 $this->addToAssertionCount(1);
             }
         }

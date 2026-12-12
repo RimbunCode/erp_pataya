@@ -509,8 +509,8 @@ class JournalVoucherFlowTest extends TestCase {
     }
 
     public function test_only_creator_permission_blocks_other_users_from_write_submit_and_cancel(): void {
-        $voucher     = $this->storeVoucher();
-        $other       = User::factory()->create();
+        $voucher = $this->storeVoucher();
+        $other   = User::factory()->create();
         $this->affiliateWithMainBranch($other);
         $permissions = ['select', 'read', 'write', 'submit', 'cancel'];
 
