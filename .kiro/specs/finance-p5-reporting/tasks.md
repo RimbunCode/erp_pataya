@@ -58,7 +58,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [x]* 4.4 Write tests
     - **P-1** TB seimbang; **P-4** Buku Besar = TB; ekspor; banner lag muncul saat ada `GlPostingStatus` pending/failed; kasus tabel kosong
     - **Validates: Requirements 2.1–2.7, 9.1–9.2**
-  - [ ] 4.5 **(Manual, staging)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
+  - [ ] 4.5 **(Manual, staging; TETAP TERBUKA, dialihkan 12 Desember 2026 ke daftar periksa pascadeploy PRD 18.6 butir 6)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
     - _Requirements: 10.3_
 
 - [ ] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)
@@ -126,11 +126,12 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
     - _Requirements: 11.2, 11.4–11.5_
     - Sebagian sudah dikerjakan (5 dan 6 Desember 2026): entri menu, izin, dan terjemahan Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur Piutang/Utang, dan Buku Besar Pelanggan/Pemasok. Rekap Pajak dikerjakan pada putaran 6 (6 Desember 2026): halaman `Report/TaxSummary` beserta `.rtl.test.jsx`, entri menu, izin, dan terjemahan id/en (`LocaleKeysTest` hijau). Seluruh halaman laporan keuangan pada Requirement 11.1 kini ada dan punya test frontend, jadi task ini dicentang; verifikasi browser belum dilakukan
 
-- [ ] 12. Checkpoint akhir Fase 5
+- [x] 12. Checkpoint akhir Fase 5 (ditutup dengan catatan 12 Desember 2026; lihat "Status penutupan" di bawah)
   - Jalankan `php artisan test --compact tests/Feature/Report tests/Feature/Finances tests/Unit` + test frontend yang disentuh
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
   - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5. U-5-27 (cabang pada buku besar pihak) ikut selesai bersama tugas ini. **Diperbarui oleh G1b (10 Desember 2026):** spek `finance-g1b-journal-branch` mengerjakannya (posting baru bercabang, backfill, peringatan G1 bersyarat, U-5-27 dan U-5-39 disesuaikan); staging dan checkpoint G1b (Task 8.2 dan 9 di spek itu) masih menunggu
-  - Exit criteria: P-1…P-10 hijau; rekonsiliasi `account_balances` nol selisih di staging; TB cocok dengan baseline (selisih terklasifikasi); laporan ditinjau akuntan; keputusan D-11/D-19/D-20 terdokumentasi
+  - Exit criteria: P-1…P-10 hijau; keputusan D-11/D-19/D-20 terdokumentasi. **Diubah 12 Desember 2026 (pemilik produk, produksi kosong):** "rekonsiliasi `account_balances` nol selisih di staging", "TB cocok dengan baseline (selisih terklasifikasi)", dan "laporan ditinjau akuntan" tidak lagi menahan checkpoint; ketiganya menjadi daftar periksa pascadeploy (PRD 18.6 butir 6) yang wajib selesai sebelum penegakan periode dihidupkan di produksi
+  - **Status penutupan (12 Desember 2026, pemilik produk menjawab langsung di chat "Tutup dengan catatan"; alasan: produksi kosong dan tidak ada data nyata untuk direkonsiliasi):** Task 12 DICENTANG sebagai checkpoint dengan catatan jujur. **Terbukti:** P-1 sampai P-10 hijau di tes otomatis (SQLite), suite penuh (PHPUnit shard dan Vitest) hijau di CI pada PR yang merged ke `feat/finance-engine`, D-11/D-19/D-20 terdokumentasi, Task 10.3 dan tugas lanjutan 13 sampai 16 selesai. **BELUM terbukti:** TB terhadap baseline Fase 0 dan rekonsiliasi `account_balances` di staging (Task 4.5), peninjauan akuntan atas golden test (5.4, 6.3) dan susunan penjualan aset pada Arus Kas (6.4), ukur kinerja di MySQL staging (hanya diukur sebagian pada MySQL sementara lokal; Umur Piutang/Utang di atas target 15 detik dan ditunda), uji MySQL, verifikasi browser. Bukti itu DIALIHKAN ke daftar periksa pascadeploy (PRD 18.6 butir 4, 6, dan 9). **Task 4.5 TETAP `[ ]`** (manual), begitu pula 6.4 dan butir tugas lanjutan Umur Piutang/Utang; 5.4 dan 6.3 tetap `[-]`; induk Task 4 tetap `[ ]`. **Syarat sebelum penegakan periode dihidupkan di produksi:** seluruh butir wajib 18.6 selesai dan hasilnya dicatat. Prasyarat G1b (cabang pada jurnal otomatis) ditutup terpisah (PRD 18.3 butir 4).
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 13. Tugas lanjutan: termin otomatis dihitung dari tanggal faktur (U-5-29, disetujui pemilik produk 6 Desember 2026)
