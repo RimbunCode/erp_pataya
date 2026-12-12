@@ -3,12 +3,16 @@
 namespace App\Services\Finances\Returns;
 
 use App\Enums\FormStatus;
+use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\Settlement\PaymentStatusResolver;
 use App\Utils;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,11 +28,12 @@ use Illuminate\Validation\ValidationException;
  *
  * Jalur tiap baris dipilih dengan aturan yang sama dengan persetujuan (relasi Eloquent yang menghormati soft-delete):
  * baris SO/PO yang sudah dihapus dilewati dan jatuh ke baris receipt; baris faktur asal atau receipt yang sudah dihapus
- * tidak disentuh. Batas yang diketahui (belum ada catatan jalur dan selisih saat persetujuan, usulan belum disetujui):
- * (1) bila persetujuan terpotong di 0 (`billed_quantity` receipt lebih kecil dari kuantitas retur, mis. akibat selisih
- * konversi satuan), pembatalan tidak dapat mengetahui selisih yang sebenarnya terpotong; (2) jalur dipilih dari keadaan
- * saat pembatalan, jadi bila PO Item di-soft-delete di antara persetujuan dan pembatalan (mis. `PurchaseOrderService::
- * syncItems` memecah item), pembatalan jatuh ke baris receipt yang tidak pernah dikurangi persetujuan.
+ * tidak disentuh. Retur yang disetujui sesudah B-2 (keputusan pemilik produk 12 Desember 2026) membawa catatan penerapan
+ * (`recordApplication`, tabel `return_billing_applications`): pembatalan membalik persis jalur dan selisih yang diterapkan
+ * saat persetujuan, termasuk receipt yang terpotong di 0, dan PO Item yang di-soft-delete sesudahnya tidak membuat
+ * pembatalan jatuh ke baris receipt. Retur tanpa catatan (data lama) memakai aturan di atas dari keadaan saat pembatalan,
+ * dengan dua batas yang diketahui: selisih yang terpotong di 0 tidak dapat diketahui, dan jalur dapat bergeser bila PO
+ * Item di-soft-delete di antara persetujuan dan pembatalan.
  *
  * Hanya retur yang sudah disetujui (`returned`, belum `canceled`) yang pernah mengubah kolom-kolom itu (di `onApproved`),
  * sehingga hanya retur itu yang dikembalikan. Status dibaca ulang dari basis data di bawah kunci baris: pembatalan kedua
@@ -65,7 +70,7 @@ final class ReturnedQuantityRestorer {
             $columns[] = 'purchase_receipt_item_id';
         }
         $rows                    = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->get($columns);
-        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        [$orderItems, $receipts] = $this->targetsOf($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
         foreach ([[$orderItemsTable, $orderItems], ['purchase_receipt_items', $receipts]] as [$table, $targets]) {
             if ($targets !== []) {
                 DB::table($table)->whereIn('id', array_keys($targets))->orderBy('id')->lockForUpdate()->get(['id']);
@@ -117,7 +122,7 @@ final class ReturnedQuantityRestorer {
             $columns[] = 'purchase_receipt_item_id';
         }
         $rows                    = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->orderBy('id')->get($columns);
-        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        [$orderItems, $receipts] = $this->targetsOf($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
 
         $calculator = app(ToleranceCalculator::class);
         foreach ([[$orderItemsTable, $orderItems], ['purchase_receipt_items', $receipts]] as [$table, $targets]) {
@@ -140,6 +145,10 @@ final class ReturnedQuantityRestorer {
     }
 
     /**
+     * Jejak `return_billing_applications` tidak ditandai sesudah dibalik (tanpa kolom baru): satu-satunya penjaga pembalikan
+     * ganda adalah status retur (`canceled`, dibaca ulang berkunci di awal metode ini). Jalur baru yang memakai ulang id retur
+     * (mis. pemulihan status) harus menghapus atau menulis ulang jejaknya (`recordApplication` mengganti catatan lama).
+     *
      * @param  Model  $return  retur (SalesInvoice atau PurchaseInvoice) yang akan dibatalkan
      * @param  string  $itemsTable  mis. `sales_invoice_items`
      * @param  string  $documentKey  FK baris ke faktur, mis. `sales_invoice_id`
@@ -187,7 +196,7 @@ final class ReturnedQuantityRestorer {
             ]);
         }
 
-        $this->restoreBilling($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        $this->restoreBilling($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
         $this->recalculateOriginStatus($return, (string) $originId, $itemsTable, $documentKey);
 
         return true;
@@ -197,8 +206,8 @@ final class ReturnedQuantityRestorer {
      * @param  iterable<object>  $rows  baris retur (kolom `quantity`, `return_against_item_id`, kolom baris order, dan
      *                                  `purchase_receipt_item_id` untuk Purchase Invoice)
      */
-    private function restoreBilling(iterable $rows, string $itemsTable, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows): void {
-        [$orderItems, $receipts] = $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+    private function restoreBilling(Model $return, iterable $rows, string $itemsTable, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows): void {
+        [$orderItems, $receipts] = $this->targetsOf($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
 
         $hasDeletedAt = $this->hasSoftDeletes($orderItemsTable);
         foreach ($orderItems as $id => $quantity) {
@@ -221,6 +230,134 @@ final class ReturnedQuantityRestorer {
                 ]);
             }
         }
+    }
+
+    /**
+     * Jejak penerapan tagihan saat persetujuan retur (B-2, keputusan pemilik produk 12 Desember 2026): satu baris per baris
+     * retur dengan jalurnya (`order_item` = baris SO/PO, `receipt_item` = baris Purchase Receipt, `none` = tidak ada yang
+     * diubah) dan selisih `billed_quantity` yang benar-benar diterapkan (receipt terpotong di 0 mencatat angka yang lebih
+     * kecil dari kuantitas retur). Dipanggil sekali per persetujuan di dalam transaksinya; catatan lama retur yang sama
+     * (bila ada) diganti. Pembatalan membalik persis catatan ini (`targetsOf`).
+     *
+     * @param  list<array{0: string, 1: string, 2: ?string, 3: float, 4: float}>  $lines  [id baris retur, jalur, id target, kuantitas retur, kuantitas diterapkan]
+     */
+    public function recordApplication(Model $return, array $lines): void {
+        DB::table('return_billing_applications')->where('return_type', $return::class)->where('return_id', $return->getKey())->delete();
+
+        $now = now();
+        foreach ($lines as [$itemId, $kind, $targetId, $requested, $applied]) {
+            DB::table('return_billing_applications')->insert([
+                'id'                 => (string) Str::ulid(),
+                'return_type'        => $return::class,
+                'return_id'          => $return->getKey(),
+                'return_item_id'     => $itemId,
+                'target_type'        => $kind,
+                'target_id'          => $targetId,
+                'requested_quantity' => round($requested, 6),
+                'applied_quantity'   => round($applied, 6),
+                'created_at'         => $now,
+                'updated_at'         => $now,
+            ]);
+        }
+    }
+
+    /**
+     * Menolak pembatalan retur bila nilai tagihan baris SO/PO sesudah retur dibatalkan melewati toleransi kelebihan tagih
+     * (keputusan pemilik produk 12 Desember 2026; pasangan nilai dari `assertCancelWithinBillingTolerance`). Nilai sesudah
+     * pembatalan = `InvoiceBilledValueResolver::billedValues` tanpa retur ini (retur berstatus `returned` ikut mengurangi
+     * tagihan, sehingga tanpa retur itu nilai kembali naik), dibandingkan dengan nilai baris sumber memakai
+     * `ToleranceCalculator::exceedsValue`, aturan yang sama dengan pemeriksaan nilai saat faktur disetujui. Hanya baris
+     * SO/PO yang disentuh retur; baris Purchase Receipt tidak punya nilai tagihan dan hanya diperiksa kuantitasnya.
+     * `$tolerance` null tidak memeriksa apa pun; 0 tetap diperiksa. Mata uang dibandingkan dengan mata uang retur.
+     *
+     * Status retur satu-satunya penjaga: jejak penerapan tidak ditandai sesudah dibalik, jadi retur yang sudah `canceled`
+     * dilewati sebelum jejaknya dibaca. Pemeriksaan ini membaca `billedValues(lock: true)`, yang mengunci semua faktur
+     * penagih sesudah baris SO/PO, sehingga urutan kunci tidak global (risiko deadlock InnoDB terhadap persetujuan faktur
+     * atau retur lain atas faktur penagih yang sama; lihat design.md).
+     *
+     * Dipanggil sesudah `assertCancelWithinBillingTolerance`, sebelum penulisan apa pun; baris faktur penagih dibaca
+     * berkunci sesudah baris SO/PO terkunci (sama dengan `billedValues(lock: true)` pada persetujuan faktur). Retur yang
+     * belum pernah disetujui atau sudah dibatalkan tidak diperiksa.
+     *
+     * @param  class-string<Model>  $invoiceItemClass  mis. `SalesInvoiceItem`
+     * @param  class-string<Model>  $orderItemClass  mis. `SalesOrderItem`
+     * @param  Closure(Model): array{currency: ?string, exchange_rate: float, value_source: float, value_base: float}  $describe  mata uang dokumen SO/PO, kurs ke mata uang dasar, nilai neto baris di mata uang dokumen dan di mata uang dasar
+     *
+     * @throws ValidationException kunci galat `status`
+     */
+    public function assertCancelWithinBillingValue(Model $return, string $itemsTable, string $documentKey, string $orderItemsTable, string $orderItemColumn, string $invoiceItemClass, string $invoiceRelation, string $orderItemClass, Closure $describe, ?float $tolerance): void {
+        if ($tolerance === null || $return->getAttribute('return_against_id') === null) {
+            return;
+        }
+
+        $current = DB::table($return->getTable())->where('id', $return->getKey())->lockForUpdate()->value('status');
+        $status  = \is_string($current) ? (array) json_decode($current, true) : [];
+        if (! \in_array(FormStatus::RETURNED->value, $status, true) || \in_array(FormStatus::CANCELED->value, $status, true)) {
+            return;
+        }
+
+        $rows         = DB::table($itemsTable)->where($documentKey, $return->getKey())->whereNull('deleted_at')->orderBy('id')->get(['return_against_item_id', 'quantity', $orderItemColumn]);
+        [$orderItems] = $this->targetsOf($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, false);
+        if ($orderItems === []) {
+            return;
+        }
+
+        $sources = $orderItemClass::query()->whereIn('id', array_keys($orderItems))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        if ($sources->isEmpty()) {
+            return;
+        }
+
+        $currencies = app(CurrencyMatcher::class);
+        $info       = [];
+        $values     = [];
+        foreach ($sources as $sourceId => $source) {
+            $described = $describe($source);
+            $same      = $currencies->same($described['currency'], $return->getAttribute('currency_code'));
+
+            $info[$sourceId]   = ['currency' => $described['currency'], 'exchange_rate' => $described['exchange_rate'], 'in_source_currency' => $same];
+            $values[$sourceId] = $same ? $described['value_source'] : $described['value_base'];
+        }
+
+        $afterCancel = app(InvoiceBilledValueResolver::class)->billedValues($invoiceItemClass, $invoiceRelation, $orderItemColumn, $info, (string) $return->getKey(), lock: true);
+        $calculator  = app(ToleranceCalculator::class);
+        foreach ($values as $sourceId => $sourceValue) {
+            if ($calculator->exceedsValue((float) ($afterCancel[$sourceId] ?? 0.0), $sourceValue, 0.0, $tolerance)) {
+                throw ValidationException::withMessages([
+                    'status' => __('finances/returnAgainst.cancel_exceeds_billing_value_tolerance', ['tolerance' => $tolerance]),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Target pembalikan tagihan retur: catatan penerapan saat persetujuan bila ada (B-2: persis jalur dan selisih yang
+     * diterapkan), selain itu (retur lama tanpa catatan) dihitung dari keadaan sekarang (`billingTargets`).
+     *
+     * @param  iterable<object>  $rows
+     * @return array{0: array<string, float>, 1: array<string, float>} [SO/PO Item id => jumlah, receipt id => jumlah], urut id
+     */
+    private function targetsOf(Model $return, iterable $rows, string $itemsTable, string $orderItemsTable, string $orderItemColumn, bool $reverseReceiptRows): array {
+        $recorded = DB::table('return_billing_applications')->where('return_type', $return::class)->where('return_id', $return->getKey())->get(['target_type', 'target_id', 'applied_quantity']);
+        if ($recorded->isEmpty()) {
+            return $this->billingTargets($rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        }
+
+        $orderItems = [];
+        $receipts   = [];
+        foreach ($recorded as $line) {
+            if ($line->target_id === null || (float) $line->applied_quantity <= 0.0) {
+                continue;
+            }
+            if ($line->target_type === 'order_item') {
+                $orderItems[$line->target_id] = ($orderItems[$line->target_id] ?? 0.0) + (float) $line->applied_quantity;
+            } elseif ($line->target_type === 'receipt_item') {
+                $receipts[$line->target_id] = ($receipts[$line->target_id] ?? 0.0) + (float) $line->applied_quantity;
+            }
+        }
+        ksort($orderItems);
+        ksort($receipts);
+
+        return [$orderItems, $receipts];
     }
 
     /**
