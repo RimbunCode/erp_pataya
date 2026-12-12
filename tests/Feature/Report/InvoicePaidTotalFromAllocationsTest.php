@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Report;
 
+use App\Models\Finances\SalesInvoice;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Settlement\AllocationInput;
+use App\Services\Finances\Settlement\PaymentAllocationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -119,12 +122,49 @@ class InvoicePaidTotalFromAllocationsTest extends TestCase {
     }
 
     #[Test]
-    public function credit_notes_are_not_counted_as_paid(): void {
+    public function a_credit_note_from_a_return_is_not_counted_as_paid(): void {
         $invoice = $this->bookedSalesInvoice(1000, null, null);
         $this->approve($this->receipt($invoice, 300));
-        DB::table('payment_allocations')->where('allocatable_id', $invoice->id)->update(['kind' => 'credit_note']);
+        $this->bookedSalesReturn($invoice, 200);
 
-        $this->assertSame(0.0, (float) $this->salesRow($invoice->id)->paid_total);
+        $row = $this->salesRow($invoice->id);
+
+        $this->assertSame(300.0, (float) $row->paid_total);
+        $this->assertSame(1, DB::table('payment_allocations')->where('kind', 'credit_note')->count());
+        $this->assertPaidMatchesOutstanding($invoice);
+    }
+
+    #[Test]
+    public function an_applied_advance_counts_as_paid_and_matches_the_outstanding_amount(): void {
+        $advance = $this->approveWithAllocations($this->unlinkedReceipt(1000), []);
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        app(PaymentAllocationService::class)->applyAdvance($advance->fresh(), [AllocationInput::for($invoice, 600)]);
+
+        $this->assertSame(600.0, (float) $this->salesRow($invoice->id)->paid_total);
+        $this->assertPaidMatchesOutstanding($invoice);
+    }
+
+    #[Test]
+    public function a_legacy_purchase_payment_is_counted_once_and_not_again_after_it_is_moved(): void {
+        $invoice = $this->bookedPurchaseInvoice(1000, null, null);
+        $payment = $this->disbursement($invoice, 400, null, ['date' => CarbonImmutable::parse('2026-11-10', 'UTC')]);
+        DB::table('payment_entries')->where('id', $payment->id)->update(['status' => json_encode(['approved'])]);
+        DB::table('purchase_invoices')->where('id', $invoice->id)->update(['paid_amount' => 400]);
+        $paid = fn (): float => (float) DB::table('report_purchase_invoices')->where('id', $invoice->id)->value('paid_total');
+
+        $this->assertSame(400.0, $paid(), 'Pembayaran lama berstatus approved dihitung seperti kriteria backfill.');
+
+        app(PaymentAllocationService::class)->backfillLegacyPayments($invoice->getMorphClass(), $invoice->id);
+
+        $this->assertSame(1, DB::table('payment_allocations')->where('payment_entry_id', $payment->id)->count());
+        $this->assertSame(400.0, $paid(), 'Sesudah dipindahkan angka tidak berubah dan tidak dihitung dua kali.');
+    }
+
+    private function assertPaidMatchesOutstanding(SalesInvoice $invoice): void {
+        $fresh = $invoice->fresh();
+        $row   = $this->salesRow($invoice->id);
+
+        $this->assertEqualsWithDelta((float) $fresh->amount - (float) $fresh->credited_amount - (float) $fresh->outstanding_amount, (float) $row->paid_total, 0.0001);
     }
 
     #[Test]
