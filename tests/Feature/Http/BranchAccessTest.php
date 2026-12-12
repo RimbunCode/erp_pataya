@@ -458,7 +458,7 @@ class BranchAccessTest extends TestCase {
             ['branchable_type' => User::class, 'branchable_id' => $this->user->id],
             ['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main'],
             ['branchable_type' => Customer::class, 'billing_address' => 'same_main'],
-            ['branchable_id'   => $customer->id],
+            ['branchable_id' => $customer->id],
         ];
 
         foreach ($cases as $case) {
