@@ -13,6 +13,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -106,8 +107,9 @@ final class BranchAccess {
         if ($clean === []) {
             return;
         }
+        // Sama dengan validasi hapus massal (422): daftar sebesar ini ditolak sebelum satu pun baris dibaca.
         if (\count($clean) > self::MAX_BULK_IDS) {
-            abort(404);
+            throw ValidationException::withMessages(['ids' => __('validation.max.array', ['attribute' => 'ids', 'max' => self::MAX_BULK_IDS])]);
         }
 
         $current = session('currentBranch');

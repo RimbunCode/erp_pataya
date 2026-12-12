@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -33,7 +34,7 @@ use Tests\TestCase;
  * luar PO (sub model LinkModel invoice) lewat route `model`.
  */
 class PurchaseReceiptOffPoItemLinkModelTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
     private PurchaseOrder $po;
@@ -65,6 +66,8 @@ class PurchaseReceiptOffPoItemLinkModelTest extends TestCase {
 
         $this->withoutMiddleware();
         $this->user = User::factory()->create();
+        // Sejak SEC-10 baris anak pada lookup umum mengikuti batas cabang induknya; pengguna uji cabang utama tidak dibatasi.
+        $this->affiliateWithMainBranch($this->user);
         $this->actingAs($this->user);
         $this->warehouse = WarehouseFactory::new()->create();
 

@@ -391,7 +391,7 @@ class DetailBranchScopeTest extends TestCase {
     public function test_bulk_ids_beyond_limit_are_rejected_before_any_query(): void {
         $ids = array_map(fn (int $i): string => (string) $i, range(1, 501));
 
-        $this->httpAs()->deleteJson(route('salesOrders.destroyMany'), ['ids' => $ids])->assertNotFound();
+        $this->httpAs()->deleteJson(route('salesOrders.destroyMany'), ['ids' => $ids])->assertStatus(422);
     }
 
     public function test_asset_value_adjustment_is_guarded_by_its_own_branch_column(): void {
