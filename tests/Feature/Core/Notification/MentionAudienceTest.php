@@ -10,10 +10,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\Support\GrantsDocumentAccess;
 use Tests\TestCase;
 
 class MentionAudienceTest extends TestCase {
+    use AffiliatesWithMainBranch;
     use GrantsDocumentAccess;
     use RefreshDatabase;
 
@@ -24,6 +26,8 @@ class MentionAudienceTest extends TestCase {
 
         $this->prepareDocumentPermission();
         $this->actor = User::factory()->create(['name' => 'Aktor Utama']);
+        // Sejak SEC-10 daftar dan rincian bagi pengguna tanpa afiliasi cabang gagal-tertutup; aktor uji berada di cabang utama.
+        $this->affiliateWithMainBranch($this->actor);
     }
 
     private function asActor(): static {
