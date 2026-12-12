@@ -449,10 +449,15 @@ class SalesInvoiceService implements SubmitableService {
             $basicAmount       = 0;
             $taxAmount         = 0;
             $withholdingAmount = 0;
+            $applications      = [];
 
             foreach ($items as $item) {
                 if ($returnAgainst && $item->return_against_item_id) {
                     ReturnAgainstItemRules::assertRemainingOnApprove('sales_invoice_items', $item->return_against_item_id, (float) $item->quantity);
+                }
+                if ($returnAgainst) {
+                    // Jejak penerapan tagihan untuk pembatalan retur (B-2): baris SO yang dikurangi, sebesar kuantitas retur.
+                    $applications[] = [$item->id, $item->salesOrderItem ? 'order_item' : 'none', $item->salesOrderItem?->id, (float) $item->quantity, $item->salesOrderItem ? (float) $item->quantity : 0.0];
                 }
                 $basicAmount += $item->basic_amount - $item->discount_amount;
                 $taxAmount += $item->tax_amount;
@@ -484,6 +489,10 @@ class SalesInvoiceService implements SubmitableService {
             // (bersih + pajak penambah) yang dibawa ke posting; pajak `withholding` tidak menambah total dan dipotong
             // dari `amount` dokumen (Requirement 12.4), jurnal memetakannya ke peran `withholding_receivable`.
             $totalAmount = $basicAmount + $taxAmount;
+
+            if ($returnAgainst) {
+                app(ReturnedQuantityRestorer::class)->recordApplication($salesInvoice, $applications);
+            }
 
             $debitAccount  = $salesInvoice->debitAccount;
             $creditAccount = $salesInvoice->incomeAccount;
@@ -817,6 +826,28 @@ class SalesInvoiceService implements SubmitableService {
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
             app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id', SalesSetting::current()->over_billing_tolerance_percent);
+            // Nilai tagihan baris SO yang melewati toleransi sesudah pembatalan juga ditolak (12 Desember 2026), sebelum penulisan apa pun.
+            app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingValue(
+                $salesInvoice,
+                'sales_invoice_items',
+                'sales_invoice_id',
+                'sales_order_items',
+                'sales_order_item_id',
+                SalesInvoiceItem::class,
+                'salesInvoice',
+                SalesOrderItem::class,
+                static function (SalesOrderItem $source): array {
+                    $source->loadMissing('salesOrder:id,exchange_rate,currency_code');
+
+                    return [
+                        'currency'      => $source->salesOrder?->currency_code,
+                        'exchange_rate' => (float) ($source->exchange_rate ?: ($source->salesOrder?->exchange_rate ?: 1)),
+                        'value_source'  => (float) $source->basic_amount - (float) $source->discount_amount,
+                        'value_base'    => (float) $source->basic_amount_base_currency,
+                    ];
+                },
+                SalesSetting::current()->over_billing_tolerance_percent,
+            );
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 

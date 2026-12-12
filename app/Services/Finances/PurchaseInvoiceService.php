@@ -438,6 +438,7 @@ class PurchaseInvoiceService implements SubmitableService {
             $taxAmount         = 0;
             $withholdingAmount = 0;
             $totalStockGL      = 0; // Untuk GL Stock/SRNB (ALUR-1)
+            $applications      = [];
 
             foreach ($items as $item) {
                 if ($returnAgainst && $item->return_against_item_id) {
@@ -454,6 +455,13 @@ class PurchaseInvoiceService implements SubmitableService {
 
                 // Baris di luar PO (baris receipt / item bebas) tak punya PO Item:
                 // status tagihan PO hanya menghitung PO Item (spec purchase-invoice-off-po-items).
+                if ($returnAgainst) {
+                    // Jejak penerapan tagihan untuk pembatalan retur (B-2): jalur dan selisih yang benar-benar diterapkan.
+                    $applications[] = $poItem
+                        ? [$item->id, 'order_item', $poItem->id, (float) $qty, (float) $qty]
+                        : $this->reverseReceiptBilling($item, (float) $qty);
+                }
+
                 if ($poItem) {
                     event(new PurchaseOrderItemBillingChanged(
                         $poItem,
@@ -481,8 +489,6 @@ class PurchaseInvoiceService implements SubmitableService {
                     } else {
                         $totalStockGL += $this->billFreeItem($item, $purchaseOrder, $purchaseInvoice);
                     }
-                } elseif (! $poItem) {
-                    $this->reverseReceiptBilling($item, $qty);
                 }
             }
 
@@ -491,6 +497,10 @@ class PurchaseInvoiceService implements SubmitableService {
             // (bersih + pajak penambah) yang dibawa ke posting; pajak `withholding` tidak menambah total dan dipotong
             // dari `amount` dokumen (Requirement 12.4), jurnal memetakannya ke peran `withholding_payable`.
             $totalAmount = $basicAmount + $taxAmount;
+
+            if ($returnAgainst) {
+                app(ReturnedQuantityRestorer::class)->recordApplication($purchaseInvoice, $applications);
+            }
 
             // === GL posting dipindah ke queued Job (Stock/SRNB + Expense/Credit digabung 1 event) ===
             GlPostingStatus::create([
@@ -1016,15 +1026,25 @@ class PurchaseInvoiceService implements SubmitableService {
     /**
      * Retur invoice: baris receipt yang ditagih membalik `billed_quantity` (minimal 0).
      * Retur item bebas hanya membalik GL (SLE tidak dibalik, perilaku retur yang ada).
+     *
+     * @return array{0: string, 1: string, 2: ?string, 3: float, 4: float} baris jejak penerapan (B-2): id baris retur, jalur, id baris receipt, kuantitas retur, selisih yang benar-benar dikurangi (lebih kecil dari kuantitas retur bila terpotong di 0)
      */
-    private function reverseReceiptBilling(PurchaseInvoiceItem $item, float $qty): void {
+    private function reverseReceiptBilling(PurchaseInvoiceItem $item, float $qty): array {
         $row = $item->returnAgainstItem?->purchaseReceiptItem ?? $item->purchaseReceiptItem;
         if (! $row) {
-            return;
+            return [$item->id, 'none', null, $qty, 0.0];
         }
 
         $row = PurchaseReceiptItem::where('id', $row->id)->lockForUpdate()->first();
-        $row?->update(['billed_quantity' => max(0, (float) $row->billed_quantity - $qty)]);
+        if ($row === null) {
+            return [$item->id, 'none', null, $qty, 0.0];
+        }
+
+        $before = (float) $row->billed_quantity;
+        $after  = max(0, $before - $qty);
+        $row->update(['billed_quantity' => $after]);
+
+        return [$item->id, 'receipt_item', $row->id, $qty, $before - $after];
     }
 
     /**
@@ -1083,6 +1103,30 @@ class PurchaseInvoiceService implements SubmitableService {
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
             app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', PurchaseSetting::current()->over_billing_tolerance_percent, reverseReceiptRows: true);
+            // Nilai tagihan baris PO yang melewati toleransi sesudah pembatalan juga ditolak (12 Desember 2026), sebelum penulisan apa pun.
+            app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingValue(
+                $purchaseInvoice,
+                'purchase_invoice_items',
+                'purchase_invoice_id',
+                'purchase_order_items',
+                'purchase_order_item_id',
+                PurchaseInvoiceItem::class,
+                'purchaseInvoice',
+                PurchaseOrderItem::class,
+                static function (PurchaseOrderItem $source): array {
+                    $source->loadMissing('purchaseOrder:id,exchange_rate,currency_code');
+                    $rate = (float) ($source->purchaseOrder?->exchange_rate ?: 1);
+                    $net  = (float) $source->basic_amount - (float) $source->discount_amount;
+
+                    return [
+                        'currency'      => $source->purchaseOrder?->currency_code,
+                        'exchange_rate' => $rate,
+                        'value_source'  => $net,
+                        'value_base'    => $net * $rate,
+                    ];
+                },
+                PurchaseSetting::current()->over_billing_tolerance_percent,
+            );
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
 
