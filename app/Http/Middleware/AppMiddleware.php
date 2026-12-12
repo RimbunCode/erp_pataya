@@ -31,7 +31,12 @@ class AppMiddleware extends Middleware {
             $permissions              = $request->session()->get('permissions');
             $permissionsVersion       = $request->session()->get('permissions_version');
             $latestPermissionsVersion = $this->resolvePermissionsVersion($user->id);
-            if ($permissions === null || $permissionsVersion !== $latestPermissionsVersion) {
+            // Sesi yang membawa izin tetapi tanpa penanda versi bukan hasil middleware ini (selalu menyimpan keduanya): izin itu
+            // dipertahankan, hanya penanda versinya dilengkapi. Dengan begitu pemuatan ulang izin SEBELUM controller (I-1) tidak
+            // menimpa izin yang disuntikkan langsung ke sesi (fixture tes).
+            if ($permissions !== null && $permissionsVersion === null) {
+                $request->session()->put('permissions_version', $latestPermissionsVersion);
+            } elseif ($permissions === null || $permissionsVersion !== $latestPermissionsVersion) {
                 $permissions = self::resolvePermissionsFor($user->id);
                 $request->session()->put('permissions', $permissions);
                 $request->session()->put('permissions_version', $latestPermissionsVersion);

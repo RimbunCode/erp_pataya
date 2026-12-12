@@ -137,7 +137,7 @@ final class BranchAccess {
      */
     public static function confirmDocumentBranch(Request $request, User $user, string $class, bool $onlyCreator = false): void {
         $route = $request->route();
-        if ($route === null || ! $request->isMethodSafe() || self::isMainBranchUser($user) || ! self::isDocumentGuarded($class)) {
+        if ($route === null || ! $request->isMethodSafe() || ! self::isDocumentGuarded($class) || self::isMainBranchUser($user)) {
             return;
         }
 

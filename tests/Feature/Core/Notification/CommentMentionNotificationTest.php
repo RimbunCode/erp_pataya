@@ -10,10 +10,12 @@ use App\Notifications\CommentMentionNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Notification;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\Support\GrantsDocumentAccess;
 use Tests\TestCase;
 
 class CommentMentionNotificationTest extends TestCase {
+    use AffiliatesWithMainBranch;
     use GrantsDocumentAccess;
     use RefreshDatabase;
 
@@ -24,6 +26,8 @@ class CommentMentionNotificationTest extends TestCase {
 
         $this->prepareDocumentPermission();
         $this->actor = User::factory()->create();
+        // Sejak SEC-10 rincian dokumen bagi pengguna tanpa afiliasi cabang gagal-tertutup; yang diuji di sini komentar, bukan batas cabang.
+        $this->affiliateWithMainBranch($this->actor);
     }
 
     private function asActor(): static {

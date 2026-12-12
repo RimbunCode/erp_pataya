@@ -27,6 +27,7 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
@@ -37,7 +38,7 @@ use Tests\TestCase;
  * disetujui, tidak ada jurnal maupun baris GL.
  */
 class JournalVoucherFlowTest extends TestCase {
-    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
+    use AffiliatesWithMainBranch, BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private Account $cash;
     private Account $revenue;
@@ -232,6 +233,7 @@ class JournalVoucherFlowTest extends TestCase {
         // Soft close (siklus Fase 6): pengguna uji tidak memegang `post_in_soft_closed`, jadi voucher tetap ditolak.
         $this->setCloseSequential(false);
         $closer = User::factory()->create();
+        $this->affiliateWithMainBranch($closer);
         $this->grantFiscalPeriodPermissions($closer, ['close_period']);
         $this->softClosePeriodForTest($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
         $this->enforceFiscalPeriods();
@@ -299,6 +301,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_manual_approval_posts_only_on_final_approval(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $voucher = $this->storeVoucher();
 
@@ -316,6 +319,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_rejected_voucher_never_posts(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $voucher = $this->storeVoucher();
         $this->submit($voucher);
@@ -328,6 +332,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_canceled_before_approval_never_posts_even_if_approved_afterwards(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $voucher = $this->storeVoucher();
         $this->submit($voucher);
@@ -425,6 +430,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_approval_is_rolled_back_when_the_period_was_closed_after_submit(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $periods = app(FiscalPeriodService::class);
         $periods->generateYear(2026);
@@ -435,6 +441,7 @@ class JournalVoucherFlowTest extends TestCase {
         // Soft close (siklus Fase 6): pengguna uji tidak memegang `post_in_soft_closed`, jadi voucher tetap ditolak.
         $this->setCloseSequential(false);
         $closer = User::factory()->create();
+        $this->affiliateWithMainBranch($closer);
         $this->grantFiscalPeriodPermissions($closer, ['close_period']);
         $this->softClosePeriodForTest($periods->resolve(CarbonImmutable::parse('2026-11-10 09:00:00')), $closer);
 
@@ -449,6 +456,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_reject_does_not_overwrite_a_canceled_voucher(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $voucher = $this->storeVoucher();
         $this->submit($voucher);
@@ -462,6 +470,7 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_reject_still_applies_to_a_voucher_waiting_for_approval(): void {
         $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
         $this->createApprovalScheme($approver);
         $voucher = $this->storeVoucher();
         $this->submit($voucher);
@@ -502,6 +511,7 @@ class JournalVoucherFlowTest extends TestCase {
     public function test_only_creator_permission_blocks_other_users_from_write_submit_and_cancel(): void {
         $voucher     = $this->storeVoucher();
         $other       = User::factory()->create();
+        $this->affiliateWithMainBranch($other);
         $permissions = ['select', 'read', 'write', 'submit', 'cancel'];
 
         $this->httpAs($other, $permissions, onlyCreator: true)
