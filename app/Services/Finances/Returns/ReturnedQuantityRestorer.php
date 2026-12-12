@@ -145,6 +145,10 @@ final class ReturnedQuantityRestorer {
     }
 
     /**
+     * Jejak `return_billing_applications` tidak ditandai sesudah dibalik (tanpa kolom baru): satu-satunya penjaga pembalikan
+     * ganda adalah status retur (`canceled`, dibaca ulang berkunci di awal metode ini). Jalur baru yang memakai ulang id retur
+     * (mis. pemulihan status) harus menghapus atau menulis ulang jejaknya (`recordApplication` mengganti catatan lama).
+     *
      * @param  Model  $return  retur (SalesInvoice atau PurchaseInvoice) yang akan dibatalkan
      * @param  string  $itemsTable  mis. `sales_invoice_items`
      * @param  string  $documentKey  FK baris ke faktur, mis. `sales_invoice_id`
@@ -265,6 +269,11 @@ final class ReturnedQuantityRestorer {
      * `ToleranceCalculator::exceedsValue`, aturan yang sama dengan pemeriksaan nilai saat faktur disetujui. Hanya baris
      * SO/PO yang disentuh retur; baris Purchase Receipt tidak punya nilai tagihan dan hanya diperiksa kuantitasnya.
      * `$tolerance` null tidak memeriksa apa pun; 0 tetap diperiksa. Mata uang dibandingkan dengan mata uang retur.
+     *
+     * Status retur satu-satunya penjaga: jejak penerapan tidak ditandai sesudah dibalik, jadi retur yang sudah `canceled`
+     * dilewati sebelum jejaknya dibaca. Pemeriksaan ini membaca `billedValues(lock: true)`, yang mengunci semua faktur
+     * penagih sesudah baris SO/PO, sehingga urutan kunci tidak global (risiko deadlock InnoDB terhadap persetujuan faktur
+     * atau retur lain atas faktur penagih yang sama; lihat design.md).
      *
      * Dipanggil sesudah `assertCancelWithinBillingTolerance`, sebelum penulisan apa pun; baris faktur penagih dibaca
      * berkunci sesudah baris SO/PO terkunci (sama dengan `billedValues(lock: true)` pada persetujuan faktur). Retur yang

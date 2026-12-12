@@ -88,7 +88,7 @@ class ReturnCancelValueAndApplicationTest extends TestCase {
         // Kuantitas tertagih sengaja tetap di dalam batas: yang diuji hanya nilainya.
         DB::table('sales_order_items')->where('id', $orderId)->update(['billed_quantity' => 0]);
 
-        return [$return, $orderId];
+        return [$return, $orderId, $rebill];
     }
 
     private function assertValueRefused(callable $cancel): void {
@@ -166,7 +166,7 @@ class ReturnCancelValueAndApplicationTest extends TestCase {
         DB::table('purchase_invoice_items')->where('purchase_invoice_id', $rebill->id)->update(['purchase_order_item_id' => $poItemId]);
         DB::table('purchase_order_items')->where('id', $poItemId)->update(['billed_quantity' => 0]);
 
-        return [$return, $poItemId];
+        return [$return, $poItemId, $rebill];
     }
 
     public function test_canceling_a_purchase_return_is_refused_when_the_billed_value_would_exceed_the_tolerance(): void {
@@ -262,5 +262,104 @@ class ReturnCancelValueAndApplicationTest extends TestCase {
 
         $this->assertSame(1.0, $this->billedOf('sales_order_items', $orderId));
         $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    // ------------------------------------------------------------------ tambahan review (12 Desember 2026)
+
+    public function test_a_cancelled_billing_invoice_is_not_counted_in_the_value_check(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        [$return, , $rebill] = $this->salesReturnWithRebilledValue(1500);
+        $this->assertValueRefused(fn () => app(SalesInvoiceService::class)->cancel($return->fresh()));
+
+        app(SalesInvoiceService::class)->cancel($rebill->fresh());
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_other_active_partial_returns_reduce_the_value_after_cancel(): void {
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $original          = $this->bookedSalesInvoice(1000, null, null);
+        [$order, $orderId] = $this->billedSalesOrderItem();
+        $returns           = [];
+        foreach ([400, 600] as $amount) {
+            $return = $this->draftSalesReturn($original->fresh(), $amount);
+            DB::table('sales_invoices')->where('id', $return->id)->update(['sales_order_id' => $order->id]);
+            DB::table('sales_invoice_items')->where('sales_invoice_id', $return->id)->update(['sales_order_item_id' => $orderId]);
+            app(SalesInvoiceService::class)->onApproved($return->fresh());
+            $returns[] = $return;
+        }
+        $rebill = $this->bookedSalesInvoice(1700, null, null);
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $rebill->id)->update(['sales_order_item_id' => $orderId]);
+        DB::table('sales_order_items')->where('id', $orderId)->update(['billed_quantity' => 0]);
+
+        // 1700 ditagih ulang, retur 600 masih berlaku: sesudah retur 400 batal nilainya 1100 > 1000.
+        $this->assertValueRefused(fn () => app(SalesInvoiceService::class)->cancel($returns[0]->fresh()));
+
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $rebill->id)->update(['price' => 1500]);
+        app(SalesInvoiceService::class)->cancel($returns[0]->fresh());
+        $this->assertContains(FormStatus::CANCELED, $returns[0]->fresh()->status);
+    }
+
+    public function test_a_second_cancel_of_a_return_with_a_record_changes_nothing(): void {
+        [$return, $orderId] = $this->salesReturnWithRebilledValue(1000);
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 100]);
+        $stale = $return->fresh();
+
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+        $billed = $this->billedOf('sales_order_items', $orderId);
+        app(SalesInvoiceService::class)->cancel($stale);
+
+        $this->assertSame($billed, $this->billedOf('sales_order_items', $orderId));
+    }
+
+    public function test_the_value_check_uses_the_base_currency_when_the_order_currency_differs(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        $original = $this->bookedPurchaseInvoice(1000, '15500', 'USD');
+        $poItemId = $this->purchaseOrderItem($original, 1);
+        DB::table('purchase_orders')->where('id', $this->purchaseOrder->id)->update(['currency_code' => 'EUR', 'exchange_rate' => 17000]);
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $return->id)->update(['purchase_order_item_id' => $poItemId]);
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+        $rebill = $this->bookedPurchaseInvoice(1200, '15500', 'USD');
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $rebill->id)->update(['purchase_order_item_id' => $poItemId]);
+        DB::table('purchase_order_items')->where('id', $poItemId)->update(['billed_quantity' => 0]);
+
+        // Nilai PO 1000 x 17000 = 17.000.000; tagihan ulang 1200 x 15500 = 18.600.000.
+        $this->assertValueRefused(fn () => app(PurchaseInvoiceService::class)->cancel($return->fresh()));
+
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $rebill->id)->update(['rate' => 1000]);
+        app(PurchaseInvoiceService::class)->cancel($return->fresh());
+        $this->assertContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    public function test_a_value_refused_purchase_cancel_writes_nothing(): void {
+        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+        [$return] = $this->purchaseReturnWithRebilledValue(1500);
+
+        $writes = [];
+        DB::listen(function ($query) use (&$writes): void {
+            if (preg_match('/^\s*(update|insert|delete)\b/i', $query->sql) === 1) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $this->assertValueRefused(fn () => app(PurchaseInvoiceService::class)->cancel($return->fresh()));
+
+        $this->assertSame([], $writes);
+    }
+
+    public function test_a_purchase_return_without_a_record_still_cancels_with_the_old_receipt_behavior(): void {
+        $original  = $this->bookedPurchaseInvoice(1000, null, null);
+        $receiptId = $this->offPoReceiptRow($original, 1, 1);
+        DB::table('purchase_invoice_items')->where('purchase_invoice_id', $original->id)->update(['purchase_receipt_item_id' => $receiptId]);
+        $return = $this->draftPurchaseReturn($original->fresh(), 1000);
+        app(PurchaseInvoiceService::class)->onApproved($return->fresh());
+        $this->assertSame(0.0, $this->billedOf('purchase_receipt_items', $receiptId));
+        DB::table('return_billing_applications')->where('return_id', $return->id)->delete();
+
+        app(PurchaseInvoiceService::class)->cancel($return->fresh());
+
+        $this->assertSame(1.0, $this->billedOf('purchase_receipt_items', $receiptId));
     }
 }
