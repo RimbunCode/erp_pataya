@@ -11,12 +11,15 @@ use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\WidgetSource\FilterAccess;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use App\Traits\GuardsWidgetSourceRoutes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ChartController extends Controller {
+    use GuardsWidgetSourceRoutes;
+
     public function __construct(Request $request) {
         parent::__construct($request, Chart::class);
     }
@@ -124,10 +127,10 @@ class ChartController extends Controller {
         $timeColumns  = ['based_on', 'value_based_on', 'time_interval', 'timespan', 'from_date', 'to_date', 'heatmap_year'];
 
         return array_fill_keys(match ($sourceType) {
-            'group_by'       => $timeColumns,
-            'count'          => [...$groupColumns, 'value_based_on'],
+            'group_by' => $timeColumns,
+            'count'    => [...$groupColumns, 'value_based_on'],
             'sum', 'average' => $groupColumns,
-            default          => [...$groupColumns, ...$timeColumns],
+            default => [...$groupColumns, ...$timeColumns],
         }, null);
     }
 

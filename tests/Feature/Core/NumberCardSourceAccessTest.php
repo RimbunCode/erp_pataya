@@ -573,4 +573,42 @@ class NumberCardSourceAccessTest extends TestCase {
         $this->assertNull(WidgetSourceAccess::canonical(null));
         $this->assertSame(WidgetAccessRecord::class, WidgetSourceAccess::canonical(strtolower(WidgetAccessRecord::class)));
     }
+
+    // ---- Route per-record bawaan (hapus, komentar, tag, berkas, penerima tugas) -----------------
+
+    public function test_legacy_record_routes_rejected_when_source_model_is_not_readable(): void {
+        $card   = $this->card(WidgetAccessGuardedRecord::class, ['is_shared_all' => true]);
+        $acting = fn () => $this->actingWith([WidgetAccessRecord::class]);
+
+        $acting()->post(route('numberCards.addComment', $card), ['comment' => 'catatan'])->assertForbidden();
+        $acting()->post(route('numberCards.addTag', $card), ['name' => 'tagx', 'isNew' => true])->assertForbidden();
+        $acting()->delete(route('numberCards.destroy', $card))->assertForbidden();
+        $acting()->delete(route('numberCards.destroyMany'), ['ids' => [$card->id]])->assertForbidden();
+
+        $this->assertNotNull(NumberCard::find($card->id));
+        $this->assertSame(0, DB::table('logs')->where('loggable_id', $card->id)->where('type', 'comment')->count());
+    }
+
+    public function test_legacy_record_routes_still_work_when_source_model_is_readable(): void {
+        $card  = $this->card(WidgetAccessRecord::class);
+        $other = $this->card(WidgetAccessRecord::class);
+
+        $this->actingWith([WidgetAccessRecord::class])->post(route('numberCards.addComment', $card), ['comment' => 'catatan'])->assertRedirect();
+        $this->actingWith([WidgetAccessRecord::class])->delete(route('numberCards.destroy', $card))->assertRedirect();
+        $this->assertNull(NumberCard::find($card->id));
+        $this->actingWith([WidgetAccessRecord::class])->delete(route('numberCards.destroyMany'), ['ids' => [$other->id]])->assertRedirect();
+        $this->assertNull(NumberCard::find($other->id));
+    }
+
+    public function test_bulk_destroy_rejected_when_any_card_source_is_not_readable(): void {
+        $readable = $this->card(WidgetAccessRecord::class);
+        $denied   = $this->card(WidgetAccessGuardedRecord::class);
+
+        $this->actingWith([WidgetAccessRecord::class])
+            ->delete(route('numberCards.destroyMany'), ['ids' => [$readable->id, $denied->id]])
+            ->assertForbidden();
+
+        $this->assertNotNull(NumberCard::find($readable->id));
+        $this->assertNotNull(NumberCard::find($denied->id));
+    }
 }

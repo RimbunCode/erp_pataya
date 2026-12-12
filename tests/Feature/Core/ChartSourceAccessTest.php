@@ -414,4 +414,27 @@ class ChartSourceAccessTest extends TestCase {
         $this->assertNull($fresh->group_by_based_on);
         $this->assertNull($fresh->filters);
     }
+
+    // ---- Route per-record bawaan (hapus, komentar, tag, berkas, penerima tugas) -----------------
+
+    public function test_legacy_record_routes_rejected_when_source_model_is_not_readable(): void {
+        $chart  = $this->chart(ChartAccessGuardedRecord::class, ['is_shared_all' => true]);
+        $acting = fn () => $this->actingWith([ChartAccessRecord::class]);
+
+        $acting()->post(route('charts.addComment', $chart), ['comment' => 'catatan'])->assertForbidden();
+        $acting()->post(route('charts.addTag', $chart), ['name' => 'tagx', 'isNew' => true])->assertForbidden();
+        $acting()->delete(route('charts.destroy', $chart))->assertForbidden();
+        $acting()->delete(route('charts.destroyMany'), ['ids' => [$chart->id]])->assertForbidden();
+
+        $this->assertNotNull(Chart::find($chart->id));
+        $this->assertSame(0, DB::table('logs')->where('loggable_id', $chart->id)->where('type', 'comment')->count());
+    }
+
+    public function test_legacy_record_routes_still_work_when_source_model_is_readable(): void {
+        $chart = $this->chart(ChartAccessRecord::class);
+
+        $this->actingWith([ChartAccessRecord::class])->post(route('charts.addComment', $chart), ['comment' => 'catatan'])->assertRedirect();
+        $this->actingWith([ChartAccessRecord::class])->delete(route('charts.destroy', $chart))->assertRedirect();
+        $this->assertNull(Chart::find($chart->id));
+    }
 }
