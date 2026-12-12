@@ -22,6 +22,7 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -348,6 +349,10 @@ class FinanceBranchLimitsTest extends TestCase {
         } catch (ValidationException $e) {
             $this->assertNotEmpty($e->errors());
             $this->assertStringNotContainsString($this->branchB->name, json_encode($e->errors()));
+        } catch (ModelNotFoundException) {
+            // Sejak SEC-10 sesi yang memuat kunci cabang aktif kosong gagal-tertutup pada scope `HasBranch`: dokumen cabang lain
+            // ditolak sebagai tidak ditemukan sebelum pemeriksaan cabang service. Keduanya penolakan tanpa efek.
+            $this->addToAssertionCount(1);
         }
 
         $this->assertSame($before, (array) DB::table($document->getTable())->where('id', $document->id)->first());

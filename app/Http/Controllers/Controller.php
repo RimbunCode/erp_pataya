@@ -20,6 +20,7 @@ use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
@@ -244,13 +245,19 @@ abstract class Controller {
         $user      = $request->user();
         $user      = $user instanceof User ? $user : null;
         $parameter = Str::camel(class_basename($model));
+        // Dokumen finance berbatas cabang milik pengguna (P3/P4) tetap dinilai lebih dulu oleh aturannya sendiri: pengguna cabang
+        // utama yang sedang memilih cabang biasa terbatas pada cabang itu, dan pemilik cabang yang belum punya cabang aktif sah
+        // mendapat pesan "pilih cabang dulu". Penjaga umum di bawahnya berlaku tambahan, bukan pengganti.
+        $finance = method_exists($model, 'financeBranchLimited') && $model::financeBranchLimited() ? app(FinanceBranchAccess::class) : null;
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
             $id    = $value instanceof Model ? $value->getKey() : $value;
+            $finance?->assertDocumentAccessible($model, is_scalar($id) ? (string) $id : null);
             BranchAccess::assertDocumentsAccessible($user, $model, [$id]);
         }
 
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
+            $finance?->assertDocumentsAccessible($model, $request->input('ids'));
             BranchAccess::assertDocumentsAccessible($user, $model, $request->input('ids'));
         }
     }
