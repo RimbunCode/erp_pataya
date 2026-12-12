@@ -145,6 +145,28 @@ class InvoicePaidTotalFromAllocationsTest extends TestCase {
     }
 
     #[Test]
+    public function an_applied_advance_shows_the_date_of_the_advance_payment_entry(): void {
+        $advance = $this->approveWithAllocations($this->unlinkedReceipt(1000, null, ['date' => CarbonImmutable::parse('2026-10-01', 'UTC')]), []);
+        $invoice = $this->bookedSalesInvoice(700, null, null);
+        app(PaymentAllocationService::class)->applyAdvance($advance->fresh(), [AllocationInput::for($invoice, 600)]);
+
+        $this->assertStringStartsWith('2026-10-01', (string) $this->salesRow($invoice->id)->last_payment_date);
+    }
+
+    #[Test]
+    public function the_allocation_date_wins_when_it_is_newer_than_the_legacy_payment_date(): void {
+        $invoice = $this->bookedSalesInvoice(1000, null, null);
+        $this->approve($this->receipt($invoice, 300, null, ['date' => CarbonImmutable::parse('2026-11-25', 'UTC')]));
+        $legacy = $this->receipt($invoice, 120, null, ['date' => CarbonImmutable::parse('2026-11-10', 'UTC')]);
+        DB::table('payment_entries')->where('id', $legacy->id)->update(['status' => json_encode(['paid'])]);
+
+        $row = $this->salesRow($invoice->id);
+
+        $this->assertSame(420.0, (float) $row->paid_total);
+        $this->assertStringStartsWith('2026-11-25', (string) $row->last_payment_date);
+    }
+
+    #[Test]
     public function a_legacy_purchase_payment_is_counted_once_and_not_again_after_it_is_moved(): void {
         $invoice = $this->bookedPurchaseInvoice(1000, null, null);
         $payment = $this->disbursement($invoice, 400, null, ['date' => CarbonImmutable::parse('2026-11-10', 'UTC')]);
@@ -152,12 +174,16 @@ class InvoicePaidTotalFromAllocationsTest extends TestCase {
         DB::table('purchase_invoices')->where('id', $invoice->id)->update(['paid_amount' => 400]);
         $paid = fn (): float => (float) DB::table('report_purchase_invoices')->where('id', $invoice->id)->value('paid_total');
 
+        $lastDate = fn (): string => substr((string) DB::table('report_purchase_invoices')->where('id', $invoice->id)->value('last_payment_date'), 0, 10);
+
         $this->assertSame(400.0, $paid(), 'Pembayaran lama berstatus approved dihitung seperti kriteria backfill.');
+        $this->assertSame('2026-11-10', $lastDate(), 'Hanya pembayaran lama: tanggal dari Payment Entry-nya.');
 
         app(PaymentAllocationService::class)->backfillLegacyPayments($invoice->getMorphClass(), $invoice->id);
 
         $this->assertSame(1, DB::table('payment_allocations')->where('payment_entry_id', $payment->id)->count());
         $this->assertSame(400.0, $paid(), 'Sesudah dipindahkan angka tidak berubah dan tidak dihitung dua kali.');
+        $this->assertSame('2026-11-10', $lastDate());
     }
 
     private function assertPaidMatchesOutstanding(SalesInvoice $invoice): void {

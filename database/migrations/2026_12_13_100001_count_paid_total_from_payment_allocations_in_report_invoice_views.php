@@ -18,10 +18,13 @@ use Illuminate\Support\Facades\DB;
  * dengan sebelumnya, juga dengan sumber pembayaran lama di bawah; pada uang muka itu tanggal Payment Entry uang muka,
  * bukan tanggal penerapannya).
  *
- * Pembayaran lama yang belum dipindahkan `AllocationBackfillService` (kriteria sama dengan
+ * Pembayaran lama yang belum dipindahkan `AllocationBackfillService` (kriteria mengikuti
  * `PaymentAllocationService::legacyPaymentsQuery`: status `paid` atau `approved`, bukan `canceled`, menunjuk faktur lewat
  * `paymentable_*`, dan belum punya satu pun baris alokasi) tetap dihitung dari `paid_amount`-nya; begitu dipindahkan, ia
- * punya alokasi sehingga tidak terhitung dua kali dan angkanya tidak berubah.
+ * punya alokasi sehingga tidak terhitung dua kali dan angkanya tidak berubah. Satu beda yang disengaja: view tidak
+ * menghitung Payment Entry lama yang soft-deleted, sedangkan `legacyPaymentsQuery` tidak menyaring `deleted_at`, jadi
+ * backfill dapat memindahkan Payment Entry soft-deleted menjadi alokasi aktif dan `paid_total` naik saat itu (dicatat di
+ * PRD 18.3 butir 19; periksa saat uji pascadeploy).
  *
  * Kinerja: jumlah dan tanggal dihitung sekali per faktur lewat tabel turunan `GROUP BY` yang di-LEFT JOIN (bukan
  * subquery berkorelasi per baris), dengan `allocatable_type` dibandingkan persis sehingga indeks
