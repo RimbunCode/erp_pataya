@@ -86,7 +86,7 @@ class Branch extends Model {
                 && $branch->getOriginal('branchable_id') === null;
 
             if ($wasMain && ($branch->branchable_type !== null || $branch->branchable_id !== null)) {
-                throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);
+                throw ValidationException::withMessages(['branchable_type' => __('core/branch.main_cannot_change_owner')]);
             }
             if ($branch->is_disabled && ($wasMain || $branch->isCompanyMainBranch())) {
                 throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);

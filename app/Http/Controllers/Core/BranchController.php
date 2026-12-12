@@ -63,7 +63,7 @@ class BranchController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(BranchRequest $request) {
-        $data   = $this->companyBranchData($request);
+        $data   = $this->branchData($request, keepOwner: true);
         $branch = DB::transaction(fn () => Branch::create($data));
 
         return back()->with('id', $branch->id);
@@ -95,20 +95,21 @@ class BranchController extends Controller {
         if ($branch->branchable_type) {
             abort(404);
         }
-        $data = $this->companyBranchData($request);
+        $data = $this->branchData($request, keepOwner: false);
         DB::transaction(fn () => $branch->fillForUpdate($data));
 
         return back();
     }
 
     /**
-     * Form ini hanya untuk cabang perusahaan: kepemilikan (`branchable_*`) tidak pernah diterima dari klien, supaya cabang
-     * utama tidak bisa diubah menjadi alamat pelanggan/pemasok (dan lolos dari larangan menonaktifkan cabang utama).
+     * Kepemilikan (`branchable_*`) hanya diterima saat membuat cabang (alamat pelanggan dari form lain; pasangan tipe dan id
+     * sudah diperiksa `BranchRequest`). Saat mengubah, kepemilikan tidak pernah diterima dari klien, supaya cabang utama tidak
+     * bisa diubah menjadi alamat pelanggan dan lolos dari larangan menonaktifkan cabang utama.
      *
      * @return array<string, mixed>
      */
-    private function companyBranchData(BranchRequest $request): array {
-        $data = Arr::except($request->validated(), ['branchable_type', 'branchable_id']);
+    private function branchData(BranchRequest $request, bool $keepOwner): array {
+        $data = $keepOwner ? $request->validated() : Arr::except($request->validated(), ['branchable_type', 'branchable_id']);
         if (isset($data['shipping_country'])) {
             $data['shipping_country_id'] = $data['shipping_country']['code'];
         }

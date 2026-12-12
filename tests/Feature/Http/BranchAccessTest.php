@@ -23,6 +23,7 @@ use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Database\Factories\Inventory\WarehouseFactory;
+use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -415,5 +416,54 @@ class BranchAccessTest extends TestCase {
         $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
         $this->assertTrue((bool) $this->otherBranch->fresh()->is_disabled);
         $this->assertTrue((bool) $customerMain->fresh()->is_disabled);
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function postBranchForm(array $extra): TestResponse {
+        $this->withoutMiddleware([AppMiddleware::class]);
+        $country = Country::query()->value('code') ?? Country::query()->create(['code' => 'ID', 'name' => 'Indonesia'])->code;
+        $payload = ['code' => 'NEW1', 'name' => 'Baru'] + $extra + [
+            'shipping_street'  => 'Jl', 'shipping_city' => 'K', 'shipping_state' => 'S', 'shipping_zip_code' => '1',
+            'shipping_country' => ['code' => $country],
+        ];
+        $permissions = [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true]]]]];
+
+        return $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withCookie('lang', 'en')->withHeader('Accept', 'application/json')->actingAs($this->user)
+            ->post(route('branches.store'), $payload);
+    }
+
+    public function test_store_keeps_a_customer_address_as_a_customer_address(): void {
+        Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
+        $customer = CustomerFactory::new()->create();
+
+        $this->postBranchForm(['branchable_type' => Customer::class, 'branchable_id' => $customer->id, 'billing_address' => 'same_main'])->assertRedirect();
+
+        $created = Branch::query()->where('code', 'NEW1')->first();
+        $this->assertSame(Customer::class, $created->branchable_type);
+        $this->assertSame($customer->id, $created->branchable_id);
+    }
+
+    public function test_store_creates_a_plain_company_branch(): void {
+        $this->postBranchForm([])->assertRedirect();
+
+        $this->assertTrue(Branch::query()->where('code', 'NEW1')->first()->isCompanyMainBranch() === false);
+        $this->assertNull(Branch::query()->where('code', 'NEW1')->value('branchable_type'));
+    }
+
+    public function test_store_rejects_unknown_owner_type_missing_owner_and_half_filled_owner(): void {
+        Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
+        $customer = CustomerFactory::new()->create();
+        $cases    = [
+            ['branchable_type' => User::class, 'branchable_id' => $this->user->id],
+            ['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main'],
+            ['branchable_type' => Customer::class, 'billing_address' => 'same_main'],
+            ['branchable_id'   => $customer->id],
+        ];
+
+        foreach ($cases as $case) {
+            $this->postBranchForm($case)->assertStatus(422);
+        }
+        $this->assertSame(0, Branch::query()->where('code', 'NEW1')->count());
     }
 }
