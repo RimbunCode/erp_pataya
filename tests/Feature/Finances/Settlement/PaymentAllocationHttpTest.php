@@ -448,7 +448,7 @@ class PaymentAllocationHttpTest extends TestCase {
         return $user;
     }
 
-    public function test_an_owner_of_two_branches_pays_an_invoice_of_the_inactive_branch_and_follows_it(): void {
+    public function test_an_owner_of_two_branches_pays_an_invoice_of_the_inactive_branch_and_stays_on_the_active_branch(): void {
         $this->enableSettlement();
         $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
         $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
@@ -456,13 +456,13 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(user: $this->branchOwner($this->otherBranch, $active), session: ['currentBranch' => $active->id])
             ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $this->otherBranch->id)
+            ->assertSessionHas('currentBranch', $active->id)
             ->assertSessionHas('branchSwitched', __('core/form.branchSwitched', ['branch' => 'Cabang Lain']));
 
         $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
     }
 
-    public function test_the_main_branch_user_on_a_normal_branch_follows_the_branch_of_the_invoice(): void {
+    public function test_the_main_branch_user_on_a_normal_branch_saves_in_the_invoice_branch_without_switching(): void {
         $this->enableSettlement();
         $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
         $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
@@ -470,7 +470,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(session: ['currentBranch' => $active->id])
             ->post('/paymentEntries', $this->storePayload(700, [['id' => $invoice->id, 'amount' => 700]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $this->otherBranch->id);
+            ->assertSessionHas('currentBranch', $active->id);
 
         $this->assertSame($this->otherBranch->id, PaymentEntry::query()->withoutGlobalScopes()->sole()->branch_id);
     }
@@ -488,7 +488,7 @@ class PaymentAllocationHttpTest extends TestCase {
 
         $this->http(user: $owner, session: ['currentBranch' => $this->otherBranch->id])->put("/paymentEntries/{$draft->id}", $this->storePayload(500, [['id' => $later->id, 'amount' => 500]]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('currentBranch', $second->id);
+            ->assertSessionHas('currentBranch', $this->otherBranch->id);
 
         $this->assertSame($second->id, $draft->fresh()->branch_id);
     }
