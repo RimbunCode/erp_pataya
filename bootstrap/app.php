@@ -59,7 +59,9 @@ return Application::configure(dirname(__DIR__))
 
         // Pilihan cabang aktif (`BranchAccess::activate`) harus beres SEBELUM route-model binding: binding membaca model
         // ber-`HasBranch`, yang disaring menurut cabang aktif di sesi (SEC-10). Tanpa urutan ini, request pertama dengan
-        // nilai sesi lama atau kosong memuat dokumen memakai nilai sebelum diperbaiki.
+        // nilai sesi lama atau kosong memuat dokumen memakai nilai sebelum diperbaiki. `AppMiddleware` juga memindahkan
+        // cabang aktif ke cabang dokumen untuk GET rincian. Akibat pengurutan prioritas, middleware ini kini juga berjalan
+        // sebelum `lang` dan `onboarded` (tidak ada ketergantungan; hanya satu query izin tambahan sebelum pengalihan).
         $middleware->prependToPriorityList(
             before: SubstituteBindings::class,
             prepend: AppMiddleware::class,

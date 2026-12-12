@@ -3,6 +3,9 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\DeliveryNote;
@@ -11,6 +14,7 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
 use Database\Factories\Inventory\DeliveryNoteFactory;
 use Database\Factories\Purchase\PurchaseOrderFactory;
@@ -20,7 +24,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /**
@@ -34,6 +40,7 @@ class DetailBranchScopeTest extends TestCase {
 
     private Branch $branchA;
     private Branch $branchB;
+    private Branch $branchC;
     private Branch $mainBranch;
     private User $limited;
 
@@ -58,10 +65,11 @@ class DetailBranchScopeTest extends TestCase {
 
         $this->branchA    = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
         $this->branchB    = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $this->branchC    = Branch::create(['name' => 'Cabang C', 'code' => 'CC']);
         $this->mainBranch = Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true]);
 
         $this->limited = User::factory()->create();
-        $this->limited->branches()->attach($this->branchA->id);
+        $this->limited->branches()->attach([$this->branchA->id, $this->branchC->id]);
         $this->limited->forceFill(['default_branch_id' => $this->branchA->id])->save();
 
         $actions           = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true, 'submit' => true, 'cancel' => true, 'amend' => true, 'print' => true, 'export' => true, 'share' => true];
@@ -190,6 +198,80 @@ class DetailBranchScopeTest extends TestCase {
         $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $other))->assertNotFound();
     }
 
+    public function test_get_detail_of_other_owned_branch_switches_active_branch(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))->assertOk();
+
+        $this->assertSame($this->branchC->id, session('currentBranch'));
+    }
+
+    public function test_get_detail_of_disabled_owned_branch_does_not_switch_and_is_not_found(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+        $this->branchC->forceFill(['is_disabled' => true])->save();
+
+        $this->httpAs($this->branchA->id)->getJson(route('salesOrders.email.preview', $doc))->assertNotFound();
+
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_changing_actions_never_switch_branch_and_need_same_active_branch(): void {
+        $doc = $this->makeIn(SalesOrder::class, $this->branchC);
+
+        foreach ([['put', 'salesOrders.submit'], ['put', 'salesOrders.cancel'], ['delete', 'salesOrders.destroy'], ['post', 'salesOrders.addComment']] as [$verb, $route]) {
+            $this->httpAs($this->branchA->id)->{$verb . 'Json'}(route($route, $doc))->assertNotFound();
+            $this->assertSame($this->branchA->id, session('currentBranch'));
+        }
+    }
+
+    public function test_bulk_ids_beyond_limit_are_rejected_before_any_query(): void {
+        $ids = array_map(fn (int $i): string => (string) $i, range(1, 501));
+
+        $this->httpAs()->deleteJson(route('salesOrders.destroyMany'), ['ids' => $ids])->assertNotFound();
+    }
+
+    public function test_asset_value_adjustment_is_guarded_by_its_own_branch_column(): void {
+        $this->assertTrue(BranchAccess::isDocumentGuarded(AssetValueAdjustment::class));
+        $this->assertTrue(BranchAccess::isDocumentGuarded(AssetService::class));
+        $this->assertFalse(BranchAccess::isDocumentGuarded(Asset::class));
+    }
+
+    public function test_documents_without_branch_follow_the_list_rule_of_the_model(): void {
+        Schema::create('branch_probes', function ($table): void {
+            $table->ulid('id')->primary();
+            $table->ulid('branch_id')->nullable();
+        });
+        $row = (string) Str::ulid();
+        DB::table('branch_probes')->insert(['id' => $row, 'branch_id' => null]);
+
+        Auth::login($this->limited);
+        $this->withSession(['currentBranch' => $this->branchA->id]);
+        BranchScopeCache::forget();
+
+        // Model yang menampilkan baris tanpa cabang di daftar (seperti Journal dan General Ledger) boleh dibuka.
+        BranchAccess::assertDocumentsAccessible($this->limited, UnassignedBranchProbe::class, [$row]);
+        $this->expectException(NotFoundHttpException::class);
+        BranchAccess::assertDocumentsAccessible($this->limited, StrictBranchProbe::class, [$row]);
+    }
+
+    public function test_logged_in_user_without_usable_branch_gets_no_rows_from_the_scope(): void {
+        $this->makeIn(SalesOrder::class, $this->branchA);
+
+        Auth::login($this->limited);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $this->branchB->id]);
+        $this->assertSame(0, SalesOrder::query()->count());
+
+        $this->withSession(['currentBranch' => null]);
+        $this->assertSame(0, SalesOrder::query()->count());
+
+        $this->withSession(['currentBranch' => $this->branchA->id]);
+        $this->assertSame(1, SalesOrder::query()->count());
+
+        Auth::logout();
+        $this->assertSame(1, SalesOrder::query()->count());
+    }
+
     private function httpAs(?string $currentBranch = null, ?User $user = null): static {
         BranchScopeCache::forget();
 
@@ -197,5 +279,23 @@ class DetailBranchScopeTest extends TestCase {
             ->withSession(['permissions' => $this->permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $currentBranch ?? $this->branchA->id])
             ->withCookie('lang', 'en')
             ->actingAs($user ?? $this->limited);
+    }
+}
+
+class UnassignedBranchProbe extends Model {
+    protected $table = 'branch_probes';
+
+    public static function getBranchColumn(): string {
+        return 'branch_id';
+    }
+
+    public static function branchFilterIncludesUnassigned(): bool {
+        return true;
+    }
+}
+
+class StrictBranchProbe extends UnassignedBranchProbe {
+    public static function branchFilterIncludesUnassigned(): bool {
+        return false;
     }
 }

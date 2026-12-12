@@ -5,6 +5,7 @@ namespace App\Models\Asset;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Model;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AssetServiceConsumedItem extends Model {
     use HasFactory, HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     public static $parentRelation = 'assetService';
     protected $guarded            = ['id'];

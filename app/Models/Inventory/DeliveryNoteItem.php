@@ -5,6 +5,7 @@ namespace App\Models\Inventory;
 use App\Models\Asset\Asset;
 use App\Models\Finances\Account;
 use App\Models\Model;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DeliveryNoteItem extends Model {
     use HasFactory, HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     public static $parentRelation  = 'deliveryNote';
     protected $guarded             = ['id'];

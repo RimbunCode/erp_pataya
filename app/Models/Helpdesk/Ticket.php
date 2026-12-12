@@ -9,6 +9,7 @@ use App\Models\Model;
 use App\Models\User\Assignable;
 use App\Models\User\User;
 use App\Traits\DataTable;
+use App\Traits\HasBranch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 
 class Ticket extends Model {
-    use DataTable, HasFactory, HasUlids, SoftDeletes;
+    use DataTable, HasBranch, HasFactory, HasUlids, SoftDeletes;
 
     protected $guarded = ['id'];
     protected $casts   = [

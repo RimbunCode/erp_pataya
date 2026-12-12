@@ -28,7 +28,6 @@ use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\TodoService;
-use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Utils;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
@@ -127,6 +126,12 @@ abstract class Controller {
         if (! $model) {
             return;
         }
+
+        // Rincian lewat tautan (GET/HEAD): cabang aktif berpindah ke cabang dokumen SEBELUM izin dan penjaga cabang dinilai
+        // (aturan cabang, SEC-10). Konstruktor ini dijalankan lebih awal oleh `AppMiddleware`, sebelum route-model binding.
+        if ($request->user() instanceof User) {
+            BranchAccess::followDocumentBranch($request, $request->user(), $model);
+        }
         Inertia::share([
             'model'        => $model,
             'translateKey' => (new $model)->translateKey ?? null,
@@ -209,46 +214,16 @@ abstract class Controller {
     }
 
     /**
-     * Dokumen finance berbatas cabang milik pengguna (`LimitsFinanceBranch`; P3): setiap route yang menunjuk satu dokumen
-     * (rincian, ubah, hapus, ajukan, batalkan, revisi, cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus
-     * massal diperiksa di sini, sebelum validasi request dan sebelum apa pun dibaca dari dokumen. Cabang dibaca langsung
-     * dari tabel (bukan dari model hasil route-binding yang tersaring cabang sesi), dan dokumen cabang lain dijawab 404
-     * seperti dokumen yang tidak ada, supaya keberadaannya tidak bocor. Pengecualian: pengguna yang memiliki cabang dokumen
-     * tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan "pilih cabang dulu" (lihat
-     * `FinanceBranchAccess::assertDocumentAccessible`).
+     * Rincian dan aksi per dokumen ber-cabang (SEMUA model berkolom cabang, termasuk finance; keputusan pemilik produk
+     * 12 Desember 2026, SEC-10): setiap route yang menunjuk satu dokumen (rincian, ubah, hapus, ajukan, batalkan, revisi,
+     * cetak, surel, komentar, tag, berkas, penerima tugas) dan hapus massal diperiksa di sini, sebelum validasi request
+     * dan sebelum apa pun dibaca dari dokumen. Aturan ada di `BranchAccess::assertDocumentsAccessible`; perpindahan
+     * cabang otomatis untuk GET dilakukan lebih awal oleh `AppMiddleware` (`BranchAccess::followDocumentBranch`).
      */
     private function guardFinanceBranch(Request $request): void {
         $route = Route::getCurrentRoute();
-        if ($route === null) {
-            return;
-        }
-        if (! method_exists($this->model, 'financeBranchLimited') || ! $this->model::financeBranchLimited()) {
-            $this->guardDocumentBranch($request, $route);
-
-            return;
-        }
-
-        $access    = app(FinanceBranchAccess::class);
-        $parameter = Str::camel(class_basename($this->model));
-        if ($route->hasParameter($parameter)) {
-            $value = $route->parameter($parameter);
-            $id    = $value instanceof Model ? $value->getKey() : $value;
-            $access->assertDocumentAccessible($this->model, is_scalar($id) ? (string) $id : null);
-        }
-
-        if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
-            $access->assertDocumentsAccessible($this->model, $request->input('ids'));
-        }
-    }
-
-    /**
-     * Rincian dan aksi per dokumen ber-`HasBranch` di luar finance (SEC-10): aturan listing, lewat
-     * `BranchAccess::assertDocumentAccessible`. Model tanpa kolom cabang dan aset (cabangnya dari lokasi aset, bukan
-     * kolomnya) tidak dinilai di sini.
-     */
-    private function guardDocumentBranch(Request $request, \Illuminate\Routing\Route $route): void {
         $model = $this->model;
-        if (! \is_string($model) || ! method_exists($model, 'getBranchColumn') || FinanceBranchAccess::sourceLoadsWithoutBranchScope($model)) {
+        if ($route === null || ! \is_string($model)) {
             return;
         }
 
@@ -257,13 +232,12 @@ abstract class Controller {
         $parameter = Str::camel(class_basename($model));
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
-            BranchAccess::assertDocumentAccessible($user, $model, $value instanceof Model ? $value->getKey() : $value);
+            $id    = $value instanceof Model ? $value->getKey() : $value;
+            BranchAccess::assertDocumentsAccessible($user, $model, [$id]);
         }
 
         if ($route->getActionMethod() === 'destroyMany' && \is_array($request->input('ids'))) {
-            foreach ($request->input('ids') as $id) {
-                BranchAccess::assertDocumentAccessible($user, $model, $id);
-            }
+            BranchAccess::assertDocumentsAccessible($user, $model, $request->input('ids'));
         }
     }
 

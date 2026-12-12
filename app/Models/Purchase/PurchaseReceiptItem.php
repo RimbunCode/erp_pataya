@@ -8,6 +8,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Warehouse;
 use App\Models\Model;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseReceiptItem extends Model {
     use HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     public static $parentRelation = 'purchaseReceipt';
 

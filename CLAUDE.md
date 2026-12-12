@@ -97,6 +97,15 @@ When implementing features from `.kiro/specs/<name>/`:
 
 Saat login ke app lokal (dev server) buat verifikasi browser, gunakan **admin/admin** (username/password). Akun ini (`test@example.com`, username `admin`) sudah di-set password `admin` secara permanen — **jangan pernah ganti password akun ini ke nilai lain**, walau lagi reset/seed data uji lain.
 
+## Aturan Cabang (Branch)
+
+Keputusan pemilik produk 12 Desember 2026 (final; berlaku untuk SEMUA model yang punya cabang, termasuk finance; menggantikan keputusan lama yang bertentangan). Jangan bertanya lagi soal ini; ikuti aturan ini untuk semua model ber-cabang.
+
+1. **Daftar (index)**: selalu menurut cabang aktif; pengguna cabang utama (admin) melihat semua cabang yang ia punya.
+2. **Rincian lewat tautan (GET/HEAD: show, edit, print, lihat)**: langsung diizinkan dan cabang aktif berpindah otomatis ke cabang dokumen, asalkan cabang itu boleh dipakai pengguna (afiliasi dan tidak nonaktif, `BranchAccess::canSwitchTo`). Pengguna cabang utama tidak dibatasi dan tidak perlu berpindah. Cabang di luar jangkauan, nonaktif, atau dokumen tanpa cabang (bagi pengguna berbatas; kecuali model yang menampilkannya di daftar, `branchFilterIncludesUnassigned`) dijawab 404 seragam.
+3. **Aksi yang mengubah data (POST/PUT/PATCH/DELETE)** tidak memicu perpindahan otomatis: cabang aktif di sesi wajib sama dengan cabang dokumen (halaman rincian sudah memindahkannya); selain itu 404 seragam.
+4. **Perpindahan otomatis** hanya ke cabang yang lolos `canSwitchTo`, memperbarui sesi seperti `branch.switch`, dicatat di log, dan diberi tahu ke pengguna (flash). Cabang dokumen dibaca dari tabel, bukan dari parameter yang bisa dipalsukan. Satu titik: `BranchAccess::followDocumentBranch` (di `AppMiddleware`, sebelum route-model binding) dan `BranchAccess::assertDocumentsAccessible` (penjaga di `Controller`).
+
 ## Verifikasi Sebelum Klaim Teknis
 
 Jangan berasumsi atau menjawab pertanyaan arsitektur/desain (misalnya "kenapa X begini" atau "apakah Y akan konflik dengan Z") dari ingatan umum. Telusuri implementasi konkret dan pola serupa di codebase sebelum menyampaikan fakta. Jika masih ambigu, jelaskan ketidakpastian dan konfirmasikan kepada user.

@@ -3,6 +3,7 @@
 namespace App\Models\CRM;
 
 use App\Models\Model;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class QuotationSection extends Model {
     use HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     public static $parentRelation = 'quotation';
     public string $translateKey   = 'crm.quotation.section';

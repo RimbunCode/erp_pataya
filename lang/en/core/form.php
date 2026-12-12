@@ -27,6 +27,7 @@ return [
         'submit'   => 'Yes',
     ],
     'branchChoose'         => 'Choose one of your branches first (branch menu), then repeat this action.',
+    'branchSwitched'       => 'Active branch switched to :branch, the branch of this document.',
     'branchConflict'       => 'The referenced documents belong to different branches. A document can only be created from documents of one branch.',
     'branchDisabled'       => 'The branch of the referenced document has been disabled, so the derived document cannot be created or changed.',
     'branchSwitched'       => 'The document was saved in branch :branch. Your active branch was switched to :branch.',

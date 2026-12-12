@@ -2,12 +2,16 @@
 
 namespace App\Services\Core;
 
+use App\Models\Asset\Asset;
 use App\Models\Core\Branch;
 use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Cabang yang boleh dipakai pengguna sebagai cabang aktif dan cabang bawaan (keputusan pemilik produk 5 Desember 2026,
@@ -46,31 +50,108 @@ final class BranchAccess {
         return BranchScopeCache::branchEnabled($branchId, fn (): bool => self::isEnabled($branchId));
     }
 
+    /** Batas jumlah id pada hapus massal yang diperiksa penjaga rincian. */
+    public const MAX_BULK_IDS = 500;
+
     /**
-     * Penjaga rincian dan aksi per dokumen ber-`HasBranch` di luar finance (SEC-10; keputusan pemilik produk 12 Desember
-     * 2026): aturannya sama dengan listing. Pengguna cabang utama tidak dibatasi; pengguna lain hanya boleh membuka
-     * dokumen yang cabangnya sama dengan cabang aktif di sesi, dan hanya bila cabang itu sah (`usableActive`). Cabang
-     * dokumen dibaca langsung dari tabel, bukan dari model hasil route-binding (nilai sesi saat binding bisa basi), dan
-     * dokumen yang dilarang dijawab 404 seperti dokumen yang tidak ada. Dokumen tanpa cabang tidak dapat dibuka pengguna
-     * berbatas (sama dengan listing). Tanpa pengguna login (queue, perintah server) tidak ada pembatasan.
+     * Model yang rincian dan aksinya dijaga menurut cabang dokumennya: punya kolom cabang di tabelnya. Aset dikecualikan
+     * karena cabangnya diturunkan dari lokasi aset (kolom `assets.branch_id` tidak pernah diisi).
+     *
+     * @param  class-string  $class
+     */
+    public static function isDocumentGuarded(string $class): bool {
+        if (! is_subclass_of($class, Model::class) || ! method_exists($class, 'getBranchColumn') || is_a($class, Asset::class, true)) {
+            return false;
+        }
+
+        return SchemaColumnCache::hasColumn((new $class)->getTable(), $class::getBranchColumn());
+    }
+
+    /**
+     * Aturan cabang untuk rincian dan aksi per dokumen, SEMUA model ber-cabang termasuk finance (keputusan pemilik produk
+     * 12 Desember 2026; menggantikan "cabang aktif harus dipilih eksplisit" untuk rincian):
+     *
+     * - membuka rincian lewat tautan (GET/HEAD): langsung diizinkan dan cabang aktif berpindah otomatis ke cabang dokumen,
+     *   asal cabang itu boleh dipakai pengguna (`canSwitchTo`: afiliasi dan tidak nonaktif). Perpindahannya dilakukan
+     *   `followDocumentBranch` dari konstruktor `Controller`, yang dibangun lebih awal oleh `AppMiddleware`, sebelum route-model binding;
+     * - aksi yang mengubah data (POST/PUT/PATCH/DELETE): TIDAK berpindah otomatis; cabang aktif harus sama dengan cabang
+     *   dokumen (halaman rincian sudah memindahkannya), selain itu 404;
+     * - pengguna cabang utama dan proses tanpa pengguna login tidak dibatasi; dokumen tanpa cabang hanya boleh bagi model
+     *   yang menampilkannya di daftar (`branchFilterIncludesUnassigned`).
+     *
+     * Cabang dokumen dibaca langsung dari tabel (bukan dari model hasil binding). Semua penolakan 404 seragam.
      *
      * @param  class-string<Model>  $class
+     * @param  array<int|string, mixed>  $ids
      */
-    public static function assertDocumentAccessible(?User $user, string $class, mixed $id): void {
-        if ($user === null || self::isMainBranchUser($user)) {
+    public static function assertDocumentsAccessible(?User $user, string $class, array $ids): void {
+        if ($user === null || self::isMainBranchUser($user) || ! self::isDocumentGuarded($class)) {
             return;
         }
 
-        $current = session('currentBranch');
-        if (! self::usableActive($user, $current) || ! \is_scalar($id)) {
+        $clean = [];
+        foreach ($ids as $id) {
+            if (! \is_string($id) && ! \is_int($id)) {
+                abort(404);
+            }
+            $clean[(string) $id] = true;
+        }
+        $clean = array_keys($clean);
+        if ($clean === []) {
+            return;
+        }
+        if (\count($clean) > self::MAX_BULK_IDS) {
             abort(404);
         }
 
-        $table  = (new $class)->getTable();
-        $exists = DB::table($table)->where('id', (string) $id)->where($table . '.' . $class::getBranchColumn(), $current)->exists();
-        if (! $exists) {
+        $current = session('currentBranch');
+        if (! self::usableActive($user, $current)) {
             abort(404);
         }
+
+        $table      = (new $class)->getTable();
+        $column     = $table . '.' . $class::getBranchColumn();
+        $unassigned = method_exists($class, 'branchFilterIncludesUnassigned') && $class::branchFilterIncludesUnassigned();
+        $reach      = DB::table($table)->whereIn($table . '.id', $clean)
+            ->where(fn ($query) => $unassigned ? $query->where($column, $current)->orWhereNull($column) : $query->where($column, $current))
+            ->count();
+        if ($reach !== \count($clean)) {
+            abort(404);
+        }
+    }
+
+    /**
+     * Perpindahan cabang aktif otomatis saat pengguna membuka rincian lewat tautan (GET/HEAD): dipanggil `AppMiddleware`
+     * SEBELUM route-model binding. Parameter route dibaca mentah dan model-nya dari tipe parameter action (bukan dari
+     * input yang bisa dipalsukan); hanya cabang yang lolos `canSwitchTo` (afiliasi, tidak nonaktif) yang dipakai, sama
+     * dengan `branch.switch`. Perubahan diberi tahu lewat pesan flash dan dicatat. Pengguna cabang utama tidak berpindah.
+     */
+    public static function followDocumentBranch(Request $request, User $user, string $class): void {
+        $route = $request->route();
+        if ($route === null || ! $request->isMethodSafe() || self::isMainBranchUser($user) || ! self::isDocumentGuarded($class)) {
+            return;
+        }
+
+        $name = Str::camel(class_basename($class));
+        if (! $route->hasParameter($name)) {
+            return;
+        }
+        $value = $route->originalParameter($name);
+        if (! \is_string($value) || $value === '') {
+            return;
+        }
+
+        $table = (new $class)->getTable();
+        $doc   = DB::table($table)->where($table . '.id', $value)->value($table . '.' . $class::getBranchColumn());
+        if (! \is_string($doc) || $doc === (string) session('currentBranch') || ! self::canSwitchTo($user, $doc)) {
+            return;
+        }
+
+        $request->session()->put('currentBranch', $doc);
+        $request->session()->forget(self::FALLBACK_SESSION_KEY);
+        $branchName = Branch::query()->withoutGlobalScope('country')->whereKey($doc)->value('name');
+        $request->session()->flash('alert', ['message' => __('core/form.branchSwitched', ['branch' => $branchName])]);
+        Log::info('Cabang aktif berpindah otomatis ke cabang dokumen', ['user_id' => $user->getKey(), 'branch_id' => $doc, 'model' => $class]);
     }
 
     /**

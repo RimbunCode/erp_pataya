@@ -23,7 +23,14 @@ class AppMiddleware extends Middleware {
     public function handle(Request $request, Closure $next): Response {
         $user = $request->user();
         if ($user) {
-            $currentBranch            = BranchAccess::activate($request->session(), $user, $request->session()->get('currentBranch'));
+            BranchAccess::activate($request->session(), $user, $request->session()->get('currentBranch'));
+            // Rincian lewat tautan: konstruktor `Controller` memindahkan cabang aktif ke cabang dokumen (SEC-10), jadi
+            // controller dibangun di sini, sebelum route-model binding (hasilnya disimpan route dan dipakai ulang).
+            $route = $request->route();
+            if ($route !== null && $request->isMethodSafe() && $route->getControllerClass() !== null) {
+                $route->getController();
+            }
+            $currentBranch            = $request->session()->get('currentBranch');
             $permissions              = $request->session()->get('permissions');
             $permissionsVersion       = $request->session()->get('permissions_version');
             $latestPermissionsVersion = $this->resolvePermissionsVersion($user->id);

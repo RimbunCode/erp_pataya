@@ -4,11 +4,14 @@ namespace App\Models\Inventory;
 
 use App\Enums\Permission;
 use App\Models\Model;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class StockEntryItem extends Model {
     use HasUlids;
+
+    use ScopesLookupToParentBranch;
     use SoftDeletes;
 
     /** Izin lihat rate/HPP stock entry: pembuat StockEntry. */

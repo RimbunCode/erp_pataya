@@ -37,6 +37,16 @@ trait HasBranch {
                 }
             }
 
+            // Gagal-tertutup (SEC-10, 12 Desember 2026): pengguna login bukan cabang utama yang cabang aktifnya tidak sah
+            // (kosong, bukan miliknya, atau nonaktif) tidak mendapat baris apa pun, juga di jalur di luar penjaga
+            // controller (mis. otorisasi berkas PDF). Hanya berlaku bila sesi memang memuat kunci cabang aktif (diisi
+            // `AppMiddleware` untuk setiap request web); proses tanpa pengguna login tidak berubah.
+            if ($user && session()->exists('currentBranch') && ! BranchAccess::usableActive($user, session('currentBranch'))) {
+                $builder->whereRaw('1 = 0');
+
+                return;
+            }
+
             if (! session()->has('currentBranch')) {
                 return;
             }

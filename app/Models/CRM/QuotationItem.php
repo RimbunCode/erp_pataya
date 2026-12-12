@@ -8,6 +8,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Model;
 use App\Traits\ExposesInvoiceItemTaxes;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class QuotationItem extends Model {
     use ExposesInvoiceItemTaxes, HasUlids, SoftDeletes;
+
+    use ScopesLookupToParentBranch;
 
     /** Izin lihat harga jual: pembuat Quotation. */
     private const PRICE_VISIBILITY = [

@@ -291,13 +291,14 @@ class FinanceBranchLimitsTest extends TestCase {
     }
 
     /**
-     * Berpindah ke cabang biasa membatasi pengguna cabang utama ke cabang itu untuk rincian dan aksi dokumen (U-10-4).
-     * Kembali ke cabang utama membuka semuanya lagi.
+     * Diubah 12 Desember 2026 (aturan cabang final pemilik produk, CLAUDE.md "Aturan Cabang"): pengguna cabang utama
+     * tidak dibatasi untuk rincian dan tidak perlu berpindah cabang, jadi memilih cabang biasa tidak lagi membatasinya
+     * (menggantikan U-10-4 untuk rincian dan aksi dokumen).
      */
     #[DataProvider('documentRoutes')]
-    public function test_a_main_branch_user_on_a_regular_branch_is_limited_to_that_branch(string $routeBase, string $own, string $other): void {
+    public function test_a_main_branch_user_on_a_regular_branch_is_not_limited_for_details(string $routeBase, string $own, string $other): void {
         $this->http($this->user, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$own}->id))->assertOk();
-        $this->http($this->user, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertNotFound();
+        $this->http($this->user, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertOk();
         $this->http($this->user, $this->branch->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertOk();
     }
 
@@ -481,44 +482,43 @@ class FinanceBranchLimitsTest extends TestCase {
     }
 
     /**
-     * Mencatat perilaku saat ini yang menunggu konfirmasi pemilik produk (lihat Requirement 11.6): pengguna yang memiliki
-     * cabang A dan B dan sedang memilih A mendapat 404 seragam untuk dokumen cabang B, bukan pesan "pilih cabang dulu".
+     * Diubah 12 Desember 2026 (aturan cabang final pemilik produk, menutup Requirement 11.6): pengguna yang memiliki
+     * cabang A dan B dan sedang memilih A membuka rincian dokumen cabang B langsung (cabang aktif berpindah ke B);
+     * aksi yang mengubah data tidak berpindah otomatis dan dijawab 404 seragam bila cabang aktif bukan cabang dokumen.
      */
     #[DataProvider('documentRoutes')]
-    public function test_a_multi_branch_user_gets_not_found_for_the_other_owned_branch_while_one_is_chosen(string $routeBase, string $own, string $other): void {
+    public function test_a_multi_branch_user_follows_the_document_branch_for_details_but_not_for_actions(string $routeBase, string $own, string $other): void {
         $multi = User::factory()->create();
         $multi->branches()->attach([$this->branchA->id, $this->branchB->id]);
         $multi->forceFill(['default_branch_id' => $this->branchA->id])->save();
         BranchScopeCache::forget();
 
         $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$own}->id))->assertOk();
-        $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertNotFound();
+        $table  = $this->{$other}->getTable();
+        $before = (array) DB::table($table)->where('id', $this->{$other}->id)->first();
+        $this->http($multi, $this->branchA->id)->put(route("{$routeBase}.cancel", $this->{$other}->id))->assertNotFound();
+        $this->assertSame($before, (array) DB::table($table)->where('id', $this->{$other}->id)->first());
+
+        $this->http($multi, $this->branchA->id)->get(route("{$routeBase}.show", $this->{$other}->id))->assertOk();
+        $this->assertSame($this->branchB->id, session('currentBranch'));
     }
 
     // ---- Pengguna yang memiliki cabang dokumen tetapi belum punya cabang terpilih atau bawaan yang sah ---------------
 
     /**
-     * Keputusan pemilik produk 8 Desember 2026: pesan yang bisa ditindaklanjuti ("pilih cabang dulu") bila pengguna
-     * memiliki cabang dokumen; 404 seragam bila tidak memilikinya.
+     * Diubah 12 Desember 2026 (aturan cabang final pemilik produk): pesan "pilih cabang dulu" untuk rincian digantikan
+     * perpindahan otomatis. Pengguna yang memiliki cabang dokumen membukanya langsung; dokumen cabang yang TIDAK
+     * dimilikinya tetap 404 seragam, tanpa petunjuk apa pun.
      */
     #[DataProvider('documentRoutes')]
-    public function test_a_user_who_owns_the_branch_but_has_no_usable_branch_is_asked_to_choose_one(string $routeBase, string $own, string $other): void {
+    public function test_a_user_who_owns_the_branch_but_has_no_chosen_branch_opens_it_directly(string $routeBase, string $own, string $other): void {
         $user = User::factory()->create();
         $user->branches()->attach($this->branchA->id);
         BranchScopeCache::forget();
-        $message = trans('core/form.branchChoose', [], 'en');
 
-        $read = $this->http($user, null)->get(route("{$routeBase}.show", $this->{$own}->id));
-        $read->assertForbidden();
-        $this->assertStringContainsString($message, (string) $read->getContent());
+        $this->http($user, null)->get(route("{$routeBase}.show", $this->{$own}->id))->assertOk();
+        $this->assertSame($this->branchA->id, session('currentBranch'));
 
-        $table  = $this->{$own}->getTable();
-        $before = (array) DB::table($table)->where('id', $this->{$own}->id)->first();
-        $this->http($user, null)->putJson(route("{$routeBase}.cancel", $this->{$own}->id))->assertForbidden()->assertJsonPath('message', $message);
-        $this->http($user, null)->put(route("{$routeBase}.cancel", $this->{$own}->id))->assertSessionHas('alert.message', $message)->assertSessionHasErrors('branch_id');
-        $this->assertSame($before, (array) DB::table($table)->where('id', $this->{$own}->id)->first());
-
-        // Dokumen cabang yang TIDAK dimilikinya tetap 404 seragam, tanpa petunjuk apa pun.
         $this->http($user, null)->get(route("{$routeBase}.show", $this->{$other}->id))->assertNotFound();
         $this->http($user, null)->put(route("{$routeBase}.cancel", $this->{$other}->id))->assertNotFound();
     }
