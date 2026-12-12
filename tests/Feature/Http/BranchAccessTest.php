@@ -358,20 +358,42 @@ class BranchAccessTest extends TestCase {
         $this->mainBranch->update(['is_disabled' => true]);
     }
 
-    public function test_main_branch_cannot_be_disabled_through_the_branch_form(): void {
+    /** @param array<string, mixed> $extra */
+    private function putBranchForm(Branch $branch, array $extra): TestResponse {
         $this->withoutMiddleware([AppMiddleware::class]);
-        $payload = $this->mainBranch->only(['code', 'name']) + [
-            'is_disabled'      => true,
+        $country = Country::query()->value('code') ?? Country::query()->create(['code' => 'ID', 'name' => 'Indonesia'])->code;
+        $payload = $branch->only(['code', 'name']) + $extra + [
             'shipping_street'  => 'Jl', 'shipping_city' => 'K', 'shipping_state' => 'S', 'shipping_zip_code' => '1',
-            'shipping_country' => ['code' => Country::query()->value('code') ?? 'ID'],
+            'shipping_country' => ['code' => $country],
         ];
+        $permissions = [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]];
 
-        $response = $this->withSession(['permissions' => [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
-            ->withHeader('Accept', 'application/json')->actingAs($this->user)
-            ->put(route('branches.update', $this->mainBranch), $payload);
+        return $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withCookie('lang', 'en')->withHeader('Accept', 'application/json')->actingAs($this->user)
+            ->put(route('branches.update', $branch), $payload);
+    }
 
-        $this->assertContains($response->getStatusCode(), [422, 302]);
+    public function test_main_branch_cannot_be_disabled_through_the_branch_form(): void {
+        $this->putBranchForm($this->mainBranch, ['is_disabled' => true])
+            ->assertStatus(422)->assertJsonValidationErrors('is_disabled');
+
         $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
+    }
+
+    public function test_main_branch_cannot_escape_the_rule_by_changing_ownership_in_the_payload(): void {
+        $this->putBranchForm($this->mainBranch, [
+            'is_disabled' => true, 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main',
+        ])->assertStatus(422)->assertJsonValidationErrors('is_disabled');
+
+        $fresh = $this->mainBranch->fresh();
+        $this->assertFalse((bool) $fresh->is_disabled);
+        $this->assertTrue($fresh->isCompanyMainBranch());
+    }
+
+    public function test_model_rejects_turning_the_original_main_branch_into_a_customer_address(): void {
+        $this->expectException(ValidationException::class);
+
+        $this->mainBranch->update(['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
     }
 
     public function test_ordinary_customer_and_company_branches_can_still_be_disabled(): void {

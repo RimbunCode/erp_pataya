@@ -8,6 +8,7 @@ use App\Models\Core\Branch;
 use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
@@ -62,16 +63,8 @@ class BranchController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(BranchRequest $request) {
-        $data = $request->validated();
-        DB::beginTransaction();
-        if (isset($data['shipping_country'])) {
-            $data['shipping_country_id'] = $data['shipping_country']['code'];
-        }
-        if (isset($data['billing_country'])) {
-            $data['billing_country_id'] = $data['billing_country']['code'];
-        }
-        $branch = Branch::create($data);
-        DB::commit();
+        $data   = $this->companyBranchData($request);
+        $branch = DB::transaction(fn () => Branch::create($data));
 
         return back()->with('id', $branch->id);
     }
@@ -102,18 +95,28 @@ class BranchController extends Controller {
         if ($branch->branchable_type) {
             abort(404);
         }
-        $data = $request->validated();
-        DB::beginTransaction();
+        $data = $this->companyBranchData($request);
+        DB::transaction(fn () => $branch->fillForUpdate($data));
+
+        return back();
+    }
+
+    /**
+     * Form ini hanya untuk cabang perusahaan: kepemilikan (`branchable_*`) tidak pernah diterima dari klien, supaya cabang
+     * utama tidak bisa diubah menjadi alamat pelanggan/pemasok (dan lolos dari larangan menonaktifkan cabang utama).
+     *
+     * @return array<string, mixed>
+     */
+    private function companyBranchData(BranchRequest $request): array {
+        $data = Arr::except($request->validated(), ['branchable_type', 'branchable_id']);
         if (isset($data['shipping_country'])) {
             $data['shipping_country_id'] = $data['shipping_country']['code'];
         }
         if (isset($data['billing_country'])) {
             $data['billing_country_id'] = $data['billing_country']['code'];
         }
-        $branch->fillForUpdate($data);
-        DB::commit();
 
-        return back();
+        return $data;
     }
 
     protected function beforeDestroy(Model $data): void {

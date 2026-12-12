@@ -79,7 +79,16 @@ class Branch extends Model {
 
         // Cabang utama perusahaan tidak boleh dinonaktifkan (keputusan pemilik produk 13 Desember 2026, SEC-19).
         static::saving(function (Branch $branch): void {
-            if ($branch->is_disabled && $branch->isCompanyMainBranch()) {
+            // Dinilai dari nilai asli dan nilai baru: cabang utama perusahaan asli juga tidak boleh berubah menjadi alamat pelanggan/pemasok.
+            $wasMain = $branch->exists
+                && $branch->getOriginal('is_main_branch')
+                && $branch->getOriginal('branchable_type') === null
+                && $branch->getOriginal('branchable_id') === null;
+
+            if ($wasMain && ($branch->branchable_type !== null || $branch->branchable_id !== null)) {
+                throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);
+            }
+            if ($branch->is_disabled && ($wasMain || $branch->isCompanyMainBranch())) {
                 throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);
             }
         });
