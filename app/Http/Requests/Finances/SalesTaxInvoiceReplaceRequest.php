@@ -30,7 +30,8 @@ class SalesTaxInvoiceReplaceRequest extends SalesTaxInvoiceRequest {
     /**
      * Tanggal Faktur Pajak yang akan diganti. Bila sasaran belum dapat ditentukan, atau berada pada faktur lintas amend yang
      * tidak boleh disentuh pengguna (izin hanya-milik-sendiri), tidak ada batas bawah di sini sehingga tanggalnya tidak
-     * terbaca lewat pesan galat; service menolaknya dengan pesan keadaan (`tax_invoice`).
+     * terbaca lewat pesan galat; service menolaknya dengan pesan keadaan (`tax_invoice`). Pemeriksaan cabang sasaran tidak
+     * dicerminkan di sini: amend menyalin `branch_id`, sehingga sasaran lintas amend selalu satu cabang dengan faktur sendiri.
      */
     protected function minimumDate(SalesInvoice $invoice): ?string {
         $target = app(SalesInvoiceTaxInvoiceService::class)->replacementTarget($invoice);
