@@ -3,6 +3,7 @@ use App\Console\Commands\Feature;
 use App\Console\Commands\ModelCacheCommand;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
+use App\Http\Middleware\EnsureUserHasUsableBranch;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleTheme;
@@ -11,6 +12,7 @@ use App\Http\Middleware\ResolveActiveDesk;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -51,10 +53,11 @@ return Application::configure(dirname(__DIR__))
             HandleInertiaRequests::class,
         ]);
         $middleware->alias([
-            'app'       => AppMiddleware::class,
-            'lang'      => LanguageMiddleware::class,
-            'onboarded' => EnsureUserIsOnboarded::class,
-            'desk'      => ResolveActiveDesk::class,
+            'app'           => AppMiddleware::class,
+            'branch.active' => EnsureUserHasUsableBranch::class,
+            'lang'          => LanguageMiddleware::class,
+            'onboarded'     => EnsureUserIsOnboarded::class,
+            'desk'          => ResolveActiveDesk::class,
         ]);
 
         // Pilihan cabang aktif (`BranchAccess::activate`) harus beres SEBELUM route-model binding: binding membaca model
@@ -94,6 +97,7 @@ return Application::configure(dirname(__DIR__))
                 config('app.debug')
                 || $request->expectsJson()
                 || ! $request->user()
+                || $exception instanceof HttpResponseException
                 || ! \in_array($response->getStatusCode(), [403, 404, 500, 503], true)
             ) {
                 return $response;

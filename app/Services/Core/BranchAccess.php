@@ -253,6 +253,57 @@ final class BranchAccess {
     }
 
     /**
+     * Pengguna yang punya afiliasi cabang tetapi tidak satu pun cabang perusahaannya masih boleh dipakai (semuanya
+     * nonaktif atau terhapus). Pengguna cabang utama tidak pernah termasuk (cabang utama dilarang nonaktif) dan pengguna
+     * tanpa afiliasi sama sekali mengikuti aturan yang sudah ada (keputusan pemilik produk 13 Desember 2026, sisa SEC-19).
+     */
+    public static function hasNoUsableBranch(User $user): bool {
+        if (self::isMainBranchUser($user)) {
+            return false;
+        }
+
+        $row = DB::table('user_branch as ub')
+            ->leftJoin('branches as b', 'b.id', '=', 'ub.branch_id')
+            ->where('ub.user_id', $user->getKey())
+            ->selectRaw('COUNT(*) as affiliations')
+            ->selectRaw('SUM(CASE WHEN b.id IS NOT NULL AND b.deleted_at IS NULL AND b.is_disabled = 0 AND b.branchable_type IS NULL AND b.branchable_id IS NULL THEN 1 ELSE 0 END) as usable')
+            ->first();
+
+        return (int) ($row->affiliations ?? 0) > 0 && (int) ($row->usable ?? 0) === 0;
+    }
+
+    /**
+     * Tolak penuh akses data ber-cabang bagi pengguna yang semua cabangnya nonaktif atau terhapus (keputusan pemilik
+     * produk 13 Desember 2026, sisa SEC-19): halaman (GET Inertia) menampilkan pemberitahuan, permintaan lain dijawab 403.
+     * Yang tetap terbuka: login dan keluar (di luar middleware ini), profil sendiri, notifikasi, changelog, buku panduan.
+     */
+    public static function rejectWhenNoUsableBranch(Request $request): void {
+        $user = $request->user();
+        if (! $user instanceof User || self::isExemptFromNoUsableBranchRule($request, $user) || ! self::hasNoUsableBranch($user)) {
+            return;
+        }
+
+        if ($request->header('X-Inertia') && $request->isMethodSafe()) {
+            throw new HttpResponseException(Inertia::render('Core/NoActiveBranch')->toResponse($request));
+        }
+        if ($request->expectsJson() || $request->header('X-Inertia')) {
+            throw new HttpResponseException(response()->json(['message' => self::requestLocaleMessage($request, 'noActiveBranchMessage')], 403));
+        }
+
+        throw new HttpResponseException(Inertia::render('Core/NoActiveBranch')->toResponse($request)->setStatusCode(403));
+    }
+
+    private static function isExemptFromNoUsableBranchRule(Request $request, User $user): bool {
+        $name = (string) $request->route()?->getName();
+        if (Str::startsWith($name, ['notifications.', 'changelogs.', 'manualBook.', 'lang.', 'logout', 'setup.', 'password.'])) {
+            return true;
+        }
+
+        // Profil dan pengaturan akun sendiri.
+        return Str::startsWith($name, 'users.') && (string) $request->route()?->originalParameter('user') === (string) $user->getKey();
+    }
+
+    /**
      * Tab basi: permintaan ubah data membawa cabang yang tampil saat halaman dimuat (`X-Branch-Id`); bila berbeda dengan
      * cabang aktif sesi (diganti di tab lain), permintaan ditolak 409 supaya tidak tersimpan di cabang yang tidak terlihat.
      * Tanpa header (klien non-browser) perilaku tetap memakai cabang sesi. `branch.switch` dikecualikan: tujuannya eksplisit
