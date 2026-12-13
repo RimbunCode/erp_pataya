@@ -110,4 +110,28 @@ class UserShowSelfTest extends TestCase {
         $this->assertArrayNotHasKey('branches', $page['props']);
         $this->assertArrayNotHasKey('branches', $page['props']['user']);
     }
+
+    /**
+     * Regresi: User memakai trait DataTable tetapi bukan turunan App\Models\Model; panel relasi yang dimuat lewat
+     * partial reload dulu melempar TypeError (500) sehingga panel Koneksi tertahan di "Memuat...".
+     */
+    public function test_relation_panels_deferred_prop_resolves_to_empty_for_user(): void {
+        $page = $this->getPage(false, false);
+        $this->assertContains('relationPanels', $page['deferredProps']['relationPanels'] ?? []);
+
+        $response = $this
+            ->withSession($this->sessionData(false, false))
+            ->withCookie('lang', 'en')
+            ->actingAs($this->authUser)
+            ->withHeaders([
+                'X-Inertia'                   => 'true',
+                'X-Inertia-Version'           => $page['version'] ?? '',
+                'X-Inertia-Partial-Component' => $page['component'],
+                'X-Inertia-Partial-Data'      => 'relationPanels',
+            ])
+            ->get(route('users.show', $this->authUser));
+
+        $response->assertOk();
+        $this->assertSame([], $response->json('props.relationPanels'));
+    }
 }
