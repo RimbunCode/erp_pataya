@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Services\Core;
+
+use App\Models\Core\Command;
+use App\Models\Core\CommandRecent;
+use App\Models\Scopes\DataTableScope;
+use App\Models\User\Permission;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model as EloquentModel;
+
+/**
+ * Pembatasan cabang untuk pencarian command dan daftar "terakhir dibuka" (lanjutan SEC-10, 13 Desember 2026).
+ *
+ * Indeks command tidak punya kolom cabang, jadi baris dokumen (record) dinilai lewat dokumen yang ditunjuknya: dokumen
+ * dari model ber-cabang hanya tampil bila dokumennya lolos aturan DAFTAR (`DataTableScope::applyBranchFilter`: cabang
+ * aktif; cabang utama melihat semua yang ia punya; aturan finance ikut). Satu aturan dengan daftar, bukan aturan baru.
+ * Model tanpa kolom cabang (dan Ticket Helpdesk, yang dikecualikan dari Aturan Cabang) tidak disaring. Baris navigasi
+ * tidak punya dokumen sehingga tidak disaring.
+ */
+class CommandBranchScope {
+    /** @var list<class-string<EloquentModel>>|null */
+    private ?array $guardedModels = null;
+
+    /**
+     * Saring baris indeks command (atau entri "terakhir dibuka", kolomnya sama): baris dokumen hanya lolos bila dokumen
+     * target dan dokumen sumbernya (bila model ber-cabang) boleh dilihat menurut aturan daftar. Model yang aturan
+     * daftarnya tidak menambah syarat bagi pengguna ini (mis. pengguna cabang utama di cabang utama) dilewati.
+     *
+     * @param  Builder<Command>|Builder<CommandRecent>  $builder
+     */
+    public function constrainRecords(Builder $builder): void {
+        foreach ($this->guardedModels() as $class) {
+            $idQuery = $this->listingIdQuery($class);
+            if ($idQuery === null) {
+                continue;
+            }
+
+            $builder->where(function (Builder $nested) use ($class, $idQuery): void {
+                $nested->where('type', '!=', 'record')
+                    ->orWhereNull('target_model_type')
+                    ->orWhere('target_model_type', '!=', $class)
+                    ->orWhereIn('target_model_id', $idQuery);
+            });
+
+            // Sisi sumber yang sama dengan target sudah dinilai di atas; subquery hanya untuk sumber yang berbeda.
+            $builder->where(function (Builder $nested) use ($class, $idQuery): void {
+                $nested->where('type', '!=', 'record')
+                    ->orWhereNull('source_model_type')
+                    ->orWhere('source_model_type', '!=', $class)
+                    ->orWhere(fn (Builder $same) => $same->whereColumn('source_model_type', 'target_model_type')->whereColumn('source_model_id', 'target_model_id'))
+                    ->orWhereIn('source_model_id', $idQuery);
+            });
+        }
+    }
+
+    /**
+     * Apakah satu baris indeks command boleh dilihat pengguna saat ini menurut aturan daftar.
+     */
+    public function canSee(Command $command): bool {
+        return $this->canSeeReference($command->type, $command->target_model_type, $command->target_model_id)
+            && $this->canSeeReference($command->type, $command->source_model_type, $command->source_model_id);
+    }
+
+    private function canSeeReference(?string $type, ?string $class, ?string $id): bool {
+        if ($type !== 'record' || ! \is_string($class) || ! \is_string($id) || $id === '' || ! $this->isGuarded($class)) {
+            return true;
+        }
+
+        return $this->visibleIds($class, [$id]) !== [];
+    }
+
+    /**
+     * @param  class-string<EloquentModel>  $class
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    private function visibleIds(string $class, array $ids): array {
+        $model = new $class;
+        $query = $class::query();
+        DataTableScope::applyBranchFilter($query);
+
+        return $query->whereIn($model->getQualifiedKeyName(), $ids)
+            ->pluck($model->getKeyName())
+            ->map(fn ($id) => (string) $id)
+            ->all();
+    }
+
+    /**
+     * @param  class-string<EloquentModel>  $class
+     * @return Builder<EloquentModel>|null null bila aturan daftar tidak menambah syarat apa pun
+     */
+    private function listingIdQuery(string $class): ?Builder {
+        $model = new $class;
+        $query = $class::query();
+        DataTableScope::applyBranchFilter($query);
+        if ($query->getQuery()->wheres === []) {
+            return null;
+        }
+
+        return $query->select($model->getQualifiedKeyName());
+    }
+
+    private function isGuarded(string $class): bool {
+        return \in_array($class, $this->guardedModels(), true);
+    }
+
+    /**
+     * Model terdaftar di izin yang punya kolom cabang (himpunan yang sama dengan penjaga rincian `BranchAccess`).
+     *
+     * @return list<class-string<EloquentModel>>
+     */
+    private function guardedModels(): array {
+        if ($this->guardedModels !== null) {
+            return $this->guardedModels;
+        }
+
+        return $this->guardedModels = Permission::query()
+            ->whereNotNull('model')
+            ->pluck('model')
+            ->filter(fn ($class) => \is_string($class) && $class !== '' && class_exists($class) && BranchAccess::isDocumentGuarded($class))
+            ->unique()
+            ->values()
+            ->all();
+    }
+}

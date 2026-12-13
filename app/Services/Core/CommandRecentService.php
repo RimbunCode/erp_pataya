@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class CommandRecentService {
+    public function __construct(private readonly CommandBranchScope $branchScope) {}
+
     /**
      * @param  array<string, mixed>  $permissions
      * @return array<int, array<string, mixed>>
@@ -24,9 +26,12 @@ class CommandRecentService {
             return [];
         }
 
-        $candidates = CommandRecent::query()
+        $builder = CommandRecent::query()
             ->where('user_id', $userId)
-            ->whereNull('deleted_at')
+            ->whereNull('deleted_at');
+        // Disaring cabang di SQL sebelum limit, supaya entri cabang lain tidak menghabiskan kandidat.
+        $this->branchScope->constrainRecords($builder);
+        $candidates = $builder
             ->orderByDesc('updated_at')
             ->limit(max(30, $limit * 8))
             ->get();
@@ -44,12 +49,12 @@ class CommandRecentService {
      * @param  array<string, mixed>  $command
      * @return array<string, mixed>|null
      */
-    public function track(string $userId, array $command): ?array {
+    public function track(string $userId, array $command, array $permissions): ?array {
         if ($userId === '') {
             return null;
         }
 
-        $payload = $this->resolveTrackPayload($command);
+        $payload = $this->resolveTrackPayload($command, $this->resolveReadableModels($permissions));
         if ($payload === null) {
             return null;
         }
@@ -140,7 +145,7 @@ class CommandRecentService {
      * @param  array<string, mixed>  $command
      * @return array<string, mixed>|null
      */
-    private function resolveTrackPayload(array $command): ?array {
+    private function resolveTrackPayload(array $command, array $allowedModels): ?array {
         $signature = trim((string) ($command['signature'] ?? ''));
 
         if ($signature !== '') {
@@ -148,6 +153,15 @@ class CommandRecentService {
                 ->where('signature', $signature)
                 ->first();
             if ($indexedCommand instanceof Command) {
+                // Dokumen di luar jangkauan cabang aktif tidak dicatat dan judulnya tidak dikembalikan.
+                if (! $this->branchScope->canSee($indexedCommand)) {
+                    return null;
+                }
+                // Izin baca model sama dengan aturan pencarian dan daftar terakhir dibuka.
+                if (! $this->isVisibleForModels($indexedCommand->target_model_type, $indexedCommand->source_model_type, $allowedModels)) {
+                    return null;
+                }
+
                 $routeParams = $this->normalizeRouteParams($indexedCommand->route_params);
                 if (! $this->canResolveRoute($indexedCommand->route_name, $routeParams)) {
                     return null;
@@ -260,8 +274,15 @@ class CommandRecentService {
      * @param  string[]  $allowedModels
      */
     private function isRecentVisibleForModels(CommandRecent $recent, array $allowedModels): bool {
-        $targetModel = trim((string) ($recent->target_model_type ?? ''));
-        $sourceModel = trim((string) ($recent->source_model_type ?? ''));
+        return $this->isVisibleForModels($recent->target_model_type, $recent->source_model_type, $allowedModels);
+    }
+
+    /**
+     * @param  string[]  $allowedModels
+     */
+    private function isVisibleForModels(?string $target, ?string $source, array $allowedModels): bool {
+        $targetModel = trim((string) $target);
+        $sourceModel = trim((string) $source);
 
         if ($targetModel === '' && $sourceModel === '') {
             return true;
