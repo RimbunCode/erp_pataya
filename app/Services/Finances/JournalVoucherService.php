@@ -20,6 +20,7 @@ use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalDraftValidator;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\Settlement\ControlAccountSet;
 use App\Traits\HasDefaultDelete;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -114,7 +115,9 @@ class JournalVoucherService implements SubmitableService {
             }
 
             try {
-                app(JournalService::class)->post($this->buildDraft($locked));
+                $draft = $this->buildDraft($locked);
+                $this->assertAccountsPostable($draft);
+                app(JournalService::class)->post($draft);
             } catch (ClosedPeriodException $e) {
                 throw ValidationException::withMessages(['date' => $e->getMessage()]);
             } catch (InvalidJournalException|UnbalancedJournalException $e) {
@@ -231,6 +234,9 @@ class JournalVoucherService implements SubmitableService {
     private function assertAccountsPostable(JournalDraft $draft): void {
         $ids      = collect($draft->lines)->pluck('accountId')->unique()->all();
         $accounts = Account::query()->withoutGlobalScopes()->whereIn('id', $ids)->get()->keyBy('id');
+        // Larangan akun kontrol piutang/utang hanya untuk voucher manual (keputusan pemilik produk 13 Desember 2026);
+        // jurnal sistem dan pembalikannya tidak lewat service ini.
+        $controlIds = (new ControlAccountSet)->ids();
 
         foreach ($ids as $id) {
             /** @var Account|null $account */
@@ -248,6 +254,9 @@ class JournalVoucherService implements SubmitableService {
             }
             if ($account->is_disabled) {
                 throw InvalidJournalException::accountDisabled($label);
+            }
+            if (\in_array((string) $id, $controlIds, true)) {
+                throw InvalidJournalException::accountIsControl($label);
             }
         }
     }

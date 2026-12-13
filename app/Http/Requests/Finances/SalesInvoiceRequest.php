@@ -170,6 +170,15 @@ class SalesInvoiceRequest extends BaseFormRequest {
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array {
+        return [
+            'customer.id.required' => __('finances/salesInvoice.errors.customer_required'),
+        ];
+    }
+
+    /**
      * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
      * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
      * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.

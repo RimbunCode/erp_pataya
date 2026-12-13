@@ -131,4 +131,7 @@ return [
         'tax_invoice_ppnbm_amount'      => 'Tax Invoice PPnBM',
     ],
 
+    'errors' => [
+        'customer_required' => 'A customer is required; an invoice without a customer cannot be saved or submitted because the receivable/payable ledger must match the sub-ledger.',
+    ],
 ];
