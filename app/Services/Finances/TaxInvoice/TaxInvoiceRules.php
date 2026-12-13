@@ -99,6 +99,29 @@ final class TaxInvoiceRules {
     }
 
     /**
+     * Hari ini menurut zona waktu perusahaan (`Y-m-d`): bawaan dan batas atas tanggal Faktur Pajak pengganti.
+     */
+    public static function today(): string {
+        return CarbonImmutable::now(app(FiscalPeriodService::class)->companyTimezone())->toDateString();
+    }
+
+    /**
+     * Tanggal Faktur Pajak pengganti: tanggal pembuatan pengganti di Coretax (PER-11/PJ/2025 Pasal 48 ayat 5), jadi tidak
+     * sebelum tanggal Faktur Pajak yang diganti (`$replacedDay`, `Y-m-d`) dan tidak sesudah hari ini. Batas "tidak sebelum
+     * tanggal faktur" milik Faktur Pajak normal tidak berlaku (U-FP-18, 14 Desember 2026).
+     *
+     * @throws ValidationException pada `tax_invoice_date`
+     */
+    public static function assertReplacementDateWithinBounds(string $day, string $replacedDay): void {
+        if ($day < $replacedDay) {
+            throw ValidationException::withMessages(['tax_invoice_date' => __('finances/taxInvoice.errors.date_before_replaced', ['date' => $replacedDay])]);
+        }
+        if ($day > self::today()) {
+            throw ValidationException::withMessages(['tax_invoice_date' => __('finances/taxInvoice.errors.date_in_future')]);
+        }
+    }
+
+    /**
      * Nilai kolom `tax_invoice_date` faktur: awal hari kalender zona perusahaan sebagai instan zona penyimpanan.
      */
     public static function storedDate(string $day): string {

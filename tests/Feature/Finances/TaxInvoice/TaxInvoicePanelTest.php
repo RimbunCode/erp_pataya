@@ -95,6 +95,18 @@ class TaxInvoicePanelTest extends TestCase {
         $this->assertSame('010.000-26.00000001', $panel['replace_target']['serial_number']);
     }
 
+    public function test_the_panel_gives_the_replace_date_bounds_from_the_replaced_tax_invoice(): void {
+        $invoice = $this->taxSalesInvoice();
+        $this->seedActiveTaxInvoice($invoice, '010.000-26.00000001');
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice']);
+        $panel = app(TaxInvoicePanel::class)->forSales($invoice->fresh());
+
+        $this->assertTrue($panel['can_replace']);
+        $this->assertSame('2026-12-05', $panel['replace_min_date']);
+        $this->assertSame($panel['max_date'], $panel['replace_default_date']);
+    }
+
     public function test_replace_is_offered_when_the_amend_source_is_reachable(): void {
         $original = $this->taxSalesInvoice();
         $this->seedActiveTaxInvoice($original, '010.000-26.00000001');

@@ -39,6 +39,13 @@ class SalesTaxInvoiceRequest extends FormRequest {
     }
 
     /**
+     * Batas bawah tanggal; `null` berarti memakai tanggal faktur (Faktur Pajak normal).
+     */
+    protected function minimumDate(SalesInvoice $invoice): ?string {
+        return null;
+    }
+
+    /**
      * Tanggal tidak sebelum tanggal faktur dan tidak sesudah hari ini menurut zona waktu perusahaan (U-FP-3).
      *
      * @return array<int, callable(Validator): void>
@@ -53,6 +60,7 @@ class SalesTaxInvoiceRequest extends FormRequest {
                 }
 
                 [$min, $max] = TaxInvoiceRules::dateBounds($invoice->date);
+                $min         = $this->minimumDate($invoice) ?? $min;
                 if ($day < $min) {
                     $validator->errors()->add('tax_invoice_date', __('finances/taxInvoice.errors.date_before_invoice', ['date' => $min]));
                 } elseif ($day > $max) {
