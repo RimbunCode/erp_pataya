@@ -267,6 +267,7 @@ class SalesInvoiceTaxInvoiceService {
     /**
      * Izin `issue_tax_invoice` "hanya milik sendiri" juga berlaku untuk faktur sasaran lintas amend: Faktur Pajaknya ikut
      * ditandai diganti dan kolomnya dikosongkan, jadi faktur itu harus dibuat pengguna ini.
+     * Izin dibaca dari session (`FinancePermission`); tanpa session pemeriksaan ini menolak (gagal aman).
      */
     private function assertTargetOwnership(SalesInvoice $target): void {
         if (! FinancePermission::allows(SalesInvoice::class, 'issue_tax_invoice', $target)) {

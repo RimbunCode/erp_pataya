@@ -74,11 +74,11 @@ Urutan pengerjaan:
   - [x] 6.1 Kesesuaian dengan spek dan keputusan U-FP; jurnal dan Rekap Pajak tidak berubah; `submitted_at` tetap; invarian satu riwayat `active` per faktur dan kesesuaian kolom faktur dengan riwayat; tidak ada pemanggil baru `assignTaxInvoice`; regresi pada tes faktur, amend, pembatalan
   - [x] 6.2 Security review memakai skill `security-audit`, difokuskan pada perubahan putaran dan permukaan yang disentuhnya: empat rute baru (izin, hanya-milik-sendiri, cabang aktif 404, mass assignment, validasi nomor), kebocoran data pada pesan nomor ganda dan pada riwayat lintas amend, race condition pada keunikan nomor dan pada pengganti yang mengunci dua faktur. Bukan audit seluruh codebase
 
-- [~] 7. Putaran perbaikan
+- [x] 7. Putaran perbaikan
   - [x] 7.1 Temuan yang sesuai spek dikerjakan implementer yang sama; temuan di luar spek menunggu konfirmasi pemilik produk dan dicatat di spek bila disetujui
-  - [ ] 7.2 Satu review atas diff perbaikan; ulangi hanya bila ada temuan Critical/Important baru. Belum dikerjakan: review atas diff perbaikan dilakukan terpisah oleh pengelola setelah PR dibuat
+  - [x] 7.2 Satu review atas diff perbaikan; ulangi hanya bila ada temuan Critical/Important baru. Review diff perbaikan selesai 13 Desember 2026: 0 Critical, 0 Important, 4 Minor, semua dikerjakan
 
-- [~] 8. Penutup
+- [x] 8. Penutup
   - [x] 8.1 `vendor/bin/pint --dirty --format agent` dan `npm run lint` sekali di akhir
   - [x] 8.2 Perbarui `finance-p5-reporting/tasks.md` Task 16 dan `requirements.md`, PRD 18.3 butir 5, dan `docs/prd/finance-decision-log.md`
   - [x] 8.3 Catatan deploy: pemberian izin `issue_tax_invoice` dan `record_tax_invoice` ke peran yang membutuhkan; migration tabel riwayat
