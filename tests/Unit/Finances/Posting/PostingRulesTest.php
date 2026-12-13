@@ -262,9 +262,17 @@ class PostingRulesTest extends TestCase {
         $this->assertSame([], $this->build($this->ctx(PostingDocumentType::PaymentEntry, ['paid_amount' => 0], ['payment_type' => 'receive', 'paymentable_kind' => 'sales_invoice'])));
     }
 
-    public function test_payment_entry_internal_transfer_is_unsupported_and_fails_hard(): void {
-        $this->expectException(LogicException::class);
-        $this->build($this->ctx(PostingDocumentType::PaymentEntry, ['paid_amount' => 10], ['payment_type' => 'internal_transfer', 'paymentable_kind' => 'sales_invoice']));
+    public function test_payment_entry_internal_transfer_debits_the_destination_and_credits_the_source(): void {
+        $drafts = $this->build($this->ctx(PostingDocumentType::PaymentEntry, ['transfer_base' => '250'], ['payment_type' => 'internal_transfer']));
+
+        $this->assertCount(1, $drafts);
+        $this->assertSame('default', $drafts[0]->purpose);
+        $this->assertSame(['debit:transfer_destination:250', 'credit:transfer_source:250'], $this->shape($drafts[0]));
+    }
+
+    public function test_payment_entry_internal_transfer_without_an_amount_posts_nothing(): void {
+        $this->assertSame([], $this->build($this->ctx(PostingDocumentType::PaymentEntry, ['transfer_base' => '0'], ['payment_type' => 'internal_transfer'])));
+        $this->assertSame([], $this->build($this->ctx(PostingDocumentType::PaymentEntry, [], ['payment_type' => 'internal_transfer'])));
     }
 
     public function test_asset_depreciation_only_when_positive(): void {

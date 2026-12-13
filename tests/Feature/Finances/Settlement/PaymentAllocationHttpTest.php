@@ -566,8 +566,14 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->enableSettlement();
         $outside  = $this->branchUser($this->otherBranch);
         $session  = ['currentBranch' => $this->branch->id];
-        $transfer = ['date' => now()->toDateString(), 'payment_type' => 'internal_transfer', 'paid_amount' => 100];
-        $error    = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
+        $transfer = [
+            'date'              => now()->toDateString(),
+            'payment_type'      => 'internal_transfer',
+            'paid_amount'       => 100,
+            'account_paid_from' => ['id' => $this->makeAccount('1110', 'Bank A', 'asset', 'debit', 'bank')->id],
+            'account_paid_to'   => ['id' => $this->makeAccount('1120', 'Bank B', 'asset', 'debit', 'bank')->id],
+        ];
+        $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
 
         $this->http(user: $outside, session: $session)->post('/paymentEntries', $transfer)->assertSessionHasErrors($error);
         $this->assertSame(0, PaymentEntry::query()->count());
@@ -955,8 +961,14 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertSame($this->otherBranch->id, session('currentBranch'));
         $this->assertSame([], app(FinanceBranchAccess::class)->allowedBranchIds());
 
-        $transfer = ['date' => now()->toDateString(), 'payment_type' => 'internal_transfer', 'paid_amount' => 100];
-        $error    = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
+        $transfer = [
+            'date'              => now()->toDateString(),
+            'payment_type'      => 'internal_transfer',
+            'paid_amount'       => 100,
+            'account_paid_from' => ['id' => $this->makeAccount('1110', 'Bank A', 'asset', 'debit', 'bank')->id],
+            'account_paid_to'   => ['id' => $this->makeAccount('1120', 'Bank B', 'asset', 'debit', 'bank')->id],
+        ];
+        $error = ['payment_type' => trans('finances/paymentEntry.errors.branch_forbidden', [], 'en')];
         $this->http(user: $user)->post('/paymentEntries', $transfer)->assertSessionHasErrors($error);
         $this->assertSame(0, PaymentEntry::query()->count());
     }

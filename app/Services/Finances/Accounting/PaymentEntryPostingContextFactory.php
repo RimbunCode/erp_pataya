@@ -18,6 +18,7 @@ use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Posting\Contexts\AllocationLine;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Posting\Rules\PaymentEntryRule;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
@@ -41,8 +42,9 @@ use Illuminate\Support\Facades\DB;
  *   karena engine selalu dipakai (Q-P2-23).
  * - Pihak (keputusan K1, 2 Desember 2026): `party` dari kolom `partyable_type`/`partyable_id` entri ini (bukan relasi),
  *   null bila salah satu kosong; rule menempelkannya pada baris akun kontrol.
- * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule Fase 2 menolaknya (T-4).
- *   `internal_transfer` (T-4) tetap menunggu keputusan pemilik produk.
+ * - `paymentable_kind` null untuk dokumen yang dibayar selain Sales/Purchase Invoice: rule Fase 2 menolaknya.
+ * - `internal_transfer` (T-4; keputusan pemilik produk 13 Desember 2026) memakai konteks tersendiri
+ *   (`internalTransferContext`): akun asal/tujuan dipatok dari kolom akun dokumen, tanpa pihak dan tanpa Metode Pembayaran.
  *
  * Sakelar `finance_payment_allocation_enabled` mati (default): konteks Fase 2 apa adanya, jumlah = `paid_amount` entri ini
  * (bukan kumulatif; hotfix F-10) tanpa konversi mata uang (F-11).
@@ -80,6 +82,10 @@ final class PaymentEntryPostingContextFactory {
      *                                    pihak yang serasi
      */
     public function forApproval(PaymentEntry $paymentEntry, ?bool $settlement = null): PostingContext {
+        if ($paymentEntry->payment_type === 'internal_transfer') {
+            return $this->internalTransferContext($paymentEntry);
+        }
+
         $cashAccountId = $paymentEntry->paymentMethod?->default_account_id;
         $context       = [
             'documentType'    => PostingDocumentType::PaymentEntry,
@@ -102,6 +108,46 @@ final class PaymentEntryPostingContextFactory {
         }
 
         return new PostingContext(...$this->settlementContext($paymentEntry, $context));
+    }
+
+    /**
+     * Konteks pemindahan dana antar rekening (keputusan pemilik produk 13 Desember 2026, T-4): akun asal dan tujuan dipatok
+     * dari kolom `account_paid_from_id`/`account_paid_to_id` pilihan pengguna (bukan Metode Pembayaran maupun profil),
+     * tanpa pihak dan dokumen. `amounts['transfer_base']` = jumlah x kurs entri dalam mata uang dasar (dibulatkan ke
+     * minor unit); transfer valas membawa jumlah asing dan kurs yang sama pada kedua baris (`controlForeign`), sehingga
+     * kedua sisi sama persis dan tidak ada selisih kurs.
+     *
+     * @throws InvalidAllocationException bila kurs mata uang asing kosong
+     */
+    private function internalTransferContext(PaymentEntry $payment): PostingContext {
+        $date         = Carbon::instance($payment->date ?? now());
+        $baseCurrency = (string) app(FxEngine::class)->baseCurrency();
+        $currency     = (string) $payment->currency_code;
+        $isForeign    = $baseCurrency !== '' && $currency !== '' && $currency !== $baseCurrency;
+        $minorUnit    = min(4, DocumentTaxSnapshot::minorUnitFor($baseCurrency === '' ? null : $baseCurrency));
+        $amount       = (string) $this->decimal($payment->paid_amount);
+        $rate         = '1';
+        if ($isForeign) {
+            $rate = Decimal::roundHalfUp(Decimal::normalize($payment->exchange_rate ?? 0), 8);
+            if (Decimal::compare($rate, '0') <= 0) {
+                throw InvalidAllocationException::withMessages(['exchange_rate' => __('finances/paymentAllocation.errors.exchange_rate_missing')]);
+            }
+        }
+
+        return new PostingContext(
+            documentType: PostingDocumentType::PaymentEntry,
+            sourceType: $payment->getMorphClass(),
+            sourceId: (string) $payment->getKey(),
+            transactionDate: $date,
+            branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($payment, $date),
+            amounts: ['transfer_base' => Decimal::roundHalfUp(Decimal::multiply($amount, $rate), $minorUnit)],
+            flags: ['payment_type' => 'internal_transfer', 'paymentable_kind' => null],
+            controlForeign: $isForeign ? new ForeignAmount($currency, $amount, $rate, $payment->exchange_rate_id === null ? null : (string) $payment->exchange_rate_id) : null,
+            pinnedAccounts: array_filter([
+                PaymentEntryRule::TRANSFER_SOURCE      => $payment->account_paid_from_id === null ? null : (string) $payment->account_paid_from_id,
+                PaymentEntryRule::TRANSFER_DESTINATION => $payment->account_paid_to_id === null ? null : (string) $payment->account_paid_to_id,
+            ], static fn (?string $id): bool => $id !== null),
+        );
     }
 
     /**

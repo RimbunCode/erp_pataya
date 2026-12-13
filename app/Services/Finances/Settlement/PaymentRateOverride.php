@@ -77,7 +77,7 @@ final class PaymentRateOverride {
         $reason = (string) ($attributes['exchange_rate_override_reason'] ?? '');
         if ($reason === ''
             || ($attributes['exchange_rate_source'] ?? null) !== DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT
-            || ! \in_array($attributes['payment_type'] ?? null, ['receive', 'pay'], true)
+            || ! \in_array($attributes['payment_type'] ?? null, ['receive', 'pay', 'internal_transfer'], true)
             || ! $this->settlement->isEnabled()) {
             return null;
         }

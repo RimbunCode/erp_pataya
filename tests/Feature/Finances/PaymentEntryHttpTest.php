@@ -5,6 +5,7 @@ namespace Tests\Feature\Finances;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
 use App\Http\Requests\Finances\PaymentEntryRequest;
+use App\Models\Core\CoreSetting;
 use App\Models\Finances\Account;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
@@ -31,11 +33,16 @@ use Tests\TestCase;
  * (Q9 b), guard `update` non-draft (Q10 a), dan pembatalan yang ditolak (Q5) melalui controller.
  */
 class PaymentEntryHttpTest extends TestCase {
-    use BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
+    use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
 
     private Account $cash;
     private Account $receivable;
     private Account $payable;
+    private Account $bankA;
+    private Account $bankB;
+    private Account $groupBank;
+    private Account $disabledBank;
+    private Account $usdBank;
 
     protected function setUp(): void {
         parent::setUp();
@@ -53,6 +60,8 @@ class PaymentEntryHttpTest extends TestCase {
         $this->cash       = $this->makeAccount('1100', 'Kas', 'asset', 'debit', 'cash');
         $this->receivable = $this->makeAccount('1200', 'Piutang Usaha', 'asset', 'debit', 'accounts_receivable');
         $this->payable    = $this->makeAccount('2100', 'Utang Usaha', 'liability', 'credit', 'accounts_payable');
+        $this->bankA      = $this->makeAccount('1110', 'Bank A', 'asset', 'debit', 'bank');
+        $this->bankB      = $this->makeAccount('1120', 'Bank B', 'asset', 'debit', 'bank');
 
         // Task 14.1: closure legacy dihapus; profil memetakan piutang/utang, kas dari Metode Pembayaran
         // (otomatis di makePaymentEntry).
@@ -719,18 +728,20 @@ class PaymentEntryHttpTest extends TestCase {
 
     /**
      * Isian persis yang dikirim form untuk internal_transfer: field pihak disembunyikan, `party_type` dan
-     * `payment_method` bernilai null.
+     * `payment_method` bernilai null, akun asal dan tujuan dipilih (T-4).
      *
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>
      */
     private function transferPayload(array $extra = []): array {
         return [
-            'date'           => now()->toDateString(),
-            'payment_type'   => 'internal_transfer',
-            'party_type'     => null,
-            'payment_method' => null,
-            'paid_amount'    => 1000,
+            'date'              => now()->toDateString(),
+            'payment_type'      => 'internal_transfer',
+            'party_type'        => null,
+            'payment_method'    => null,
+            'paid_amount'       => 1000,
+            'account_paid_from' => ['id' => $this->bankA->id],
+            'account_paid_to'   => ['id' => $this->bankB->id],
             ...$extra,
         ];
     }
@@ -829,12 +840,8 @@ class PaymentEntryHttpTest extends TestCase {
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // R2-1: transfer internal belum dapat diajukan atau disetujui (keputusan pemilik produk 3 Desember 2026)
+    // T-4: pemindahan dana antar rekening (keputusan pemilik produk 13 Desember 2026; menggantikan penolakan R2-1)
     // ---------------------------------------------------------------------------------------------------------
-
-    private function unsupportedTransferMessage(string $locale = 'en'): string {
-        return trans('finances/paymentEntry.errors.internal_transfer_unsupported', [], $locale);
-    }
 
     private function transferDraft(): PaymentEntry {
         $this->http()->post('/paymentEntries', $this->transferPayload())->assertSessionHasNoErrors();
@@ -842,50 +849,109 @@ class PaymentEntryHttpTest extends TestCase {
         return PaymentEntry::query()->where('payment_type', 'internal_transfer')->firstOrFail();
     }
 
-    /**
-     * @return array<string, array{0: bool}>
-     */
-    public static function transferDraftShapes(): array {
-        return ['draft baru tanpa dokumen' => [false], 'draft lama berisi pihak dan dokumen' => [true]];
-    }
+    public function test_an_internal_transfer_draft_stores_the_chosen_accounts_and_none_for_other_types(): void {
+        $payment = $this->transferDraft();
 
-    private function transferOfShape(bool $legacy, ?SalesInvoice $invoice = null): PaymentEntry {
-        if (! $legacy) {
-            return $this->transferDraft();
-        }
+        $this->assertSame($this->bankA->id, $payment->account_paid_from_id);
+        $this->assertSame($this->bankB->id, $payment->account_paid_to_id);
 
-        $payment = $this->makePaymentEntry($invoice ?? $this->makeUnpaidSalesInvoice(1_000_000), 1000, $this->receivable, $this->cash);
-        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer']);
-
-        return $payment->fresh();
-    }
-
-    #[DataProvider('transferDraftShapes')]
-    public function test_submitting_an_internal_transfer_is_rejected_without_side_effects(bool $legacy): void {
+        // Jenis lain tetap mengosongkan kolom akun walau form mengirimnya (Q-P2-23).
         $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
-        $payment = $this->transferOfShape($legacy, $invoice);
-        $code    = $payment->code;
-        $level   = DB::transactionLevel();
+        $receive = $this->makePaymentEntry($invoice, 100, $this->receivable, $this->cash);
+        $this->http()->put('/paymentEntries/' . $receive->id, [...$this->receivePayload($receive, 100), 'account_paid_from' => ['id' => $this->bankA->id], 'account_paid_to' => ['id' => $this->bankB->id]])->assertSessionHasNoErrors();
+        $this->assertNull($receive->fresh()->account_paid_from_id);
+        $this->assertNull($receive->fresh()->account_paid_to_id);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: callable(self): array<string, mixed>, 2: string, 3: string}>
+     */
+    public static function invalidTransferAccounts(): array {
+        return [
+            'asal kosong'      => ['account_paid_from', fn (self $t) => ['account_paid_from' => null], 'transfer_account_required', 'en'],
+            'tujuan kosong'    => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => null]], 'transfer_account_required', 'en'],
+            'asal sama tujuan' => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->bankA->id]], 'transfer_same_account', 'en'],
+            'bukan kas/bank'   => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->receivable->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun induk'       => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->groupBank->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun nonaktif'    => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->disabledBank->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun tidak ada'   => ['account_paid_to', fn () => ['account_paid_to' => ['id' => '01JNONEXISTENT00000000000']], 'transfer_account_not_cash_bank', 'en'],
+            'mata uang akun'   => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->usdBank->id]], 'transfer_account_currency', 'id'],
+        ];
+    }
+
+    #[DataProvider('invalidTransferAccounts')]
+    public function test_an_internal_transfer_rejects_invalid_accounts_on_create_and_update(string $field, callable $override, string $key, string $locale): void {
+        $this->seedCurrencies();
+        CoreSetting::current()->forceFill(['default_currency_id' => 'IDR'])->save();
+        $this->groupBank    = $this->makeAccount('1190', 'Bank Induk', 'asset', 'debit', 'bank');
+        $this->disabledBank = $this->makeAccount('1191', 'Bank Nonaktif', 'asset', 'debit', 'bank');
+        $this->usdBank      = $this->makeAccount('1192', 'Bank USD', 'asset', 'debit', 'bank');
+        Account::whereKey($this->groupBank->id)->update(['is_group' => true]);
+        Account::whereKey($this->disabledBank->id)->update(['is_disabled' => true]);
+        Account::whereKey($this->usdBank->id)->update(['currency_code' => 'USD']);
+        $data     = $this->transferPayload($override($this));
+        $expected = trans("finances/paymentEntry.errors.{$key}", [], 'en');
+        // Mata uang dasar IDR: akun USD ditolak untuk pembayaran mata uang dasar.
+        $this->http()->post('/paymentEntries', $data)->assertSessionHasErrors([$field => $expected]);
+        $this->assertSame(0, PaymentEntry::count());
+
+        $draft = $this->transferDraftFor();
+        $this->http()->put('/paymentEntries/' . $draft->id, $data)->assertSessionHasErrors([$field => $expected]);
+        $this->assertSame($this->bankB->id, $draft->fresh()->account_paid_to_id);
+    }
+
+    private function transferDraftFor(): PaymentEntry {
+        return PaymentEntry::query()->withoutGlobalScopes()->firstOr(fn () => $this->transferDraft());
+    }
+
+    public function test_the_service_rejects_invalid_transfer_accounts_without_the_request_layer(): void {
+        $service = app(PaymentEntryService::class);
+        $data    = [...$this->transferPayload(['account_paid_to' => ['id' => $this->bankA->id]]), 'date' => now()->toDateString()];
+
+        try {
+            $service->create($data);
+            $this->fail('Akun asal dan tujuan yang sama harus ditolak service.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([trans('finances/paymentEntry.errors.transfer_same_account', [], 'en')], $exception->errors()['account_paid_to']);
+        }
+        $this->assertSame(0, PaymentEntry::count());
+    }
+
+    public function test_submitting_an_internal_transfer_without_a_scheme_posts_it(): void {
+        $payment = $this->transferDraft();
+
+        $this->http()->put('/paymentEntries/' . $payment->id . '/submit')->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertContains(FormStatus::PAID, $payment->fresh()->status);
+        $this->assertSame(1, Journal::query()->count());
+    }
+
+    public function test_submitting_a_legacy_internal_transfer_without_accounts_is_rejected_without_side_effects(): void {
+        $invoice = $this->makeUnpaidSalesInvoice(1_000_000);
+        $payment = $this->makePaymentEntry($invoice, 1000, $this->receivable, $this->cash);
+        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer', 'account_paid_from_id' => null, 'account_paid_to_id' => null, 'paymentable_type' => null, 'paymentable_id' => null, 'partyable_type' => null, 'partyable_id' => null]);
+        $code  = $payment->fresh()->code;
+        $level = DB::transactionLevel();
         Event::fake([DocumentSubmitted::class]);
 
         $this->http()->put('/paymentEntries/' . $payment->id . '/submit')
             ->assertRedirect()
-            ->assertSessionHasErrors(['payment_type' => $this->unsupportedTransferMessage()]);
+            ->assertSessionHasErrors(['account_paid_from' => trans('finances/paymentEntry.errors.transfer_account_required', [], 'en')]);
 
         Event::assertNotDispatched(DocumentSubmitted::class);
-        $this->assertNothingWasApplied($payment, $invoice, $code, $level);
+        $this->assertSame($level, DB::transactionLevel());
+        $this->assertSame($code, $payment->fresh()->code);
+        $this->assertContains(FormStatus::DRAFT, $payment->fresh()->status);
+        $this->assertSame(0, Journal::query()->count());
     }
 
-    #[DataProvider('transferDraftShapes')]
-    public function test_applying_an_internal_transfer_is_rejected_with_a_readable_message(bool $legacy): void {
-        $payment = $this->transferOfShape($legacy);
+    public function test_a_legacy_internal_transfer_still_carrying_a_document_is_rejected_at_submit(): void {
+        $payment = $this->makePaymentEntry($this->makeUnpaidSalesInvoice(1_000_000), 1000, $this->bankA, $this->bankB);
+        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer']);
 
-        try {
-            app(PaymentEntryService::class)->onApproved($payment->fresh());
-            $this->fail('Penerapan transfer internal harus ditolak.');
-        } catch (ValidationException $exception) {
-            $this->assertSame([$this->unsupportedTransferMessage()], $exception->errors()['payment_type']);
-        }
+        $this->http()->put('/paymentEntries/' . $payment->id . '/submit')
+            ->assertRedirect()
+            ->assertSessionHasErrors(['payment_type' => trans('finances/paymentEntry.errors.internal_transfer_party', [], 'en')]);
 
         $this->assertContains(FormStatus::DRAFT, $payment->fresh()->status);
         $this->assertSame(0, Journal::query()->count());
@@ -902,9 +968,14 @@ class PaymentEntryHttpTest extends TestCase {
         $this->assertSoftDeleted('payment_entries', ['id' => $payment->id]);
     }
 
-    public function test_the_unsupported_transfer_error_is_translated(): void {
-        $this->assertStringContainsString('not supported yet', $this->unsupportedTransferMessage('en'));
-        $this->assertStringContainsString('antar rekening belum didukung', $this->unsupportedTransferMessage('id'));
+    public function test_the_transfer_account_errors_are_translated(): void {
+        foreach (['transfer_account_required', 'transfer_same_account', 'transfer_account_not_cash_bank', 'transfer_account_currency', 'transfer_changed'] as $key) {
+            $en = trans("finances/paymentEntry.errors.{$key}", [], 'en');
+            $id = trans("finances/paymentEntry.errors.{$key}", [], 'id');
+            $this->assertNotSame("finances/paymentEntry.errors.{$key}", $en);
+            $this->assertNotSame("finances/paymentEntry.errors.{$key}", $id);
+            $this->assertNotSame($en, $id);
+        }
     }
 
     /**

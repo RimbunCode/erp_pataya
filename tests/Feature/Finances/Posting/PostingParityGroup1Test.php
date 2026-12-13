@@ -46,8 +46,9 @@ use Tests\TestCase;
  * juga identik. Mode `shadow` harus mencatat parity `match` (bukan `config_diff`: fixture memetakan profil ke akun
  * yang sama dengan pilihan dokumen). Kontrak listener (Q-P2-12/13) diuji pada mode `on`.
  *
- * Cakupan Payment Entry: receive atas Sales Invoice dan pay atas Purchase Invoice (normal). Arah retur (T-3) dan
- * `internal_transfer` (T-4) menunggu keputusan pemilik produk dan tidak diklaim.
+ * Cakupan Payment Entry: receive atas Sales Invoice dan pay atas Purchase Invoice (normal). Arah retur (T-3) tidak
+ * diklaim. `internal_transfer` (T-4, diputuskan 13 Desember 2026) tidak punya jurnal legacy untuk dibandingkan; diuji di
+ * `PaymentEntryInternalTransferTest`.
  */
 class PostingParityGroup1Test extends TestCase {
     use AssertsPostingParity, BuildsAssetFixtures, BuildsFinanceFixtures, RefreshDatabase;
@@ -238,7 +239,7 @@ class PostingParityGroup1Test extends TestCase {
             $signatures['receive'][$mode] = $this->journalSignature($receive);
             $signatures['pay'][$mode]     = $this->journalSignature($pay);
             $effects[$mode]               = [
-                (float) $sales->fresh()->paid_amount, array_map(fn ($status)    => $status->value, $sales->fresh()->status),
+                (float) $sales->fresh()->paid_amount, array_map(fn ($status) => $status->value, $sales->fresh()->status),
                 (float) $purchase->fresh()->paid_amount, array_map(fn ($status) => $status->value, $purchase->fresh()->status),
                 \count(GlPostingStatus::where('referenceable_type', PaymentEntry::class)->get()),
             ];

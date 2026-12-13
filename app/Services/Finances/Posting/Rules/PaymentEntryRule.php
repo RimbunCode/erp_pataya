@@ -5,6 +5,9 @@ namespace App\Services\Finances\Posting\Rules;
 use App\Enums\AccountRole;
 use App\Enums\PostingDocumentType;
 use App\Services\Finances\Posting\Contexts\PostingContext;
+use App\Services\Finances\Posting\RoleJournalDraft;
+use App\Services\Finances\Posting\RoleLine;
+use Brick\Math\BigDecimal;
 use LogicException;
 
 /**
@@ -15,9 +18,11 @@ use LogicException;
  * - `pay`: debit lawan, kredit `cash_or_bank`.
  * - lawan: `sales_invoice` -> `receivable`, `purchase_invoice` -> `payable`.
  *
- * `internal_transfer` tidak didukung (T-4: butuh dua akun bank, di luar bentuk `masterAccounts[role]`). Pengajuan dan
- * persetujuannya sudah ditolak `PaymentEntryService` (keputusan 3 Desember 2026, R2-1); rule tetap gagal keras alih-alih
- * menebak. Pengembalian dana retur memakai tabel yang sama: lawan mengikuti jenis dokumen dan sisi mengikuti arah uang
+ * - `internal_transfer` (pemindahan dana antar rekening, T-4; keputusan pemilik produk 13 Desember 2026): debit akun
+ *   tujuan, kredit akun asal sebesar `amounts['transfer_base']`; lihat `internalTransfer()`. Mengganti penolakan
+ *   sementara R2-1 (3 Desember 2026).
+ *
+ * Pengembalian dana retur memakai tabel yang sama: lawan mengikuti jenis dokumen dan sisi mengikuti arah uang
  * (keputusan pemilik produk 4 Desember 2026, R2).
  *
  * Pihak (keputusan K1, 2 Desember 2026, di luar bunyi Requirement 4.1 semula): baris lawan (`receivable`/`payable`)
@@ -28,6 +33,11 @@ use LogicException;
  * kredit, Requirement 5.8 dan 6.3) ke `AllocationReclassRule`; tanpa bendera, perilaku Fase 2 di atas tidak berubah.
  */
 final class PaymentEntryRule extends BasePostingRule {
+    /** Peran akun tujuan dan asal `internal_transfer`; selalu dipatok konteks, tidak pernah dipetakan profil. */
+    public const TRANSFER_DESTINATION = 'transfer_destination';
+
+    public const TRANSFER_SOURCE = 'transfer_source';
+
     public function documentType(): PostingDocumentType {
         return PostingDocumentType::PaymentEntry;
     }
@@ -39,6 +49,10 @@ final class PaymentEntryRule extends BasePostingRule {
 
         if ($ctx->flag('settlement', false)) {
             return (new PaymentSettlementRule)->build($ctx);
+        }
+
+        if ($ctx->flag('payment_type') === 'internal_transfer') {
+            return $this->internalTransfer($ctx);
         }
 
         $counterpart = match ($ctx->flag('paymentable_kind')) {
@@ -54,5 +68,27 @@ final class PaymentEntryRule extends BasePostingRule {
             'pay'     => self::compact([self::pair('default', $counterpart, AccountRole::CashOrBank, $amount, debitParty: $ctx->party)]),
             default   => throw new LogicException('Unsupported payment_type for payment entry posting: ' . json_encode($ctx->flag('payment_type'))),
         };
+    }
+
+    /**
+     * Pemindahan dana antar rekening kas/bank (keputusan pemilik produk 13 Desember 2026, T-4): satu jurnal `default`
+     * sebesar `amounts['transfer_base']` (mata uang dasar): debit akun tujuan, kredit akun asal; tanpa pihak, pendapatan,
+     * biaya, maupun selisih kurs (kedua sisi memakai kurs entri yang sama). Kedua akun dipilih pengguna pada dokumen,
+     * bukan dipetakan profil, sehingga konteks mematok keduanya lewat `pinnedAccounts` pada peran `transfer_destination`
+     * dan `transfer_source` (peran khusus dokumen ini, bukan bagian `AccountRole`). Transfer valas membawa jumlah asing
+     * (`controlForeign`) pada kedua baris.
+     *
+     * @return list<RoleJournalDraft>
+     */
+    private function internalTransfer(PostingContext $ctx): array {
+        $amount = BigDecimal::of((string) ($ctx->amounts['transfer_base'] ?? '0'));
+        if (! $amount->isPositive()) {
+            return [];
+        }
+
+        return [new RoleJournalDraft('default', [
+            RoleLine::debit(self::TRANSFER_DESTINATION, (string) $amount, foreign: $ctx->controlForeign),
+            RoleLine::credit(self::TRANSFER_SOURCE, (string) $amount, foreign: $ctx->controlForeign),
+        ])];
     }
 }
