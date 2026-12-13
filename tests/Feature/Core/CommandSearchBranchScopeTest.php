@@ -7,6 +7,7 @@ use App\Models\Core\Branch;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\Journal;
 use App\Models\Finances\JournalVoucher;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Helpdesk\Ticket;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -61,7 +63,7 @@ class CommandSearchBranchScopeTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
-        $models = [SalesOrder::class, PurchaseOrder::class, DeliveryNote::class, SalesInvoice::class, JournalVoucher::class, Customer::class, Supplier::class, Ticket::class];
+        $models = [SalesOrder::class, PurchaseOrder::class, DeliveryNote::class, SalesInvoice::class, JournalVoucher::class, Journal::class, Customer::class, Supplier::class, Ticket::class];
         foreach ([User::class, FormatingSeries::class, ...$models] as $model) {
             $model::initPermissions();
         }
@@ -142,8 +144,12 @@ class CommandSearchBranchScopeTest extends TestCase {
         $this->assertNotContains((string) $other->getKey(), $ids);
     }
 
-    public function test_titles_of_other_branch_documents_are_not_in_the_response_body(): void {
-        $this->makeIn(SalesOrder::class, $this->branchB, 'ZQX-7777');
+    /**
+     * @param  class-string<Model>  $model
+     */
+    #[DataProvider('branchModels')]
+    public function test_titles_of_other_branch_documents_are_not_in_the_response_body(string $model): void {
+        $this->makeIn($model, $this->branchB, 'ZQX-7777');
 
         $body = $this->httpAs()->getJson('/commands/search?q=ZQX-7777')->assertOk()->getContent();
 
@@ -210,6 +216,80 @@ class CommandSearchBranchScopeTest extends TestCase {
         $this->assertSame(1, CommandRecent::query()->count());
     }
 
+    public function test_record_whose_source_differs_from_a_target_in_another_branch_is_hidden(): void {
+        $target = $this->makeIn(SalesOrder::class, $this->branchB, 'ZQX-8001');
+        $own    = $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-8002');
+        $source = $this->makeIn(Customer::class, null, 'ZQX Sumber');
+
+        foreach ([$target, $own] as $order) {
+            Command::query()->create([
+                'signature'         => 'record:test:' . $order->getKey(),
+                'type'              => 'record',
+                'title'             => 'ZQX turunan ' . $order->code,
+                'search_text'       => 'zqx turunan ' . $order->code,
+                'route_name'        => 'salesOrders.show',
+                'route_params'      => ['salesOrder' => (string) $order->getKey()],
+                'target_model_type' => SalesOrder::class,
+                'target_model_id'   => (string) $order->getKey(),
+                'source_model_type' => Customer::class,
+                'source_model_id'   => (string) $source->getKey(),
+            ]);
+        }
+
+        $body = $this->httpAs()->getJson('/commands/search?q=' . urlencode('ZQX turunan'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('ZQX-8002', (string) $body);
+        $this->assertStringNotContainsString('ZQX-8001', (string) $body);
+    }
+
+    public function test_user_without_usable_branch_gets_no_branch_documents_but_keeps_unrestricted_ones(): void {
+        $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-8101');
+        $customer = $this->makeIn(Customer::class, null, 'ZQX Pelanggan Bebas');
+        $stranger = User::factory()->create();
+
+        $this->assertSame([], $this->documentIds('ZQX-8101', $this->branchA->id, $stranger));
+        $this->assertContains((string) $customer->getKey(), $this->documentIds('ZQX Pelanggan Bebas', $this->branchA->id, $stranger));
+    }
+
+    public function test_document_without_branch_is_hidden_for_limited_user_except_models_listing_unassigned(): void {
+        $noBranch  = $this->makeIn(SalesOrder::class, null, 'ZQX-8201');
+        $journalId = (string) Str::ulid();
+        DB::table('journals')->insert([
+            'id'          => $journalId, 'code' => 'ZQX-JRN-8202', 'transaction_date' => now(), 'branch_id' => null, 'status' => 'posted',
+            'total_debit' => 10, 'total_credit' => 10, 'posted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(CommandSearchIndexService::class)->syncFromModel(Journal::query()->findOrFail($journalId));
+
+        $this->assertNotContains((string) $noBranch->getKey(), $this->documentIds('ZQX-8201'));
+        $this->assertContains($journalId, $this->documentIds('ZQX-JRN-8202'));
+    }
+
+    public function test_track_requires_read_permission_on_the_model_of_the_document(): void {
+        $own = $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-9001');
+        unset($this->permissions[SalesOrder::class]);
+
+        $response = $this->httpAs()->postJson('/commands/recent', ['command' => ['signature' => $this->signatureOf($own)]])->assertOk();
+
+        $this->assertNull($response->json('data'));
+        $this->assertStringNotContainsString('ZQX-9001', (string) $response->getContent());
+        $this->assertSame(0, CommandRecent::query()->count());
+    }
+
+    public function test_recent_list_is_not_starved_by_many_entries_of_other_branches(): void {
+        $own   = $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-9101');
+        $other = $this->makeIn(SalesOrder::class, $this->branchB, 'ZQX-9102');
+        $this->recentFor($own);
+        CommandRecent::query()->update(['updated_at' => now()->subDay()]);
+        $command = Command::query()->where('target_model_id', (string) $other->getKey())->firstOrFail();
+        for ($i = 0; $i < 45; $i++) {
+            $this->recentFor($other, "{$command->signature}#{$i}");
+        }
+
+        $response = $this->httpAs()->getJson('/commands/search')->assertOk();
+
+        $this->assertSame([(string) $own->getKey()], collect($response->json('data.recent'))->pluck('target_model_id')->map(fn ($id) => (string) $id)->all());
+    }
+
     public function test_branch_guard_set_matches_the_detail_guard(): void {
         foreach (self::branchModels() as [$model]) {
             $this->assertTrue(BranchAccess::isDocumentGuarded($model), $model);
@@ -226,7 +306,7 @@ class CommandSearchBranchScopeTest extends TestCase {
             ->value('signature');
     }
 
-    private function recentFor(Model $model): void {
+    private function recentFor(Model $model, ?string $key = null): void {
         $command = Command::query()
             ->where('type', 'record')
             ->where('target_model_type', $model::class)
@@ -235,7 +315,7 @@ class CommandSearchBranchScopeTest extends TestCase {
 
         CommandRecent::query()->create([
             'user_id'           => $this->limited->id,
-            'recent_key'        => $command->signature,
+            'recent_key'        => $key ?? $command->signature,
             'signature'         => $command->signature,
             'type'              => 'record',
             'title'             => $command->title,

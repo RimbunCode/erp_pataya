@@ -8,7 +8,6 @@ use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
-use Illuminate\Support\Collection;
 
 /**
  * Pembatasan cabang untuk pencarian command dan daftar "terakhir dibuka" (lanjutan SEC-10, 13 Desember 2026).
@@ -24,23 +23,34 @@ class CommandBranchScope {
     private ?array $guardedModels = null;
 
     /**
-     * Saring baris indeks command: baris dokumen hanya lolos bila dokumen target dan dokumen sumbernya (bila model
-     * ber-cabang) boleh dilihat menurut aturan daftar.
+     * Saring baris indeks command (atau entri "terakhir dibuka", kolomnya sama): baris dokumen hanya lolos bila dokumen
+     * target dan dokumen sumbernya (bila model ber-cabang) boleh dilihat menurut aturan daftar. Model yang aturan
+     * daftarnya tidak menambah syarat bagi pengguna ini (mis. pengguna cabang utama di cabang utama) dilewati.
      *
-     * @param  Builder<Command>  $builder
+     * @param  Builder<Command>|Builder<CommandRecent>  $builder
      */
     public function constrainRecords(Builder $builder): void {
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class);
-
-            foreach (['target', 'source'] as $side) {
-                $builder->where(function (Builder $nested) use ($side, $class, $idQuery): void {
-                    $nested->where('type', '!=', 'record')
-                        ->orWhereNull("{$side}_model_type")
-                        ->orWhere("{$side}_model_type", '!=', $class)
-                        ->orWhereIn("{$side}_model_id", $idQuery);
-                });
+            if ($idQuery === null) {
+                continue;
             }
+
+            $builder->where(function (Builder $nested) use ($class, $idQuery): void {
+                $nested->where('type', '!=', 'record')
+                    ->orWhereNull('target_model_type')
+                    ->orWhere('target_model_type', '!=', $class)
+                    ->orWhereIn('target_model_id', $idQuery);
+            });
+
+            // Sisi sumber yang sama dengan target sudah dinilai di atas; subquery hanya untuk sumber yang berbeda.
+            $builder->where(function (Builder $nested) use ($class, $idQuery): void {
+                $nested->where('type', '!=', 'record')
+                    ->orWhereNull('source_model_type')
+                    ->orWhere('source_model_type', '!=', $class)
+                    ->orWhere(fn (Builder $same) => $same->whereColumn('source_model_type', 'target_model_type')->whereColumn('source_model_id', 'target_model_id'))
+                    ->orWhereIn('source_model_id', $idQuery);
+            });
         }
     }
 
@@ -50,49 +60,6 @@ class CommandBranchScope {
     public function canSee(Command $command): bool {
         return $this->canSeeReference($command->type, $command->target_model_type, $command->target_model_id)
             && $this->canSeeReference($command->type, $command->source_model_type, $command->source_model_id);
-    }
-
-    /**
-     * Saring entri "terakhir dibuka" yang menunjuk dokumen di luar jangkauan cabang aktif (entri dihilangkan, bukan
-     * ditampilkan tanpa judul).
-     *
-     * @param  Collection<int, CommandRecent>  $recents
-     * @return Collection<int, CommandRecent>
-     */
-    public function filterRecents(Collection $recents): Collection {
-        $idsByClass = [];
-        foreach ($recents as $recent) {
-            foreach (['target', 'source'] as $side) {
-                $class = (string) $recent->{"{$side}_model_type"};
-                $id    = (string) $recent->{"{$side}_model_id"};
-                if ($id !== '' && $this->isGuarded($class)) {
-                    $idsByClass[$class][$id] = $id;
-                }
-            }
-        }
-
-        if ($idsByClass === []) {
-            return $recents;
-        }
-
-        $visible = [];
-        foreach ($idsByClass as $class => $ids) {
-            $visible[$class] = array_flip($this->visibleIds($class, array_values($ids)));
-        }
-
-        return $recents
-            ->filter(function (CommandRecent $recent) use ($visible): bool {
-                foreach (['target', 'source'] as $side) {
-                    $class = (string) $recent->{"{$side}_model_type"};
-                    $id    = (string) $recent->{"{$side}_model_id"};
-                    if ($id !== '' && isset($visible[$class]) && ! isset($visible[$class][$id])) {
-                        return false;
-                    }
-                }
-
-                return true;
-            })
-            ->values();
     }
 
     private function canSeeReference(?string $type, ?string $class, ?string $id): bool {
@@ -121,12 +88,15 @@ class CommandBranchScope {
 
     /**
      * @param  class-string<EloquentModel>  $class
-     * @return Builder<EloquentModel>
+     * @return Builder<EloquentModel>|null null bila aturan daftar tidak menambah syarat apa pun
      */
-    private function listingIdQuery(string $class): Builder {
+    private function listingIdQuery(string $class): ?Builder {
         $model = new $class;
         $query = $class::query();
         DataTableScope::applyBranchFilter($query);
+        if ($query->getQuery()->wheres === []) {
+            return null;
+        }
 
         return $query->select($model->getQualifiedKeyName());
     }

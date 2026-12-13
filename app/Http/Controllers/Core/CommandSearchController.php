@@ -68,6 +68,7 @@ class CommandSearchController extends Controller {
         $recent = $this->commandRecentService->track(
             (string) ($request->user()?->getAuthIdentifier() ?? ''),
             (array) $validated['command'],
+            (array) $request->session()->get('permissions', []),
         );
 
         return response()->json([
