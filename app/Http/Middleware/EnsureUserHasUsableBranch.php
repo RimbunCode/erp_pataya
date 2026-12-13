@@ -16,7 +16,7 @@ class EnsureUserHasUsableBranch {
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response {
-        BranchAccess::rejectWhenNoUsableBranch($request);
+        BranchAccess::rejectWhenNoUsableBranch($request, dataEndpoint: true);
 
         return $next($request);
     }

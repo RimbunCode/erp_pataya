@@ -32,6 +32,7 @@ import SupplierLinkModel from "@/Pages/Purchase/Suppliers/SupplierLinkModel";
 import TaxLinkModel from "@/Pages/Finances/Taxes/TaxLinkModel";
 import { Textarea } from "@/Components/ui/textarea";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import BaseCurrencyWarning from "@/Pages/Finances/Components/BaseCurrencyWarning";
 import { usePage } from "@inertiajs/react";
 import { Input } from "@/Components/ui/input";
 import {
@@ -76,7 +77,8 @@ export default function Form() {
   );
 
   const pageProps = usePage().props;
-  const { default_currency_id } = pageProps.preferences;
+  // Kosong bila perusahaan belum punya mata uang dasar: form tetap terbuka dengan peringatan (BaseCurrencyWarning).
+  const default_currency_id = pageProps.preferences?.default_currency_id ?? "";
   const fixedAssets = pageProps.fixedAssets;
   const purchaseInvoiceId = pageProps.purchaseInvoice?.id;
   const defaults = pageProps.defaults ?? EMPTY_DEFAULTS;
@@ -558,6 +560,7 @@ export default function Form() {
         value="detail"
         title={t("finances.purchaseInvoice.detail")}
       >
+        <BaseCurrencyWarning />
         <div className="grid gap-x-4 gap-y-4 md:grid-cols-2 [&>div]:grid [&>div]:gap-y-4 [&>div]:grid-cols-1 [&>div]:content-start">
           <div>
             <FormInput

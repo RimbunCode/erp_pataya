@@ -21,12 +21,13 @@ export function cn(...inputs) {
 }
 
 // Meta appends dari LinkModel::getAppends() (route, canDelete, keyModel,
-// appendStatus, thisModel, templateLink, disabledOn) — dikirim backend
+// canCancel, appendStatus, thisModel, templateLink, disabledOn) — dikirim backend
 // sebagai bagian dataTableColumns untuk keperluan dependsOn/query resolution,
 // TAPI bukan kolom data asli sehingga tak boleh muncul di UI picker/filter.
 export const META_APPEND_COLUMN_NAMES = [
   "route",
   "canDelete",
+  "canCancel",
   "canUpdate",
   "keyModel",
   "appendStatus",

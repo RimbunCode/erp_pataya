@@ -11,9 +11,11 @@ vi.mock("laravel-react-i18n", () => ({
 
 // useForm tiruan: menyimpan data, mencatat panggilan post, dan memungkinkan test menyuntik galat 422.
 const formState = vi.hoisted(() => ({ post: null, errors: {} }));
+const page = vi.hoisted(() => ({ props: {} }));
 vi.mock("@inertiajs/react", async () => {
   const React = await import("react");
   return {
+    usePage: () => page,
     useForm: (initial) => {
       const [data, setDataState] = React.useState(initial);
       return {
@@ -72,6 +74,16 @@ describe("TaxInvoiceDialog", () => {
   beforeEach(() => {
     formState.post = vi.fn();
     formState.errors = {};
+  });
+
+  it("perkiraan DPP/PPN memakai pola angka perusahaan", () => {
+    page.props = { preferences: { default_number_format: "#.###,##" } };
+    open("record", data());
+
+    expect(screen.getByTestId("tax-invoice-estimate")).toHaveTextContent(
+      "finances.taxInvoice.dialog.estimate|10.000,00,1.100,00,IDR",
+    );
+    page.props = {};
   });
 
   it("mode catat: isian bawaan, perkiraan nilai, dan kirim ke alamat aksi", async () => {

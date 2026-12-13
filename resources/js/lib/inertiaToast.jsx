@@ -271,6 +271,11 @@ export function setupInertiaToast({ t }) {
       // sudah tidak relevan lagi, boleh toast lagi jika submit ini gagal.
       shownErrorSignature = null;
     }
+    if (event.detail.visit?.deferredProps) {
+      // Reload deferred-props berjalan di latar setelah visit utama; visit utama sudah menampilkan toast sukses, jadi
+      // reload ini tidak boleh memunculkan loading/sukses kedua (toast "Berhasil" ganda).
+      return;
+    }
     clearTimer();
     timer = setTimeout(() => {
       toastId = settle(TOAST_TYPE.DEFAULT, t("core.toast.loading"), {

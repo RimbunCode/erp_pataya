@@ -204,6 +204,7 @@ const countDigits = (str) => {
  * @param {string} [props.groupSeparator] override pemisah ribuan
  * @param {string} [props.decimalSeparator] override pemisah desimal
  * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur)
+ * @param {number} [props.minDecimalScale] hanya tampilan: nol desimal di ujung dibuang sampai tersisa sekian digit (nilai yang diterima dan dikirim tidak berubah); default tidak aktif
  * @param {string} [props.numberFormat] pola `#,###.##`; bila di-set, override grp/dec/scale
  * @param {number} [props.min] saat onBlur, nilai di bawah ini di-clamp ke `min`
  * @param {number} [props.max] saat onBlur, nilai di atas ini di-clamp ke `max`
@@ -236,6 +237,7 @@ export default forwardRef(function NumberInput(
     groupSeparator,
     decimalSeparator,
     decimalScale,
+    minDecimalScale,
     numberFormat,
     min,
     max,
@@ -297,6 +299,7 @@ export default forwardRef(function NumberInput(
       groupSeparator: groupSeparator ?? base.groupSeparator,
       decimalSeparator: decimalSeparator ?? base.decimalSeparator,
       decimalScale: decimalScale ?? base.decimalScale,
+      minDecimalScale,
       allowNegativeValue,
     };
 
@@ -322,6 +325,7 @@ export default forwardRef(function NumberInput(
     groupSeparator,
     decimalSeparator,
     decimalScale,
+    minDecimalScale,
     allowDecimals,
     allowNegativeValue,
     prefix,

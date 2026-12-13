@@ -530,6 +530,24 @@ Dicatat pada checkpoint Fase 4 (10 Desember 2026) supaya reviewer berikutnya tah
 - **Props dasbor:** memuat ulang props dasbor di frontend setelah pengguna menyimpan dasbor (bukan hanya memakai id sementara sampai halaman dimuat ulang; lihat "Keterbatasan yang diketahui" di bagian perubahan SEC-18). Lingkup: frontend. **Dikerjakan 13 Desember 2026 (disetujui pemilik produk):** `Pages/Dashboard/Dashboard.jsx` memanggil `router.reload({ only: ['dashboard'] })` setelah simpan berhasil, jadi widget baru langsung memakai id dari server; tes `Dashboard.rtl.test.jsx`.
 - **Indeks unik `dashboards.desk_id`:** **Dikerjakan 13 Desember 2026 (disetujui pemilik produk), dengan koreksi nama kolom:** tabel `dashboards` tidak punya kolom `desk_id`; hubungan satu Desk satu Dashboard disimpan di `desks.dashboard_id`, jadi indeks unik dipasang di sana (`2026_12_13_100000_add_unique_index_to_desks_dashboard_id`; kolom nullable, banyak Desk tanpa dasbor tetap boleh). Data ganda (beberapa Desk menunjuk satu Dashboard; tidak ada jalur kode yang membuatnya): Desk dengan id terkecil tetap memakai Dashboard itu, Desk lain dilepas (`dashboard_id` dikosongkan) dan dibuatkan Dashboard kosong saat dibuka; baris Dashboard dan widget tidak dihapus. Produksi kosong, jadi tidak ada urutan deploy khusus. Tes: `DesksDashboardUniqueMigrationTest`.
 
+## Temuan Verifikasi Browser Lokal (14 Desember 2026)
+
+Verifikasi browser lokal dilakukan 13-14 Desember 2026 memakai SQLite sementara (bukan MySQL dev/staging): 17 butir lulus, 4 butir tidak diuji (override kurs, aksi uang muka/kredit/balik alokasi, tampilan valas, petunjuk Rekap Pajak). Temuannya dikerjakan di branch `fix/finance-browser-verification-findings`.
+
+**Keputusan pemilik produk (14 Desember 2026, jawaban langsung):**
+
+- **D1 (form tanpa mata uang dasar):** form Sales Invoice dan Purchase Invoice tidak boleh crash bila `core_settings.default_currency_id` kosong. Form tetap terbuka dengan peringatan "Atur mata uang dasar di pengaturan perusahaan terlebih dahulu" (kunci `core.form.base_currency_missing`). Alasan: lingkungan baru atau uji bisa belum punya mata uang dasar, dan layar yang crash tidak memberi petunjuk apa pun.
+- **D2 (tampilan jumlah alokasi Payment Entry):** jumlah alokasi tampil 2 desimal, tetapi isian tetap menerima sampai 4 desimal, dan nilai yang disimpan dan dikirim tidak berubah. Diterapkan lewat prop opsional `minDecimalScale` pada `NumberInput` (default perilaku lama, pemakai lain tidak berubah). Tombol "Penuh" mengisi nilai sisa apa adanya dan tampil 2 desimal. Alasan: "11.100,0000" membingungkan, sedangkan presisi 4 desimal tetap diperlukan untuk kurs. Spek diubah: `design.md` Payment Entry fase 4 (butir "Jumlah alokasi").
+- **D3 (menu profil):** "Manage Account" dan "Log out" pada menu profil diterjemahkan lewat kunci `core.form.manage_account` dan `core.form.log_out` (id: Kelola Akun, Keluar). Alasan: teks Inggris tertulis langsung di kode, tidak mengikuti bahasa pengguna.
+
+**Perbaikan bug tanpa keputusan baru:**
+
+- **B1:** ringkasan Payment Entry tidak lagi menampilkan kunci mentah saat "Belum dialokasikan" nol (teks perlakuan `none` tidak dirender).
+- **B2:** route data `branch.active` (lookup, command search) selalu dijawab 403 JSON `no_usable_branch` apa pun headernya; sebelumnya klien tanpa header JSON bisa menerima halaman HTML. Keputusan M-4 PR 408 tidak berubah.
+- **B3:** halaman detail User tidak lagi meminta prop `relationPanels`, karena `User` memakai trait DataTable tetapi bukan turunan `AppModelsModel` (sebelumnya 500 dan panel Koneksi menggantung).
+- **B6:** label kolom Sales/Purchase Invoice yang hilang dilengkapi (id dan en; ada tes yang memastikan semua kolom dialog Pilih Kolom punya label); `canCancel` disembunyikan dari dialog sebagai metadata framework; angka pada dialog dan panel Faktur Pajak mengikuti pola angka perusahaan (cadangan 2 desimal bila kosong), bukan locale browser; lebar minimum kolom "Alokasikan". Teks "()" pada perkiraan Faktur Pajak berasal dari data uji tanpa kode mata uang, bukan bug kode.
+- **B7:** toast "Berhasil" tidak lagi ganda; reload deferred-props setelah visit utama tidak membuat loading/sukses kedua.
+
 ## Penyimpangan dan Usulan Perubahan Spec
 
 Lima butir berikut: DV-A dan DV-B disahkan, DV-C diterima, DV-D disetujui opsi (a) pada 2026-11-03, DV-E disetujui 2026-11-04. DV-C diterima sebagai bentuk usulan; keputusan penanganan per bug disetujui 2026-11-03 (lihat Keputusan Penanganan per Bug). Teks spec yang terdampak (Requirement 3.2, 3.5, 4, dan 7.3) sudah disesuaikan pada tanggal perubahan masing-masing.

@@ -43,6 +43,31 @@ describe("NumberInput", () => {
     expect(screen.getByRole("textbox")).toHaveValue("1,234,567.00");
   });
 
+  it("minDecimalScale: tampil 2 desimal tetapi tetap menerima dan mengirim 4 desimal", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(
+      <NumberInput
+        value={11100}
+        decimalScale={4}
+        minDecimalScale={2}
+        onValueChange={onValueChange}
+      />,
+    );
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveValue("11,100.00");
+
+    await user.clear(input);
+    await user.type(input, "5000.1234");
+    await user.tab();
+
+    expect(input).toHaveValue("5,000.1234");
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      5000.1234,
+      expect.objectContaining({ float: 5000.1234 }),
+    );
+  });
+
   it("value null/undefined menghasilkan input kosong", () => {
     renderInput(<NumberInput value={null} />);
     expect(screen.getByRole("textbox")).toHaveValue("");

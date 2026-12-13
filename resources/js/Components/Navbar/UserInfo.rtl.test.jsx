@@ -7,6 +7,10 @@ vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
 }));
 
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key }),
+}));
+
 window.route = (name, id) => `${name}/${id}`;
 
 import UserInfo from "./UserInfo";
@@ -57,8 +61,10 @@ describe("UserInfo", () => {
     // Link (lihat resources/js/Components/Link.jsx) merender <button> tanpa
     // atribut href -- bukan <a>. route() dipanggil untuk resolve URL saja.
     expect(
-      screen.getByText("Manage Account").closest("button"),
+      screen.getByText("core.form.manage_account").closest("button"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Log out").closest("button")).toBeInTheDocument();
+    expect(
+      screen.getByText("core.form.log_out").closest("button"),
+    ).toBeInTheDocument();
   });
 });

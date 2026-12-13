@@ -41,6 +41,7 @@ function roundHalfUp(value, scale) {
  * @param {string} [options.groupSeparator] pemisah ribuan; default `,`
  * @param {string} [options.decimalSeparator] pemisah desimal; default `.`
  * @param {number} [options.decimalScale] jumlah desimal; bila `undefined`, desimal dipertahankan apa adanya
+ * @param {number} [options.minDecimalScale] hanya tampilan: nol di ujung desimal dibuang sampai tersisa sekian digit (mis. 2 dengan `decimalScale` 4 => `11.100,00`, `5.000,1234`); default tidak aktif
  * @param {string} [options.prefix] teks di depan angka; default `""`
  * @param {string} [options.suffix] teks di belakang angka; default `""`
  * @param {boolean} [options.allowNegativeValue] izinkan tanda minus; default `true`
@@ -57,6 +58,7 @@ export function formatNumber(value, options = {}) {
     groupSeparator = ",",
     decimalSeparator = ".",
     decimalScale,
+    minDecimalScale,
     prefix = "",
     suffix = "",
     allowNegativeValue = true,
@@ -90,6 +92,12 @@ export function formatNumber(value, options = {}) {
   if (decimalScale !== undefined && decimalScale !== null) {
     const rounded = roundHalfUp(absValue, decimalScale);
     [integerStr, fractionStr = ""] = rounded.split(".");
+    if (minDecimalScale !== undefined && minDecimalScale !== null) {
+      const min = Math.max(0, Math.min(minDecimalScale, decimalScale));
+      while (fractionStr.length > min && fractionStr.endsWith("0")) {
+        fractionStr = fractionStr.slice(0, -1);
+      }
+    }
   } else {
     // Pertahankan desimal apa adanya, hindari notasi ilmiah.
     const plain = absValue.toLocaleString("en-US", {

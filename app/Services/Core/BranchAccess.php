@@ -284,17 +284,20 @@ final class BranchAccess {
      * pemilik produk 13 Desember 2026, sisa SEC-19): halaman (GET) menampilkan pemberitahuan, permintaan lain dijawab 403.
      * Yang tetap terbuka: login dan keluar (di luar middleware ini), profil sendiri, notifikasi, changelog, buku panduan,
      * dan Ticket Helpdesk (dikecualikan dari aturan cabang).
+     *
+     * @param  bool  $dataEndpoint  true untuk route data non-halaman (lookup, command search): selalu dijawab 403 JSON, apa pun
+     *                              header permintaannya, agar klien tanpa header Accept/X-Requested-With tidak menerima HTML.
      */
-    public static function rejectWhenNoUsableBranch(Request $request): void {
+    public static function rejectWhenNoUsableBranch(Request $request, bool $dataEndpoint = false): void {
         $user = $request->user();
         if (! $user instanceof User || self::isExemptFromNoUsableBranchRule($request, $user) || ! self::hasNoUsableBranchOnce($request, $user)) {
             return;
         }
 
-        if ($request->header('X-Inertia') && $request->isMethodSafe()) {
+        if (! $dataEndpoint && $request->header('X-Inertia') && $request->isMethodSafe()) {
             throw new NoUsableBranchException(Inertia::render('Core/NoActiveBranch')->toResponse($request));
         }
-        if (! $request->isMethodSafe() || $request->expectsJson() || $request->ajax() || $request->header('X-Inertia')) {
+        if ($dataEndpoint || ! $request->isMethodSafe() || $request->expectsJson() || $request->ajax() || $request->header('X-Inertia')) {
             throw new NoUsableBranchException(response()->json(['code' => 'no_usable_branch', 'message' => self::requestLocaleMessage($request, 'noActiveBranchMessage')], 403));
         }
 

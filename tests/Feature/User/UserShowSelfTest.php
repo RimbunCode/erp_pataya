@@ -110,4 +110,16 @@ class UserShowSelfTest extends TestCase {
         $this->assertArrayNotHasKey('branches', $page['props']);
         $this->assertArrayNotHasKey('branches', $page['props']['user']);
     }
+
+    /**
+     * Regresi: User memakai trait DataTable tetapi bukan turunan AppModelsModel; panel relasi dulu dimuat lewat partial
+     * reload dan melempar TypeError (500) sehingga panel Koneksi tertahan di "Memuat...". Kini propnya tidak dikirim sama sekali.
+     */
+    public function test_relation_panels_prop_is_not_sent_for_user(): void {
+        $page = $this->getPage(false, false);
+
+        $this->assertArrayNotHasKey('relationPanels', $page['props']);
+        $this->assertNotContains('relationPanels', $page['deferredProps']['relationPanels'] ?? []);
+        $this->assertArrayNotHasKey('relationPanels', $page['deferredProps']);
+    }
 }
