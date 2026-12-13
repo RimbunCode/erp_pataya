@@ -118,6 +118,22 @@ describe("Finances JournalVouchers Form", () => {
     );
   });
 
+  it("akun kontrol piutang/utang/uang muka disaring dari pilihan akun", () => {
+    usePageMock.mockReturnValue({
+      props: {
+        minorUnit: 2,
+        controlAccountIds: ["ctl-1", "ctl-2"],
+        preferences: { default_number_format: "#,###.##" },
+      },
+    });
+    render(<Harness />);
+
+    expect(screen.getAllByTestId("account-link-model")[0]).toHaveAttribute(
+      "data-filters",
+      JSON.stringify({ is_group: false, id: { notIn: ["ctl-1", "ctl-2"] } }),
+    );
+  });
+
   it("indikator berubah seimbang dan tidak seimbang secara waktu nyata", async () => {
     const user = userEvent.setup();
     render(

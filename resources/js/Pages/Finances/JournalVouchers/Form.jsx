@@ -15,8 +15,13 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import useMoneyFormat from "@/Pages/Finances/Journals/useMoneyFormat";
 
-// Akun grup dan akun nonaktif tidak dapat diposting JournalService.
-const ACCOUNT_FILTERS = { is_group: false };
+// Akun grup dan akun nonaktif tidak dapat diposting JournalService. Akun kontrol piutang/utang/uang muka juga tidak
+// ditawarkan (keputusan pemilik produk 13 Desember 2026): hanya dokumen sistem yang boleh memposting ke sana.
+function accountFilters(controlAccountIds) {
+  return controlAccountIds.length > 0
+    ? { is_group: false, id: { notIn: controlAccountIds } }
+    : { is_group: false };
+}
 
 /**
  * Indikator seimbang waktu nyata: ikon dan teks (tidak bergantung pada warna saja). Perhitungan memakai minor unit
@@ -94,9 +99,12 @@ export function BalanceIndicator({ items, minorUnit }) {
  * Kolom tabel baris voucher. Tepat satu sisi yang bernilai: mengisi debit mengosongkan kredit dan sebaliknya.
  * @param {(key: string) => string} t
  * @param {number} minorUnit
+ * @param {string[]} [controlAccountIds] id akun kontrol yang disaring dari pilihan akun
  * @returns {object[]}
  */
-export function buildVoucherItemColumns(t, minorUnit) {
+export function buildVoucherItemColumns(t, minorUnit, controlAccountIds = []) {
+  const filters = accountFilters(controlAccountIds);
+
   return [
     {
       name: "account",
@@ -110,7 +118,7 @@ export function buildVoucherItemColumns(t, minorUnit) {
               "finances.journalVoucher.columns.account.placeholder",
             )}
             value={value}
-            filters={ACCOUNT_FILTERS}
+            filters={filters}
             onValueChange={(account) => setData("account", account)}
             {...attributes}
           />
@@ -181,11 +189,13 @@ export function buildVoucherItemColumns(t, minorUnit) {
 
 export default function Form() {
   const { t } = useLaravelReactI18n();
-  const minorUnit = usePage().props?.minorUnit ?? 2;
+  const { props } = usePage();
+  const minorUnit = props?.minorUnit ?? 2;
+  const controlAccountIds = props?.controlAccountIds;
   const { data, setData, disabled } = useFormPage();
   const columns = useMemo(
-    () => buildVoucherItemColumns(t, minorUnit),
-    [t, minorUnit],
+    () => buildVoucherItemColumns(t, minorUnit, controlAccountIds ?? []),
+    [t, minorUnit, controlAccountIds],
   );
 
   return (

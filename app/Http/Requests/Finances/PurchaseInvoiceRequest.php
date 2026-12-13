@@ -144,6 +144,15 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array {
+        return [
+            'supplier.id.required' => __('finances/purchaseInvoice.errors.supplier_required'),
+        ];
+    }
+
+    /**
      * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
      * menang dan `tax` dibuang.
      */
