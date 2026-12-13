@@ -131,6 +131,8 @@ return [
         'tax_invoice_ppnbm_amount'      => 'PPnBM Faktur Pajak',
     ],
     'errors' => [
+        'submit_not_draft'  => 'Faktur Penjualan yang sudah diajukan tidak dapat diajukan lagi.',
+        'update_not_draft'  => 'Faktur Penjualan yang sudah diajukan tidak dapat diubah.',
         'customer_required' => 'Pelanggan wajib dipilih; faktur tanpa pelanggan tidak dapat disimpan atau diajukan karena buku piutang/utang harus cocok dengan sub-ledger.',
     ],
 ];

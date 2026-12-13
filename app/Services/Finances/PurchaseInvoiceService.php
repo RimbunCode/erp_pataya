@@ -261,8 +261,26 @@ class PurchaseInvoiceService implements SubmitableService {
         app(FinanceBranchAccess::class)->assertCanActOn($purchaseInvoice, 'status', __('finances/purchaseInvoice.validation.branch_forbidden'));
     }
 
+    /**
+     * Keputusan pemilik produk 13 Desember 2026: faktur yang sudah diposting tidak boleh diubah atau diajukan ulang lewat
+     * update/submit biasa; hanya draft yang boleh. Status dibaca ulang dengan kunci baris di dalam transaksi pemanggil, jadi
+     * update atau submit yang mendahului dan sudah mengubah status tidak ditimpa. Kunci tidak menutup jendela singkat antara
+     * commit submit dan perubahan status oleh alur approval (transaksi terpisah). Perubahan atas faktur terkirim hanya lewat amend.
+     *
+     * @param  string  $messageKey  `update_not_draft` atau `submit_not_draft`
+     */
+    private function assertDraft(Model $purchaseInvoice, string $messageKey = 'update_not_draft'): void {
+        $locked = PurchaseInvoice::query()->withoutGlobalScopes()->whereKey($purchaseInvoice->getKey())->lockForUpdate()->first();
+        if ($locked === null || ! in_array(FormStatus::DRAFT, (array) $locked->status, true)) {
+            throw ValidationException::withMessages([
+                'status' => __("finances/purchaseInvoice.errors.{$messageKey}"),
+            ]);
+        }
+    }
+
     public function update(Model $purchaseInvoice, array $data): Model {
         $this->assertBranch($purchaseInvoice);
+        $this->assertDraft($purchaseInvoice);
         // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang. Satu-satunya jalur yang boleh mengganti
         // cabang draft adalah hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026),
         // dinilai di sini oleh service sendiri; tanpa referensi bercabang cabang tersimpan tetap.
@@ -355,6 +373,13 @@ class PurchaseInvoiceService implements SubmitableService {
             throw ValidationException::withMessages(['supplier.id' => __('finances/purchaseInvoice.errors.supplier_required')]);
         }
         DB::beginTransaction();
+        try {
+            $this->assertDraft($purchaseInvoice, 'submit_not_draft');
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
+        }
 
         $purchaseInvoice->update([
             'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),
