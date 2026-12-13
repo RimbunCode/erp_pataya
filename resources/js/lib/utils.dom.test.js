@@ -20,6 +20,7 @@ import {
 describe("isMetaAppendColumn", () => {
   it("mengenali kolom meta append", () => {
     expect(isMetaAppendColumn({ name: "route" })).toBe(true);
+    expect(isMetaAppendColumn({ name: "canCancel" })).toBe(true);
     expect(isMetaAppendColumn({ name: "canDelete" })).toBe(true);
   });
 
