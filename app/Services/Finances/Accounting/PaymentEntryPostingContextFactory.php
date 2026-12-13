@@ -6,6 +6,7 @@ use App\Enums\AccountRole;
 use App\Enums\FormStatus;
 use App\Enums\PostingDocumentType;
 use App\Exceptions\Finances\InvalidAllocationException;
+use App\Exceptions\Finances\NoExchangeRateException;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
@@ -115,7 +116,9 @@ final class PaymentEntryPostingContextFactory {
      * dari kolom `account_paid_from_id`/`account_paid_to_id` pilihan pengguna (bukan Metode Pembayaran maupun profil),
      * tanpa pihak dan dokumen. `amounts['transfer_base']` = jumlah x kurs entri dalam mata uang dasar (dibulatkan ke
      * minor unit); transfer valas membawa jumlah asing dan kurs yang sama pada kedua baris (`controlForeign`), sehingga
-     * kedua sisi sama persis dan tidak ada selisih kurs.
+     * kedua sisi sama persis dan tidak ada selisih kurs. Bila mata uang rekening tujuan berbeda dari rekening asal (T-4a), sisi debit
+     * memakai `transfer_destination_base` (jumlah diterima x kurs master tujuan) dan jumlah asing tujuan sendiri, dan selisih nilai
+     * dasar kedua sisi dibukukan rule ke `fx_gain`/`fx_loss`.
      *
      * @throws InvalidAllocationException bila kurs mata uang asing kosong
      */
@@ -134,20 +137,62 @@ final class PaymentEntryPostingContextFactory {
             }
         }
 
+        $amounts            = ['transfer_base' => Decimal::roundHalfUp(Decimal::multiply($amount, $rate), $minorUnit)];
+        $flags              = ['payment_type' => 'internal_transfer', 'paymentable_kind' => null];
+        $destinationForeign = null;
+        $transfers          = app(InternalTransferAccounts::class);
+        if ($transfers->isCrossCurrency($payment->account_paid_to_id, $currency)) {
+            [$destinationBase, $destinationForeign] = $this->crossCurrencyDestination($payment, $transfers, $baseCurrency, $minorUnit);
+            $amounts['transfer_destination_base']   = $destinationBase;
+            $flags['transfer_cross_currency']       = true;
+        }
+
         return new PostingContext(
             documentType: PostingDocumentType::PaymentEntry,
             sourceType: $payment->getMorphClass(),
             sourceId: (string) $payment->getKey(),
             transactionDate: $date,
             branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($payment, $date),
-            amounts: ['transfer_base' => Decimal::roundHalfUp(Decimal::multiply($amount, $rate), $minorUnit)],
-            flags: ['payment_type' => 'internal_transfer', 'paymentable_kind' => null],
+            amounts: $amounts,
+            flags: $flags,
             controlForeign: $isForeign ? new ForeignAmount($currency, $amount, $rate, $payment->exchange_rate_id === null ? null : (string) $payment->exchange_rate_id) : null,
             pinnedAccounts: array_filter([
                 PaymentEntryRule::TRANSFER_SOURCE      => $payment->account_paid_from_id === null ? null : (string) $payment->account_paid_from_id,
                 PaymentEntryRule::TRANSFER_DESTINATION => $payment->account_paid_to_id === null ? null : (string) $payment->account_paid_to_id,
             ], static fn (?string $id): bool => $id !== null),
+            destinationForeign: $destinationForeign,
         );
+    }
+
+    /**
+     * Sisi tujuan transfer lintas mata uang (T-4a, 13 Desember 2026): jumlah diterima x kurs master mata uang tujuan pada hari
+     * dokumen (`FxEngine`; kurs kebalikan dibagi apa adanya), dibulatkan ke minor unit mata uang dasar. Selisihnya terhadap nilai
+     * dasar sisi asal dibukukan `PaymentEntryRule` sebagai selisih kurs.
+     *
+     * @return array{0: string, 1: ForeignAmount|null} [nilai dasar sisi tujuan, jumlah asing tujuan (null bila tujuan mata uang dasar)]
+     *
+     * @throws InvalidAllocationException bila jumlah diterima kosong atau bernilai nol, atau kurs master tujuan tidak ada
+     */
+    private function crossCurrencyDestination(PaymentEntry $payment, InternalTransferAccounts $transfers, string $baseCurrency, int $minorUnit): array {
+        $destination = (string) $transfers->destinationCurrency($payment->account_paid_to_id);
+        $received    = Decimal::normalize($payment->transfer_received_amount ?? 0);
+        if (Decimal::compare($received, '0') <= 0) {
+            throw InvalidAllocationException::withMessages([InternalTransferAccounts::RECEIVED_FIELD => __('finances/paymentEntry.errors.transfer_received_required')]);
+        }
+
+        try {
+            $conversion = $transfers->convertReceived($received, $destination, $payment->date ?? now());
+        } catch (NoExchangeRateException) {
+            throw InvalidAllocationException::withMessages(['account_paid_to' => __('finances/paymentEntry.errors.transfer_destination_rate_missing')]);
+        }
+
+        $base = Decimal::roundHalfUp($conversion->amount, $minorUnit);
+        if (Decimal::compare($base, '0') <= 0) {
+            throw InvalidAllocationException::withMessages([InternalTransferAccounts::RECEIVED_FIELD => __('finances/paymentEntry.errors.transfer_received_required')]);
+        }
+        $foreign = $destination === $baseCurrency ? null : new ForeignAmount($destination, $received, $conversion->rate, $conversion->exchangeRateId);
+
+        return [$base, $foreign];
     }
 
     /**

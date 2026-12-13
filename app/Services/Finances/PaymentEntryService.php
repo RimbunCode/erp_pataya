@@ -4,10 +4,12 @@ namespace App\Services\Finances;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Enums\JournalStatus;
 use App\Events\Core\DocumentSubmitted;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
@@ -26,6 +28,7 @@ use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Traits\HasDefaultDelete;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -52,8 +55,11 @@ class PaymentEntryService implements SubmitableService {
         $data['account_paid_to_id']   = $isTransfer ? ($data['account_paid_to']['id'] ?? null) : null;
         $data['account_paid_from_id'] = $isTransfer ? ($data['account_paid_from']['id'] ?? null) : null;
         unset($data['account_paid_to'], $data['account_paid_from']);
+        $transferAccounts = app(InternalTransferAccounts::class);
+        // Jumlah diterima hanya berarti untuk transfer lintas mata uang (T-4a, 13 Desember 2026); selain itu selalu null.
+        $data[InternalTransferAccounts::RECEIVED_FIELD] = $isTransfer && $transferAccounts->isCrossCurrency($data['account_paid_to_id'], $data['currency_code']) ? ($data[InternalTransferAccounts::RECEIVED_FIELD] ?? null) : null;
         if ($isTransfer) {
-            app(InternalTransferAccounts::class)->assert($data['account_paid_from_id'], $data['account_paid_to_id'], $data['currency_code']);
+            $transferAccounts->assert($data['account_paid_from_id'], $data['account_paid_to_id'], $data['currency_code'], $data[InternalTransferAccounts::RECEIVED_FIELD], $data['date'] ?? null);
         }
         $data['exchange_rate'] = $data['exchange_rate'] ?? 1;
         // Alasan hanya disimpan bila kursnya memang menimpa master (Task 10).
@@ -364,7 +370,7 @@ class PaymentEntryService implements SubmitableService {
             throw ValidationException::withMessages(['payment_type' => __('finances/paymentEntry.errors.internal_transfer_party')]);
         }
 
-        app(InternalTransferAccounts::class)->assert($paymentEntry->account_paid_from_id, $paymentEntry->account_paid_to_id, $paymentEntry->currency_code);
+        app(InternalTransferAccounts::class)->assert($paymentEntry->account_paid_from_id, $paymentEntry->account_paid_to_id, $paymentEntry->currency_code, $paymentEntry->transfer_received_amount, $paymentEntry->date);
     }
 
     /**
@@ -570,6 +576,10 @@ class PaymentEntryService implements SubmitableService {
                 ...array_map(fn (Model $document): array => ['status', $document::class, (string) $document->getKey()], array_values(array_filter($documents))),
             ]);
 
+            // Jurnal di periode yang ditutup keras tidak boleh dihapus (keputusan pemilik produk 13 Desember 2026); berlaku untuk
+            // semua jenis Payment Entry dan diperiksa sebelum efek apa pun.
+            $this->assertJournalPeriodsNotHardClosed($locked);
+
             // Membalik total terbayar, jadwal, dan status dokumen serta menandai alokasi `reversed` (Requirement 5.5).
             // Payment Entry yang tidak pernah diterapkan tidak mengubah apa pun. GL di-soft-delete hook `Submitable`.
             $allocationService->reverse($locked, documents: $documents);
@@ -586,6 +596,30 @@ class PaymentEntryService implements SubmitableService {
         $paymentEntry->refresh();
 
         return $result;
+    }
+
+    /**
+     * Pembatalan menghapus jurnal sumber (D-13), sehingga ditolak bila salah satu jurnalnya jatuh di periode fiskal yang
+     * ditutup keras (`hard_closed`). Periode terbuka dan `soft_closed` tidak dihalangi di sini; periode yang tidak
+     * terdefinisi juga tidak (pembatalan tidak memposting apa pun).
+     *
+     * @throws ValidationException pada field `status`
+     */
+    private function assertJournalPeriodsNotHardClosed(PaymentEntry $paymentEntry): void {
+        $dates = Journal::query()->withoutGlobalScopes()
+            ->where('source_type', $paymentEntry->getMorphClass())
+            ->where('source_id', (string) $paymentEntry->getKey())
+            ->whereIn('status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
+            ->pluck('transaction_date');
+
+        $periods = app(FiscalPeriodService::class);
+        foreach ($dates as $date) {
+            $moment = Carbon::parse($date);
+            $period = $periods->resolve($moment);
+            if ($period !== null && $period->isHardClosed()) {
+                throw ValidationException::withMessages(['status' => __('finances/paymentEntry.errors.cancel_period_hard_closed', ['period' => $period->name, 'date' => $periods->businessDay($moment)])]);
+            }
+        }
     }
 
     public function amend(Model $model): mixed {

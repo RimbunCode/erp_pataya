@@ -73,10 +73,12 @@ final class PaymentEntryRule extends BasePostingRule {
     /**
      * Pemindahan dana antar rekening kas/bank (keputusan pemilik produk 13 Desember 2026, T-4): satu jurnal `default`
      * sebesar `amounts['transfer_base']` (mata uang dasar): debit akun tujuan, kredit akun asal; tanpa pihak, pendapatan,
-     * biaya, maupun selisih kurs (kedua sisi memakai kurs entri yang sama). Kedua akun dipilih pengguna pada dokumen,
+     * biaya, maupun selisih kurs bila kedua sisi memakai kurs entri yang sama. Kedua akun dipilih pengguna pada dokumen,
      * bukan dipetakan profil, sehingga konteks mematok keduanya lewat `pinnedAccounts` pada peran `transfer_destination`
      * dan `transfer_source` (peran khusus dokumen ini, bukan bagian `AccountRole`). Transfer valas membawa jumlah asing
-     * (`controlForeign`) pada kedua baris.
+     * (`controlForeign`) pada kedua baris. Transfer lintas mata uang (T-4a, bendera `transfer_cross_currency`): sisi debit memakai
+     * `amounts['transfer_destination_base']` dan jumlah asing tujuan (`destinationForeign`); selisih nilai dasar kedua sisi
+     * dibukukan ke `fx_gain`/`fx_loss`.
      *
      * @return list<RoleJournalDraft>
      */
@@ -86,9 +88,22 @@ final class PaymentEntryRule extends BasePostingRule {
             return [];
         }
 
-        return [new RoleJournalDraft('default', [
-            RoleLine::debit(self::TRANSFER_DESTINATION, (string) $amount, foreign: $ctx->controlForeign),
+        $cross       = (bool) $ctx->flag('transfer_cross_currency', false);
+        $destination = $cross ? BigDecimal::of((string) ($ctx->amounts['transfer_destination_base'] ?? '0')) : $amount;
+        $lines       = [
+            RoleLine::debit(self::TRANSFER_DESTINATION, (string) $destination, foreign: $cross ? $ctx->destinationForeign : $ctx->controlForeign),
             RoleLine::credit(self::TRANSFER_SOURCE, (string) $amount, foreign: $ctx->controlForeign),
-        ])];
+        ];
+
+        // Selisih nilai dasar kedua sisi (transfer lintas mata uang, T-4a) adalah satu-satunya selisih kurs jurnal ini:
+        // sisi debit lebih besar = untung (kredit `fx_gain`), lebih kecil = rugi (debit `fx_loss`).
+        $difference = $destination->minus($amount);
+        if ($difference->isPositive()) {
+            $lines[] = RoleLine::credit(AccountRole::FxGain, (string) $difference);
+        } elseif ($difference->isNegative()) {
+            $lines[] = RoleLine::debit(AccountRole::FxLoss, (string) $difference->abs());
+        }
+
+        return [new RoleJournalDraft('default', $lines)];
     }
 }
