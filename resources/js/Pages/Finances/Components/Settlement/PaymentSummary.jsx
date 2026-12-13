@@ -43,9 +43,11 @@ export default function PaymentSummary({
           <dt>{t(`${LABEL}.unallocated`)}</dt>
           <dd>
             {amount(summary.unallocated, currency)}{" "}
-            <span className="text-muted-foreground">
-              {t(`${LABEL}.treatment.${summary.treatment}`)}
-            </span>
+            {summary.treatment && summary.treatment !== "none" && (
+              <span className="text-muted-foreground">
+                {t(`${LABEL}.treatment.${summary.treatment}`)}
+              </span>
+            )}
           </dd>
           <dt>{t(`${LABEL}.estimated_fx`)}</dt>
           <dd>{amount(summary.total_realized_fx, baseCurrency)}</dd>
