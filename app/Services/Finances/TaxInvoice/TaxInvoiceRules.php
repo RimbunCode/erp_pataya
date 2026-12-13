@@ -106,7 +106,7 @@ final class TaxInvoiceRules {
     }
 
     /**
-     * Tanggal Faktur Pajak pengganti: tanggal pembuatan pengganti di Coretax (PER-11/PJ/2025 Pasal 48 ayat 5), jadi tidak
+     * Tanggal Faktur Pajak pengganti: tanggal pembuatan pengganti di Coretax (PER-11/PJ/2025 Pasal 48 ayat 5, menurut sumber sekunder), jadi tidak
      * sebelum tanggal Faktur Pajak yang diganti (`$replacedDay`, `Y-m-d`) dan tidak sesudah hari ini. Batas "tidak sebelum
      * tanggal faktur" milik Faktur Pajak normal tidak berlaku (U-FP-18, 14 Desember 2026).
      *

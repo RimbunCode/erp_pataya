@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Finances;
 
 use App\Models\Finances\SalesInvoice;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
 use Illuminate\Contracts\Validation\ValidationRule;
 
@@ -22,13 +23,22 @@ class SalesTaxInvoiceReplaceRequest extends SalesTaxInvoiceRequest {
         ];
     }
 
+    protected function beforeMinimumMessageKey(): string {
+        return 'finances/taxInvoice.errors.date_before_replaced';
+    }
+
     /**
-     * Tanggal Faktur Pajak yang akan diganti. Bila sasaran belum dapat ditentukan, tidak ada batas bawah di sini; service
-     * menolaknya dengan pesan keadaan (`tax_invoice`).
+     * Tanggal Faktur Pajak yang akan diganti. Bila sasaran belum dapat ditentukan, atau berada pada faktur lintas amend yang
+     * tidak boleh disentuh pengguna (izin hanya-milik-sendiri), tidak ada batas bawah di sini sehingga tanggalnya tidak
+     * terbaca lewat pesan galat; service menolaknya dengan pesan keadaan (`tax_invoice`).
      */
     protected function minimumDate(SalesInvoice $invoice): ?string {
-        $entry = app(SalesInvoiceTaxInvoiceService::class)->replacementTarget($invoice)['entry'];
+        $target = app(SalesInvoiceTaxInvoiceService::class)->replacementTarget($invoice);
+        $other  = $target['invoice'];
+        if ($other !== null && $other->getKey() !== $invoice->getKey() && ! FinancePermission::allows(SalesInvoice::class, 'issue_tax_invoice', $other)) {
+            return '0001-01-01';
+        }
 
-        return $entry?->tax_invoice_date?->toDateString() ?? '0001-01-01';
+        return $target['entry']?->tax_invoice_date?->toDateString() ?? '0001-01-01';
     }
 }

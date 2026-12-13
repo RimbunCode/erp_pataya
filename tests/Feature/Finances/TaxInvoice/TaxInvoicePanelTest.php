@@ -118,5 +118,6 @@ class TaxInvoicePanelTest extends TestCase {
 
         $this->assertTrue($panel['can_replace']);
         $this->assertSame('010.000-26.00000001', $panel['replace_target']['serial_number']);
+        $this->assertSame('2026-12-05', $panel['replace_min_date']);
     }
 }

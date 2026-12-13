@@ -120,7 +120,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 9. THE `amendExcludedColumns()` kedua model SHALL mengecualikan keenam kolom Faktur Pajak (akibat langsung, bukan pilihan).
 10. THE aksi SHALL tidak ditawarkan pada faktur retur (U-FP-5). WHEN faktur yang sudah ber-Faktur Pajak diretur, THE data Faktur Pajak faktur asal SHALL tidak berubah; pengurangan PPN tampil sebagai sebab "retur" di Rekap Pajak.
 11. THE faktur berstatus `returned` tanpa Faktur Pajak SHALL tetap boleh dicatat, dengan DPP/PPN dari faktur asal utuh (U-FP-4).
-12. THE tanggal Faktur Pajak pengganti SHALL adalah tanggal pembuatan pengganti di Coretax (PER-11/PJ/2025 Pasal 48 ayat 5): bawaan hari ini (zona waktu perusahaan), tidak sebelum tanggal Faktur Pajak yang diganti, dan tidak sesudah hari ini. Pelanggaran ditolak 422 pada `tax_invoice_date` (request dan service). Batas "tidak sebelum tanggal faktur" Requirement 1.2 tidak berlaku untuk pengganti (U-FP-18, diputuskan 14 Desember 2026).
+12. THE tanggal Faktur Pajak pengganti SHALL adalah tanggal pembuatan pengganti di Coretax (PER-11/PJ/2025 Pasal 48 ayat 5, menurut sumber sekunder): bawaan hari ini (zona waktu perusahaan), tidak sebelum tanggal Faktur Pajak yang diganti, dan tidak sesudah hari ini. Pelanggaran ditolak 422 pada `tax_invoice_date` (request dan service). Batas "tidak sebelum tanggal faktur" Requirement 1.2 tidak berlaku untuk pengganti (U-FP-18, diputuskan 14 Desember 2026).
 13. WHEN nomor pengganti dan nomor yang diganti sama-sama 17 digit setelah tanda baca dibuang, THE dialog pengganti SHALL memperingatkan (tidak menolak; server tetap menerima) bila 13 digit terakhir berbeda ATAU kode status (digit 3 sampai 4) tidak lebih besar dari kode status yang diganti. Kode transaksi (digit 1 sampai 2) tidak diperiksa. Perhitungan di sisi klien lewat fungsi murni `replacementSerialWarnings`; tanpa peringatan bila salah satu nomor bukan 17 digit (U-FP-18).
 14. THE batas waktu penggantian SHALL tidak divalidasi (ERP tidak tahu status SPT); dialog pengganti hanya memuat keterangan informatif: catat pengganti sesudah status Coretax menjadi Amended (pembeli sudah menyetujui) (U-FP-18).
 
@@ -185,8 +185,8 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 | U-FP-15 | Task 15 | Tetap terpisah, sesudah spek ini. Sesuai rekomendasi. **Status 11 Desember 2026:** dikerjakan sesudah spek ini selesai (Fase 5 Task 15, U-5-57) |
 | U-FP-16 | Periode tertutup | Tetap boleh. Sesuai rekomendasi |
 | U-FP-17 | Kode transaksi bawaan | 01. Sesuai rekomendasi |
-| U-FP-19 | Masa pajak pengganti pada faktur hasil amend | **Diputuskan 14 Desember 2026:** dibiarkan seperti sekarang, tanpa peringatan; lihat "Keputusan U-FP-19" |
 | U-FP-18 | Tanggal, masa, dan nomor Faktur Pajak pengganti | **Diputuskan 14 Desember 2026:** lihat "Keputusan U-FP-18" (tanggal = tanggal pembuatan di Coretax, masa mengikuti yang diganti, nomor unik dipertahankan dengan peringatan, batas waktu tidak divalidasi). Menggantikan rekomendasi sementara A |
+| U-FP-19 | Masa pajak pengganti pada faktur hasil amend | **Diputuskan 14 Desember 2026:** dibiarkan seperti sekarang, tanpa peringatan; lihat "Keputusan U-FP-19" |
 
 ## Keputusan U-FP-18 (14 Desember 2026): tanggal, masa, dan nomor Faktur Pajak pengganti
 
