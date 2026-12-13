@@ -17,6 +17,7 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
@@ -287,16 +288,30 @@ class GlPostingStatusController extends Controller {
         );
     }
 
+    /**
+     * Total jurnal stok Purchase Invoice = Σ `stock_gl_value` baris, nilai yang dicatat saat approve dari penilaian stok
+     * yang benar-benar dilakukan faktur ini (ALUR-1, baris receipt di luar PO, item bebas; ALUR-2 bernilai 0 karena
+     * receipt yang datang kemudian yang menilai dan menjurnalnya). Tidak dihitung ulang dari jumlah baris faktur, sebab
+     * itu menjurnal stok kedua kali oleh faktur dan receipt (Finance Fase 4, keputusan pemilik produk 13 Desember 2026).
+     * Retur tidak menjurnal stok. Faktur lama (disetujui sebelum nilai ini dicatat) tidak punya nilai baris: totalnya 0,
+     * dicatat sebagai `Log::warning`, dan jurnal stok-nya perlu dikoreksi manual bila memang ada.
+     */
     private function recalcPurchaseInvoiceStockGL(PurchaseInvoice $pi): float {
-        $total = 0;
-        foreach ($pi->items as $item) {
-            $poItem = $item->purchaseOrderItem;
-            if (! $poItem || $pi->return_against_id) {
-                continue;
-            }
-            $total += $item->baseNetRate($pi) * (float) $item->quantity;
+        if ($pi->return_against_id) {
+            return 0.0;
         }
 
-        return $total;
+        $values = PurchaseInvoiceItem::query()
+            ->where('purchase_invoice_id', $pi->id)
+            ->pluck('stock_gl_value')
+            ->filter(fn ($value) => $value !== null);
+
+        if ($values->isEmpty() && $pi->items()->exists()) {
+            Log::warning('Percobaan ulang GL Purchase Invoice: nilai jurnal stok per baris tidak tercatat (faktur lama), jurnal stok tidak dibuat.', [
+                'purchase_invoice_id' => $pi->id,
+            ]);
+        }
+
+        return (float) $values->sum(fn ($value) => (float) $value);
     }
 }
