@@ -1,4 +1,4 @@
-import { useForm } from "@inertiajs/react";
+import { useForm, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Button } from "@/Components/ui/button";
@@ -64,6 +64,7 @@ function DialogForm({ mode, url, data, onClose }) {
     tax_invoice_date: existing?.tax_invoice_date ?? data.default_date ?? "",
     ...(config.withReason ? { reason: "" } : {}),
   });
+  const numberFormat = usePage().props.preferences?.default_number_format;
   const estimate = data.estimate;
   const target = data.replace_target;
 
@@ -102,8 +103,8 @@ function DialogForm({ mode, url, data, onClose }) {
         >
           <p>
             {t("finances.taxInvoice.dialog.estimate", {
-              dpp: formatAmount(estimate.dpp),
-              ppn: formatAmount(estimate.ppn),
+              dpp: formatAmount(estimate.dpp, numberFormat),
+              ppn: formatAmount(estimate.ppn, numberFormat),
               currency: estimate.currency_code ?? "",
             })}
           </p>
@@ -111,8 +112,8 @@ function DialogForm({ mode, url, data, onClose }) {
             <p>
               {t("finances.taxInvoice.dialog.estimate_base", {
                 currency: estimate.base_currency_code ?? "",
-                dpp: formatAmount(estimate.dpp_base),
-                ppn: formatAmount(estimate.ppn_base),
+                dpp: formatAmount(estimate.dpp_base, numberFormat),
+                ppn: formatAmount(estimate.ppn_base, numberFormat),
               })}
             </p>
           )}

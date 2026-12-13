@@ -12,7 +12,7 @@ function Note({ children, role = "status" }) {
   );
 }
 
-function ActiveSummary({ active, t }) {
+function ActiveSummary({ active, t, numberFormat }) {
   return (
     <dl
       className="grid grid-cols-2 gap-x-4 gap-y-1 px-1 py-1 text-sm md:grid-cols-5"
@@ -40,19 +40,23 @@ function ActiveSummary({ active, t }) {
         <dt className="text-muted-foreground">
           {t("finances.taxInvoice.panel.columns.dpp")}
         </dt>
-        <dd className="tabular-nums">{formatAmount(active.dpp_amount)}</dd>
+        <dd className="tabular-nums">
+          {formatAmount(active.dpp_amount, numberFormat)}
+        </dd>
       </div>
       <div>
         <dt className="text-muted-foreground">
           {t("finances.taxInvoice.panel.columns.ppn")}
         </dt>
-        <dd className="tabular-nums">{formatAmount(active.ppn_amount)}</dd>
+        <dd className="tabular-nums">
+          {formatAmount(active.ppn_amount, numberFormat)}
+        </dd>
       </div>
     </dl>
   );
 }
 
-function HistoryTable({ rows, t }) {
+function HistoryTable({ rows, t, numberFormat }) {
   return (
     <div className="overflow-x-auto px-1 py-1">
       <table className="w-full text-sm" data-testid="tax-invoice-history">
@@ -106,10 +110,10 @@ function HistoryTable({ rows, t }) {
               </td>
               <td className="px-3 py-2">{row.tax_invoice_date}</td>
               <td className="px-3 py-2 tabular-nums">
-                {formatAmount(row.dpp_amount)}
+                {formatAmount(row.dpp_amount, numberFormat)}
               </td>
               <td className="px-3 py-2 tabular-nums">
-                {formatAmount(row.ppn_amount)}
+                {formatAmount(row.ppn_amount, numberFormat)}
               </td>
               <td className="px-3 py-2">{row.reason}</td>
             </tr>
@@ -128,7 +132,8 @@ function HistoryTable({ rows, t }) {
  */
 export default function TaxInvoicePanel({ isNew = false }) {
   const { t } = useLaravelReactI18n();
-  const panel = usePage().props.taxInvoice;
+  const { taxInvoice: panel, preferences } = usePage().props;
+  const numberFormat = preferences?.default_number_format;
 
   if (isNew || !panel) {
     return null;
@@ -151,13 +156,19 @@ export default function TaxInvoicePanel({ isNew = false }) {
           </Note>
         )}
         {panel.active ? (
-          <ActiveSummary active={panel.active} t={t} />
+          <ActiveSummary
+            active={panel.active}
+            t={t}
+            numberFormat={numberFormat}
+          />
         ) : (
           !panel.legacy_serial && (
             <Note>{t("finances.taxInvoice.panel.none")}</Note>
           )
         )}
-        {history.length > 0 && <HistoryTable rows={history} t={t} />}
+        {history.length > 0 && (
+          <HistoryTable rows={history} t={t} numberFormat={numberFormat} />
+        )}
       </div>
     </FormPageContent>
   );

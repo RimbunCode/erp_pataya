@@ -212,6 +212,24 @@ describe("setupInertiaToast", () => {
       expect(toastMock.error).toHaveBeenCalledTimes(2);
     });
 
+    it("reload deferred-props setelah visit utama tidak memunculkan toast sukses kedua", () => {
+      getHandler("start")({
+        detail: { visit: { url: "/foo", method: "post" } },
+      });
+      vi.advanceTimersByTime(400);
+      getHandler("success")({ detail: { page: { props: {} } } });
+      expect(toastMock.update).toHaveBeenCalledTimes(1);
+
+      getHandler("start")({
+        detail: { visit: { url: "/foo", deferredProps: true } },
+      });
+      vi.advanceTimersByTime(400);
+      getHandler("success")({ detail: { page: { props: {} } } });
+
+      expect(toastMock).toHaveBeenCalledTimes(1); // hanya loading toast visit utama
+      expect(toastMock.update).toHaveBeenCalledTimes(1);
+    });
+
     it("start dengan deferredProps TIDAK mereset shownErrorSignature", () => {
       getHandler("start")({ detail: { visit: { url: "/foo" } } });
       getHandler("error")({ detail: { errors: { a: ["x"] } } });
