@@ -130,4 +130,7 @@ return [
         'tax_invoice_ppn_amount'        => 'PPN Faktur Pajak',
         'tax_invoice_ppnbm_amount'      => 'PPnBM Faktur Pajak',
     ],
+    'errors' => [
+        'customer_required' => 'Pelanggan wajib dipilih; faktur tanpa pelanggan tidak dapat disimpan atau diajukan karena buku piutang/utang harus cocok dengan sub-ledger.',
+    ],
 ];

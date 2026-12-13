@@ -354,6 +354,10 @@ class SalesInvoiceService implements SubmitableService {
     public function submit(Model $salesInvoice): mixed {
         $this->assertBranch($salesInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($salesInvoice);
+        // Keputusan pemilik produk 13 Desember 2026: faktur wajib punya customer; buku piutang/utang harus cocok dengan sub-ledger.
+        if (blank($salesInvoice->customer_id)) {
+            throw ValidationException::withMessages(['customer.id' => __('finances/salesInvoice.errors.customer_required')]);
+        }
         DB::beginTransaction();
 
         $salesInvoice->update([

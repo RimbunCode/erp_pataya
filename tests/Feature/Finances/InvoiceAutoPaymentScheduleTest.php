@@ -21,6 +21,8 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
@@ -66,8 +68,22 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         app(SettingsService::class)->update(CoreSetting::class, ['timezone' => $timezone]);
     }
 
+    /**
+     * Pelanggan/pemasok minimal (faktur wajib punya pihak, keputusan 13 Desember 2026); tanpa factory karena tabel
+     * `suppliers` bersarang dan `countries` tidak di-seed (negara dibuat seperlunya).
+     *
+     * @param  'customers'|'suppliers'  $table
+     */
+    private function makeParty(string $table): string {
+        $id = (string) Str::ulid();
+        DB::table('countries')->insertOrIgnore(['code' => 'ID', 'name' => 'Indonesia', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table($table)->insert(['id' => $id, 'name' => "Pihak {$id}", 'country_id' => 'ID', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
     private function draftSalesInvoice(string $date): SalesInvoice {
-        return $this->makeSalesInvoice($this->receivable, $this->sales, ['date' => $date, 'status' => [FormStatus::DRAFT], 'amount' => 2200]);
+        return $this->makeSalesInvoice($this->receivable, $this->sales, ['date' => $date, 'status' => [FormStatus::DRAFT], 'amount' => 2200, 'customer_id' => $this->makeParty('customers')]);
     }
 
     private function draftPurchaseInvoice(string $date): PurchaseInvoice {
@@ -76,6 +92,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
             'expanse_head_account_id' => $this->expense->id,
             'credit_account_id'       => $this->payable->id,
             'purchase_order_id'       => $this->purchaseOrder->id,
+            'supplier_id'             => $this->makeParty('suppliers'),
             'branch_id'               => $this->branch->id,
             'status'                  => [FormStatus::DRAFT],
             'amount'                  => 2200,
@@ -486,5 +503,31 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $this->submitSales($invoice);
 
         $this->assertSame(['2027-01-09'], $this->dueDays($invoice));
+    }
+
+    public function test_submit_refuses_a_sales_invoice_without_a_customer(): void {
+        $invoice = $this->draftSalesInvoice('2026-10-01');
+        $invoice->forceFill(['customer_id' => null])->save();
+
+        try {
+            $this->submitSales($invoice->fresh());
+            $this->fail('Faktur penjualan tanpa pelanggan harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('customer.id', $exception->errors());
+        }
+        $this->assertSame(0, $invoice->paymentSchedules()->count());
+    }
+
+    public function test_submit_refuses_a_purchase_invoice_without_a_supplier(): void {
+        $invoice = $this->draftPurchaseInvoice('2026-10-01');
+        $invoice->forceFill(['supplier_id' => null])->save();
+
+        try {
+            $this->submitPurchase($invoice->fresh());
+            $this->fail('Faktur pembelian tanpa pemasok harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('supplier.id', $exception->errors());
+        }
+        $this->assertSame(0, $invoice->paymentSchedules()->count());
     }
 }

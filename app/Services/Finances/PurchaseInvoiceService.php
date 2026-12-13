@@ -348,6 +348,10 @@ class PurchaseInvoiceService implements SubmitableService {
     public function submit(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
+        // Keputusan pemilik produk 13 Desember 2026: faktur wajib punya supplier; buku piutang/utang harus cocok dengan sub-ledger.
+        if (blank($purchaseInvoice->supplier_id)) {
+            throw ValidationException::withMessages(['supplier.id' => __('finances/purchaseInvoice.errors.supplier_required')]);
+        }
         DB::beginTransaction();
 
         $purchaseInvoice->update([

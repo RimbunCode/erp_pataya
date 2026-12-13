@@ -174,6 +174,15 @@ class SalesInvoiceRequest extends BaseFormRequest {
      * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
      * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
      */
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array {
+        return [
+            'customer.id.required' => __('finances/salesInvoice.errors.customer_required'),
+        ];
+    }
+
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {
