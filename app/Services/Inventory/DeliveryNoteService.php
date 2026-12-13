@@ -257,6 +257,19 @@ class DeliveryNoteService implements SubmitableService {
             }
         }
 
+        // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
+        // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal. Dilakukan sebelum
+        // mutasi apa pun supaya penolakan tidak meninggalkan efek samping, dan sebelum kunci stok: urutan kunci sama dengan
+        // pembatalan dokumen (dokumen lalu stok) sehingga tidak saling tunggu.
+        if ($returnAgainst) {
+            $returnErrors = $this->collectReturnErrors($deliveryNote, $returnAgainst, $items);
+            if ($returnErrors !== []) {
+                DB::rollBack();
+
+                throw ValidationException::withMessages(['items' => $returnErrors]);
+            }
+        }
+
         // Preload all needed stocks in one query to avoid N+1
         /** @var Collection<string, Stock> $stocks */
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
@@ -273,18 +286,6 @@ class DeliveryNoteService implements SubmitableService {
             DB::rollBack();
 
             throw ValidationException::withMessages(['items' => $stockErrors]);
-        }
-
-        // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
-        // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal. Dilakukan sebelum
-        // mutasi apa pun supaya penolakan tidak meninggalkan efek samping.
-        if ($returnAgainst) {
-            $returnErrors = $this->collectReturnErrors($deliveryNote, $returnAgainst, $items);
-            if ($returnErrors !== []) {
-                DB::rollBack();
-
-                throw ValidationException::withMessages(['items' => $returnErrors]);
-            }
         }
 
         // Retur ke gudang yang belum punya baris stok: buat barisnya (satuan dasar barang, antrean kosong),
@@ -452,6 +453,11 @@ class DeliveryNoteService implements SubmitableService {
                     // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO.
                     $stock->save();
                 } else {
+                    // Pengurangan reservasi terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar
+                    // pembatalan mengembalikan persis itu (bukan seluruh kuantitas baris).
+                    $held     = (float) (((array) ($stock->details['reservations'] ?? []))[$toReference->code] ?? 0);
+                    $released = min((float) $quantity, $held);
+                    $item->update(['reservation_released' => $released]);
                     $stock->updateDetails('decrement', 'reservations', $toReference->code, $quantity);
                 }
                 $stock->refresh();
@@ -562,6 +568,7 @@ class DeliveryNoteService implements SubmitableService {
         $originStatus = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
         if ($origin === null
             || $origin->return_against_id !== null
+            || ! \in_array(FormStatus::DELIVERED->value, $originStatus, true)
             || \in_array(FormStatus::CANCELED->value, $originStatus, true)) {
             $errors[] = __('inventory/deliveryNote.return_origin_not_returnable');
         }

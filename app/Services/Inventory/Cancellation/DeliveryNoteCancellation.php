@@ -35,8 +35,11 @@ use Illuminate\Validation\ValidationException;
  * berubah. Pembalikan retur memakai jejak penerapan (`StockReturnApplications`); pembalikan pengiriman maju memakai
  * `valuation_rates` baris (layer yang diambil saat approve).
  *
- * Batas yang diketahui: baris sewa aset (efek `AssetRentalDeliveryApproved`/`AssetRentalReturnApproved`) tidak dibalik di sini;
- * penjualan aset dibalik `DeliveryNoteService::reverseAssetSales`.
+ * Keputusan pemilik produk 13 Desember 2026: dokumen yang memuat baris sewa aset (pengiriman atau retur sewa), atau retur yang
+ * memuat baris aset/jasa AssetService, DITOLAK dibatalkan (efek aset tidak dibalik di sini); penjualan aset dibalik
+ * `DeliveryNoteService::reverseAssetSales`. Pemeriksaan "faktur aktif" memakai baris Sales Order yang sama dengan baris dokumen
+ * (SI yang menagih baris itu lewat Delivery Note lain ikut memblokir: batas yang diketahui). Pengiriman dari Internal Order atau
+ * baris bebas tidak dapat dikaitkan ke Sales Invoice sehingga tidak ada pemeriksaan faktur untuknya.
  */
 final class DeliveryNoteCancellation {
     public function __construct(private readonly StockReturnApplications $applications) {}
@@ -117,6 +120,8 @@ final class DeliveryNoteCancellation {
             ->get();
         $header = $deliveryNote->referenceable;
 
+        $this->assertNoAssetEffects($items, $isReturn);
+
         $isReturn ? $this->reverseReturn($deliveryNote, $items, $header) : $this->reverseDelivery($deliveryNote, $items, $header);
 
         if ($header !== null) {
@@ -133,15 +138,13 @@ final class DeliveryNoteCancellation {
 
         foreach ($items as $item) {
             if ($item->asset_id) {
-                // Penjualan aset: `sold_quantity` dibalik `reverseAssetSales`; baris sewa tidak dibalik (batas yang diketahui).
-                if (! $this->isRentalLine($item)) {
-                    $this->adjustSource($item, -(float) $item->quantity);
-                }
+                // Penjualan aset: `sold_quantity` dibalik `reverseAssetSales`; baris sewa sudah ditolak `assertNoAssetEffects`.
+                $this->adjustSource($item, -(float) $item->quantity);
 
                 continue;
             }
 
-            $this->adjustSource($item, -(float) $item->quantity);
+            $source = $this->adjustSource($item, -(float) $item->quantity);
             if (! $this->movesStock($item)) {
                 continue;
             }
@@ -157,8 +160,16 @@ final class DeliveryNoteCancellation {
                 'quantity'    => $stock->quantity + $quantity,
                 'stock_queue' => StockQueue::restore((array) ($stock->stock_queue ?? []), array_values((array) ($item->valuation_rates ?? [])), (float) ($stock->rented_quantity ?? 0)),
             ]);
-            if ($reservation && filled($item->referenceable_id)) {
-                $stock->updateDetails('increment', 'reservations', $header->code, $quantity);
+            $restore = 0.0;
+            if ($reservation && $source !== null) {
+                // Persis jumlah reservasi yang dilepas saat approve (null = dokumen lama: seluruh kuantitas), dibatasi sisa
+                // pesanan sesudah pembatalan ini supaya reservasi tidak melebihi yang masih harus dikirim.
+                $released  = $item->reservation_released === null ? $quantity : (float) $item->reservation_released;
+                $remaining = max(0.0, (float) $source->quantity - (float) $source->delivered_quantity) * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+                $restore   = min($released, $remaining);
+            }
+            if ($restore > 0) {
+                $stock->updateDetails('increment', 'reservations', $header->code, $restore);
             } else {
                 $stock->save();
             }
@@ -201,10 +212,14 @@ final class DeliveryNoteCancellation {
                 return $layer;
             }, $application->layers);
 
+            $available       = array_sum(array_map(static fn (array $layer): float => (float) $layer['quantity'], $state[$stock->id]['queue']));
             [$queue, $short] = StockQueue::remove($state[$stock->id]['queue'], $layers);
             $state[$stock->id]['quantity'] -= (float) $application->stock_quantity;
             $state[$stock->id]['queue'] = $queue;
-            if ($short > 0.000001 || $state[$stock->id]['quantity'] < -0.000001) {
+            if ($short > 0.000001 && $available + 0.000001 >= array_sum(array_column($layers, 'quantity'))) {
+                // Stok masih ada, tetapi layer retur sudah berubah (mis. dinilai Purchase Invoice): bukan barang terpakai.
+                $errors[] = __('inventory/deliveryNote.cancel_return_layer_changed');
+            } elseif ($short > 0.000001 || $state[$stock->id]['quantity'] < -0.000001) {
                 $errors[] = __('inventory/deliveryNote.cancel_return_stock_used');
             }
             if ($reservation && (float) $application->source_quantity > 0 && filled($byLine->get($application->return_item_id)?->referenceable_id)) {
@@ -263,13 +278,29 @@ final class DeliveryNoteCancellation {
     }
 
     /** Ubah `delivered_quantity` baris sumber (SO/IO) sebesar `$delta`, di bawah kunci barisnya, tidak kurang dari nol. */
-    private function adjustSource(DeliveryNoteItem $item, float $delta): void {
+    private function adjustSource(DeliveryNoteItem $item, float $delta): ?Model {
         if (blank($item->referenceable_id) || ! $item->referenceable) {
-            return;
+            return null;
         }
 
         $source = $item->referenceable::query()->whereKey($item->referenceable_id)->lockForUpdate()->first();
         $source?->update(['delivered_quantity' => max(0.0, round((float) $source->delivered_quantity + $delta, 6))]);
+
+        return $source;
+    }
+
+    /**
+     * Keputusan pemilik produk 13 Desember 2026: pembatalan ditolak bila dokumen memuat efek aset yang tidak dibalik service
+     * ini: baris sewa aset (pengiriman maupun retur sewa) dan, pada dokumen retur, baris aset atau jasa AssetService.
+     *
+     * @param  Collection<int, DeliveryNoteItem>  $items
+     */
+    private function assertNoAssetEffects(Collection $items, bool $isReturn): void {
+        foreach ($items as $item) {
+            if (($item->asset_id && ($isReturn || $this->isRentalLine($item))) || ($isReturn && $this->isAssetServiceLine($item))) {
+                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_blocked_by_asset_rental')]);
+            }
+        }
     }
 
     /** Reservasi stok dipulihkan hanya bila pesanannya masih berlaku: pembatalan pesanan sudah melepas reservasinya. */

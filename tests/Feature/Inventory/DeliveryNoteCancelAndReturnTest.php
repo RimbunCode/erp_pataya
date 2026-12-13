@@ -5,6 +5,7 @@ namespace Tests\Feature\Inventory;
 use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
+use App\Models\Asset\Asset;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\SalesInvoice;
@@ -22,6 +23,7 @@ use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Sales\SalesSetting;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -363,6 +365,76 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->assertMessage('date', fn () => $this->service->cancel($note->fresh()));
         $this->assertEqualsWithDelta(7.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancel_restores_only_the_reservation_that_was_released_and_never_more_than_the_open_order(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => 50]);
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
+        // Reservasi 20 dipecah: pesanan 10 saja yang dicadangkan.
+        $this->stockOf($fixture)->updateDetails('decrement', 'reservations', $order->code, 10);
+        $source = $this->orderItem($order, $fixture, 10);
+
+        [$first]  = $this->deliver($order, $fixture, $source, 6);
+        [$second] = $this->deliver($order, $fixture, $source, 6);
+        $this->assertEqualsWithDelta(0.0, (float) ($this->stockOf($fixture)->details['reservations'][$order->code] ?? 0), 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) DB::table('delivery_note_items')->where('delivery_note_id', $second->id)->value('reservation_released'), 0.0001);
+
+        $this->service->cancel($first->fresh());
+
+        // Sisa pesanan 4, bukan 6 (jumlah yang dikirim DN pertama).
+        $this->assertEqualsWithDelta(4.0, (float) $this->stockOf($fixture)->details['reservations'][$order->code], 0.0001);
+        $this->assertEqualsWithDelta(6.0, (float) $source->fresh()->delivered_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancel_does_not_invent_a_reservation_when_the_delivery_warehouse_had_none(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $source  = $this->orderItem($order, $fixture, 10);
+        [$note]  = $this->deliver($order, $fixture, $source, 4);
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+        $this->assertSame([[10.0, 6.0]], $this->queueOf($fixture));
+
+        $this->service->cancel($note->fresh());
+
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+        $this->assertSame([[10.0, 10.0]], $this->queueOf($fixture));
+        $this->assertSame([], (array) ($this->stockOf($fixture)->details['reservations'] ?? []));
+    }
+
+    #[Test]
+    public function cancel_is_rejected_for_a_rental_asset_line_and_for_a_return_with_asset_lines(): void {
+        $customer = Customer::query()->create(['name' => 'Pelanggan', 'is_disabled' => false]);
+        $order    = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now(), 'customer_id' => $customer->id, 'created_by_id' => $this->user->id, 'is_rent' => true]);
+        $fixture  = $this->stocked([['rate' => 10, 'quantity' => 1]]);
+        $source   = SalesOrderItem::create(['sales_order_id' => $order->id, 'item_id' => $fixture['variant']->id, 'quantity' => 1, 'price' => 0]);
+        $asset    = Asset::factory()->create();
+
+        $note = $this->note($order);
+        $line = $this->line($note, $fixture, 1, $source);
+        DB::table('delivery_note_items')->where('id', $line->id)->update(['asset_id' => $asset->id]);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DELIVERED->value])]);
+
+        $this->assertMessage('status', fn () => $this->service->cancel($note->fresh()));
+        $this->assertNotContains(FormStatus::CANCELED, $note->fresh()->status);
+    }
+
+    #[Test]
+    public function approving_a_return_against_a_document_that_is_not_delivered_is_rejected(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $source  = $this->orderItem($order, $fixture, 10);
+        $origin  = $this->note($order);
+        $line    = $this->line($origin, $fixture, 4, $source);
+
+        $return = $this->note($order, $origin);
+        $this->line($return, $fixture, 1, $source, $line);
+
+        $this->assertMessage('items', fn () => $this->approve($return));
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $line->fresh()->returned_quantity, 0.0001);
     }
 
     private function enforceClosedPeriod(string $date): void {

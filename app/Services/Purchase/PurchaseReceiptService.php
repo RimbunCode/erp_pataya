@@ -494,7 +494,7 @@ class PurchaseReceiptService implements SubmitableService {
                         'referenceable_type'         => PurchaseReceipt::class,
                         'referenceable_id'           => $purchaseReceipt->id,
                         'is_valuated'                => true,
-                        'transaction_date'           => now(),
+                        'transaction_date'           => $purchaseReceipt->date ?? now(),
                     ]);
 
                     // 3. Patch queue entry terakhir dengan sle_id
@@ -543,7 +543,7 @@ class PurchaseReceiptService implements SubmitableService {
                         'referenceable_type'         => PurchaseReceipt::class,
                         'referenceable_id'           => $purchaseReceipt->id,
                         'is_valuated'                => false,
-                        'transaction_date'           => now(),
+                        'transaction_date'           => $purchaseReceipt->date ?? now(),
                     ]);
 
                     // 3. Patch queue entry terakhir dengan sle_id
@@ -586,7 +586,7 @@ class PurchaseReceiptService implements SubmitableService {
                     'referenceable_type'         => PurchaseReceipt::class,
                     'referenceable_id'           => $purchaseReceipt->id,
                     'is_valuated'                => false,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $purchaseReceipt->date ?? now(),
                 ]);
 
                 // 3. Patch queue entry terakhir dengan sle_id
@@ -651,6 +651,7 @@ class PurchaseReceiptService implements SubmitableService {
         $originStatus = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
         if ($origin === null
             || $origin->return_against_id !== null
+            || ! \in_array(FormStatus::RECEIVED->value, $originStatus, true)
             || \in_array(FormStatus::CANCELED->value, $originStatus, true)) {
             $errors[] = __('purchase/purchaseReceipt.validation.return_origin_not_returnable');
         }
@@ -739,7 +740,11 @@ class PurchaseReceiptService implements SubmitableService {
      *  - berdiri sendiri: tidak menyentuh PO.
      */
     private function recordFulfilment(PurchaseReceiptItem $item, ?PurchaseOrderItem $poItem, ?PurchaseOrderItem $replacedItem, Stock $stock, float $quantity, PurchaseOrder $purchaseOrder): void {
+        // Pengurangan `incomings` terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar pembatalan
+        // mengembalikan persis itu.
         if ($poItem) {
+            $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
+            $item->update(['incoming_released' => min($quantity, $held)]);
             $stock->updateDetails('decrement', 'incomings', $purchaseOrder->code, $quantity);
             $poItem->increment('received_quantity', $quantity);
 
@@ -749,7 +754,7 @@ class PurchaseReceiptService implements SubmitableService {
         if ($replacedItem) {
             $replacedQuantity = (float) $item->replaced_quantity;
             $replacedItem->increment('received_quantity', $replacedQuantity);
-            $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder);
+            $item->update(['incoming_released' => $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder)]);
         }
     }
 
@@ -786,17 +791,20 @@ class PurchaseReceiptService implements SubmitableService {
      * Ubah reservasi `incomings` stok milik PO Item (kuantitas dalam satuan PO Item,
      * dikonversi ke satuan dasar stok seperti saat PO di-approve).
      */
-    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder): void {
+    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder): float {
         $stock = Stock::where('item_variant_id', $poItem->item_id)
             ->where('warehouse_id', $poItem->target_warehouse_id)
             ->lockForUpdate()
             ->first();
         if (! $stock) {
-            return;
+            return 0.0;
         }
 
         $base = $quantity * ($poItem->conversion_factor ?: 1) / ($stock->conversion_factor ?: 1);
+        $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
         $stock->updateDetails($operator, 'incomings', $purchaseOrder->code, $base);
+
+        return $operator === 'decrement' ? min($base, $held) : $base;
     }
 
     /**

@@ -33,7 +33,8 @@ use Illuminate\Validation\ValidationException;
  * Dokumen yang belum pernah disetujui tidak punya efek stok, sehingga hanya statusnya yang berubah. Pembalikan retur memakai
  * jejak penerapan (`StockReturnApplications`).
  *
- * Batas yang diketahui: aset tetap yang dibuat dari baris receipt (`FixedAssetItemApproved`) tidak dibatalkan di sini.
+ * Keputusan pemilik produk 13 Desember 2026: receipt yang sudah menghasilkan aset tetap aktif (`FixedAssetItemApproved`)
+ * DITOLAK dibatalkan; asetnya harus dinonaktifkan atau dihapus lebih dulu.
  */
 final class PurchaseReceiptCancellation {
     private const float EPSILON = 0.000001;
@@ -51,49 +52,59 @@ final class PurchaseReceiptCancellation {
     }
 
     /**
-     * Nilai receipt sudah diambil Purchase Invoice yang masih aktif: receipt punya SLE bernilai (`is_valuated`) atau baris
-     * yang sudah ditagih (`billed_quantity` > 0), dan ada Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur)
-     * yang menagih PO Item atau baris receipt-nya. Penilaian di queue tidak dibalik saat faktur dibatalkan, sehingga faktur
-     * yang sudah dibatalkan tidak lagi memblokir.
+     * Ada Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur; termasuk yang masih menunggu persetujuan) yang
+     * menyentuh PO Item atau baris receipt dokumen ini, atau, untuk baris receipt berdiri sendiri, invoice item bebas pada PO
+     * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Penilaian di queue tidak dibalik saat faktur
+     * dibatalkan, sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
+     * persetujuan faktur yang bersamaan menunggu (atau sudah terlihat) sebelum pembatalan berjalan.
      */
     public function hasActiveInvoice(PurchaseReceipt $receipt): bool {
         $rows = DB::table('purchase_receipt_items')
             ->where('purchase_receipt_id', $receipt->getKey())
             ->whereNull('deleted_at')
-            ->get(['id', 'purchase_order_item_id', 'replaces_purchase_order_item_id', 'billed_quantity']);
+            ->get(['id', 'item_id', 'purchase_order_item_id', 'replaces_purchase_order_item_id']);
         if ($rows->isEmpty()) {
-            return false;
-        }
-
-        $valued = $rows->contains(fn (object $row): bool => (float) $row->billed_quantity > 0)
-            || DB::table('stock_ledger_entries')
-                ->where('referenceable_type', PurchaseReceipt::class)
-                ->where('referenceable_id', $receipt->getKey())
-                ->whereNull('deleted_at')
-                ->where('is_valuated', true)
-                ->where('quantity_change', '>', 0)
-                ->exists();
-        if (! $valued) {
             return false;
         }
 
         $orderItemIds = $rows->pluck('purchase_order_item_id')->merge($rows->pluck('replaces_purchase_order_item_id'))->filter()->unique()->values()->all();
         $receiptIds   = $rows->pluck('id')->all();
+        $freeItemIds  = $rows->filter(fn (object $row): bool => $row->purchase_order_item_id === null && $row->replaces_purchase_order_item_id === null)
+            ->pluck('item_id')->unique()->values()->all();
 
-        return DB::table('purchase_invoice_items as items')
+        $query = DB::table('purchase_invoice_items as items')
             ->join('purchase_invoices as invoices', 'invoices.id', '=', 'items.purchase_invoice_id')
             ->whereNull('items.deleted_at')
             ->whereNull('invoices.deleted_at')
             ->whereNull('invoices.canceled_at')
             ->whereNull('invoices.return_against_id')
             ->where(fn ($query) => $this->excludeInactiveStatuses($query, 'invoices.status'))
-            ->where(function ($query) use ($orderItemIds, $receiptIds): void {
+            ->where(function ($query) use ($orderItemIds, $receiptIds, $freeItemIds, $receipt): void {
                 $query->whereIn('items.purchase_receipt_item_id', $receiptIds);
                 if ($orderItemIds !== []) {
                     $query->orWhereIn('items.purchase_order_item_id', $orderItemIds);
                 }
-            })
-            ->exists();
+                if ($freeItemIds !== [] && $receipt->purchase_order_id !== null) {
+                    $query->orWhere(function ($free) use ($freeItemIds, $receipt): void {
+                        $free->whereNull('items.purchase_order_item_id')
+                            ->whereNull('items.purchase_receipt_item_id')
+                            ->whereIn('items.item_id', $freeItemIds)
+                            ->where('items.allocated_qty', '>', 0)
+                            ->where('invoices.purchase_order_id', $receipt->purchase_order_id);
+                    });
+                }
+            });
+
+        return $query->exists();
+    }
+
+    /** Ada aset tetap aktif (belum dihapus/dibatalkan) yang dibuat dari baris receipt dokumen ini. */
+    public function hasActiveFixedAsset(PurchaseReceipt $receipt): bool {
+        return DB::table('assets')
+            ->whereIn('purchase_receipt_item_id', DB::table('purchase_receipt_items')->where('purchase_receipt_id', $receipt->getKey())->select('id'))
+            ->whereNull('deleted_at')
+            ->get(['status'])
+            ->contains(fn (object $row): bool => ! \in_array(FormStatus::CANCELED->value, \is_string($row->status) ? (array) json_decode($row->status, true) : [], true));
     }
 
     /**
@@ -118,19 +129,25 @@ final class PurchaseReceiptCancellation {
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBePosted($periods->bookingDate($receipt->date ?? now()), Auth::user());
 
+        $items         = $receipt->items()->orderBy('id')->get();
+        $purchaseOrder = $receipt->purchaseOrder;
+        $stocks        = null;
+
         if (! $isReturn) {
+            // Kunci stok dulu, baru periksa faktur: persetujuan faktur menilai queue di bawah kunci stok yang sama.
+            $stocks = $this->lockStocks($items);
             if ($this->hasActiveReturn($receipt)) {
                 throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_return')]);
             }
             if ($this->hasActiveInvoice($receipt)) {
                 throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_invoice')]);
             }
+            if ($this->hasActiveFixedAsset($receipt)) {
+                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_fixed_asset')]);
+            }
         }
 
-        $items         = $receipt->items()->orderBy('id')->get();
-        $purchaseOrder = $receipt->purchaseOrder;
-
-        $isReturn ? $this->reverseReturn($receipt, $items, $purchaseOrder) : $this->reverseReceipt($receipt, $items, $purchaseOrder);
+        $isReturn ? $this->reverseReturn($receipt, $items, $purchaseOrder) : $this->reverseReceipt($receipt, $items, $purchaseOrder, $stocks);
 
         if ($purchaseOrder !== null) {
             event(new PurchaseOrderReceiveStatusRecalculationRequested($purchaseOrder));
@@ -141,9 +158,7 @@ final class PurchaseReceiptCancellation {
     /**
      * @param  Collection<int, PurchaseReceiptItem>  $items
      */
-    private function reverseReceipt(PurchaseReceipt $receipt, Collection $items, ?PurchaseOrder $purchaseOrder): void {
-        $stocks = $this->lockStocks($items);
-
+    private function reverseReceipt(PurchaseReceipt $receipt, Collection $items, ?PurchaseOrder $purchaseOrder, Collection $stocks): void {
         // Pemeriksaan dulu di memori: tiap layer receipt masih utuh di queue dan stok tidak menjadi minus.
         $state  = [];
         $errors = [];
@@ -170,9 +185,16 @@ final class PurchaseReceiptCancellation {
             }
 
             $state[$stock->id]['queue'] = $queue;
+            $before                     = (float) $state[$stock->id]['quantity'];
             $state[$stock->id]['quantity'] -= $quantity;
-            if ($present + self::EPSILON < $quantity || $state[$stock->id]['quantity'] < -self::EPSILON) {
+            $after = (float) $state[$stock->id]['quantity'];
+            // Reservasi pesanan penjualan dan unit tersewa ikut dihitung: pembatalan tidak boleh membuat stok yang
+            // tersedia menjadi kurang dari yang sudah dijanjikan.
+            $committed = (float) $stock->reserved_quantity + (float) $stock->rented_quantity;
+            if ($present + self::EPSILON < $quantity || $after < -self::EPSILON) {
                 $errors[] = __('purchase/purchaseReceipt.validation.cancel_stock_used');
+            } elseif ($after + self::EPSILON < $committed && $before + self::EPSILON >= $committed) {
+                $errors[] = __('purchase/purchaseReceipt.validation.cancel_stock_reserved');
             }
         }
         if ($errors !== []) {
@@ -195,7 +217,9 @@ final class PurchaseReceiptCancellation {
                 $poItem = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
                 $poItem?->update(['received_quantity' => max(0.0, round((float) $poItem->received_quantity - $quantity, 6))]);
                 if ($restoreIncomings && $poItem) {
-                    $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $quantity);
+                    // Persis yang dilepas saat approve (null = dokumen lama), dibatasi sisa pesanan sesudah pembatalan.
+                    $released = $item->incoming_released === null ? $quantity : (float) $item->incoming_released;
+                    $this->restoreIncoming($poItem, $released, $purchaseOrder, $stock);
                 }
 
                 continue;
@@ -207,10 +231,33 @@ final class PurchaseReceiptCancellation {
                 if ($replaced && $back > 0) {
                     $replaced->update(['received_quantity' => max(0.0, round((float) $replaced->received_quantity - $back, 6))]);
                     if ($restoreIncomings) {
-                        $this->adjustIncoming($replaced, $back, 'increment', $purchaseOrder);
+                        $this->restoreIncoming($replaced, $item->incoming_released === null ? null : (float) $item->incoming_released, $purchaseOrder, null, $back);
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Pulihkan reservasi `incomings` PO Item sebesar `$released` (satuan dasar stok; null = konversi dari `$orderQuantity`
+     * satuan PO Item), dibatasi sisa pesanan (kuantitas dikurangi diterima) sesudah pembatalan.
+     */
+    private function restoreIncoming(PurchaseOrderItem $poItem, ?float $released, PurchaseOrder $purchaseOrder, ?Stock $stock = null, float $orderQuantity = 0.0): void {
+        $stock ??= Stock::query()
+            ->where('item_variant_id', $poItem->item_id)
+            ->where('warehouse_id', $poItem->target_warehouse_id)
+            ->lockForUpdate()
+            ->first();
+        if (! $stock) {
+            return;
+        }
+
+        $factor = (float) ($poItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+        $released ??= $orderQuantity * $factor;
+        $remaining = max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
+        $restore   = min($released, $remaining);
+        if ($restore > 0) {
+            $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $restore);
         }
     }
 

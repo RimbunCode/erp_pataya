@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
@@ -124,6 +125,14 @@ class DeliveryNoteRequest extends BaseFormRequest {
     private function validateReturnRows(Validator $validator, array $rows, array $assetIds): void {
         $returnAgainstId = $this->input('return_against.id');
         if (blank($returnAgainstId)) {
+            return;
+        }
+
+        $origin = DB::table('delivery_notes')->where('id', (string) $returnAgainstId)->whereNull('deleted_at')->first(['status', 'return_against_id']);
+        $status = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
+        if ($origin === null || $origin->return_against_id !== null || ! \in_array(FormStatus::DELIVERED->value, $status, true) || \in_array(FormStatus::CANCELED->value, $status, true)) {
+            $validator->errors()->add('return_against.id', __('inventory/deliveryNote.return_origin_not_returnable'));
+
             return;
         }
 

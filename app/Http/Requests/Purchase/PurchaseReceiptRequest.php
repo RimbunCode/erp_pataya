@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Purchase;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
@@ -12,6 +13,7 @@ use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Purchase\PurchaseReceiptToleranceGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Validator;
 
 class PurchaseReceiptRequest extends BaseFormRequest {
@@ -68,6 +70,14 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             // substitusi/sisa PO Item hanya untuk receipt biasa. Yang berlaku untuk retur: baris menunjuk baris
             // receipt yang diretur (satuan sama) dan jumlahnya tidak melebihi sisa yang dapat diretur.
             if ($this->input('return_against.id')) {
+                $origin = DB::table('purchase_receipts')->where('id', (string) $this->input('return_against.id'))->whereNull('deleted_at')->first(['status', 'return_against_id']);
+                $status = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
+                if ($origin === null || $origin->return_against_id !== null || ! \in_array(FormStatus::RECEIVED->value, $status, true) || \in_array(FormStatus::CANCELED->value, $status, true)) {
+                    $validator->errors()->add('return_against.id', __('purchase/purchaseReceipt.validation.return_origin_not_returnable'));
+
+                    return;
+                }
+
                 ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), (string) $this->input('return_against.id'), 'purchase_receipt_items', 'purchase_receipt_id', '', ['unit.id' => 'item_unit_id']);
 
                 return;
