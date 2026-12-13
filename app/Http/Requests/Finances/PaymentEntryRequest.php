@@ -10,6 +10,7 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Finances\Accounting\InternalTransferAccounts;
 use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
@@ -78,6 +79,14 @@ class PaymentEntryRequest extends BaseFormRequest {
             'paymentable'       => ['nullable', ...$documentRequired, 'array', $noTransferValue],
             'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices')],
             'notes'             => ['nullable', 'string'],
+            // Akun asal dan tujuan hanya berlaku untuk `internal_transfer` (keputusan pemilik produk 13 Desember 2026, T-4);
+            // jenis lain mengabaikannya karena akunnya diisi engine. Aturannya satu titik: `InternalTransferAccounts`.
+            'account_paid_from'    => ['nullable', 'array'],
+            'account_paid_from.id' => ['nullable', 'string'],
+            'account_paid_from.*'  => ['nullable'],
+            'account_paid_to'      => ['nullable', 'array'],
+            'account_paid_to.id'   => ['nullable', 'string'],
+            'account_paid_to.*'    => ['nullable'],
             // Baris alokasi draft tanpa dokumen (Task 10). Hanya id dan jumlah; aturan alokasi diperiksa service.
             // Batas cabang faktur yang dibayar/dialokasikan ada di `after()` (`ValidatesDerivedBranch`, aturan "dapat menjangkau"
             // keputusan 11 Desember 2026), dengan galat `exists` yang seragam.
@@ -97,13 +106,29 @@ class PaymentEntryRequest extends BaseFormRequest {
     public function after(): array {
         return [
             fn (Validator $validator) => $this->checkDerivedBranch($validator, 'forPaymentEntry'),
+            fn (Validator $validator) => $this->checkTransferAccounts($validator),
             fn (Validator $validator) => $this->checkRateOverride($validator),
         ];
     }
 
+    /**
+     * Akun asal dan tujuan `internal_transfer` (T-4): wajib, berbeda, kas/bank aktif, dan bermata uang sama dengan pembayaran.
+     * Galat menempel pada field akun yang bermasalah; jenis lain tidak diperiksa.
+     */
+    private function checkTransferAccounts(Validator $validator): void {
+        if ($this->input('payment_type') !== 'internal_transfer' || $validator->errors()->hasAny(['account_paid_from', 'account_paid_from.id', 'account_paid_to', 'account_paid_to.id', 'currency.code'])) {
+            return;
+        }
+
+        $problem = app(InternalTransferAccounts::class)->problem($this->input('account_paid_from.id'), $this->input('account_paid_to.id'), $this->input('currency.code'));
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], __("finances/paymentEntry.errors.{$problem[1]}"));
+        }
+    }
+
     private function checkRateOverride(Validator $validator): void {
         if ($validator->errors()->hasAny(['payment_type', 'date', 'currency.code', 'exchange_rate', 'exchange_rate_override_reason'])
-            || ! \in_array($this->input('payment_type'), ['receive', 'pay'], true)
+            || ! \in_array($this->input('payment_type'), ['receive', 'pay', 'internal_transfer'], true)
             || ! app(PaymentSettlementSwitch::class)->isEnabled()) {
             return;
         }
@@ -116,11 +141,13 @@ class PaymentEntryRequest extends BaseFormRequest {
             $this->input('exchange_rate'),
             $this->input('exchange_rate_override_reason'),
             [
-                'payment_type'     => $this->input('payment_type'),
-                'party_type'       => $this->input('party_type'),
-                'partyable_id'     => $this->input('partyable.id'),
-                'paymentable_id'   => $this->input('paymentable.id'),
-                'allocation_lines' => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
+                'payment_type'         => $this->input('payment_type'),
+                'party_type'           => $this->input('party_type'),
+                'partyable_id'         => $this->input('partyable.id'),
+                'paymentable_id'       => $this->input('paymentable.id'),
+                'account_paid_from_id' => $this->input('payment_type') === 'internal_transfer' ? $this->input('account_paid_from.id') : null,
+                'account_paid_to_id'   => $this->input('payment_type') === 'internal_transfer' ? $this->input('account_paid_to.id') : null,
+                'allocation_lines'     => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
             ],
         );
         if ($problem !== null) {

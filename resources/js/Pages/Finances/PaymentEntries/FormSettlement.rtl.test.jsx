@@ -65,6 +65,9 @@ const stub = vi.hoisted(() => (name) => ({
   ),
 }));
 vi.mock("@/Pages/Core/CurrencyLinkModel", () => stub("currency-link"));
+vi.mock("@/Pages/Finances/Accounts/AccountLinkModel", () =>
+  stub("account-link"),
+);
 vi.mock("@/Pages/Sales/Customers/CustomerLinkModel", () =>
   stub("customer-link"),
 );
@@ -347,6 +350,8 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
       screen.getByText("Cabang pembayaran tidak boleh diakses"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("paymentable-link")).not.toBeInTheDocument();
+    // Transfer internal memilih akun asal dan tujuan, bukan dokumen yang dibayar.
+    expect(screen.getAllByTestId("account-link")).toHaveLength(2);
   });
 
   it("pihak dan mata uang dapat dipilih tanpa dokumen", () => {

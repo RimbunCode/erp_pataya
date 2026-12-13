@@ -21,7 +21,6 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Finances\Posting\AccountPanel\PostedAccountPanel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -147,17 +146,33 @@ class PostedAccountPanelDocumentsTest extends TestCase {
         $this->assertSame('no_journal', app(PostedAccountPanel::class)->build($entry->fresh())['state']);
     }
 
-    public function test_internal_transfer_payment_entry_shows_a_plain_message_without_reporting(): void {
-        Exceptions::fake();
-        $payment = $this->makePaymentEntry($this->makeUnpaidSalesInvoice(1_000_000), 100, $this->receivable, $this->cash);
-        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer']);
+    public function test_internal_transfer_payment_entry_previews_and_reads_the_two_chosen_accounts(): void {
+        $bank     = $this->makeAccount('1110', 'Bank A', 'asset', 'debit', 'bank');
+        $payment  = $this->makePaymentEntry($this->makeUnpaidSalesInvoice(1_000_000), 100, $bank, $this->cash);
+        $expected = ['transfer_source' => $bank->id, 'transfer_destination' => $this->cash->id];
+        DB::table('payment_entries')->where('id', $payment->id)->update(['payment_type' => 'internal_transfer', 'paymentable_type' => null, 'paymentable_id' => null, 'partyable_type' => null, 'partyable_id' => null]);
 
-        $result = app(PostedAccountPanel::class)->build($payment->fresh());
+        $preview = app(PostedAccountPanel::class)->build($payment->fresh());
+        $this->assertSame('preview', $preview['state']);
+        $this->assertEqualsCanonicalizing($expected, $this->accounts($preview));
+        $this->assertEqualsCanonicalizing(['Akun Asal Transfer', 'Akun Tujuan Transfer'], array_map(fn (array $row): string => $row['label'], $this->labelsInIndonesian($preview)));
 
-        $this->assertSame('error', $result['state']);
-        $this->assertFalse($result['fixable']);
-        $this->assertSame(__('finances/postedAccounts.errors.payment_type_unsupported'), $result['message']);
-        Exceptions::assertNothingReported();
+        DB::table('payment_entries')->where('id', $payment->id)->update(['status' => json_encode([FormStatus::APPROVED->value])]);
+        $recorded = app(PostedAccountPanel::class)->build($payment->fresh());
+        $this->assertSame('recorded', $recorded['state']);
+        $this->assertEqualsCanonicalizing($expected, $this->accounts($recorded));
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return list<array{label: string}>
+     */
+    private function labelsInIndonesian(array $result): array {
+        app()->setLocale('id');
+        $rows = app(PostedAccountPanel::class)->build(PaymentEntry::query()->firstOrFail())['rows'];
+        app()->setLocale('en');
+
+        return $rows;
     }
 
     public function test_delivery_note_reads_cogs_and_stock_per_line(): void {

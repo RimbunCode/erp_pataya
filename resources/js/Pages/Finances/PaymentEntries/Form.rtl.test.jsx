@@ -78,11 +78,12 @@ vi.mock("@/Pages/Core/FormPage", async () => {
 // file ini, AccountLinkModel/CurrencyLinkModel/dst semuanya wrapper tipis
 // dari Components/LinkModel.jsx 910 baris).
 function makeLinkModelStub(testId) {
-  return function LinkModelStub({ value, onValueChange, disabled }) {
+  return function LinkModelStub({ value, onValueChange, disabled, filters }) {
     return (
       <button
         type="button"
         data-testid={testId}
+        data-filters={filters ? JSON.stringify(filters) : undefined}
         disabled={disabled}
         onClick={() =>
           onValueChange?.(globalThis.__linkModelPayloads?.[testId])
@@ -954,6 +955,95 @@ describe("PaymentEntries Form", () => {
       expect(
         screen.queryByTestId("payment-method-link"),
       ).not.toBeInTheDocument();
+    });
+
+    it("akun asal dan tujuan dirender hanya saat payment_type='internal_transfer'", () => {
+      formPageState = makeFormPageState({
+        data: { payment_type: "internal_transfer" },
+      });
+      const { unmount } = render(<Form />);
+      expect(screen.getAllByTestId("account-link")).toHaveLength(2);
+      expect(
+        screen.getByText("finances.paymentEntry.transfer_account_from"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("finances.paymentEntry.transfer_account_to"),
+      ).toBeInTheDocument();
+      unmount();
+
+      formPageState = makeFormPageState({
+        data: { payment_type: "receive", party_type: "customer" },
+      });
+      render(<Form />);
+      expect(screen.queryByTestId("account-link")).not.toBeInTheDocument();
+    });
+
+    it("akun transfer valas dibatasi ke mata uang pembayaran, mata uang dasar tidak disaring", () => {
+      formPageState = makeFormPageState({
+        data: { payment_type: "internal_transfer", currency: { code: "usd" } },
+      });
+      const { unmount } = render(<Form />);
+      for (const link of screen.getAllByTestId("account-link")) {
+        expect(JSON.parse(link.dataset.filters).currency_code).toBe("usd");
+      }
+      unmount();
+
+      formPageState = makeFormPageState({
+        data: { payment_type: "internal_transfer", currency: { code: "idr" } },
+      });
+      render(<Form />);
+      for (const link of screen.getAllByTestId("account-link")) {
+        expect(JSON.parse(link.dataset.filters)).not.toHaveProperty(
+          "currency_code",
+        );
+      }
+    });
+
+    it("memilih akun asal dan tujuan mengisi account_paid_from dan account_paid_to", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      globalThis.__linkModelPayloads = { "account-link": { id: "a1" } };
+      formPageState = makeFormPageState({
+        setData,
+        data: { payment_type: "internal_transfer" },
+      });
+      render(<Form />);
+
+      const [from, to] = screen.getAllByTestId("account-link");
+      await user.click(from);
+      await user.click(to);
+
+      const [fromUpdater, toUpdater] = setData.mock.calls
+        .map(([updater]) => updater)
+        .filter((updater) => typeof updater === "function")
+        .slice(-2);
+      expect(fromUpdater({}).account_paid_from).toEqual({ id: "a1" });
+      expect(toUpdater({}).account_paid_to).toEqual({ id: "a1" });
+      delete globalThis.__linkModelPayloads;
+    });
+
+    it("mengganti jenis dari internal_transfer membuang akun asal dan tujuan", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      formPageState = makeFormPageState({ setData });
+      render(<Form />);
+
+      const trigger = document.querySelectorAll("[cmdk-root] input")[0];
+      await user.click(trigger);
+      await user.click(
+        await screen.findByText(
+          "finances.paymentEntry.columns.payment_type.options.receive",
+        ),
+      );
+
+      const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
+      const result = updater({
+        payment_type: "internal_transfer",
+        account_paid_from: { id: "a1" },
+        account_paid_to: { id: "a2" },
+      });
+      expect(result.account_paid_from).toBeNull();
+      expect(result.account_paid_to).toBeNull();
     });
 
     it("field payment_method (header) dirender saat payment_type='receive'", () => {

@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * `account_paid_from_id` mengikuti arah `payment_type` (sama dengan `PaymentEntryRule`). `receive`: ke = `cash_or_bank`,
  * dari = `receivable`; `pay`: dari = `cash_or_bank`, ke = `payable`. Jurnal pelunasan tanpa alokasi tidak menyentuh
  * piutang/utang: lawannya akun uang muka (`customer_advance`/`supplier_advance`, Finance Fase 4). Tulis senyap lewat
- * query builder (tanpa event model dan audit log), dibatasi ke dokumen ini.
+ * query builder (tanpa event model dan audit log), dibatasi ke dokumen ini. `internal_transfer` (T-4, 13 Desember 2026)
+ * tidak ditulis balik: kedua akunnya pilihan pengguna dan sudah tersimpan pada kolom itu.
  */
 final class PaymentEntryPostedAccountRecorder implements PostedAccountRecorder {
     public function documentType(): PostingDocumentType {

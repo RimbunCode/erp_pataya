@@ -20,6 +20,7 @@ import {
   splitAllocationErrors,
 } from "@/Pages/Finances/Components/Settlement/settlement";
 import { usePaymentPreview } from "@/Pages/Finances/Components/Settlement/useSettlementRequests";
+import AccountLinkModel from "@/Pages/Finances/Accounts/AccountLinkModel";
 import CurrencyLinkModel from "@/Pages/Core/CurrencyLinkModel";
 import CustomerLinkModel from "@/Pages/Sales/Customers/CustomerLinkModel";
 import DatetimePicker from "@/Components/DatetimePicker";
@@ -34,6 +35,19 @@ import { cn } from "@/lib/utils";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
+
+// Akun asal dan tujuan transfer internal: hanya akun kas atau bank yang aktif dan
+// bukan akun induk (keputusan pemilik produk 13 Desember 2026, T-4). Server
+// memeriksa ulang aturan yang sama. Pada transfer valas akun dibatasi ke mata uang
+// pembayaran; pada mata uang dasar tidak disaring (akun tanpa mata uang = dasar).
+const TRANSFER_ACCOUNT_FILTERS = {
+  account_type: { in: ["cash", "bank"] },
+  is_group: false,
+};
+const transferAccountFilters = (currencyCode, baseCurrency) =>
+  currencyCode && currencyCode !== baseCurrency
+    ? { ...TRANSFER_ACCOUNT_FILTERS, currency_code: currencyCode }
+    : TRANSFER_ACCOUNT_FILTERS;
 
 const hasPartyFields = (record) =>
   Boolean(record?.party_type || record?.partyable || record?.paymentable);
@@ -351,7 +365,7 @@ export default function Form() {
                   // server menolak bila terisi, jadi isian sisa dari jenis sebelumnya dibuang.
                   ...(val === "internal_transfer"
                     ? { partyable: null, paymentable: null }
-                    : {}),
+                    : { account_paid_from: null, account_paid_to: null }),
                   payment_method:
                     prev.payment_type != val ? null : prev.payment_method,
                   ...resetAllocations,
@@ -359,6 +373,49 @@ export default function Form() {
               }}
             />
           </FormInput>
+          {data?.payment_type === "internal_transfer" && (
+            <>
+              <FormInput
+                name="account_paid_from"
+                required
+                className="col-start-1"
+                label={t("finances.paymentEntry.transfer_account_from")}
+              >
+                <AccountLinkModel
+                  value={data.account_paid_from}
+                  filters={transferAccountFilters(
+                    data.currency?.code,
+                    default_currency_id,
+                  )}
+                  placeholder={t(
+                    "finances.paymentEntry.transfer_account_from_placeholder",
+                  )}
+                  onValueChange={(val) =>
+                    setData((prev) => ({ ...prev, account_paid_from: val }))
+                  }
+                />
+              </FormInput>
+              <FormInput
+                name="account_paid_to"
+                required
+                label={t("finances.paymentEntry.transfer_account_to")}
+              >
+                <AccountLinkModel
+                  value={data.account_paid_to}
+                  filters={transferAccountFilters(
+                    data.currency?.code,
+                    default_currency_id,
+                  )}
+                  placeholder={t(
+                    "finances.paymentEntry.transfer_account_to_placeholder",
+                  )}
+                  onValueChange={(val) =>
+                    setData((prev) => ({ ...prev, account_paid_to: val }))
+                  }
+                />
+              </FormInput>
+            </>
+          )}
           {data?.payment_type && data?.payment_type !== "internal_transfer" && (
             <FormInput
               name="payment_method"

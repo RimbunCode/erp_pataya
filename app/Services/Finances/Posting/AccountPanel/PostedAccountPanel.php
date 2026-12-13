@@ -11,6 +11,7 @@ use App\Services\Finances\Posting\PostedAccountNote;
 use App\Services\Finances\Posting\PostingService;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Lang;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -205,7 +206,7 @@ final class PostedAccountPanel {
 
             return [
                 'role'    => $row->role,
-                'label'   => AccountRole::tryFrom($row->role)?->label() ?? $row->role,
+                'label'   => AccountRole::tryFrom($row->role)?->label() ?? (Lang::has("finances/postingRole.document_roles.{$row->role}") ? __("finances/postingRole.document_roles.{$row->role}") : $row->role),
                 'lines'   => $row->lines,
                 'account' => ['id' => $row->accountId, 'number' => $account?->account_number, 'name' => $account?->account_name],
             ];

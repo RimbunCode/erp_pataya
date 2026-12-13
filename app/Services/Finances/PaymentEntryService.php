@@ -13,8 +13,10 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Accounting\InternalTransferAccounts;
 use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\AllocationAccess;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -24,6 +26,7 @@ use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use App\Traits\HasDefaultDelete;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -42,10 +45,17 @@ class PaymentEntryService implements SubmitableService {
         $data                      = [...$data, ...$this->partyColumns($data)];
         $data['payment_method_id'] = $data['payment_method']['id'] ?? null;
         // Akun tidak diterima dari input (Q-P2-23, 2026-11-22): engine yang menentukan akun, kolom dokumen dikosongkan
-        // pada create dan update draft sampai engine mencatatnya (Task 12.1).
-        $data['account_paid_to_id']   = null;
-        $data['account_paid_from_id'] = null;
-        $data['exchange_rate']        = $data['exchange_rate'] ?? 1;
+        // pada create dan update draft sampai engine mencatatnya (Task 12.1). Satu-satunya pengecualian adalah
+        // `internal_transfer` (keputusan pemilik produk 13 Desember 2026, T-4): kedua akunnya dipilih pengguna dan tidak
+        // ada peran akun untuk dipetakan, jadi diterima dari input dan diperiksa `InternalTransferAccounts`.
+        $isTransfer                   = $data['payment_type'] === 'internal_transfer';
+        $data['account_paid_to_id']   = $isTransfer ? ($data['account_paid_to']['id'] ?? null) : null;
+        $data['account_paid_from_id'] = $isTransfer ? ($data['account_paid_from']['id'] ?? null) : null;
+        unset($data['account_paid_to'], $data['account_paid_from']);
+        if ($isTransfer) {
+            app(InternalTransferAccounts::class)->assert($data['account_paid_from_id'], $data['account_paid_to_id'], $data['currency_code']);
+        }
+        $data['exchange_rate'] = $data['exchange_rate'] ?? 1;
         // Alasan hanya disimpan bila kursnya memang menimpa master (Task 10).
         $reason                                = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
         $data['exchange_rate_override_reason'] = $data['exchange_rate_source'] === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
@@ -315,7 +325,7 @@ class PaymentEntryService implements SubmitableService {
             }
 
             // Ditolak di sini juga agar pada skema persetujuan dokumen tidak menunggu persetujuan yang pasti gagal.
-            $this->assertCanBeApplied($locked);
+            $this->assertTransferCanBeApplied($locked);
             $this->assertStoredBranchAccess($locked);
             if (app(PaymentSettlementSwitch::class)->isEnabled()) {
                 app(PaymentRateOverride::class)->assertRecorded($locked);
@@ -335,23 +345,67 @@ class PaymentEntryService implements SubmitableService {
     }
 
     /**
-     * Transfer internal (pemindahan dana antar rekening) belum punya aturan jurnal (T-4), jadi tidak dapat diajukan
-     * maupun disetujui (keputusan pemilik produk 3 Desember 2026, R2-1). Draft tetap boleh disimpan dan dihapus;
-     * penolakan approver dan pembatalan tidak lewat sini.
+     * Transfer internal (pemindahan dana antar rekening; keputusan pemilik produk 13 Desember 2026, T-4) hanya dapat
+     * diajukan dan disetujui bila kedua akunnya sah dan dokumennya tidak membawa sisa pihak, dokumen yang dibayar, atau
+     * baris alokasi (draft lama sebelum R-2 yang menunggu persetujuan ditolak saat disetujui, tidak dipindahkan otomatis).
+     * Jenis lain tidak diperiksa di sini. Mengganti penolakan sementara R2-1 (3 Desember 2026).
      *
      * @throws ValidationException
      */
-    private function assertCanBeApplied(Model $paymentEntry): void {
-        if ($paymentEntry->payment_type === 'internal_transfer') {
-            throw ValidationException::withMessages([
-                'payment_type' => __('finances/paymentEntry.errors.internal_transfer_unsupported'),
-            ]);
+    private function assertTransferCanBeApplied(Model $paymentEntry): void {
+        if ($paymentEntry->payment_type !== 'internal_transfer') {
+            return;
         }
+
+        $carriesLeftovers = filled($paymentEntry->paymentable_type) || filled($paymentEntry->paymentable_id)
+            || filled($paymentEntry->partyable_type) || filled($paymentEntry->partyable_id)
+            || ! empty($paymentEntry->allocation_lines);
+        if ($carriesLeftovers) {
+            throw ValidationException::withMessages(['payment_type' => __('finances/paymentEntry.errors.internal_transfer_party')]);
+        }
+
+        app(InternalTransferAccounts::class)->assert($paymentEntry->account_paid_from_id, $paymentEntry->account_paid_to_id, $paymentEntry->currency_code);
+    }
+
+    /**
+     * Persetujuan transfer internal: tanpa dokumen yang dibayar dan tanpa alokasi, sehingga hanya status dan jurnal
+     * (debit akun tujuan, kredit akun asal) yang berubah. Baris dikunci, status dan jenis dibaca ulang, cabang dan
+     * kedua akun diperiksa ulang di bawah kunci; kegagalan apa pun (termasuk periode tertutup) menggulung seluruhnya.
+     *
+     * @throws ValidationException
+     */
+    private function approveInternalTransfer(Model $paymentEntry): mixed {
+        $result = DB::transaction(function () use ($paymentEntry) {
+            $locked = PaymentEntry::whereKey($paymentEntry->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->isApplicable($locked)) {
+                return $locked;
+            }
+            // Draft yang diubah jenisnya selagi menunggu: bukan lagi transfer internal, jangan diterapkan sebagai transfer.
+            if ($locked->payment_type !== 'internal_transfer') {
+                throw ValidationException::withMessages(['payment_type' => __('finances/paymentEntry.errors.transfer_changed')]);
+            }
+            $this->assertStoredBranchAccess($locked);
+            $this->assertTransferCanBeApplied($locked);
+            // Tanggal pembukuan = tanggal dokumen (D-21): periode tertutup ditolak sebelum efek apa pun, sebagai galat
+            // validasi pada `date` seperti dokumen lain, bukan galat server dari `JournalService`.
+            $periods = app(FiscalPeriodService::class);
+            $periods->assertDocumentDateCanBePosted($periods->bookingDate($locked->date ?? now()), Auth::user());
+
+            $this->markPaidAndPost($locked, app(PaymentSettlementSwitch::class)->isEnabled());
+
+            return $locked;
+        });
+
+        $paymentEntry->refresh();
+
+        return $result;
     }
 
     public function onApproved(Model $paymentEntry): mixed {
-        // Sebelum dokumen yang dibayar disentuh: transfer internal tidak punya dokumen itu.
-        $this->assertCanBeApplied($paymentEntry);
+        // Transfer internal tidak punya dokumen yang dibayar maupun alokasi: jalurnya sendiri (T-4, 13 Desember 2026).
+        if ($paymentEntry->payment_type === 'internal_transfer') {
+            return $this->approveInternalTransfer($paymentEntry);
+        }
         if ($paymentEntry->paymentable_type === null || $paymentEntry->paymentable_id === null) {
             return $this->approveWithoutDocument($paymentEntry);
         }

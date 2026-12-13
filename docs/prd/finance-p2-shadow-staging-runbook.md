@@ -32,7 +32,7 @@ Req 7.1 menetapkan urutan risiko menaik. Mulai dari **kelompok 1**, satu jenis p
 
 ### Batasan yang diketahui (jangan dianggap bug parity)
 
-- **Payment Entry:** parity hanya diklaim untuk *receive* atas Sales Invoice dan *pay* atas Purchase Invoice (normal). Arah retur (T-3) dan `internal_transfer` (T-4) menunggu keputusan akuntan; pada `internal_transfer` engine gagal keras dan tercatat `engine_error` (jalur lama juga gagal di `onApproved`). **Rekomendasi:** tunda `payment_entry` sampai T-3 dan T-4 diputuskan, atau pantau terpisah dan jangan hitung kedua kasus itu.
+- **Payment Entry:** parity hanya diklaim untuk *receive* atas Sales Invoice dan *pay* atas Purchase Invoice (normal). Arah retur (T-3) menunggu keputusan akuntan. `internal_transfer` (T-4) diputuskan 13 Desember 2026: engine menjurnalkannya dan jalur lama tidak pernah punya jurnal untuknya, sehingga tidak ada parity yang dibandingkan (diuji di `PaymentEntryInternalTransferTest`). **Rekomendasi:** pantau retur terpisah dan jangan hitung kasus itu.
 - **Bentuk jurnal yang dipertahankan sama persis dengan jalur lama** (T-1, T-5/T-6, T-8: scrap tanpa baris untung/rugi, consumption/transfer Stock Entry tanpa jurnal utama, biaya tambahan semua jenis, tanggal `now()`). Keputusan akuntan masih terbuka; engine tidak memperbaikinya diam-diam.
 - **Stock Entry bertotal 0 pada `on`:** tidak menyetel `have_transactions`. Pada `shadow` tidak berpengaruh.
 
@@ -82,7 +82,7 @@ Untuk **setiap** jenis dokumen:
 | `asset_scrap` | Satu scrap aset |
 | `asset_value_adjustment` | Kenaikan dan penurunan nilai |
 | `asset_disposal` | Penjualan aset dengan untung, dan dengan rugi |
-| `payment_entry` | Receive atas Sales Invoice, pay atas Purchase Invoice (retur dan `internal_transfer` di luar cakupan sampai T-3 dan T-4 diputuskan) |
+| `payment_entry` | Receive atas Sales Invoice, pay atas Purchase Invoice (retur di luar cakupan sampai T-3 diputuskan; `internal_transfer` tidak punya jurnal legacy untuk dibandingkan, T-4 diputuskan 13 Desember 2026) |
 | `purchase_receipt` | Normal dan retur, barang stok |
 | `delivery_note` | Normal dan retur |
 | `sales_invoice` | Normal, retur, berpajak, barang stok dan non-stok, berdiskon |
@@ -112,7 +112,7 @@ Laporan ke pemilik produk memuat per jenis: jumlah dokumen, hitungan per status,
 |-------|------------------|
 | Cara menyampaikan kode ke staging (cabang mana, kapan merge ke `dev-1`) | Prasyarat 1 |
 | ~~Hasil audit COA oleh akuntan (Task 1.3)~~ tidak berlaku sekarang untuk produksi (2026-12-02, pemilik produk: produksi belum punya data); dijalankan saat COA produksi dibuat, sebelum Posting Profile produksi diaktifkan | Prasyarat 3 dan 4 |
-| T-3 dan T-4 (retur Payment, `internal_transfer`) | `payment_entry` |
+| T-3 (retur Payment; T-4 `internal_transfer` diputuskan 13 Desember 2026) | `payment_entry` |
 | T-1, T-5/T-6, T-8 (bentuk jurnal legacy; T-7 sudah diperbaiki 2026-11-23) | Menilai `mismatch` yang berasal dari kesalahan bawaan jalur lama |
 | T-11 (`posted_account_id` pada item Delivery Note dan Purchase Receipt) | Task 12.1 (setelah `on`) |
 | ~~Q-P2-1 (siapa menyetujui `on`)~~ dijawab pemilik produk 2026-11-21 (pemilik produk sendiri; bagian 10) | Langkah 5 bagian 4 |

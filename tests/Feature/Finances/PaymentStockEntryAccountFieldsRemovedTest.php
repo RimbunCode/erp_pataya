@@ -14,6 +14,10 @@ use Tests\TestCase;
  * Finance Fase 2, Task 12.3 (Requirement 13.1/13.3, P-14) dan Q-P2-23 (2026-11-22) untuk Payment Entry dan Stock Entry
  * (termasuk biaya tambahan): request tidak memvalidasi kolom akun sehingga `validated()` membuangnya; akun ditentukan
  * engine. Tidak ada lagi mode `off`/`shadow` yang mewajibkan akun.
+ *
+ * Pengecualian sempit (keputusan pemilik produk 13 Desember 2026, T-4): `account_paid_from`/`account_paid_to` (beserta
+ * `.id`) pada Payment Entry divalidasi karena `internal_transfer` memakai akun pilihan pengguna; jenis `receive`/`pay`
+ * tetap dipaksa null oleh service. Semua kunci akun lain tetap tidak boleh divalidasi.
  */
 class PaymentStockEntryAccountFieldsRemovedTest extends TestCase {
     use RefreshDatabase;
@@ -23,7 +27,7 @@ class PaymentStockEntryAccountFieldsRemovedTest extends TestCase {
      */
     public static function requests(): array {
         return [
-            'payment_entry' => [PaymentEntryRequest::class, ['account_paid_to.id', 'account_paid_from.id']],
+            'payment_entry' => [PaymentEntryRequest::class, []],
             'stock_entry'   => [StockEntryRequest::class, ['difference_account.id', 'additional_costs.*.expense_account.id']],
         ];
     }
@@ -33,6 +37,14 @@ class PaymentStockEntryAccountFieldsRemovedTest extends TestCase {
     public function account_fields_are_never_validated(string $requestClass, array $accountKeys): void {
         $rules = $requestClass::create('/', 'POST')->rules();
 
+        // Payment Entry: tidak ada kunci akun lain selain dua isian transfer internal (pengecualian 13 Desember 2026).
+        $transferKeys = $requestClass === PaymentEntryRequest::class ? ['account_paid_from', 'account_paid_from.id', 'account_paid_from.*', 'account_paid_to', 'account_paid_to.id', 'account_paid_to.*'] : [];
+        foreach (array_keys($rules) as $key) {
+            if ($transferKeys !== [] && \in_array($key, $transferKeys, true)) {
+                continue;
+            }
+            $this->assertDoesNotMatchRegularExpression('/account/i', (string) $key, "{$key} tidak boleh divalidasi sehingga dibuang dari validated().");
+        }
         foreach ($accountKeys as $key) {
             $this->assertArrayNotHasKey($key, $rules, "{$key} tidak boleh divalidasi sehingga dibuang dari validated().");
         }

@@ -35,4 +35,9 @@ return [
         'unrealized_fx_loss'            => 'Rugi Selisih Kurs Belum Terealisasi',
         'retained_earnings'             => 'Laba Ditahan',
     ],
+    // Peran khusus dokumen (dipilih pengguna pada dokumen, bukan dipetakan di profil).
+    'document_roles' => [
+        'transfer_source'      => 'Akun Asal Transfer',
+        'transfer_destination' => 'Akun Tujuan Transfer',
+    ],
 ];

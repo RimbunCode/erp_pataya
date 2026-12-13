@@ -35,4 +35,9 @@ return [
         'unrealized_fx_loss'            => 'Unrealized FX Loss',
         'retained_earnings'             => 'Retained Earnings',
     ],
+    // Document-specific roles (chosen by the user on the document, not mapped in the profile).
+    'document_roles' => [
+        'transfer_source'      => 'Transfer Source Account',
+        'transfer_destination' => 'Transfer Destination Account',
+    ],
 ];
