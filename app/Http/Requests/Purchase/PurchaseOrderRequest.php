@@ -5,6 +5,7 @@ namespace App\Http\Requests\Purchase;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\NormalizesRowTaxes;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
+use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -67,7 +68,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'external_note'               => ['nullable', 'string'],
             'supplier.id'                 => ['required', new ExistsExcludingTrashed('suppliers')],
             'supplier.*'                  => ['nullable'],
-            'exchange_rate'               => ['nullable', 'numeric'],
+            'exchange_rate'               => ExchangeRateInputRules::make(),
             'currency.code'               => ['nullable', 'exists:currencies,code'],
             'currency.*'                  => ['nullable'],
             'items'                       => ['required', 'array', 'min:1'],
