@@ -20,7 +20,7 @@ import { usePage } from "@inertiajs/react";
 
 export default memo(function UserInfo() {
   const route = window.route;
-  const { _t } = useLaravelReactI18n();
+  const { t } = useLaravelReactI18n();
   const user = usePage().props.auth.user;
   const changelogCount = usePage().props.unread_changelogs_count || 0;
   const alias = user.name
@@ -90,7 +90,7 @@ export default memo(function UserInfo() {
               className="w-full"
             >
               <UserCog2 />
-              Manage Account
+              {t("core.form.manage_account")}
             </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
@@ -119,7 +119,7 @@ export default memo(function UserInfo() {
             className="w-full text-red-500 hover:text-red-500!"
           >
             <LogOut />
-            Log out
+            {t("core.form.log_out")}
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
