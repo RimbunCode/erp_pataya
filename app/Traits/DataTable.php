@@ -831,11 +831,14 @@ trait DataTable {
             // Panel relasi berkolom (spec document-relation-panels). Grup defer
             // sendiri, terpisah dari `connections` di atas: tree sidebar tetap
             // ringan dan kedua fitur bisa gagal independen. Hanya untuk turunan
-            // AppModelsModel (mis. User memakai trait ini tanpa turunan Model).
-            'relationPanels' => Inertia::defer(
-                fn () => $this instanceof Model ? app(RelationPanelService::class)->build($this) : [],
-                'relationPanels',
-            ),
+            // AppModelsModel; User memakai trait ini tanpa turunan Model, jadi
+            // tidak ada prop (dan tidak ada request tambahan) untuknya.
+            ...($this instanceof Model ? [
+                'relationPanels' => Inertia::defer(
+                    fn () => app(RelationPanelService::class)->build($this),
+                    'relationPanels',
+                ),
+            ] : []),
             'logs' => Inertia::defer(
                 fn () => Log::with('user')
                     ->where('loggable_type', static::class)

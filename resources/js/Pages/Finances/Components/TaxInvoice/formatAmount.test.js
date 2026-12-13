@@ -13,3 +13,10 @@ describe("formatAmount (Faktur Pajak)", () => {
     expect(formatAmount("abc", "#.###,##")).toBe("abc");
   });
 });
+
+describe("formatAmount tanpa pola perusahaan", () => {
+  it("memakai pola cadangan 2 desimal, tidak menampilkan semua desimal", () => {
+    expect(formatAmount(1100.123456)).toBe("1,100.12");
+    expect(formatAmount(10000, "")).toBe("10,000.00");
+  });
+});

@@ -112,26 +112,14 @@ class UserShowSelfTest extends TestCase {
     }
 
     /**
-     * Regresi: User memakai trait DataTable tetapi bukan turunan App\Models\Model; panel relasi yang dimuat lewat
-     * partial reload dulu melempar TypeError (500) sehingga panel Koneksi tertahan di "Memuat...".
+     * Regresi: User memakai trait DataTable tetapi bukan turunan AppModelsModel; panel relasi dulu dimuat lewat partial
+     * reload dan melempar TypeError (500) sehingga panel Koneksi tertahan di "Memuat...". Kini propnya tidak dikirim sama sekali.
      */
-    public function test_relation_panels_deferred_prop_resolves_to_empty_for_user(): void {
+    public function test_relation_panels_prop_is_not_sent_for_user(): void {
         $page = $this->getPage(false, false);
-        $this->assertContains('relationPanels', $page['deferredProps']['relationPanels'] ?? []);
 
-        $response = $this
-            ->withSession($this->sessionData(false, false))
-            ->withCookie('lang', 'en')
-            ->actingAs($this->authUser)
-            ->withHeaders([
-                'X-Inertia'                   => 'true',
-                'X-Inertia-Version'           => $page['version'] ?? '',
-                'X-Inertia-Partial-Component' => $page['component'],
-                'X-Inertia-Partial-Data'      => 'relationPanels',
-            ])
-            ->get(route('users.show', $this->authUser));
-
-        $response->assertOk();
-        $this->assertSame([], $response->json('props.relationPanels'));
+        $this->assertArrayNotHasKey('relationPanels', $page['props']);
+        $this->assertNotContains('relationPanels', $page['deferredProps']['relationPanels'] ?? []);
+        $this->assertArrayNotHasKey('relationPanels', $page['deferredProps']);
     }
 }
