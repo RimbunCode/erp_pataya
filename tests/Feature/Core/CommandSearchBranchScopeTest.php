@@ -242,6 +242,37 @@ class CommandSearchBranchScopeTest extends TestCase {
         $this->assertStringNotContainsString('ZQX-8001', (string) $body);
     }
 
+    public function test_record_with_branch_bound_source_needs_both_target_and_source_in_reach(): void {
+        $target      = $this->makeIn(DeliveryNote::class, $this->branchA, 'ZQX-8301');
+        $sourceOwn   = $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-8302');
+        $sourceOther = $this->makeIn(SalesOrder::class, $this->branchB, 'ZQX-8303');
+        $targetOther = $this->makeIn(DeliveryNote::class, $this->branchB, 'ZQX-8304');
+
+        $make = function (string $signature, string $title, Model $targetDoc, Model $sourceDoc): void {
+            Command::query()->create([
+                'signature'         => $signature,
+                'type'              => 'record',
+                'title'             => $title,
+                'search_text'       => strtolower($title),
+                'route_name'        => 'deliveryNotes.show',
+                'route_params'      => ['deliveryNote' => (string) $targetDoc->getKey()],
+                'target_model_type' => $targetDoc::class,
+                'target_model_id'   => (string) $targetDoc->getKey(),
+                'source_model_type' => $sourceDoc::class,
+                'source_model_id'   => (string) $sourceDoc->getKey(),
+            ]);
+        };
+        $make('record:pair:visible', 'ZQX pasangan terlihat', $target, $sourceOwn);
+        $make('record:pair:source-other', 'ZQX pasangan sumber cabang lain', $target, $sourceOther);
+        $make('record:pair:target-other', 'ZQX pasangan target cabang lain', $targetOther, $sourceOwn);
+
+        $body = (string) $this->httpAs()->getJson('/commands/search?q=' . urlencode('ZQX pasangan'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('ZQX pasangan terlihat', $body);
+        $this->assertStringNotContainsString('ZQX pasangan sumber cabang lain', $body);
+        $this->assertStringNotContainsString('ZQX pasangan target cabang lain', $body);
+    }
+
     public function test_user_without_usable_branch_gets_no_branch_documents_but_keeps_unrestricted_ones(): void {
         $this->makeIn(SalesOrder::class, $this->branchA, 'ZQX-8101');
         $customer = $this->makeIn(Customer::class, null, 'ZQX Pelanggan Bebas');
