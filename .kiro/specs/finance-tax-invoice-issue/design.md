@@ -150,3 +150,7 @@ Kunci baris tidak bisa diuji sungguhan di SQLite; yang diuji: pemeriksaan dilaku
 3. **Urutan kunci.** Pengganti lintas amend mengunci dua faktur; selalu urut id. Pemeriksaan ulang di review (Task 6).
 4. **Data dua tempat** (kolom faktur dan riwayat) bisa tidak sinkron bila ada penulis lain. Penulisnya hanya service ini (dan `assignTaxInvoice`/`recordTaxInvoice` lama yang hanya dipakai tes); `assignTaxInvoice` tidak menulis riwayat, jadi docblock-nya menyatakan tidak untuk aplikasi. Review memeriksa tidak ada pemanggil baru.
 5. **Izin baru** tidak otomatis dimiliki peran yang ada.
+
+## Perbaikan hasil review akhir (13 Desember 2026)
+
+Keputusan pemilik produk 13 Desember 2026: pengganti pada faktur hasil amend ditolak bila faktur sasaran dibuat orang lain dan izin `issue_tax_invoice` pengguna hanya milik sendiri (menggantikan pemeriksaan cabang saja untuk faktur sasaran di bagian "Alur"). `recordReplacement()` memanggil `assertTargetOwnership()` sesudah `assertBranch($target)`, memakai `FinancePermission::allows()` (mekanisme hanya-milik-sendiri yang sama dengan panel); galat 422 pada kunci `tax_invoice` (`finances/taxInvoice.errors.replace_target_not_own`). `TaxInvoicePanel` menyamakan syarat `can_replace`. Pembatalan (`markCanceled`) tidak terdampak karena sasarannya faktur yang dibuka (sudah dijaga izin rute); Purchase Invoice tidak punya pengganti.

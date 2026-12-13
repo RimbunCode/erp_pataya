@@ -80,7 +80,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 
 #### Acceptance Criteria
 
-1. THE semua aksi Faktur Pajak keluaran (catat, tandai dibatalkan, catat pengganti) SHALL memerlukan izin tambahan baru `issue_tax_invoice` pada Sales Invoice (`extraPermissions()`); aksi masukan memerlukan `record_tax_invoice` pada Purchase Invoice (U-FP-1). Izin "hanya milik sendiri" berlaku seperti aksi dokumen lain (403).
+1. THE semua aksi Faktur Pajak keluaran (catat, tandai dibatalkan, catat pengganti) SHALL memerlukan izin tambahan baru `issue_tax_invoice` pada Sales Invoice (`extraPermissions()`); aksi masukan memerlukan `record_tax_invoice` pada Purchase Invoice (U-FP-1). Izin "hanya milik sendiri" berlaku seperti aksi dokumen lain (403), dan untuk pengganti lintas amend juga berlaku pada faktur sasaran: bila dibuat orang lain, pengganti ditolak 422 pada kunci `tax_invoice` (keputusan 13 Desember 2026, bagian "Perbaikan hasil review akhir").
 2. THE aksi SHALL memakai aturan **cabang aktif** untuk aksi pada dokumen yang sudah ada, bukan aturan "dapat menjangkau" (U-FP-14): faktur yang cabangnya tidak dapat diakses dari cabang aktif dijawab 404 (`guardFinanceBranch`), dan service menolaknya lagi (`assertCanActOn`).
 3. THE service SHALL, dalam satu transaksi, mengunci baris faktur (`lockForUpdate`) dan memeriksa ulang semua syarat pada baris terkunci sebelum menulis.
 4. IF faktur sudah punya Faktur Pajak aktif saat diperiksa di dalam kunci, THEN aksi "Catat Faktur Pajak" SHALL tidak mengubah apa pun dan menjawab "Faktur Pajak sudah tercatat" (klik ganda aman).
@@ -111,6 +111,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 4. THE sistem SHALL menyediakan aksi **"Catat Faktur Pajak pengganti"**:
    - pada Sales Invoice yang punya Faktur Pajak aktif (penggantian pada faktur yang sama), ATAU
    - pada Sales Invoice hasil amend yang belum punya Faktur Pajak aktif, bila faktur pada rantai amend asalnya (`amended_from_id`) masih punya Faktur Pajak aktif.
+   Pada izin "hanya milik sendiri", pengganti lintas amend SHALL ditolak (422, kunci `tax_invoice`) bila faktur sasaran dibuat pengguna lain, dan aksinya tidak ditawarkan di layar (keputusan 13 Desember 2026).
    Isian: nomor dan tanggal dari Coretax (validasi Requirement 1.2 sampai 1.4) dan kode transaksi; alasan opsional.
 5. WHEN pengganti dicatat, THE baris riwayat yang diganti SHALL berstatus `replaced` dan tertaut ke baris baru; baris baru SHALL berjenis `replacement` (setara kode status pengganti) dan tertaut ke yang diganti. Kolom `tax_invoice_*` faktur tempat pengganti dicatat SHALL berisi pengganti (DPP/PPN dihitung ulang dari faktur itu). Bila yang diganti ada pada faktur asal (amend), kolom `tax_invoice_*` faktur asal SHALL dikosongkan.
 6. THE pengganti SHALL tidak dibuat otomatis saat amend; hanya lewat aksi Requirement 4.4.
@@ -211,3 +212,10 @@ Sesuai spek; dicatat agar reviewer berikutnya tidak menemukannya lagi.
 1. Tanggal Faktur Pajak Masukan pada prop `taxInvoice` dikembalikan ke hari bisnis zona perusahaan (`FiscalPeriodService::businessDay`), karena kolom disimpan sebagai awal hari zona perusahaan dalam zona simpan. Tanpa itu, tampilan dan isian awal dialog "ubah" mundur sehari dan bergeser setiap kali disimpan.
 2. Riwayat Faktur Pajak pada lookup generik dijaga `GuardsInvoiceChildLookup` (`$parentRelation = 'salesInvoice'`): izin `select` dan batas cabang mengikuti Sales Invoice induk, dan izin "hanya milik sendiri" ditolak untuk baris anak (keputusan 10 Desember 2026 untuk baris anak faktur).
 3. Aksi "Catat pengganti" tidak ditawarkan di layar bila faktur sasaran pada rantai amend berada di cabang yang tidak dapat dijangkau pengguna (server sudah menolaknya).
+
+## Perbaikan hasil review akhir (13 Desember 2026)
+
+Keputusan pemilik produk 13 Desember 2026 (jawaban langsung di chat: "Tolak, bila faktur asal dibuat orang lain"); menutup temuan Minor 1 review akhir (Task 6).
+
+1. Izin `issue_tax_invoice` "hanya milik sendiri" juga berlaku untuk faktur sasaran lintas amend: bila Faktur Pajak yang diganti berada pada faktur asal (bukan faktur yang sedang dibuka) dan faktur asal itu dibuat pengguna lain, aksi "Catat Faktur Pajak pengganti" SHALL ditolak dengan 422 pada kunci `tax_invoice` dan tidak menulis apa pun; layar SHALL tidak menawarkan aksi itu. Pengguna berizin penuh tidak terpengaruh. Alasan: konsisten dengan aturan izin hanya-milik-sendiri (Requirement 2.1), karena aksi itu mengubah status riwayat dan mengosongkan kolom Faktur Pajak faktur sasaran; produksi masih kosong sehingga tidak ada data yang terdampak. Mengubah Requirement 2.1 (izin "hanya milik sendiri" berlaku pada faktur yang dibuka dan faktur sasaran) dan Requirement 4.4 (syarat sasaran).
+2. Tes hanya-milik-sendiri untuk rute cancel dan replace ditambahkan (Requirement 8.2).
