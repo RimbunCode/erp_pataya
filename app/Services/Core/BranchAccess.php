@@ -2,8 +2,10 @@
 
 namespace App\Services\Core;
 
+use App\Exceptions\Core\NoUsableBranchException;
 use App\Models\Asset\Asset;
 use App\Models\Core\Branch;
+use App\Models\Helpdesk\Ticket;
 use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
@@ -253,9 +255,10 @@ final class BranchAccess {
     }
 
     /**
-     * Pengguna yang punya afiliasi cabang tetapi tidak satu pun cabang perusahaannya masih boleh dipakai (semuanya
-     * nonaktif atau terhapus). Pengguna cabang utama tidak pernah termasuk (cabang utama dilarang nonaktif) dan pengguna
-     * tanpa afiliasi sama sekali mengikuti aturan yang sudah ada (keputusan pemilik produk 13 Desember 2026, sisa SEC-19).
+     * Pengguna yang punya cabang PERUSAHAAN tetapi tidak satu pun yang masih boleh dipakai (semuanya nonaktif atau
+     * terhapus). Pengguna cabang utama tidak pernah termasuk (cabang utama dilarang nonaktif); pengguna tanpa afiliasi
+     * sama sekali, atau yang afiliasinya hanya alamat pelanggan/pemasok, mengikuti aturan yang sudah ada (keputusan pemilik
+     * produk 13 Desember 2026, sisa SEC-19).
      */
     public static function hasNoUsableBranch(User $user): bool {
         if (self::isMainBranchUser($user)) {
@@ -265,37 +268,54 @@ final class BranchAccess {
         $row = DB::table('user_branch as ub')
             ->leftJoin('branches as b', 'b.id', '=', 'ub.branch_id')
             ->where('ub.user_id', $user->getKey())
-            ->selectRaw('COUNT(*) as affiliations')
-            ->selectRaw('SUM(CASE WHEN b.id IS NOT NULL AND b.deleted_at IS NULL AND b.is_disabled = 0 AND b.branchable_type IS NULL AND b.branchable_id IS NULL THEN 1 ELSE 0 END) as usable')
+            ->whereNotNull('b.id')
+            ->whereNull('b.branchable_type')
+            ->whereNull('b.branchable_id')
+            ->selectRaw('COUNT(*) as company')
+            ->selectRaw('SUM(CASE WHEN b.deleted_at IS NULL AND b.is_disabled = 0 THEN 1 ELSE 0 END) as usable')
             ->first();
 
-        return (int) ($row->affiliations ?? 0) > 0 && (int) ($row->usable ?? 0) === 0;
+        return (int) ($row->company ?? 0) > 0 && (int) ($row->usable ?? 0) === 0;
     }
 
     /**
-     * Tolak penuh akses data ber-cabang bagi pengguna yang semua cabangnya nonaktif atau terhapus (keputusan pemilik
-     * produk 13 Desember 2026, sisa SEC-19): halaman (GET Inertia) menampilkan pemberitahuan, permintaan lain dijawab 403.
-     * Yang tetap terbuka: login dan keluar (di luar middleware ini), profil sendiri, notifikasi, changelog, buku panduan.
+     * Tolak penuh akses data ber-cabang bagi pengguna yang semua cabang perusahaannya nonaktif atau terhapus (keputusan
+     * pemilik produk 13 Desember 2026, sisa SEC-19): halaman (GET) menampilkan pemberitahuan, permintaan lain dijawab 403.
+     * Yang tetap terbuka: login dan keluar (di luar middleware ini), profil sendiri, notifikasi, changelog, buku panduan,
+     * dan Ticket Helpdesk (dikecualikan dari aturan cabang).
      */
     public static function rejectWhenNoUsableBranch(Request $request): void {
         $user = $request->user();
-        if (! $user instanceof User || self::isExemptFromNoUsableBranchRule($request, $user) || ! self::hasNoUsableBranch($user)) {
+        if (! $user instanceof User || self::isExemptFromNoUsableBranchRule($request, $user) || ! self::hasNoUsableBranchOnce($request, $user)) {
             return;
         }
 
         if ($request->header('X-Inertia') && $request->isMethodSafe()) {
-            throw new HttpResponseException(Inertia::render('Core/NoActiveBranch')->toResponse($request));
+            throw new NoUsableBranchException(Inertia::render('Core/NoActiveBranch')->toResponse($request));
         }
-        if ($request->expectsJson() || $request->header('X-Inertia')) {
-            throw new HttpResponseException(response()->json(['message' => self::requestLocaleMessage($request, 'noActiveBranchMessage')], 403));
+        if (! $request->isMethodSafe() || $request->expectsJson() || $request->ajax() || $request->header('X-Inertia')) {
+            throw new NoUsableBranchException(response()->json(['code' => 'no_usable_branch', 'message' => self::requestLocaleMessage($request, 'noActiveBranchMessage')], 403));
         }
 
-        throw new HttpResponseException(Inertia::render('Core/NoActiveBranch')->toResponse($request)->setStatusCode(403));
+        throw new NoUsableBranchException(Inertia::render('Core/NoActiveBranch')->toResponse($request)->setStatusCode(403));
+    }
+
+    /** Hasil `hasNoUsableBranch` dihitung sekali per request (satu halaman bisa memicu banyak panggilan `/model`). */
+    private static function hasNoUsableBranchOnce(Request $request, User $user): bool {
+        $request->attributes->has('noUsableBranch') || $request->attributes->set('noUsableBranch', self::hasNoUsableBranch($user));
+
+        return (bool) $request->attributes->get('noUsableBranch');
     }
 
     private static function isExemptFromNoUsableBranchRule(Request $request, User $user): bool {
         $name = (string) $request->route()?->getName();
-        if (Str::startsWith($name, ['notifications.', 'changelogs.', 'manualBook.', 'lang.', 'logout', 'setup.', 'password.'])) {
+        if (Str::startsWith($name, ['notifications.', 'changelogs.', 'manualBook.', 'tickets.'])) {
+            return true;
+        }
+
+        // Lookup data model untuk Ticket Helpdesk (lintas cabang).
+        $model = $request->input('model', $request->route()?->parameter('model'));
+        if (\is_string($model) && ltrim(str_replace('/', '\\', $model), '\\') === Ticket::class) {
             return true;
         }
 

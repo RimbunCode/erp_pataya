@@ -31,13 +31,13 @@ export default function NoActiveBranch() {
             <div className="flex justify-end gap-2">
               {auth?.user?.id && (
                 <Button variant="outline" asChild>
-                  <Link href={window.route("users.show", auth.user.id)}>
+                  <Link href={route("users.show", auth.user.id)}>
                     {t("core.form.noActiveBranchProfile")}
                   </Link>
                 </Button>
               )}
               <Button asChild>
-                <Link href={window.route("logout")} method="post" as="button">
+                <Link href={route("logout")} method="post" as="button">
                   {t("core.form.noActiveBranchLogout")}
                 </Link>
               </Button>

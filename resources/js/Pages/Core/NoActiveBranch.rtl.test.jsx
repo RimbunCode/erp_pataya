@@ -19,7 +19,7 @@ import NoActiveBranch from "./NoActiveBranch";
 
 describe("NoActiveBranch", () => {
   beforeEach(() => {
-    window.route = (name, id) => `/${name}/${id ?? ""}`;
+    globalThis.route = (name, id) => `/${name}/${id ?? ""}`;
   });
 
   it("menampilkan pesan tidak ada cabang aktif", () => {

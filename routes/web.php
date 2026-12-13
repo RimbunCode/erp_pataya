@@ -201,15 +201,15 @@ Route::post('/api/html/sanitize', HtmlSanitizeController::class)
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('api.html.sanitize');
 Route::get('/commands/search', [CommandSearchController::class, 'index'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.search');
 Route::post('/commands/recent', [CommandSearchController::class, 'track'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.recent.track');
 Route::delete('/commands/recent', [CommandSearchController::class, 'remove'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.recent.remove');
 

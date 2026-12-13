@@ -1,6 +1,7 @@
 <?php
 use App\Console\Commands\Feature;
 use App\Console\Commands\ModelCacheCommand;
+use App\Exceptions\Core\NoUsableBranchException;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureUserHasUsableBranch;
@@ -12,7 +13,6 @@ use App\Http\Middleware\ResolveActiveDesk;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -97,7 +97,7 @@ return Application::configure(dirname(__DIR__))
                 config('app.debug')
                 || $request->expectsJson()
                 || ! $request->user()
-                || $exception instanceof HttpResponseException
+                || $exception instanceof NoUsableBranchException
                 || ! \in_array($response->getStatusCode(), [403, 404, 500, 503], true)
             ) {
                 return $response;

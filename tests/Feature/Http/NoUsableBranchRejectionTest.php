@@ -7,15 +7,20 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Helpdesk\Ticket;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use Database\Factories\Inventory\DeliveryNoteFactory;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -45,7 +50,7 @@ class NoUsableBranchRejectionTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
-        foreach ([User::class, FormatingSeries::class, SalesOrder::class, DeliveryNote::class, SalesInvoice::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, SalesOrder::class, DeliveryNote::class, SalesInvoice::class, Ticket::class] as $model) {
             $model::initPermissions();
         }
         DB::table('preferences')->insert(['key' => 'timezone', 'value' => json_encode('UTC'), 'is_example' => false, 'created_at' => now(), 'updated_at' => now()]);
@@ -56,7 +61,7 @@ class NoUsableBranchRejectionTest extends TestCase {
 
         $actions           = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true, 'submit' => true, 'cancel' => true, 'amend' => true, 'print' => true, 'export' => true, 'share' => true];
         $this->permissions = [];
-        foreach ([SalesOrder::class, DeliveryNote::class, SalesInvoice::class, User::class] as $model) {
+        foreach ([SalesOrder::class, DeliveryNote::class, SalesInvoice::class, Ticket::class, User::class] as $model) {
             $this->permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $actions]]];
         }
         BranchScopeCache::forget();
@@ -168,5 +173,54 @@ class NoUsableBranchRejectionTest extends TestCase {
         $user = $this->userWith([]);
 
         $this->httpAs($user)->getJson(route('salesOrders.index'))->assertOk();
+    }
+
+    public function test_user_whose_only_affiliation_is_a_customer_address_keeps_the_existing_rules(): void {
+        $address = Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
+        $user    = $this->userWith([$address]);
+
+        $this->httpAs($user)->getJson(route('salesOrders.index'))->assertOk();
+    }
+
+    public function test_user_with_a_disabled_company_branch_and_a_customer_address_is_rejected(): void {
+        $address = Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
+        $user    = $this->userWith([$this->branchA, $address]);
+        DB::table('branches')->where('id', $this->branchA->id)->update(['is_disabled' => true]);
+
+        $this->httpAs($user)->getJson(route('salesOrders.index'))->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+    }
+
+    public function test_helpdesk_ticket_pages_and_lookups_are_not_rejected(): void {
+        $user = $this->disabledUser();
+
+        $this->httpAs($user)->getJson(route('tickets.index'))->assertOk();
+        foreach (['model.datatable', 'model.selectData'] as $name) {
+            $response = $this->httpAs($user)->postJson(route($name), ['model' => Ticket::class]);
+            $this->assertStringNotContainsString('no_usable_branch', (string) $response->getContent(), $name);
+        }
+    }
+
+    public function test_command_search_is_rejected(): void {
+        $user = $this->disabledUser();
+
+        $this->httpAs($user)->getJson(route('commands.search', ['q' => 'a']))->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+        $this->httpAs($user)->postJson(route('commands.recent.track'), [])->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+    }
+
+    public function test_other_plain_forbidden_responses_still_use_the_error_page(): void {
+        config(['app.debug' => false]);
+        Route::get('/_test/plain-forbidden', fn () => 'ok')->middleware(['web', 'auth', PlainForbiddenProbe::class]);
+        $user = $this->userWith([$this->branchA]);
+
+        $this->httpAs($user)->get('/_test/plain-forbidden')
+            ->assertForbidden()
+            ->assertInertia(fn ($page) => $page->component('Error'));
+    }
+}
+
+/** Meniru penolakan 403 teks polos yang dilempar dari middleware (mis. penjaga cabang finance). */
+class PlainForbiddenProbe {
+    public function handle(): never {
+        throw new HttpResponseException(response('Pilih cabang dulu', 403));
     }
 }
