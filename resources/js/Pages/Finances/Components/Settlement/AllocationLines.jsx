@@ -32,6 +32,7 @@ function AmountInput({ amount, onAmount, ...props }) {
     <NumberInput
       className="min-w-32 text-left"
       decimalScale={4}
+      minDecimalScale={2}
       allowNegativeValue={false}
       maxLength={20}
       {...props}

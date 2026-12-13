@@ -114,4 +114,22 @@ describe("formatNumber: string desimal dari kolom decimal(20,4) (Finance Fase 1,
       formatNumber(100.1234, { decimalScale: 4 }),
     );
   });
+
+  it("minDecimalScale membuang nol desimal di ujung sampai batas minimum (hanya tampilan)", () => {
+    const options = {
+      groupSeparator: ".",
+      decimalSeparator: ",",
+      decimalScale: 4,
+    };
+    expect(formatNumber(11100, { ...options, minDecimalScale: 2 })).toBe(
+      "11.100,00",
+    );
+    expect(formatNumber(5000.1234, { ...options, minDecimalScale: 2 })).toBe(
+      "5.000,1234",
+    );
+    expect(formatNumber(5000.5, { ...options, minDecimalScale: 2 })).toBe(
+      "5.000,50",
+    );
+    expect(formatNumber(11100, options)).toBe("11.100,0000");
+  });
 });

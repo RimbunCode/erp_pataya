@@ -75,6 +75,38 @@ describe("AllocationLines", () => {
     expect(lines[0].amount).toBe("9876543210987.6543");
   });
 
+  it("tombol isi menampilkan 2 desimal, tetapi isian tetap menerima dan mengirim 4 desimal", async () => {
+    const user = userEvent.setup();
+    window.route = (name) => `/${name}`;
+    let current = [];
+    function Whole() {
+      const [state, setState] = useState([]);
+      current = state;
+
+      return (
+        <AllocationLines
+          documents={[{ ...invoice, outstanding: "11100" }]}
+          lines={state}
+          onChange={setState}
+        />
+      );
+    }
+    render(<Whole />);
+
+    await user.click(screen.getByRole("button", { name: FILL }));
+    expect(screen.getByLabelText(AMOUNT)).toHaveValue("11,100.00");
+    expect(current[0].amount).toBe("11100");
+
+    await user.clear(screen.getByLabelText(AMOUNT));
+    await user.type(screen.getByLabelText(AMOUNT), "5000.1234");
+    await user.tab();
+
+    expect(screen.getByLabelText(AMOUNT)).toHaveValue("5,000.1234");
+    expect(requestLines(current)).toEqual([
+      { id: "si-1", amount: "5000.1234", payment_amount: null },
+    ]);
+  });
+
   it("menampilkan cabang faktur hanya bila daftarnya mencakup lebih dari satu cabang", () => {
     window.route = (name) => `/${name}`;
     const first = { ...invoice, branch_id: "b-1", branch_name: "Cabang Satu" };
