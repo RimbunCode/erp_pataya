@@ -20,9 +20,17 @@ use Tests\TestCase;
  * klien dan akun tercatat hanya berasal dari resolver (keseluruhan alurnya dicakup `InvoicePostedAccountWritebackTest`
  * dan `PostedAccountWritebackTest`). Menyapu SEMUA kunci aturan (bukan daftar tetap) supaya field akun baru yang
  * ditambahkan kelak ke request tertangkap.
+ *
+ * Satu-satunya pengecualian (keputusan pemilik produk 13 Desember 2026, T-4; pengecualian atas P-14/Q-P2-23): Payment
+ * Entry `internal_transfer` menerima akun asal dan tujuan pilihan pengguna, sehingga hanya kunci
+ * `TRANSFER_ACCOUNT_RULE_KEYS` pada `PaymentEntryRequest` yang boleh menyentuh akun. Jenis lain (`receive`/`pay`) tetap
+ * dipaksa null oleh `PaymentEntryService` (diuji `PaymentEntryHttpTest`) dan kunci akun lain tetap gagal di sini.
  */
 class AccountFieldsNotValidatedTest extends TestCase {
     use RefreshDatabase;
+
+    /** @var list<string> Kunci aturan akun yang dikecualikan, khusus Payment Entry `internal_transfer` (13 Desember 2026). */
+    private const TRANSFER_ACCOUNT_RULE_KEYS = ['account_paid_from', 'account_paid_from.id', 'account_paid_from.*', 'account_paid_to', 'account_paid_to.id', 'account_paid_to.*'];
 
     /**
      * @return array<string, array{0: class-string}>
@@ -43,9 +51,20 @@ class AccountFieldsNotValidatedTest extends TestCase {
         $rules = $requestClass::create('/', 'POST')->rules();
 
         $this->assertNotSame([], $rules, 'Request tetap memvalidasi kolom lain.');
+        $exempt = $requestClass === PaymentEntryRequest::class ? self::TRANSFER_ACCOUNT_RULE_KEYS : [];
         foreach (array_keys($rules) as $key) {
+            if (\in_array($key, $exempt, true)) {
+                continue;
+            }
             $this->assertDoesNotMatchRegularExpression('/account/i', (string) $key, "Kunci aturan {$key} menyentuh kolom akun; akun hanya boleh dari engine (P-14).");
         }
+    }
+
+    #[Test]
+    public function the_transfer_exception_is_limited_to_the_two_transfer_account_fields(): void {
+        $accountKeys = array_filter(array_keys(PaymentEntryRequest::create('/', 'POST')->rules()), fn (string $key): bool => preg_match('/account/i', $key) === 1);
+
+        $this->assertEqualsCanonicalizing(self::TRANSFER_ACCOUNT_RULE_KEYS, array_values($accountKeys));
     }
 
     /**

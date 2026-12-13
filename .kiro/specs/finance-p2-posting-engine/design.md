@@ -442,7 +442,7 @@ Retur menukar semua sisi dan mengikuti bentuk invoice asal (lihat "Flag"; keputu
 - **P-11 Retur kembali ke normal:** tanpa aturan `variant=return`, retur me-resolve akun yang sama dengan dokumen normal dan menukar sisi (identik dengan perilaku Fase 1).
 - **P-12 Penggabungan per baris:** jurnal hasil peran peka-barang memiliki jumlah total yang sama dengan jumlah baris sumber dan tetap seimbang. Total tiap sisi jurnal sama dengan jumlah baris sumber yang dibulatkan sekali, juga bila sisi terpecah menjadi beberapa kelompok akun (diputuskan pemilik produk 27 November 2026; `PostingService::alignSideTotals`).
 - **P-13 Diskon seimbang:** dengan `discount_split` aktif, Σdebit = Σkredit dan total `receivable` sama dengan total bersih dokumen.
-- **P-14 Tanpa input akun:** pada jenis `on`, request yang berisi kolom akun transaksi diabaikan/ditolak dan akun tercatat sama dengan hasil resolver.
+- **P-14 Tanpa input akun:** pada jenis `on`, request yang berisi kolom akun transaksi diabaikan/ditolak dan akun tercatat sama dengan hasil resolver. **Pengecualian (13 Desember 2026, pemilik produk menyetujui):** Payment Entry `internal_transfer` menerima `account_paid_from`/`account_paid_to` pilihan pengguna (T-4); jenis lain tetap tanpa input akun.
 
 ## Error Handling
 
