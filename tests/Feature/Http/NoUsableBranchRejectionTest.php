@@ -226,6 +226,17 @@ class NoUsableBranchRejectionTest extends TestCase {
         $this->httpAs($user)->postJson(route('commands.recent.track'), [])->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
     }
 
+    public function test_data_endpoints_answer_json_even_without_json_headers(): void {
+        $user = $this->disabledUser();
+
+        foreach ([[], ['Accept' => '*/*'], ['X-Inertia' => 'true', 'Accept' => 'text/html']] as $headers) {
+            $this->httpAs($user)->withHeaders($headers)->get(route('commands.search', ['q' => 'a']))
+                ->assertForbidden()
+                ->assertHeader('content-type', 'application/json')
+                ->assertJsonPath('code', 'no_usable_branch');
+        }
+    }
+
     public function test_other_plain_forbidden_responses_still_use_the_error_page(): void {
         config(['app.debug' => false]);
         Route::get('/_test/plain-forbidden', fn () => 'ok')->middleware(['web', 'auth', PlainForbiddenProbe::class]);
