@@ -44,7 +44,7 @@ Pemeriksaan di service (pesan 422 generik, tanpa kode faktur lain):
 - `sales_invoice_tax_invoices.serial_number` (semua status), dan
 - `sales_invoices.tax_invoice_serial_number` termasuk baris soft-delete (data lama yang tercatat lewat `assignTaxInvoice` sebelum tabel riwayat ada).
 
-Indeks unik tabel riwayat dan kolom faktur menjadi pengaman terakhir; `UniqueConstraintViolationException` saat menulis diubah ke pesan yang sama. Bila U-FP-18 memutuskan nomor pengganti boleh sama dengan nomor lama, indeks unik tabel riwayat diganti (mis. unik pada `serial_number` + `kind`) lewat migration terpisah.
+Indeks unik tabel riwayat dan kolom faktur menjadi pengaman terakhir; `UniqueConstraintViolationException` saat menulis diubah ke pesan yang sama. U-FP-18 (14 Desember 2026) mempertahankan nomor unik penuh pada pengganti, jadi indeks unik tabel riwayat tidak berubah; nomor pengganti yang tidak mengikuti pola Coretax hanya diberi peringatan di dialog.
 
 ## Alur
 
@@ -74,7 +74,7 @@ Satu service baru (folder `{Domain}/{Feature}`), dipanggil controller. `SalesInv
   - Kunci kedua faktur dengan urutan id agar tidak deadlock. Cabang faktur asal diperiksa dengan `assertCanActOn` juga, dan pada izin "hanya milik sendiri" faktur asal harus dibuat pengguna ini (`assertTargetOwnership`, 422 `tax_invoice`; keputusan 13 Desember 2026) (faktur hasil amend satu cabang dengan asalnya karena amend menyalin `branch_id`; tetap diperiksa).
   - Faktur tempat pengganti dicatat harus memenuhi syarat status `record` (bukan dibatalkan, pasca-persetujuan, bukan retur).
   - Baris lama → `replaced`; baris baru `replacement/active` dengan `replaces_id`; kolom `tax_invoice_*` faktur ini = pengganti (nilai dihitung dari faktur ini); bila baris lama milik faktur asal, kolom faktur asal dikosongkan.
-  - Batas tanggal sama dengan `record` sampai U-FP-18 diputuskan.
+  - Batas tanggal berbeda dari `record` (U-FP-18, 14 Desember 2026): tidak sebelum tanggal Faktur Pajak yang diganti (`TaxInvoiceRules::assertReplacementDateWithinBounds`, memakai tanggal baris riwayat `old`) dan tidak sesudah hari ini. `SalesTaxInvoiceReplaceRequest::minimumDate()` mengambil batas bawah dari `replacementTarget()`; bila sasaran belum ada, tidak ada batas bawah di request dan service menolak dengan pesan keadaan.
 - **Penulisan kolom faktur** lewat query builder (`SalesInvoice::query()->whereKey()->update([...])`), bukan `$model->update()`, karena hook `saving` `Submitable` mengisi ulang `submitted_at`. Akibatnya hook `saved` `LinkModel` (`HaveTransactionsSyncService`, `CommandSearchIndexService::syncFromModel`) tidak terpanggil; Task 1.2 memeriksa apakah keduanya membaca kolom Faktur Pajak dan bila ya memanggilnya manual (Risiko 2).
 - **Audit**: `AuditableModelSaved($invoice, 'tax_invoice_recorded' | 'tax_invoice_canceled' | 'tax_invoice_replaced', $before, $after)` berisi kolom Faktur Pajak; pada pengganti lintas amend, faktur asal juga diberi audit.
 
@@ -100,6 +100,7 @@ Di grup yang sama dengan `Route::resourceDetail('salesInvoice', ...)`, semua `PO
 - `can_record`, `can_cancel`, `can_replace` (izin lewat helper privat `hasPermission()` seperti di `JournalController`, dan syarat; hanya petunjuk tampilan, server memeriksa ulang);
 - `replace_target` (nomor yang akan diganti, bila `can_replace`);
 - `default_date`, `min_date`, `max_date`, `transaction_codes`;
+- `replace_min_date` (tanggal Faktur Pajak yang diganti, bila `can_replace`) dan `replace_default_date` (hari ini): batas dan bawaan tanggal mode `replace` (U-FP-18);
 - `estimate` (DPP, PPN, mata uang, perkiraan rupiah dengan kurs faktur bila valas);
 - `period_warning` (tanggal faktur sebelum bulan berjalan, untuk peringatan SPT).
 
@@ -119,7 +120,7 @@ Pembatalan Purchase Invoice (`PurchaseInvoiceService::cancel`) mengosongkan kolo
 
 - `Finances/SalesInvoice/Show.jsx`: syarat menu Aksi diperluas dengan `can_record || can_cancel || can_replace`; tiga item menu.
 - `resources/js/Pages/Finances/Components/TaxInvoice/`:
-  - `TaxInvoiceDialog.jsx` (mode `record`, `replace`, `input` untuk masukan): kode, nomor, tanggal, alasan (pengganti), perkiraan nilai, nomor yang diganti, teks "nomor dan tanggal dari Coretax".
+  - `TaxInvoiceDialog.jsx` (mode `record`, `replace`, `input` untuk masukan): kode, nomor, tanggal, alasan (pengganti), perkiraan nilai, nomor yang diganti, teks "nomor dan tanggal dari Coretax"; mode `replace` menambah keterangan "catat sesudah status Amended" dan peringatan kuning nomor pengganti (fungsi murni `replacementSerialWarnings.js`; hanya peringatan, tidak menghalangi simpan; U-FP-18).
   - `TaxInvoiceCancelDialog.jsx`: alasan wajib, teks "pembatalan dilakukan dan dikonfirmasi di Coretax; ERP hanya mencatat", peringatan SPT bila `period_warning`.
   - `TaxInvoicePanel.jsx`: Faktur Pajak aktif dan tabel riwayat.
 - `Finances/PurchaseInvoice/Show.jsx`: menu "Catat/Ubah Faktur Pajak Masukan" dan panel.
@@ -145,7 +146,7 @@ Kunci baris tidak bisa diuji sungguhan di SQLite; yang diuji: pemeriksaan dilaku
 
 ## Risiko
 
-1. **U-FP-18 terbuka.** Bila akuntan menyatakan nomor pengganti boleh sama dengan nomor lama atau tanggal pengganti wajib dalam masa tertentu, aturan keunikan atau batas tanggal pengganti berubah (migration indeks dan validasi). Task 1.3 bergantung padanya; bagian lain tidak.
+1. **U-FP-18 ditutup 14 Desember 2026** (keputusan pemilik produk berdasarkan sumber sekunder; teks peraturan resmi tidak dibaca langsung). Bila akuntan kelak menyatakan lain, yang berubah hanya batas tanggal pengganti dan peringatan nomor (Task 9). **U-FP-19 terbuka:** pengganti lintas amend pada faktur hasil amend bertanggal di bulan lain tercatat pada masa faktur hasil amend (Rekap memakai tanggal faktur); tidak diubah karena Rekap dibandingkan dengan jurnal menurut tanggal faktur yang sama.
 2. **Penulisan tanpa hook model** melewati hook `saved` `LinkModel`. Diperiksa 11 Desember 2026: tidak ada `observe`/`ObservedBy` untuk kedua faktur; indeks command-search memakai template judul (`resolveTemplateTitle`), bukan `$searchScope` (yang adalah pencarian `LIKE` saat query di `DataTable`). Belum dipastikan: isi template judul dan `HaveTransactionsSyncService`; Task 1.2 memeriksanya.
 3. **Urutan kunci.** Pengganti lintas amend mengunci dua faktur; selalu urut id. Pemeriksaan ulang di review (Task 6).
 4. **Data dua tempat** (kolom faktur dan riwayat) bisa tidak sinkron bila ada penulis lain. Penulisnya hanya service ini (dan `assignTaxInvoice`/`recordTaxInvoice` lama yang hanya dipakai tes); `assignTaxInvoice` tidak menulis riwayat, jadi docblock-nya menyatakan tidak untuk aplikasi. Review memeriksa tidak ada pemanggil baru.
