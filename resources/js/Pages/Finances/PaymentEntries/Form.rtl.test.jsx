@@ -978,18 +978,9 @@ describe("PaymentEntries Form", () => {
       expect(screen.queryByTestId("account-link")).not.toBeInTheDocument();
     });
 
-    it("akun transfer valas dibatasi ke mata uang pembayaran, mata uang dasar tidak disaring", () => {
+    it("akun transfer tidak disaring menurut mata uang (tujuan boleh bermata uang lain, T-4a)", () => {
       formPageState = makeFormPageState({
         data: { payment_type: "internal_transfer", currency: { code: "usd" } },
-      });
-      const { unmount } = render(<Form />);
-      for (const link of screen.getAllByTestId("account-link")) {
-        expect(JSON.parse(link.dataset.filters).currency_code).toBe("usd");
-      }
-      unmount();
-
-      formPageState = makeFormPageState({
-        data: { payment_type: "internal_transfer", currency: { code: "idr" } },
       });
       render(<Form />);
       for (const link of screen.getAllByTestId("account-link")) {
@@ -997,6 +988,101 @@ describe("PaymentEntries Form", () => {
           "currency_code",
         );
       }
+    });
+
+    it("mengganti akun tujuan ke mata uang lain atau akun asal mengosongkan jumlah diterima", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      globalThis.__linkModelPayloads = {
+        "account-link": { id: "x", currency_code: "eur" },
+      };
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          payment_type: "internal_transfer",
+          currency: { code: "idr" },
+          account_paid_to: { id: "b", currency_code: "usd" },
+          transfer_received_amount: 1000,
+        },
+      });
+      render(<Form />);
+
+      const [from, to] = screen.getAllByTestId("account-link");
+      await user.click(to);
+      await user.click(from);
+      const [toUpdater, fromUpdater] = setData.mock.calls
+        .map(([u]) => u)
+        .filter((u) => typeof u === "function")
+        .slice(-2);
+      const prev = {
+        account_paid_to: { id: "b", currency_code: "usd" },
+        transfer_received_amount: 1000,
+      };
+      // Tujuan berganti ke EUR: dikosongkan. Tujuan berganti ke akun USD lain: dipertahankan.
+      expect(toUpdater(prev).transfer_received_amount).toBeNull();
+      globalThis.__linkModelPayloads = {
+        "account-link": { id: "y", currency_code: "usd" },
+      };
+      await user.click(screen.getAllByTestId("account-link")[1]);
+      const sameUpdater = setData.mock.calls.at(-1)[0];
+      expect(sameUpdater(prev).transfer_received_amount).toBe(1000);
+      // Akun asal berganti: selalu dikosongkan.
+      expect(fromUpdater(prev).transfer_received_amount).toBeNull();
+      delete globalThis.__linkModelPayloads;
+    });
+
+    it("memilih akun asal bermata uang USD mengisi mata uang pembayaran dan mengosongkan kurs", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      globalThis.__linkModelPayloads = {
+        "account-link": { id: "a1", currency_code: "usd" },
+      };
+      formPageState = makeFormPageState({
+        setData,
+        data: { payment_type: "internal_transfer", exchange_rate: 15000 },
+      });
+      render(<Form />);
+
+      await user.click(screen.getAllByTestId("account-link")[0]);
+      const updater = setData.mock.calls
+        .map(([u]) => u)
+        .filter((u) => typeof u === "function")
+        .at(-1);
+      const result = updater({ payment_type: "internal_transfer" });
+      expect(result.currency).toEqual({ code: "usd" });
+      expect(result.exchange_rate).toBeNull();
+      delete globalThis.__linkModelPayloads;
+    });
+
+    it("jumlah diterima muncul hanya bila mata uang akun tujuan berbeda dari mata uang pembayaran", () => {
+      formPageState = makeFormPageState({
+        data: {
+          payment_type: "internal_transfer",
+          currency: { code: "usd" },
+          account_paid_to: { id: "b", currency_code: "idr" },
+        },
+      });
+      const { unmount } = render(<Form />);
+      expect(
+        screen.getByText(
+          "finances.paymentEntry.columns.transfer_received_amount",
+        ),
+      ).toBeInTheDocument();
+      unmount();
+
+      // Akun tujuan tanpa mata uang = dasar (idr) ; pembayaran idr: tanpa isian.
+      formPageState = makeFormPageState({
+        data: {
+          payment_type: "internal_transfer",
+          account_paid_to: { id: "b", currency_code: null },
+        },
+      });
+      render(<Form />);
+      expect(
+        screen.queryByText(
+          "finances.paymentEntry.columns.transfer_received_amount",
+        ),
+      ).not.toBeInTheDocument();
     });
 
     it("memilih akun asal dan tujuan mengisi account_paid_from dan account_paid_to", async () => {

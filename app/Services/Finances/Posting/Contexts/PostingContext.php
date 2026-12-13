@@ -32,6 +32,8 @@ final readonly class PostingContext {
      *                                             `controlForeign` adalah jumlah asing uang muka
      * @param  array<string, string>  $pinnedAccounts  peta peran => `accounts.id` yang saldonya sedang dipindahkan di buku
      *                                                 besar (reklasifikasi uang muka); mendahului akun master dan profil
+     * @param  ForeignAmount|null  $destinationForeign  jumlah asing sisi tujuan transfer internal lintas mata uang (T-4a, 13 Desember 2026);
+     *                                                  `controlForeign` memuat sisi asalnya. Null = tujuan bermata uang sama dengan asal
      */
     public function __construct(
         public PostingDocumentType $documentType,
@@ -51,6 +53,7 @@ final readonly class PostingContext {
         public ?ForeignAmount $controlForeign = null,
         public array $allocations = [],
         public array $pinnedAccounts = [],
+        public ?ForeignAmount $destinationForeign = null,
     ) {}
 
     /**

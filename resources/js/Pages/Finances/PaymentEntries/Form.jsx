@@ -38,16 +38,15 @@ import { usePage } from "@inertiajs/react";
 
 // Akun asal dan tujuan transfer internal: hanya akun kas atau bank yang aktif dan
 // bukan akun induk (keputusan pemilik produk 13 Desember 2026, T-4). Server
-// memeriksa ulang aturan yang sama. Pada transfer valas akun dibatasi ke mata uang
-// pembayaran; pada mata uang dasar tidak disaring (akun tanpa mata uang = dasar).
+// memeriksa ulang aturan yang sama. Mata uang pembayaran mengikuti akun asal dan
+// akun tujuan boleh bermata uang lain (T-4a): saat berbeda, form meminta jumlah
+// yang diterima rekening tujuan. Akun tanpa mata uang = mata uang dasar.
 const TRANSFER_ACCOUNT_FILTERS = {
   account_type: { in: ["cash", "bank"] },
   is_group: false,
 };
-const transferAccountFilters = (currencyCode, baseCurrency) =>
-  currencyCode && currencyCode !== baseCurrency
-    ? { ...TRANSFER_ACCOUNT_FILTERS, currency_code: currencyCode }
-    : TRANSFER_ACCOUNT_FILTERS;
+const accountCurrency = (account, baseCurrency) =>
+  account?.currency_code || baseCurrency;
 
 const hasPartyFields = (record) =>
   Boolean(record?.party_type || record?.partyable || record?.paymentable);
@@ -298,6 +297,21 @@ export default function Form() {
     ["receive", "pay"].includes(data?.payment_type) &&
     Boolean(data?.currency?.code) &&
     data.currency.code !== default_currency_id;
+  // Jumlah diterima rekening tujuan (T-4a): hanya bila mata uang rekening tujuan
+  // berbeda dari mata uang pembayaran (= mata uang rekening asal).
+  const destinationCurrency = accountCurrency(
+    data?.account_paid_to,
+    default_currency_id,
+  );
+  const isCrossCurrencyTransfer =
+    data?.payment_type === "internal_transfer" &&
+    Boolean(data?.account_paid_to) &&
+    destinationCurrency !== (data?.currency?.code || default_currency_id);
+  useEffect(() => {
+    if (isCrossCurrencyTransfer || data?.transfer_received_amount == null)
+      return;
+    setData((prev) => ({ ...prev, transfer_received_amount: null }));
+  }, [isCrossCurrencyTransfer, data?.transfer_received_amount, setData]);
   // Galat kurs tampil di isian kursnya; galat per baris di tabel alokasi.
   const previewErrors = { ...(preview.data?.errors ?? {}) };
   if (isForeign) delete previewErrors.exchange_rate;
@@ -383,15 +397,23 @@ export default function Form() {
               >
                 <AccountLinkModel
                   value={data.account_paid_from}
-                  filters={transferAccountFilters(
-                    data.currency?.code,
-                    default_currency_id,
-                  )}
+                  filters={TRANSFER_ACCOUNT_FILTERS}
                   placeholder={t(
                     "finances.paymentEntry.transfer_account_from_placeholder",
                   )}
                   onValueChange={(val) =>
-                    setData((prev) => ({ ...prev, account_paid_from: val }))
+                    setData((prev) => ({
+                      ...prev,
+                      account_paid_from: val,
+                      // Jumlah diterima milik pasangan akun sebelumnya tidak dibawa.
+                      transfer_received_amount: null,
+                      // Mata uang pembayaran mengikuti akun asal; kurs dari master.
+                      currency: val?.currency_code
+                        ? { code: val.currency_code }
+                        : null,
+                      exchange_rate: null,
+                      exchange_rate_override_reason: null,
+                    }))
                   }
                 />
               </FormInput>
@@ -402,15 +424,22 @@ export default function Form() {
               >
                 <AccountLinkModel
                   value={data.account_paid_to}
-                  filters={transferAccountFilters(
-                    data.currency?.code,
-                    default_currency_id,
-                  )}
+                  filters={TRANSFER_ACCOUNT_FILTERS}
                   placeholder={t(
                     "finances.paymentEntry.transfer_account_to_placeholder",
                   )}
                   onValueChange={(val) =>
-                    setData((prev) => ({ ...prev, account_paid_to: val }))
+                    setData((prev) => ({
+                      ...prev,
+                      account_paid_to: val,
+                      // Mata uang tujuan berganti: jumlah diterima lama tidak berlaku.
+                      ...(accountCurrency(
+                        prev.account_paid_to,
+                        default_currency_id,
+                      ) !== accountCurrency(val, default_currency_id)
+                        ? { transfer_received_amount: null }
+                        : {}),
+                    }))
                   }
                 />
               </FormInput>
@@ -687,6 +716,25 @@ export default function Form() {
               onValueChange={(val) => setData("paid_amount", val)}
             />
           </FormInput>
+          {isCrossCurrencyTransfer && (
+            <FormInput
+              name="transfer_received_amount"
+              required={true}
+              label={t(
+                "finances.paymentEntry.columns.transfer_received_amount",
+              )}
+            >
+              <NumberInput
+                className="text-left"
+                decimalScale={2}
+                currencyCode={destinationCurrency}
+                value={data.transfer_received_amount}
+                onValueChange={(val) =>
+                  setData("transfer_received_amount", val)
+                }
+              />
+            </FormInput>
+          )}
           {isSettlement && isDraft && settings.canPreview && (
             <div className="md:col-span-2">
               <PaymentSummary

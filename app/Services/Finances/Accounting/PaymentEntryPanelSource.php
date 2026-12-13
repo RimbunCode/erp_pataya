@@ -40,7 +40,7 @@ final class PaymentEntryPanelSource implements PanelSource {
         // Tanpa dokumen (uang muka dan/atau baris alokasi) hanya dapat dijurnal selagi sakelar pelunasan nyala (D2).
         $isUnlinked = $document->paymentable_type === null && app(PaymentSettlementSwitch::class)->isEnabled();
         if ($document->payment_type === 'internal_transfer') {
-            $problem = app(InternalTransferAccounts::class)->problem($document->account_paid_from_id, $document->account_paid_to_id, $document->currency_code);
+            $problem = app(InternalTransferAccounts::class)->problem($document->account_paid_from_id, $document->account_paid_to_id, $document->currency_code, $document->transfer_received_amount, $document->date);
             if ($problem !== null) {
                 throw new PanelPreviewUnavailableException(__("finances/paymentEntry.errors.{$problem[1]}"));
             }
