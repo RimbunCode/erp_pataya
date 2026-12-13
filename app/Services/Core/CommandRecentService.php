@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class CommandRecentService {
+    public function __construct(private readonly CommandBranchScope $branchScope) {}
+
     /**
      * @param  array<string, mixed>  $permissions
      * @return array<int, array<string, mixed>>
@@ -31,8 +33,9 @@ class CommandRecentService {
             ->limit(max(30, $limit * 8))
             ->get();
 
-        return $candidates
-            ->filter(fn (CommandRecent $recent) => $this->isRecentVisibleForModels($recent, $allowedModels))
+        return $this->branchScope->filterRecents(
+            $candidates->filter(fn (CommandRecent $recent) => $this->isRecentVisibleForModels($recent, $allowedModels)),
+        )
             ->map(fn (CommandRecent $recent) => $this->mapRecent($recent))
             ->filter(fn (array $recent) => $recent['url'] !== null)
             ->take($limit)
@@ -148,6 +151,11 @@ class CommandRecentService {
                 ->where('signature', $signature)
                 ->first();
             if ($indexedCommand instanceof Command) {
+                // Dokumen di luar jangkauan cabang aktif tidak dicatat dan judulnya tidak dikembalikan.
+                if (! $this->branchScope->canSee($indexedCommand)) {
+                    return null;
+                }
+
                 $routeParams = $this->normalizeRouteParams($indexedCommand->route_params);
                 if (! $this->canResolveRoute($indexedCommand->route_name, $routeParams)) {
                     return null;

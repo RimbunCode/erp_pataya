@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class CommandSearchIndexService {
+    public function __construct(private readonly CommandBranchScope $branchScope) {}
+
     public function rebuild(bool $prune = true): array {
         if (! $this->isEnabled()) {
             return [
@@ -149,6 +151,9 @@ class CommandSearchIndexService {
                     ->orWhereIn('source_model_type', $allowedModels)
                     ->orWhereNull('target_model_type');
             });
+
+        // Dokumen dari model ber-cabang hanya yang lolos aturan daftar (cabang aktif); lanjutan SEC-10.
+        $this->branchScope->constrainRecords($builder);
 
         if ($searchQuery !== '') {
             $this->applySearchConstraint($builder, $searchQuery, (array) ($intent['search_tokens'] ?? []));
