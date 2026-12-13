@@ -22,7 +22,7 @@ return [
     'return_source_invalid'            => 'A return row must reference a row of the returned Delivery Note with the same item.',
     'cancel_blocked_by_invoice'        => 'This Delivery Note cannot be canceled because an active Sales Invoice still bills its order. Cancel that Sales Invoice first.',
     'cancel_blocked_by_return'         => 'This Delivery Note cannot be canceled because an active return still exists against it. Cancel that return first.',
-    'cancel_blocked_by_asset_rental'   => 'This Delivery Note cannot be canceled because it contains asset rental or rental return lines. Stop the rental or deactivate the asset first.',
+    'cancel_blocked_by_asset_rental'   => 'This Delivery Note contains asset rental or asset return lines, so it cannot be canceled. Correct it through a return document or the asset process.',
     'cancel_return_layer_changed'      => 'This return cannot be canceled because the returned stock layer has since been revalued (for example by a Purchase Invoice).',
     'cancel_return_trace_missing'      => 'This return has no application record, so its effects cannot be reversed reliably.',
     'cancel_return_stock_used'         => 'The return cannot be canceled because the returned goods were already used or delivered again (not enough stock to reverse it).',

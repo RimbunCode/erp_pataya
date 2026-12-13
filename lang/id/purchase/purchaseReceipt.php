@@ -61,7 +61,7 @@ return [
         'return_origin_not_returnable'          => 'Purchase Receipt yang diretur harus sudah diterima, tidak boleh sudah dibatalkan, dan tidak boleh berupa retur.',
         'return_source_invalid'                 => 'Baris retur harus menunjuk baris Purchase Receipt yang diretur dengan barang yang sama.',
         'cancel_blocked_by_invoice'             => 'Purchase Receipt tidak dapat dibatalkan karena masih ada Purchase Invoice aktif (termasuk yang menunggu persetujuan) yang menagihnya. Batalkan Purchase Invoice tersebut lebih dulu.',
-        'cancel_blocked_by_fixed_asset'         => 'Purchase Receipt tidak dapat dibatalkan karena sudah menghasilkan aset tetap. Batalkan atau nonaktifkan asetnya lebih dulu.',
+        'cancel_blocked_by_fixed_asset'         => 'Purchase Receipt ini sudah menghasilkan atau akan menghasilkan aset tetap sehingga tidak dapat dibatalkan. Koreksi lewat dokumen retur atau proses aset.',
         'cancel_stock_reserved'                 => 'Purchase Receipt tidak dapat dibatalkan karena stoknya sudah dicadangkan untuk pesanan penjualan atau sedang disewakan.',
         'cancel_blocked_by_return'              => 'Purchase Receipt tidak dapat dibatalkan karena masih ada retur aktif atas dokumen ini. Batalkan retur tersebut lebih dulu.',
         'cancel_stock_used'                     => 'Purchase Receipt tidak dapat dibatalkan karena barangnya sudah terpakai atau terjual sebagian (stok tidak cukup untuk dibalik).',

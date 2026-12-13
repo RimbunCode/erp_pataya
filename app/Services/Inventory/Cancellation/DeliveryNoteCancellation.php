@@ -133,6 +133,7 @@ final class DeliveryNoteCancellation {
      * @param  Collection<int, DeliveryNoteItem>  $items
      */
     private function reverseDelivery(DeliveryNote $deliveryNote, Collection $items, ?Model $header): void {
+        $this->lockSources($items);
         $stocks      = $this->lockStocks($items);
         $reservation = $this->shouldRestoreReservation($header);
 
@@ -186,6 +187,7 @@ final class DeliveryNoteCancellation {
             throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_return_trace_missing')]);
         }
 
+        $this->lockSources($items, $applications);
         $stocks      = $this->lockStocks($items);
         $reservation = $this->shouldRestoreReservation($header);
         $byLine      = $items->keyBy('id');
@@ -212,7 +214,13 @@ final class DeliveryNoteCancellation {
                 return $layer;
             }, $application->layers);
 
-            $available       = array_sum(array_map(static fn (array $layer): float => (float) $layer['quantity'], $state[$stock->id]['queue']));
+            // Hanya layer asal yang sama (SLE dan baris receipt, tanpa melihat rate/penanda nilai) yang dihitung ada.
+            $identity  = static fn (array $layer): string => ($layer['sle_id'] ?? '') . '|' . ($layer['receipt_item_id'] ?? '');
+            $wanted    = array_map($identity, $layers);
+            $available = array_sum(array_map(
+                static fn (array $layer): float => (float) $layer['quantity'],
+                array_filter($state[$stock->id]['queue'], static fn (array $candidate): bool => \in_array($identity($candidate), $wanted, true)),
+            ));
             [$queue, $short] = StockQueue::remove($state[$stock->id]['queue'], $layers);
             $state[$stock->id]['quantity'] -= (float) $application->stock_quantity;
             $state[$stock->id]['queue'] = $queue;
@@ -275,6 +283,23 @@ final class DeliveryNoteCancellation {
             ->lockForUpdate()
             ->get()
             ->keyBy(fn (Stock $stock): string => "{$stock->item_variant_id}-{$stock->warehouse_id}");
+    }
+
+    /**
+     * Kunci baris sumber (Sales/Internal Order Item) dan baris asal retur sebelum baris stok, urutan yang sama dengan approve
+     * (baris sumber lalu stok), supaya pembatalan dan approve yang bersamaan tidak saling menunggu.
+     *
+     * @param  Collection<int, DeliveryNoteItem>  $items
+     * @param  Collection<int, object>|null  $applications
+     */
+    private function lockSources(Collection $items, ?Collection $applications = null): void {
+        foreach ($items->filter(fn (DeliveryNoteItem $item): bool => filled($item->referenceable_id) && $item->referenceable)->sortBy('referenceable_id') as $item) {
+            $item->referenceable::query()->whereKey($item->referenceable_id)->lockForUpdate()->first();
+        }
+        $originIds = $applications?->pluck('origin_item_id')->filter()->unique()->sort()->values()->all() ?? [];
+        if ($originIds !== []) {
+            DeliveryNoteItem::query()->whereIn('id', $originIds)->orderBy('id')->lockForUpdate()->get();
+        }
     }
 
     /** Ubah `delivered_quantity` baris sumber (SO/IO) sebesar `$delta`, di bawah kunci barisnya, tidak kurang dari nol. */

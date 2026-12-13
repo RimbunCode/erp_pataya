@@ -115,6 +115,30 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
 
     #[Test]
     public function fifo_allocation_follows_transaction_date_not_created_at(): void {
+        [$first, $second] = $this->runFifoScenario(false);
+
+        $this->assertTrue(
+            $first->fresh()->is_valuated,
+            'SLE dengan transaction_date lebih awal harus divaluasi duluan (FIFO ikut transaction_date).',
+        );
+        $this->assertFalse(
+            $second->fresh()->is_valuated,
+            'SLE dengan transaction_date lebih akhir belum boleh divaluasi -- qty invoice cuma cukup utk SLE pertama.',
+        );
+    }
+
+    #[Test]
+    public function fifo_allocation_breaks_a_transaction_date_tie_by_creation_order(): void {
+        [$first, $second] = $this->runFifoScenario(true);
+
+        $this->assertTrue($first->fresh()->is_valuated, 'Tanggal dokumen sama: SLE yang dibuat lebih dulu divaluasi duluan.');
+        $this->assertFalse($second->fresh()->is_valuated);
+    }
+
+    /**
+     * @return array{0: StockLedgerEntry, 1: StockLedgerEntry} [SLE yang harus dinilai lebih dulu, SLE berikutnya]
+     */
+    private function runFifoScenario(bool $sameTransactionDate): array {
         // GL posting (PostPurchaseInvoiceGeneralLedger) butuh Account stock/SRNB
         // terpisah yg di luar scope fix FIFO ini -- fake event-nya saja supaya
         // listener itu tidak jalan, tanpa mempengaruhi assertion FIFO di bawah.
@@ -194,7 +218,7 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
             'is_valuated'                => false,
             'transaction_date'           => now()->subDays(10),
         ]);
-        $sleTransactedFirst->forceFill(['created_at' => now()])->save();
+        $sleTransactedFirst->forceFill(['created_at' => $sameTransactionDate ? now()->subDays(30) : now()])->save();
 
         // SLE "baru" secara transaksi (transaction_date lebih akhir) tapi
         // LEBIH DULU dibuat di sistem (created_at lebih awal).
@@ -208,7 +232,7 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
             'quantity_change'            => 10,
             'quantity_after_transaction' => 20,
             'is_valuated'                => false,
-            'transaction_date'           => now()->subDays(1),
+            'transaction_date'           => $sameTransactionDate ? now()->subDays(10) : now()->subDays(1),
         ]);
         $sleTransactedSecond->forceFill(['created_at' => now()->subDays(20)])->save();
 
@@ -233,14 +257,7 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
 
         $this->service->onApproved($invoice);
 
-        $this->assertTrue(
-            $sleTransactedFirst->fresh()->is_valuated,
-            'SLE dengan transaction_date lebih awal harus divaluasi duluan (FIFO ikut transaction_date).',
-        );
-        $this->assertFalse(
-            $sleTransactedSecond->fresh()->is_valuated,
-            'SLE dengan transaction_date lebih akhir belum boleh divaluasi -- qty invoice cuma cukup utk SLE pertama.',
-        );
+        return [$sleTransactedFirst, $sleTransactedSecond];
     }
 
     #[Test]

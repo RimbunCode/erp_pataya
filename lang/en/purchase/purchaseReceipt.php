@@ -60,7 +60,7 @@ return [
         'over_receipt_tolerance_exceeded'       => 'The requested receipt exceeds the allowed remaining quantity (:limit; remaining before tolerance: :remaining).',
         'return_origin_not_returnable'          => 'The returned Purchase Receipt must already be received, must not be canceled, and must not itself be a return.',
         'return_source_invalid'                 => 'A return row must reference a row of the returned Purchase Receipt with the same item.',
-        'cancel_blocked_by_fixed_asset'         => 'This Purchase Receipt cannot be canceled because it has produced a fixed asset. Cancel or deactivate the asset first.',
+        'cancel_blocked_by_fixed_asset'         => 'This Purchase Receipt has produced (or will produce) a fixed asset, so it cannot be canceled. Correct it through a return document or the asset process.',
         'cancel_stock_reserved'                 => 'This Purchase Receipt cannot be canceled because its stock is already reserved for sales orders or rented out.',
         'cancel_blocked_by_invoice'             => 'This Purchase Receipt cannot be canceled because an active Purchase Invoice (including one awaiting approval) still bills it. Cancel that Purchase Invoice first.',
         'cancel_blocked_by_return'              => 'This Purchase Receipt cannot be canceled because an active return still exists against it. Cancel that return first.',

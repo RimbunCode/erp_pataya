@@ -3,6 +3,9 @@
 namespace Tests\Feature\Purchase;
 
 use App\Enums\FormStatus;
+use App\Events\Asset\FixedAssetItemApproved;
+use App\Http\Requests\Purchase\PurchaseReceiptRequest;
+use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
@@ -30,6 +33,9 @@ use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
@@ -342,6 +348,71 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
         $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
         $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_rejected_for_a_fixed_asset_line_whose_asset_was_not_created_yet_and_the_queued_listener_skips_a_canceled_receipt(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+        $this->variant->item->update(['is_fixed_asset' => true]);
+        $receipt = $this->approveReceipt(2);
+
+        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
+
+        // Receipt yang dibatalkan lewat jalur lain sebelum job berjalan: listener tidak membuat aset hantu.
+        DB::table('purchase_receipts')->where('id', $receipt->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        app(CreateAssetFromPurchase::class)->handle(new FixedAssetItemApproved($receipt->fresh(), $this->rowOf($receipt), $this->variant->item));
+        $this->assertSame(0, Asset::query()->count());
+    }
+
+    #[Test]
+    public function incomings_restore_limit_uses_stock_units_for_a_converted_order_unit(): void {
+        $this->poItem->update(['conversion_factor' => 12]);
+        $this->stock()->updateDetails('increment', 'incomings', $this->po->code, 110);
+        $first = $this->approveReceipt(5, ['conversion_factor' => 12]);
+        $this->approveReceipt(5, ['conversion_factor' => 12]);
+        $this->assertEqualsWithDelta(0.0, $this->incomings(), 0.0001);
+
+        $this->service->cancel($first);
+
+        $this->assertEqualsWithDelta(60.0, $this->incomings(), 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_allowed_when_stock_was_already_below_the_commitments_before_it(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->stock()->updateDetails('increment', 'reservations', 'SO-X', 10);
+
+        $this->service->cancel($receipt->fresh());
+
+        $this->assertSame([FormStatus::CANCELED], $receipt->fresh()->status);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function request_rejects_a_return_against_a_receipt_that_is_not_received(): void {
+        $original = $this->approveReceipt(4);
+        $row      = $this->rowOf($original);
+
+        $errors = function () use ($original, $row): array {
+            $data = ['items' => [[
+                'id'                     => (string) Str::ulid(),
+                'item'                   => ['id' => $this->variant->id],
+                'quantity'               => 1,
+                'unit'                   => ['id' => $this->itemUnit->id],
+                'return_against_item_id' => $row->id,
+            ]], 'return_against' => ['id' => $original->id]];
+            $validator = Validator::make($data, ['items.*.quantity' => ['nullable', 'numeric']]);
+            $request   = PurchaseReceiptRequest::create('/', 'POST', $data);
+            $request->setContainer(app());
+            $request->withValidator($validator);
+            $validator->passes();
+
+            return $validator->errors()->toArray();
+        };
+
+        $this->assertArrayNotHasKey('return_against.id', $errors());
+        DB::table('purchase_receipts')->where('id', $original->id)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $this->assertArrayHasKey('return_against.id', $errors());
     }
 
     #[Test]

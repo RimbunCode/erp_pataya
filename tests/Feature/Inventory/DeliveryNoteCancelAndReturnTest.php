@@ -405,7 +405,7 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
-    public function cancel_is_rejected_for_a_rental_asset_line_and_for_a_return_with_asset_lines(): void {
+    public function cancel_is_rejected_for_a_rental_asset_line(): void {
         $customer = Customer::query()->create(['name' => 'Pelanggan', 'is_disabled' => false]);
         $order    = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now(), 'customer_id' => $customer->id, 'created_by_id' => $this->user->id, 'is_rent' => true]);
         $fixture  = $this->stocked([['rate' => 10, 'quantity' => 1]]);
@@ -435,6 +435,90 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->assertMessage('items', fn () => $this->approve($return));
         $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
         $this->assertEqualsWithDelta(0.0, (float) $line->fresh()->returned_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancelling_a_return_whose_layer_was_revalued_gets_the_specific_message(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 5]]);
+        $source        = $this->orderItem($order, $fixture, 10);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 5);
+        [$return]      = $this->giveBack($order, $note, $fixture, $source, $line, 5);
+
+        $stock                                 = $this->stockOf($fixture);
+        $queue                                 = $stock->stock_queue;
+        $queue[array_key_last($queue)]['rate'] = 11;
+        $stock->update(['stock_queue' => $queue]);
+
+        try {
+            $this->service->cancel($return->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(__('inventory/deliveryNote.cancel_return_layer_changed'), $exception->errors()['status'][0]);
+        }
+        $this->assertEqualsWithDelta(5.0, (float) $line->fresh()->returned_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancel_is_rejected_for_a_return_that_contains_an_asset_line(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 5]]);
+        $source        = $this->orderItem($order, $fixture, 10);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 2);
+        $asset         = Asset::factory()->create();
+
+        $return = $this->note($order, $note);
+        $row    = $this->line($return, $fixture, 1, $source, $line);
+        DB::table('delivery_note_items')->where('id', $row->id)->update(['asset_id' => $asset->id]);
+        DB::table('delivery_notes')->where('id', $return->id)->update(['status' => json_encode([FormStatus::RETURNED->value])]);
+
+        $this->assertMessage('status', fn () => $this->service->cancel($return->fresh()));
+        $this->assertNotContains(FormStatus::CANCELED, $return->fresh()->status);
+    }
+
+    #[Test]
+    public function reservation_restore_converts_the_line_unit_to_the_stock_unit(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
+        $source  = $this->orderItem($order, $fixture, 5);
+        $note    = $this->note($order);
+        $this->line($note, $fixture, 3, $source, null, 2.0);
+        $note = $this->approve($note);
+        $this->assertEqualsWithDelta(14.0, (float) ($this->stockOf($fixture)->details['reservations'][$order->code] ?? 0), 0.0001);
+
+        $this->service->cancel($note->fresh());
+
+        $this->assertEqualsWithDelta(20.0, (float) $this->stockOf($fixture)->details['reservations'][$order->code], 0.0001);
+    }
+
+    #[Test]
+    public function request_rejects_a_return_against_a_delivery_note_that_is_not_delivered(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $source        = $this->orderItem($order, $fixture, 10);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 4);
+
+        $errors = function () use ($note, $line, $fixture): array {
+            $data = ['items' => [[
+                'id'                  => (string) Str::ulid(),
+                'item'                => ['id' => $fixture['variant']->id],
+                'quantity'            => 1,
+                'source_warehouse'    => ['id' => $fixture['warehouse']->id],
+                'unit'                => ['id' => $fixture['itemUnit']->id],
+                'return_against_item' => ['id' => $line->id],
+            ]], 'return_against' => ['id' => $note->id]];
+            $validator = ValidatorFacade::make($data, ['items.*.quantity' => ['nullable', 'numeric']]);
+            $request   = DeliveryNoteRequest::create('/', 'POST', $data);
+            $request->setContainer(app());
+            $request->withValidator($validator);
+            $validator->passes();
+
+            return $validator->errors()->toArray();
+        };
+
+        $this->assertArrayNotHasKey('return_against.id', $errors());
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $this->assertArrayHasKey('return_against.id', $errors());
     }
 
     private function enforceClosedPeriod(string $date): void {

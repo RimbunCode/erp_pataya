@@ -22,7 +22,7 @@ return [
     'return_source_invalid'            => 'Baris retur harus menunjuk baris Delivery Note yang diretur dengan barang yang sama.',
     'cancel_blocked_by_invoice'        => 'Delivery Note tidak dapat dibatalkan karena masih ada Sales Invoice aktif yang menagih pesanannya. Batalkan Sales Invoice tersebut lebih dulu.',
     'cancel_blocked_by_return'         => 'Delivery Note tidak dapat dibatalkan karena masih ada retur aktif atas dokumen ini. Batalkan retur tersebut lebih dulu.',
-    'cancel_blocked_by_asset_rental'   => 'Delivery Note tidak dapat dibatalkan karena memuat baris sewa atau retur aset. Hentikan sewa atau nonaktifkan asetnya lebih dulu.',
+    'cancel_blocked_by_asset_rental'   => 'Delivery Note ini memuat baris sewa atau retur aset sehingga tidak dapat dibatalkan. Koreksi lewat dokumen retur atau proses aset.',
     'cancel_return_layer_changed'      => 'Retur tidak dapat dibatalkan karena layer persediaan yang diretur sudah berubah penilaiannya (mis. sudah dinilai Purchase Invoice).',
     'cancel_return_trace_missing'      => 'Retur ini tidak punya catatan penerapan sehingga efeknya tidak dapat dibalik dengan pasti.',
     'cancel_return_stock_used'         => 'Retur tidak dapat dibatalkan karena barang yang diretur sudah terpakai atau terkirim lagi (stok tidak cukup untuk dibalik).',

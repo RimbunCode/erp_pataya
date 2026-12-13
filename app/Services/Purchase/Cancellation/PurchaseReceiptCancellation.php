@@ -98,8 +98,18 @@ final class PurchaseReceiptCancellation {
         return $query->exists();
     }
 
-    /** Ada aset tetap aktif (belum dihapus/dibatalkan) yang dibuat dari baris receipt dokumen ini. */
+    /**
+     * Ada aset tetap aktif (belum dihapus/dibatalkan) yang dibuat dari baris receipt dokumen ini, atau baris barang aset tetap
+     * yang asetnya belum dibuat (listener antrean belum berjalan): keduanya menolak pembatalan.
+     */
     public function hasActiveFixedAsset(PurchaseReceipt $receipt): bool {
+        $existing = DB::table('assets')->whereNull('deleted_at')->whereIn('purchase_receipt_item_id', $receipt->items()->select('id'))->pluck('purchase_receipt_item_id')->all();
+        foreach ($receipt->items()->with('item.item')->get() as $row) {
+            if ($row->item?->item?->is_fixed_asset && ! \in_array($row->id, $existing, true)) {
+                return true;
+            }
+        }
+
         return DB::table('assets')
             ->whereIn('purchase_receipt_item_id', DB::table('purchase_receipt_items')->where('purchase_receipt_id', $receipt->getKey())->select('id'))
             ->whereNull('deleted_at')
@@ -243,6 +253,8 @@ final class PurchaseReceiptCancellation {
      * satuan PO Item), dibatasi sisa pesanan (kuantitas dikurangi diterima) sesudah pembatalan.
      */
     private function restoreIncoming(PurchaseOrderItem $poItem, ?float $released, PurchaseOrder $purchaseOrder, ?Stock $stock = null, float $orderQuantity = 0.0): void {
+        // Baris normal menyimpan `received_quantity` dalam satuan stok; baris pengganti dalam satuan PO Item.
+        $receivedInStockUnits = $stock !== null;
         $stock ??= Stock::query()
             ->where('item_variant_id', $poItem->item_id)
             ->where('warehouse_id', $poItem->target_warehouse_id)
@@ -254,8 +266,10 @@ final class PurchaseReceiptCancellation {
 
         $factor = (float) ($poItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
         $released ??= $orderQuantity * $factor;
-        $remaining = max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
-        $restore   = min($released, $remaining);
+        $remaining = $receivedInStockUnits
+            ? max(0.0, (float) $poItem->quantity * $factor - (float) $poItem->received_quantity)
+            : max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
+        $restore = min($released, $remaining);
         if ($restore > 0) {
             $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $restore);
         }

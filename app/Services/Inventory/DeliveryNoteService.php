@@ -259,8 +259,8 @@ class DeliveryNoteService implements SubmitableService {
 
         // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
         // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal. Dilakukan sebelum
-        // mutasi apa pun supaya penolakan tidak meninggalkan efek samping, dan sebelum kunci stok: urutan kunci sama dengan
-        // pembatalan dokumen (dokumen lalu stok) sehingga tidak saling tunggu.
+        // mutasi apa pun supaya penolakan tidak meninggalkan efek samping, dan sebelum kunci stok: urutan kunci (baris asal lalu stok) sama dengan
+        // pembatalan dokumen (`DeliveryNoteCancellation::lockSources` lalu stok) sehingga tidak saling tunggu.
         if ($returnAgainst) {
             $returnErrors = $this->collectReturnErrors($deliveryNote, $returnAgainst, $items);
             if ($returnErrors !== []) {
