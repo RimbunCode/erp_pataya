@@ -15,6 +15,7 @@ use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
@@ -317,10 +318,21 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
             'purchase_order_id' => $this->po->id,
             'created_by_id'     => $this->user->id,
         ]));
+        // Dokumen asal retur harus sudah diterima (disetujui).
+        DB::table('purchase_receipts')->where('id', $original->id)->update(['status' => json_encode([FormStatus::RECEIVED->value])]);
+
+        $originalRow = PurchaseReceiptItem::create([
+            'purchase_receipt_id'    => $original->id,
+            'purchase_order_item_id' => $this->poItem->id,
+            'item_id'                => $this->poVariant->id,
+            'item_unit_id'           => $this->itemUnit->id,
+            'quantity'               => 10,
+            'target_warehouse_id'    => $this->warehouse->id,
+        ]);
 
         // Item sudah ada di PO + melebihi sisa: tetap lolos karena ini retur.
         $validator = $this->validate(
-            [$this->offPoRow(['item' => ['id' => $this->poVariant->id], 'replaced_quantity' => 999, 'replaces_purchase_order_item_id' => $this->poItem->id])],
+            [$this->offPoRow(['item' => ['id' => $this->poVariant->id], 'replaced_quantity' => 999, 'replaces_purchase_order_item_id' => $this->poItem->id, 'return_against_item_id' => $originalRow->id])],
             ['return_against' => ['id' => $original->id]],
         );
 
