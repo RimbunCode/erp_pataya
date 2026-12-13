@@ -135,6 +135,10 @@ class AgingReportTest extends TestCase {
         $this->mock(ApprovalService::class, fn ($mock) => $mock->shouldReceive('check')->twice()->andReturn(null));
         $past   = $this->invoice(100, '2026-10-01');
         $recent = $this->invoice(40, '2026-11-15');
+        // Submit hanya untuk draft (keputusan 13 Desember 2026): fixture helper berstatus terposting, jadi dikembalikan ke draft.
+        DB::table('sales_invoices')->whereIn('id', [$past->id, $recent->id])->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $past   = $past->fresh();
+        $recent = $recent->fresh();
         app(SalesInvoiceService::class)->submit($past);
         app(SalesInvoiceService::class)->submit($recent);
 
@@ -148,7 +152,8 @@ class AgingReportTest extends TestCase {
     public function test_a_bill_submitted_without_terms_ages_from_thirty_days_after_its_own_date(): void {
         $this->mock(ApprovalService::class, fn ($mock) => $mock->shouldReceive('check')->once()->andReturn(null));
         $bill = $this->bill(70, '2026-10-01');
-        app(PurchaseInvoiceService::class)->submit($bill);
+        DB::table('purchase_invoices')->where('id', $bill->id)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        app(PurchaseInvoiceService::class)->submit($bill->fresh());
 
         $totals = $this->aging(['as_of' => '2026-12-01'], 'reports.payableAging')['totals'];
 
@@ -523,9 +528,9 @@ class AgingReportTest extends TestCase {
         $period = DB::table('fiscal_periods')->value('id');
         foreach ([
             ['as_of' => '2026-12-01', 'fiscal_period_id' => $period],
-            ['as_of' => '01-12-2026'],
-            ['currency' => 'USD'],
-            ['as_of' => ['x']],
+            ['as_of'     => '01-12-2026'],
+            ['currency'  => 'USD'],
+            ['as_of'     => ['x']],
             ['branch_id' => ['x']],
         ] as $query) {
             $this->actingWithAccess(self::GRANTS)->get(route('reports.receivableAging', $query))->assertSessionHasErrors();

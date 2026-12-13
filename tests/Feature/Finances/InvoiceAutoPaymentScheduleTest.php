@@ -254,7 +254,14 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $invoice = $this->draftSalesInvoice('2026-10-01');
 
         $this->submitSales($invoice);
-        $this->submitSales($invoice->fresh());
+
+        // Pengajuan ulang faktur yang sudah diajukan ditolak (keputusan 13 Desember 2026); termin otomatis tetap satu.
+        try {
+            $this->submitSales($invoice->fresh());
+            $this->fail('Pengajuan ulang harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
 
         $this->assertSame(['2026-10-31'], $this->dueDays($invoice));
     }

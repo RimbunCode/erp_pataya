@@ -132,6 +132,7 @@ return [
     ],
 
     'errors' => [
+        'submit_not_draft'  => 'A Sales Invoice that has been submitted cannot be submitted again.',
         'update_not_draft'  => 'A Sales Invoice that has been submitted cannot be changed.',
         'customer_required' => 'A customer is required; an invoice without a customer cannot be saved or submitted because the receivable/payable ledger must match the sub-ledger.',
     ],

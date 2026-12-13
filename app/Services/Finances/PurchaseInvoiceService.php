@@ -262,15 +262,18 @@ class PurchaseInvoiceService implements SubmitableService {
     }
 
     /**
-     * Keputusan pemilik produk 13 Desember 2026: faktur yang sudah diposting tidak boleh diubah lewat update biasa; hanya
-     * draft yang boleh. Status dibaca ulang dengan kunci baris supaya update yang bersamaan dengan submit/approve tidak
-     * menimpa isi yang sedang diposting. Perubahan atas faktur terkirim hanya lewat amend.
+     * Keputusan pemilik produk 13 Desember 2026: faktur yang sudah diposting tidak boleh diubah atau diajukan ulang lewat
+     * update/submit biasa; hanya draft yang boleh. Status dibaca ulang dengan kunci baris di dalam transaksi pemanggil, jadi
+     * update atau submit yang mendahului dan sudah mengubah status tidak ditimpa. Kunci tidak menutup jendela singkat antara
+     * commit submit dan perubahan status oleh alur approval (transaksi terpisah). Perubahan atas faktur terkirim hanya lewat amend.
+     *
+     * @param  string  $messageKey  `update_not_draft` atau `submit_not_draft`
      */
-    private function assertDraft(Model $purchaseInvoice): void {
+    private function assertDraft(Model $purchaseInvoice, string $messageKey = 'update_not_draft'): void {
         $locked = PurchaseInvoice::query()->withoutGlobalScopes()->whereKey($purchaseInvoice->getKey())->lockForUpdate()->first();
         if ($locked === null || ! in_array(FormStatus::DRAFT, (array) $locked->status, true)) {
             throw ValidationException::withMessages([
-                'status' => __('finances/purchaseInvoice.errors.update_not_draft'),
+                'status' => __("finances/purchaseInvoice.errors.{$messageKey}"),
             ]);
         }
     }
@@ -370,6 +373,13 @@ class PurchaseInvoiceService implements SubmitableService {
             throw ValidationException::withMessages(['supplier.id' => __('finances/purchaseInvoice.errors.supplier_required')]);
         }
         DB::beginTransaction();
+        try {
+            $this->assertDraft($purchaseInvoice, 'submit_not_draft');
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
+        }
 
         $purchaseInvoice->update([
             'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),

@@ -70,10 +70,17 @@ class InvoiceUpdateDraftGuardTest extends TestCase {
      * @param  array<string, mixed>  $payload
      */
     private function sendPut(string $route, string $id, array $payload): TestResponse {
+        return $this->sendRequest($route, $id, $payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function sendRequest(string $route, string $id, array $payload): TestResponse {
         $models      = [SalesInvoice::class, PurchaseInvoice::class];
         $permissions = [];
         foreach ($models as $model) {
-            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true]]]];
+            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true, 'submit' => true]]]];
         }
         foreach (Route::getRoutes() as $r) {
             $r->flushController();
@@ -123,7 +130,7 @@ class InvoiceUpdateDraftGuardTest extends TestCase {
         $other    = $this->supplier();
         $id       = $this->invoice('purchase_invoices', $status, 'supplier_id', $original);
 
-        $response = $this->sendPut('purchaseInvoices.update', $id, ['date' => '2026-02-20', 'supplier' => ['id' => $other], 'items' => [], 'payment_schedules' => []]);
+        $response = $this->sendPut('purchaseInvoices.update', $id, ['date' => '2026-02-20', 'supplier' => ['id' => $other], 'purchase_order' => ['id' => null], 'items' => [], 'payment_schedules' => []]);
 
         $response->assertStatus(422)->assertJsonValidationErrors('status');
         $this->assertSame('A Purchase Invoice that has been submitted cannot be changed.', $response->json('errors.status.0'));
@@ -133,26 +140,62 @@ class InvoiceUpdateDraftGuardTest extends TestCase {
         $this->assertSame($status, json_decode($row->status, true));
     }
 
-    public function test_a_draft_sales_invoice_still_reaches_the_update_logic(): void {
+    public function test_a_draft_sales_invoice_is_actually_changed_by_the_update(): void {
         $original = $this->customer();
         $other    = $this->customer();
         $id       = $this->invoice('sales_invoices', [FormStatus::DRAFT->value], 'customer_id', $original);
 
-        $response = $this->sendPut('salesInvoices.update', $id, ['date' => '2026-02-20', 'customer' => ['id' => $other], 'items' => [], 'payment_schedules' => []]);
+        $response = $this->sendPut('salesInvoices.update', $id, ['date' => '2026-02-20', 'customer' => ['id' => $other], 'customer_branch' => ['id' => null], 'items' => [], 'payment_schedules' => []]);
 
-        $this->assertNotSame(422, $response->status(), 'draft tidak boleh ditolak oleh penjaga status');
-        $this->assertNull($response->json('errors.status'));
+        $response->assertRedirect();
+        $row = DB::table('sales_invoices')->where('id', $id)->first();
+        $this->assertSame($other, $row->customer_id);
+        $this->assertStringStartsWith('2026-02-20', (string) $row->date);
     }
 
-    public function test_a_draft_purchase_invoice_still_reaches_the_update_logic(): void {
+    public function test_a_draft_purchase_invoice_is_actually_changed_by_the_update(): void {
         $original = $this->supplier();
         $other    = $this->supplier();
         $id       = $this->invoice('purchase_invoices', [FormStatus::DRAFT->value], 'supplier_id', $original);
 
-        $response = $this->sendPut('purchaseInvoices.update', $id, ['date' => '2026-02-20', 'supplier' => ['id' => $other], 'items' => [], 'payment_schedules' => []]);
+        $response = $this->sendPut('purchaseInvoices.update', $id, ['date' => '2026-02-20', 'supplier' => ['id' => $other], 'purchase_order' => ['id' => null], 'items' => [], 'payment_schedules' => []]);
 
-        $this->assertNotSame(422, $response->status(), 'draft tidak boleh ditolak oleh penjaga status');
-        $this->assertNull($response->json('errors.status'));
+        $response->assertRedirect();
+        $row = DB::table('purchase_invoices')->where('id', $id)->first();
+        $this->assertSame($other, $row->supplier_id);
+        $this->assertStringStartsWith('2026-02-20', (string) $row->date);
+    }
+
+    /**
+     * @param  list<string>  $status
+     */
+    #[DataProvider('nonDraftStatuses')]
+    public function test_a_non_draft_sales_invoice_cannot_be_submitted_again(array $status): void {
+        $id = $this->invoice('sales_invoices', $status, 'customer_id', $this->customer());
+
+        $response = $this->sendRequest('salesInvoices.submit', $id, []);
+
+        $response->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->assertSame('A Sales Invoice that has been submitted cannot be submitted again.', $response->json('errors.status.0'));
+        $row = DB::table('sales_invoices')->where('id', $id)->first();
+        $this->assertSame($status, json_decode($row->status, true));
+        $this->assertSame($id, $row->code, 'kode seri tidak dibuat ulang');
+    }
+
+    /**
+     * @param  list<string>  $status
+     */
+    #[DataProvider('nonDraftStatuses')]
+    public function test_a_non_draft_purchase_invoice_cannot_be_submitted_again(array $status): void {
+        $id = $this->invoice('purchase_invoices', $status, 'supplier_id', $this->supplier());
+
+        $response = $this->sendRequest('purchaseInvoices.submit', $id, []);
+
+        $response->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->assertSame('A Purchase Invoice that has been submitted cannot be submitted again.', $response->json('errors.status.0'));
+        $row = DB::table('purchase_invoices')->where('id', $id)->first();
+        $this->assertSame($status, json_decode($row->status, true));
+        $this->assertSame($id, $row->code, 'kode seri tidak dibuat ulang');
     }
 }
 
