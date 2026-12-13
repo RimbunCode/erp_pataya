@@ -154,13 +154,17 @@ class ActiveBranchSelectionTest extends TestCase {
         $this->visit($user, $this->foreign->id)->assertSessionHas('currentBranch', $this->mainBranch->id);
     }
 
-    public function test_user_whose_own_branches_are_all_disabled_keeps_the_previous_value_instead_of_an_unfiltered_session(): void {
-        // Kosong membuat HasBranch tidak memfilter sama sekali (SEC-10), jadi nilai lama tetap dipakai dan tidak ada galat.
+    public function test_user_whose_own_branches_are_all_disabled_is_rejected_and_the_session_is_not_emptied(): void {
+        // Ditolak penuh (13 Desember 2026, sisa SEC-19); nilai sesi tetap tidak dikosongkan karena kosong membuat HasBranch tidak memfilter (SEC-10).
         $user = $this->userWith([$this->alpha], $this->alpha);
         DB::table('branches')->where('id', $this->alpha->id)->update(['is_disabled' => true]);
 
-        $this->visit($user, $this->alpha->id)->assertSessionHas('currentBranch', $this->alpha->id);
-        $this->visit($user, null)->assertSessionHas('currentBranch', $this->alpha->id);
+        foreach ([$this->alpha->id, null] as $current) {
+            BranchScopeCache::forget();
+            $this->withSession(['currentBranch' => $current])->actingAs($user)
+                ->get('/_test/active-branch')->assertForbidden()
+                ->assertSessionHas('currentBranch', $this->alpha->id);
+        }
     }
 
     public function test_branch_switcher_list_does_not_offer_disabled_branches(): void {

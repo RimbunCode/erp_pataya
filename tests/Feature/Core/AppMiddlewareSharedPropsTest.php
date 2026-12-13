@@ -113,7 +113,12 @@ class AppMiddlewareSharedPropsTest extends TestCase {
 
         DB::enableQueryLog();
         $second = $this->visit($user, $version, $this->allKeys($first));
-        $log    = collect(DB::getQueryLog())->pluck('query')->implode(' | ');
+        // Gerbang penolakan pengguna semua-cabang-nonaktif (`BranchAccess::hasNoUsableBranch`) sengaja dikecualikan, dan hanya
+        // kueri itu: gerbang keamanan wajib dievaluasi di setiap request (tidak di-cache lintas request), sedangkan kueri
+        // shared props lain tetap diperiksa di bawah.
+        $log = collect(DB::getQueryLog())->pluck('query')
+            ->reject(fn (string $query) => str_contains($query, 'COUNT(*) as company') && str_contains($query, 'as usable'))
+            ->implode(' | ');
         DB::disableQueryLog();
 
         $this->assertOnceProps($second, inline: false);

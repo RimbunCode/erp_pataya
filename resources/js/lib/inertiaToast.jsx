@@ -78,6 +78,21 @@ const parseServerMessage = (data) => {
 };
 
 /**
+ * Apakah payload JSON respons membawa `code` tertentu (penanda galat yang pesannya aman ditampilkan).
+ * @param {unknown} data
+ * @param {string} code
+ * @returns {boolean}
+ */
+const hasCode = (data, code) => {
+  try {
+    const parsed = typeof data === "string" ? JSON.parse(data) : data;
+    return parsed?.code === code;
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Menyusun pesan error dari payload event Inertia.
  *
  * Menangani tiga bentuk kegagalan:
@@ -98,8 +113,11 @@ const extractError = (detail, tf) => {
   const status = detail?.response?.status;
 
   if (typeof status === "number" && status >= 400 && status < 600) {
-    if (status === 409) {
-      // Cabang aktif berubah di tab lain: server mengirim pesan yang jelas.
+    if (
+      status === 409 ||
+      (status === 403 && hasCode(detail?.response?.data, "no_usable_branch"))
+    ) {
+      // Tab basi (409) atau tidak ada cabang aktif (403 berkode): server mengirim pesan yang jelas.
       const serverMessage = parseServerMessage(detail?.response?.data);
       if (serverMessage) {
         return serverMessage;

@@ -239,6 +239,37 @@ describe("setupInertiaToast", () => {
       );
     });
 
+    it("403 berkode no_usable_branch menampilkan pesan dari server", () => {
+      getHandler("httpException")({
+        detail: {
+          response: {
+            status: 403,
+            data: JSON.stringify({
+              code: "no_usable_branch",
+              message: "Semua cabang Anda tidak aktif.",
+            }),
+          },
+        },
+      });
+
+      const [, options] = toastMock.error.mock.calls[0];
+      expect(options.description).toBe("Semua cabang Anda tidak aktif.");
+    });
+
+    it("403 tanpa kode tetap memakai pesan fallback, bukan pesan server", () => {
+      getHandler("httpException")({
+        detail: {
+          response: {
+            status: 403,
+            data: JSON.stringify({ message: "Rahasia" }),
+          },
+        },
+      });
+
+      const [, options] = toastMock.error.mock.calls[0];
+      expect(options.description).not.toBe("Rahasia");
+    });
+
     it("status HTTP yang tidak dipetakan memakai pesan default", () => {
       getHandler("httpException")({
         detail: { response: { status: 418 } },

@@ -174,17 +174,17 @@ Route::get('/company-logo', CompanyLogoController::class)->name('company-logo');
 Route::get('/files/{file}/preview', [FileController::class, 'preview'])->name('files.preview');
 // Get Data from Model Direct
 Route::post('/model', ModelController::class)
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->name('model');
 Route::post('/model/datatable', [ModelController::class, 'datatable'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->name('model.datatable');
 Route::post('/model/select-data', [ModelController::class, 'selectData'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->name('model.selectData');
 Route::get('/model/{model}', [ModelController::class, 'columns'])
     ->where('model', '.*')
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->name('model.columns');
 // Saved filters (FilterTable transport via ?fid=)
 Route::middleware(['auth'])
@@ -201,15 +201,15 @@ Route::post('/api/html/sanitize', HtmlSanitizeController::class)
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('api.html.sanitize');
 Route::get('/commands/search', [CommandSearchController::class, 'index'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.search');
 Route::post('/commands/recent', [CommandSearchController::class, 'track'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.recent.track');
 Route::delete('/commands/recent', [CommandSearchController::class, 'remove'])
-    ->middleware(middleware: ['auth'])
+    ->middleware(middleware: ['auth', 'branch.active'])
     ->withoutMiddleware([HandleInertiaRequests::class])
     ->name('commands.recent.remove');
 

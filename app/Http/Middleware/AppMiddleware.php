@@ -26,6 +26,8 @@ class AppMiddleware extends Middleware {
             BranchAccess::activate($request->session(), $user, $request->session()->get('currentBranch'));
             // Tab basi: permintaan ubah data yang membawa cabang berbeda dengan cabang aktif sesi ditolak (409).
             BranchAccess::rejectStaleBranchTab($request);
+            // Semua cabang pengguna nonaktif atau terhapus: ditolak penuh, kecuali profil sendiri (sisa SEC-19, 13 Desember 2026).
+            BranchAccess::rejectWhenNoUsableBranch($request);
 
             // Izin sesi dimuat ulang SEBELUM controller dibangun: konstruktor `Controller` menilai izin dari sesi.
             $permissions              = $request->session()->get('permissions');

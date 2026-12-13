@@ -2,8 +2,11 @@
 
 namespace App\Services\Core;
 
+use App\Exceptions\Core\NoUsableBranchException;
 use App\Models\Asset\Asset;
 use App\Models\Core\Branch;
+use App\Models\Helpdesk\Ticket;
+use App\Models\User\Assignable;
 use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
@@ -250,6 +253,77 @@ final class BranchAccess {
         $locale = $request->cookie('lang');
 
         return (string) __('core/form.' . $key, $replace, \is_string($locale) && $locale !== '' ? $locale : null);
+    }
+
+    /**
+     * Pengguna yang punya cabang PERUSAHAAN tetapi tidak satu pun yang masih boleh dipakai (semuanya nonaktif atau
+     * terhapus). Pengguna cabang utama tidak pernah termasuk (cabang utama dilarang nonaktif); pengguna tanpa afiliasi
+     * sama sekali, atau yang afiliasinya hanya alamat pelanggan/pemasok, mengikuti aturan yang sudah ada (keputusan pemilik
+     * produk 13 Desember 2026, sisa SEC-19).
+     */
+    public static function hasNoUsableBranch(User $user): bool {
+        if (self::isMainBranchUser($user)) {
+            return false;
+        }
+
+        $row = DB::table('user_branch as ub')
+            ->leftJoin('branches as b', 'b.id', '=', 'ub.branch_id')
+            ->where('ub.user_id', $user->getKey())
+            ->whereNotNull('b.id')
+            ->whereNull('b.branchable_type')
+            ->whereNull('b.branchable_id')
+            ->selectRaw('COUNT(*) as company')
+            ->selectRaw('SUM(CASE WHEN b.deleted_at IS NULL AND b.is_disabled = 0 THEN 1 ELSE 0 END) as usable')
+            ->first();
+
+        return (int) ($row->company ?? 0) > 0 && (int) ($row->usable ?? 0) === 0;
+    }
+
+    /**
+     * Tolak penuh akses data ber-cabang bagi pengguna yang semua cabang perusahaannya nonaktif atau terhapus (keputusan
+     * pemilik produk 13 Desember 2026, sisa SEC-19): halaman (GET) menampilkan pemberitahuan, permintaan lain dijawab 403.
+     * Yang tetap terbuka: login dan keluar (di luar middleware ini), profil sendiri, notifikasi, changelog, buku panduan,
+     * dan Ticket Helpdesk (dikecualikan dari aturan cabang).
+     */
+    public static function rejectWhenNoUsableBranch(Request $request): void {
+        $user = $request->user();
+        if (! $user instanceof User || self::isExemptFromNoUsableBranchRule($request, $user) || ! self::hasNoUsableBranchOnce($request, $user)) {
+            return;
+        }
+
+        if ($request->header('X-Inertia') && $request->isMethodSafe()) {
+            throw new NoUsableBranchException(Inertia::render('Core/NoActiveBranch')->toResponse($request));
+        }
+        if (! $request->isMethodSafe() || $request->expectsJson() || $request->ajax() || $request->header('X-Inertia')) {
+            throw new NoUsableBranchException(response()->json(['code' => 'no_usable_branch', 'message' => self::requestLocaleMessage($request, 'noActiveBranchMessage')], 403));
+        }
+
+        throw new NoUsableBranchException(Inertia::render('Core/NoActiveBranch')->toResponse($request)->setStatusCode(403));
+    }
+
+    /** Hasil `hasNoUsableBranch` dihitung sekali per request (satu halaman bisa memicu banyak panggilan `/model`). */
+    private static function hasNoUsableBranchOnce(Request $request, User $user): bool {
+        $request->attributes->has('noUsableBranch') || $request->attributes->set('noUsableBranch', self::hasNoUsableBranch($user));
+
+        return (bool) $request->attributes->get('noUsableBranch');
+    }
+
+    private static function isExemptFromNoUsableBranchRule(Request $request, User $user): bool {
+        $name = (string) $request->route()?->getName();
+        if (Str::startsWith($name, ['notifications.', 'changelogs.', 'manualBook.', 'tickets.'])) {
+            return true;
+        }
+
+        // Lookup data model untuk Ticket Helpdesk (lintas cabang), HANYA pada route lookup: Ticket dan penerima tugasnya.
+        if (\in_array($name, ['model', 'model.datatable', 'model.selectData', 'model.columns'], true)) {
+            $model = $name === 'model.columns' ? $request->route()?->parameter('model') : $request->input('model');
+            if (\is_string($model) && \in_array(ltrim(str_replace('/', '\\', $model), '\\'), [Ticket::class, Assignable::class], true)) {
+                return true;
+            }
+        }
+
+        // Profil dan pengaturan akun sendiri.
+        return Str::startsWith($name, 'users.') && (string) $request->route()?->originalParameter('user') === (string) $user->getKey();
     }
 
     /**
