@@ -7,7 +7,9 @@ use App\Models\Core\Log;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceTaxInvoice;
+use App\Models\User\User;
 use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
+use App\Services\Finances\TaxInvoice\TaxInvoicePanel;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -15,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\BuildsTaxInvoiceFixtures;
 use Tests\TestCase;
@@ -175,6 +178,101 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
 
         $this->assertSame(self::FIRST, $invoice->fresh()->tax_invoice_serial_number);
         $this->assertSame('active', SalesInvoiceTaxInvoice::query()->sole()->status);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function creatorOnlyActions(): array {
+        return ['cancel' => ['cancel'], 'replace' => ['replace']];
+    }
+
+    #[DataProvider('creatorOnlyActions')]
+    public function test_the_creator_only_permission_blocks_cancel_and_replace_of_documents_made_by_others(string $action): void {
+        $others = $this->taxSalesInvoice(['created_by_id' => User::factory()->create()->id]);
+        $this->seedActiveTaxInvoice($others, self::FIRST);
+        $mine = $this->taxSalesInvoice(['created_by_id' => $this->user->id]);
+        $this->seedActiveTaxInvoice($mine, '010.000-26.00000009');
+        $payload = $action === 'cancel'
+            ? ['reason' => 'x']
+            : ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-05'];
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true)
+            ->postJson(route("salesInvoices.taxInvoice.{$action}", $others), $payload)->assertForbidden();
+
+        $this->assertSame(self::FIRST, $others->fresh()->tax_invoice_serial_number);
+        $this->assertSame(1, SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $others->id)->count());
+        $this->assertSame('active', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $others->id)->sole()->status);
+        $this->assertSame(2, SalesInvoiceTaxInvoice::query()->count());
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true)
+            ->postJson(route("salesInvoices.taxInvoice.{$action}", $mine), $payload)->assertRedirect();
+    }
+
+    /**
+     * Revisi hasil amend yang disetujui dan dibuat pengguna uji; faktur asalnya punya Faktur Pajak aktif dan dibuat `$creatorId`.
+     *
+     * @return array{0: SalesInvoice, 1: SalesInvoice} faktur asal dan revisi
+     */
+    private function amendedPair(string $creatorId, string $serial = self::FIRST): array {
+        $original = $this->taxSalesInvoice(['created_by_id' => $creatorId]);
+        $this->seedActiveTaxInvoice($original, $serial);
+        $revision = $original->fresh()->amend();
+        DB::table('sales_invoices')->where('id', $revision->id)->update([
+            'status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00', 'created_by_id' => $this->user->id,
+        ]);
+
+        return [$original->fresh(), $revision->fresh()];
+    }
+
+    public function test_the_creator_only_permission_refuses_a_replacement_whose_target_was_made_by_someone_else(): void {
+        [$original, $revision] = $this->amendedPair(User::factory()->create()->id);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true)
+            ->postJson(route('salesInvoices.taxInvoice.replace', $revision), ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-08'])
+            ->assertUnprocessable()->assertJsonValidationErrors('tax_invoice');
+
+        $this->assertSame('active', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+        $this->assertSame(self::FIRST, $original->fresh()->tax_invoice_serial_number);
+        $this->assertSame(0, SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $revision->id)->count());
+        $this->assertNull($revision->fresh()->tax_invoice_serial_number);
+    }
+
+    public function test_the_creator_only_permission_allows_a_replacement_whose_target_was_made_by_the_same_user(): void {
+        [$original, $revision] = $this->amendedPair($this->user->id);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true)
+            ->postJson(route('salesInvoices.taxInvoice.replace', $revision), ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-08'])
+            ->assertRedirect();
+
+        $this->assertSame('replaced', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+        $this->assertSame(self::SECOND, $revision->fresh()->tax_invoice_serial_number);
+    }
+
+    public function test_the_full_permission_allows_a_replacement_whose_target_was_made_by_someone_else(): void {
+        [$original, $revision] = $this->amendedPair(User::factory()->create()->id);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'])
+            ->postJson(route('salesInvoices.taxInvoice.replace', $revision), ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-08'])
+            ->assertRedirect();
+
+        $this->assertSame('replaced', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+        $this->assertNull($original->fresh()->tax_invoice_serial_number);
+    }
+
+    public function test_the_panel_does_not_offer_replace_when_the_creator_only_target_was_made_by_someone_else(): void {
+        [, $revision] = $this->amendedPair(User::factory()->create()->id);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true);
+        $panel = app(TaxInvoicePanel::class)->forSales(SalesInvoice::query()->findOrFail($revision->id));
+
+        $this->assertFalse($panel['can_replace']);
+        $this->assertNull($panel['replace_target']);
+        $this->assertTrue($panel['can_record'], 'Faktur sendiri tetap boleh dicatat normal.');
+
+        [, $ownRevision] = $this->amendedPair($this->user->id, '010.000-26.00000007');
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true);
+        $this->assertTrue(app(TaxInvoicePanel::class)->forSales(SalesInvoice::query()->findOrFail($ownRevision->id))['can_replace']);
     }
 
     public function test_cancel_and_replace_of_another_branch_invoice_are_answered_404(): void {
