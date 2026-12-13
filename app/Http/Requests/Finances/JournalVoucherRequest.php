@@ -15,6 +15,7 @@ use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalDraftValidator;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\Settlement\ControlAccountSet;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -29,6 +30,8 @@ use Illuminate\Validation\Validator;
 class JournalVoucherRequest extends BaseFormRequest {
     /** Batas atas nominal baris: kolom `decimal(20,4)` dan rentang aman `MinorUnit` (nilai >= 1e16 ditolak). */
     private const MAX_AMOUNT = '9999999999999999';
+
+    private ?ControlAccountSet $controlAccounts = null;
 
     public function authorize(): bool {
         return true;
@@ -119,7 +122,9 @@ class JournalVoucherRequest extends BaseFormRequest {
     }
 
     /**
-     * Akun grup dan akun nonaktif tidak dapat diposting (`JournalService`), jadi ditolak sejak form disimpan.
+     * Akun grup dan akun nonaktif tidak dapat diposting (`JournalService`), jadi ditolak sejak form disimpan. Akun kontrol piutang/utang
+     * (`ControlAccountSet`) juga ditolak: baris voucher tidak membawa pihak, sehingga buku piutang/utang tidak cocok
+     * dengan sub-ledger.
      *
      * @param  Closure(string): mixed  $fail
      */
@@ -138,6 +143,9 @@ class JournalVoucherRequest extends BaseFormRequest {
             $fail(InvalidJournalException::accountIsGroup($label)->getMessage());
         } elseif ($account->is_disabled) {
             $fail(InvalidJournalException::accountDisabled($label)->getMessage());
+        } elseif (\in_array((string) $account->getKey(), ($this->controlAccounts ??= new ControlAccountSet)->ids(), true)) {
+            // Keputusan pemilik produk 13 Desember 2026: akun kontrol piutang/utang hanya diposting dokumen sistem.
+            $fail(InvalidJournalException::accountIsControl($label)->getMessage());
         }
     }
 

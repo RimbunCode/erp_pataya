@@ -60,6 +60,7 @@ return [
         'account_deleted'             => 'Akun sudah dihapus: :account.',
         'account_is_group'            => 'Akun grup tidak dapat diposting: :account.',
         'account_disabled'            => 'Akun dinonaktifkan: :account.',
+        'account_is_control'          => 'Akun kontrol piutang/utang tidak boleh dipakai pada jurnal manual: :account. Akun ini hanya diposting oleh faktur dan pembayaran.',
         'period_closed'               => 'Periode fiskal :period sudah ditutup; jurnal bertanggal :date tidak dapat diposting.',
         'period_not_defined'          => 'Tidak ada periode fiskal untuk tanggal :date; jurnal tidak dapat diposting.',
         'period_soft_closed'          => 'Periode fiskal :period di-soft close; hanya pengguna dengan izin posting saat soft close yang dapat memposting jurnal bertanggal :date.',

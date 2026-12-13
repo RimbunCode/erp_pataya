@@ -27,6 +27,8 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AffiliatesWithMainBranch;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
@@ -599,5 +601,56 @@ class JournalVoucherFlowTest extends TestCase {
         $this->assertSame($journalsBefore, Journal::query()->count());
         $this->assertSame($linesBefore, GeneralLedger::query()->withTrashed()->count());
         $this->assertSame(JournalStatus::Voided->value, Journal::query()->sole()->status);
+    }
+
+    /**
+     * Akun kontrol piutang/utang = akun peran Posting Profile aktif (`ControlAccountSet`).
+     */
+    private function makeControlAccount(): Account {
+        $receivable = $this->makeAccount('1200', 'Piutang Usaha', 'asset', 'debit', 'receivable');
+        $profileId  = (string) Str::ulid();
+        DB::table('posting_profiles')->insert([
+            'id'     => $profileId, 'name' => 'Profil uji', 'effective_from' => '2019-01-01', 'effective_to' => null,
+            'status' => 'active', 'version' => 1, 'created_at' => now(), 'updated_at' => now(), 'is_example' => false, 'have_transactions' => false,
+        ]);
+        DB::table('posting_profile_accounts')->insert(['id' => (string) Str::ulid(), 'posting_profile_id' => $profileId, 'role' => 'receivable', 'account_id' => $receivable->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $receivable;
+    }
+
+    public function test_control_accounts_are_rejected_on_a_manual_voucher(): void {
+        $control = $this->makeControlAccount();
+
+        $items                     = $this->payload()['items'];
+        $items[0]['account']['id'] = $control->id;
+
+        $this->http()->postJson(route('journalVouchers.store'), $this->payload(['items' => $items]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.account.id']);
+        $this->assertSame(0, JournalVoucher::query()->count());
+    }
+
+    public function test_submit_rejects_a_voucher_whose_account_became_a_control_account(): void {
+        $voucher = $this->storeVoucher();
+        $this->cash->forceFill(['account_type' => 'receivable'])->save();
+        $profileId = (string) Str::ulid();
+        DB::table('posting_profiles')->insert([
+            'id'     => $profileId, 'name' => 'Profil uji', 'effective_from' => '2019-01-01', 'effective_to' => null,
+            'status' => 'active', 'version' => 1, 'created_at' => now(), 'updated_at' => now(), 'is_example' => false, 'have_transactions' => false,
+        ]);
+        DB::table('posting_profile_accounts')->insert(['id' => (string) Str::ulid(), 'posting_profile_id' => $profileId, 'role' => 'receivable', 'account_id' => $this->cash->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->http()->put(route('journalVouchers.submit', $voucher))->assertSessionHasErrors('items');
+
+        $this->assertSame([FormStatus::DRAFT], $voucher->fresh()->status);
+        $this->assertNoLedgerEffect();
+    }
+
+    public function test_non_control_accounts_still_post_when_control_accounts_exist(): void {
+        $this->makeControlAccount();
+        $voucher = $this->storeVoucher();
+        $this->submit($voucher);
+
+        $this->assertSame(1, $this->journalCount());
     }
 }

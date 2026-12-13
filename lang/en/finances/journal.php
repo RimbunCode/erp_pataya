@@ -60,6 +60,7 @@ return [
         'account_deleted'             => 'Account has been deleted: :account.',
         'account_is_group'            => 'Group accounts cannot be posted to: :account.',
         'account_disabled'            => 'Account is disabled: :account.',
+        'account_is_control'          => 'Account is a receivable/payable control account and cannot be used on a manual journal: :account. These accounts are posted only by invoices and payments.',
         'period_closed'               => 'Fiscal period :period is closed; a journal dated :date cannot be posted.',
         'period_not_defined'          => 'No fiscal period covers :date; the journal cannot be posted.',
         'period_soft_closed'          => 'Fiscal period :period is soft closed; only users with the post-in-soft-closed permission can post a journal dated :date.',
