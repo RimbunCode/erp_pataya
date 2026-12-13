@@ -268,7 +268,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $amount    = (float) $schedule->payment_amount;
         $dueBefore = $this->dueDays($invoice);
 
-        $payment = $this->makePaymentEntry($invoice, $amount / 2, $this->receivable, $this->makeAccount('1100', 'Kas', 'asset', 'debit', 'cash'));
+        $payment = $this->makePaymentEntry($invoice, $amount / 2, $this->receivable, $this->makeAccount('1100', 'Kas', 'asset', 'debit', 'cash'), ['partyable_id' => $invoice->customer_id]);
         app(PaymentEntryService::class)->onApproved($payment->fresh());
 
         $schedule = $invoice->paymentSchedules()->sole();
