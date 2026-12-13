@@ -25,6 +25,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
@@ -349,7 +350,7 @@ class PurchaseReceiptService implements SubmitableService {
                         $totalRate += $fallbackRate;
                     }
                     if ($remainingReturn > 0) {
-                        $totalRate += $poItem->rate * $remainingReturn;
+                        $totalRate += $this->baseRate($purchaseOrder, (float) $poItem->rate) * $remainingReturn;
                     }
                 } else {
                     // Baris di luar PO: tarif dari entri queue milik baris receipt asal
@@ -457,7 +458,7 @@ class PurchaseReceiptService implements SubmitableService {
                     $toStock = $isStandalone
                         ? (float) ($invoiceItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1)
                         : 1.0;
-                    $rate         = $invoiceItem->netRate() / $toStock;
+                    $rate         = $invoiceItem->baseNetRate() / $toStock;
                     $availableQty = ($invoiceItem->quantity - $invoiceItem->allocated_qty) * $toStock;
                     if ($availableQty <= 0) {
                         continue;
@@ -516,7 +517,7 @@ class PurchaseReceiptService implements SubmitableService {
                 if ($remainingQty > 0) {
                     // 1. Update Stock queue dulu
                     $queue[] = [
-                        'rate'            => $valuationItem?->rate ?? 0,
+                        'rate'            => $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0)),
                         'quantity'        => $remainingQty,
                         'is_valuated'     => false,
                         'sle_id'          => null,
@@ -558,7 +559,7 @@ class PurchaseReceiptService implements SubmitableService {
 
                 // 1. Update Stock queue dulu (sle_id null sementara)
                 $queue[] = [
-                    'rate'            => $valuationItem?->rate ?? 0,
+                    'rate'            => $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0)),
                     'quantity'        => $quantity,
                     'is_valuated'     => false,
                     'sle_id'          => null,
@@ -729,6 +730,16 @@ class PurchaseReceiptService implements SubmitableService {
         }
 
         return [$value, $remaining];
+    }
+
+    /**
+     * Rate PO Item dalam mata uang DASAR (taksiran layer yang belum ditagih): PO valas dikalikan kurs tersimpan PO, PO
+     * mata uang dasar apa adanya (keputusan pemilik produk 13 Desember 2026: nilai persediaan selalu mata uang dasar).
+     */
+    private function baseRate(PurchaseOrder $purchaseOrder, float $rate): float {
+        $fx = DocumentFxScaler::fromDocument($purchaseOrder);
+
+        return $fx === null ? $rate : $fx->raw($rate);
     }
 
     /**

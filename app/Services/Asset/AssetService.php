@@ -136,8 +136,10 @@ class AssetService implements SubmitableService {
         if (! empty($data['purchase_invoice_item_id'])) {
             $invoiceItem = PurchaseInvoiceItem::with('purchaseInvoice')->find($data['purchase_invoice_item_id']);
             if ($invoiceItem) {
-                $data['net_purchase_amount']   = $invoiceItem->basic_amount;
-                $data['gross_purchase_amount'] = $invoiceItem->amount;
+                // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
+                // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur.
+                $data['net_purchase_amount']   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
+                $data['gross_purchase_amount'] = $invoiceItem->toBaseAmount($invoiceItem->amount, $invoiceItem->purchaseInvoice);
                 // Tanggal Receipt lebih relevan (barang benar-benar diterima)
                 // -- hanya pakai tanggal invoice kalau belum di-set dari Receipt.
                 $data['purchase_date'] ??= $invoiceItem->purchaseInvoice?->date;

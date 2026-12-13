@@ -10,6 +10,7 @@ use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\AssetService;
+use App\Services\Finances\Accounting\DocumentFxScaler;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 
@@ -55,8 +56,12 @@ class CreateAssetFromPurchase implements ShouldQueue {
         }
 
         $receipt = $receiptItem->purchaseReceipt;
-        $rate    = $receiptItem->purchaseOrderItem?->rate ?? 0;
+        $poItem  = $receiptItem->purchaseOrderItem;
+        $rate    = (float) ($poItem?->rate ?? 0);
         $amount  = $rate * $receiptItem->quantity;
+        // Taksiran sebelum faktur: PO valas dikonversi ke mata uang dasar dengan kurs PO (keputusan 13 Desember 2026).
+        $poFx   = $poItem?->purchaseOrder === null ? null : DocumentFxScaler::fromDocument($poItem->purchaseOrder);
+        $amount = $poFx === null ? $amount : $poFx->base($amount);
 
         $this->assetService->create([
             'asset_name'        => $item->name,
@@ -92,8 +97,8 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'asset_quantity'           => (int) $invoiceItem->quantity,
             'allow_bulk_quantity'      => true,
             'purchase_date'            => $invoice?->posting_date,
-            'net_purchase_amount'      => $invoiceItem->basic_amount ?? 0,
-            'gross_purchase_amount'    => $invoiceItem->amount ?? 0,
+            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoice),
+            'gross_purchase_amount'    => $invoiceItem->toBaseAmount($invoiceItem->amount, $invoice),
             'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
             'purchase_invoice_item_id' => $invoiceItem->id,
         ]);
@@ -125,8 +130,8 @@ class CreateAssetFromPurchase implements ShouldQueue {
         $this->assetService->update($asset, [
             'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
             'purchase_invoice_item_id' => $invoiceItem->id,
-            'net_purchase_amount'      => $invoiceItem->basic_amount ?? 0,
-            'gross_purchase_amount'    => $invoiceItem->amount ?? 0,
+            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount),
+            'gross_purchase_amount'    => $invoiceItem->toBaseAmount($invoiceItem->amount),
         ]);
     }
 }

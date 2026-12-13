@@ -6,6 +6,8 @@ use App\Events\Asset\FixedAssetItemApproved;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Core\CoreSetting;
+use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -273,5 +275,55 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
             Asset::count(),
             'Invoice kedua untuk Receipt yang sudah closed harus membuat Asset baru, bukan menimpa yang lama.',
         );
+    }
+
+    private function useForeignBaseCurrency(): void {
+        foreach (['IDR' => 2, 'USD' => 2] as $code => $minorUnit) {
+            Currency::query()->withoutGlobalScopes()->updateOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code, 'minor_unit' => $minorUnit]);
+        }
+        CoreSetting::current()->forceFill(['default_currency_id' => 'IDR'])->save();
+    }
+
+    #[Test]
+    public function foreign_invoice_creates_asset_valued_in_base_currency(): void {
+        $this->useForeignBaseCurrency();
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 2, rate: 100);
+        $invoiceItem->purchaseInvoice->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 15000])->save();
+        $invoiceItem->refresh();
+
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $asset = Asset::where('purchase_invoice_item_id', $invoiceItem->id)->firstOrFail();
+        $this->assertEquals(round((float) $invoiceItem->basic_amount * 15000, 2), (float) $asset->net_purchase_amount);
+        $this->assertEquals(round((float) $invoiceItem->amount * 15000, 2), (float) $asset->gross_purchase_amount);
+        $this->assertEquals(3_000_000.0, (float) $asset->net_purchase_amount, 'USD 200 x 15.000');
+    }
+
+    #[Test]
+    public function foreign_invoice_syncs_receipt_asset_in_base_currency_and_base_invoice_is_unchanged(): void {
+        $this->useForeignBaseCurrency();
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 2);
+        $poItem->purchaseOrder->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 15000])->save();
+        $receiptItem = $receiptItem->fresh();
+
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        $asset = Asset::where('purchase_receipt_item_id', $receiptItem->id)->firstOrFail();
+        $this->assertEquals(3_000_000.0, (float) $asset->gross_purchase_amount, 'taksiran dari PO valas dalam nilai dasar');
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 2, rate: 110);
+        $invoiceItem->purchaseInvoice->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 15000])->save();
+        $invoiceItem->refresh();
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertEquals(1, Asset::count());
+        $this->assertEquals(3_300_000.0, (float) $asset->refresh()->gross_purchase_amount, 'USD 220 x 15.000');
+
+        // Faktur mata uang dasar: jumlah baris apa adanya.
+        $baseInvoiceItem = $this->makeInvoiceItem($this->makePurchaseOrderItem($item, rate: 1000, quantity: 1), quantity: 1, rate: 1000);
+        $this->assertEquals((float) $baseInvoiceItem->amount, $baseInvoiceItem->toBaseAmount($baseInvoiceItem->amount, $baseInvoiceItem->purchaseInvoice));
     }
 }

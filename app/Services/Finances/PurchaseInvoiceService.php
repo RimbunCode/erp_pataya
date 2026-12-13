@@ -454,8 +454,9 @@ class PurchaseInvoiceService implements SubmitableService {
 
                 $poItem = $item->purchaseOrderItem;
                 $qty    = $item->quantity;
-                // Nilai persediaan memakai rate bersih setelah diskon baris (keputusan 22 November 2026, Req 14.3).
-                $rate = $item->netRate();
+                // Nilai persediaan memakai rate bersih setelah diskon baris (keputusan 22 November 2026, Req 14.3), dalam
+                // mata uang DASAR: faktur valas dikalikan kurs faktur (keputusan pemilik produk 13 Desember 2026).
+                $rate = $item->baseNetRate($purchaseInvoice);
 
                 // Baris di luar PO (baris receipt / item bebas) tak punya PO Item:
                 // status tagihan PO hanya menghitung PO Item (spec purchase-invoice-off-po-items).
@@ -1018,7 +1019,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 continue;
             }
 
-            $total += $this->valueReceiptRow($row, $allocate, $item->netRate(), $purchaseInvoice, false, $invoiceFactor);
+            $total += $this->valueReceiptRow($row, $allocate, $item->baseNetRate($purchaseInvoice), $purchaseInvoice, false, $invoiceFactor);
             $row->increment('billed_quantity', $allocate * $invoiceFactor / $rowFactor);
             $remaining -= $allocate;
             $allocated += $allocate;

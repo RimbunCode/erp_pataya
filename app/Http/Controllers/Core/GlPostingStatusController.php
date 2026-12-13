@@ -294,7 +294,7 @@ class GlPostingStatusController extends Controller {
             if (! $poItem || $pi->return_against_id) {
                 continue;
             }
-            $total += $item->netRate() * (float) $item->quantity;
+            $total += $item->baseNetRate($pi) * (float) $item->quantity;
         }
 
         return $total;

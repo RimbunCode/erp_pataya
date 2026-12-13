@@ -26,8 +26,8 @@ use Tests\TestCase;
 
 /**
  * Finance Fase 4, Task 4: Purchase Invoice valas (jurnal expense/utang dikonversi ke nilai dasar dengan jumlah asing + kurs
- * pada baris utang) dan jurnal `stock` yang sengaja TIDAK dikonversi (Pertanyaan Terbuka 4: nilai persediaan datang dari
- * penilaian stok dengan rate mata uang dokumen; tes ini mengunci perilaku saat ini agar perubahannya disengaja).
+ * pada baris utang) dan jurnal `stock` yang TIDAK dikonversi ulang oleh pabrik konteks (nilai persediaan datang dari
+ * penilaian stok yang sudah nilai dasar; keputusan pemilik produk 13 Desember 2026, lihat ForeignPurchaseStockBaseValuationTest).
  */
 class DocumentFxPurchaseInvoiceTest extends TestCase {
     use BuildsFinanceFixtures, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
@@ -120,7 +120,7 @@ class DocumentFxPurchaseInvoiceTest extends TestCase {
         $this->assertNull($payable->foreign_credit);
     }
 
-    public function test_stock_journal_of_a_foreign_invoice_is_not_converted_open_question_4(): void {
+    public function test_stock_total_passed_to_the_posting_context_is_already_base_and_not_converted_again(): void {
         $invoice = $this->usdInvoice();
         GlPostingStatus::create(['referenceable_type' => PurchaseInvoice::class, 'referenceable_id' => $invoice->id, 'status' => FormStatus::PENDING]);
 
@@ -130,7 +130,7 @@ class DocumentFxPurchaseInvoiceTest extends TestCase {
         $stockLine    = $stockJournal->lines()->where('account_id', $this->stock->id)->first();
         $expenseLine  = $this->ledgerOf($invoice)->firstWhere('account_id', $this->expenseHead->id);
 
-        // Pertanyaan Terbuka 4: persediaan tetap 500 (mata uang dokumen), sedangkan beban/utang 2.000 USD menjadi 30.000.000.
+        // `stock_total` sudah nilai dasar dari penilaian stok: persediaan tetap 500 (tidak dikali kurs lagi), beban/utang 2.000 USD menjadi 30.000.000.
         $this->assertEqualsWithDelta(500.0, $stockLine->debit, 0.001);
         $this->assertEqualsWithDelta(30000000.0, $expenseLine->debit, 0.01);
     }
