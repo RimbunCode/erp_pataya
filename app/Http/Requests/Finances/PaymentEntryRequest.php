@@ -141,11 +141,13 @@ class PaymentEntryRequest extends BaseFormRequest {
             $this->input('exchange_rate'),
             $this->input('exchange_rate_override_reason'),
             [
-                'payment_type'     => $this->input('payment_type'),
-                'party_type'       => $this->input('party_type'),
-                'partyable_id'     => $this->input('partyable.id'),
-                'paymentable_id'   => $this->input('paymentable.id'),
-                'allocation_lines' => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
+                'payment_type'         => $this->input('payment_type'),
+                'party_type'           => $this->input('party_type'),
+                'partyable_id'         => $this->input('partyable.id'),
+                'paymentable_id'       => $this->input('paymentable.id'),
+                'account_paid_from_id' => $this->input('payment_type') === 'internal_transfer' ? $this->input('account_paid_from.id') : null,
+                'account_paid_to_id'   => $this->input('payment_type') === 'internal_transfer' ? $this->input('account_paid_to.id') : null,
+                'allocation_lines'     => array_map(fn (mixed $row): array => ['document_id' => data_get($row, 'id')], array_values((array) $this->input('allocations', []))),
             ],
         );
         if ($problem !== null) {

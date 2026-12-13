@@ -78,11 +78,12 @@ vi.mock("@/Pages/Core/FormPage", async () => {
 // file ini, AccountLinkModel/CurrencyLinkModel/dst semuanya wrapper tipis
 // dari Components/LinkModel.jsx 910 baris).
 function makeLinkModelStub(testId) {
-  return function LinkModelStub({ value, onValueChange, disabled }) {
+  return function LinkModelStub({ value, onValueChange, disabled, filters }) {
     return (
       <button
         type="button"
         data-testid={testId}
+        data-filters={filters ? JSON.stringify(filters) : undefined}
         disabled={disabled}
         onClick={() =>
           onValueChange?.(globalThis.__linkModelPayloads?.[testId])
@@ -975,6 +976,27 @@ describe("PaymentEntries Form", () => {
       });
       render(<Form />);
       expect(screen.queryByTestId("account-link")).not.toBeInTheDocument();
+    });
+
+    it("akun transfer valas dibatasi ke mata uang pembayaran, mata uang dasar tidak disaring", () => {
+      formPageState = makeFormPageState({
+        data: { payment_type: "internal_transfer", currency: { code: "usd" } },
+      });
+      const { unmount } = render(<Form />);
+      for (const link of screen.getAllByTestId("account-link")) {
+        expect(JSON.parse(link.dataset.filters).currency_code).toBe("usd");
+      }
+      unmount();
+
+      formPageState = makeFormPageState({
+        data: { payment_type: "internal_transfer", currency: { code: "idr" } },
+      });
+      render(<Form />);
+      for (const link of screen.getAllByTestId("account-link")) {
+        expect(JSON.parse(link.dataset.filters)).not.toHaveProperty(
+          "currency_code",
+        );
+      }
     });
 
     it("memilih akun asal dan tujuan mengisi account_paid_from dan account_paid_to", async () => {

@@ -16,13 +16,16 @@ use App\Models\User\User;
 use App\Services\Finances\Accounting\PaymentEntryPanelSource;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\PaymentEntryService;
+use App\Services\Finances\Posting\AccountPanel\PanelPreviewUnavailableException;
 use App\Services\Finances\Posting\PostingService;
+use App\Services\Finances\Settlement\PaymentRateOverride;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionMethod;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Feature\Finances\Settlement\BuildsSettlementScenarios;
 use Tests\Support\BuildsFinanceFixtures;
@@ -108,6 +111,7 @@ class PaymentEntryInternalTransferTest extends TestCase {
 
     #[DataProvider('switchPositions')]
     public function test_a_foreign_currency_transfer_books_both_sides_at_the_entry_rate_without_an_fx_difference(bool $settlement): void {
+        Account::whereKey([$this->bankA->id, $this->bankB->id])->update(['currency_code' => 'USD']);
         if ($settlement) {
             $this->enableSettlement();
         }
@@ -125,6 +129,7 @@ class PaymentEntryInternalTransferTest extends TestCase {
     }
 
     public function test_the_foreign_transfer_is_rejected_when_the_rate_is_missing(): void {
+        Account::whereKey([$this->bankA->id, $this->bankB->id])->update(['currency_code' => 'USD']);
         $payment = $this->transfer(1000, ['currency_code' => 'USD', 'exchange_rate' => 0]);
 
         try {
@@ -210,10 +215,11 @@ class PaymentEntryInternalTransferTest extends TestCase {
         $this->assertSame(0, Journal::query()->count());
     }
 
-    public function test_an_account_with_another_currency_is_rejected_and_one_without_currency_is_accepted(): void {
+    public function test_an_account_must_have_the_payment_currency_and_an_account_without_currency_counts_as_the_base_currency(): void {
         $usdBank = $this->makeAccount('1130', 'Bank USD', 'asset', 'debit', 'bank');
         Account::whereKey($usdBank->id)->update(['currency_code' => 'USD']);
 
+        // Pembayaran IDR (dasar) ke akun USD: ditolak.
         $payment = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id]);
         try {
             app(PaymentEntryService::class)->onApproved($payment->fresh());
@@ -222,10 +228,50 @@ class PaymentEntryInternalTransferTest extends TestCase {
             $this->assertArrayHasKey('account_paid_to', $exception->errors());
         }
 
-        $matching = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id, 'currency_code' => 'USD', 'exchange_rate' => 15_000, 'account_paid_from_id' => $this->bankA->id]);
-        // Akun asal tanpa mata uang diterima untuk mata uang apa pun; akun tujuan bermata uang USD sama dengan pembayaran.
+        // Pembayaran USD dari akun tanpa mata uang (= dasar IDR): ditolak, selisih kurs tidak terbukukan (T-4a).
+        $crossCurrency = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id, 'currency_code' => 'USD', 'exchange_rate' => 15_000, 'account_paid_from_id' => $this->bankA->id]);
+        try {
+            app(PaymentEntryService::class)->onApproved($crossCurrency->fresh());
+            $this->fail('Akun tanpa mata uang adalah mata uang dasar, bukan USD.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('account_paid_from', $exception->errors());
+        }
+        $this->assertSame(0, Journal::query()->count());
+
+        // Dua akun USD: diterima.
+        $usdSource = $this->makeAccount('1131', 'Bank USD 2', 'asset', 'debit', 'bank');
+        Account::whereKey($usdSource->id)->update(['currency_code' => 'USD']);
+        $matching = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id, 'currency_code' => 'USD', 'exchange_rate' => 15_000, 'account_paid_from_id' => $usdSource->id]);
         $this->approve($matching);
         $this->assertSame(1, Journal::query()->count());
+    }
+
+    public function test_the_panel_preview_reports_invalid_transfer_accounts_with_a_plain_message(): void {
+        $receivable = $this->makeAccount('1210', 'Piutang X', 'asset', 'debit', 'accounts_receivable');
+        $source     = app(PaymentEntryPanelSource::class);
+
+        foreach ([['account_paid_from_id' => null], ['account_paid_to_id' => $receivable->id]] as $override) {
+            $payment = $this->transfer(1000, $override);
+            try {
+                $source->previewContext($payment->fresh());
+                $this->fail('Pratinjau harus ditolak.');
+            } catch (PanelPreviewUnavailableException $exception) {
+                $this->assertStringNotContainsString('transfer_source', $exception->getMessage());
+                $this->assertNotSame('', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_a_recorded_rate_override_is_not_kept_when_the_transfer_accounts_change(): void {
+        $override = app(PaymentRateOverride::class);
+        $existing = $this->transfer(1000, ['exchange_rate_override_by_id' => (string) $this->user->id]);
+        $same     = ['payment_type' => 'internal_transfer', 'party_type' => null, 'partyable_id' => null, 'paymentable_id' => null, 'account_paid_from_id' => $existing->account_paid_from_id, 'account_paid_to_id' => $existing->account_paid_to_id, 'allocation_lines' => []];
+        $resolved = ['exchange_rate' => 15_000, 'exchange_rate_date' => '2026-12-12'];
+        $keeps    = new ReflectionMethod($override, 'keepsRecordedOverride');
+
+        $existing->forceFill(['currency_code' => 'USD', 'exchange_rate' => 15_000, 'exchange_rate_source' => 'manual_input', 'exchange_rate_date' => '2026-12-12', 'exchange_rate_override_reason' => 'alasan'])->save();
+        $this->assertTrue($keeps->invoke($override, $existing->fresh(), 'USD', $resolved, 'alasan', $same));
+        $this->assertFalse($keeps->invoke($override, $existing->fresh(), 'USD', $resolved, 'alasan', [...$same, 'account_paid_to_id' => $this->bankA->id]));
     }
 
     public function test_a_hard_closed_period_rejects_the_approval_before_any_effect(): void {

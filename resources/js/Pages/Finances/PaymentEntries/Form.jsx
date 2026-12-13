@@ -38,11 +38,16 @@ import { usePage } from "@inertiajs/react";
 
 // Akun asal dan tujuan transfer internal: hanya akun kas atau bank yang aktif dan
 // bukan akun induk (keputusan pemilik produk 13 Desember 2026, T-4). Server
-// memeriksa ulang aturan yang sama.
+// memeriksa ulang aturan yang sama. Pada transfer valas akun dibatasi ke mata uang
+// pembayaran; pada mata uang dasar tidak disaring (akun tanpa mata uang = dasar).
 const TRANSFER_ACCOUNT_FILTERS = {
   account_type: { in: ["cash", "bank"] },
   is_group: false,
 };
+const transferAccountFilters = (currencyCode, baseCurrency) =>
+  currencyCode && currencyCode !== baseCurrency
+    ? { ...TRANSFER_ACCOUNT_FILTERS, currency_code: currencyCode }
+    : TRANSFER_ACCOUNT_FILTERS;
 
 const hasPartyFields = (record) =>
   Boolean(record?.party_type || record?.partyable || record?.paymentable);
@@ -378,7 +383,10 @@ export default function Form() {
               >
                 <AccountLinkModel
                   value={data.account_paid_from}
-                  filters={TRANSFER_ACCOUNT_FILTERS}
+                  filters={transferAccountFilters(
+                    data.currency?.code,
+                    default_currency_id,
+                  )}
                   placeholder={t(
                     "finances.paymentEntry.transfer_account_from_placeholder",
                   )}
@@ -394,7 +402,10 @@ export default function Form() {
               >
                 <AccountLinkModel
                   value={data.account_paid_to}
-                  filters={TRANSFER_ACCOUNT_FILTERS}
+                  filters={transferAccountFilters(
+                    data.currency?.code,
+                    default_currency_id,
+                  )}
                   placeholder={t(
                     "finances.paymentEntry.transfer_account_to_placeholder",
                   )}

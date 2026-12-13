@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class PaymentRateOverride {
     public const PERMISSION          = 'override_exchange_rate';
-    private const TRANSACTION_FIELDS = ['payment_type', 'party_type', 'partyable_id', 'paymentable_id'];
+    private const TRANSACTION_FIELDS = ['payment_type', 'party_type', 'partyable_id', 'paymentable_id', 'account_paid_from_id', 'account_paid_to_id'];
 
     public function __construct(
         private readonly DocumentExchangeRateResolver $resolver,
@@ -32,8 +32,8 @@ final class PaymentRateOverride {
     /**
      * Argumen berasal dari input pengguna yang sudah lolos aturan format.
      *
-     * @param  array<string, mixed>  $transaction  `payment_type`, `party_type`, `partyable_id`, `paymentable_id`, dan
-     *                                             `allocation_lines` yang akan disimpan
+     * @param  array<string, mixed>  $transaction  `payment_type`, `party_type`, `partyable_id`, `paymentable_id`,
+     *                                             `account_paid_from_id`, `account_paid_to_id` (hanya transfer), dan `allocation_lines` yang akan disimpan
      * @return array{0: string, 1: string}|null [field, pesan] bila ditolak
      */
     public function check(?PaymentEntry $existing, mixed $currency, mixed $date, mixed $typedRate, mixed $reason, array $transaction): ?array {

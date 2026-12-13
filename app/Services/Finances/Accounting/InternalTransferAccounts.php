@@ -13,8 +13,9 @@ use Illuminate\Validation\ValidationException;
  *
  * - kedua akun wajib diisi dan tidak boleh sama;
  * - akun harus ada, tidak terhapus, bukan akun induk (group), tidak nonaktif, dan berjenis `cash` atau `bank`;
- * - akun yang punya mata uang harus bermata uang sama dengan pembayaran (mata uang dasar bila kosong). Akun tanpa mata
- *   uang diterima untuk mata uang apa pun.
+ * - mata uang akun harus sama dengan mata uang pembayaran; `currency_code` akun yang kosong berarti mata uang dasar
+ *   perusahaan (sama dengan `FxRevaluationService`). Transfer lintas mata uang (selisih kurs sungguhan) belum didukung
+ *   (T-4a), sehingga transfer valas wajib memakai dua akun bermata uang itu.
  *
  * Kolom `account_paid_from_id` (asal, dikredit) dan `account_paid_to_id` (tujuan, didebit) pada jenis ini adalah isian
  * pengguna, tidak seperti `receive`/`pay` yang kolom akunnya diisi engine (Q-P2-23).
@@ -50,7 +51,8 @@ final class InternalTransferAccounts {
             if ($account === null || $account->deleted_at !== null || $account->is_group || $account->is_disabled || ! \in_array($account->account_type, self::ACCOUNT_TYPES, true)) {
                 return [$field, 'transfer_account_not_cash_bank'];
             }
-            if ($account->currency_code !== null && $account->currency_code !== '' && $currency !== null && $account->currency_code !== $currency) {
+            $accountCurrency = $account->currency_code === null || $account->currency_code === '' ? $this->fx->baseCurrency() : $account->currency_code;
+            if ($currency !== null && $accountCurrency !== $currency) {
                 return [$field, 'transfer_account_currency'];
             }
         }
