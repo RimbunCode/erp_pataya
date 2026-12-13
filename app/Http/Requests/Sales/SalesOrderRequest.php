@@ -7,6 +7,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\NormalizesRowTaxes;
 use App\Http\Requests\Concerns\ValidatesRowTaxRequired;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
+use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
@@ -73,7 +74,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
             'currency.code'               => ['nullable', 'exists:currencies,code'],
-            'exchange_rate'               => ['nullable', 'numeric'],
+            'exchange_rate'               => ExchangeRateInputRules::make(),
             'external_note'               => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),

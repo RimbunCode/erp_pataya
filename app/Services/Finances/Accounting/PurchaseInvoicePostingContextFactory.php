@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Log;
  * Posting diskon terpisah (Requirement 14.3, Task 13.1): `gross_amount` dan `discount_amount` tingkat dokumen hanya
  * menjumlah baris yang tegas non-stok (`is_stock_item === false`); baris stok dan baris tanpa atribut stok (null,
  * mis. baris aset) tetap bersih (`is_stock_item` null diperlakukan stok; keputusan pemilik produk 22 November 2026). Flag `discount_split` dari `DiscountSplitResolver` (retur mengikuti invoice asal);
- * dipaksa false (dan dicatat) bila daftar baris dikosongkan builder. `stock_total` tidak berubah.
+ * dipaksa false (dan dicatat) bila daftar baris dikosongkan builder. `stock_total` tidak berubah (sudah nilai dasar dari penilaian stok).
  *
  * Pihak (Finance Fase 4, Requirement 4.1): `party` dari kolom `supplier_id` (bukan relasi), bertipe FQCN `Supplier`; null bila
  * kolom kosong (dokumen tanpa pemasok tetap valid, barisnya tanpa pihak).
@@ -57,8 +57,8 @@ final class PurchaseInvoicePostingContextFactory {
         $withholding = $this->taxComponents->withholdingComponents($items, true);
 
         // Invoice mata uang asing (Finance Fase 4, Requirement 8.1-8.2): total, baris, dan komponen pajak dikonversi ke
-        // mata uang dasar dengan kurs dokumen; baris utang membawa jumlah asing + kurs. `stock_total` TIDAK dikonversi
-        // (nilai persediaan datang dari penilaian stok, di luar lingkup Task 4; lihat pertanyaan terbuka di tasks.md).
+        // mata uang dasar dengan kurs dokumen; baris utang membawa jumlah asing + kurs. `stock_total` TIDAK dikonversi di sini:
+        // penilaian stok sudah menghitungnya dalam mata uang dasar (`PurchaseInvoiceItem::baseNetRate`, keputusan 13 Desember 2026).
         $fx             = DocumentFxScaler::fromDocument($purchaseInvoice);
         $controlForeign = null;
         $discountSplit  = $this->discountSplitActive($lines, $transactionDate, $purchaseInvoice, $isReturn);
