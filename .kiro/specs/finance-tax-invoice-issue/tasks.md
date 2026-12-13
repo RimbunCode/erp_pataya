@@ -25,7 +25,7 @@ Urutan pengerjaan:
 
 - [x] 0. Keputusan pemilik produk
   - [x] 0.1 U-FP-1 sampai U-FP-17 diputuskan 11 Desember 2026 (jawaban langsung di chat; disetujui pemilik produk): U-FP-2 nomor diketik dari Coretax, U-FP-7 dan U-FP-8 mengikuti mekanisme Coretax (aksi tandai dibatalkan dan catat pengganti), U-FP-14 cabang aktif, sisanya sesuai rekomendasi. Dicatat di `requirements.md`, `design.md`, dan `docs/prd/finance-decision-log.md`; Fase 6 Task 11.3 dan PRD 18.5 butir 2 ditutup lewat U-FP-3
-  - [ ] 0.2 U-FP-18 (tanggal dan nomor Faktur Pajak pengganti): tanyakan ke akuntan/konsultan pajak; sampai dijawab dipakai rekomendasi A. Catat jawabannya dan ubah Task 1.3 bila berbeda
+  - [ ] 0.2 U-FP-18 (tanggal dan nomor Faktur Pajak pengganti): tanyakan ke akuntan/konsultan pajak; sampai dijawab dipakai rekomendasi A. Catat jawabannya dan ubah Task 1.3 bila berbeda. Tetap terbuka: U-FP-18 untuk akuntan dialihkan ke daftar periksa pascadeploy PRD 18.6 butir 8 (13 Desember 2026)
 
 - [x] 1. Backend Sales Invoice: Faktur Pajak keluaran
   - [x] 1.1 Migration dan model `sales_invoice_tax_invoices` (`SalesInvoiceTaxInvoice`), relasi dari `SalesInvoice`; konstanta status pasca-persetujuan di satu tempat bersama dengan `TaxSummaryBuilder` (perilaku Rekap tidak berubah)
@@ -67,22 +67,22 @@ Urutan pengerjaan:
   - [x] 4.2 Tes tambahan `TaxSummaryReportTest`: aktif dihitung terbit, ditandai batal dihitung belum diterbitkan, pengganti tetap pada masa tanggal faktur
     - _Requirements: 7.2, 8.2_
 
-- [ ] 5. Checkpoint putaran 1
+- [x] 5. Checkpoint putaran 1
   - Jalankan semua tes Task 1 sampai 4 (SQLite) dan Vitest berkas yang berubah; semua hijau sebelum review
 
-- [ ] 6. Review akhir putaran (satu kali, menyeluruh, reviewer independen tanpa context implementer; diberi diff dan spek ini)
-  - [ ] 6.1 Kesesuaian dengan spek dan keputusan U-FP; jurnal dan Rekap Pajak tidak berubah; `submitted_at` tetap; invarian satu riwayat `active` per faktur dan kesesuaian kolom faktur dengan riwayat; tidak ada pemanggil baru `assignTaxInvoice`; regresi pada tes faktur, amend, pembatalan
-  - [ ] 6.2 Security review memakai skill `security-audit`, difokuskan pada perubahan putaran dan permukaan yang disentuhnya: empat rute baru (izin, hanya-milik-sendiri, cabang aktif 404, mass assignment, validasi nomor), kebocoran data pada pesan nomor ganda dan pada riwayat lintas amend, race condition pada keunikan nomor dan pada pengganti yang mengunci dua faktur. Bukan audit seluruh codebase
+- [x] 6. Review akhir putaran (satu kali, menyeluruh, reviewer independen tanpa context implementer; diberi diff dan spek ini)
+  - [x] 6.1 Kesesuaian dengan spek dan keputusan U-FP; jurnal dan Rekap Pajak tidak berubah; `submitted_at` tetap; invarian satu riwayat `active` per faktur dan kesesuaian kolom faktur dengan riwayat; tidak ada pemanggil baru `assignTaxInvoice`; regresi pada tes faktur, amend, pembatalan
+  - [x] 6.2 Security review memakai skill `security-audit`, difokuskan pada perubahan putaran dan permukaan yang disentuhnya: empat rute baru (izin, hanya-milik-sendiri, cabang aktif 404, mass assignment, validasi nomor), kebocoran data pada pesan nomor ganda dan pada riwayat lintas amend, race condition pada keunikan nomor dan pada pengganti yang mengunci dua faktur. Bukan audit seluruh codebase
 
-- [ ] 7. Putaran perbaikan
-  - [ ] 7.1 Temuan yang sesuai spek dikerjakan implementer yang sama; temuan di luar spek menunggu konfirmasi pemilik produk dan dicatat di spek bila disetujui
-  - [ ] 7.2 Satu review atas diff perbaikan; ulangi hanya bila ada temuan Critical/Important baru
+- [x] 7. Putaran perbaikan
+  - [x] 7.1 Temuan yang sesuai spek dikerjakan implementer yang sama; temuan di luar spek menunggu konfirmasi pemilik produk dan dicatat di spek bila disetujui
+  - [x] 7.2 Satu review atas diff perbaikan; ulangi hanya bila ada temuan Critical/Important baru. Review diff perbaikan selesai 13 Desember 2026: 0 Critical, 0 Important, 4 Minor, semua dikerjakan
 
-- [ ] 8. Penutup
-  - [ ] 8.1 `vendor/bin/pint --dirty --format agent` dan `npm run lint` sekali di akhir
-  - [ ] 8.2 Perbarui `finance-p5-reporting/tasks.md` Task 16 dan `requirements.md`, PRD 18.3 butir 5, dan `docs/prd/finance-decision-log.md`
-  - [ ] 8.3 Catatan deploy: pemberian izin `issue_tax_invoice` dan `record_tax_invoice` ke peran yang membutuhkan; migration tabel riwayat
-  - [ ] 8.4 `graphify update .` bila alat tersedia
+- [x] 8. Penutup
+  - [x] 8.1 `vendor/bin/pint --dirty --format agent` dan `npm run lint` sekali di akhir
+  - [x] 8.2 Perbarui `finance-p5-reporting/tasks.md` Task 16 dan `requirements.md`, PRD 18.3 butir 5, dan `docs/prd/finance-decision-log.md`
+  - [x] 8.3 Catatan deploy: pemberian izin `issue_tax_invoice` dan `record_tax_invoice` ke peran yang membutuhkan; migration tabel riwayat
+  - [x] 8.4 `graphify update .` bila alat tersedia (alat `graphify` tidak tersedia di lingkungan ini pada 13 Desember 2026; tidak dijalankan)
 
 ## Catatan
 
@@ -117,3 +117,10 @@ Urutan pengerjaan:
 - I-2: `app/Models/Finances/SalesInvoiceTaxInvoice.php` (`GuardsInvoiceChildLookup`, `templateLink()`; dua method kustom dihapus). Tes: `SalesTaxInvoiceLookupTest.php`.
 - M-1: `TaxInvoicePanel.php` (`can_replace` memeriksa cabang faktur sasaran). Tes di `TaxInvoicePanelTest.php`.
 - M-2: komentar alasan di `SalesInvoiceTaxInvoiceService::lockFamily()`.
+
+### Penutupan Task 5 sampai 8 dan perbaikan hasil review akhir (13 Desember 2026)
+
+- Task 5: tes Task 1 sampai 4 dijalankan satu berkas per perintah (SQLite) dan semuanya lulus: `SalesTaxInvoiceRecordTest` (43), `SalesTaxInvoiceCancelReplaceTest` (25 setelah perbaikan), `TaxInvoiceAmendTest` (7), `SalesTaxInvoiceLookupTest` (13), `PurchaseTaxInvoiceRecordTest` (21), `TaxInvoicePanelTest` (5), `TaxSummaryReportTest` (70), `LocaleKeysTest`. `TaxInvoiceAssignmentTest` (16) dan `TaxSummaryPostingEngineTest` (8) juga lulus; Vitest `Components/TaxInvoice` lulus (3 berkas, 17 tes).
+- Task 6: 6.1 dan 6.2 selesai 13 Desember 2026 oleh reviewer independen: 0 Critical, 0 Important, 2 Minor.
+- Task 7.1: kedua temuan Minor dikerjakan. Minor 1 (keputusan pemilik produk 13 Desember 2026, lihat `requirements.md` bagian "Perbaikan hasil review akhir"): `SalesInvoiceTaxInvoiceService::recordReplacement()` memanggil `assertTargetOwnership()` untuk faktur sasaran lintas amend, kunci lang `finances/taxInvoice.errors.replace_target_not_own`, dan `TaxInvoicePanel` tidak menawarkan `can_replace` pada kasus itu. Minor 2: tes data provider hanya-milik-sendiri untuk rute cancel dan replace di `SalesTaxInvoiceCancelReplaceTest`. Berkas: `app/Services/Finances/TaxInvoice/SalesInvoiceTaxInvoiceService.php`, `TaxInvoicePanel.php`, `lang/id|en/finances/taxInvoice.php`, `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceCancelReplaceTest.php`.
+- Task 8: `pint --dirty` dan `npm run lint` (0 galat) dijalankan; 8.2 dan 8.3 sudah tercermin di `finance-p5-reporting/tasks.md` Task 16, PRD 18.3 butir 5, PRD 18.6 butir 2 (izin `issue_tax_invoice`, `record_tax_invoice`, migration riwayat) dan butir 8 (U-FP-18).

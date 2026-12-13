@@ -7,6 +7,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceTaxInvoice;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -38,8 +39,12 @@ class TaxInvoicePanel {
         $canRecord = $permitted && $eligible && $own === null && ! $hasLegacy;
         $canCancel = $permitted && $own !== null;
         // Faktur sasaran pada rantai amend bisa berada di cabang yang tidak dapat dijangkau; service menolaknya, jadi menu tidak ditawarkan.
-        $targetReachable = $target['invoice'] === null || app(FinanceBranchAccess::class)->canAccess($target['invoice']->branch_id);
-        $canReplace      = $permitted && $eligible && $target['entry'] !== null && $targetReachable;
+        // Izin "hanya milik sendiri" berlaku juga untuk faktur sasaran: menu tidak ditawarkan bila sasaran dibuat orang lain.
+        $targetReachable = $target['invoice'] === null
+            || ($target['invoice']->getKey() === $invoice->getKey())
+            || (app(FinanceBranchAccess::class)->canAccess($target['invoice']->branch_id)
+                && FinancePermission::allows(SalesInvoice::class, 'issue_tax_invoice', $target['invoice']));
+        $canReplace = $permitted && $eligible && $target['entry'] !== null && $targetReachable;
 
         $history = SalesInvoiceTaxInvoice::query()
             ->with(self::RELATIONS)

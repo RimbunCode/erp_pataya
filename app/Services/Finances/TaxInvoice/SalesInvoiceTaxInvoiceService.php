@@ -6,6 +6,7 @@ use App\Events\Core\AuditableModelSaved;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceTaxInvoice;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\FinancePermission;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -97,6 +98,7 @@ class SalesInvoiceTaxInvoiceService {
             [$target, $old] = $this->resolveTarget($locked, $family);
             if ($target->getKey() !== $locked->getKey()) {
                 $this->assertBranch($target);
+                $this->assertTargetOwnership($target);
             }
 
             $selfBefore   = $this->columnsOf($locked);
@@ -260,6 +262,17 @@ class SalesInvoiceTaxInvoiceService {
 
     private function assertBranch(SalesInvoice $invoice): void {
         app(FinanceBranchAccess::class)->assertCanActOn($invoice, 'tax_invoice', __('finances/salesInvoice.validation.branch_forbidden'));
+    }
+
+    /**
+     * Izin `issue_tax_invoice` "hanya milik sendiri" juga berlaku untuk faktur sasaran lintas amend: Faktur Pajaknya ikut
+     * ditandai diganti dan kolomnya dikosongkan, jadi faktur itu harus dibuat pengguna ini.
+     * Izin dibaca dari session (`FinancePermission`); tanpa session pemeriksaan ini menolak (gagal aman).
+     */
+    private function assertTargetOwnership(SalesInvoice $target): void {
+        if (! FinancePermission::allows(SalesInvoice::class, 'issue_tax_invoice', $target)) {
+            throw ValidationException::withMessages(['tax_invoice' => __('finances/taxInvoice.errors.replace_target_not_own')]);
+        }
     }
 
     private function assertRecordable(SalesInvoice $invoice): void {
