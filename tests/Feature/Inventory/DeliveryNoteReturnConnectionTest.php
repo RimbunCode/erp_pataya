@@ -88,6 +88,11 @@ class DeliveryNoteReturnConnectionTest extends TestCase {
     }
 
     private function makeDeliveryNote(array $over = []): DeliveryNote {
+        if (isset($over['return_against_id'])) {
+            // Dokumen asal retur harus sudah terkirim (disetujui).
+            DB::table('delivery_notes')->where('id', $over['return_against_id'])->update(['status' => json_encode(['delivered'])]);
+        }
+
         return DeliveryNote::create(array_merge([
             'code'               => fake()->unique()->bothify('DN-####'),
             'referenceable_type' => SalesOrder::class,

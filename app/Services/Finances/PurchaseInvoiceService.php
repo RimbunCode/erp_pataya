@@ -763,6 +763,8 @@ class PurchaseInvoiceService implements SubmitableService {
                     });
             })
             ->orderBy('transaction_date') // FIFO
+            ->orderBy('created_at')
+            ->orderBy('id')
             ->lockForUpdate()
             ->get();
 
@@ -934,6 +936,8 @@ class PurchaseInvoiceService implements SubmitableService {
             ->where('referenceable_id', $row->purchase_receipt_id)
             ->where('item_id', $row->item_id)
             ->orderBy('transaction_date') // FIFO
+            ->orderBy('created_at')
+            ->orderBy('id')
             ->lockForUpdate()
             ->get();
 

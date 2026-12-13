@@ -2,6 +2,7 @@
 
 namespace App\Listeners\Asset;
 
+use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -10,6 +11,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\AssetService;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\DB;
 
 class CreateAssetFromPurchase implements ShouldQueue {
     public function __construct(private AssetService $assetService) {}
@@ -34,6 +36,19 @@ class CreateAssetFromPurchase implements ShouldQueue {
     }
 
     private function createFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
+        DB::transaction(function () use ($receiptItem, $item): void {
+            // Baris receipt dikunci: pembatalan receipt mengunci baris yang sama, jadi receipt yang dibatalkan sebelum job
+            // berjalan tidak menghasilkan aset hantu.
+            $status = DB::table('purchase_receipts')->where('id', $receiptItem->purchase_receipt_id)->lockForUpdate()->value('status');
+            if (\is_string($status) && \in_array(FormStatus::CANCELED->value, (array) json_decode($status, true), true)) {
+                return;
+            }
+
+            $this->createAssetFromReceipt($receiptItem, $item);
+        });
+    }
+
+    private function createAssetFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
         // Guard idempoten: cek apakah Asset untuk receipt item ini sudah ada
         if (Asset::where('purchase_receipt_item_id', $receiptItem->id)->exists()) {
             return;

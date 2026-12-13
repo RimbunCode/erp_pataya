@@ -272,6 +272,7 @@ class DeliveryNoteApprovalWritebackTest extends TestCase {
 
         $return = $this->makeNote('DN-RET0-R');
         DB::table('delivery_notes')->where('id', $return->id)->update(['return_against_id' => $original->id]);
+        DB::table('delivery_notes')->where('id', $original->id)->update(['status' => json_encode(['delivered'])]);
         $returnLine = $this->addFreeLine($return, $fixture, 2);
         DB::table('delivery_note_items')->where('id', $returnLine->id)->update(['return_against_item_id' => $origLine->id]);
 
@@ -296,6 +297,7 @@ class DeliveryNoteApprovalWritebackTest extends TestCase {
 
         $return = $this->makeNote('DN-RETNO-R');
         DB::table('delivery_notes')->where('id', $return->id)->update(['return_against_id' => $original->id]);
+        DB::table('delivery_notes')->where('id', $original->id)->update(['status' => json_encode(['delivered'])]);
         $returnLine = $this->addFreeLine($return, $fixture, 1);
         DB::table('delivery_note_items')->where('id', $returnLine->id)->update(['return_against_item_id' => $origLine->id]);
 
@@ -328,6 +330,7 @@ class DeliveryNoteApprovalWritebackTest extends TestCase {
 
         $return = $this->makeNote('DN-RET2-R');
         DB::table('delivery_notes')->where('id', $return->id)->update(['return_against_id' => $original->id]);
+        DB::table('delivery_notes')->where('id', $original->id)->update(['status' => json_encode(['delivered'])]);
         $lineA = $this->addFreeLine($return, $fixture, 1);
         $lineB = $this->addFreeLine($return, $fixture, 2);
         DB::table('delivery_note_items')->where('id', $lineA->id)->update(['return_against_item_id' => $origA->id]);
@@ -351,6 +354,7 @@ class DeliveryNoteApprovalWritebackTest extends TestCase {
 
         $return = $this->makeNote('DN-NOUOM-R');
         DB::table('delivery_notes')->where('id', $return->id)->update(['return_against_id' => $original->id]);
+        DB::table('delivery_notes')->where('id', $original->id)->update(['status' => json_encode(['delivered'])]);
         $returnLine = $this->addFreeLine($return, $fixture, 1);
         DB::table('delivery_note_items')->where('id', $returnLine->id)->update(['return_against_item_id' => $origLine->id]);
         // Satuan default barang tidak terdaftar sebagai ItemUnit.

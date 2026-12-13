@@ -153,7 +153,7 @@ class Stock extends Model {
         $this->reserved_quantity = array_sum(((array) $this->details)['reservations']);
         $this->rented_quantity   = array_sum(((array) $this->details)['rents']);
         $this->incoming_quantity = array_sum(((array) $this->details)['incomings']);
-        if ($this->isDirty('details')) {
+        if ($this->isDirty()) {
             $this->save();
         }
     }

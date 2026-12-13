@@ -82,6 +82,11 @@ class PurchaseReceiptRetryGlValueTest extends TestCase {
     }
 
     private function makeReceipt(?PurchaseReceipt $returnAgainst = null): PurchaseReceipt {
+        if ($returnAgainst) {
+            // Dokumen asal retur harus sudah diterima (disetujui).
+            DB::table('purchase_receipts')->where('id', $returnAgainst->id)->update(['status' => json_encode(['received'])]);
+        }
+
         return BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
             'code'              => 'PR-' . fake()->unique()->randomNumber(8),
             'date'              => now(),

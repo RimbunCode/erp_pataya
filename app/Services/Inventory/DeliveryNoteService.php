@@ -29,6 +29,9 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
+use App\Services\Inventory\Fifo\StockQueue;
+use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -254,6 +257,19 @@ class DeliveryNoteService implements SubmitableService {
             }
         }
 
+        // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
+        // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal. Dilakukan sebelum
+        // mutasi apa pun supaya penolakan tidak meninggalkan efek samping, dan sebelum kunci stok: urutan kunci (baris asal lalu stok) sama dengan
+        // pembatalan dokumen (`DeliveryNoteCancellation::lockSources` lalu stok) sehingga tidak saling tunggu.
+        if ($returnAgainst) {
+            $returnErrors = $this->collectReturnErrors($deliveryNote, $returnAgainst, $items);
+            if ($returnErrors !== []) {
+                DB::rollBack();
+
+                throw ValidationException::withMessages(['items' => $returnErrors]);
+            }
+        }
+
         // Preload all needed stocks in one query to avoid N+1
         /** @var Collection<string, Stock> $stocks */
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
@@ -297,7 +313,8 @@ class DeliveryNoteService implements SubmitableService {
             }
         }
 
-        $totalPicked = 0;
+        $totalPicked  = 0;
+        $applications = app(StockReturnApplications::class);
         foreach ($items as $item) {
             // Baris bebas (spec delivery-note-sales-invoice-off-source-items): tanpa
             // sumber SO/IO -> tidak menyentuh delivered_quantity maupun reservasi stok.
@@ -348,7 +365,24 @@ class DeliveryNoteService implements SubmitableService {
                     $item->referenceable->increment('delivered_quantity', $item->quantity);
                 }
             }
+
+            // Retur: `returned_quantity` baris asal bertambah dalam satuan baris asal (bukan satuan stok, sama dengan
+            // `unreturned_quantity`), di bawah kunci baris itu (Req 1.7). Berlaku untuk baris stok maupun non-stok.
+            $returnAgainstItem = null;
+            $originQuantity    = 0.0;
+            if ($returnAgainst) {
+                $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
+                $originQuantity    = $this->quantityInOriginUnit($item, $returnAgainstItem);
+                $returnAgainstItem->update([
+                    'returned_quantity' => $returnAgainstItem->returned_quantity + $originQuantity,
+                ]);
+            }
+
             if (! $item->item->is_stock_item) {
+                if ($returnAgainst) {
+                    $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, null, 0.0, $originQuantity, $isFree ? 0.0 : (float) $item->quantity);
+                }
+
                 continue;
             }
 
@@ -358,33 +392,27 @@ class DeliveryNoteService implements SubmitableService {
             $stock = $stocks->get($stockKey);
 
             // Keberadaan baris stok dan kecukupan jumlah sudah dijamin collectStockErrors() di atas.
-            $quantity        = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
-            $rentedQuantity  = $stock->rented_quantity ?? 0;
-            $quantityRequest = $quantity;
-
+            $quantity       = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
+            $rentedQuantity = $stock->rented_quantity ?? 0;
             $queue          = $stock->stock_queue;
-            $remainingQueue = [];
-            $picked         = [];
-            $amountPicked   = 0;
-
-            $offset = $rentedQuantity;
 
             if ($returnAgainst) {
-                $valuationRates = $item->returnAgainstItem->valuation_rates;
-                $remainingQueue = [
-                    ...$queue,
-                    ...$valuationRates ?? [],
-                ];
-                $amountPicked = \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $valuationRates ?? []));
+                // Layer yang kembali ke queue hanya porsi yang diretur dari layer baris asal (bukan seluruh layer asal),
+                // dan hanya sebesar kapasitas yang belum dipakai retur aktif lain atas baris asal yang sama.
+                $layers       = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                $amountPicked = StockQueue::value($layers);
                 $totalPicked += $amountPicked;
-                // Lock returnAgainstItem sebelum baca-modifikasi-tulis (Req 1.7)
-                $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
-                $returnAgainstItem->update([
-                    'returned_quantity' => $returnAgainstItem->returned_quantity + $quantity,
-                ]);
+                $item->update(['valuation_rates' => $layers]);
                 $stock->fill([
                     'quantity'    => $stock->quantity + $quantity,
-                    'stock_queue' => $remainingQueue,
+                    'stock_queue' => [
+                        ...$queue,
+                        ...array_map(static function (array $layer): array {
+                            unset($layer['origin_index']);
+
+                            return $layer;
+                        }, $layers),
+                    ],
                 ]);
                 if ($isFree) {
                     // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO.
@@ -401,56 +429,18 @@ class DeliveryNoteService implements SubmitableService {
                     'quantity_change'            => $quantity,
                     'quantity_after_transaction' => $stock->actual_quantity,
                     'valuation_rate'             => $stock->valuation_rate,
-                    'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stock->stock_queue)),
+                    'balance_stock_value'        => StockQueue::value($stock->stock_queue),
                     'change_in_stock_value'      => $amountPicked,
                     'stock_queue'                => $stock->stock_queue,
                     'referenceable_type'         => DeliveryNote::class,
                     'referenceable_id'           => $deliveryNote->id,
                     'transaction_date'           => $deliveryNote->delivery_date,
                 ]);
+                $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $isFree ? 0.0 : (float) $item->quantity, $layers);
             } else {
-                foreach ($queue as $q) {
-                    // belum sampai batch target
-                    if ($offset >= $q['quantity']) {
-                        $offset -= $q['quantity'];
-
-                        // batch tetap ada
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        continue;
-                    }
-
-                    // batch target
-                    if ($offset >= 0) {
-                        // ambil dari batch ini
-                        $picked[] = [
-                            'quantity' => $quantityRequest,
-                            'rate'     => $q['rate'],
-                        ];
-
-                        $amountPicked += $quantityRequest * $q['rate'];
-
-                        // kurangi qty
-                        $q['quantity'] -= $quantityRequest;
-
-                        // hanya masukkan jika masih ada sisa
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        // setelah batch target, sisanya copy apa adanya
-                        $offset = -1;
-
-                        continue;
-                    }
-
-                    // batch setelah target
-                    if ($q['quantity'] > 0) {
-                        $remainingQueue[] = $q;
-                    }
-                }
+                // FIFO melintasi batas layer: pengambilan melebihi satu layer dilanjutkan ke layer berikutnya.
+                [$remainingQueue, $picked] = StockQueue::pick($queue, (float) $quantity, (float) $rentedQuantity);
+                $amountPicked              = StockQueue::value($picked);
                 $totalPicked += $amountPicked;
                 $item->update([
                     'valuation_rates' => $picked,
@@ -463,6 +453,11 @@ class DeliveryNoteService implements SubmitableService {
                     // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO.
                     $stock->save();
                 } else {
+                    // Pengurangan reservasi terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar
+                    // pembatalan mengembalikan persis itu (bukan seluruh kuantitas baris).
+                    $held     = (float) (((array) ($stock->details['reservations'] ?? []))[$toReference->code] ?? 0);
+                    $released = min((float) $quantity, $held);
+                    $item->update(['reservation_released' => $released]);
                     $stock->updateDetails('decrement', 'reservations', $toReference->code, $quantity);
                 }
                 $stock->refresh();
@@ -474,7 +469,7 @@ class DeliveryNoteService implements SubmitableService {
                     'quantity_change'            => -$quantity,
                     'quantity_after_transaction' => $stock->actual_quantity,
                     'valuation_rate'             => $stock->valuation_rate,
-                    'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stock->stock_queue)),
+                    'balance_stock_value'        => StockQueue::value($stock->stock_queue),
                     'change_in_stock_value'      => -$amountPicked,
                     'stock_queue'                => $stock->stock_queue,
                     'referenceable_type'         => DeliveryNote::class,
@@ -558,6 +553,98 @@ class DeliveryNoteService implements SubmitableService {
     }
 
     /**
+     * Kumpulkan pesan error retur: dokumen asal tidak boleh dibatalkan dan bukan retur; tiap
+     * baris yang menyentuh `returned_quantity` (bukan asset, bukan jasa AssetService) wajib menunjuk baris asal dengan barang
+     * yang sama; total retur per baris asal (satuan baris asal) tidak boleh melebihi sisa `quantity - returned_quantity`.
+     * Baris asal dikunci (urut id) sebelum dibaca.
+     *
+     * @param  Collection<int, DeliveryNoteItem>  $items
+     * @return list<string>
+     */
+    private function collectReturnErrors(DeliveryNote $deliveryNote, DeliveryNote $returnAgainst, Collection $items): array {
+        $errors = [];
+
+        $origin       = DB::table('delivery_notes')->where('id', $returnAgainst->getKey())->lockForUpdate()->first(['status', 'return_against_id']);
+        $originStatus = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
+        if ($origin === null
+            || $origin->return_against_id !== null
+            || ! \in_array(FormStatus::DELIVERED->value, $originStatus, true)
+            || \in_array(FormStatus::CANCELED->value, $originStatus, true)) {
+            $errors[] = __('inventory/deliveryNote.return_origin_not_returnable');
+        }
+
+        $tracked = $items->filter(fn (DeliveryNoteItem $item): bool => ! $item->asset_id && ! $this->isAssetServiceLine($item));
+        $sources = DeliveryNoteItem::query()
+            ->whereIn('id', $tracked->pluck('return_against_item_id')->filter()->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $requested = [];
+        foreach ($tracked as $item) {
+            $source = $item->return_against_item_id ? $sources->get($item->return_against_item_id) : null;
+            if (! $item->return_against_item_id) {
+                $errors[] = __('finances/returnAgainst.source_required');
+
+                continue;
+            }
+            if (! $source || $source->delivery_note_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id) {
+                $errors[] = __('inventory/deliveryNote.return_source_invalid');
+
+                continue;
+            }
+
+            $requested[$source->id] = ($requested[$source->id] ?? 0.0) + $this->quantityInOriginUnit($item, $source);
+            $remaining              = (float) $source->quantity - (float) $source->returned_quantity;
+            if ($requested[$source->id] > $remaining + 0.0001) {
+                $errors[] = __('finances/returnAgainst.quantity_exceeds_remaining', ['max' => max(0.0, $remaining)]);
+            }
+        }
+
+        return array_values(array_unique($errors));
+    }
+
+    /** Kuantitas baris retur dalam satuan baris asal (satuan `returned_quantity` dan `unreturned_quantity`). */
+    private function quantityInOriginUnit(DeliveryNoteItem $item, DeliveryNoteItem $origin): float {
+        return (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($origin->conversion_factor ?: 1);
+    }
+
+    /**
+     * Layer yang kembali ke queue pada retur: dari layer `valuation_rates` baris asal sesuai urutan, sebesar `$quantity`
+     * (satuan stok), dibatasi kapasitas tiap layer yang belum dipakai retur aktif lain atas baris asal yang sama. Tiap layer
+     * membawa `origin_index` (posisinya di baris asal) agar kapasitasnya dapat dihitung dari jejak penerapan. Kuantitas yang
+     * baris asalnya tidak punya layer (mis. antrean kosong saat dikirim) kembali tanpa layer, seperti pengiriman maju.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function returnLayers(DeliveryNoteItem $origin, float $quantity, StockReturnApplications $applications): array {
+        $used   = $applications->usedLayerQuantities(DeliveryNote::class, (string) $origin->id);
+        $need   = $quantity;
+        $layers = [];
+        foreach (array_values((array) ($origin->valuation_rates ?? [])) as $index => $layer) {
+            if ($need <= 0.000001) {
+                break;
+            }
+            $capacity = (float) $layer['quantity'] - ($used[$index] ?? 0.0);
+            if ($capacity <= 0.000001) {
+                continue;
+            }
+
+            $take     = min($capacity, $need);
+            $layers[] = [...$layer, 'quantity' => $take, 'origin_index' => $index];
+            $need -= $take;
+        }
+
+        return $layers;
+    }
+
+    private function isAssetServiceLine(DeliveryNoteItem $item): bool {
+        return ($item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
+            && $item->referenceable->referenceable_type === AssetService::class;
+    }
+
+    /**
      * Baris yang memutasi stok: bukan asset, bukan jasa AssetService (SO/IO), dan barangnya barang stok.
      * Baris lain dilewati di validasi, pembuatan baris stok, dan loop mutasi.
      */
@@ -624,6 +711,9 @@ class DeliveryNoteService implements SubmitableService {
     public function cancel(Model $deliveryNote): mixed {
         DB::transaction(function () use ($deliveryNote) {
             ApprovalInstance::lockForDocument($deliveryNote);
+            // Dokumen yang sudah disetujui dibatalkan beserta seluruh efeknya (keputusan pemilik produk 13 Desember 2026):
+            // penolakan (faktur/retur aktif, stok terpakai, periode tertutup) terjadi sebelum penulisan apa pun.
+            app(DeliveryNoteCancellation::class)->reverseEffects($deliveryNote);
             $deliveryNote->update([
                 'status' => FormStatus::CANCELED,
             ]);

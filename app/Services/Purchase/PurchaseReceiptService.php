@@ -9,6 +9,7 @@ use App\Events\Core\DocumentSubmitted;
 use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
+use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Core\ModelConnection;
@@ -25,6 +26,8 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Inventory\Returns\StockReturnApplications;
+use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -253,6 +256,16 @@ class PurchaseReceiptService implements SubmitableService {
             throw ValidationException::withMessages(['items' => $replacedErrors]);
         }
 
+        // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
+        // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal.
+        if ($returnAgainst) {
+            $returnErrors = $this->collectReturnErrors($returnAgainst, $items);
+            if ($returnErrors !== []) {
+                DB::rollBack();
+                throw ValidationException::withMessages(['items' => $returnErrors]);
+            }
+        }
+
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
             ->lockForUpdate()
@@ -293,6 +306,7 @@ class PurchaseReceiptService implements SubmitableService {
         // Total nilai retur untuk GL: dihitung di dalam loop supaya baris tanpa
         // PO Item (di luar PO) tidak bergantung pada purchaseOrderItem->rate.
         $returnTotalForGL = 0;
+        $applications     = app(StockReturnApplications::class);
         // Nilai GL per baris receipt (id baris => nilai), untuk jurnal stock per baris dan catatan akun (Task 12.1).
         $lineAmountsForGL = [];
 
@@ -313,6 +327,8 @@ class PurchaseReceiptService implements SubmitableService {
             if ($returnAgainst) {
                 // Lock returnAgainstItem sebelum baca-modifikasi-tulis (Req 1.3)
                 $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
+                // Layer queue yang dikurangi retur ini, dicatat di jejak penerapan agar pembatalan retur mengembalikannya persis.
+                $taken = [];
 
                 if ($poItem) {
                     // Entri queue dicari lewat baris receipt asal (`receipt_item_id`) dan dinilai dari rate entri itu:
@@ -324,12 +340,12 @@ class PurchaseReceiptService implements SubmitableService {
                     // bernilai harga PO kotor dan belum pernah didebit ke GL stok) baru disentuh bila entri valued
                     // tak mencukupi. Hanya bila queue tak cukup, sisanya dinilai pada rate PO Item tanpa
                     // mengurangi queue (kuantitas stok yang tak punya layer).
-                    [$totalRate, $remainingReturn] = $this->takeFromQueue($queue, (float) $quantity, $item->return_against_item_id);
+                    [$totalRate, $remainingReturn] = $this->takeFromQueue($queue, (float) $quantity, $item->return_against_item_id, null, $taken);
                     foreach ([true, false] as $valuated) {
                         if ($remainingReturn <= 0) {
                             break;
                         }
-                        [$fallbackRate, $remainingReturn] = $this->takeFromQueue($queue, $remainingReturn, null, $valuated);
+                        [$fallbackRate, $remainingReturn] = $this->takeFromQueue($queue, $remainingReturn, null, $valuated, $taken);
                         $totalRate += $fallbackRate;
                     }
                     if ($remainingReturn > 0) {
@@ -344,7 +360,8 @@ class PurchaseReceiptService implements SubmitableService {
                         if (($queue[$i]['receipt_item_id'] ?? null) !== $item->return_against_item_id) {
                             continue;
                         }
-                        $take = min($queue[$i]['quantity'], $remainingReturn);
+                        $take    = min($queue[$i]['quantity'], $remainingReturn);
+                        $taken[] = [...$queue[$i], 'quantity' => $take];
                         $queue[$i]['quantity'] -= $take;
                         $totalRate += $queue[$i]['rate'] * $take;
                         $remainingReturn -= $take;
@@ -363,11 +380,14 @@ class PurchaseReceiptService implements SubmitableService {
                 if ($poItem) {
                     $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $quantity);
                 }
-                $returnAgainstItem->increment('returned_quantity', $quantity);
+                // `returned_quantity` bertambah dalam satuan baris asal (bukan satuan stok, sama dengan `unreturned_quantity`).
+                $originQuantity = $this->quantityInOriginUnit($item, $returnAgainstItem);
+                $returnAgainstItem->increment('returned_quantity', $originQuantity);
+                $substitution = null;
                 if ($poItem) {
                     $poItem->decrement('received_quantity', $quantity);
                 } else {
-                    $this->reverseSubstitution($returnAgainstItem, $item, $purchaseOrder);
+                    $substitution = $this->reverseSubstitution($returnAgainstItem, $item, $purchaseOrder);
                 }
                 $stock->refresh();
 
@@ -385,7 +405,14 @@ class PurchaseReceiptService implements SubmitableService {
                     'referenceable_type'         => PurchaseReceipt::class,
                     'referenceable_id'           => $purchaseReceipt->id,
                     'is_valuated'                => true,
-                    'transaction_date'           => now(),
+                    // Tanggal dokumen (bukan saat approve), sejajar dengan Delivery Note.
+                    'transaction_date' => $purchaseReceipt->date ?? now(),
+                ]);
+
+                $applications->record($purchaseReceipt, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $poItem ? (float) $quantity : 0.0, $taken, [
+                    'po_item_id'   => $poItem?->id,
+                    'po_code'      => $purchaseOrder->code,
+                    'substitution' => $substitution,
                 ]);
 
                 continue;
@@ -467,7 +494,7 @@ class PurchaseReceiptService implements SubmitableService {
                         'referenceable_type'         => PurchaseReceipt::class,
                         'referenceable_id'           => $purchaseReceipt->id,
                         'is_valuated'                => true,
-                        'transaction_date'           => now(),
+                        'transaction_date'           => $purchaseReceipt->date ?? now(),
                     ]);
 
                     // 3. Patch queue entry terakhir dengan sle_id
@@ -516,7 +543,7 @@ class PurchaseReceiptService implements SubmitableService {
                         'referenceable_type'         => PurchaseReceipt::class,
                         'referenceable_id'           => $purchaseReceipt->id,
                         'is_valuated'                => false,
-                        'transaction_date'           => now(),
+                        'transaction_date'           => $purchaseReceipt->date ?? now(),
                     ]);
 
                     // 3. Patch queue entry terakhir dengan sle_id
@@ -559,7 +586,7 @@ class PurchaseReceiptService implements SubmitableService {
                     'referenceable_type'         => PurchaseReceipt::class,
                     'referenceable_id'           => $purchaseReceipt->id,
                     'is_valuated'                => false,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $purchaseReceipt->date ?? now(),
                 ]);
 
                 // 3. Patch queue entry terakhir dengan sle_id
@@ -610,15 +637,76 @@ class PurchaseReceiptService implements SubmitableService {
     }
 
     /**
+     * Kumpulkan pesan error retur: dokumen asal tidak boleh dibatalkan dan bukan retur; tiap
+     * baris wajib menunjuk baris asal dengan barang yang sama; total retur per baris asal (satuan baris asal) tidak boleh
+     * melebihi sisa `quantity - returned_quantity`. Baris asal dikunci (urut id) sebelum dibaca.
+     *
+     * @param  Collection<int, PurchaseReceiptItem>  $items
+     * @return list<string>
+     */
+    private function collectReturnErrors(PurchaseReceipt $returnAgainst, Collection $items): array {
+        $errors = [];
+
+        $origin       = DB::table('purchase_receipts')->where('id', $returnAgainst->getKey())->lockForUpdate()->first(['status', 'return_against_id']);
+        $originStatus = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
+        if ($origin === null
+            || $origin->return_against_id !== null
+            || ! \in_array(FormStatus::RECEIVED->value, $originStatus, true)
+            || \in_array(FormStatus::CANCELED->value, $originStatus, true)) {
+            $errors[] = __('purchase/purchaseReceipt.validation.return_origin_not_returnable');
+        }
+
+        $sources = PurchaseReceiptItem::query()
+            ->whereIn('id', $items->pluck('return_against_item_id')->filter()->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $requested = [];
+        foreach ($items as $item) {
+            if (! $item->return_against_item_id) {
+                $errors[] = __('finances/returnAgainst.source_required');
+
+                continue;
+            }
+
+            $source = $sources->get($item->return_against_item_id);
+            if (! $source || $source->purchase_receipt_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id) {
+                $errors[] = __('purchase/purchaseReceipt.validation.return_source_invalid');
+
+                continue;
+            }
+
+            $requested[$source->id] = ($requested[$source->id] ?? 0.0) + $this->quantityInOriginUnit($item, $source);
+            $remaining              = (float) $source->quantity - (float) $source->returned_quantity;
+            if ($requested[$source->id] > $remaining + 0.0001) {
+                $errors[] = __('finances/returnAgainst.quantity_exceeds_remaining', ['max' => max(0.0, $remaining)]);
+            }
+        }
+
+        return array_values(array_unique($errors));
+    }
+
+    /** Kuantitas baris retur dalam satuan baris asal (satuan `returned_quantity` dan `unreturned_quantity`). */
+    private function quantityInOriginUnit(PurchaseReceiptItem $item, PurchaseReceiptItem $origin): float {
+        return (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($origin->conversion_factor ?: 1);
+    }
+
+    /**
      * Ambil `$quantity` dari `stock_queue` mulai entri terbaru (arah sama dengan pengambilan retur lainnya), mengurangi
      * kuantitas entri dan menilai yang diambil pada rate entri itu. `$receiptItemId` non-null membatasi pada entri milik
      * baris receipt tersebut; null = entri mana pun yang masih berkuantitas. `$valuated` non-null membatasi pada entri
      * berstatus `is_valuated` yang sama (entri tanpa penanda dianggap valued, data lama); null = tanpa pembatasan.
      *
+     * `$taken` (bila diberikan) menampung potongan entri yang diambil (entri asal dengan `quantity` = jumlah yang diambil),
+     * untuk jejak penerapan retur.
+     *
      * @param  list<array<string, mixed>>  $queue
+     * @param  list<array<string, mixed>>|null  $taken
      * @return array{0: float, 1: float} [nilai yang diambil, sisa kuantitas yang tak ditemukan di queue]
      */
-    private function takeFromQueue(array &$queue, float $quantity, ?string $receiptItemId = null, ?bool $valuated = null): array {
+    private function takeFromQueue(array &$queue, float $quantity, ?string $receiptItemId = null, ?bool $valuated = null, ?array &$taken = null): array {
         $value     = 0.0;
         $remaining = $quantity;
         for ($i = \count($queue) - 1; $i >= 0 && $remaining > 0; $i--) {
@@ -632,6 +720,9 @@ class PurchaseReceiptService implements SubmitableService {
                 continue;
             }
             $take = min($queue[$i]['quantity'], $remaining);
+            if ($taken !== null) {
+                $taken[] = [...$queue[$i], 'quantity' => $take];
+            }
             $queue[$i]['quantity'] -= $take;
             $value += $queue[$i]['rate'] * $take;
             $remaining -= $take;
@@ -649,7 +740,11 @@ class PurchaseReceiptService implements SubmitableService {
      *  - berdiri sendiri: tidak menyentuh PO.
      */
     private function recordFulfilment(PurchaseReceiptItem $item, ?PurchaseOrderItem $poItem, ?PurchaseOrderItem $replacedItem, Stock $stock, float $quantity, PurchaseOrder $purchaseOrder): void {
+        // Pengurangan `incomings` terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar pembatalan
+        // mengembalikan persis itu.
         if ($poItem) {
+            $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
+            $item->update(['incoming_released' => min($quantity, $held)]);
             $stock->updateDetails('decrement', 'incomings', $purchaseOrder->code, $quantity);
             $poItem->increment('received_quantity', $quantity);
 
@@ -659,7 +754,7 @@ class PurchaseReceiptService implements SubmitableService {
         if ($replacedItem) {
             $replacedQuantity = (float) $item->replaced_quantity;
             $replacedItem->increment('received_quantity', $replacedQuantity);
-            $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder);
+            $item->update(['incoming_released' => $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder)]);
         }
     }
 
@@ -667,41 +762,49 @@ class PurchaseReceiptService implements SubmitableService {
      * Retur baris substitusi: balik pemenuhan PO Item yang digantikan, proporsional
      * terhadap kuantitas yang diretur (`replaced_quantity × qty_retur ÷ qty_asal`).
      */
-    private function reverseSubstitution(?PurchaseReceiptItem $returnAgainstItem, PurchaseReceiptItem $returnItem, PurchaseOrder $purchaseOrder): void {
+    private function reverseSubstitution(?PurchaseReceiptItem $returnAgainstItem, PurchaseReceiptItem $returnItem, PurchaseOrder $purchaseOrder): ?array {
         if (! $returnAgainstItem?->replaces_purchase_order_item_id) {
-            return;
+            return null;
         }
         $replacedQuantity = (float) $returnAgainstItem->replaced_quantity;
         $originalQuantity = (float) $returnAgainstItem->quantity;
         if ($replacedQuantity <= 0 || $originalQuantity <= 0) {
-            return;
+            return null;
         }
 
         $replacedItem = PurchaseOrderItem::where('id', $returnAgainstItem->replaces_purchase_order_item_id)->lockForUpdate()->first();
         if (! $replacedItem) {
-            return;
+            return null;
         }
 
-        $back = $replacedQuantity * ((float) $returnItem->quantity / $originalQuantity);
-        $replacedItem->update(['received_quantity' => max(0, (float) $replacedItem->received_quantity - $back)]);
+        $back     = $replacedQuantity * ((float) $returnItem->quantity / $originalQuantity);
+        $received = (float) $replacedItem->received_quantity;
+        $replacedItem->update(['received_quantity' => max(0, $received - $back)]);
         $this->adjustIncoming($replacedItem, $back, 'increment', $purchaseOrder);
+
+        // Dicatat di jejak penerapan: pembatalan retur membalik persis selisih received_quantity yang benar-benar dikurangi
+        // (terpotong di 0) dan reservasi `incomings` yang ditambahkan.
+        return ['item_id' => $replacedItem->id, 'quantity' => $back, 'received_applied' => min($received, $back)];
     }
 
     /**
      * Ubah reservasi `incomings` stok milik PO Item (kuantitas dalam satuan PO Item,
      * dikonversi ke satuan dasar stok seperti saat PO di-approve).
      */
-    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder): void {
+    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder): float {
         $stock = Stock::where('item_variant_id', $poItem->item_id)
             ->where('warehouse_id', $poItem->target_warehouse_id)
             ->lockForUpdate()
             ->first();
         if (! $stock) {
-            return;
+            return 0.0;
         }
 
         $base = $quantity * ($poItem->conversion_factor ?: 1) / ($stock->conversion_factor ?: 1);
+        $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
         $stock->updateDetails($operator, 'incomings', $purchaseOrder->code, $base);
+
+        return $operator === 'decrement' ? min($base, $held) : $base;
     }
 
     /**
@@ -752,11 +855,17 @@ class PurchaseReceiptService implements SubmitableService {
     }
 
     public function cancel(Model $purchaseReceipt): mixed {
-        $purchaseReceipt->update([
-            'status' => [
-                FormStatus::CANCELED,
-            ],
-        ]);
+        DB::transaction(function () use ($purchaseReceipt): void {
+            ApprovalInstance::lockForDocument($purchaseReceipt);
+            // Dokumen yang sudah disetujui dibatalkan beserta seluruh efeknya (keputusan pemilik produk 13 Desember 2026):
+            // penolakan (faktur/retur aktif, stok terpakai, periode tertutup) terjadi sebelum penulisan apa pun.
+            app(PurchaseReceiptCancellation::class)->reverseEffects($purchaseReceipt);
+            $purchaseReceipt->update([
+                'status' => [
+                    FormStatus::CANCELED,
+                ],
+            ]);
+        });
 
         return $purchaseReceipt;
     }

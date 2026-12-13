@@ -73,6 +73,11 @@ class PurchaseReceiptReturnConnectionTest extends TestCase {
     }
 
     private function makeReceipt(array $over = []): PurchaseReceipt {
+        if (isset($over['return_against_id'])) {
+            // Dokumen asal retur harus sudah diterima (disetujui).
+            DB::table('purchase_receipts')->where('id', $over['return_against_id'])->update(['status' => json_encode(['received'])]);
+        }
+
         // Kode receipt dibentuk FormatingSeries dari @[branch.code], jadi cabang wajib ada.
         $branch = Branch::create(['name' => 'Main Branch', 'code' => 'MB', 'is_main_branch' => true]);
 

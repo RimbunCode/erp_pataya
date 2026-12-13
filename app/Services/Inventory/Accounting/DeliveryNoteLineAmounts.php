@@ -11,8 +11,8 @@ use App\Models\Inventory\DeliveryNoteItem;
  * `total_picked`:
  *
  * - maju: Σ `rate * quantity` dari `valuation_rates` baris itu sendiri;
- * - retur: Σ `rate * quantity` dari `valuation_rates` baris dokumen asal (`returnAgainstItem`), karena baris retur
- *   tidak menyimpan `valuation_rates` sendiri.
+ * - retur: Σ `rate * quantity` dari `valuation_rates` baris retur itu sendiri (layer yang benar-benar diretur, dicatat saat
+ *   approve); baris retur tanpa catatan (data lama) memakai `valuation_rates` baris dokumen asal (`returnAgainstItem`).
  *
  * Baris tanpa nilai (aset, jasa, non-stok) tidak muncul di hasil.
  */
@@ -35,7 +35,7 @@ final class DeliveryNoteLineAmounts {
 
     public static function forItem(DeliveryNoteItem $item, bool $isReturn): float {
         $rates = $isReturn
-            ? ($item->returnAgainstItem?->valuation_rates ?? [])
+            ? ($item->valuation_rates ?: ($item->returnAgainstItem?->valuation_rates ?? []))
             : ($item->valuation_rates ?? []);
 
         return (float) array_sum(array_map(

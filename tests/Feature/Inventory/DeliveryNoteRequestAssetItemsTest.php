@@ -280,7 +280,25 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         ]);
         $this->assertFalse($validator->fails(), json_encode($validator->errors()->toArray()));
 
-        $against = DB::table('delivery_notes')->value('id') ?? (string) Str::ulid();
+        // Dokumen asal retur harus sudah terkirim (disetujui), bukan retur, dan belum dibatalkan.
+        $permissionId = (string) Str::ulid();
+        DB::table('permissions')->insert([
+            'id'         => $permissionId, 'module' => 'inventory', 'name' => 'dn_req_' . Str::random(6), 'model' => DeliveryNote::class,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $against = (string) Str::ulid();
+        DB::table('delivery_notes')->insert([
+            'id'                 => $against,
+            'code'               => 'DN-REQ-' . Str::random(4),
+            'created_by_id'      => User::factory()->create()->id,
+            'delivery_date'      => now(),
+            'reference_to_id'    => $permissionId,
+            'referenceable_type' => SalesOrder::class,
+            'referenceable_id'   => (string) Str::ulid(),
+            'status'             => json_encode([FormStatus::DELIVERED->value]),
+            'created_at'         => now(),
+            'updated_at'         => now(),
+        ]);
         $request = DeliveryNoteRequest::create('/', 'POST', [
             'reference_to'   => ['model' => SalesOrder::class],
             'return_against' => ['id' => $against],

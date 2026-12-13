@@ -281,7 +281,7 @@ class GlPostingStatusController extends Controller {
     }
 
     private function recalcDeliveryNoteGL(DeliveryNote $dn): float {
-        // Retur memakai nilai baris dokumen asal (baris retur tidak menyimpan valuation_rates sendiri).
+        // Retur memakai layer yang dicatat di baris retur sendiri; data lama tanpa catatan memakai nilai baris dokumen asal.
         return DeliveryNoteLineAmounts::total(
             DeliveryNoteLineAmounts::forDocument($dn, (bool) $dn->return_against_id),
         );
