@@ -122,6 +122,8 @@ return [
         'override_unrecorded'       => 'The exchange rate on this document has no record of being typed by an authorized user together with a reason. Ask a user who is allowed to override rates to record it again, or use the master rate or the same rate as the source document.',
     ],
     'errors' => [
+        'submit_not_draft'  => 'A Purchase Invoice that has been submitted cannot be submitted again.',
+        'update_not_draft'  => 'A Purchase Invoice that has been submitted cannot be changed.',
         'supplier_required' => 'A supplier is required; an invoice without a supplier cannot be saved or submitted because the receivable/payable ledger must match the sub-ledger.',
     ],
 ];
