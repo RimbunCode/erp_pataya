@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Http;
 
+use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\ResolveActiveDesk;
 use App\Models\Core\Branch;
+use App\Models\Core\Country;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -15,17 +17,20 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Sales\Customer;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
+use App\Rules\AllowedDefaultBranch;
 use App\Rules\UserHasBranchAccess;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Database\Factories\Inventory\WarehouseFactory;
+use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
@@ -288,5 +293,177 @@ class BranchAccessTest extends TestCase {
         DataTableScope::forgetBranchMainStatusCache();
         $this->assertSame([], $call($this->otherBranch->id)->json('data.data'));
         $this->assertSame([], $call(null)->json('data.data'));
+    }
+
+    // ---- Cabang bawaan dan sumber aturan cabang utama (lanjutan SEC-19) ------------------------
+
+    public function test_disabled_or_deleted_branch_cannot_be_a_default_branch(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+        $deleted  = Branch::create(['name' => 'Hapus', 'code' => 'HP']);
+        $deleted->delete();
+        $affiliated = [$this->branch->id, $disabled->id, $deleted->id];
+
+        $this->assertTrue(BranchAccess::canBeDefault($affiliated, $this->branch->id));
+        $this->assertFalse(BranchAccess::canBeDefault($affiliated, $disabled->id));
+        $this->assertFalse(BranchAccess::canBeDefault($affiliated, $deleted->id));
+    }
+
+    public function test_main_branch_user_cannot_default_to_a_disabled_company_branch(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+
+        $this->assertTrue(BranchAccess::canBeDefault([$this->mainBranch->id], $this->otherBranch->id));
+        $this->assertFalse(BranchAccess::canBeDefault([$this->mainBranch->id], $disabled->id));
+    }
+
+    public function test_main_branch_checks_share_one_source(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        $mainUser  = $this->mainBranchUser();
+        $plainUser = User::factory()->create();
+        $plainUser->branches()->attach([$this->branch->id, $customerMain->id]);
+        BranchScopeCache::forget();
+
+        $this->assertTrue(BranchAccess::isMainBranch($this->mainBranch->id));
+        $this->assertFalse(BranchAccess::isMainBranch($this->otherBranch->id));
+        $this->assertFalse(BranchAccess::isMainBranch($customerMain->id));
+
+        $this->assertTrue(BranchAccess::isMainBranchUser($mainUser));
+        $this->assertFalse(BranchAccess::isMainBranchUser($plainUser));
+        $this->assertSame([(string) $mainUser->id], BranchAccess::mainBranchUserIds([(string) $mainUser->id, (string) $plainUser->id]));
+        $this->assertSame([], BranchAccess::mainBranchUserIds([]));
+
+        $this->actingAs($mainUser);
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->passes());
+        $this->actingAs($plainUser);
+        $this->assertTrue(Validator::make(['branch_id' => $this->otherBranch->id], ['branch_id' => [new UserHasBranchAccess]])->fails());
+        $this->assertTrue(Validator::make(['branch_id' => $this->branch->id], ['branch_id' => [new UserHasBranchAccess]])->passes());
+    }
+
+    public function test_default_branch_rule_rejects_a_disabled_branch_but_keeps_unchanged_legacy_value(): void {
+        $disabled = Branch::create(['name' => 'Tutup', 'code' => 'TT', 'is_disabled' => true]);
+        $this->user->branches()->attach($disabled->id);
+        $rule = fn (?array $submitted) => Validator::make(['default_branch_id' => $disabled->id], [
+            'default_branch_id' => [new AllowedDefaultBranch($this->user, $submitted)],
+        ]);
+
+        $this->assertTrue($rule(null)->fails());
+
+        // Data lama yang tidak diubah tetap diterima (tidak memblokir penyimpanan pengguna); cabang bawaan itu tidak dipakai.
+        $this->user->forceFill(['default_branch_id' => $disabled->id])->save();
+        $this->assertTrue($rule(null)->passes());
+    }
+
+    public function test_company_main_branch_cannot_be_disabled(): void {
+        $this->expectException(ValidationException::class);
+
+        $this->mainBranch->update(['is_disabled' => true]);
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function putBranchForm(Branch $branch, array $extra): TestResponse {
+        $this->withoutMiddleware([AppMiddleware::class]);
+        $country = Country::query()->value('code') ?? Country::query()->create(['code' => 'ID', 'name' => 'Indonesia'])->code;
+        $payload = $branch->only(['code', 'name']) + $extra + [
+            'shipping_street'  => 'Jl', 'shipping_city' => 'K', 'shipping_state' => 'S', 'shipping_zip_code' => '1',
+            'shipping_country' => ['code' => $country],
+        ];
+        $permissions = [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]];
+
+        return $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withCookie('lang', 'en')->withHeader('Accept', 'application/json')->actingAs($this->user)
+            ->put(route('branches.update', $branch), $payload);
+    }
+
+    public function test_main_branch_cannot_be_disabled_through_the_branch_form(): void {
+        $this->putBranchForm($this->mainBranch, ['is_disabled' => true])
+            ->assertStatus(422)->assertJsonValidationErrors('is_disabled');
+
+        $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
+    }
+
+    public function test_main_branch_cannot_escape_the_rule_by_changing_ownership_in_the_payload(): void {
+        $this->putBranchForm($this->mainBranch, [
+            'is_disabled' => true, 'branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main',
+        ])->assertStatus(422)->assertJsonValidationErrors('is_disabled');
+
+        $fresh = $this->mainBranch->fresh();
+        $this->assertFalse((bool) $fresh->is_disabled);
+        $this->assertTrue($fresh->isCompanyMainBranch());
+    }
+
+    public function test_model_rejects_turning_the_original_main_branch_into_a_customer_address(): void {
+        $this->expectException(ValidationException::class);
+
+        $this->mainBranch->update(['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid()]);
+    }
+
+    public function test_ordinary_customer_and_company_branches_can_still_be_disabled(): void {
+        $this->otherBranch->update(['is_disabled' => true]);
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true, 'is_disabled' => true]);
+
+        $this->assertTrue((bool) $this->otherBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $customerMain->fresh()->is_disabled);
+    }
+
+    public function test_migration_reenables_disabled_company_main_branches_only(): void {
+        $customerMain = $this->customerBranch();
+        $customerMain->update(['is_main_branch' => true]);
+        DB::table('branches')->whereIn('id', [$this->mainBranch->id, $this->otherBranch->id, $customerMain->id])->update(['is_disabled' => true]);
+
+        (require database_path('migrations/2026_12_13_100001_reenable_disabled_main_branches.php'))->up();
+
+        $this->assertFalse((bool) $this->mainBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $this->otherBranch->fresh()->is_disabled);
+        $this->assertTrue((bool) $customerMain->fresh()->is_disabled);
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function postBranchForm(array $extra): TestResponse {
+        $this->withoutMiddleware([AppMiddleware::class]);
+        $country = Country::query()->value('code') ?? Country::query()->create(['code' => 'ID', 'name' => 'Indonesia'])->code;
+        $payload = ['code' => 'NEW1', 'name' => 'Baru'] + $extra + [
+            'shipping_street'  => 'Jl', 'shipping_city' => 'K', 'shipping_state' => 'S', 'shipping_zip_code' => '1',
+            'shipping_country' => ['code' => $country],
+        ];
+        $permissions = [Branch::class => [0 => [['model' => Branch::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true]]]]];
+
+        return $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withCookie('lang', 'en')->withHeader('Accept', 'application/json')->actingAs($this->user)
+            ->post(route('branches.store'), $payload);
+    }
+
+    public function test_store_keeps_a_customer_address_as_a_customer_address(): void {
+        Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
+        $customer = CustomerFactory::new()->create();
+
+        $this->postBranchForm(['branchable_type' => Customer::class, 'branchable_id' => $customer->id, 'billing_address' => 'same_main'])->assertRedirect();
+
+        $created = Branch::query()->where('code', 'NEW1')->first();
+        $this->assertSame(Customer::class, $created->branchable_type);
+        $this->assertSame($customer->id, $created->branchable_id);
+    }
+
+    public function test_store_creates_a_plain_company_branch(): void {
+        $this->postBranchForm([])->assertRedirect();
+
+        $this->assertTrue(Branch::query()->where('code', 'NEW1')->first()->isCompanyMainBranch() === false);
+        $this->assertNull(Branch::query()->where('code', 'NEW1')->value('branchable_type'));
+    }
+
+    public function test_store_rejects_unknown_owner_type_missing_owner_and_half_filled_owner(): void {
+        Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
+        $customer = CustomerFactory::new()->create();
+        $cases    = [
+            ['branchable_type' => User::class, 'branchable_id' => $this->user->id],
+            ['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main'],
+            ['branchable_type' => Customer::class, 'billing_address' => 'same_main'],
+            ['branchable_id' => $customer->id],
+        ];
+
+        foreach ($cases as $case) {
+            $this->postBranchForm($case)->assertStatus(422);
+        }
+        $this->assertSame(0, Branch::query()->where('code', 'NEW1')->count());
     }
 }

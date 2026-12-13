@@ -683,12 +683,6 @@ final class FinanceBranchAccess {
     }
 
     private function isMainBranch(string $branchId): bool {
-        return DB::table('branches')
-            ->where('id', $branchId)
-            ->where('is_main_branch', true)
-            ->whereNull('branchable_type')
-            ->whereNull('branchable_id')
-            ->whereNull('deleted_at')
-            ->exists();
+        return BranchAccess::isMainBranch($branchId);
     }
 }

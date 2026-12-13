@@ -108,6 +108,7 @@ Keputusan pemilik produk 12 Desember 2026 (final; berlaku untuk SEMUA model yang
 5. **Multi-tab (tab basi)**: halaman membawa cabang yang tampil saat dimuat (prop bersama `activeBranchId`); klien mengirimnya sebagai header `X-Branch-Id` pada setiap permintaan ubah data (satu titik: `resources/js/lib/branchHeader.js`). Server menolak dengan 409 dan pesan jelas bila header berbeda dengan cabang aktif sesi (`BranchAccess::rejectStaleBranchTab`); tanpa header (klien non-browser, tes lama) perilaku tetap memakai cabang sesi.
 6. **Tidak ada perpindahan otomatis dari sumber mana pun, tanpa pengecualian** (menggantikan aturan `Sec-Fetch-Site`/cross-site dan perpindahan setelah simpan dokumen turunan): semua sumber tautan diperlakukan sama oleh halaman konfirmasi pada butir 2.
 7. **Ticket Helpdesk dikecualikan** dari Aturan Cabang: lintas cabang, tanpa `HasBranch` (keputusan pemilik produk 12 Desember 2026).
+8. **Cabang utama perusahaan tidak boleh dinonaktifkan** (keputusan pemilik produk 13 Desember 2026): ditolak di model `Branch` (422), checkbox nonaktif di form dinonaktifkan; cabang nonaktif juga tidak boleh menjadi cabang bawaan pengguna (`BranchAccess::canBeDefault`).
 
 ## Verifikasi Sebelum Klaim Teknis
 

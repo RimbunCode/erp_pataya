@@ -11,12 +11,15 @@ use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\WidgetSource\FilterAccess;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use App\Traits\GuardsWidgetSourceRoutes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ChartController extends Controller {
+    use GuardsWidgetSourceRoutes;
+
     public function __construct(Request $request) {
         parent::__construct($request, Chart::class);
     }

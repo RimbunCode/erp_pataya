@@ -493,6 +493,26 @@ describe("Form (Users/ManageUsers)", () => {
       expect(selectDefaultBranch).toHaveValue("");
     });
 
+    it("pilihan cabang bawaan menyaring cabang nonaktif, kecuali nilai tersimpan awal", () => {
+      renderForm({
+        initialData: { branches: [1, 2, 3], default_branch_id: 3 },
+        permissions: { user: { manage_branches: true } },
+        branches: [
+          { id: 1, name: "Aktif", is_disabled: false },
+          { id: 2, name: "Tutup", is_disabled: true },
+          { id: 3, name: "TutupTersimpan", is_disabled: true },
+        ],
+      });
+
+      const wrapper = screen.getByTestId("forminput-user.user.default_branch");
+      const options = within(wrapper)
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+      expect(options).toContain("opt:Aktif");
+      expect(options).toContain("opt:TutupTersimpan");
+      expect(options).not.toContain("opt:Tutup");
+    });
+
     it("uncheck branch yang BUKAN default_branch_id tidak mengubah default_branch_id", async () => {
       const user = userEvent.setup({ delay: null });
       renderForm({

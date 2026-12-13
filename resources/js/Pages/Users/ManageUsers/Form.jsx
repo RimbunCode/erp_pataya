@@ -45,6 +45,8 @@ function Form() {
   const { t } = useLaravelReactI18n();
   const { roles, branches } = usePage().props;
   const { data, setData, isCreate } = useFormPage();
+  // Cabang bawaan yang tersimpan saat form dibuka: tetap tampil walau nonaktif; pilihan baru hanya cabang aktif.
+  const storedDefaultBranchId = useRef(data.default_branch_id).current;
   const route = window.route;
   const [openDetailRole, setOpenDetailRole] = useState(false);
   const [detailsRole, setDetailsRole] = useState();
@@ -356,10 +358,14 @@ function Form() {
               value={data.default_branch_id}
               onValueChange={(val) => setData("default_branch_id", val)}
               options={
-                branches?.map((x) => ({
-                  value: x.id,
-                  label: x.name,
-                })) ?? []
+                branches
+                  ?.filter(
+                    (x) => !x.is_disabled || x.id === storedDefaultBranchId,
+                  )
+                  .map((x) => ({
+                    value: x.id,
+                    label: x.name,
+                  })) ?? []
               }
             />
           </FormInput>

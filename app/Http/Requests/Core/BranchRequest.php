@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Sales\Customer;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class BranchRequest extends BaseFormRequest {
     /**
@@ -13,6 +15,34 @@ class BranchRequest extends BaseFormRequest {
     public function authorize(): bool {
         return true;
     }
+
+    /**
+     * Saat membuat cabang, kepemilikan harus kosong bersamaan atau terisi bersamaan: tipe dalam daftar pemilik yang
+     * dikenal dan id ada di tabel pemiliknya.
+     *
+     * @return list<\Closure(Validator): void>
+     */
+    public function after(): array {
+        return [function (Validator $validator): void {
+            if (! $this->isMethod('POST')) {
+                return;
+            }
+            $type = $this->input('branchable_type');
+            $id   = $this->input('branchable_id');
+            if (blank($type) && blank($id)) {
+                return;
+            }
+
+            $owner = filled($type) && \is_string($type) && filled($id) && \is_string($id) && \in_array($type, self::OWNER_TYPES, true)
+                && $type::query()->whereKey($id)->exists();
+            if (! $owner) {
+                $validator->errors()->add('branchable_id', __('validation.exists', ['attribute' => 'branchable id']));
+            }
+        }];
+    }
+
+    /** Pemilik cabang yang dikenal (`Customer::branches()`). */
+    public const OWNER_TYPES = [Customer::class];
 
     /**
      * Get the validation rules that apply to the request.

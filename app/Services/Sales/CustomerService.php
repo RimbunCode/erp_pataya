@@ -29,8 +29,10 @@ class CustomerService {
             ->filter(fn ($id) => Ulid::isValid((string) $id))
             ->values()
             ->all();
-        $existingBranches = Branch::query()
-            ->whereIn('id', $branchIds)
+        // Hanya cabang milik pelanggan ini yang bisa diubah; id lain (cabang pelanggan lain atau cabang perusahaan)
+        // dianggap tidak ada dan baris itu tidak mengubah apa pun.
+        $existingBranches = $customer->branches()
+            ->whereIn('branches.id', $branchIds)
             ->get()
             ->keyBy('id');
         foreach ($branches as $branch) {
@@ -55,7 +57,7 @@ class CustomerService {
             }
             if (isset($branch['id']) && Ulid::isValid($branch['id'])) {
                 $existingBranches->get($branch['id'])?->update($branch);
-            } else {
+            } elseif (! isset($branch['id']) || $branch['id'] === '' || ! Ulid::isValid((string) $branch['id'])) {
                 Branch::create($branch);
             }
         }

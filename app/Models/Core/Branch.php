@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Branch extends Model {
     /** @use HasFactory<BranchFactory> */
@@ -74,6 +75,22 @@ class Branch extends Model {
         parent::boot();
         static::addGlobalScope('country', function (Builder $builder) {
             $builder->with(['billingCountry', 'shippingCountry']);
+        });
+
+        // Cabang utama perusahaan tidak boleh dinonaktifkan (keputusan pemilik produk 13 Desember 2026, SEC-19).
+        static::saving(function (Branch $branch): void {
+            // Dinilai dari nilai asli dan nilai baru: cabang utama perusahaan asli juga tidak boleh berubah menjadi alamat pelanggan/pemasok.
+            $wasMain = $branch->exists
+                && $branch->getOriginal('is_main_branch')
+                && $branch->getOriginal('branchable_type') === null
+                && $branch->getOriginal('branchable_id') === null;
+
+            if ($wasMain && ($branch->branchable_type !== null || $branch->branchable_id !== null)) {
+                throw ValidationException::withMessages(['branchable_type' => __('core/branch.main_cannot_change_owner')]);
+            }
+            if ($branch->is_disabled && ($wasMain || $branch->isCompanyMainBranch())) {
+                throw ValidationException::withMessages(['is_disabled' => __('core/branch.main_cannot_be_disabled')]);
+            }
         });
     }
 

@@ -188,6 +188,20 @@ describe("Form (Settings/Branches)", () => {
       expect(checkbox).toHaveAttribute("data-state", "checked");
     });
 
+    it("checkbox is_disabled dinonaktifkan untuk cabang utama perusahaan", () => {
+      renderForm({ initialData: { is_disabled: false, is_main_branch: true } });
+
+      expect(screen.getByRole("forminput")).toBeDisabled();
+    });
+
+    it("checkbox is_disabled tetap aktif untuk cabang biasa", () => {
+      renderForm({
+        initialData: { is_disabled: false, is_main_branch: false },
+      });
+
+      expect(screen.getByRole("forminput")).toBeEnabled();
+    });
+
     it("checkbox is_disabled tercentang saat data.is_disabled true, klik akan unchecked", async () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_disabled: true } });
