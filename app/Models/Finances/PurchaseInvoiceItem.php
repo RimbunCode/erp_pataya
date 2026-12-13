@@ -63,6 +63,7 @@ class PurchaseInvoiceItem extends Model {
         'withholding_amount'  => 'float',
         'amount'              => 'float',
         'rate'                => 'float',
+        'stock_gl_value'      => 'float',
     ];
     protected array $configColumns = [
         'item' => [
@@ -204,6 +205,10 @@ class PurchaseInvoiceItem extends Model {
             'ignore' => true,
         ],
         'posted_account_id' => [
+            'ignore' => true,
+        ],
+        // Nilai jurnal stok per baris yang dicatat saat approve, dipakai retry posting: bukan kolom tabel data.
+        'stock_gl_value' => [
             'ignore' => true,
         ],
         'referenceable' => [

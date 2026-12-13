@@ -120,6 +120,8 @@ class PurchaseInvoiceService implements SubmitableService {
         $data['tax_rule_version_id'] = $taxRule?->getKey();
         // Akun baris dicatat engine saat approve (Task 12.1); create dan update draft mengosongkannya (Q-P2-24).
         $data['posted_account_id'] = null;
+        // Nilai jurnal stok per baris hanya dicatat service saat approve, tidak pernah dari input klien.
+        $data['stock_gl_value'] = null;
         // Angka hitung pajak ditulis `TaxEngine` (`applyItemTaxes()`), bukan request (Requirement 12.3): buang nilai
         // kiriman klien agar tidak dapat diisi lewat mass assignment.
         unset($data['dpp_amount'], $data['tax_amount'], $data['withholding_amount'], $data['amount']);
@@ -443,6 +445,7 @@ class PurchaseInvoiceService implements SubmitableService {
             $withholdingAmount = 0;
             $totalStockGL      = 0; // Untuk GL Stock/SRNB (ALUR-1)
             $applications      = [];
+            $stockGLByLine     = [];
 
             foreach ($items as $item) {
                 if ($returnAgainst && $item->return_against_item_id) {
@@ -480,20 +483,21 @@ class PurchaseInvoiceService implements SubmitableService {
                 }
 
                 if (! $returnAgainst) {
+                    $lineStockGL = 0.0;
                     if ($poItem) {
                         // === ALUR-1: Receipt sudah ada duluan → update SLE pending ===
                         $isAlreadyReceived = $poItem->received_quantity > 0;
 
                         if ($isAlreadyReceived) {
-                            $stockGLForItem = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice);
-                            $totalStockGL += $stockGLForItem;
+                            $lineStockGL = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice);
                         }
-                        // ALUR-2: Receipt belum ada → tidak ada SLE pending, skip
+                        // ALUR-2: Receipt belum ada → tidak ada SLE pending, skip (nilai 0 dicatat)
                     } elseif ($item->purchase_receipt_item_id) {
-                        $totalStockGL += $this->billReceiptRow($item->purchaseReceiptItem, $qty, $rate, $purchaseInvoice, (float) ($item->conversion_factor ?: 1));
+                        $lineStockGL = $this->billReceiptRow($item->purchaseReceiptItem, $qty, $rate, $purchaseInvoice, (float) ($item->conversion_factor ?: 1));
                     } else {
-                        $totalStockGL += $this->billFreeItem($item, $purchaseOrder, $purchaseInvoice);
+                        $lineStockGL = $this->billFreeItem($item, $purchaseOrder, $purchaseInvoice);
                     }
+                    $stockGLByLine[$item->id] = (float) $lineStockGL;
                 }
             }
 
@@ -505,6 +509,18 @@ class PurchaseInvoiceService implements SubmitableService {
 
             if ($returnAgainst) {
                 app(ReturnedQuantityRestorer::class)->recordApplication($purchaseInvoice, $applications);
+            }
+
+            // Total dijumlah berurut id baris, urutan yang sama dengan retry, agar hasil float identik.
+            ksort($stockGLByLine);
+            foreach ($stockGLByLine as $lineStockGL) {
+                $totalStockGL += $lineStockGL;
+            }
+
+            // Simpan nilai jurnal stok per baris (satu transaksi dengan approve) agar retry posting memakai nilai yang sama
+            // persis; query builder tidak memicu event model. Retur tidak menjurnal stok sehingga tidak dicatat.
+            foreach ($stockGLByLine as $lineId => $lineStockGL) {
+                PurchaseInvoiceItem::whereKey($lineId)->update(['stock_gl_value' => $lineStockGL]);
             }
 
             // === GL posting dipindah ke queued Job (Stock/SRNB + Expense/Credit digabung 1 event) ===

@@ -17,6 +17,7 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
@@ -287,14 +288,32 @@ class GlPostingStatusController extends Controller {
         );
     }
 
+    /**
+     * Total jurnal stok Purchase Invoice = Σ `stock_gl_value` baris, nilai yang dicatat saat approve dari penilaian stok
+     * yang benar-benar dilakukan faktur ini (ALUR-1, baris receipt di luar PO, item bebas; ALUR-2 bernilai 0 karena
+     * receipt yang datang kemudian yang menilai dan menjurnalnya). Tidak dihitung ulang dari jumlah baris faktur, sebab
+     * itu menjurnal stok kedua kali oleh faktur dan receipt (Finance Fase 4, keputusan pemilik produk 13 Desember 2026).
+     * Retur tidak menjurnal stok. Nilai null (faktur disetujui sebelum kolom ada, tanpa backfill) dibedakan dari 0 (ALUR-2
+     * yang sah): bila SEMUA baris null, retry ditolak dan status tetap failed. Penjumlahan berurut id, sama dengan approve.
+     */
     private function recalcPurchaseInvoiceStockGL(PurchaseInvoice $pi): float {
-        $total = 0;
-        foreach ($pi->items as $item) {
-            $poItem = $item->purchaseOrderItem;
-            if (! $poItem || $pi->return_against_id) {
-                continue;
-            }
-            $total += $item->baseNetRate($pi) * (float) $item->quantity;
+        if ($pi->return_against_id) {
+            return 0.0;
+        }
+
+        $values = PurchaseInvoiceItem::query()
+            ->where('purchase_invoice_id', $pi->id)
+            ->orderBy('id')
+            ->pluck('stock_gl_value')
+            ->filter(fn ($value) => $value !== null);
+
+        if ($values->isEmpty() && $pi->items()->exists()) {
+            throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.legacy_invoice_retry')]);
+        }
+
+        $total = 0.0;
+        foreach ($values as $value) {
+            $total += (float) $value;
         }
 
         return $total;

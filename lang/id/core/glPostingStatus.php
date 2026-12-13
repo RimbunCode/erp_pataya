@@ -7,6 +7,7 @@ return [
     'zero_total_retry'     => 'Nilai posting receipt ini 0 sehingga jurnal tidak dapat dibuat. Periksa nilai baris receipt dan valuasi stok terlebih dulu.',
     'source_missing_retry' => 'Dokumen sumber posting ini sudah tidak ada sehingga tidak dapat dicoba ulang.',
     'unsupported_retry'    => 'Jenis dokumen ini tidak dapat dicoba ulang dari sini.',
+    'legacy_invoice_retry' => 'Faktur ini disetujui sebelum nilai jurnal stoknya dicatat sehingga posting tidak dapat dicoba ulang dari sini. Koreksi jurnalnya secara manual.',
 
     'columns' => [
         'referenceable_type' => 'Tipe Dokumen',

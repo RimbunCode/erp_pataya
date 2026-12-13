@@ -353,6 +353,8 @@ trait Submitable {
                                 'posted_stock_account_id',
                                 // Nilai GL per baris (Purchase Receipt): dihitung ulang saat approve draft hasil amend.
                                 'gl_value',
+                                // Nilai jurnal stok per baris (Purchase Invoice): dihitung ulang saat approve draft hasil amend.
+                                'stock_gl_value',
                                 $foreignKey,
                             ]);
                             $newItem->$foreignKey = $newData->id;
