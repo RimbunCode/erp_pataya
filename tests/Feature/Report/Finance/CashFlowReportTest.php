@@ -584,7 +584,7 @@ class CashFlowReportTest extends TestCase {
         $this->assertSame(['1450.00', '1000.00'], [$byName[__('report.finance.statement.result.cf_cash_change')][3], $byName[__('report.finance.statement.result.cf_cash_change')][4]]);
         $this->assertStringContainsString(__('report.finance.cash_flow.title'), $csv);
         $this->assertContains([__('report.finance.cash_flow.basic_version')], $this->csvRows($csv));
-        $this->assertStringContainsString('Penjualan aset belum dipisah', __('report.finance.cash_flow.basic_version'));
+        $this->assertStringContainsString('Hasil Pelepasan Aset', __('report.finance.cash_flow.basic_version'));
 
         $data = null;
         View::composer('reports.export', function ($view) use (&$data) {

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report\Finance;
 
+use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Core\Currency;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalYear;
@@ -63,14 +64,28 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->journal('2026-02-12', ['4130' => 1000, '1231' => -1000]);
         $this->journal('2026-02-28', ['5210' => 500, '1120' => -500]);
         $this->journal('2026-03-05', ['5110' => 200, '1241' => -200]);
-        $this->journal('2026-03-10', ['1211' => 3500, '1120' => 1000, '1110' => -4000, '4310' => -500]);
-        $this->journal('2026-03-11', ['1211' => 300, '5310' => 100, '1110' => -400]);
+        // Pelepasan aset: kunci posting `:disposal:` seperti jurnal `AssetDisposalRule`, uangnya langsung ke kas.
+        $this->journal('2026-03-10', ['1211' => 3500, '1120' => 1000, '1110' => -4000, '4310' => -500], postingKey: 'asset:golden-1:disposal:1');
+        $this->journal('2026-03-11', ['1211' => 300, '5310' => 100, '1110' => -400], postingKey: 'asset:golden-2:disposal:2');
+        $this->mapDisposalAccounts();
+    }
+
+    /** Akun harga perolehan, akumulasi penyusutan, dan laba/rugi pelepasan seperti dipetakan pada kategori aset. */
+    private function mapDisposalAccounts(): void {
+        foreach (['4310', '5310'] as $gainLoss) {
+            AssetCategoryAccount::factory()->create([
+                'branch_id'                           => $this->branch->id,
+                'fixed_asset_account_id'              => $this->coa['1110']->id,
+                'accumulated_depreciation_account_id' => $this->coa['1120']->id,
+                'gain_loss_disposal_account_id'       => $this->coa[$gainLoss]->id,
+            ]);
+        }
     }
 
     /**
      * @param  array<string, int|float>  $lines  nomor akun => nilai; positif debit, negatif kredit
      */
-    private function journal(string $date, array $lines, ?string $branchId = null): void {
+    private function journal(string $date, array $lines, ?string $branchId = null, ?string $postingKey = null): void {
         $drafts = [];
         foreach ($lines as $number => $amount) {
             $drafts[] = new JournalLineDraft($this->coa[$number]->id, debit: max($amount, 0), credit: max(-$amount, 0));
@@ -79,6 +94,7 @@ class FinancialStatementGoldenTest extends TestCase {
             transactionDate: CarbonImmutable::parse("{$date} 05:00:00"),
             lines: $drafts,
             branchId: $branchId ?? $this->branch->id,
+            postingKey: $postingKey,
         ));
     }
 
@@ -174,11 +190,15 @@ class FinancialStatementGoldenTest extends TestCase {
 
         $this->assertSame([
             'virtual:cf_net_profit' => '15800.0000',
-            // Penyusutan 500, dikurangi akumulasi 1.000 yang keluar saat pelepasan aset.
-            '1120'                 => '-500.0000', 'total:cf_non_cash' => '-500.0000',
-            '1231'                 => '-15650.0000', '1241' => '8100.0000', '2211' => '-5000.0000', '2310' => '4950.0000', 'total:cf_working_capital' => '-7600.0000',
-            'total:cf_operating'   => '7700.0000',
-            '1110'                 => '4400.0000', 'total:cf_investing' => '4400.0000',
+            // Laba 500 dan rugi 100 pelepasan aset dikeluarkan dari operasi (IAS 7 par. 20(c)).
+            'virtual:cf_disposal_gain' => '-400.0000',
+            // Hanya penyusutan 500: akumulasi 1.000 yang keluar saat pelepasan aset ikut hasil pelepasan.
+            '1120'               => '500.0000', 'total:cf_non_cash' => '500.0000',
+            '1231'               => '-15650.0000', '1241' => '8100.0000', '2211' => '-5000.0000', '2310' => '4950.0000', 'total:cf_working_capital' => '-7600.0000',
+            'total:cf_operating' => '8300.0000',
+            // Hasil pelepasan = harga jual 3.500 + 300; harga perolehan 4.400 tidak lagi tampil sebagai investasi (1110 tetap
+            // ada karena kolom pembanding memuat pembelian 2025).
+            '1110'                 => '0.0000', 'virtual:cf_disposal_proceeds' => '3800.0000', 'total:cf_investing' => '3800.0000',
             'total:cf_financing'   => '0.0000',
             'result:cf_activities' => '12100.0000', 'result:cf_cash_change' => '12100.0000',
             'opening:1211'         => '0.0000', 'opening:1221' => '76000.0000', 'total:cf_cash_opening' => '76000.0000',
@@ -196,7 +216,7 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame('100000.0000', $previous['3110']);
 
         $this->assertSame([
-            'operating' => '7700.0000', 'investing' => '4400.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
+            'operating' => '8300.0000', 'investing' => '3800.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
         ], $this->kpi($props['kpi']));
         $this->assertSame(['cf_cash_change' => 'ok', 'cf_unclassified_detail' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
         // Laba bersih sama dengan Laba Rugi, dan saldo kas sama dengan Neraca.
@@ -206,22 +226,23 @@ class FinancialStatementGoldenTest extends TestCase {
     }
 
     public function test_an_account_without_a_category_is_listed_as_the_unclassified_difference(): void {
-        $this->categorize(['kosong' => ['1110'], 'investing' => []]);
+        $this->categorize(['kosong' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
 
         $props = $this->cashFlow(self::FIRST_QUARTER);
         $rows  = $this->cashRows($props);
 
-        $this->assertSame(['0.0000', '4400.0000', '4400.0000', '7700.0000', '12100.0000'], [
-            $rows['total:cf_investing'], $rows['1110'], $rows['total:cf_unclassified'], $rows['result:cf_activities'], $rows['result:cf_cash_change'],
+        // Persediaan (1241) tak berkategori: perubahannya 8.100 tampil sebagai belum terklasifikasi.
+        $this->assertSame(['3800.0000', '8100.0000', '8100.0000', '4000.0000', '12100.0000'], [
+            $rows['total:cf_investing'], $rows['1241'], $rows['total:cf_unclassified'], $rows['result:cf_activities'], $rows['result:cf_cash_change'],
         ]);
-        $this->assertSame('4400.0000', $this->kpi($props['kpi'])['unclassified']);
+        $this->assertSame('8100.0000', $this->kpi($props['kpi'])['unclassified']);
 
         $check = collect($props['checks'])->firstWhere('key', 'cf_cash_change');
-        $this->assertSame(['failed', '12100.0000', '7700.0000'], [$check['status'], $check['expected'], $check['actual']]);
-        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.accounts', ['accounts' => '1110']), $check['detail']);
+        $this->assertSame(['failed', '12100.0000', '4000.0000'], [$check['status'], $check['expected'], $check['actual']]);
+        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.accounts', ['accounts' => '1241']), $check['detail']);
 
         $notice = collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized');
-        $this->assertStringContainsString('1110', $notice['message']);
+        $this->assertStringContainsString('1241', $notice['message']);
         // Akun neraca belum berkategori tetap dilaporkan walau tidak bergerak; akun laba rugi dan induk tidak.
         $this->assertStringContainsString('2212', $notice['message']);
         $this->assertStringNotContainsString('4110', $notice['message']);
@@ -229,20 +250,21 @@ class FinancialStatementGoldenTest extends TestCase {
     }
 
     public function test_an_account_set_to_none_is_shown_as_unclassified_but_not_as_uncategorized(): void {
-        $this->categorize(['none' => ['1110'], 'investing' => []]);
+        $this->categorize(['none' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
 
         $props = $this->cashFlow(self::FIRST_QUARTER);
 
-        $this->assertSame('4400.0000', $this->cashRows($props)['total:cf_unclassified']);
+        $this->assertSame('8100.0000', $this->cashRows($props)['total:cf_unclassified']);
         $this->assertSame('failed', collect($props['checks'])->firstWhere('key', 'cf_cash_change')['status']);
-        $this->assertStringNotContainsString('1110', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
+        $this->assertStringNotContainsString('1241', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
     }
 
     public function test_without_any_category_nothing_is_guessed_and_cash_accounts_are_only_suggested(): void {
         $props = $this->cashFlow(self::FIRST_QUARTER);
         $rows  = $this->cashRows($props);
 
-        $this->assertSame(['15800.0000', '15800.0000', '0.0000', '-15800.0000', '0.0000'], [
+        // Laba 15.800, dikurangi laba pelepasan 400, ditambah hasil pelepasan 3.800 (baris jurnal pelepasan tetap dipisah).
+        $this->assertSame(['15800.0000', '19200.0000', '0.0000', '-19200.0000', '0.0000'], [
             $rows['virtual:cf_net_profit'], $rows['result:cf_activities'], $rows['result:cf_cash_change'], $rows['total:cf_unclassified'], $rows['total:cf_cash_closing'],
         ]);
         // Akun kas yang belum berkategori ikut tampil sebagai penyebab, bukan dianggap kas.
