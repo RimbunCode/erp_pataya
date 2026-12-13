@@ -2,7 +2,7 @@
 
 ## Overview
 
-Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); U-FP-18 (tanggal dan nomor Faktur Pajak pengganti) ditutup 14 Desember 2026 (Task 0.2, 9); yang terbuka hanya U-FP-19 (masa pajak pengganti lintas amend). Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026.
+Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); U-FP-18 (tanggal dan nomor Faktur Pajak pengganti) ditutup 14 Desember 2026 (Task 0.2, 9); U-FP-19 (masa pajak pengganti lintas amend) juga ditutup 14 Desember 2026: dibiarkan. Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026.
 
 Urutan pengerjaan:
 
@@ -89,7 +89,7 @@ Urutan pengerjaan:
     - _Requirements: 4.12, 1.2_
   - [x] 9.2 Peringatan nomor pengganti (fungsi murni `replacementSerialWarnings` dan tesnya, tampil di dialog pengganti tanpa menghalangi simpan) dan keterangan "sesudah status Amended"; kunci lang id/en
     - _Requirements: 4.13, 4.14_
-  - [x] 9.3 Masa pajak: diperiksa di `TaxSummaryBuilder` (memakai tanggal faktur `date`, bukan `tax_invoice_date`); tidak diubah. Temuan lintas amend dicatat sebagai U-FP-19 (menunggu keputusan)
+  - [x] 9.3 Masa pajak: diperiksa di `TaxSummaryBuilder` (memakai tanggal faktur `date`, bukan `tax_invoice_date`); tidak diubah. Temuan lintas amend (U-FP-19) diputuskan 14 Desember 2026: dibiarkan, tanpa perubahan kode
     - _Requirements: 7.2_
   - [x] 9.4 Dokumen: `requirements.md`, `design.md`, `tasks.md`, `docs/prd/finance-decision-log.md` (PRD tidak disunting)
 

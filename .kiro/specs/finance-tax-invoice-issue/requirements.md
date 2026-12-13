@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Spek ini mengerjakan **Finance Fase 5 Task 16**: Faktur Pajak di antarmuka. **Keputusan pemilik produk 11 Desember 2026: "Buat sekarang".** Spek disusun 11 Desember 2026. Pada hari yang sama, pemilik produk menjawab pertanyaan terbuka U-FP-1 sampai U-FP-17 (jawaban langsung di chat; lihat "Keputusan pemilik produk"). **U-FP-18** (tanggal dan nomor Faktur Pajak pengganti) **DITUTUP 14 Desember 2026** oleh pemilik produk berdasarkan rujukan peraturan dan ERP lain (lihat "Keputusan U-FP-18"). Yang terbuka hanya U-FP-19 (masa pajak pengganti lintas amend; bukan penghalang).
+Spek ini mengerjakan **Finance Fase 5 Task 16**: Faktur Pajak di antarmuka. **Keputusan pemilik produk 11 Desember 2026: "Buat sekarang".** Spek disusun 11 Desember 2026. Pada hari yang sama, pemilik produk menjawab pertanyaan terbuka U-FP-1 sampai U-FP-17 (jawaban langsung di chat; lihat "Keputusan pemilik produk"). **U-FP-18** (tanggal dan nomor Faktur Pajak pengganti) **DITUTUP 14 Desember 2026** oleh pemilik produk berdasarkan rujukan peraturan dan ERP lain (lihat "Keputusan U-FP-18"). U-FP-19 (masa pajak pengganti lintas amend) juga **DITUTUP 14 Desember 2026**: dibiarkan seperti sekarang.
 
 Masalah yang diselesaikan: Rekap Pajak (Fase 5 Requirement 8.2, U-5-44) membandingkan PPN keluaran di jurnal dengan `tax_invoice_ppn_amount` faktur penjualan. Kolom itu hanya terisi lewat `SalesInvoiceService::assignTaxInvoice`, yang tidak punya pemanggil di aplikasi. Akibatnya semua faktur penjualan tampil dengan sebab "Faktur Pajak belum diterbitkan". Hal yang sama berlaku untuk Faktur Pajak Masukan (`PurchaseInvoiceService::recordTaxInvoice`).
 
@@ -151,7 +151,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 #### Acceptance Criteria
 
 1. THE semua aksi Faktur Pajak SHALL tidak membuat, mengubah, membalik, atau menghapus jurnal, baris `general_ledgers`, atau `account_balances`. Tes SHALL membuktikannya.
-2. THE perhitungan Rekap Pajak SHALL tidak berubah: Rekap membaca kolom `tax_invoice_*` faktur (Faktur Pajak aktif); masa pajak tetap menurut tanggal faktur (U-5-40), sehingga Faktur Pajak pengganti pada faktur yang sama tetap jatuh pada masa faktur itu, sama dengan masa Faktur Pajak normal yang diganti (aturan DJP, U-FP-18). Tanggal pengganti (`tax_invoice_date`) tidak dipakai Rekap, jadi tanggal pembuatan di bulan lain tidak menggeser masa. Pengecualian yang diketahui: pengganti lintas amend (faktur hasil amend bertanggal di bulan lain) tercatat pada masa tanggal faktur hasil amend; lihat U-FP-19.
+2. THE perhitungan Rekap Pajak SHALL tidak berubah: Rekap membaca kolom `tax_invoice_*` faktur (Faktur Pajak aktif); masa pajak tetap menurut tanggal faktur (U-5-40), sehingga Faktur Pajak pengganti pada faktur yang sama tetap jatuh pada masa faktur itu, sama dengan masa Faktur Pajak normal yang diganti (aturan DJP, U-FP-18). Tanggal pengganti (`tax_invoice_date`) tidak dipakai Rekap, jadi tanggal pembuatan di bulan lain tidak menggeser masa. Pengecualian yang diketahui: pengganti lintas amend (faktur hasil amend bertanggal di bulan lain) tercatat pada masa tanggal faktur hasil amend; lihat "Keputusan U-FP-19" (dibiarkan, 14 Desember 2026).
 3. THE rekonsiliasi Faktur Pajak Masukan SHALL tetap di Fase 5 Task 15 (U-FP-15); dikerjakan 11 Desember 2026 (U-5-57).
 
 ### Requirement 8: Tes
@@ -185,6 +185,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 | U-FP-15 | Task 15 | Tetap terpisah, sesudah spek ini. Sesuai rekomendasi. **Status 11 Desember 2026:** dikerjakan sesudah spek ini selesai (Fase 5 Task 15, U-5-57) |
 | U-FP-16 | Periode tertutup | Tetap boleh. Sesuai rekomendasi |
 | U-FP-17 | Kode transaksi bawaan | 01. Sesuai rekomendasi |
+| U-FP-19 | Masa pajak pengganti pada faktur hasil amend | **Diputuskan 14 Desember 2026:** dibiarkan seperti sekarang, tanpa peringatan; lihat "Keputusan U-FP-19" |
 | U-FP-18 | Tanggal, masa, dan nomor Faktur Pajak pengganti | **Diputuskan 14 Desember 2026:** lihat "Keputusan U-FP-18" (tanggal = tanggal pembuatan di Coretax, masa mengikuti yang diganti, nomor unik dipertahankan dengan peringatan, batas waktu tidak divalidasi). Menggantikan rekomendasi sementara A |
 
 ## Keputusan U-FP-18 (14 Desember 2026): tanggal, masa, dan nomor Faktur Pajak pengganti
@@ -196,17 +197,19 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 | Butir | Keputusan |
 |---|---|
 | Tanggal | Tanggal Faktur Pajak pengganti = tanggal pembuatan pengganti di Coretax: bawaan hari ini (zona waktu perusahaan), tidak sebelum tanggal Faktur Pajak yang diganti, tidak sesudah hari ini. Batas tanggal faktur Requirement 1.2 tidak berlaku untuk pengganti (Requirement 4.12) |
-| Masa pajak | Mengikuti masa Faktur Pajak normal yang diganti (Requirement 7.2). Pengganti pada faktur yang sama otomatis demikian karena Rekap Pajak memakai tanggal faktur; kasus lintas amend lihat U-FP-19 |
+| Masa pajak | Mengikuti masa Faktur Pajak normal yang diganti (Requirement 7.2). Pengganti pada faktur yang sama otomatis demikian karena Rekap Pajak memakai tanggal faktur; kasus lintas amend: dibiarkan, lihat "Keputusan U-FP-19" |
 | Nomor | Aturan nomor unik penuh (Requirement 1.3 sampai 1.4) dipertahankan (aman karena kode status berbeda). Ditambah **peringatan, bukan penolakan** (Requirement 4.13) bila 13 digit terakhir berbeda atau kode status tidak naik; tidak ada perubahan indeks unik |
 | Batas waktu | Tidak divalidasi; hanya keterangan informatif "catat pengganti sesudah status Coretax Amended" (Requirement 4.14) |
 
 Sumber: DDTC (tiga artikel pengganti dan kode/nomor seri PER-11/PJ/2025), Ortax (kode transaksi dan nomor seri; membuat pengganti di Coretax), aguspajak (kode Faktur Pajak Coretax, Desember 2026), Pajakku, kode sumber Odoo 17 dan 18.
 
+## Keputusan U-FP-19 (14 Desember 2026): masa pajak pengganti pada faktur hasil amend
+
+**Ditutup 14 Desember 2026 oleh pemilik produk** (merujuk praktik ERP sesuai arahan): **biarkan seperti sekarang, tanpa peringatan tambahan dan tanpa perubahan kode.** Pengganti lintas amend tercatat pada masa tanggal faktur hasil amend. Alasan: Rekap Pajak memakai tanggal faktur, konsisten dengan jurnal menurut tanggal faktur yang sama (U-5-40); Odoo `l10n_id_efaktur` juga mengambil tanggal dan masa dari `invoice_date` faktur baru; amend menyalin tanggal faktur asal sehingga pergeseran jarang (hanya bila pengguna mengubah tanggal ke bulan lain); mengubah Rekap berisiko besar. Tingkat keyakinan: sedang.
+
 ## Pertanyaan terbuka
 
-| ID | Apa yang ditanyakan (bahasa awam) | Mengapa penting | Opsi | Rekomendasi | Dampak bila salah |
-|---|---|---|---|---|---|
-| U-FP-19 | **Masa pajak pengganti pada faktur hasil amend.** Aturan DJP: pengganti tetap masuk masa pajak Faktur Pajak lama. Rekap Pajak menempatkan Faktur Pajak menurut tanggal faktur tempat ia tercatat. Bila faktur hasil amend diberi tanggal di bulan yang berbeda dari faktur asal, pengganti akan tampil di bulan faktur hasil amend, bukan bulan Faktur Pajak lama | Rekap Pajak membandingkan PPN keluaran jurnal (menurut tanggal faktur) dengan Faktur Pajak; mengikuti masa Faktur Pajak lama berarti Rekap tidak lagi sebanding dengan jurnal untuk faktur itu | (A) biarkan; hanya terjadi bila pengguna mengubah tanggal faktur hasil amend ke bulan lain (amend menyalin tanggal faktur asal); (B) tolak atau beri peringatan saat Faktur Pajak pengganti dicatat bila bulan faktur hasil amend berbeda dari bulan Faktur Pajak yang diganti; (C) ubah Rekap Pajak agar memakai masa Faktur Pajak lama (perubahan besar, memengaruhi rekonsiliasi dengan jurnal) | **A**, dengan B bila ingin dijaga. C tidak disarankan sekarang | A salah: Rekap satu bulan menampilkan selisih "waktu" atau "belum diterbitkan" yang sebenarnya hanya soal bulan; hanya laporan internal, bukan SPT |
+Tidak ada (U-FP-1 sampai U-FP-19 sudah diputuskan).
 
 ## Catatan deploy
 
