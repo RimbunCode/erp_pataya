@@ -36,6 +36,7 @@ return [
     'noActiveBranchMessage' => 'All of your branches are inactive, so you cannot open this data. Please contact your administrator.',
     'noActiveBranchLogout'  => 'Log out',
     'manage_account'        => 'Manage Account',
+    'base_currency_missing' => 'Set the base currency in the company settings first.',
     'log_out'               => 'Log out',
     'noActiveBranchProfile' => 'My profile',
     'branchConflict'        => 'The referenced documents belong to different branches. A document can only be created from documents of one branch.',

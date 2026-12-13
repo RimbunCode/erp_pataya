@@ -41,6 +41,7 @@ import SalesInvoiceLinkModel from "./SalesInvoiceLinkModel";
 import SalesOrderLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderLinkModel";
 import TaxLinkModel from "@/Pages/Finances/Taxes/TaxLinkModel";
 import { Textarea } from "@/Components/ui/textarea";
+import BaseCurrencyWarning from "@/Pages/Finances/Components/BaseCurrencyWarning";
 import usePermission from "@/Hooks/usePermission";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
@@ -70,7 +71,8 @@ export default function Form() {
     },
   );
   const pageProps = usePage().props;
-  const { default_currency_id } = pageProps.preferences;
+  // Kosong bila perusahaan belum punya mata uang dasar: form tetap terbuka dengan peringatan (BaseCurrencyWarning).
+  const default_currency_id = pageProps.preferences?.default_currency_id ?? "";
   const defaults = pageProps.defaults ?? EMPTY_DEFAULTS;
   // Faktor DPP, tarif, dan perilaku pajak dari versi aturan server (Requirement 12.8), bukan konstanta klien.
   const taxRuleVersions = pageProps.taxRuleVersions ?? EMPTY_TAX_RULE_VERSIONS;
@@ -588,6 +590,7 @@ export default function Form() {
   return (
     <>
       <FormPageContent value="detail" title={t("finances.salesInvoice.detail")}>
+        <BaseCurrencyWarning />
         <div className="grid gap-x-4 gap-y-4 md:grid-cols-2 [&>div]:grid [&>div]:gap-y-4 [&>div]:grid-cols-1 [&>div]:content-start">
           <div>
             <FormInput

@@ -36,6 +36,7 @@ return [
     'noActiveBranchMessage' => 'Semua cabang Anda sedang tidak aktif, jadi data ini tidak bisa dibuka. Silakan hubungi admin.',
     'noActiveBranchLogout'  => 'Keluar',
     'manage_account'        => 'Kelola Akun',
+    'base_currency_missing' => 'Atur mata uang dasar di pengaturan perusahaan terlebih dahulu.',
     'log_out'               => 'Keluar',
     'noActiveBranchProfile' => 'Profil saya',
     'branchConflict'        => 'Dokumen yang dirujuk berasal dari cabang yang berbeda. Satu dokumen hanya boleh dibuat dari dokumen satu cabang.',

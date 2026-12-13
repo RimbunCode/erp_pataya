@@ -393,6 +393,27 @@ describe("PurchaseInvoice Form", () => {
     lastDefaultValueArg = undefined;
   });
 
+  describe("tanpa mata uang dasar perusahaan", () => {
+    it("tidak melempar galat dan menampilkan peringatan", () => {
+      usePageMock.mockReturnValue({
+        props: { preferences: {}, taxRuleVersions: TAX_RULE_VERSIONS },
+      });
+
+      expect(() => render(<Form />)).not.toThrow();
+      expect(
+        screen.getByText("core.form.base_currency_missing"),
+      ).toBeInTheDocument();
+    });
+
+    it("tidak menampilkan peringatan bila mata uang dasar ada", () => {
+      render(<Form />);
+
+      expect(
+        screen.queryByText("core.form.base_currency_missing"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe("akun dikelola engine (Q-P2-23, Task 12.3)", () => {
     it("tidak mengambil default akun dan menyembunyikan seksi akun", async () => {
       render(<Form />);
