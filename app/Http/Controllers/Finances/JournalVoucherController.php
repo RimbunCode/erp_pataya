@@ -8,6 +8,7 @@ use App\Http\Requests\Finances\JournalVoucherRequest;
 use App\Models\Finances\JournalVoucher;
 use App\Services\Finances\JournalVoucherService;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\Settlement\ControlAccountSet;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -30,8 +31,9 @@ class JournalVoucherController extends Controller {
         $this->setBreadcrumbs('finances.journalVoucher.new');
 
         return Inertia::render('Finances/JournalVouchers/Show', [
-            'defaultData' => ['date' => now()],
-            'minorUnit'   => $this->minorUnit(),
+            'defaultData'       => ['date' => now()],
+            'minorUnit'         => $this->minorUnit(),
+            'controlAccountIds' => $this->controlAccountIds(),
         ]);
     }
 
@@ -65,7 +67,8 @@ class JournalVoucherController extends Controller {
 
                 return $journalVoucher;
             },
-            'minorUnit' => $this->minorUnit(),
+            'minorUnit'         => $this->minorUnit(),
+            'controlAccountIds' => $this->controlAccountIds(),
         ]);
     }
 
@@ -79,6 +82,15 @@ class JournalVoucherController extends Controller {
         $this->service->submit($journalVoucher);
 
         return back();
+    }
+
+    /**
+     * Id akun kontrol yang disaring dari pilihan akun form (larangan JV pada akun kontrol, 13 Desember 2026).
+     *
+     * @return list<string>
+     */
+    private function controlAccountIds(): array {
+        return (new ControlAccountSet)->ids();
     }
 
     /**

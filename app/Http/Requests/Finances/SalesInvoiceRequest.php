@@ -170,11 +170,6 @@ class SalesInvoiceRequest extends BaseFormRequest {
     }
 
     /**
-     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
-     * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
-     * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
-     */
-    /**
      * @return array<string, string>
      */
     public function messages(): array {
@@ -183,6 +178,11 @@ class SalesInvoiceRequest extends BaseFormRequest {
         ];
     }
 
+    /**
+     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
+     * menang dan `tax` dibuang. Pemeriksaan di `withValidator()`/service memakai `ItemTaxSelection::rowTaxes()` yang
+     * sama, sehingga hasilnya konsisten bahkan tanpa langkah ini.
+     */
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {

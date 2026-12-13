@@ -604,16 +604,20 @@ class JournalVoucherFlowTest extends TestCase {
     }
 
     /**
-     * Akun kontrol piutang/utang = akun peran Posting Profile aktif (`ControlAccountSet`).
+     * Menjadikan akun sebagai akun kontrol: dipetakan pada peran `receivable` Posting Profile aktif (`ControlAccountSet`).
      */
-    private function makeControlAccount(): Account {
-        $receivable = $this->makeAccount('1200', 'Piutang Usaha', 'asset', 'debit', 'receivable');
-        $profileId  = (string) Str::ulid();
+    private function mapAsReceivable(Account $account): void {
+        $profileId = (string) Str::ulid();
         DB::table('posting_profiles')->insert([
             'id'     => $profileId, 'name' => 'Profil uji', 'effective_from' => '2019-01-01', 'effective_to' => null,
             'status' => 'active', 'version' => 1, 'created_at' => now(), 'updated_at' => now(), 'is_example' => false, 'have_transactions' => false,
         ]);
-        DB::table('posting_profile_accounts')->insert(['id' => (string) Str::ulid(), 'posting_profile_id' => $profileId, 'role' => 'receivable', 'account_id' => $receivable->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('posting_profile_accounts')->insert(['id' => (string) Str::ulid(), 'posting_profile_id' => $profileId, 'role' => 'receivable', 'account_id' => $account->id, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function makeControlAccount(): Account {
+        $receivable = $this->makeAccount('1200', 'Piutang Usaha', 'asset', 'debit', 'receivable');
+        $this->mapAsReceivable($receivable);
 
         return $receivable;
     }
@@ -632,18 +636,28 @@ class JournalVoucherFlowTest extends TestCase {
 
     public function test_submit_rejects_a_voucher_whose_account_became_a_control_account(): void {
         $voucher = $this->storeVoucher();
-        $this->cash->forceFill(['account_type' => 'receivable'])->save();
-        $profileId = (string) Str::ulid();
-        DB::table('posting_profiles')->insert([
-            'id'     => $profileId, 'name' => 'Profil uji', 'effective_from' => '2019-01-01', 'effective_to' => null,
-            'status' => 'active', 'version' => 1, 'created_at' => now(), 'updated_at' => now(), 'is_example' => false, 'have_transactions' => false,
-        ]);
-        DB::table('posting_profile_accounts')->insert(['id' => (string) Str::ulid(), 'posting_profile_id' => $profileId, 'role' => 'receivable', 'account_id' => $this->cash->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->mapAsReceivable($this->cash);
 
         $this->http()->put(route('journalVouchers.submit', $voucher))->assertSessionHasErrors('items');
 
         $this->assertSame([FormStatus::DRAFT], $voucher->fresh()->status);
         $this->assertNoLedgerEffect();
+    }
+
+    public function test_approval_is_rolled_back_when_an_account_became_a_control_account_after_submit(): void {
+        $approver = User::factory()->create();
+        $this->affiliateWithMainBranch($approver);
+        $this->createApprovalScheme($approver);
+        $voucher = $this->storeVoucher();
+        $this->submit($voucher);
+        $this->mapAsReceivable($this->cash);
+
+        $approval = ApprovalInstance::query()->where('document_id', $voucher->id)->firstOrFail();
+        $this->actingAs($approver)
+            ->post(route('approvalInstances.decision', $approval->steps()->firstOrFail()), ['decision' => 'approve']);
+
+        $this->assertNoLedgerEffect();
+        $this->assertContains(FormStatus::NEED_APPROVAL, $voucher->fresh()->status);
     }
 
     public function test_non_control_accounts_still_post_when_control_accounts_exist(): void {
@@ -652,5 +666,28 @@ class JournalVoucherFlowTest extends TestCase {
         $this->submit($voucher);
 
         $this->assertSame(1, $this->journalCount());
+    }
+
+    public function test_voucher_form_receives_the_control_account_ids_for_filtering(): void {
+        $control = $this->makeControlAccount();
+
+        $this->withHeaders(['X-Inertia' => 'true'])->http()->get(route('journalVouchers.create'))
+            ->assertOk()
+            ->assertJsonPath('props.controlAccountIds', [$control->id]);
+    }
+
+    public function test_account_lookup_excludes_control_accounts_with_the_form_filter(): void {
+        $control = $this->makeControlAccount();
+
+        $response = $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->http()->postJson(route('model'), [
+            'model'   => Account::class,
+            'fields'  => ['account_number'],
+            'filters' => ['is_group' => false, 'id' => ['notIn' => [$control->id]]],
+        ]);
+
+        $response->assertOk();
+        $ids = collect($response->json('data'))->pluck('id');
+        $this->assertFalse($ids->contains($control->id));
+        $this->assertTrue($ids->contains($this->cash->id));
     }
 }

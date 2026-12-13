@@ -144,10 +144,6 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     }
 
     /**
-     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
-     * menang dan `tax` dibuang.
-     */
-    /**
      * @return array<string, string>
      */
     public function messages(): array {
@@ -156,6 +152,10 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
         ];
     }
 
+    /**
+     * Normalisasi kontrak pajak majemuk (Q-MT-8): `tax` tunggal menjadi `taxes: [tax]`; bila keduanya dikirim, `taxes`
+     * menang dan `tax` dibuang.
+     */
     protected function prepareForValidation(): void {
         $items = $this->input('items');
         if (! \is_array($items)) {
