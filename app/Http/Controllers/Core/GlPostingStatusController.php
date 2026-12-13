@@ -293,8 +293,8 @@ class GlPostingStatusController extends Controller {
      * yang benar-benar dilakukan faktur ini (ALUR-1, baris receipt di luar PO, item bebas; ALUR-2 bernilai 0 karena
      * receipt yang datang kemudian yang menilai dan menjurnalnya). Tidak dihitung ulang dari jumlah baris faktur, sebab
      * itu menjurnal stok kedua kali oleh faktur dan receipt (Finance Fase 4, keputusan pemilik produk 13 Desember 2026).
-     * Retur tidak menjurnal stok. Faktur lama (disetujui sebelum nilai ini dicatat) tidak punya nilai baris: totalnya 0,
-     * dicatat sebagai `Log::warning`, dan jurnal stok-nya perlu dikoreksi manual bila memang ada.
+     * Retur tidak menjurnal stok. Nilai null (faktur disetujui sebelum kolom ada, tanpa backfill) dibedakan dari 0 (ALUR-2
+     * yang sah): bila SEMUA baris null, retry ditolak dan status tetap failed. Penjumlahan berurut id, sama dengan approve.
      */
     private function recalcPurchaseInvoiceStockGL(PurchaseInvoice $pi): float {
         if ($pi->return_against_id) {
@@ -303,15 +303,19 @@ class GlPostingStatusController extends Controller {
 
         $values = PurchaseInvoiceItem::query()
             ->where('purchase_invoice_id', $pi->id)
+            ->orderBy('id')
             ->pluck('stock_gl_value')
             ->filter(fn ($value) => $value !== null);
 
         if ($values->isEmpty() && $pi->items()->exists()) {
-            Log::warning('Percobaan ulang GL Purchase Invoice: nilai jurnal stok per baris tidak tercatat (faktur lama), jurnal stok tidak dibuat.', [
-                'purchase_invoice_id' => $pi->id,
-            ]);
+            throw ValidationException::withMessages(['retry' => __('core/glPostingStatus.legacy_invoice_retry')]);
         }
 
-        return (float) $values->sum(fn ($value) => (float) $value);
+        $total = 0.0;
+        foreach ($values as $value) {
+            $total += (float) $value;
+        }
+
+        return $total;
     }
 }

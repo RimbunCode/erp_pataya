@@ -497,7 +497,6 @@ class PurchaseInvoiceService implements SubmitableService {
                     } else {
                         $lineStockGL = $this->billFreeItem($item, $purchaseOrder, $purchaseInvoice);
                     }
-                    $totalStockGL += $lineStockGL;
                     $stockGLByLine[$item->id] = (float) $lineStockGL;
                 }
             }
@@ -510,6 +509,12 @@ class PurchaseInvoiceService implements SubmitableService {
 
             if ($returnAgainst) {
                 app(ReturnedQuantityRestorer::class)->recordApplication($purchaseInvoice, $applications);
+            }
+
+            // Total dijumlah berurut id baris, urutan yang sama dengan retry, agar hasil float identik.
+            ksort($stockGLByLine);
+            foreach ($stockGLByLine as $lineStockGL) {
+                $totalStockGL += $lineStockGL;
             }
 
             // Simpan nilai jurnal stok per baris (satu transaksi dengan approve) agar retry posting memakai nilai yang sama

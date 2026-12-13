@@ -308,27 +308,105 @@ class PurchaseInvoiceRetryStockGlTest extends TestCase {
         $this->assertSame([], $this->linesOf($invoice, 'stock'));
     }
 
-    public function test_invoice_approved_before_this_fix_retries_without_a_stock_journal_instead_of_doubling(): void {
+    public function test_invoice_approved_before_the_value_was_recorded_is_refused_and_stays_failed(): void {
+        $this->approveReceipt();
         $invoice = $this->approveInvoice();
         $status  = $this->simulateFailedPosting($invoice);
         PurchaseInvoiceItem::query()->where('purchase_invoice_id', $invoice->id)->update(['stock_gl_value' => null]);
 
+        $this->retry($status)->assertSessionHasErrors('retry');
+
+        $this->assertSame([], $this->journalSignature($invoice));
+        $this->assertSame('failed', $status->fresh()->status->value);
+        $this->assertSame(1, $status->fresh()->retry_count);
+    }
+
+    public function test_zero_value_of_alur2_is_not_treated_as_a_legacy_invoice(): void {
+        $invoice = $this->approveInvoice();
+        $status  = $this->simulateFailedPosting($invoice);
+
         $this->retry($status)->assertSessionHasNoErrors();
 
-        $this->assertSame([], $this->linesOf($invoice, 'stock'));
         $this->assertPostingStatus($invoice, 'posted');
     }
 
-    public function test_stock_gl_value_from_a_client_is_discarded_by_fill_item_relations(): void {
-        $method = new \ReflectionMethod(PurchaseInvoiceService::class, 'fillItemRelations');
-        $source = file_get_contents((string) $method->getFileName());
+    public function test_return_invoice_stores_no_stock_value_and_retries_with_zero(): void {
+        $this->approveReceipt();
+        $original = $this->approveInvoice();
+        $return   = $this->approveInvoice(['quantity' => 1, 'return_against_item_id' => $original->items()->firstOrFail()->id], ['return_against_id' => $original->id]);
 
-        $this->assertStringContainsString("\$data['stock_gl_value'] = null;", $source);
+        $this->assertNull($return->items()->sole()->stock_gl_value);
+
+        $status = $this->simulateFailedPosting($return);
+        $this->retry($status)->assertSessionHasNoErrors();
+
+        $this->assertSame([], $this->linesOf($return, 'stock'));
+        $this->assertPostingStatus($return, 'posted');
     }
 
-    /**
-     * Receipt di luar PO (tanpa PO Item) yang disetujui: SLE pending baris itu menunggu faktur.
-     */
+    public function test_amended_draft_has_no_stock_value(): void {
+        $this->approveReceipt();
+        $invoice = $this->approveInvoice();
+        $this->assertNotNull($invoice->items()->sole()->stock_gl_value);
+
+        $revision = $invoice->fresh()->amend();
+
+        $this->assertNotSame($invoice->id, $revision->id);
+        $this->assertNotNull($invoice->items()->sole()->stock_gl_value, 'dokumen asal tidak berubah');
+        $this->assertNull($revision->items()->sole()->stock_gl_value);
+    }
+
+    public function test_discounted_line_records_and_retries_the_net_value(): void {
+        $this->approveReceipt();
+        $invoice = $this->approveInvoice(['rate' => 1200, 'discount_amount' => 400]);
+
+        $this->assertSame(['1300' => [2000.0, 0.0], '2100' => [0.0, 2000.0]], $this->linesOf($invoice, 'stock'));
+        $this->assertEqualsWithDelta(2000.0, (float) $invoice->items()->sole()->stock_gl_value, 1e-9);
+
+        $status = $this->simulateFailedPosting($invoice);
+        $this->retry($status)->assertSessionHasNoErrors();
+
+        $this->assertSame(['1300' => [2000.0, 0.0], '2100' => [0.0, 2000.0]], $this->linesOf($invoice, 'stock'));
+    }
+
+    public function test_receipt_row_with_a_conversion_factor_records_and_retries_the_same_value(): void {
+        $row = $this->makeOffPoReceiptRow(4);
+
+        $invoice = $this->approveOffPoInvoice(['purchase_receipt_item_id' => $row->id, 'quantity' => 2, 'rate' => 500, 'conversion_factor' => 2]);
+        $this->assertSame(['1300' => [1000.0, 0.0], '2100' => [0.0, 1000.0]], $this->linesOf($invoice, 'stock'));
+
+        $status = $this->simulateFailedPosting($invoice);
+        $this->retry($status)->assertSessionHasNoErrors();
+
+        $this->assertSame(['1300' => [1000.0, 0.0], '2100' => [0.0, 1000.0]], $this->linesOf($invoice, 'stock'));
+    }
+
+    public function test_fractional_values_retry_to_the_same_total_as_the_approval(): void {
+        $this->poItem->update(['quantity' => 3, 'rate' => 333.33]);
+        $this->approveReceipt(3);
+        $invoice = $this->approveInvoice(['quantity' => 3, 'rate' => 333.3333, 'discount_amount' => 0.0001]);
+        $before  = $this->linesOf($invoice, 'stock');
+        $this->assertNotSame([], $before);
+
+        $status = $this->simulateFailedPosting($invoice);
+        $this->retry($status)->assertSessionHasNoErrors();
+
+        $this->assertSame($before, $this->linesOf($invoice, 'stock'));
+    }
+
+    public function test_stock_gl_value_from_a_client_is_discarded_by_fill_item_relations(): void {
+        $invoice = $this->approveInvoice();
+        $method  = new \ReflectionMethod(PurchaseInvoiceService::class, 'fillItemRelations');
+        $result  = $method->invoke(app(PurchaseInvoiceService::class), [
+            'unit'                => ['id' => $this->itemUnit->unit_id],
+            'item'                => ['id' => $this->variant->id],
+            'purchase_order_item' => ['id' => $this->poItem->id],
+            'stock_gl_value'      => 999999,
+        ], $invoice, [], [], [$this->poItem->id => $this->poItem]);
+
+        $this->assertNull($result['stock_gl_value']);
+    }
+
     private function makeOffPoReceiptRow(float $quantity): PurchaseReceiptItem {
         $receipt = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
             'code'              => 'PR-' . fake()->unique()->randomNumber(8),
