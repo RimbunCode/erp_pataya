@@ -6,6 +6,7 @@ use App\Exceptions\Core\NoUsableBranchException;
 use App\Models\Asset\Asset;
 use App\Models\Core\Branch;
 use App\Models\Helpdesk\Ticket;
+use App\Models\User\Assignable;
 use App\Models\User\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
@@ -313,10 +314,12 @@ final class BranchAccess {
             return true;
         }
 
-        // Lookup data model untuk Ticket Helpdesk (lintas cabang).
-        $model = $request->input('model', $request->route()?->parameter('model'));
-        if (\is_string($model) && ltrim(str_replace('/', '\\', $model), '\\') === Ticket::class) {
-            return true;
+        // Lookup data model untuk Ticket Helpdesk (lintas cabang), HANYA pada route lookup: Ticket dan penerima tugasnya.
+        if (\in_array($name, ['model', 'model.datatable', 'model.selectData', 'model.columns'], true)) {
+            $model = $name === 'model.columns' ? $request->route()?->parameter('model') : $request->input('model');
+            if (\is_string($model) && \in_array(ltrim(str_replace('/', '\\', $model), '\\'), [Ticket::class, Assignable::class], true)) {
+                return true;
+            }
         }
 
         // Profil dan pengaturan akun sendiri.

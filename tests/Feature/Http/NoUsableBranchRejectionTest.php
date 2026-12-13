@@ -11,6 +11,7 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
+use App\Models\User\Assignable;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use Database\Factories\Inventory\DeliveryNoteFactory;
@@ -61,7 +62,7 @@ class NoUsableBranchRejectionTest extends TestCase {
 
         $actions           = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true, 'submit' => true, 'cancel' => true, 'amend' => true, 'print' => true, 'export' => true, 'share' => true];
         $this->permissions = [];
-        foreach ([SalesOrder::class, DeliveryNote::class, SalesInvoice::class, Ticket::class, User::class] as $model) {
+        foreach ([SalesOrder::class, DeliveryNote::class, SalesInvoice::class, Ticket::class, Assignable::class, User::class] as $model) {
             $this->permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $actions]]];
         }
         BranchScopeCache::forget();
@@ -194,10 +195,28 @@ class NoUsableBranchRejectionTest extends TestCase {
         $user = $this->disabledUser();
 
         $this->httpAs($user)->getJson(route('tickets.index'))->assertOk();
-        foreach (['model.datatable', 'model.selectData'] as $name) {
-            $response = $this->httpAs($user)->postJson(route($name), ['model' => Ticket::class]);
-            $this->assertStringNotContainsString('no_usable_branch', (string) $response->getContent(), $name);
+        foreach ([Ticket::class, Assignable::class] as $model) {
+            $datatable = $this->httpAs($user)->postJson(route('model.datatable'), ['model' => $model, 'showedColumns' => []]);
+            $this->assertNotSame(403, $datatable->status(), $model . ' ' . $datatable->getContent());
+            $model === Assignable::class && $datatable->assertOk();
+            $this->httpAs($user)->getJson(route('model.columns', ['model' => str_replace('\\', '/', $model)]))->assertOk();
+            // Bentuk permintaan selectData per model berbeda; yang dijamin di sini hanya bukan penolakan cabang.
+            $this->assertNotSame(403, $this->httpAs($user)->postJson(route('model.selectData'), ['model' => $model, 'columns' => ['id']])->status(), $model);
         }
+    }
+
+    public function test_ticket_lookup_exemption_does_not_apply_to_other_routes(): void {
+        $user   = $this->disabledUser();
+        $ticket = Ticket::class;
+
+        $this->httpAs($user)->getJson(route('salesOrders.index', ['model' => $ticket]))
+            ->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+        $this->httpAs($user)->postJson(route('salesOrders.store'), ['model' => $ticket])
+            ->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+        $this->httpAs($user)->getJson(route('model.columns', ['model' => str_replace('\\', '/', SalesOrder::class), 'x' => 1]) . '&model=' . urlencode($ticket))
+            ->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
+        $this->httpAs($user)->postJson(route('model.datatable'), ['model' => SalesOrder::class])
+            ->assertForbidden()->assertJsonPath('code', 'no_usable_branch');
     }
 
     public function test_command_search_is_rejected(): void {
