@@ -122,6 +122,7 @@ return [
         'override_unrecorded'       => 'Kurs dokumen ini belum tercatat diketik oleh pengguna berizin beserta alasannya. Minta pengguna yang berizin mengganti kurs untuk mencatatnya ulang, atau pakai kurs master atau kurs yang sama dengan dokumen sumber.',
     ],
     'errors' => [
+        'update_not_draft'  => 'Faktur Pembelian yang sudah diajukan tidak dapat diubah.',
         'supplier_required' => 'Pemasok wajib dipilih; faktur tanpa pemasok tidak dapat disimpan atau diajukan karena buku piutang/utang harus cocok dengan sub-ledger.',
     ],
 ];

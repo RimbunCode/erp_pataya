@@ -265,8 +265,23 @@ class SalesInvoiceService implements SubmitableService {
         app(FinanceBranchAccess::class)->assertCanActOn($salesInvoice, 'status', __('finances/salesInvoice.validation.branch_forbidden'));
     }
 
+    /**
+     * Keputusan pemilik produk 13 Desember 2026: faktur yang sudah diposting tidak boleh diubah lewat update biasa; hanya
+     * draft yang boleh. Status dibaca ulang dengan kunci baris supaya update yang bersamaan dengan submit/approve tidak
+     * menimpa isi yang sedang diposting. Perubahan atas faktur terkirim hanya lewat amend.
+     */
+    private function assertDraft(Model $salesInvoice): void {
+        $locked = SalesInvoice::query()->withoutGlobalScopes()->whereKey($salesInvoice->getKey())->lockForUpdate()->first();
+        if ($locked === null || ! in_array(FormStatus::DRAFT, (array) $locked->status, true)) {
+            throw ValidationException::withMessages([
+                'status' => __('finances/salesInvoice.errors.update_not_draft'),
+            ]);
+        }
+    }
+
     public function update(Model $salesInvoice, array $data): Model {
         $this->assertBranch($salesInvoice);
+        $this->assertDraft($salesInvoice);
         // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang. Satu-satunya jalur yang boleh mengganti
         // cabang draft adalah hasil `DerivedDocumentBranch` dari dokumen referensi (keputusan pemilik produk 11 Desember 2026),
         // dinilai di sini oleh service sendiri; tanpa referensi bercabang cabang tersimpan tetap.

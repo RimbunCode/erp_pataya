@@ -218,11 +218,7 @@ class PurchaseInvoiceController extends Controller {
         // Cabang tidak pernah dari input: nilai yang disisipkan dari cabang sesi dibuang; service menurunkan ulang cabang dari
         // dokumen referensi (keputusan pemilik produk 11 Desember 2026); tanpa referensi bercabang cabang tersimpan tetap.
         unset($data['branch_id'], $data['branch']);
-        DB::beginTransaction();
-
-        $so = $this->service->update($purchaseInvoice, $data);
-
-        DB::commit();
+        $so = DB::transaction(fn () => $this->service->update($purchaseInvoice, $data));
         app(FinanceBranchAccess::class)->noticeSavedBranch($so->branch_id);
 
         return redirect()->back();
