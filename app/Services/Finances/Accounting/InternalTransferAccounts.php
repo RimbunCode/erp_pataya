@@ -127,6 +127,9 @@ final class InternalTransferAccounts {
      */
     private function crossCurrencyProblem(string $destination, mixed $receivedAmount, mixed $date): ?array {
         $received = $this->numeric($receivedAmount);
+        if ($receivedAmount !== null && $receivedAmount !== '' && $received === null) {
+            return [self::RECEIVED_FIELD, 'transfer_received_format'];
+        }
         if ($received === null || Decimal::compare($received, '0') <= 0) {
             return [self::RECEIVED_FIELD, 'transfer_received_required'];
         }

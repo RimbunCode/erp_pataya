@@ -990,6 +990,47 @@ describe("PaymentEntries Form", () => {
       }
     });
 
+    it("mengganti akun tujuan ke mata uang lain atau akun asal mengosongkan jumlah diterima", async () => {
+      const user = userEvent.setup({ delay: null });
+      const setData = vi.fn();
+      globalThis.__linkModelPayloads = {
+        "account-link": { id: "x", currency_code: "eur" },
+      };
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          payment_type: "internal_transfer",
+          currency: { code: "idr" },
+          account_paid_to: { id: "b", currency_code: "usd" },
+          transfer_received_amount: 1000,
+        },
+      });
+      render(<Form />);
+
+      const [from, to] = screen.getAllByTestId("account-link");
+      await user.click(to);
+      await user.click(from);
+      const [toUpdater, fromUpdater] = setData.mock.calls
+        .map(([u]) => u)
+        .filter((u) => typeof u === "function")
+        .slice(-2);
+      const prev = {
+        account_paid_to: { id: "b", currency_code: "usd" },
+        transfer_received_amount: 1000,
+      };
+      // Tujuan berganti ke EUR: dikosongkan. Tujuan berganti ke akun USD lain: dipertahankan.
+      expect(toUpdater(prev).transfer_received_amount).toBeNull();
+      globalThis.__linkModelPayloads = {
+        "account-link": { id: "y", currency_code: "usd" },
+      };
+      await user.click(screen.getAllByTestId("account-link")[1]);
+      const sameUpdater = setData.mock.calls.at(-1)[0];
+      expect(sameUpdater(prev).transfer_received_amount).toBe(1000);
+      // Akun asal berganti: selalu dikosongkan.
+      expect(fromUpdater(prev).transfer_received_amount).toBeNull();
+      delete globalThis.__linkModelPayloads;
+    });
+
     it("memilih akun asal bermata uang USD mengisi mata uang pembayaran dan mengosongkan kurs", async () => {
       const user = userEvent.setup({ delay: null });
       const setData = vi.fn();

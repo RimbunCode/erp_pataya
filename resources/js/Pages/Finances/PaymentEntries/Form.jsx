@@ -405,6 +405,8 @@ export default function Form() {
                     setData((prev) => ({
                       ...prev,
                       account_paid_from: val,
+                      // Jumlah diterima milik pasangan akun sebelumnya tidak dibawa.
+                      transfer_received_amount: null,
                       // Mata uang pembayaran mengikuti akun asal; kurs dari master.
                       currency: val?.currency_code
                         ? { code: val.currency_code }
@@ -427,7 +429,17 @@ export default function Form() {
                     "finances.paymentEntry.transfer_account_to_placeholder",
                   )}
                   onValueChange={(val) =>
-                    setData((prev) => ({ ...prev, account_paid_to: val }))
+                    setData((prev) => ({
+                      ...prev,
+                      account_paid_to: val,
+                      // Mata uang tujuan berganti: jumlah diterima lama tidak berlaku.
+                      ...(accountCurrency(
+                        prev.account_paid_to,
+                        default_currency_id,
+                      ) !== accountCurrency(val, default_currency_id)
+                        ? { transfer_received_amount: null }
+                        : {}),
+                    }))
                   }
                 />
               </FormInput>

@@ -4,17 +4,21 @@ namespace Tests\Feature\Finances;
 
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
+use App\Http\Requests\Finances\PaymentEntryRequest;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
+use App\Services\Finances\Accounting\InternalTransferAccounts;
 use App\Services\Finances\Accounting\PaymentEntryPanelSource;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Posting\AccountPanel\PanelPreviewUnavailableException;
+use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
@@ -253,5 +257,61 @@ class PaymentEntryInternalTransferCrossCurrencyTest extends TestCase {
         $complete = $this->transfer($this->bankIdr, $this->bankUsd, 15_800_000, 990);
         $context  = $source->previewContext($complete->fresh());
         $this->assertSame('15642000.00', number_format((float) $context->amounts['transfer_destination_base'], 2, '.', ''));
+    }
+
+    public function test_foreign_to_foreign_transfer_converts_the_destination_at_its_own_master_rate(): void {
+        $bankEur = $this->makeAccount('1140', 'Bank EUR', 'asset', 'debit', 'bank');
+        Account::whereKey($bankEur->id)->update(['currency_code' => 'EUR']);
+        $this->makeRate('EUR', 'IDR', '17000', now()->subDays(2)->toDateString());
+
+        $payment = $this->approve($this->transfer($this->bankUsd, $bankEur->fresh(), 1000, 900));
+
+        $this->assertJournalLines([
+            [$bankEur, 15_300_000, 0, 900],
+            [$this->fxLoss, 500_000, 0],
+            [$this->bankUsd, 0, 15_800_000, 1000],
+        ], $this->journalOf($payment, 'default'));
+    }
+
+    public function test_a_destination_rate_stored_in_the_inverse_direction_is_divided(): void {
+        DB::table('exchange_rates')->delete();
+        $this->makeRate('IDR', 'USD', '0.0000625', now()->subDays(2)->toDateString());
+
+        $payment = $this->approve($this->transfer($this->bankIdr, $this->bankUsd, 15_800_000, 1000));
+
+        $this->assertJournalLines([
+            [$this->bankUsd, 16_000_000, 0, 1000],
+            [$this->bankIdr, 0, 15_800_000],
+            [$this->fxGain, 0, 200_000],
+        ], $this->journalOf($payment, 'default'));
+    }
+
+    public function test_a_missing_fx_role_fails_closed_with_a_validation_error_when_the_settlement_switch_is_off(): void {
+        $this->assertFalse(app(PaymentSettlementSwitch::class)->isEnabled());
+        DB::table('posting_profile_accounts')->whereIn('role', ['fx_gain', 'fx_loss'])->delete();
+
+        // Tanpa selisih, peran itu tidak dibaca.
+        $this->approve($this->transfer($this->bankIdr, $this->bankUsd, 15_800_000, 1000));
+
+        $payment = $this->transfer($this->bankIdr, $this->bankUsd, 15_800_000, 990);
+        try {
+            app(PaymentEntryService::class)->onApproved($payment->fresh());
+            $this->fail('Selisih kurs tanpa peran fx_loss harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertNotEmpty($exception->errors());
+        }
+        $this->assertContains(FormStatus::DRAFT, $payment->fresh()->status);
+        $this->assertSame(1, Journal::query()->count());
+    }
+
+    public function test_scientific_notation_is_rejected_with_a_format_message(): void {
+        $problem = app(InternalTransferAccounts::class)->problem($this->bankIdr->id, $this->bankUsd->id, 'IDR', '1e3', now()->subDay());
+        $this->assertSame(['transfer_received_amount', 'transfer_received_format'], $problem);
+
+        $rules = (new PaymentEntryRequest)->rules()['transfer_received_amount'];
+        $check = fn (mixed $value): bool => Validator::make(['transfer_received_amount' => $value], ['transfer_received_amount' => $rules])->passes();
+        $this->assertFalse($check('1e3'));
+        $this->assertTrue($check('1000.50'));
+        $this->assertTrue($check(1000.5));
     }
 }

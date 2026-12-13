@@ -70,6 +70,7 @@ return [
         'transfer_account_not_cash_bank'    => 'Akun transfer internal harus akun kas atau bank yang aktif dan bukan akun induk.',
         'transfer_account_currency'         => 'Mata uang akun tidak sama dengan mata uang pembayaran.',
         'transfer_received_required'        => 'Isi jumlah yang diterima rekening tujuan (dalam mata uang rekening tujuan), lebih dari 0.',
+        'transfer_received_format'          => 'Jumlah diterima harus berupa angka desimal biasa (mis. 1000.50), tanpa notasi ilmiah.',
         'transfer_received_precision'       => 'Jumlah diterima memiliki desimal lebih banyak dari yang dipakai mata uang rekening tujuan.',
         'transfer_destination_rate_missing' => 'Kurs mata uang rekening tujuan belum tersedia pada tanggal pembayaran. Tambahkan kurs di master Kurs lebih dulu.',
         'transfer_changed'                  => 'Transfer internal telah berubah saat diproses; muat ulang halaman dan coba lagi.',

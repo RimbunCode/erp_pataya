@@ -89,7 +89,7 @@ class PaymentEntryRequest extends BaseFormRequest {
             'account_paid_to.*'    => ['nullable'],
             // Jumlah diterima rekening tujuan (T-4a, 13 Desember 2026): wajib hanya bila mata uang rekening tujuan berbeda dari
             // rekening asal; kewajiban dan presisinya diperiksa `InternalTransferAccounts`, bukan di sini.
-            'transfer_received_amount' => ['nullable', 'numeric', 'gt:0'],
+            'transfer_received_amount' => ['nullable', 'numeric', 'regex:/^\d+(\.\d+)?$/', 'gt:0'],
             // Baris alokasi draft tanpa dokumen (Task 10). Hanya id dan jumlah; aturan alokasi diperiksa service.
             // Batas cabang faktur yang dibayar/dialokasikan ada di `after()` (`ValidatesDerivedBranch`, aturan "dapat menjangkau"
             // keputusan 11 Desember 2026), dengan galat `exists` yang seragam.

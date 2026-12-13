@@ -70,6 +70,7 @@ return [
         'transfer_account_not_cash_bank'    => 'Internal transfer accounts must be active cash or bank accounts that are not group accounts.',
         'transfer_account_currency'         => 'The account currency differs from the payment currency.',
         'transfer_received_required'        => 'Enter the amount received by the destination account (in the destination account currency), greater than 0.',
+        'transfer_received_format'          => 'The received amount must be a plain decimal number (e.g. 1000.50), without scientific notation.',
         'transfer_received_precision'       => 'The received amount has more decimals than the destination account currency uses.',
         'transfer_destination_rate_missing' => 'No exchange rate is available for the destination account currency on the payment date. Add the rate to the Exchange Rates master first.',
         'transfer_changed'                  => 'The internal transfer changed while it was being processed; reload the page and try again.',
