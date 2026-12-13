@@ -219,16 +219,16 @@ class PaymentEntryInternalTransferTest extends TestCase {
         $usdBank = $this->makeAccount('1130', 'Bank USD', 'asset', 'debit', 'bank');
         Account::whereKey($usdBank->id)->update(['currency_code' => 'USD']);
 
-        // Pembayaran IDR (dasar) ke akun USD: ditolak.
+        // Pembayaran IDR (dasar) ke akun USD tanpa jumlah diterima: ditolak (T-4a, lintas mata uang wajib jumlah diterima).
         $payment = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id]);
         try {
             app(PaymentEntryService::class)->onApproved($payment->fresh());
-            $this->fail('Akun USD tidak boleh menerima transfer IDR.');
+            $this->fail('Akun USD tanpa jumlah diterima harus ditolak.');
         } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('account_paid_to', $exception->errors());
+            $this->assertArrayHasKey('transfer_received_amount', $exception->errors());
         }
 
-        // Pembayaran USD dari akun tanpa mata uang (= dasar IDR): ditolak, selisih kurs tidak terbukukan (T-4a).
+        // Pembayaran USD dari akun tanpa mata uang (= dasar IDR): ditolak, akun asal harus bermata uang pembayaran.
         $crossCurrency = $this->transfer(1000, ['account_paid_to_id' => $usdBank->id, 'currency_code' => 'USD', 'exchange_rate' => 15_000, 'account_paid_from_id' => $this->bankA->id]);
         try {
             app(PaymentEntryService::class)->onApproved($crossCurrency->fresh());

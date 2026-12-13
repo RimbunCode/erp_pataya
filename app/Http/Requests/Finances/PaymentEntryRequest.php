@@ -87,6 +87,9 @@ class PaymentEntryRequest extends BaseFormRequest {
             'account_paid_to'      => ['nullable', 'array'],
             'account_paid_to.id'   => ['nullable', 'string'],
             'account_paid_to.*'    => ['nullable'],
+            // Jumlah diterima rekening tujuan (T-4a, 13 Desember 2026): wajib hanya bila mata uang rekening tujuan berbeda dari
+            // rekening asal; kewajiban dan presisinya diperiksa `InternalTransferAccounts`, bukan di sini.
+            'transfer_received_amount' => ['nullable', 'numeric', 'gt:0'],
             // Baris alokasi draft tanpa dokumen (Task 10). Hanya id dan jumlah; aturan alokasi diperiksa service.
             // Batas cabang faktur yang dibayar/dialokasikan ada di `after()` (`ValidatesDerivedBranch`, aturan "dapat menjangkau"
             // keputusan 11 Desember 2026), dengan galat `exists` yang seragam.
@@ -116,11 +119,11 @@ class PaymentEntryRequest extends BaseFormRequest {
      * Galat menempel pada field akun yang bermasalah; jenis lain tidak diperiksa.
      */
     private function checkTransferAccounts(Validator $validator): void {
-        if ($this->input('payment_type') !== 'internal_transfer' || $validator->errors()->hasAny(['account_paid_from', 'account_paid_from.id', 'account_paid_to', 'account_paid_to.id', 'currency.code'])) {
+        if ($this->input('payment_type') !== 'internal_transfer' || $validator->errors()->hasAny(['account_paid_from', 'account_paid_from.id', 'account_paid_to', 'account_paid_to.id', 'currency.code', 'transfer_received_amount', 'date'])) {
             return;
         }
 
-        $problem = app(InternalTransferAccounts::class)->problem($this->input('account_paid_from.id'), $this->input('account_paid_to.id'), $this->input('currency.code'));
+        $problem = app(InternalTransferAccounts::class)->problem($this->input('account_paid_from.id'), $this->input('account_paid_to.id'), $this->input('currency.code'), $this->input(InternalTransferAccounts::RECEIVED_FIELD), $this->input('date'));
         if ($problem !== null) {
             $validator->errors()->add($problem[0], __("finances/paymentEntry.errors.{$problem[1]}"));
         }

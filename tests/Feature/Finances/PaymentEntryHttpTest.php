@@ -868,14 +868,15 @@ class PaymentEntryHttpTest extends TestCase {
      */
     public static function invalidTransferAccounts(): array {
         return [
-            'asal kosong'      => ['account_paid_from', fn (self $t) => ['account_paid_from' => null], 'transfer_account_required', 'en'],
-            'tujuan kosong'    => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => null]], 'transfer_account_required', 'en'],
-            'asal sama tujuan' => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->bankA->id]], 'transfer_same_account', 'en'],
-            'bukan kas/bank'   => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->receivable->id]], 'transfer_account_not_cash_bank', 'en'],
-            'akun induk'       => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->groupBank->id]], 'transfer_account_not_cash_bank', 'en'],
-            'akun nonaktif'    => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->disabledBank->id]], 'transfer_account_not_cash_bank', 'en'],
-            'akun tidak ada'   => ['account_paid_to', fn () => ['account_paid_to' => ['id' => '01JNONEXISTENT00000000000']], 'transfer_account_not_cash_bank', 'en'],
-            'mata uang akun'   => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->usdBank->id]], 'transfer_account_currency', 'id'],
+            'asal kosong'                                   => ['account_paid_from', fn (self $t) => ['account_paid_from' => null], 'transfer_account_required', 'en'],
+            'tujuan kosong'                                 => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => null]], 'transfer_account_required', 'en'],
+            'asal sama tujuan'                              => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->bankA->id]], 'transfer_same_account', 'en'],
+            'bukan kas/bank'                                => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->receivable->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun induk'                                    => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->groupBank->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun nonaktif'                                 => ['account_paid_to', fn (self $t) => ['account_paid_to' => ['id' => $t->disabledBank->id]], 'transfer_account_not_cash_bank', 'en'],
+            'akun tidak ada'                                => ['account_paid_to', fn () => ['account_paid_to' => ['id' => '01JNONEXISTENT00000000000']], 'transfer_account_not_cash_bank', 'en'],
+            'mata uang akun asal'                           => ['account_paid_from', fn (self $t) => ['account_paid_from' => ['id' => $t->usdBank->id]], 'transfer_account_currency', 'id'],
+            'tujuan lintas mata uang tanpa jumlah diterima' => ['transfer_received_amount', fn (self $t) => ['account_paid_to' => ['id' => $t->usdBank->id]], 'transfer_received_required', 'id'],
         ];
     }
 
@@ -891,7 +892,7 @@ class PaymentEntryHttpTest extends TestCase {
         Account::whereKey($this->usdBank->id)->update(['currency_code' => 'USD']);
         $data     = $this->transferPayload($override($this));
         $expected = trans("finances/paymentEntry.errors.{$key}", [], 'en');
-        // Mata uang dasar IDR: akun USD ditolak untuk pembayaran mata uang dasar.
+        // Mata uang dasar IDR: akun asal USD ditolak; tujuan USD wajib jumlah diterima (T-4a).
         $this->http()->post('/paymentEntries', $data)->assertSessionHasErrors([$field => $expected]);
         $this->assertSame(0, PaymentEntry::count());
 

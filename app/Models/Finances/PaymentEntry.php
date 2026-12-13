@@ -18,11 +18,12 @@ class PaymentEntry extends Model {
     public string $formComponent               = 'Finances/PaymentEntries/Form';
     protected static string $defaultFormatCode = 'PaymentEntry-@[iiii]/@[yy]';
     protected $casts                           = [
-        'date'             => 'datetime',
-        'paid_amount'      => 'float',
-        'base_paid_amount' => 'float',
-        'exchange_rate'    => 'float',
-        'allocation_lines' => 'array',
+        'date'                     => 'datetime',
+        'paid_amount'              => 'float',
+        'transfer_received_amount' => 'float',
+        'base_paid_amount'         => 'float',
+        'exchange_rate'            => 'float',
+        'allocation_lines'         => 'array',
     ];
     protected $guarded = ['id'];
 
