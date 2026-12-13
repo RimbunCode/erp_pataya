@@ -11,6 +11,7 @@ use App\Models\Model;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceiptOffPoItem;
+use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Traits\ComputesLegacyInvoiceItemAmounts;
 use App\Traits\ExposesInvoiceItemTaxes;
 use App\Traits\GuardsInvoiceChildLookup;
@@ -244,6 +245,31 @@ class PurchaseInvoiceItem extends Model {
         }
 
         return $rate * max(0.0, $basic - $discount) / $basic;
+    }
+
+    /**
+     * `netRate()` dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): nilai persediaan dan `stock_queue`
+     * selalu dalam mata uang dasar, sehingga untuk faktur valas rate bersih dikalikan kurs tersimpan faktur (tidak
+     * dibulatkan, seperti nilai baris jurnal). Faktur mata uang dasar: sama dengan `netRate()`.
+     */
+    public function baseNetRate(?PurchaseInvoice $invoice = null): float {
+        $rate = $this->netRate();
+        $invoice ??= $this->purchaseInvoice;
+        $fx = $invoice === null ? null : DocumentFxScaler::fromDocument($invoice);
+
+        return $fx === null ? $rate : $fx->raw($rate);
+    }
+
+    /**
+     * Jumlah baris dokumen (mis. `basic_amount`, `amount`) dalam mata uang dasar, dibulatkan HALF_UP ke minor unit
+     * dasar; dipakai nilai perolehan aset dari faktur valas. Faktur mata uang dasar: jumlah apa adanya.
+     */
+    public function toBaseAmount(float|int|string|null $amount, ?PurchaseInvoice $invoice = null): float {
+        $amount = (float) $amount;
+        $invoice ??= $this->purchaseInvoice;
+        $fx = $invoice === null ? null : DocumentFxScaler::fromDocument($invoice);
+
+        return $fx === null ? $amount : $fx->base($amount);
     }
 
     public function returnAgainstItem() {
