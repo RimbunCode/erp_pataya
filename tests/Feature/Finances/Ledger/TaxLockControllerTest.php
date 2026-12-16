@@ -100,10 +100,18 @@ class TaxLockControllerTest extends TestCase {
         $this->assertNull(FinanceSetting::query()->value('tax_lock_date'));
     }
 
-    public function test_a_user_who_holds_the_permission_only_in_the_session_is_still_refused_by_the_service(): void {
-        $nobody = User::factory()->create();
+    public function test_the_service_itself_refuses_a_user_without_the_lock_permission_and_a_missing_actor(): void {
+        $nobody  = User::factory()->create();
+        $service = app(TaxPeriodLockService::class);
+
+        try {
+            $service->change('2026-10-31', null, $nobody);
+            $this->fail('Pengguna tanpa izin harus ditolak oleh service.');
+        } catch (AuthorizationException) {
+            $this->assertNull($service->lockDate());
+        }
 
         $this->expectException(AuthorizationException::class);
-        app(TaxPeriodLockService::class)->change('2026-10-31', null, $nobody);
+        $service->change('2026-10-31', null, null);
     }
 }

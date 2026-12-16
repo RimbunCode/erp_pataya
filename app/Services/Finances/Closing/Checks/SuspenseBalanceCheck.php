@@ -55,7 +55,7 @@ final class SuspenseBalanceCheck implements PeriodCloseCheck {
         }
 
         [, $minorUnit] = $this->journals->baseCurrency();
-        $balance       = BigDecimal::of($this->balances->closingBalance((string) $account->getKey(), $period->end_date, null));
+        $balance       = BigDecimal::of($this->balances->closingBalance((string) $account->getKey(), $this->periods->bookingDate($end), null));
 
         if ($balance->abs()->isLessThan(FinanceConsistencyChecker::tolerance($minorUnit))) {
             return CheckResult::pass(__('finances/periodClose.checks.suspense_balance.pass'), ['account_id' => (string) $account->getKey()]);

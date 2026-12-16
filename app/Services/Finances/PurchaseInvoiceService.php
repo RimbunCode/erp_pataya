@@ -1178,6 +1178,12 @@ class PurchaseInvoiceService implements SubmitableService {
                 },
                 PurchaseSetting::current()->over_billing_tolerance_percent,
             );
+            // Kunci masa pajak PPN (Fase 6, Requirement 11.2): Faktur Pajak Masukan pada masa terkunci tidak boleh dikosongkan.
+            // Diperiksa sebelum penulisan pertama supaya tidak ada kerja dan kunci yang sia-sia.
+            if (! empty($purchaseInvoice->tax_invoice_serial_number)) {
+                app(TaxPeriodLockService::class)->assertStoredDateOpen($purchaseInvoice->tax_invoice_date);
+            }
+
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
 
@@ -1193,10 +1199,6 @@ class PurchaseInvoiceService implements SubmitableService {
             $taxColumns    = array_keys(TaxInvoiceRules::emptyColumns());
             $taxBefore     = $purchaseInvoice->only($taxColumns);
             $hadTaxInvoice = ! empty($purchaseInvoice->tax_invoice_serial_number);
-            if ($hadTaxInvoice) {
-                // Kunci masa pajak PPN (Fase 6, Requirement 11.2): Faktur Pajak Masukan pada masa terkunci tidak boleh dikosongkan.
-                app(TaxPeriodLockService::class)->assertStoredDateOpen($purchaseInvoice->tax_invoice_date);
-            }
 
             $purchaseInvoice->update([
                 'status' => FormStatus::CANCELED,
