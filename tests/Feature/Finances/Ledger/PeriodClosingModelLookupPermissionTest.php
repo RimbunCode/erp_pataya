@@ -8,6 +8,7 @@ use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\FxRevaluationLine;
 use App\Models\Finances\PeriodCloseRun;
 use App\Models\Finances\PeriodCloseRunItem;
+use App\Models\Finances\TaxLockChange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BuildsFinanceFixtures;
@@ -46,10 +47,11 @@ class PeriodClosingModelLookupPermissionTest extends TestCase {
      */
     public static function childModels(): array {
         return [
-            'transisi periode' => [FiscalPeriodTransition::class, FiscalPeriod::class],
-            'putaran periksa'  => [PeriodCloseRun::class, FiscalPeriod::class],
-            'item putaran'     => [PeriodCloseRunItem::class, FiscalPeriod::class],
-            'baris revaluasi'  => [FxRevaluationLine::class, FxRevaluation::class],
+            'transisi periode'    => [FiscalPeriodTransition::class, FiscalPeriod::class],
+            'putaran periksa'     => [PeriodCloseRun::class, FiscalPeriod::class],
+            'item putaran'        => [PeriodCloseRunItem::class, FiscalPeriod::class],
+            'riwayat kunci pajak' => [TaxLockChange::class, FiscalPeriod::class],
+            'baris revaluasi'     => [FxRevaluationLine::class, FxRevaluation::class],
         ];
     }
 

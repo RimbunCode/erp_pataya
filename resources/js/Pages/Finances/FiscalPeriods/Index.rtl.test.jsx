@@ -23,6 +23,7 @@ vi.mock("@inertiajs/react", () => ({
       data: initial,
       setData: vi.fn(),
       reset: vi.fn(),
+      transform: vi.fn(),
       post: postMock,
       put: putMock,
       errors: isGenerate ? generateErrors : reasonErrors,
@@ -396,5 +397,71 @@ describe("FiscalPeriods Index", () => {
     render(<Index fiscalYears={years} uncoveredCount={0} {...allowAll} />);
 
     expect(screen.queryByTestId("uncovered-warning")).toBeNull();
+  });
+  it("kunci masa pajak: tanggal kunci dan riwayat tampil, form disembunyikan tanpa izin", () => {
+    render(
+      <Index
+        fiscalYears={years}
+        taxLockDate="2026-10-31"
+        canLockTax={false}
+        enforceFiscalPeriod
+        taxLockHistory={[
+          {
+            id: "c1",
+            old_date: null,
+            new_date: "2026-10-31",
+            reason: null,
+            user: "Rina",
+          },
+        ]}
+        {...allowAll}
+      />,
+    );
+
+    expect(screen.getByTestId("tax-lock-current")).toHaveTextContent(
+      'finances.taxLock.current|{"date":"2026-10-31"}',
+    );
+    expect(screen.getByTestId("tax-lock-history")).toHaveTextContent(
+      "finances.taxLock.history_row",
+    );
+    expect(screen.queryByLabelText("finances.taxLock.date")).toBeNull();
+    expect(screen.getByText("finances.taxLock.read_only")).toBeInTheDocument();
+    expect(screen.queryByTestId("tax-lock-enforcement-off")).toBeNull();
+  });
+
+  it("kunci masa pajak: peringatan bila kunci ada tetapi penegakan periode nonaktif", () => {
+    render(
+      <Index
+        fiscalYears={years}
+        taxLockDate="2026-10-31"
+        enforceFiscalPeriod={false}
+        {...allowAll}
+      />,
+    );
+
+    expect(screen.getByTestId("tax-lock-enforcement-off")).toBeInTheDocument();
+  });
+
+  it("kunci masa pajak: pemegang izin menyimpan lewat PUT fiscalPeriods.taxLock", async () => {
+    const user = userEvent.setup();
+    render(
+      <Index
+        fiscalYears={years}
+        taxLockDate={null}
+        canLockTax
+        enforceFiscalPeriod
+        {...allowAll}
+      />,
+    );
+
+    expect(
+      screen.getByText("finances.taxLock.current_none"),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "finances.taxLock.save" }),
+    );
+
+    expect(putMock).toHaveBeenCalledTimes(1);
+    expect(putMock.mock.calls[0][0]).toBe("fiscalPeriods.taxLock");
   });
 });

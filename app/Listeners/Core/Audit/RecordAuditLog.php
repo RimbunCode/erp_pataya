@@ -36,6 +36,8 @@ class RecordAuditLog {
         'tax_invoice_replaced'       => ['en' => ':user recorded a replacement tax invoice',       'id' => ':user telah mencatat Faktur Pajak pengganti'],
         'tax_invoice_input_recorded' => ['en' => ':user recorded the input tax invoice of this',   'id' => ':user telah mencatat Faktur Pajak Masukan untuk ini'],
         'tax_invoice_input_cleared'  => ['en' => ':user cleared the input tax invoice of this',    'id' => ':user telah mengosongkan Faktur Pajak Masukan ini'],
+        // Finance Fase 6, Task 12: perubahan tanggal kunci masa pajak PPN (Requirement 11.5).
+        'tax_lock_changed' => ['en' => ':user changed the VAT tax period lock', 'id' => ':user telah mengubah kunci masa pajak PPN'],
         // Finance Fase 2: aktivasi dan pensiun Posting Profile (Requirement 2.6).
         'activated' => ['en' => ':user activated this',       'id' => ':user telah mengaktifkan ini'],
         'retired'   => ['en' => ':user retired this',         'id' => ':user telah memensiunkan ini'],

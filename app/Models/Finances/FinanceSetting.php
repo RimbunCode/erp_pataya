@@ -152,6 +152,8 @@ class FinanceSetting extends ModuleSetting {
             // null = bawaan check itu).
             'close_sequential'        => true,
             'pending_doc_check_types' => null,
+            // Finance Fase 6, Task 12: kunci masa pajak PPN (`finance_tax_lock_date`); null = tanpa kunci.
+            'tax_lock_date' => null,
         ];
     }
 
@@ -214,6 +216,9 @@ class FinanceSetting extends ModuleSetting {
             'payment_allocation_enabled' => ['required', 'boolean'],
             // Batas atas (dan pesannya) dijaga model, lihat `booted()`.
             'payment_tolerance' => ['required', 'numeric', 'min:0', 'decimal:0,4'],
+            // Kunci masa pajak PPN (Fase 6, Task 12): ditulis hanya lewat `TaxPeriodLockService::change()` (izin
+            // `lock_tax_period`, alasan, dan riwayat), bukan halaman setting umum. Tanpa cast `date`: lihat `discountSplitFrom()`.
+            'tax_lock_date' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 }

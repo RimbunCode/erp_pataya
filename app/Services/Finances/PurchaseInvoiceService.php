@@ -48,6 +48,7 @@ use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxInvoiceAmounts;
+use App\Services\Finances\Tax\TaxPeriodLockService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
@@ -1192,6 +1193,10 @@ class PurchaseInvoiceService implements SubmitableService {
             $taxColumns    = array_keys(TaxInvoiceRules::emptyColumns());
             $taxBefore     = $purchaseInvoice->only($taxColumns);
             $hadTaxInvoice = ! empty($purchaseInvoice->tax_invoice_serial_number);
+            if ($hadTaxInvoice) {
+                // Kunci masa pajak PPN (Fase 6, Requirement 11.2): Faktur Pajak Masukan pada masa terkunci tidak boleh dikosongkan.
+                app(TaxPeriodLockService::class)->assertStoredDateOpen($purchaseInvoice->tax_invoice_date);
+            }
 
             $purchaseInvoice->update([
                 'status' => FormStatus::CANCELED,
