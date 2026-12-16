@@ -82,7 +82,8 @@ class SalesInvoiceTaxInvoiceService {
      * Catat Faktur Pajak pengganti hasil "Ganti/Amend" di Coretax. Yang diganti: Faktur Pajak aktif faktur ini, atau bila
      * faktur ini hasil amend tanpa Faktur Pajak aktif, Faktur Pajak aktif pada faktur asal revisi.
      *
-     * @param  string  $day  tanggal Faktur Pajak `Y-m-d` (zona waktu perusahaan)
+     * @param  string  $day  tanggal pembuatan pengganti di Coretax `Y-m-d` (zona waktu perusahaan): tidak sebelum tanggal Faktur
+     *                       Pajak yang diganti dan tidak sesudah hari ini (U-FP-18)
      */
     public function recordReplacement(SalesInvoice $invoice, string $transactionCode, string $serialNumber, string $day, ?string $reason = null): SalesInvoice {
         TaxInvoiceRules::assertTransactionCode($transactionCode);
@@ -104,7 +105,7 @@ class SalesInvoiceTaxInvoiceService {
             $selfBefore   = $this->columnsOf($locked);
             $targetBefore = $this->columnsOf($target);
 
-            $entry = $this->createEntry($locked, SalesInvoiceTaxInvoice::KIND_REPLACEMENT, $transactionCode, $serial, $day, $old->getKey(), $reason);
+            $entry = $this->createEntry($locked, SalesInvoiceTaxInvoice::KIND_REPLACEMENT, $transactionCode, $serial, $day, $old->getKey(), $reason, $old->tax_invoice_date->toDateString());
             $this->changeStatus($old, SalesInvoiceTaxInvoice::STATUS_REPLACED, $reason);
             if ($target->getKey() !== $locked->getKey()) {
                 $this->clearColumns($target);
@@ -310,8 +311,12 @@ class SalesInvoiceTaxInvoiceService {
     /**
      * Periksa tanggal, keunikan nomor, dan PPN, lalu buat baris riwayat `active` untuk faktur terkunci.
      */
-    private function createEntry(SalesInvoice $locked, string $kind, string $transactionCode, string $serial, string $day, ?string $replacesId, ?string $reason): SalesInvoiceTaxInvoice {
-        TaxInvoiceRules::assertDateWithinBounds($day, $locked->date);
+    private function createEntry(SalesInvoice $locked, string $kind, string $transactionCode, string $serial, string $day, ?string $replacesId, ?string $reason, ?string $replacedDay = null): SalesInvoiceTaxInvoice {
+        if ($replacedDay !== null) {
+            TaxInvoiceRules::assertReplacementDateWithinBounds($day, $replacedDay);
+        } else {
+            TaxInvoiceRules::assertDateWithinBounds($day, $locked->date);
+        }
         if ($this->serialExists($serial)) {
             throw TaxInvoiceRules::duplicateSerial();
         }

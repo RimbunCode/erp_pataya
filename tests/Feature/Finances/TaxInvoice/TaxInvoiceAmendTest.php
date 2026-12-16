@@ -89,6 +89,22 @@ class TaxInvoiceAmendTest extends TestCase {
         $this->assertSame(1, Log::query()->where('loggable_id', $revision->id)->where('action', 'tax_invoice_replaced')->count());
     }
 
+    public function test_the_replacement_date_on_a_revision_is_bounded_by_the_tax_invoice_of_the_original(): void {
+        $original = $this->recorded($this->taxSalesInvoice(), 1);
+        $revision = $this->approvedRevision($original);
+        $payload  = fn (string $day) => [
+            'tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => $this->serial(2), 'tax_invoice_date' => $day,
+        ];
+
+        $response = $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'])->postJson(route('salesInvoices.taxInvoice.replace', $revision), $payload('2026-12-04'))
+            ->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_date');
+        $this->assertSame(__('finances/taxInvoice.errors.date_before_replaced', ['date' => '2026-12-05']), $response->json('errors.tax_invoice_date.0'));
+        $this->assertSame('active', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'])->postJson(route('salesInvoices.taxInvoice.replace', $revision), $payload('2026-12-05'))->assertRedirect();
+        $this->assertSame('replaced', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+    }
+
     public function test_the_chain_original_then_revision_one_then_revision_two_follows_the_latest_active_tax_invoice(): void {
         $original = $this->recorded($this->taxSalesInvoice(), 1);
         $first    = $this->approvedRevision($original);

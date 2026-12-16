@@ -196,6 +196,86 @@ describe("TaxInvoiceDialog", () => {
     );
   });
 
+  it("pengganti: tanggal bawaan hari ini, batas bawah tanggal Faktur Pajak yang diganti, ada keterangan Amended", () => {
+    open(
+      "replace",
+      data({
+        default_date: "2026-12-01",
+        min_date: "2026-12-01",
+        replace_min_date: "2026-11-20",
+        replace_default_date: "2026-12-11",
+        replace_target: { serial_number: "010", own: true, invoice_code: null },
+      }),
+    );
+
+    const date = screen.getByLabelText("finances.taxInvoice.fields.date");
+    expect(date).toHaveValue("2026-12-11");
+    expect(date).toHaveAttribute("min", "2026-11-20");
+    expect(date).toHaveAttribute("max", "2026-12-11");
+    expect(screen.getByTestId("tax-invoice-replace-timing")).toHaveTextContent(
+      "finances.taxInvoice.dialog.replace.timing_note",
+    );
+  });
+
+  it("pengganti: peringatan nomor tampil tanpa menghalangi simpan", async () => {
+    const user = userEvent.setup({ delay: null });
+    open(
+      "replace",
+      data({
+        replace_target: {
+          serial_number: "04.01-26.00000012345",
+          own: true,
+          invoice_code: null,
+        },
+      }),
+    );
+
+    expect(screen.queryByTestId("tax-invoice-serial-warning")).toBeNull();
+    await user.type(
+      screen.getByLabelText("finances.taxInvoice.fields.serial_number"),
+      "04.00-26.00000099999",
+    );
+
+    const warnings = screen.getAllByTestId("tax-invoice-serial-warning");
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toHaveTextContent(
+      "finances.taxInvoice.dialog.replace.warning_serial_differs",
+    );
+    expect(warnings[1]).toHaveTextContent(
+      "finances.taxInvoice.dialog.replace.warning_status_not_higher",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.taxInvoice.dialog.replace.confirm",
+      }),
+    );
+    expect(formState.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("pengganti: nomor sesuai aturan tidak diberi peringatan; mode catat tidak punya peringatan", async () => {
+    const user = userEvent.setup({ delay: null });
+    const view = open(
+      "replace",
+      data({
+        replace_target: {
+          serial_number: "04.00-26.00000012345",
+          own: true,
+          invoice_code: null,
+        },
+      }),
+    );
+    await user.type(
+      screen.getByLabelText("finances.taxInvoice.fields.serial_number"),
+      "04.01-26.00000012345",
+    );
+    expect(screen.queryByTestId("tax-invoice-serial-warning")).toBeNull();
+    view.unmount();
+
+    open("record", data());
+    expect(screen.queryByTestId("tax-invoice-replace-timing")).toBeNull();
+  });
+
   it("mode masukan: mengisi data yang sudah tercatat dan tanpa kolom alasan", () => {
     open(
       "input",

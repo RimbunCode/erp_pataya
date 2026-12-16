@@ -82,6 +82,8 @@ class TaxInvoicePanel {
             'default_date'             => min($min, $max),
             'min_date'                 => $min,
             'max_date'                 => $max,
+            'replace_min_date'         => $canReplace ? $target['entry']->tax_invoice_date?->toDateString() : null,
+            'replace_default_date'     => $max,
             'transaction_codes'        => TaxInvoiceSerialAllocator::TRANSACTION_CODES,
             'default_transaction_code' => '01',
             'estimate'                 => $canRecord || $canReplace ? $this->estimate($invoice) : null,
