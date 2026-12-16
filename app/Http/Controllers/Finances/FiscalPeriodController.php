@@ -6,11 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\FiscalEnforcementRequest;
 use App\Http\Requests\Finances\FiscalPeriodStatusRequest;
 use App\Http\Requests\Finances\FiscalYearGenerateRequest;
+use App\Http\Requests\Finances\TaxLockRequest;
 use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
+use App\Models\Finances\TaxLockChange;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Tax\TaxPeriodLockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -35,11 +38,12 @@ class FiscalPeriodController extends Controller {
             'close'             => 'close_period',
             'open'              => 'reopen_period',
             'updateEnforcement' => 'select',
+            'updateTaxLock'     => 'lock_tax_period',
             default             => parent::enforcePermission($method),
         };
     }
 
-    public function index(Request $request, SettingsService $settings, FiscalPeriodService $periods): Response {
+    public function index(Request $request, SettingsService $settings, FiscalPeriodService $periods, TaxPeriodLockService $taxLock): Response {
         $this->setBreadcrumbs();
 
         $years = FiscalYear::query()
@@ -72,6 +76,16 @@ class FiscalPeriodController extends Controller {
             'canReopen'           => $this->hasPermission('reopen_period'),
             'canEnforce'          => FinanceSetting::hasPermission('write') && $this->hasPermission('close_period'),
             'defaultYear'         => (int) now($periods->companyTimezone())->format('Y'),
+            'taxLockDate'         => $taxLock->lockDate(),
+            'canLockTax'          => $this->hasPermission('lock_tax_period'),
+            'taxLockHistory'      => TaxLockChange::query()->with('changedBy:id,name')->latest('created_at')->latest('id')->limit(10)->get()->map(fn (TaxLockChange $change) => [
+                'id'         => $change->id,
+                'old_date'   => $change->old_date?->toDateString(),
+                'new_date'   => $change->new_date?->toDateString(),
+                'reason'     => $change->reason,
+                'user'       => $change->changedBy?->name,
+                'created_at' => $change->created_at,
+            ])->all(),
         ]);
     }
 
@@ -116,6 +130,16 @@ class FiscalPeriodController extends Controller {
         $settings->update(FinanceSetting::class, ['enforce_fiscal_period' => $enforce]);
 
         return back()->with('success', __('finances/fiscalPeriod.enforcement.saved'));
+    }
+
+    /**
+     * Mengubah tanggal kunci masa pajak PPN (Requirement 11.4): izin `lock_tax_period` (sesi di sini, peran di database
+     * di service), alasan wajib saat mundur atau melepas, riwayat tercatat.
+     */
+    public function updateTaxLock(TaxLockRequest $request, TaxPeriodLockService $taxLock): RedirectResponse {
+        $change = $taxLock->change($request->validated('tax_lock_date'), $request->validated('reason'), $request->user());
+
+        return back()->with('success', __($change === null ? 'finances/taxLock.unchanged' : 'finances/taxLock.saved'));
     }
 
     private function hasPermission(string $action): bool {

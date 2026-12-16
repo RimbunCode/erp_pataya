@@ -7,6 +7,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceTaxInvoice;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\FinancePermission;
+use App\Services\Finances\Tax\TaxPeriodLockService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -41,6 +42,7 @@ class SalesInvoiceTaxInvoiceService {
             $locked = $this->lockOne($invoice);
             $this->assertBranch($locked);
             $this->assertRecordable($locked);
+            app(TaxPeriodLockService::class)->assertTaxInvoiceDateOpen($day);
             if ($this->activeEntry($locked) !== null || $this->hasColumnSerial($locked)) {
                 throw ValidationException::withMessages(['tax_invoice' => __('finances/taxInvoice.errors.already_recorded')]);
             }
@@ -67,6 +69,7 @@ class SalesInvoiceTaxInvoiceService {
             $locked = $this->lockOne($invoice);
             $this->assertBranch($locked);
             $entry = $this->requireActiveEntry($locked);
+            app(TaxPeriodLockService::class)->assertTaxInvoiceDateOpen($entry->tax_invoice_date->toDateString());
 
             $before = $this->columnsOf($locked);
             $this->changeStatus($entry, SalesInvoiceTaxInvoice::STATUS_CANCELED, $reason);
@@ -97,6 +100,9 @@ class SalesInvoiceTaxInvoiceService {
             $this->assertRecordable($locked);
 
             [$target, $old] = $this->resolveTarget($locked, $family);
+            // Pengganti baru dan Faktur Pajak yang diganti sama-sama tidak boleh berada pada masa terkunci.
+            app(TaxPeriodLockService::class)->assertTaxInvoiceDateOpen($day);
+            app(TaxPeriodLockService::class)->assertTaxInvoiceDateOpen($old->tax_invoice_date->toDateString());
             if ($target->getKey() !== $locked->getKey()) {
                 $this->assertBranch($target);
                 $this->assertTargetOwnership($target);

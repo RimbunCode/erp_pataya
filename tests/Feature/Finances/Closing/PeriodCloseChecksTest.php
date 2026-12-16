@@ -32,16 +32,19 @@ use App\Services\Finances\Closing\Checks\PostingQueueCheck;
 use App\Services\Finances\Closing\Checks\PreviousPeriodsClosedCheck;
 use App\Services\Finances\Closing\Checks\RevaluationReversalPendingCheck;
 use App\Services\Finances\Closing\Checks\SubledgerCheck;
+use App\Services\Finances\Closing\Checks\SuspenseBalanceCheck;
 use App\Services\Finances\Closing\Checks\TrialBalanceCheck;
 use App\Services\Finances\Closing\Checks\UnclassifiedTaxCheck;
 use App\Services\Finances\Closing\CheckSeverity;
 use App\Services\Finances\Closing\PeriodCloseCheck;
+use App\Services\Finances\Closing\PeriodCloseService;
 use App\Services\Finances\Ledger\BalanceProjectionStatus;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\ForeignAmount;
 use App\Services\Finances\Ledger\JournalDraft;
 use App\Services\Finances\Ledger\JournalLineDraft;
 use App\Services\Finances\Ledger\JournalService;
+use App\Services\Finances\Posting\PostingProfileService;
 use Carbon\CarbonImmutable;
 use Database\Factories\Finances\TaxFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,7 +114,7 @@ class PeriodCloseChecksTest extends TestCase {
 
     public function test_every_registered_check_has_a_unique_key_and_the_documented_severity(): void {
         $blocking = ['posting_queue', 'ledger_integrity', 'trial_balance', 'balance_projection', 'subledger', 'depreciation_posted', 'fx_revaluation_posted', 'previous_periods_closed', 'revaluation_reversal_pending'];
-        $warning  = ['pending_documents', 'unclassified_tax', 'legacy_unbalanced'];
+        $warning  = ['pending_documents', 'unclassified_tax', 'legacy_unbalanced', 'suspense_balance'];
 
         $keys = [];
         foreach ((array) config('finance.closing.checks') as $class) {
@@ -618,5 +621,85 @@ class PeriodCloseChecksTest extends TestCase {
         ]);
 
         return $id;
+    }
+
+    /* ------------------------------------------------------------------ akun penampung (Requirement 12) */
+
+    private function mapSuspense(Account $account, bool $activate = true): void {
+        $profiles = app(PostingProfileService::class);
+        $profile  = $profiles->createDraft('Profil penampung', '2020-01-01', null, ['suspense' => $account->id]);
+        if ($activate) {
+            $profiles->activate($profile);
+        }
+    }
+
+    private function postSuspense(string $date, float $debit, float $credit = 0, ?Account $suspense = null): void {
+        $suspense ??= Account::query()->where('account_number', '2900')->firstOrFail();
+        $this->journals->post(new JournalDraft(
+            transactionDate: CarbonImmutable::parse($date),
+            lines: [
+                new JournalLineDraft($suspense->id, $debit, $credit, againstAccountId: $this->revenue->id),
+                new JournalLineDraft($this->revenue->id, $credit, $debit, againstAccountId: $suspense->id),
+            ],
+            branchId: $this->branch->id,
+        ));
+    }
+
+    public function test_suspense_balance_is_skipped_not_failed_while_the_role_is_unmapped(): void {
+        $check = app(SuspenseBalanceCheck::class);
+
+        $result = $this->check($check);
+        $this->assertSame('pass', $result->status);
+        $this->assertTrue($result->details['skipped']);
+        $this->assertSame('role_unmapped', $result->details['reason']);
+        $this->assertStringContainsString('suspense', $result->message);
+        $this->assertSame(CheckSeverity::Warning, $check->severity());
+
+        // Peran yang hanya ada pada profil draft belum berlaku.
+        $account = $this->makeAccount('2900', 'Akun Penampung', 'liability', 'credit');
+        $this->mapSuspense($account, activate: false);
+        $this->assertTrue($this->check($check)->details['skipped']);
+    }
+
+    public function test_suspense_balance_passes_at_zero_and_warns_with_a_link_when_it_is_not(): void {
+        $check   = app(SuspenseBalanceCheck::class);
+        $account = $this->makeAccount('2900', 'Akun Penampung', 'liability', 'credit');
+        $this->mapSuspense($account);
+
+        $result = $this->check($check);
+        $this->assertSame('pass', $result->status);
+        $this->assertArrayNotHasKey('skipped', $result->details);
+        $this->assertSame($account->id, $result->details['account_id']);
+
+        $this->postSuspense('2026-01-10', 500);
+        $result = $this->check($check);
+        $this->assertSame('warn', $result->status);
+        $this->assertSame('debit', $result->details['side']);
+        $this->assertSame($account->id, $result->details['account_id']);
+        $this->assertArrayNotHasKey('amount', $result->details, 'Hasil tidak memuat jumlah (U-6-15).');
+        $this->assertLinksExist($result);
+
+        // Dikliring ke nol oleh jurnal berikutnya: lulus lagi.
+        $this->postSuspense('2026-01-20', 0, 500);
+        $this->assertSame('pass', $this->check($check)->status);
+
+        $this->postSuspense('2026-01-25', 0, 300);
+        $this->assertSame('credit', $this->check($check)->details['side']);
+    }
+
+    public function test_suspense_balance_is_cumulative_to_the_period_end_and_ignores_later_entries(): void {
+        $check   = app(SuspenseBalanceCheck::class);
+        $account = $this->makeAccount('2900', 'Akun Penampung', 'liability', 'credit');
+        $this->mapSuspense($account);
+
+        $this->postSuspense('2026-02-10', 500);
+        $this->assertSame('pass', $this->check($check, '2026-01')->status, 'Entri Februari tidak masuk saldo akhir Januari.');
+        $this->assertSame('warn', $this->check($check, '2026-02')->status);
+        $this->assertSame('warn', $this->check($check, '2026-03')->status, 'Saldo yang belum dikliring terbawa ke periode berikutnya.');
+    }
+
+    public function test_suspense_balance_is_a_warning_that_never_blocks_the_close_gate(): void {
+        $this->assertNotContains('suspense_balance', app(PeriodCloseService::class)->blockingKeys());
+        $this->assertContains(SuspenseBalanceCheck::class, config('finance.closing.checks'));
     }
 }

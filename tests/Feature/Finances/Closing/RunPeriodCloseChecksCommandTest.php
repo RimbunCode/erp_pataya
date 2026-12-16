@@ -48,7 +48,7 @@ class RunPeriodCloseChecksCommandTest extends TestCase {
         $run = PeriodCloseRun::query()->firstOrFail();
         $this->assertSame('pass', $run->status);
         $this->assertNull($run->triggered_by_id, 'Perintah berjalan tanpa pengguna.');
-        $this->assertSame(12, $run->items()->count());
+        $this->assertSame(13, $run->items()->count());
     }
 
     public function test_it_refuses_a_hard_closed_period_without_storing_a_run(): void {
@@ -79,7 +79,7 @@ class RunPeriodCloseChecksCommandTest extends TestCase {
         $this->assertSame('fail', $data['status']);
         $this->assertSame('2026-01', $data['period']['name']);
         $this->assertSame(PeriodCloseRun::query()->firstOrFail()->id, $data['run_id']);
-        $this->assertCount(12, $data['items']);
+        $this->assertCount(13, $data['items']);
         $this->assertSame('posting_queue', $data['items'][0]['check']);
         $this->assertSame(['check', 'severity', 'status', 'message', 'details'], array_keys($data['items'][0]));
         $queue = collect($data['items'])->firstWhere('check', 'posting_queue');

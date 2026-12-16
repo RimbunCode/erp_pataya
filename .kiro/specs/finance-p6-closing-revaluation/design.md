@@ -206,6 +206,21 @@ Tanggal pembukuan = tanggal dokumen. `FiscalPeriodService::bookingDate($date)` m
 
 **Hari kurs Payment Entry.** `DocumentExchangeRateResolver` juga dipakai Payment Entry (`PaymentEntryService`, `PaymentRateOverride::check`, `PaymentSettlementPreview`), sehingga hari kurs Payment Entry berjam dini hari (00.00 sampai 06.59 WIB) mengikuti hari zona waktu perusahaan; kurs tersimpan dapat terbaca berbeda saat dokumen diedit. Draft invoice lama berjam dini hari tepat pada tanggal mulai berlaku versi aturan pajak dapat ditolak saat approve (`StaleTaxRuleVersionException`) karena versi tersimpan memakai hari UTC lama (jarang). Keduanya dicatat sebagai catatan rilis di `requirements.md`.
 
+### Kunci masa pajak PPN (Task 12, 14 Desember 2026)
+
+`App\Services\Finances\Tax\TaxPeriodLockService` (satu-satunya pembaca dan penulis kunci):
+
+- `lockDate()` membaca `finance_settings.tax_lock_date` (string `Y-m-d`, tanpa cast tanggal seperti `discountSplitFrom()`); `enforcedLockDate()` null bila `enforce_fiscal_period` nonaktif.
+- `assertTaxInvoiceDateOpen($day)` dan `assertStoredDateOpen($instant)` melempar `ValidationException` (`tax_invoice`) bila hari <= kunci. Dipanggil di `SalesInvoiceTaxInvoiceService` (`record`, `markCanceled`, `recordReplacement`), `PurchaseInvoiceTaxInvoiceService::record`, dan `PurchaseInvoiceService::cancel` (hanya bila ada Faktur Pajak Masukan tercatat), masing-masing sesudah baris faktur terkunci supaya pembacaan konsisten.
+- `assertJournalMayPost($date, NormalizedJournal)` dipanggil `JournalService::postWithBaseCurrency()` di dalam transaksi, tepat sesudah `assertCanPost()`, hanya bila penegakan periode aktif. Biaya: satu `SELECT` pada `finance_settings` per posting selama penegakan periode aktif (tanpa query lain bila tanggal jurnal sesudah kunci); bila tanggal <= kunci, ditambah satu query gabungan `posting_profile_accounts` dan `posting_profile_rules` (peran `tax_output`/`tax_input`, profil bukan draft) yang di-cache per instance. Menolak dengan `TaxPeriodLockedException extends ClosedPeriodException`.
+- `change($newDate, $reason, $actor)`: izin `lock_tax_period` dari `FiscalPeriodService::userHolds()`; satu transaksi yang menulis lewat `SettingsService::updateInternal()` (baris setting dikunci, aturan alasan dihitung dari nilai terkunci), lalu `tax_lock_changes` dan `AuditableModelSaved('tax_lock_changed')`.
+
+Data: `finance_settings.tax_lock_date` date nullable (`internalRules`, tidak ada pada `rules()`), tabel `tax_lock_changes` (`old_date`, `new_date`, `reason`, `changed_by_id`, `created_at`). Antarmuka: bagian "Kunci Masa Pajak PPN" pada halaman Periode Fiskal (`FiscalPeriodController::updateTaxLock`, `TaxLockRequest`, lang `finances/taxLock`). Batas yang diketahui: Requirement 11.8.
+
+### Pemeriksaan akun penampung (Task 13, 14 Desember 2026)
+
+`Checks/SuspenseBalanceCheck` (warning, kunci `suspense_balance`, didaftarkan terakhir di `closing.checks`). `run()`: (1) `AccountRoleResolver::resolveClosingRole(AccountRole::Suspense, bookingDate(akhir periode))`; `UnresolvedAccountRoleException` (peran belum dipetakan, akun nonaktif, atau akun grup) menghasilkan `CheckResult::pass` dengan `details.skipped`; (2) saldo = `BalanceReader::closingBalance(akun, akhir periode, semua cabang)`; (3) lulus bila `|saldo| < FinanceConsistencyChecker::tolerance(minorUnit)`, selain itu `CheckResult::warn` dengan `account_id` dan `side` serta tautan `reports.trialBalance`. Tidak ada tabel, kolom, atau setting baru; peran `suspense` ditambahkan ke `AccountRole` dan lang `finances/postingRole`; pesan di lang `finances/periodClose.checks.suspense_balance` (`name`, `pass`, `warn`, `skipped`). Rekonsiliasi bank tidak ada di kode dan tidak dibuat (Requirement 12.6).
+
 ## Data Models
 
 ### Perubahan `fiscal_periods` / `fiscal_years`

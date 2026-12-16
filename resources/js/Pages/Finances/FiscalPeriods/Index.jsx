@@ -103,6 +103,138 @@ function PeriodStatusDialog({ target, onClose }) {
   );
 }
 
+/**
+ * Bagian kunci masa pajak PPN (Finance Fase 6, Requirement 11): tanggal kunci, alasan (wajib saat mundur atau melepas;
+ * divalidasi server), dan riwayat perubahan. `PUT fiscalPeriods.taxLock`.
+ * @param {object} props
+ * @param {string|null} props.taxLockDate
+ * @param {boolean} props.canLockTax
+ * @param {boolean} props.enforceFiscalPeriod
+ * @param {Array<object>} props.history
+ * @returns {import("react").JSX.Element}
+ */
+function TaxLockSection({
+  taxLockDate,
+  canLockTax,
+  enforceFiscalPeriod,
+  history,
+}) {
+  const { t } = useLaravelReactI18n();
+  const route = window.route;
+  const form = useForm({ tax_lock_date: taxLockDate ?? "", reason: "" });
+
+  const submit = (event) => {
+    event.preventDefault();
+    form.transform((data) => ({
+      ...data,
+      tax_lock_date: data.tax_lock_date === "" ? null : data.tax_lock_date,
+    }));
+    form.put(route("fiscalPeriods.taxLock"), {
+      preserveScroll: true,
+      onSuccess: () => form.setData("reason", ""),
+    });
+  };
+
+  const label = (date) => date ?? t("finances.taxLock.none");
+
+  return (
+    <section
+      className="grid gap-3 rounded-md border p-4"
+      data-testid="tax-lock-section"
+    >
+      <div className="grid gap-1">
+        <h2 className="font-semibold">{t("finances.taxLock.title")}</h2>
+        <p className="text-sm text-muted-foreground">
+          {t("finances.taxLock.description")}
+        </p>
+        <p className="text-sm" data-testid="tax-lock-current">
+          {taxLockDate
+            ? t("finances.taxLock.current", { date: taxLockDate })
+            : t("finances.taxLock.current_none")}
+        </p>
+        {!canLockTax && (
+          <p className="text-xs text-muted-foreground">
+            {t("finances.taxLock.read_only")}
+          </p>
+        )}
+      </div>
+      {taxLockDate && !enforceFiscalPeriod && (
+        <div
+          role="alert"
+          data-testid="tax-lock-enforcement-off"
+          className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{t("finances.taxLock.enforcement_off")}</span>
+        </div>
+      )}
+      {canLockTax && (
+        <form onSubmit={submit} className="grid gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="tax-lock-date">{t("finances.taxLock.date")}</Label>
+            <Input
+              id="tax-lock-date"
+              type="date"
+              className="w-48"
+              value={form.data.tax_lock_date}
+              onChange={(event) =>
+                form.setData("tax_lock_date", event.target.value)
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("finances.taxLock.date_help")}
+            </p>
+            <InputError message={form.errors.tax_lock_date} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="tax-lock-reason">
+              {t("finances.taxLock.reason")}
+            </Label>
+            <Textarea
+              id="tax-lock-reason"
+              value={form.data.reason}
+              placeholder={t("finances.taxLock.reason_placeholder")}
+              onChange={(event) => form.setData("reason", event.target.value)}
+            />
+            <InputError message={form.errors.reason} />
+          </div>
+          <div>
+            <Button type="submit" disabled={form.processing}>
+              {t("finances.taxLock.save")}
+            </Button>
+          </div>
+        </form>
+      )}
+      <div className="grid gap-1">
+        <h3 className="text-sm font-semibold">
+          {t("finances.taxLock.history")}
+        </h3>
+        {history.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t("finances.taxLock.history_empty")}
+          </p>
+        ) : (
+          <ul className="grid gap-1 text-sm" data-testid="tax-lock-history">
+            {history.map((row) => (
+              <li key={row.id}>
+                {t("finances.taxLock.history_row", {
+                  old: label(row.old_date),
+                  new: label(row.new_date),
+                  user: row.user ?? "-",
+                })}
+                {row.reason ? `: ${row.reason}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function Index({
   fiscalYears = [],
   enforceFiscalPeriod = false,
@@ -112,6 +244,9 @@ export default function Index({
   canReopen = false,
   canEnforce = false,
   defaultYear = new Date().getFullYear(),
+  taxLockDate = null,
+  canLockTax = false,
+  taxLockHistory = [],
 }) {
   const { t, currentLocale } = useLaravelReactI18n();
   const route = window.route;
@@ -193,6 +328,13 @@ export default function Index({
             </div>
           )}
         </section>
+
+        <TaxLockSection
+          taxLockDate={taxLockDate}
+          canLockTax={canLockTax}
+          enforceFiscalPeriod={enforceFiscalPeriod}
+          history={taxLockHistory}
+        />
 
         {canGenerate && (
           <form

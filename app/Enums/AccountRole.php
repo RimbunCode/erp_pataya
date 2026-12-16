@@ -42,6 +42,9 @@ enum AccountRole: string {
     case UnrealizedFxGain = 'unrealized_fx_gain';
     case UnrealizedFxLoss = 'unrealized_fx_loss';
     case RetainedEarnings = 'retained_earnings';
+    // Finance Fase 6, Task 13 (Requirement 12): akun penampung (suspense) yang diperiksa `SuspenseBalanceCheck` saat tutup
+    // bulan. Tanpa padanan legacy, tidak dipakai aturan posting mana pun, dan tidak pernah dipetakan otomatis.
+    case Suspense = 'suspense';
 
     /**
      * Pasangan legacy `[root_type, account_type]`, atau null bila peran tidak punya padanan. Sumber pasangan ini

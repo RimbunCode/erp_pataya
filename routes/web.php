@@ -283,6 +283,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
             Route::get('/', 'index')->name('index');
             Route::post('/generate', 'generate')->name('generate');
             Route::put('/enforcement', 'updateEnforcement')->name('enforcement');
+            Route::put('/taxLock', 'updateTaxLock')->name('taxLock');
             Route::put('/{fiscalPeriod}/close', 'close')->name('close');
             Route::put('/{fiscalPeriod}/open', 'open')->name('open');
             Route::get('/{fiscalPeriod}', 'show')->name('show');
