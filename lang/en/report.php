@@ -404,6 +404,7 @@ return [
                 'operating'    => 'Cash from Operating Activities',
                 'investing'    => 'Cash from Investing Activities',
                 'financing'    => 'Cash from Financing Activities',
+                'fx_effect'    => 'Effect of Exchange Rates on Cash',
                 'unclassified' => 'Unclassified',
                 'cash_change'  => 'Change in Cash Balance',
                 'cash_opening' => 'Opening Cash Balance',

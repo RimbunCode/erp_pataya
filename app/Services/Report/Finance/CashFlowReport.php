@@ -2,6 +2,7 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Enums\CashFlowCategory;
 use App\Enums\Permission;
 use App\Models\Finances\Account;
 use App\Services\Core\PermissionChecker;
@@ -42,10 +43,12 @@ final class CashFlowReport {
 
             $singleBranch = $filter->branchId() !== null;
             $disposalIds  = $this->disposalAccounts->ids();
+            // Revaluasi hanya dibaca pada akun berkategori kas: memakai indeks (account_id, transaction_date).
+            $cashIds = DB::table('accounts')->where('cash_flow_category', CashFlowCategory::Cash->value)->pluck('id')->map(fn ($id): string => (string) $id)->all();
             // Penyajian ulang tingkat baris jurnal (Task 6.4): pelepasan aset ke investasi, revaluasi kas valas ke pengaruh kurs.
             $reclass = array_map(fn (DateRange $range) => [
                 'disposal'    => $this->balances->journalMovements($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), BalanceReader::JOURNAL_DISPOSAL, $disposalIds),
-                'revaluation' => $this->balances->journalMovements($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), BalanceReader::JOURNAL_REVALUATION),
+                'revaluation' => $this->balances->journalMovements($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), BalanceReader::JOURNAL_REVALUATION, $cashIds),
             ], $ranges);
             $statement = $this->builder->cashFlow($balances, $singleBranch, $reclass);
 

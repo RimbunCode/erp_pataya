@@ -404,6 +404,7 @@ return [
                 'operating'    => 'Kas dari Aktivitas Operasi',
                 'investing'    => 'Kas dari Aktivitas Investasi',
                 'financing'    => 'Kas dari Aktivitas Pendanaan',
+                'fx_effect'    => 'Pengaruh Kurs terhadap Kas',
                 'unclassified' => 'Belum Terklasifikasi',
                 'cash_change'  => 'Perubahan Saldo Kas',
                 'cash_opening' => 'Saldo Kas Awal',

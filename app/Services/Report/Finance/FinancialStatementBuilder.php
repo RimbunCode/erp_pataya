@@ -383,10 +383,17 @@ final class FinancialStatementBuilder {
         $disposalProceeds = $this->zeros($count);
         $fxEffect         = $this->zeros($count);
         foreach ($reclass as $column => $moves) {
-            foreach ($moves['disposal'] ?? [] as $id => $movement) {
-                if (! isset($accounts[$id]) || $places[$id] === CashFlowPlacement::CASH) {
-                    continue;
+            // Keputusan pemilik produk 17 Desember 2026: penyajian ulang pelepasan hanya bila SEMUA akun neraca yang bergerak
+            // pada jurnal pelepasan kolom ini sudah berkategori aset (bukan kas dan bukan belum terklasifikasi); bila tidak,
+            // tidak ada yang ditebak: akunnya tetap menjadi penyebab belum terklasifikasi (U-5-24) dan jurnalnya tidak dicabut.
+            $disposal = array_filter($moves['disposal'] ?? [], fn (BigDecimal $movement, string|int $id) => isset($accounts[$id]), ARRAY_FILTER_USE_BOTH);
+            foreach ($disposal as $id => $movement) {
+                if (\in_array($places[$id], [CashFlowPlacement::CASH, CashFlowPlacement::UNCLASSIFIED], true)) {
+                    $disposal = [];
+                    break;
                 }
+            }
+            foreach ($disposal as $id => $movement) {
                 if ($places[$id] === CashFlowPlacement::PROFIT_LOSS) {
                     $disposalGain[$column] = $disposalGain[$column]->plus($movement);
                 } else {

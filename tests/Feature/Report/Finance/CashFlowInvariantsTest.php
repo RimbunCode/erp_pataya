@@ -27,8 +27,8 @@ use Tests\TestCase;
 
 /**
  * Finance Fase 5, Task 6.4 dan 5.4 (keputusan pemilik produk 14 Desember 2026): invarian Arus Kas yang tidak dapat
- * dibuktikan oleh dataset golden berjurnal kas langsung: alur nyata penjualan aset (jurnal pelepasan dari
- * `AssetDisposalRule`, jurnal Sales Invoice, dan pelunasan piutang), rekonsiliasi ekuitas dengan setoran modal dan prive,
+ * dibuktikan oleh dataset golden berjurnal kas langsung: penjualan aset (jurnal pelepasan nyata dari
+ * `AssetDisposalRule`; jurnal Sales Invoice dan pelunasan piutang disimulasikan lewat `JournalService`), rekonsiliasi ekuitas dengan setoran modal dan prive,
  * serta pengaruh kurs terhadap kas (IAS 7 par. 28) dari jurnal revaluasi.
  */
 class CashFlowInvariantsTest extends TestCase {
@@ -79,8 +79,9 @@ class CashFlowInvariantsTest extends TestCase {
     }
 
     /**
-     * Menjual aset lewat alur nyata: jurnal pelepasan dibuat `AssetDisposalRule` lewat listener (kunci posting dan akun
-     * kategori aset sungguhan), jurnal Sales Invoice (piutang/pendapatan) dan pelunasannya (kas/piutang) menyertainya.
+     * Menjual aset: HANYA jurnal pelepasan yang nyata (dibuat `AssetDisposalRule` lewat listener, dengan kunci posting dan
+     * akun kategori aset sungguhan). Jurnal Sales Invoice (piutang/pendapatan) dan pelunasannya (kas/piutang) disimulasikan
+     * lewat `JournalService`, bukan posting Sales Invoice atau Payment Entry.
      *
      * @return array{proceeds: float, cost: float, gain: float}
      */
@@ -235,6 +236,10 @@ class CashFlowInvariantsTest extends TestCase {
         ]);
         $this->assertSame('1060.0000', $january['result:cf_cash_change']);
         $this->assertSame('1000.0000', $january['result:cf_activities']);
+
+        $kpi = fn (string $from, string $to): array => array_column($this->actingWithAccess([GeneralLedger::class])->reportProps('reports.cashFlow', ['date_from' => $from, 'date_to' => $to, 'compare_from' => '', 'compare_to' => ''])['kpi'], 'value', 'key');
+        $this->assertSame('60.0000', $kpi('2026-01-01', '2026-01-31')['fx_effect']);
+        $this->assertArrayNotHasKey('fx_effect', $kpi('2026-01-01', '2026-02-28'));
 
         $february = $this->cashFlow(['date_from' => '2026-02-01', 'date_to' => '2026-02-28']);
         $this->assertSame(['-90.0000', '60.0000', '-60.0000', '400.0000', '340.0000'], [

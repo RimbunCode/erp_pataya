@@ -97,7 +97,7 @@ final class FinanceReportExport {
     }
 
     public function cashFlow(CashFlowFilter $filter, string $format, ReportDefinition $definition, PermissionChecker $permissions): Response {
-        $kpi = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
+        $kpi = ['operating', 'investing', 'financing', 'fx_effect', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
 
         return $this->statement($this->cashFlow->build($filter, $permissions), $filter, $format, $definition, 'cash_flow', $kpi, 'report.finance.cash_flow.basic_version', basicVersionInCsv: true);
     }

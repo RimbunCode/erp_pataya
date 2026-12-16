@@ -227,45 +227,64 @@ class FinancialStatementGoldenTest extends TestCase {
     }
 
     public function test_an_account_without_a_category_is_listed_as_the_unclassified_difference(): void {
-        $this->categorize(['kosong' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
+        $this->categorize(['kosong' => ['1110'], 'investing' => []]);
 
         $props = $this->cashFlow(self::FIRST_QUARTER);
         $rows  = $this->cashRows($props);
 
-        // Persediaan (1241) tak berkategori: perubahannya 8.100 tampil sebagai belum terklasifikasi.
-        $this->assertSame(['3800.0000', '8100.0000', '8100.0000', '4000.0000', '12100.0000'], [
-            $rows['total:cf_investing'], $rows['1241'], $rows['total:cf_unclassified'], $rows['result:cf_activities'], $rows['result:cf_cash_change'],
+        $this->assertSame(['0.0000', '4400.0000', '4400.0000', '7700.0000', '12100.0000'], [
+            $rows['total:cf_investing'], $rows['1110'], $rows['total:cf_unclassified'], $rows['result:cf_activities'], $rows['result:cf_cash_change'],
         ]);
-        $this->assertSame('8100.0000', $this->kpi($props['kpi'])['unclassified']);
+        $this->assertSame('4400.0000', $this->kpi($props['kpi'])['unclassified']);
 
         $check = collect($props['checks'])->firstWhere('key', 'cf_cash_change');
-        $this->assertSame(['failed', '12100.0000', '4000.0000'], [$check['status'], $check['expected'], $check['actual']]);
-        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.accounts', ['accounts' => '1241']), $check['detail']);
+        $this->assertSame(['failed', '12100.0000', '7700.0000'], [$check['status'], $check['expected'], $check['actual']]);
+        $this->assertStringContainsString(__('report.finance.check.cf_cash_change.accounts', ['accounts' => '1110']), $check['detail']);
 
         $notice = collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized');
-        $this->assertStringContainsString('1241', $notice['message']);
+        $this->assertStringContainsString('1110', $notice['message']);
         // Akun neraca belum berkategori tetap dilaporkan walau tidak bergerak; akun laba rugi dan induk tidak.
         $this->assertStringContainsString('2212', $notice['message']);
         $this->assertStringNotContainsString('4110', $notice['message']);
         $this->assertStringNotContainsString('1200', $notice['message']);
     }
 
+    /**
+     * Keputusan pemilik produk 17 Desember 2026: penyajian ulang pelepasan hanya bila akun aset yang bergerak sudah
+     * berkategori; satu akun saja yang belum membuat jurnalnya tidak dicabut dan akunnya tetap menjadi penyebab.
+     */
+    public function test_the_disposal_is_only_moved_to_investing_when_its_accounts_are_categorized(): void {
+        $this->categorize(['kosong' => ['1120'], 'non_cash_adjustment' => []]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER);
+        $rows  = $this->cashRows($props);
+
+        $this->assertArrayNotHasKey('virtual:cf_disposal_proceeds', $rows);
+        $this->assertArrayNotHasKey('virtual:cf_disposal_gain', $rows);
+        $this->assertSame('4400.0000', $rows['1110']);
+        $this->assertSame('-500.0000', $rows['1120']);
+        $this->assertStringContainsString('1120', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
+
+        $this->categorize();
+        $moved = $this->cashRows($this->cashFlow(self::FIRST_QUARTER));
+        $this->assertSame(['3800.0000', '-400.0000'], [$moved['virtual:cf_disposal_proceeds'], $moved['virtual:cf_disposal_gain']]);
+    }
+
     public function test_an_account_set_to_none_is_shown_as_unclassified_but_not_as_uncategorized(): void {
-        $this->categorize(['none' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
+        $this->categorize(['none' => ['1110'], 'investing' => []]);
 
         $props = $this->cashFlow(self::FIRST_QUARTER);
 
-        $this->assertSame('8100.0000', $this->cashRows($props)['total:cf_unclassified']);
+        $this->assertSame('4400.0000', $this->cashRows($props)['total:cf_unclassified']);
         $this->assertSame('failed', collect($props['checks'])->firstWhere('key', 'cf_cash_change')['status']);
-        $this->assertStringNotContainsString('1241', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
+        $this->assertStringNotContainsString('1110', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
     }
 
     public function test_without_any_category_nothing_is_guessed_and_cash_accounts_are_only_suggested(): void {
         $props = $this->cashFlow(self::FIRST_QUARTER);
         $rows  = $this->cashRows($props);
 
-        // Laba 15.800, dikurangi laba pelepasan 400, ditambah hasil pelepasan 3.800 (baris jurnal pelepasan tetap dipisah).
-        $this->assertSame(['15800.0000', '19200.0000', '0.0000', '-19200.0000', '0.0000'], [
+        $this->assertSame(['15800.0000', '15800.0000', '0.0000', '-15800.0000', '0.0000'], [
             $rows['virtual:cf_net_profit'], $rows['result:cf_activities'], $rows['result:cf_cash_change'], $rows['total:cf_unclassified'], $rows['total:cf_cash_closing'],
         ]);
         // Akun kas yang belum berkategori ikut tampil sebagai penyebab, bukan dianggap kas.
