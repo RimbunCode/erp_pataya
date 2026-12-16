@@ -58,7 +58,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [x]* 4.4 Write tests
     - **P-1** TB seimbang; **P-4** Buku Besar = TB; ekspor; banner lag muncul saat ada `GlPostingStatus` pending/failed; kasus tabel kosong
     - **Validates: Requirements 2.1–2.7, 9.1–9.2**
-  - [ ] 4.5 **(Manual, staging; TETAP TERBUKA, dialihkan 12 Desember 2026 ke daftar periksa pascadeploy PRD 18.6 butir 6)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
+  - [ ] 4.5 **(Manual, staging; TIDAK BERLAKU SEKARANG, diputuskan pemilik produk 14 Desember 2026 lewat jawaban langsung di chat: produksi kosong sehingga tidak ada baseline untuk dibandingkan, preseden Fase 2 Task 1.3; dikerjakan bila produksi sudah berisi data, PRD 18.6 butir 6)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
     - _Requirements: 10.3_
 
 - [x] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)

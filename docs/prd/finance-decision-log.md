@@ -559,6 +559,16 @@ Jawaban langsung pemilik produk, 14 Desember 2026: butir yang menggantung (Q6 un
 - **Rujukan.** IAS 7 par. 14 dan 16(b) (penerimaan dari penjualan aset tetap adalah arus investasi), par. 20(c) (pada metode tidak langsung, pos laba rugi yang efek kasnya investasi atau pendanaan dikeluarkan dari operasi), par. 21 (investasi dilaporkan bruto), par. 28 (pengaruh kurs terhadap kas sebagai baris rekonsiliasi tersendiri); PSAK 2 sejalan. Perbandingan ERP: ERPNext `cash_flow.py` memakai perubahan bersih per tipe akun, laba/rugi pelepasan tidak dipisah dan tetap di laba bersih (sama dengan versi dasar kita sebelumnya); Odoo mengklasifikasi lewat tag akun lawan kas (rujukan forum, keyakinan rendah); SAP tidak diverifikasi. Susunan baru mengikuti standar, bukan ERPNext.
 - **Tes.** `FinancialStatementGoldenTest` (angka golden baru; aditivitas Jan + Feb + Mar = Q1; jumlah cabang = gabungan; P-3 Arus Kas dengan jurnal pelepasan dan revaluasi; penyusutan = beban Laba Rugi) dan `CashFlowInvariantsTest` (alur nyata penjualan aset lewat `AssetDisposalRule`, perubahan ekuitas = laba + modal - prive, revaluasi kas valas dan pembaliknya). Peninjauan golden dilakukan lewat rujukan standar oleh pemilik produk; Task 5.4, 6.3, 6.4, dan induk Task 5 dan 6 dicentang. Q6 tetap terbuka hanya untuk format laporan resmi regulator (SAK/PSAK penuh, e-Faktur/SPT).
 
+## Penutupan Butir Menggantung karena Produksi Kosong (14 Desember 2026)
+
+Jawaban langsung pemilik produk di chat: "Apa yang membuat tertahan? Di production tidak ada data. Jika memang ada keputusan yang menggantung, coba lihat pada sistem ERP serupa lainnya seperti Odoo, ERPNext, SAP, dan lainnya." Butir yang selama ini menunggu akuntan atau staging diputuskan merujuk standar dan ERP serupa; peninjauan akuntan tetap disarankan sebelum produksi berisi data (PRD 18.6).
+
+- **Tidak berlaku sekarang (dikerjakan bila produksi berisi data):** Fase 4 Task 9.4 (backfill), Fase 5 Task 4.5 (banding dengan baseline), Fase 3 Task 6.6 (cukup simulasi yang sudah ada). Preseden: Fase 2 Task 1.3 (2 Desember 2026).
+- **Checkpoint Fase 1 Task 12 ditutup dengan catatan** (jawaban "Ya, tutup dengan catatan"), sama dengan Fase 4 sampai 6 pada 12 Desember 2026.
+- **U-FP-18 dan U-FP-19 ditutup** (PR 412) dan **susunan Arus Kas** (Task 5.4, 6.3, 6.4; PR 413): lihat bagian masing-masing di atas.
+- **Tetap nyata:** uji MySQL 8 untuk migration dan kinerja query (PRD 18.6 butir 3 dan 4) dan verifikasi tampilan di browser (butir 9).
+- **Tambahan Fase 6 yang disetujui pemilik produk pada hari yang sama, belum dikerjakan:** kunci masa pajak PPN terpisah (seperti tax lock date Odoo), pemeriksaan akun penampung (suspense) dan rekonsiliasi bank saat tutup bulan, serta perbaikan urutan siklus tutup bulan di Task 7.1 Fase 6.
+
 ## Penyimpangan dan Usulan Perubahan Spec
 
 Lima butir berikut: DV-A dan DV-B disahkan, DV-C diterima, DV-D disetujui opsi (a) pada 2026-11-03, DV-E disetujui 2026-11-04. DV-C diterima sebagai bentuk usulan; keputusan penanganan per bug disetujui 2026-11-03 (lihat Keputusan Penanganan per Bug). Teks spec yang terdampak (Requirement 3.2, 3.5, 4, dan 7.3) sudah disesuaikan pada tanggal perubahan masing-masing.
