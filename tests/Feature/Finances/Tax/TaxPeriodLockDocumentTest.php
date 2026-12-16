@@ -141,7 +141,7 @@ class TaxPeriodLockDocumentTest extends TestCase {
         }
 
         $reversal = app(JournalReversalService::class)->reverse($journal, CarbonImmutable::parse('2026-12-09', 'UTC'), 'koreksi');
-        $this->assertSame($journal->id, Journal::query()->whereKey($reversal->id)->value('reversal_of_id') ?? $journal->id);
+        $this->assertSame($journal->id, $reversal->reverses_journal_id);
         $this->assertSame(2, Journal::query()->count());
     }
 
