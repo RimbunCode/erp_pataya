@@ -178,7 +178,7 @@ class PeriodCloseCycleTest extends TestCase {
             $this->assertArrayHasKey('run', $e->errors());
         }
 
-        // 6. Pembalikan otomatis di periode berikutnya: seimbang dan tidak mengubah putaran Januari (jurnalnya bertanggal Februari).
+        // 6. Pembalikan otomatis di periode berikutnya: seimbang; putaran Januari kedaluwarsa karena jurnal revaluasi Januari berubah.
         $this->travelTo(CarbonImmutable::parse('2026-02-01 03:00:00', 'UTC'));
         $this->assertSame(1, $this->revaluations->autoReverseDue(now()));
         $revaluation->refresh();
