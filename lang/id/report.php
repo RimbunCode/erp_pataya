@@ -399,11 +399,12 @@ return [
         ],
         'cash_flow' => [
             'title'         => 'Arus Kas',
-            'basic_version' => 'Versi dasar metode tidak langsung dengan susunan umum. Angkanya bergantung pada kategori arus kas yang diisi pengguna di bagan akun; format akan disesuaikan oleh akuntan. Angka positif menambah kas. Aktivitas menampilkan perubahan bersih saldo akun, bukan penerimaan dan pengeluaran bruto. Penjualan aset belum dipisah: laba atau rugi pelepasan aset masih berada di aktivitas operasi, dan angka aktivitas investasi bukan uang yang diterima dari penjualan aset.',
+            'basic_version' => 'Versi dasar metode tidak langsung dengan susunan umum. Angkanya bergantung pada kategori arus kas yang diisi pengguna di bagan akun; format akan disesuaikan oleh akuntan. Angka positif menambah kas. Aktivitas menampilkan perubahan bersih saldo akun, bukan penerimaan dan pengeluaran bruto. Hasil penjualan aset disajikan sebagai baris Hasil Pelepasan Aset pada aktivitas investasi (sebesar harga jual yang diakui), dan laba atau rugi pelepasannya dikeluarkan dari aktivitas operasi. Bila piutang penjualan aset belum dilunasi pada akhir rentang, angka investasi lebih besar daripada uang yang sudah diterima dan angka operasi lebih kecil sebesar piutang itu. Pengaruh perubahan kurs terhadap kas dan setara kas (revaluasi kas dan bank valas) disajikan terpisah di luar tiga aktivitas.',
             'kpi'           => [
                 'operating'    => 'Kas dari Aktivitas Operasi',
                 'investing'    => 'Kas dari Aktivitas Investasi',
                 'financing'    => 'Kas dari Aktivitas Pendanaan',
+                'fx_effect'    => 'Pengaruh Kurs terhadap Kas',
                 'unclassified' => 'Belum Terklasifikasi',
                 'cash_change'  => 'Perubahan Saldo Kas',
                 'cash_opening' => 'Saldo Kas Awal',
@@ -451,6 +452,7 @@ return [
             ],
             'result' => [
                 'cf_activities'      => 'Perubahan Kas menurut Tiga Aktivitas',
+                'cf_fx_effect'       => 'Pengaruh Perubahan Kurs terhadap Kas dan Setara Kas',
                 'cf_cash_change'     => 'Perubahan Saldo Kas dan Setara Kas',
                 'gross_profit'       => 'Laba Kotor',
                 'net_profit'         => 'Laba (Rugi) Bersih',
@@ -458,12 +460,15 @@ return [
                 'difference'         => 'Selisih (Aset - Liabilitas - Ekuitas)',
             ],
             'virtual' => [
-                'cf_net_profit'       => 'Laba (Rugi) Bersih Periode',
-                'cf_imbalance'        => 'Jurnal tidak seimbang (selisih debit-kredit)',
-                'cf_imbalance_branch' => 'Jurnal tidak seimbang (selisih debit-kredit), termasuk kemungkinan jurnal lintas cabang',
-                'current_earnings'    => 'Laba Berjalan',
-                'retained_earnings'   => 'Laba Ditahan Belum Ditutup',
-                'unsplit_earnings'    => 'Laba Belum Ditutup (tidak dapat dipisah per tahun)',
+                'cf_net_profit'        => 'Laba (Rugi) Bersih Periode',
+                'cf_disposal_gain'     => 'Dikurangi: Laba (Rugi) Pelepasan Aset',
+                'cf_fx_adjustment'     => 'Dikurangi: Selisih Kurs Belum Terealisasi pada Kas dan Setara Kas',
+                'cf_disposal_proceeds' => 'Hasil Pelepasan Aset',
+                'cf_imbalance'         => 'Jurnal tidak seimbang (selisih debit-kredit)',
+                'cf_imbalance_branch'  => 'Jurnal tidak seimbang (selisih debit-kredit), termasuk kemungkinan jurnal lintas cabang',
+                'current_earnings'     => 'Laba Berjalan',
+                'retained_earnings'    => 'Laba Ditahan Belum Ditutup',
+                'unsplit_earnings'     => 'Laba Belum Ditutup (tidak dapat dipisah per tahun)',
             ],
             'period' => [
                 'between' => ':from s.d. :to',

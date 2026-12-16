@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report\Finance;
 
+use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Core\Currency;
 use App\Models\Finances\Account;
 use App\Models\Finances\FiscalYear;
@@ -63,14 +64,28 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->journal('2026-02-12', ['4130' => 1000, '1231' => -1000]);
         $this->journal('2026-02-28', ['5210' => 500, '1120' => -500]);
         $this->journal('2026-03-05', ['5110' => 200, '1241' => -200]);
-        $this->journal('2026-03-10', ['1211' => 3500, '1120' => 1000, '1110' => -4000, '4310' => -500]);
-        $this->journal('2026-03-11', ['1211' => 300, '5310' => 100, '1110' => -400]);
+        // Pelepasan aset: kunci posting `:disposal:` seperti jurnal `AssetDisposalRule`, uangnya langsung ke kas.
+        $this->journal('2026-03-10', ['1211' => 3500, '1120' => 1000, '1110' => -4000, '4310' => -500], postingKey: 'asset:golden-1:disposal:1');
+        $this->journal('2026-03-11', ['1211' => 300, '5310' => 100, '1110' => -400], postingKey: 'asset:golden-2:disposal:2');
+        $this->mapDisposalAccounts();
+    }
+
+    /** Akun harga perolehan, akumulasi penyusutan, dan laba/rugi pelepasan seperti dipetakan pada kategori aset. */
+    private function mapDisposalAccounts(): void {
+        foreach (['4310', '5310'] as $gainLoss) {
+            AssetCategoryAccount::factory()->create([
+                'branch_id'                           => $this->branch->id,
+                'fixed_asset_account_id'              => $this->coa['1110']->id,
+                'accumulated_depreciation_account_id' => $this->coa['1120']->id,
+                'gain_loss_disposal_account_id'       => $this->coa[$gainLoss]->id,
+            ]);
+        }
     }
 
     /**
      * @param  array<string, int|float>  $lines  nomor akun => nilai; positif debit, negatif kredit
      */
-    private function journal(string $date, array $lines, ?string $branchId = null): void {
+    private function journal(string $date, array $lines, ?string $branchId = null, ?string $postingKey = null, bool $revaluation = false): void {
         $drafts = [];
         foreach ($lines as $number => $amount) {
             $drafts[] = new JournalLineDraft($this->coa[$number]->id, debit: max($amount, 0), credit: max(-$amount, 0));
@@ -79,6 +94,8 @@ class FinancialStatementGoldenTest extends TestCase {
             transactionDate: CarbonImmutable::parse("{$date} 05:00:00"),
             lines: $drafts,
             branchId: $branchId ?? $this->branch->id,
+            postingKey: $postingKey,
+            isRevaluation: $revaluation,
         ));
     }
 
@@ -174,11 +191,15 @@ class FinancialStatementGoldenTest extends TestCase {
 
         $this->assertSame([
             'virtual:cf_net_profit' => '15800.0000',
-            // Penyusutan 500, dikurangi akumulasi 1.000 yang keluar saat pelepasan aset.
-            '1120'                 => '-500.0000', 'total:cf_non_cash' => '-500.0000',
-            '1231'                 => '-15650.0000', '1241' => '8100.0000', '2211' => '-5000.0000', '2310' => '4950.0000', 'total:cf_working_capital' => '-7600.0000',
-            'total:cf_operating'   => '7700.0000',
-            '1110'                 => '4400.0000', 'total:cf_investing' => '4400.0000',
+            // Laba 500 dan rugi 100 pelepasan aset dikeluarkan dari operasi (IAS 7 par. 20(c)).
+            'virtual:cf_disposal_gain' => '-400.0000',
+            // Hanya penyusutan 500: akumulasi 1.000 yang keluar saat pelepasan aset ikut hasil pelepasan.
+            '1120'               => '500.0000', 'total:cf_non_cash' => '500.0000',
+            '1231'               => '-15650.0000', '1241' => '8100.0000', '2211' => '-5000.0000', '2310' => '4950.0000', 'total:cf_working_capital' => '-7600.0000',
+            'total:cf_operating' => '8300.0000',
+            // Hasil pelepasan = harga jual 3.500 + 300; harga perolehan 4.400 tidak lagi tampil sebagai investasi (1110 tetap
+            // ada karena kolom pembanding memuat pembelian 2025).
+            '1110'                 => '0.0000', 'virtual:cf_disposal_proceeds' => '3800.0000', 'total:cf_investing' => '3800.0000',
             'total:cf_financing'   => '0.0000',
             'result:cf_activities' => '12100.0000', 'result:cf_cash_change' => '12100.0000',
             'opening:1211'         => '0.0000', 'opening:1221' => '76000.0000', 'total:cf_cash_opening' => '76000.0000',
@@ -196,7 +217,7 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame('100000.0000', $previous['3110']);
 
         $this->assertSame([
-            'operating' => '7700.0000', 'investing' => '4400.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
+            'operating' => '8300.0000', 'investing' => '3800.0000', 'financing' => '0.0000', 'cash_change' => '12100.0000', 'cash_opening' => '76000.0000', 'cash_closing' => '88100.0000',
         ], $this->kpi($props['kpi']));
         $this->assertSame(['cf_cash_change' => 'ok', 'cf_unclassified_detail' => 'ok', 'cf_net_profit' => 'ok'], array_column($props['checks'], 'status', 'key'));
         // Laba bersih sama dengan Laba Rugi, dan saldo kas sama dengan Neraca.
@@ -226,6 +247,44 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertStringContainsString('2212', $notice['message']);
         $this->assertStringNotContainsString('4110', $notice['message']);
         $this->assertStringNotContainsString('1200', $notice['message']);
+    }
+
+    /**
+     * Keputusan pemilik produk 17 Desember 2026: penyajian ulang pelepasan hanya bila akun aset yang bergerak sudah
+     * berkategori; satu akun saja yang belum membuat jurnalnya tidak dicabut dan akunnya tetap menjadi penyebab.
+     */
+    public function test_the_disposal_is_only_moved_to_investing_when_its_accounts_are_categorized(): void {
+        $this->categorize(['kosong' => ['1120'], 'non_cash_adjustment' => []]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER);
+        $rows  = $this->cashRows($props);
+
+        $this->assertArrayNotHasKey('virtual:cf_disposal_proceeds', $rows);
+        $this->assertArrayNotHasKey('virtual:cf_disposal_gain', $rows);
+        $this->assertSame('4400.0000', $rows['1110']);
+        $this->assertSame('-500.0000', $rows['1120']);
+        $this->assertStringContainsString('1120', collect($props['notices'])->firstWhere('key', 'cash_flow_uncategorized')['message']);
+
+        $this->categorize();
+        $moved = $this->cashRows($this->cashFlow(self::FIRST_QUARTER));
+        $this->assertSame(['3800.0000', '-400.0000'], [$moved['virtual:cf_disposal_proceeds'], $moved['virtual:cf_disposal_gain']]);
+    }
+
+    /** Per kolom: kolom utama disajikan ulang, kolom pembanding dilewati karena akun pelepasannya belum berkategori. */
+    public function test_the_disposal_is_decided_per_column_when_comparing(): void {
+        AssetCategoryAccount::factory()->create([
+            'branch_id'                           => $this->branch->id,
+            'fixed_asset_account_id'              => $this->coa['1241']->id,
+            'accumulated_depreciation_account_id' => $this->coa['1120']->id,
+            'gain_loss_disposal_account_id'       => $this->coa['4310']->id,
+        ]);
+        $this->journal('2025-06-01', ['1211' => 100, '1241' => -100], postingKey: 'asset:golden-3:disposal:3');
+        $this->categorize(['kosong' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']);
+
+        $this->assertSame('3800.0000', $this->cashRows($props)['virtual:cf_disposal_proceeds']);
+        $this->assertSame('0.0000', $this->cashRows($props, 'comparative')['virtual:cf_disposal_proceeds']);
     }
 
     public function test_an_account_set_to_none_is_shown_as_unclassified_but_not_as_uncategorized(): void {
@@ -435,6 +494,137 @@ class FinancialStatementGoldenTest extends TestCase {
             foreach (['csv', 'pdf'] as $format) {
                 $foreign()->get(route('reports.export', ['report' => $report, 'format' => $format]))->assertForbidden();
             }
+        }
+    }
+
+    /**
+     * Penyusutan pada penyesuaian non-kas Arus Kas = beban penyusutan pada Laba Rugi, pada kedua kolom: akumulasi yang
+     * keluar saat pelepasan aset tidak ikut (ikut hasil pelepasan).
+     */
+    public function test_the_depreciation_adjustment_equals_the_depreciation_expense_on_the_income_statement(): void {
+        $this->categorize();
+
+        $cash   = $this->cashRows($this->cashFlow(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']), 'amount');
+        $profit = $this->incomeStatement(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']);
+
+        $this->assertSame('500.0000', $this->amounts($profit)['5210']);
+        $this->assertSame($this->amounts($profit)['5210'], $cash['1120']);
+        $this->assertSame($this->amounts($profit)['5210'], $cash['total:cf_non_cash']);
+        $this->assertSame($this->amounts($profit, 'comparative')['5210'], $this->cashRows($this->cashFlow(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']), 'comparative')['1120']);
+    }
+
+    /**
+     * Aditivitas: Laba Rugi dan Arus Kas triwulan I = Januari + Februari + Maret (selain saldo kas awal dan akhir yang
+     * bukan mutasi).
+     */
+    public function test_the_first_quarter_equals_the_sum_of_its_three_months(): void {
+        $this->categorize();
+        $months = [['2026-01-01', '2026-01-31'], ['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31']];
+        $sum    = function (callable $report, array $keys) use ($months): array {
+            $total = array_fill_keys($keys, '0.0000');
+            foreach ($months as [$from, $to]) {
+                $values = $this->kpi($report(['date_from' => $from, 'date_to' => $to])['kpi']);
+                foreach ($keys as $key) {
+                    $total[$key] = bcadd($total[$key], $values[$key] ?? '0.0000', 4);
+                }
+            }
+
+            return $total;
+        };
+
+        $profitKeys = ['revenue', 'cogs', 'gross_profit', 'expense', 'net_profit'];
+        $quarter    = $this->kpi($this->incomeStatement(self::FIRST_QUARTER)['kpi']);
+        $this->assertSame(array_intersect_key($quarter, array_flip($profitKeys)), $sum(fn (array $range) => $this->incomeStatement($range), $profitKeys));
+
+        $cashKeys = ['operating', 'investing', 'financing', 'cash_change'];
+        $quarter  = $this->kpi($this->cashFlow(self::FIRST_QUARTER)['kpi']);
+        $this->assertSame(array_intersect_key($quarter, array_flip($cashKeys)), $sum(fn (array $range) => $this->cashFlow($range), $cashKeys));
+        $this->assertSame(['8300.0000', '3800.0000'], [$quarter['operating'], $quarter['investing']]);
+    }
+
+    /**
+     * Jumlah laporan tiap cabang = laporan semua cabang (Laba Rugi, Neraca, dan Arus Kas, termasuk saldo kas awal dan
+     * akhir), pada jurnal acak benih tetap yang memuat jurnal pelepasan aset dan revaluasi kas.
+     */
+    public function test_the_branch_reports_add_up_to_the_combined_report(): void {
+        $this->categorize();
+        $this->seedRandomJournals(new Randomizer(new Mt19937(77)), 50, [$this->north->id, $this->south->id, $this->branch->id]);
+        $branches = [$this->branch->id, $this->north->id, $this->south->id];
+        $range    = ['date_from' => '2026-01-10', 'date_to' => '2026-06-30'];
+
+        $sum = function (callable $report, array $keys) use ($branches): array {
+            $total = array_fill_keys($keys, '0.0000');
+            foreach ($branches as $branchId) {
+                $values = $this->kpi($report($branchId)['kpi']);
+                foreach ($keys as $key) {
+                    $total[$key] = bcadd($total[$key], $values[$key] ?? '0.0000', 4);
+                }
+            }
+
+            return $total;
+        };
+
+        $profitKeys = ['revenue', 'cogs', 'gross_profit', 'expense', 'net_profit'];
+        $combined   = $this->kpi($this->incomeStatement($range)['kpi']);
+        $this->assertSame(array_intersect_key($combined, array_flip($profitKeys)), $sum(fn (string $id) => $this->incomeStatement($range + ['branch_id' => $id]), $profitKeys));
+
+        $sheetKeys = ['assets', 'liabilities', 'equity'];
+        $sheet     = ['as_of' => '2026-06-30'];
+        $combined  = $this->kpi($this->balanceSheet($sheet)['kpi']);
+        $this->assertSame(array_intersect_key($combined, array_flip($sheetKeys)), $sum(fn (string $id) => $this->balanceSheet($sheet + ['branch_id' => $id]), $sheetKeys));
+
+        $cashKeys = ['operating', 'investing', 'financing', 'cash_change', 'cash_opening', 'cash_closing'];
+        $combined = $this->cashFlow($range);
+        $this->assertSame(array_intersect_key($this->kpi($combined['kpi']), array_flip($cashKeys)), $sum(fn (string $id) => $this->cashFlow($range + ['branch_id' => $id]), $cashKeys));
+        $this->assertSame([], array_diff(array_column($combined['checks'], 'status'), ['ok']));
+        // Pelepasan aset dan revaluasi kas memang ada pada data uji, jadi penyajian ulang ikut terjumlah.
+        $ids = array_column($combined['rows'], 'id');
+        $this->assertContains('virtual:cf_disposal_proceeds', $ids);
+        $this->assertContains('result:cf_fx_effect', $ids);
+    }
+
+    /**
+     * P-3 untuk Arus Kas: proyeksi `account_balances` memberi baris yang sama dengan agregasi langsung, termasuk
+     * penyajian ulang jurnal pelepasan aset dan revaluasi kas (dibaca dari tabel dasar), pada dua kolom.
+     */
+    public function test_the_cash_flow_from_the_projection_equals_the_direct_aggregation(): void {
+        $this->categorize();
+        $this->seedRandomJournals(new Randomizer(new Mt19937(31)), 60, [$this->north->id, $this->south->id, $this->branch->id]);
+        $query = ['date_from' => '2026-02-03', 'date_to' => '2026-07-17', 'compare_from' => '2025-05-13', 'compare_to' => '2026-01-31'];
+
+        $direct = $this->cashFlow($query);
+        $this->artisan('finance:reconcile-balances')->assertSuccessful();
+        $projected = $this->cashFlow($query);
+
+        $this->assertNotContains('projection', array_column($projected['notices'], 'key'));
+        $this->assertSame($direct['rows'], $projected['rows']);
+        $this->assertSame([], array_diff(array_column($projected['checks'], 'status'), ['ok']));
+        $this->assertContains('virtual:cf_disposal_proceeds', array_column($projected['rows'], 'id'));
+        $this->assertContains('result:cf_fx_effect', array_column($projected['rows'], 'id'));
+    }
+
+    /**
+     * Jurnal acak seimbang; tiap beberapa jurnal diberi kunci pelepasan aset (pada akun aset/akumulasi/laba rugi
+     * pelepasan) atau penanda revaluasi (pada akun kas), dua jurnal pertama selalu begitu.
+     *
+     * @param  list<string>  $branchIds
+     */
+    private function seedRandomJournals(Randomizer $random, int $count, array $branchIds): void {
+        $this->journal('2026-02-10', ['1211' => 123.45, '1110' => -123.45], $branchIds[0], 'asset:random:disposal:0');
+        $this->journal('2026-02-11', ['1221' => 10, '4310' => -10], $branchIds[1], revaluation: true);
+        $postable = ['1110', '1120', '1211', '1221', '1231', '1241', '2211', '2310', '3110', '4110', '4310', '5210', '5310'];
+        for ($i = 0; $i < $count; $i++) {
+            [$debit, $credit] = array_slice($random->shuffleArray($postable), 0, 2);
+            $amount           = $random->getInt(1, 999_999) / 100;
+            $date             = sprintf('202%d-%02d-%02d', $random->getInt(5, 6), $random->getInt(1, 12), $random->getInt(1, 28));
+            $kind             = $random->getInt(0, 3);
+            $this->journal(
+                $date,
+                [$debit => $amount, $credit => -$amount],
+                $branchIds[$random->getInt(0, \count($branchIds) - 1)],
+                $kind === 0 ? "asset:random:disposal:{$i}" : null,
+                $kind === 1 && \in_array('1211', [$debit, $credit], true),
+            );
         }
     }
 }

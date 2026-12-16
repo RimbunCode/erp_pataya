@@ -2,6 +2,7 @@
 
 namespace App\Services\Report\Finance;
 
+use App\Enums\CashFlowCategory;
 use App\Enums\Permission;
 use App\Models\Finances\Account;
 use App\Services\Core\PermissionChecker;
@@ -26,6 +27,7 @@ final class CashFlowReport {
         private readonly LedgerEarnings $earnings,
         private readonly FinanceConsistencyChecker $checker,
         private readonly FinanceReportNotices $notices,
+        private readonly DisposalAccountSet $disposalAccounts,
     ) {}
 
     /**
@@ -40,7 +42,15 @@ final class CashFlowReport {
             $balances = array_map(fn (DateRange $range) => $this->balances->trialBalance($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), null, ! $filter->includeClosing()), $ranges);
 
             $singleBranch = $filter->branchId() !== null;
-            $statement    = $this->builder->cashFlow($balances, $singleBranch);
+            $disposalIds  = $this->disposalAccounts->ids();
+            // Revaluasi hanya dibaca pada akun berkategori kas: memakai indeks (account_id, transaction_date).
+            $cashIds = DB::table('accounts')->where('cash_flow_category', CashFlowCategory::Cash->value)->pluck('id')->map(fn ($id): string => (string) $id)->all();
+            // Penyajian ulang tingkat baris jurnal (Task 6.4): pelepasan aset ke investasi, revaluasi kas valas ke pengaruh kurs.
+            $reclass = array_map(fn (DateRange $range) => [
+                'disposal'    => $this->balances->journalMovements($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), BalanceReader::JOURNAL_DISPOSAL, $disposalIds),
+                'revaluation' => $this->balances->journalMovements($range, $filter->branchId(), $filter->includeLegacyUnbalanced(), BalanceReader::JOURNAL_REVALUATION, $cashIds),
+            ], $ranges);
+            $statement = $this->builder->cashFlow($balances, $singleBranch, $reclass);
 
             $changes = [];
             $details = [];
@@ -50,7 +60,7 @@ final class CashFlowReport {
                 $changes[] = [
                     'label'     => $label,
                     'expected'  => $statement->total('cash_change', $column),
-                    'actual'    => $statement->total('activities', $column),
+                    'actual'    => $statement->total('activities', $column)->plus($statement->total('fx_effect', $column)),
                     'accounts'  => $statement->unclassifiedAccounts[$column],
                     'imbalance' => $statement->total('imbalance', $column),
 

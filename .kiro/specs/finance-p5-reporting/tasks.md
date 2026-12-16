@@ -61,25 +61,25 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - [ ] 4.5 **(Manual, staging; TETAP TERBUKA, dialihkan 12 Desember 2026 ke daftar periksa pascadeploy PRD 18.6 butir 6)** Bandingkan TB dengan baseline Fase 0 (`finance:snapshot-balances`); catat selisih dan penyebab
     - _Requirements: 10.3_
 
-- [ ] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)
+- [x] 5. Laba Rugi dan Neraca (rilis 2 — setelah D-11 / Task 1.2)
   - [x] 5.1 `FinancialStatementBuilder`: Laba Rugi (bagian pendapatan/HPP/beban/lain-lain, laba kotor/bersih, kontra, pembanding)
     - _Requirements: 4.1–4.3_
   - [x] 5.2 Neraca (as-of, Laba Berjalan virtual, Laba Ditahan Belum Ditutup, cek keseimbangan, pembanding)
     - _Requirements: 5.1–5.5_
   - [x] 5.3 Controller, halaman, rute, ekspor; konsistensi (Neraca seimbang, LR=Laba Berjalan)
     - _Requirements: 4.5, 5.5, 9.2, 11.1_
-  - [-]* 5.4 Write tests unit/feature _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
-    - **P-2** Neraca seimbang; **P-5** LR = Laba Berjalan; akun kontra; golden dataset lengkap ditinjau akuntan
+  - [x]* 5.4 Write tests unit/feature _(test dan dataset golden ada; ditinjau lewat rujukan standar (IAS 1/PSAK 1 untuk Laba Rugi dan Neraca, IAS 7/PSAK 2 untuk Arus Kas) dan praktik ERPNext/Odoo/SAP oleh pemilik produk 14 Desember 2026; keputusan: tidak menunggu akuntan karena produksi kosong, peninjauan akuntan tetap disarankan sebelum produksi berisi data (PRD 18.6); invarian golden ditambah 14 Desember 2026: aditivitas bulan, perubahan ekuitas dengan modal dan prive, jumlah cabang = gabungan, di `FinancialStatementGoldenTest` dan `CashFlowInvariantsTest`)_
+    - **P-2** Neraca seimbang; **P-5** LR = Laba Berjalan; akun kontra; golden dataset lengkap (ditinjau lewat rujukan standar, bukan akuntan)
     - **Validates: Requirements 4.1–4.4, 5.1–5.4**
 
-- [ ] 6. Arus Kas (rilis 3 — setelah D-20)
+- [x] 6. Arus Kas (rilis 3 — setelah D-20)
   - [x] 6.1 Migration `accounts.cash_flow_category`; UI pengaturan kategori pada form Akun; daftar peringatan akun neraca belum berkategori
     - _Requirements: 6.1, 6.4_
   - [x] 6.2 Builder Arus Kas tidak langsung + rekonsiliasi Δ kas + "belum terklasifikasi"
     - _Requirements: 6.2–6.3_
-  - [-]* 6.3 Write tests **P-9** pada dataset golden; akun tak berkategori muncul sebagai peringatan _(test dan dataset golden sudah ada; peninjauan akuntan belum dilakukan)_
+  - [x]* 6.3 Write tests **P-9** pada dataset golden; akun tak berkategori muncul sebagai peringatan _(test dan dataset golden ada; ditinjau lewat rujukan standar (IAS 7, PSAK 2) dan praktik ERPNext/Odoo/SAP oleh pemilik produk 14 Desember 2026; keputusan: tidak menunggu akuntan karena produksi kosong, peninjauan akuntan tetap disarankan sebelum produksi berisi data (PRD 18.6); ditambah 14 Desember 2026: alur nyata penjualan aset, P-3 Arus Kas dengan jurnal pelepasan dan revaluasi, penyusutan = beban Laba Rugi, pengaruh kurs terhadap kas)_
     - **Validates: Requirements 6.2–6.4**
-  - [ ] 6.4 Tugas lanjutan: tetapkan bersama akuntan susunan penjualan aset pada Arus Kas (laba/rugi pelepasan dikeluarkan dari operasi, hasil penjualan masuk investasi; U-5-25 dan Q6), lalu sesuaikan laporan dan keterangan versi dasarnya
+  - [x] 6.4 Tugas lanjutan: susunan penjualan aset pada Arus Kas (laba/rugi pelepasan dikeluarkan dari operasi, hasil penjualan masuk investasi; U-5-25 dan Q6) **dikerjakan 14 Desember 2026**: diputuskan pemilik produk merujuk IAS 7 par. 14, 16(b), 20(c), 21, 28 dan PSAK 2 (bukan akuntan, produksi kosong), penyajian ulang tingkat baris jurnal, baris terpisah pengaruh kurs terhadap kas, keterangan laporan diperbarui. **Diperjelas 17 Desember 2026 (pemilik produk, jawaban langsung):** penyajian ulang pelepasan hanya berlaku bila akun harga perolehan dan akumulasi yang bergerak sudah berkategori aset; tanpa kategori jurnalnya tidak dicabut dan akunnya tetap penyebab "belum terklasifikasi" (U-5-24). **Catatan ukur (Task 9.1 dan PRD 18.6):** query revaluasi `BalanceReader::journalMovements` dibatasi ke akun berkategori kas (indeks `account_id, transaction_date`) dan query pelepasan ke akun peta aset; ukur `EXPLAIN` dan waktu Arus Kas di MySQL staging saat verifikasi 18.6. Ide lanjutan: hasil pelepasan dari alokasi pembayaran faktur berbaris aset, agar investasi sama dengan uang diterima
     - _Requirements: 6.2, 6.5_
 
 - [x] 7. AR/AP Aging dan Buku Besar Pihak (rilis 4 — setelah rekonsiliasi sub-ledger Fase 4)
@@ -131,7 +131,7 @@ Urutan: verifikasi infrastruktur laporan dan audit COA (1), proyeksi saldo + vie
   - Setelah semua task: `vendor/bin/pint --dirty --format agent`, `npm run lint`, `graphify update .`
   - Prasyarat rilis laporan per cabang (G1b, diputuskan 6 Desember 2026): **TUGAS KHUSUS dengan spek tersendiri** untuk mengisi cabang pada jurnal posting otomatis (faktur, pembayaran, pengiriman/penerimaan barang, stok, aset, reklasifikasi alokasi) selesai sebelum laporan per cabang dipakai pengguna; perilaku posting tidak diubah di Fase 5. U-5-27 (cabang pada buku besar pihak) ikut selesai bersama tugas ini. **Diperbarui oleh G1b (10 Desember 2026):** spek `finance-g1b-journal-branch` mengerjakannya (posting baru bercabang, backfill, peringatan G1 bersyarat, U-5-27 dan U-5-39 disesuaikan); staging dan checkpoint G1b (Task 8.2 dan 9 di spek itu) masih menunggu
   - Exit criteria: P-1…P-10 hijau; keputusan D-11/D-19/D-20 terdokumentasi. **Diubah 12 Desember 2026 (pemilik produk, produksi kosong):** "rekonsiliasi `account_balances` nol selisih di staging", "TB cocok dengan baseline (selisih terklasifikasi)", dan "laporan ditinjau akuntan" tidak lagi menahan checkpoint; ketiganya menjadi daftar periksa pascadeploy (PRD 18.6 butir 6) yang wajib selesai sebelum penegakan periode dihidupkan di produksi
-  - **Status penutupan (12 Desember 2026, pemilik produk menjawab langsung di chat "Tutup dengan catatan"; alasan: produksi kosong dan tidak ada data nyata untuk direkonsiliasi):** Task 12 DICENTANG sebagai checkpoint dengan catatan jujur. **Terbukti:** P-1 sampai P-10 hijau di tes otomatis (SQLite), suite penuh (PHPUnit shard dan Vitest) hijau di CI pada PR yang merged ke `feat/finance-engine`, D-11/D-19/D-20 terdokumentasi, Task 10.3 dan tugas lanjutan 13 sampai 16 selesai. **BELUM terbukti:** TB terhadap baseline Fase 0 dan rekonsiliasi `account_balances` di staging (Task 4.5), peninjauan akuntan atas golden test (5.4, 6.3) dan susunan penjualan aset pada Arus Kas (6.4), ukur kinerja di MySQL staging (hanya diukur sebagian pada MySQL sementara lokal; Umur Piutang/Utang di atas target 15 detik dan ditunda), uji MySQL, verifikasi browser. Bukti itu DIALIHKAN ke daftar periksa pascadeploy (PRD 18.6 butir 4, 6, dan 9). **Task 4.5 TETAP `[ ]`** (manual), begitu pula 6.4 dan butir tugas lanjutan Umur Piutang/Utang; 5.4 dan 6.3 tetap `[-]`; induk Task 4 tetap `[ ]`. **Syarat sebelum penegakan periode dihidupkan di produksi:** seluruh butir wajib 18.6 selesai dan hasilnya dicatat. Prasyarat G1b (cabang pada jurnal otomatis) ditutup terpisah (PRD 18.3 butir 4).
+  - **Status penutupan (12 Desember 2026, pemilik produk menjawab langsung di chat "Tutup dengan catatan"; alasan: produksi kosong dan tidak ada data nyata untuk direkonsiliasi):** Task 12 DICENTANG sebagai checkpoint dengan catatan jujur. **Terbukti:** P-1 sampai P-10 hijau di tes otomatis (SQLite), suite penuh (PHPUnit shard dan Vitest) hijau di CI pada PR yang merged ke `feat/finance-engine`, D-11/D-19/D-20 terdokumentasi, Task 10.3 dan tugas lanjutan 13 sampai 16 selesai. **BELUM terbukti:** TB terhadap baseline Fase 0 dan rekonsiliasi `account_balances` di staging (Task 4.5), peninjauan akuntan atas golden test (5.4, 6.3) dan susunan penjualan aset pada Arus Kas (6.4; **diperbarui 14 Desember 2026:** 5.4, 6.3, dan 6.4 dikerjakan dan dicentang berdasarkan rujukan standar IAS 7 dan PSAK 2 oleh pemilik produk; peninjauan akuntan tetap disarankan), ukur kinerja di MySQL staging (hanya diukur sebagian pada MySQL sementara lokal; Umur Piutang/Utang di atas target 15 detik dan ditunda), uji MySQL, verifikasi browser. Bukti itu DIALIHKAN ke daftar periksa pascadeploy (PRD 18.6 butir 4, 6, dan 9). **Task 4.5 TETAP `[ ]`** (manual), begitu pula butir tugas lanjutan Umur Piutang/Utang; semula (12 Desember 2026) 6.4 juga `[ ]` serta 5.4 dan 6.3 `[-]`, kini `[x]` sejak 14 Desember 2026 (lihat catatan di atas); induk Task 4 tetap `[ ]`. **Syarat sebelum penegakan periode dihidupkan di produksi:** seluruh butir wajib 18.6 selesai dan hasilnya dicatat. Prasyarat G1b (cabang pada jurnal otomatis) ditutup terpisah (PRD 18.3 butir 4).
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 13. Tugas lanjutan: termin otomatis dihitung dari tanggal faktur (U-5-29, disetujui pemilik produk 6 Desember 2026)
@@ -199,7 +199,7 @@ Berkas yang berubah: `ReportFilterStore`, `ResolvesFinanceReport`, `ReportIssueC
 
 ### Putaran 3: Task 5.1-5.4 (5 Desember 2026)
 
-- Task `*` 5.4 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Dataset golden dibuat di `FinancialStatementGoldenTest` dengan angka hitungan manual dan **belum ditinjau akuntan**; karena itu 5.4 dan induk Task 5 belum dicentang.
+- Task `*` 5.4 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Dataset golden dibuat di `FinancialStatementGoldenTest` dengan angka hitungan manual dan **belum ditinjau akuntan**; karena itu 5.4 dan induk Task 5 belum dicentang. **Diperbarui 14 Desember 2026:** ditinjau lewat rujukan standar oleh pemilik produk; 5.4 dan Task 5 dicentang.
 - Entri menu Laba Rugi dan Neraca ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
 - U-5-10 sampai U-5-17 (requirements) disetujui pemilik produk 5 Desember 2026 (putaran perbaikan 3).
 - Rollout butir 4 (design): rilis ke pengguna tetap menunggu akuntan menyetujui struktur dan klasifikasi akun.
@@ -225,7 +225,7 @@ Berkas yang berubah: `AccountSeeder`, `Export/ExportText`, `Finance/{BalanceShee
 
 ### Putaran 4: Task 6.1-6.3, Arus Kas (5 Desember 2026)
 
-- Task `*` 6.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Angka golden Arus Kas (`FinancialStatementGoldenTest`) dihitung manual dan **belum ditinjau akuntan**; karena itu 6.3 dan induk Task 6 belum dicentang.
+- Task `*` 6.3 dikerjakan (disetujui lewat arahan "lakukan test", 4 Desember 2026). Angka golden Arus Kas (`FinancialStatementGoldenTest`) dihitung manual dan **belum ditinjau akuntan**; karena itu 6.3 dan induk Task 6 belum dicentang. **Diperbarui 14 Desember 2026:** ditinjau lewat rujukan standar oleh pemilik produk; angka golden operasi 8.300 dan investasi 3.800; 6.3, 6.4, dan Task 6 dicentang.
 - Entri menu Arus Kas ditambahkan (mengikuti keputusan 5 Desember 2026 bahwa laporan baru langsung diberi menu).
 - U-5-18 sampai U-5-25 (requirements) diputuskan pemilik produk 5 Desember 2026 (lihat putaran perbaikan 4).
 - Rollout butir 6 (design): rilis ke pengguna tetap menunggu klasifikasi akun oleh akuntan. Sesudah deploy: `migrate`, `db:seed` (menu), lalu isi kategori di bagan akun; selama belum diisi seluruh perubahan tampil sebagai belum terklasifikasi.

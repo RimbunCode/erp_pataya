@@ -33,7 +33,12 @@ class CashFlowReportController extends Controller {
         [$values, $filter] = $this->resolveFinanceFilter($request, $filterStore, CashFlowReport::KEY, CashFlowFilter::REQUEST_KEYS, CashFlowFilter::fromValues(...));
 
         $result = $report->build($filter, PermissionChecker::forUser($request), CashFlowReport::BANNER_ACCOUNT_LIMIT);
-        $kpi    = ['operating', 'investing', 'financing', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
+        $kpi    = ['operating', 'investing', 'financing', 'fx_effect', 'unclassified', 'cash_change', 'cash_opening', 'cash_closing'];
+
+        // Pengaruh kurs terhadap kas hanya menjadi KPI bila ada (IAS 7 par. 28).
+        if ($result['statement']->total('fx_effect')?->isZero()) {
+            $kpi = array_values(array_diff($kpi, ['fx_effect']));
+        }
 
         // "Belum terklasifikasi" hanya menjadi KPI bila memang ada selisih.
         if ($result['statement']->total('unclassified')?->isZero()) {

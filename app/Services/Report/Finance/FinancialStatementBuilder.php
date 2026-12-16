@@ -312,6 +312,14 @@ final class FinancialStatementBuilder {
     }
 
     /**
+     * Penyajian ulang tingkat BARIS JURNAL (Task 6.4, keputusan pemilik produk 14 Desember 2026; IAS 7 par. 16(b), 20(c),
+     * 28): (1) baris jurnal pelepasan aset pada akun harga perolehan, akumulasi penyusutan, dan laba/rugi pelepasan
+     * dikeluarkan dari operasi (pengaruh akun neraca dicabut dari tempatnya, laba/rugi dicabut lewat baris pengurang di
+     * operasi, laba bersih tidak berubah) dan disajikan sebagai "Hasil pelepasan aset" di investasi, sebesar harga jual
+     * yang diakui; (2) mutasi akun kas/bank valas pada jurnal revaluasi (dan pembaliknya) dikeluarkan dari operasi dan
+     * disajikan sebagai "Pengaruh perubahan kurs terhadap kas" di luar tiga aktivitas. Jumlah ketiga aktivitas plus
+     * pengaruh kurs tetap sama dengan perubahan kas.
+     *
      * Arus Kas metode tidak langsung (Task 6.2, Requirement 6.2-6.4). Pada jurnal seimbang, jumlah mutasi (debit -
      * kredit) seluruh akun nol, sehingga perubahan kas = laba bersih + jumlah (kredit - debit) seluruh akun neraca
      * bukan kas. Tiap akun masuk tepat satu tempat (`CashFlowPlacement`); pengaruhnya pada kas ditampilkan positif bila
@@ -324,8 +332,11 @@ final class FinancialStatementBuilder {
      * @param  list<array<string, array<string, string>>>  $columns  keluaran `BalanceReader::trialBalance` untuk rentang
      *                                                               laporan, lalu rentang pembanding bila ada
      * @param  bool  $singleBranch  saldo dibatasi ke satu cabang; jurnal lintas cabang lalu tampak tidak seimbang
+     * @param  list<array{disposal?: array<string, BigDecimal>, revaluation?: array<string, BigDecimal>}>  $reclass
+     *                                                                                                               mutasi baris jurnal pelepasan aset dan jurnal revaluasi per kolom
+     *                                                                                                               (`BalanceReader::journalMovements`); kosong = tanpa penyajian ulang
      */
-    public function cashFlow(array $columns, bool $singleBranch = false): FinancialStatement {
+    public function cashFlow(array $columns, bool $singleBranch = false, array $reclass = []): FinancialStatement {
         $accounts = DB::table('accounts')
             ->orderBy('lft')
             ->orderBy('account_number')
@@ -368,6 +379,37 @@ final class FinancialStatementBuilder {
             }
         }
 
+        $disposalGain     = $this->zeros($count); // laba (+) atau rugi (-) pelepasan yang dicabut dari operasi
+        $disposalProceeds = $this->zeros($count);
+        $fxEffect         = $this->zeros($count);
+        foreach ($reclass as $column => $moves) {
+            // Keputusan pemilik produk 17 Desember 2026: penyajian ulang pelepasan hanya bila SEMUA akun neraca yang bergerak
+            // pada jurnal pelepasan kolom ini sudah berkategori aset (bukan kas dan bukan belum terklasifikasi); bila tidak,
+            // tidak ada yang ditebak: akunnya tetap menjadi penyebab belum terklasifikasi (U-5-24) dan jurnalnya tidak dicabut.
+            $disposal = array_filter($moves['disposal'] ?? [], fn (BigDecimal $movement, string|int $id) => isset($accounts[$id]), ARRAY_FILTER_USE_BOTH);
+            foreach ($disposal as $id => $movement) {
+                if (\in_array($places[$id], [CashFlowPlacement::CASH, CashFlowPlacement::UNCLASSIFIED], true)) {
+                    $disposal = [];
+                    break;
+                }
+            }
+            foreach ($disposal as $id => $movement) {
+                if ($places[$id] === CashFlowPlacement::PROFIT_LOSS) {
+                    $disposalGain[$column] = $disposalGain[$column]->plus($movement);
+                } else {
+                    $effects[$id] ??= $this->zeros($count);
+                    $effects[$id][$column] = $effects[$id][$column]->plus($movement);
+                }
+                $disposalProceeds[$column] = $disposalProceeds[$column]->minus($movement);
+            }
+            foreach ($moves['revaluation'] ?? [] as $id => $movement) {
+                if (isset($accounts[$id]) && $places[$id] === CashFlowPlacement::CASH) {
+                    $fxEffect[$column] = $fxEffect[$column]->plus($movement);
+                }
+            }
+        }
+        $effects = array_filter($effects, fn (array $values) => $this->hasValue($values));
+
         $effectSums = $this->sectionSums($places, $effects, [CashFlowPlacement::NON_CASH, CashFlowPlacement::WORKING_CAPITAL, CashFlowPlacement::INVESTING, CashFlowPlacement::FINANCING, CashFlowPlacement::UNCLASSIFIED], $count);
         $cashStart  = $this->sumColumns($opening, $count);
         $cashEnd    = $this->sumColumns($closing, $count);
@@ -379,13 +421,18 @@ final class FinancialStatementBuilder {
             'investing'       => $effectSums[CashFlowPlacement::INVESTING],
             'financing'       => $effectSums[CashFlowPlacement::FINANCING],
         ];
-        $totals['operating']    = $this->combine($this->combine($netProfit, $totals['non_cash']), $totals['working_capital']);
-        $totals['activities']   = $this->combine($this->combine($totals['operating'], $totals['investing']), $totals['financing']);
-        $totals['cash_opening'] = $cashStart;
-        $totals['cash_closing'] = $cashEnd;
-        $totals['cash_change']  = $this->combine($cashEnd, $cashStart, subtract: true);
-        $totals['unclassified'] = $this->combine($totals['cash_change'], $totals['activities'], subtract: true);
-        $totals['imbalance']    = $imbalance;
+        $totals['disposal_gain']     = $disposalGain;
+        $totals['disposal_proceeds'] = $disposalProceeds;
+        $totals['fx_adjustment']     = $this->combine($this->zeros($count), $fxEffect, subtract: true);
+        $totals['fx_effect']         = $fxEffect;
+        $totals['investing']         = $this->combine($totals['investing'], $disposalProceeds);
+        $totals['operating']         = $this->combine($this->combine($this->combine($this->combine($netProfit, $disposalGain), $totals['fx_adjustment']), $totals['non_cash']), $totals['working_capital']);
+        $totals['activities']        = $this->combine($this->combine($totals['operating'], $totals['investing']), $totals['financing']);
+        $totals['cash_opening']      = $cashStart;
+        $totals['cash_closing']      = $cashEnd;
+        $totals['cash_change']       = $this->combine($cashEnd, $cashStart, subtract: true);
+        $totals['unclassified']      = $this->combine($this->combine($totals['cash_change'], $totals['activities'], subtract: true), $fxEffect, subtract: true);
+        $totals['imbalance']         = $imbalance;
 
         $causes     = array_filter($effects, fn (string $id) => $places[$id] === CashFlowPlacement::UNCLASSIFIED, ARRAY_FILTER_USE_KEY);
         $unbalanced = $this->hasValue($imbalance);
@@ -400,12 +447,23 @@ final class FinancialStatementBuilder {
         $lines                         = [];
         $lines[]                       = StatementLine::make($operating, StatementLine::SECTION, __('report.finance.statement.section.cf_operating'), hasChildren: true);
         $lines[]                       = StatementLine::make('virtual:cf_net_profit', StatementLine::VIRTUAL, __('report.finance.statement.virtual.cf_net_profit'), $netProfit, $operating, 1);
+        foreach (['disposal_gain' => 'cf_disposal_gain', 'fx_adjustment' => 'cf_fx_adjustment'] as $total => $key) {
+            if ($this->hasValue($totals[$total])) {
+                $lines[] = StatementLine::make("virtual:{$key}", StatementLine::VIRTUAL, __("report.finance.statement.virtual.{$key}"), $totals[$total], $operating, 1);
+            }
+        }
         $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::NON_CASH), $effects, CashFlowPlacement::NON_CASH, $totals['non_cash'], $operating);
         $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::WORKING_CAPITAL), $effects, CashFlowPlacement::WORKING_CAPITAL, $totals['working_capital'], $operating);
-        $lines[] = StatementLine::make('total:cf_operating', StatementLine::TOTAL, __('report.finance.statement.total.cf_operating'), $totals['operating']);
-        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::INVESTING), $effects, CashFlowPlacement::INVESTING, $totals['investing']);
+        $lines[]  = StatementLine::make('total:cf_operating', StatementLine::TOTAL, __('report.finance.statement.total.cf_operating'), $totals['operating']);
+        $proceeds = $this->hasValue($disposalProceeds)
+            ? [StatementLine::make('virtual:cf_disposal_proceeds', StatementLine::VIRTUAL, __('report.finance.statement.virtual.cf_disposal_proceeds'), $disposalProceeds, 'section:' . CashFlowPlacement::INVESTING, 1)]
+            : [];
+        $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::INVESTING), $effects, CashFlowPlacement::INVESTING, $totals['investing'], extra: $proceeds);
         $this->appendCashGroup($lines, $accounts, $listed($effects, CashFlowPlacement::FINANCING), $effects, CashFlowPlacement::FINANCING, $totals['financing']);
         $lines[] = $this->resultLine('cf_activities', $totals['activities']);
+        if ($this->hasValue($fxEffect)) {
+            $lines[] = $this->resultLine('cf_fx_effect', $fxEffect);
+        }
         // Tampil juga bila perubahan akun-akunnya saling meniadakan: tidak ada yang disembunyikan.
         if ($causes !== [] || $unbalanced || $this->hasValue($totals['unclassified'])) {
             $extra = $unbalanced

@@ -399,11 +399,12 @@ return [
         ],
         'cash_flow' => [
             'title'         => 'Cash Flow',
-            'basic_version' => 'Basic indirect-method version with a general layout. The figures depend on the cash flow category users set in the chart of accounts; the format will be adjusted by an accountant. A positive figure adds cash. Activities show the net change of account balances, not gross receipts and payments. Asset sales are not separated yet: the gain or loss on disposal still sits in operating activities, and the investing figures are not the cash received from selling assets.',
+            'basic_version' => 'Basic indirect-method version with a general layout. The figures depend on the cash flow category users set in the chart of accounts; the format will be adjusted by an accountant. A positive figure adds cash. Activities show the net change of account balances, not gross receipts and payments. Proceeds from selling assets are shown as Proceeds from Asset Disposal in investing activities (the recognized selling price), and the gain or loss on disposal is taken out of operating activities. If the receivable for an asset sale is still unpaid at the end of the range, the investing figure is larger than the cash actually received and the operating figure is smaller by that receivable. The effect of exchange rate changes on cash and cash equivalents (revaluation of foreign-currency cash and bank accounts) is shown separately, outside the three activities.',
             'kpi'           => [
                 'operating'    => 'Cash from Operating Activities',
                 'investing'    => 'Cash from Investing Activities',
                 'financing'    => 'Cash from Financing Activities',
+                'fx_effect'    => 'Effect of Exchange Rates on Cash',
                 'unclassified' => 'Unclassified',
                 'cash_change'  => 'Change in Cash Balance',
                 'cash_opening' => 'Opening Cash Balance',
@@ -451,6 +452,7 @@ return [
             ],
             'result' => [
                 'cf_activities'      => 'Change in Cash by the Three Activities',
+                'cf_fx_effect'       => 'Effect of Exchange Rate Changes on Cash and Cash Equivalents',
                 'cf_cash_change'     => 'Change in Cash and Cash Equivalents',
                 'gross_profit'       => 'Gross Profit',
                 'net_profit'         => 'Net Profit (Loss)',
@@ -458,12 +460,15 @@ return [
                 'difference'         => 'Difference (Assets - Liabilities - Equity)',
             ],
             'virtual' => [
-                'cf_net_profit'       => 'Net Profit (Loss) for the Period',
-                'cf_imbalance'        => 'Unbalanced journals (debit-credit difference)',
-                'cf_imbalance_branch' => 'Unbalanced journals (debit-credit difference), possibly including journals across branches',
-                'current_earnings'    => 'Current Year Earnings',
-                'retained_earnings'   => 'Unclosed Retained Earnings',
-                'unsplit_earnings'    => 'Unclosed Earnings (cannot be split by year)',
+                'cf_net_profit'        => 'Net Profit (Loss) for the Period',
+                'cf_disposal_gain'     => 'Less: Gain (Loss) on Asset Disposal',
+                'cf_fx_adjustment'     => 'Less: Unrealized Exchange Difference on Cash and Cash Equivalents',
+                'cf_disposal_proceeds' => 'Proceeds from Asset Disposal',
+                'cf_imbalance'         => 'Unbalanced journals (debit-credit difference)',
+                'cf_imbalance_branch'  => 'Unbalanced journals (debit-credit difference), possibly including journals across branches',
+                'current_earnings'     => 'Current Year Earnings',
+                'retained_earnings'    => 'Unclosed Retained Earnings',
+                'unsplit_earnings'     => 'Unclosed Earnings (cannot be split by year)',
             ],
             'period' => [
                 'between' => ':from to :to',

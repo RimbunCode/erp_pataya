@@ -5,6 +5,7 @@ namespace App\Services\Report\Finance;
 use App\Services\Finances\Ledger\AccountBalanceBucket;
 use App\Services\Finances\Ledger\BalanceProjectionStatus;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
@@ -22,8 +23,10 @@ use Illuminate\Support\Facades\DB;
  * cabang pengguna TIDAK diterapkan di sini: pemanggil memberi cabang efektif (lihat `FinanceBranchScope`).
  */
 final class BalanceReader {
-    private const VIEW  = 'report_ledger_line_view';
-    private const TABLE = 'account_balances';
+    public const JOURNAL_DISPOSAL    = 'disposal';
+    public const JOURNAL_REVALUATION = 'revaluation';
+    private const VIEW               = 'report_ledger_line_view';
+    private const TABLE              = 'account_balances';
 
     public function __construct(
         private readonly BalanceProjectionStatus $status,
@@ -76,6 +79,54 @@ final class BalanceReader {
 
             return $this->present($totals, $excludeClosing);
         });
+    }
+
+    /**
+     * Mutasi (debit - kredit) per akun pada rentang, hanya dari baris jurnal jenis tertentu (Finance Fase 5, Task 6.4:
+     * penyajian ulang Arus Kas). Batas tanggal, cabang, status jurnal, baris terhapus, dan jurnal legacy tak seimbang
+     * sama persis dengan `trialBalance()`, sehingga hasilnya selalu bagian dari mutasi yang sama.
+     *
+     * - `JOURNAL_DISPOSAL`: jurnal pelepasan aset (kunci posting memuat `:disposal:`, termasuk pembaliknya).
+     * - `JOURNAL_REVALUATION`: jurnal revaluasi unrealized FX dan pembaliknya (`journals.is_revaluation`).
+     *
+     * @param  self::JOURNAL_*  $kind
+     * @param  list<string>|null  $accountIds  null = semua akun
+     * @return array<string, BigDecimal> account_id => mutasi bertanda; akun bernilai nol tidak ikut
+     */
+    public function journalMovements(DateRange $range, ?string $branchId, bool $includeLegacyUnbalanced, string $kind, ?array $accountIds = null): array {
+        if ($accountIds === []) {
+            return [];
+        }
+
+        $timezone = $this->periods->companyTimezone();
+        $start    = $range->from === null ? null : $this->periods->storageDayStart($range->from, 0, $timezone);
+        $end      = $range->to === null ? null : $this->periods->storageDayStart($range->to, 1, $timezone);
+
+        $rows = DB::table('journals as j')
+            ->join('general_ledgers as gl', 'gl.journal_id', '=', 'j.id')
+            ->join('accounts as a', 'a.id', '=', 'gl.account_id')
+            ->whereIn('j.status', ['posted', 'reversed'])
+            ->whereNull('gl.deleted_at')
+            ->when($kind === self::JOURNAL_DISPOSAL, fn (Builder $query) => $query->where('j.posting_key', 'like', '%:' . AssetDisposalRule::PURPOSE_PREFIX . ':%'))
+            ->when($kind === self::JOURNAL_REVALUATION, fn (Builder $query) => $query->where('j.is_revaluation', 1))
+            ->when($end !== null, fn (Builder $query) => $query->where('gl.transaction_date', '<', $end))
+            ->when($start !== null, fn (Builder $query) => $query->where('gl.transaction_date', '>=', $start))
+            ->when($branchId !== null, fn (Builder $query) => $query->where('gl.branch_id', $branchId))
+            ->when($accountIds !== null, fn (Builder $query) => $query->whereIn('gl.account_id', $accountIds))
+            ->when(! $includeLegacyUnbalanced, fn (Builder $query) => $query->where('j.legacy_unbalanced', 0))
+            ->selectRaw('gl.account_id as account_id, SUM(gl.debit) as debit, SUM(gl.credit) as credit')
+            ->groupBy('gl.account_id')
+            ->get();
+
+        $movements = [];
+        foreach ($rows as $row) {
+            $movement = AccountBalanceBucket::amount($row->debit)->minus(AccountBalanceBucket::amount($row->credit));
+            if (! $movement->isZero()) {
+                $movements[(string) $row->account_id] = $movement;
+            }
+        }
+
+        return $movements;
     }
 
     /**
