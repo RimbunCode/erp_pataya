@@ -276,7 +276,7 @@ Peran baru di `AccountRole`: `unrealized_fx_gain`, `unrealized_fx_loss`, `retain
 - **Property:** P-1 (matriks acak), P-5/P-7 dataset acak (seed tetap), P-9 injeksi kegagalan.
 - **Regresi:** semua test Fase 0–5, `tests/Feature/Report/*`.
 - **Frontend:** halaman Tutup Periode (checklist, aksi sesuai izin/status, konfirmasi, riwayat), Revaluasi (preview/post), Tutup Tahun, `.rtl.test.jsx`.
-- **Staging (manual):** satu siklus tutup bulan penuh bersama akuntan (checklist → revaluasi → soft close → hard close → buka kembali → tutup lagi); satu simulasi tutup tahun pada salinan data.
+- **Siklus tutup bulan:** terbukti di kode oleh `PeriodCloseCycleTest` (kurs closing → revaluasi → pemeriksaan → soft close → jurnal baru membuat putaran kedaluwarsa → pemeriksaan ulang → hard close → buka kembali → tutup lagi). **Staging (manual, PRD 18.6 butir 7):** urutan yang sama bersama akuntan; satu simulasi tutup tahun pada salinan data.
 
 ## Rollout
 

@@ -326,6 +326,7 @@ Dasar rujukan, dengan tingkat keyakinan: Odoo 17 `account` memiliki beberapa tan
 - Satu siklus tutup bulan di staging bersama akuntan (Task 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
 - Ide lanjutan (belum dikerjakan): check "rekonsiliasi bank selesai" menunggu modul rekonsiliasi bank (tidak ada di kode); setting untuk menjadikan `suspense_balance` blocking bila akuntan menginginkannya.
 - Pembahasan akuntan atas kunci masa pajak (Requirement 11): apakah pembetulan SPT sebaiknya memakai kunci mundur dengan alasan (saat ini) atau jalur khusus; belum ada keluhan, dicatat sebagai bahan staging.
+- Siklus tutup bulan terbukti di tes otomatis (`PeriodCloseCycleTest`, urutan: kurs closing → revaluasi → pemeriksaan → soft close → hard close); satu siklus di staging bersama akuntan (Task 7, PRD 18.6 butir 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
 
 ### Catatan rilis (perubahan perilaku produksi)
 
