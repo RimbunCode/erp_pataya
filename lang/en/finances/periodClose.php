@@ -219,6 +219,12 @@ return [
             'pass' => 'No legacy unbalanced journal is dated in the period.',
             'warn' => ':count legacy unbalanced journal(s) are dated in the period.',
         ],
+        'suspense_balance' => [
+            'name'    => 'Suspense account balance',
+            'pass'    => 'The suspense account balance is zero at the end of the period.',
+            'warn'    => 'The suspense account still has a balance at the end of the period; classify its transactions to the proper accounts.',
+            'skipped' => 'Skipped: the Suspense Account role is not mapped. Map it on the Posting Profile page (role "suspense") if the company uses a suspense account.',
+        ],
     ],
 
     'errors' => [

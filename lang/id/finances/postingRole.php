@@ -34,6 +34,7 @@ return [
         'unrealized_fx_gain'            => 'Untung Selisih Kurs Belum Terealisasi',
         'unrealized_fx_loss'            => 'Rugi Selisih Kurs Belum Terealisasi',
         'retained_earnings'             => 'Laba Ditahan',
+        'suspense'                      => 'Akun Penampung',
     ],
     // Peran khusus dokumen (dipilih pengguna pada dokumen, bukan dipetakan di profil).
     'document_roles' => [

@@ -34,6 +34,7 @@ return [
         'unrealized_fx_gain'            => 'Unrealized FX Gain',
         'unrealized_fx_loss'            => 'Unrealized FX Loss',
         'retained_earnings'             => 'Retained Earnings',
+        'suspense'                      => 'Suspense Account',
     ],
     // Document-specific roles (chosen by the user on the document, not mapped in the profile).
     'document_roles' => [

@@ -219,6 +219,12 @@ return [
             'pass' => 'Tidak ada jurnal lama tak seimbang yang bertanggal di periode ini.',
             'warn' => ':count jurnal lama tak seimbang bertanggal di periode ini.',
         ],
+        'suspense_balance' => [
+            'name'    => 'Saldo akun penampung',
+            'pass'    => 'Saldo akun penampung nol pada akhir periode ini.',
+            'warn'    => 'Akun penampung masih bersaldo pada akhir periode ini; klasifikasikan transaksinya ke akun yang sebenarnya.',
+            'skipped' => 'Dilewati: peran Akun Penampung belum dipetakan. Petakan di halaman Posting Profile (peran "suspense") bila perusahaan memakai akun penampung.',
+        ],
     ],
 
     'errors' => [

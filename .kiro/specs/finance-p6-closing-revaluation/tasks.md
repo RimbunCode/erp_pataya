@@ -227,6 +227,12 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
     - Batas yang diketahui (Requirement 11.8): jurnal sebelum cutover pemisahan baris pajak tidak memuat akun PPN; peran PPN kustom pada versi aturan pajak dan PPh tidak dihitung; tidak ada pra-pemeriksaan pada tombol approve (penolakan datang dari posting jurnal); metode lama `assignTaxInvoice` dan `recordTaxInvoice` tidak dijaga.
     - _Requirements: 11.1–11.8_
 
+- [x] 13. (Tugas lanjutan, ditambahkan 14 Desember 2026; keputusan pemilik produk U-6-48 dan U-6-49) Pemeriksaan akun penampung saat tutup bulan (Requirement 12)
+  - [x] 13.1 Peran `suspense` pada `AccountRole` (lang `id` dan `en`); `SuspenseBalanceCheck` (warning, dilewati bila peran belum dipetakan) didaftarkan di `config/finance.php`; pesan `finances/periodClose.checks.suspense_balance`
+  - [x]* 13.2 Write tests (`PeriodCloseChecksTest`): lulus saat saldo nol, peringatan dengan sisi dan tautan saat tidak nol, dilewati saat belum dipetakan atau hanya pada profil draft, kumulatif sampai akhir periode, tidak memblokir gerbang, terdaftar di config dan punya terjemahan; `AccountRoleTest` memuat peran baru
+    - Ide lanjutan yang sengaja tidak dikerjakan: check "rekonsiliasi bank selesai" (modul rekonsiliasi bank tidak ada), setting untuk menjadikan check ini blocking.
+    - _Requirements: 12.1–12.6_
+
 ## Catatan
 
 - Jangan mengaktifkan `finance_enforce_fiscal_period` di produksi sebelum periode historis terisi dan staging berhasil satu siklus (D-21 sudah diputuskan dan dicatat di decision log, 6 Desember 2026).
