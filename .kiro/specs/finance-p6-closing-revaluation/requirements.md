@@ -287,7 +287,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 
 - ~~Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur.~~ **Ditutup 11 Desember 2026** (pemilik produk, U-FP-3 spek `finance-tax-invoice-issue`): tanggal dipilih pengguna, bawaan tanggal faktur, tidak sebelum tanggal faktur dan tidak di masa depan; tanggal pengganti U-FP-18 menunggu akuntan di spek itu.
 - Hanya U-6-17 yang ditunda (tabel "Ditunda" di atas): `StockValuationCheck` (warning opsional) belum dibuat dan butuh pemetaan akun persediaan per cabang. Usulan lain (U-6-27, 28, 29, 31, 32, 34, 35, 36) sudah diputuskan pemilik produk pada 12 Desember 2026 (tabel "Diputuskan 12 Desember 2026"); catatan penutupan program ada di `docs/prd/finance-engine-prd.md` Bagian 18.
-- Satu siklus tutup bulan di staging bersama akuntan (Task 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
+- Siklus tutup bulan terbukti di tes otomatis (`PeriodCloseCycleTest`, urutan: kurs closing → revaluasi → pemeriksaan → soft close → hard close); satu siklus di staging bersama akuntan (Task 7, PRD 18.6 butir 7) belum dilakukan; penegakan periode tetap `false` di produksi sampai itu selesai.
 
 ### Catatan rilis (perubahan perilaku produksi)
 
