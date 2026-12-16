@@ -5,6 +5,7 @@ namespace App\Services\Finances\TaxInvoice;
 use App\Events\Core\AuditableModelSaved;
 use App\Models\Finances\PurchaseInvoice;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Tax\TaxPeriodLockService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +39,10 @@ class PurchaseInvoiceTaxInvoiceService {
                 if (! TaxInvoiceRules::isPostApproval((array) $locked->status)) {
                     throw ValidationException::withMessages(['tax_invoice' => __('finances/taxInvoice.errors.status_not_allowed')]);
                 }
+                // Tanggal baru dan tanggal Faktur Pajak Masukan yang sudah tercatat (diubah) tidak boleh berada pada masa terkunci.
+                $taxLock = app(TaxPeriodLockService::class);
+                $taxLock->assertTaxInvoiceDateOpen($day);
+                $taxLock->assertStoredDateOpen(empty($locked->tax_invoice_serial_number) ? null : $locked->tax_invoice_date);
                 if ($this->serialUsedByOther($locked, $serial)) {
                     throw TaxInvoiceRules::duplicateSerial();
                 }

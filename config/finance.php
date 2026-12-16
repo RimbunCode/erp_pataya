@@ -10,6 +10,7 @@ use App\Services\Finances\Closing\Checks\PostingQueueCheck;
 use App\Services\Finances\Closing\Checks\PreviousPeriodsClosedCheck;
 use App\Services\Finances\Closing\Checks\RevaluationReversalPendingCheck;
 use App\Services\Finances\Closing\Checks\SubledgerCheck;
+use App\Services\Finances\Closing\Checks\SuspenseBalanceCheck;
 use App\Services\Finances\Closing\Checks\TrialBalanceCheck;
 use App\Services\Finances\Closing\Checks\UnclassifiedTaxCheck;
 
@@ -84,6 +85,7 @@ return [
             PendingDocumentsCheck::class,
             UnclassifiedTaxCheck::class,
             LegacyUnbalancedCheck::class,
+            SuspenseBalanceCheck::class,
         ],
         'deferrable_for_soft_close' => ['fx_revaluation_posted', 'previous_periods_closed'],
         'sample_limit'              => 20,

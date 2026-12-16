@@ -2,6 +2,7 @@
 use App\Console\Commands\Feature;
 use App\Console\Commands\ModelCacheCommand;
 use App\Exceptions\Core\NoUsableBranchException;
+use App\Exceptions\Finances\TaxPeriodLockedException;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureUserHasUsableBranch;
@@ -16,6 +17,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -92,6 +94,10 @@ return Application::configure(dirname(__DIR__))
         ModelCacheCommand::class,
     ])
     ->withExceptions(function (Exceptions $exceptions) {
+        // Kunci masa pajak PPN (Finance Fase 6, Requirement 11.7): penolakan posting jurnal berakun PPN yang keluar dari approve
+        // atau pembatalan dokumen menjadi galat validasi dengan pesan jelas, bukan halaman 500. Hanya exception ini; penolakan
+        // periode lain (`ClosedPeriodException`) tidak berubah.
+        $exceptions->map(TaxPeriodLockedException::class, fn (TaxPeriodLockedException $e): ValidationException => ValidationException::withMessages(['date' => $e->getMessage()]));
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (
                 config('app.debug')

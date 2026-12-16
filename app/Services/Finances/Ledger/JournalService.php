@@ -18,6 +18,7 @@ use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Currency\Decimal;
+use App\Services\Finances\Tax\TaxPeriodLockService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
@@ -94,6 +95,11 @@ final class JournalService {
             $period = $enforcePeriod
                 ? $this->periods->assertCanPost($draft->transactionDate, Auth::user(), $draft, lockForShare: true)
                 : $this->periods->resolve($draft->transactionDate);
+
+            // Kunci masa pajak PPN (Fase 6, Requirement 11.3): jurnal berakun peran PPN pada atau sebelum tanggal kunci ditolak.
+            if ($enforcePeriod) {
+                app(TaxPeriodLockService::class)->assertJournalMayPost($draft->transactionDate, $normalized);
+            }
 
             $journal = $this->insertJournal($draft, $normalized, $currencyCode, $period);
             $lines   = $this->insertLines($draft, $normalized, $journal);

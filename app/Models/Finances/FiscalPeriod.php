@@ -52,7 +52,7 @@ class FiscalPeriod extends Model {
      * @return string[]
      */
     protected static function extraPermissions(): array {
-        return ['close_period', 'hard_close_period', 'reopen_period', 'post_in_soft_closed', 'override_close_warning'];
+        return ['close_period', 'hard_close_period', 'reopen_period', 'post_in_soft_closed', 'override_close_warning', 'lock_tax_period'];
     }
 
     protected $configColumns = [

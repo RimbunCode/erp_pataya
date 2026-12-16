@@ -218,6 +218,21 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
   - [x] 11.3 Tanggal Faktur Pajak (`tax_invoice_date`): tetap saat nomor faktur diberikan atau mengikuti tanggal faktur **pertanyaan DITUTUP 11 Desember 2026 (disetujui pemilik produk, U-FP-3 spek `finance-tax-invoice-issue`):** tanggal dipilih pengguna, bawaan tanggal faktur, tidak sebelum tanggal faktur dan tidak di masa depan; implementasinya di spek itu, bukan di Fase 6. Tanggal pengganti: U-FP-18 (akuntan)
     - _Requirements: 9.1_
 
+- [x] 12. (Tugas lanjutan, ditambahkan 14 Desember 2026; keputusan pemilik produk U-6-46 dan U-6-47) Kunci masa pajak PPN (Requirement 11)
+  - [x] 12.1 Skema: `finance_settings.tax_lock_date` (date nullable) dan tabel `tax_lock_changes` (migration `2026_12_14_100001`, SQLite dan MySQL); izin `lock_tax_period` pada `FiscalPeriod`; log audit `tax_lock_changed`
+  - [x] 12.2 `TaxPeriodLockService`: pembacaan kunci, penegakan mengikuti `finance_enforce_fiscal_period`, `change()` (izin dari peran database, alasan wajib saat mundur atau melepas, tanggal masa depan ditolak, riwayat dan audit)
+  - [x] 12.3 Titik penegakan: aksi Faktur Pajak (`SalesInvoiceTaxInvoiceService::record/markCanceled/recordReplacement`, `PurchaseInvoiceTaxInvoiceService::record`, `PurchaseInvoiceService::cancel`) dan `JournalService::post()` untuk akun peran `tax_output`/`tax_input` (`TaxPeriodLockedException`)
+  - [x] 12.4 Antarmuka: bagian "Kunci Masa Pajak PPN" pada halaman Periode Fiskal (rute `fiscalPeriods.taxLock`, izin `lock_tax_period`, peringatan bila penegakan nonaktif, riwayat); terjemahan `finances/taxLock` (id dan en)
+  - [x]* 12.5 Write tests: `TaxPeriodLockTest` (15 tes: ditolak <= kunci, lolos > kunci, sakelar nonaktif dan kunci kosong tidak menegakkan, izin, riwayat dan audit, alasan wajib saat mundur, jurnal berakun PPN, akun hanya di profil draft), `TaxLockControllerTest` (6 tes), `TaxPeriodLockDocumentTest` (6 tes: approve Sales Invoice ber-PPN pada masa terkunci digulung dengan galat validasi, posting dan jurnal pembalik <= dan > kunci, akun PPN lewat `posting_profile_rules`), `Index.rtl.test.jsx` (3 tes baru)
+    - Batas yang diketahui (Requirement 11.8): jurnal sebelum cutover pemisahan baris pajak tidak memuat akun PPN; peran PPN kustom pada versi aturan pajak dan PPh tidak dihitung; tidak ada pra-pemeriksaan pada tombol approve (penolakan datang dari posting jurnal); metode lama `assignTaxInvoice` dan `recordTaxInvoice` tidak dijaga.
+    - _Requirements: 11.1–11.8_
+
+- [x] 13. (Tugas lanjutan, ditambahkan 14 Desember 2026; keputusan pemilik produk U-6-48 dan U-6-49) Pemeriksaan akun penampung saat tutup bulan (Requirement 12)
+  - [x] 13.1 Peran `suspense` pada `AccountRole` (lang `id` dan `en`); `SuspenseBalanceCheck` (warning, dilewati bila peran belum dipetakan) didaftarkan di `config/finance.php`; pesan `finances/periodClose.checks.suspense_balance`
+  - [x]* 13.2 Write tests (`PeriodCloseChecksTest`): lulus saat saldo nol, peringatan dengan sisi dan tautan saat tidak nol, dilewati saat belum dipetakan atau hanya pada profil draft, kumulatif sampai akhir periode, tidak memblokir gerbang, terdaftar di config dan punya terjemahan; `AccountRoleTest` memuat peran baru
+    - Ide lanjutan yang sengaja tidak dikerjakan: check "rekonsiliasi bank selesai" (modul rekonsiliasi bank tidak ada), setting untuk menjadikan check ini blocking.
+    - _Requirements: 12.1–12.6_
+
 ## Catatan
 
 - Jangan mengaktifkan `finance_enforce_fiscal_period` di produksi sebelum periode historis terisi dan staging berhasil satu siklus (D-21 sudah diputuskan dan dicatat di decision log, 6 Desember 2026).

@@ -118,9 +118,9 @@ class PeriodCloseServiceTest extends TestCase {
 
         $items = $run->items()->get()->keyBy('check_key');
         $this->assertSame(array_map(fn (string $class) => app($class)->key(), config('finance.closing.checks')), $this->service->orderedItems($run)->pluck('check_key')->all(), 'Urutan mengikuti konfigurasi.');
-        $this->assertCount(12, $items);
+        $this->assertCount(13, $items);
         $this->assertSame(9, $items->where('severity', 'blocking')->count());
-        $this->assertSame(3, $items->where('severity', 'warning')->count());
+        $this->assertSame(4, $items->where('severity', 'warning')->count());
         $this->assertSame(['pass'], $items->pluck('status')->unique()->values()->all());
         $this->assertSame(0, $items->where('overridden', true)->count());
         $this->assertSame($run->id, $this->service->latestRun($this->period())->id);
