@@ -270,6 +270,23 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame(['3800.0000', '-400.0000'], [$moved['virtual:cf_disposal_proceeds'], $moved['virtual:cf_disposal_gain']]);
     }
 
+    /** Per kolom: kolom utama disajikan ulang, kolom pembanding dilewati karena akun pelepasannya belum berkategori. */
+    public function test_the_disposal_is_decided_per_column_when_comparing(): void {
+        AssetCategoryAccount::factory()->create([
+            'branch_id'                           => $this->branch->id,
+            'fixed_asset_account_id'              => $this->coa['1241']->id,
+            'accumulated_depreciation_account_id' => $this->coa['1120']->id,
+            'gain_loss_disposal_account_id'       => $this->coa['4310']->id,
+        ]);
+        $this->journal('2025-06-01', ['1211' => 100, '1241' => -100], postingKey: 'asset:golden-3:disposal:3');
+        $this->categorize(['kosong' => ['1241'], 'operating' => ['1231', '2211', '2310']]);
+
+        $props = $this->cashFlow(self::FIRST_QUARTER + ['compare_from' => '2025-01-01', 'compare_to' => '2025-12-31']);
+
+        $this->assertSame('3800.0000', $this->cashRows($props)['virtual:cf_disposal_proceeds']);
+        $this->assertSame('0.0000', $this->cashRows($props, 'comparative')['virtual:cf_disposal_proceeds']);
+    }
+
     public function test_an_account_set_to_none_is_shown_as_unclassified_but_not_as_uncategorized(): void {
         $this->categorize(['none' => ['1110'], 'investing' => []]);
 

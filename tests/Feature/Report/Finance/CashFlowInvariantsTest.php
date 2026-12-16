@@ -240,6 +240,11 @@ class CashFlowInvariantsTest extends TestCase {
         $kpi = fn (string $from, string $to): array => array_column($this->actingWithAccess([GeneralLedger::class])->reportProps('reports.cashFlow', ['date_from' => $from, 'date_to' => $to, 'compare_from' => '', 'compare_to' => ''])['kpi'], 'value', 'key');
         $this->assertSame('60.0000', $kpi('2026-01-01', '2026-01-31')['fx_effect']);
         $this->assertArrayNotHasKey('fx_effect', $kpi('2026-01-01', '2026-02-28'));
+        // Label KPI terpasang (bukan kunci mentah) pada CSV, id dan en.
+        $csv = $this->downloadCsv('cash_flow', ['date_from' => '2026-01-01', 'date_to' => '2026-01-31']);
+        $this->assertStringContainsString(__('report.finance.cash_flow.kpi.fx_effect'), $csv);
+        $this->assertStringNotContainsString('report.finance.cash_flow.kpi.fx_effect', $csv);
+        $this->assertSame('Effect of Exchange Rates on Cash', __('report.finance.cash_flow.kpi.fx_effect', [], 'en'));
 
         $february = $this->cashFlow(['date_from' => '2026-02-01', 'date_to' => '2026-02-28']);
         $this->assertSame(['-90.0000', '60.0000', '-60.0000', '400.0000', '340.0000'], [
