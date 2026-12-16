@@ -2,7 +2,7 @@
 
 ## Overview
 
-Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); yang terbuka hanya U-FP-18 (tanggal dan nomor Faktur Pajak pengganti, untuk akuntan). Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026; Task 0.2 menunggu akuntan.
+Finance Fase 5 Task 16. Keputusan pemilik produk 11 Desember 2026: buat. U-FP-1 sampai U-FP-17 diputuskan pemilik produk 11 Desember 2026 (lihat `requirements.md`); U-FP-18 (tanggal dan nomor Faktur Pajak pengganti) ditutup 14 Desember 2026 (Task 0.2, 9); U-FP-19 (masa pajak pengganti lintas amend) juga ditutup 14 Desember 2026: dibiarkan. Putaran 1 tahap A (backend, Task 1, 2, 4) dan tahap B (layar, Task 3) selesai 11 Desember 2026.
 
 Urutan pengerjaan:
 
@@ -25,14 +25,14 @@ Urutan pengerjaan:
 
 - [x] 0. Keputusan pemilik produk
   - [x] 0.1 U-FP-1 sampai U-FP-17 diputuskan 11 Desember 2026 (jawaban langsung di chat; disetujui pemilik produk): U-FP-2 nomor diketik dari Coretax, U-FP-7 dan U-FP-8 mengikuti mekanisme Coretax (aksi tandai dibatalkan dan catat pengganti), U-FP-14 cabang aktif, sisanya sesuai rekomendasi. Dicatat di `requirements.md`, `design.md`, dan `docs/prd/finance-decision-log.md`; Fase 6 Task 11.3 dan PRD 18.5 butir 2 ditutup lewat U-FP-3
-  - [ ] 0.2 U-FP-18 (tanggal dan nomor Faktur Pajak pengganti): tanyakan ke akuntan/konsultan pajak; sampai dijawab dipakai rekomendasi A. Catat jawabannya dan ubah Task 1.3 bila berbeda. Tetap terbuka: U-FP-18 untuk akuntan dialihkan ke daftar periksa pascadeploy PRD 18.6 butir 8 (13 Desember 2026)
+  - [x] 0.2 U-FP-18 (tanggal dan nomor Faktur Pajak pengganti): **diputuskan 14 Desember 2026** oleh pemilik produk berdasarkan rujukan PER-11/PJ/2025 (sumber sekunder; teks resmi tidak dibaca langsung) dan Odoo 17 (lihat `requirements.md`, "Keputusan U-FP-18"); diimplementasikan di Task 9. Butir daftar periksa pascadeploy PRD 18.6 butir 8 untuk akuntan tidak lagi menghalangi; PRD disunting pemilik produk sendiri
 
 - [x] 1. Backend Sales Invoice: Faktur Pajak keluaran
   - [x] 1.1 Migration dan model `sales_invoice_tax_invoices` (`SalesInvoiceTaxInvoice`), relasi dari `SalesInvoice`; konstanta status pasca-persetujuan di satu tempat bersama dengan `TaxSummaryBuilder` (perilaku Rekap tidak berubah)
     - _Requirements: 1.4, 3.2, 4.2, 4.5_
   - [x] 1.2 `SalesInvoiceTaxInvoiceService::record()`: kunci baris, cabang aktif, syarat status/retur/sudah tercatat, batas tanggal, normalisasi dan format nomor, keunikan (riwayat dan kolom faktur termasuk soft-delete, tangkap pelanggaran unik), nilai dari `TaxInvoiceAmounts`, PPN 0 kecuali 07/08, tulis riwayat dan kolom lewat query builder, audit. Periksa apakah template judul command-search dan `HaveTransactionsSyncService` membaca kolom Faktur Pajak; bila ya, panggil sinkronisasinya manual. Docblock `assignTaxInvoice()`: tidak dipakai aplikasi (U-FP-2)
     - _Requirements: 1.1-1.8, 2.2-2.6, 3.1, 4.10, 4.11_ (U-FP-2, U-FP-3, U-FP-4, U-FP-5, U-FP-6, U-FP-16, U-FP-17)
-  - [x] 1.3 `markCanceled()` dan `recordReplacement()` (sasaran pada faktur sendiri atau rantai amend, kunci urut id, cabang kedua faktur, status riwayat dan tautan, kolom faktur asal dikosongkan, audit). Batas tanggal dan keunikan nomor pengganti mengikuti U-FP-18 (sementara rekomendasi A)
+  - [x] 1.3 `markCanceled()` dan `recordReplacement()` (sasaran pada faktur sendiri atau rantai amend, kunci urut id, cabang kedua faktur, status riwayat dan tautan, kolom faktur asal dikosongkan, audit). Batas tanggal pengganti mengikuti U-FP-18 (Task 9.1); keunikan nomor pengganti sama dengan nomor normal
     - _Requirements: 4.1-4.7, 4.12, 3.1, 3.2_ (U-FP-7, U-FP-8, U-FP-9, U-FP-18)
   - [x] 1.4 Izin `issue_tax_invoice`, `enforcePermission`, tiga request (bukan `BaseFormRequest`), tiga rute `POST` dengan parameter `{salesInvoice}`, aksi controller dengan flash; prop `taxInvoice` di `show()`. Periksa apakah peran bawaan mendapat izin baru otomatis; catat untuk catatan deploy
     - _Requirements: 2.1, 2.2, 2.7, 2.8, 6.1, 6.2_ (U-FP-1, U-FP-10, U-FP-14)
@@ -84,10 +84,20 @@ Urutan pengerjaan:
   - [x] 8.3 Catatan deploy: pemberian izin `issue_tax_invoice` dan `record_tax_invoice` ke peran yang membutuhkan; migration tabel riwayat
   - [x] 8.4 `graphify update .` bila alat tersedia (alat `graphify` tidak tersedia di lingkungan ini pada 13 Desember 2026; tidak dijalankan)
 
+- [x] 9. Aturan Faktur Pajak pengganti menurut keputusan U-FP-18 (14 Desember 2026)
+  - [x] 9.1 Tanggal pengganti: bawaan hari ini, batas bawah tanggal Faktur Pajak yang diganti, batas atas hari ini; request, service, prop panel, dialog, dan tes (batas tanggal faktur tidak berlaku)
+    - _Requirements: 4.12, 1.2_
+  - [x] 9.2 Peringatan nomor pengganti (fungsi murni `replacementSerialWarnings` dan tesnya, tampil di dialog pengganti tanpa menghalangi simpan) dan keterangan "sesudah status Amended"; kunci lang id/en
+    - _Requirements: 4.13, 4.14_
+  - [x] 9.3 Masa pajak: diperiksa di `TaxSummaryBuilder` (memakai tanggal faktur `date`, bukan `tax_invoice_date`); tidak diubah. Temuan lintas amend (U-FP-19) diputuskan 14 Desember 2026: dibiarkan, tanpa perubahan kode
+    - _Requirements: 7.2_
+  - [x] 9.4 Dokumen: `requirements.md`, `design.md`, `tasks.md`, `docs/prd/finance-decision-log.md` (PRD tidak disunting)
+
 ## Catatan
 
 - Fase 5 Task 15 (rekonsiliasi Faktur Pajak Masukan) tidak termasuk spek ini (U-FP-15).
 - File yang diubah dicatat per task saat selesai.
+- Task 9 (14 Desember 2026), berkas: `app/Services/Finances/TaxInvoice/TaxInvoiceRules.php`, `SalesInvoiceTaxInvoiceService.php`, `TaxInvoicePanel.php`, `app/Http/Requests/Finances/SalesTaxInvoiceRequest.php`, `SalesTaxInvoiceReplaceRequest.php`, `lang/id|en/finances/taxInvoice.php`, `resources/js/Pages/Finances/Components/TaxInvoice/TaxInvoiceDialog.jsx`, `replacementSerialWarnings.js` (+ `.test.js`), `TaxInvoiceDialog.rtl.test.jsx`, `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceCancelReplaceTest.php`, `TaxInvoicePanelTest.php`.
 
 ### Berkas yang diubah, tahap A (11 Desember 2026)
 

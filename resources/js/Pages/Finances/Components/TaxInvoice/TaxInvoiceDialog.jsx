@@ -15,6 +15,7 @@ import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 import InputError from "@/Components/InputError";
 import { formatAmount } from "./formatAmount";
+import { replacementSerialWarnings } from "./replacementSerialWarnings";
 
 const MODES = {
   record: { text: "record", withReason: false },
@@ -61,12 +62,27 @@ function DialogForm({ mode, url, data, onClose }) {
     tax_invoice_transaction_code:
       existing?.transaction_code ?? data.default_transaction_code ?? "01",
     tax_invoice_serial_number: existing?.serial_number ?? "",
-    tax_invoice_date: existing?.tax_invoice_date ?? data.default_date ?? "",
+    tax_invoice_date:
+      existing?.tax_invoice_date ??
+      (mode === "replace" ? data.replace_default_date : null) ??
+      data.default_date ??
+      "",
     ...(config.withReason ? { reason: "" } : {}),
   });
   const numberFormat = usePage().props.preferences?.default_number_format;
   const estimate = data.estimate;
   const target = data.replace_target;
+  const minDate =
+    mode === "replace"
+      ? (data.replace_min_date ?? data.min_date)
+      : data.min_date;
+  const serialWarnings =
+    mode === "replace" && target
+      ? replacementSerialWarnings(
+          form.data.tax_invoice_serial_number,
+          target.serial_number,
+        )
+      : [];
 
   const submit = (event) => {
     event.preventDefault();
@@ -93,6 +109,15 @@ function DialogForm({ mode, url, data, onClose }) {
                 serial: target.serial_number,
                 invoice: target.invoice_code,
               })}
+        </p>
+      )}
+
+      {mode === "replace" && (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="tax-invoice-replace-timing"
+        >
+          {t(`${base}.timing_note`)}
         </p>
       )}
 
@@ -168,6 +193,16 @@ function DialogForm({ mode, url, data, onClose }) {
         >
           {t("finances.taxInvoice.fields.serial_hint")}
         </p>
+        {serialWarnings.map((code) => (
+          <p
+            key={code}
+            role="note"
+            data-testid="tax-invoice-serial-warning"
+            className="text-sm text-amber-800 dark:text-amber-200"
+          >
+            {t(`${base}.warning_${code}`)}
+          </p>
+        ))}
         <InputError message={form.errors.tax_invoice_serial_number} />
       </div>
 
@@ -179,7 +214,7 @@ function DialogForm({ mode, url, data, onClose }) {
           id="tax-invoice-date"
           type="date"
           value={form.data.tax_invoice_date}
-          min={mode === "input" ? undefined : data.min_date}
+          min={mode === "input" ? undefined : minDate}
           max={data.max_date}
           required
           onChange={(event) =>

@@ -392,6 +392,53 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
         $this->assertSame(self::FIRST, $invoice->fresh()->tax_invoice_serial_number);
     }
 
+    public function test_the_replacement_date_is_bounded_by_the_replaced_tax_invoice_not_the_invoice_date(): void {
+        // Faktur bertanggal sebelum Faktur Pajak (5 Des): tanggal faktur bukan batas bawah pengganti (U-FP-18).
+        $invoice = $this->recorded();
+
+        $response = $this->replace($invoice, ['tax_invoice_date' => '2026-12-04'])->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_date');
+        $this->assertSame(__('finances/taxInvoice.errors.date_before_replaced', ['date' => '2026-12-05']), $response->json('errors.tax_invoice_date.0'));
+        $this->replace($invoice, ['tax_invoice_date' => '2026-12-12'])->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_date');
+        $this->assertSame('active', SalesInvoiceTaxInvoice::query()->sole()->status);
+
+        $this->replace($invoice, ['tax_invoice_date' => '2026-12-11'])->assertRedirect();
+        $this->assertSame('2026-12-11', SalesInvoiceTaxInvoice::query()->where('status', 'active')->sole()->tax_invoice_date->toDateString());
+    }
+
+    public function test_the_replacement_date_may_equal_the_replaced_date_and_the_service_enforces_the_same_bounds(): void {
+        $invoice = $this->recorded();
+
+        $this->replace($invoice, ['tax_invoice_date' => '2026-12-05'])->assertRedirect();
+
+        $service = app(SalesInvoiceTaxInvoiceService::class);
+        try {
+            $service->recordReplacement($invoice->fresh(), '01', '010.000-26.00000003', '2026-12-04');
+            $this->fail('Tanggal sebelum Faktur Pajak yang diganti harus ditolak service.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('tax_invoice_date', $e->errors());
+        }
+    }
+
+    public function test_the_creator_only_permission_does_not_reveal_the_date_of_a_target_made_by_someone_else(): void {
+        [$original, $revision] = $this->amendedPair(User::factory()->create()->id);
+
+        $response = $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true)
+            ->postJson(route('salesInvoices.taxInvoice.replace', $revision), ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-04'])
+            ->assertUnprocessable()->assertJsonValidationErrors('tax_invoice');
+
+        $response->assertJsonMissingValidationErrors('tax_invoice_date');
+        $this->assertStringNotContainsString('2026-12-05', $response->getContent());
+        $this->assertSame('active', SalesInvoiceTaxInvoice::query()->where('sales_invoice_id', $original->id)->sole()->status);
+    }
+
+    public function test_a_normal_tax_invoice_keeps_the_invoice_date_lower_bound(): void {
+        $invoice = $this->taxSalesInvoice();
+
+        $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'])->postJson(route('salesInvoices.taxInvoice.record', $invoice), [
+            'tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::FIRST, 'tax_invoice_date' => '2026-11-30',
+        ])->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_date');
+    }
+
     public function test_a_replacement_can_follow_a_replacement_and_the_chain_is_kept(): void {
         $invoice = $this->recorded();
         $this->replace($invoice)->assertRedirect();
