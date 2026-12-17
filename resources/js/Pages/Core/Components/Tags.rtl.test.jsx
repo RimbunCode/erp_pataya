@@ -277,6 +277,38 @@ describe("Tags", () => {
     );
   });
 
+  it("mode edit: tombol lepas tag disembunyikan bagi pengguna tanpa izin write, tampil bila punya", async () => {
+    const perm = (permissions) => ({
+      "App\\Models\\Doc": {
+        0: [{ only_creator: false, permissions }],
+      },
+    });
+    usePageMock.mockReturnValue({
+      props: {
+        tags: [{ id: 7, name: "tag-baca" }],
+        model: "App\\Models\\Doc",
+        permissions: perm({ select: true, read: true }),
+      },
+    });
+    const { unmount } = await render(<Tags />);
+    expect(
+      screen.getByText("tag-baca").closest("div").querySelector("button"),
+    ).toBeNull();
+    unmount();
+
+    usePageMock.mockReturnValue({
+      props: {
+        tags: [{ id: 7, name: "tag-tulis" }],
+        model: "App\\Models\\Doc",
+        permissions: perm({ select: true, read: true, write: true }),
+      },
+    });
+    await render(<Tags />);
+    expect(
+      screen.getByText("tag-tulis").closest("div").querySelector("button"),
+    ).not.toBeNull();
+  });
+
   it("mode create: klik X pada tag menghapus dari buffer via setData (bukan router.delete)", async () => {
     const user = userEvent.setup({ delay: null });
     const setData = vi.fn();

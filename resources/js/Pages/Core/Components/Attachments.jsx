@@ -13,6 +13,7 @@ import Link from "@/Components/Link";
 import LoadingIcon from "@/Components/LoadingIcon";
 import UploadDialog from "./UploadDialog";
 import { cn } from "@/lib/utils";
+import useCanDetach from "@/Hooks/useCanDetach";
 import { useFormPage } from "@/Pages/Core/FormPage";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -22,6 +23,7 @@ export default memo(function Attachments() {
   // Sidebar bisa dirender di luar FormPageContext → context bisa undefined,
   // fallback ke edit-mode (isCreate falsy).
   const { isCreate, data, setData } = useFormPage() ?? {};
+  const canDetach = useCanDetach(isCreate);
   const propAttachments = usePage().props.attachments;
   const bufferedFiles = data?.files ?? [];
   const attachments = isCreate
@@ -87,16 +89,18 @@ export default memo(function Attachments() {
                 </TooltipTrigger>
                 <TooltipContent align="start">{name}</TooltipContent>
               </Tooltip>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full p-0!"
-                onClick={() => {
-                  removeFile(id);
-                }}
-              >
-                <X />
-              </Button>
+              {canDetach && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-full p-0!"
+                  onClick={() => {
+                    removeFile(id);
+                  }}
+                >
+                  <X />
+                </Button>
+              )}
             </div>
           </li>
         ))}

@@ -9,6 +9,7 @@ import BadgeTodoType from "@/Components/BadgeTodoType";
 import { Button } from "@/Components/ui/button";
 import LoadingIcon from "@/Components/LoadingIcon";
 import { cn, generateRandom } from "@/lib/utils";
+import useCanDetach from "@/Hooks/useCanDetach";
 import { useFormPage } from "@/Pages/Core/FormPage";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -20,6 +21,7 @@ function AssignedTo() {
   // SidebarChildren bisa dirender di luar FormPageContext (sidebar FormPage),
   // jadi context bisa undefined → fallback ke edit-mode (isCreate falsy).
   const { isCreate, data, setData } = useFormPage() ?? {};
+  const canDetach = useCanDetach(isCreate);
   const bufferedAssignees = data?.buffered_assignees ?? [];
   // null = dialog tertutup, {} = mode tambah baru, {...item} = edit buffer item.
   const [dialogState, setDialogState] = useState(null);
@@ -114,7 +116,8 @@ function AssignedTo() {
       {assignees &&
         assignees.map((item) => {
           const { id, type, name, status, isLoading } = item;
-          const canRemove = status !== "closed" && status !== "canceled";
+          const canRemove =
+            canDetach && status !== "closed" && status !== "canceled";
 
           return (
             <li key={id}>

@@ -18,6 +18,7 @@ import QueryString from "qs";
 import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
+import useCanDetach from "@/Hooks/useCanDetach";
 import { useFormPage } from "@/Pages/Core/FormPage";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -30,6 +31,7 @@ function Tags() {
   // SidebarChildren bisa dirender di luar FormPageContext (sidebar FormPage),
   // jadi context bisa undefined → fallback ke edit-mode (isCreate falsy).
   const { isCreate, data, setData } = useFormPage() ?? {};
+  const canDetach = useCanDetach(isCreate);
   const bufferedTags = data?.buffered_tags ?? [];
   const [search, setSearch] = useState("");
   const [listTags, setListTags] = useState([]);
@@ -144,20 +146,22 @@ function Tags() {
             >
               {name}
             </Link>
-            <Button
-              variant="ghost"
-              className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"
-              size="icon"
-              onClick={() => {
-                if (!isLoading) removeTag(id);
-              }}
-            >
-              {isLoading ? (
-                <LoadingIcon className="size-4" />
-              ) : (
-                <X className="size-4!" />
-              )}
-            </Button>
+            {canDetach && (
+              <Button
+                variant="ghost"
+                className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"
+                size="icon"
+                onClick={() => {
+                  if (!isLoading) removeTag(id);
+                }}
+              >
+                {isLoading ? (
+                  <LoadingIcon className="size-4" />
+                ) : (
+                  <X className="size-4!" />
+                )}
+              </Button>
+            )}
           </div>
         ))}
     </div>
