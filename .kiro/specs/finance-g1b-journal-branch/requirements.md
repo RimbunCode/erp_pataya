@@ -167,7 +167,7 @@ Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember
 
 #### Acceptance Criteria
 
-1. THE pengisian cabang SHALL NOT mengubah akun, debit, kredit, pihak, kolom asing, kurs, versi aturan pajak, tanggal, periode fiskal, `posting_key`, jumlah jurnal, atau urutan baris jurnal mana pun, baik pada posting baru maupun backfill.
+1. THE pengisian cabang SHALL NOT mengubah akun, debit, kredit, pihak, kolom asing, kurs, versi aturan pajak, tanggal, periode fiskal, `posting_key`, jumlah jurnal, atau urutan baris jurnal mana pun, baik pada posting baru maupun backfill. Pengecualian (Requirement 9.1, dicatat 17 Desember 2026): pada revaluasi selisih kurs, baris laba/rugi lawan dipecah per cabang, sehingga yang dijaga adalah total per akun, bukan jumlah baris.
 2. THE laporan semua cabang (Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Umur, Buku Besar Pihak, Rekap Pajak) SHALL menghasilkan angka identik sebelum dan sesudah posting bercabang dan backfill.
 3. THE jumlah laporan per cabang atas semua cabang ditambah kelompok tanpa cabang SHALL sama dengan laporan semua cabang (sifat partisi), per akun dan per periode.
 4. THE setiap jurnal SHALL seimbang dalam setiap kelompok cabang barisnya.
@@ -268,7 +268,7 @@ Semua butir U-G1b-1 sampai U-G1b-18 **diputuskan pemilik produk pada 10 Desember
 #### Acceptance Criteria
 
 1. THE setiap jenis posting pada Requirement 2.1 SHALL punya test bahwa jurnalnya membawa cabang yang diharapkan, termasuk kasus cabang tak tentu (jurnal tetap terposting tanpa cabang).
-2. THE golden test per jenis posting SHALL membuktikan multiset (akun, debit, kredit, pihak, asing, kurs, versi pajak) identik dengan posting sebelum perubahan. Hanya cabang yang berbeda.
+2. THE golden test per jenis posting SHALL membuktikan multiset (akun, debit, kredit, pihak, asing, kurs, versi pajak) identik dengan posting setara tanpa cabang dokumen (skenario yang sama diposting dua kali). Hanya cabang yang berbeda. Diubah 17 Desember 2026 (pemilik produk, jawaban langsung di chat): pembanding semula "posting sebelum perubahan"/snapshot diganti posting setara tanpa cabang, karena sebelum G1b jurnal otomatis memang tanpa cabang sehingga keduanya setara; regresi yang mengubah kedua jalur sama-sama dijaga tes karakterisasi `Characterization/*`.
 3. THE property test SHALL membuktikan sifat partisi (Requirement 4.3) dan keseimbangan per kelompok cabang (Requirement 4.4) pada dataset acak yang mencampur cabang, dokumen tanpa cabang, pembalikan, void, dan alokasi lintas cabang.
 4. THE test backfill SHALL membuktikan:
    - dry-run tidak menulis apa pun;
