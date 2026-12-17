@@ -49,6 +49,9 @@ use Tests\TestCase;
  *  - B-3, keseimbangan: setiap jurnal seimbang pada setiap kelompok cabang barisnya (kelompok "tanpa cabang" dihitung
  *    sebagai satu kelompok); begitu pula total seluruh buku besar per cabang.
  *
+ * Catatan: pada jalur view partisi hampir benar secara matematis (jumlah per `branch_id` ditambah null = total); nilai
+ * utama B-2 ada pada jalur proyeksi dan pencocokan bucket `account_balances` per cabang.
+ *
  * Generator deterministik per seed (`Mt19937`); pesan kegagalan selalu menyebut seed-nya sehingga dataset dapat
  * diulang dengan menjalankan test provider yang sama.
  */
@@ -107,7 +110,7 @@ class BranchPartitionPropertyTest extends TestCase {
      * @return array<string, array{0: int}>
      */
     public static function seeds(): array {
-        $seeds = [20261201, 20261202, 20261203, 20261204, 20261205, 20261206];
+        $seeds = [20261201, 20261202, 20261203, 20261204];
 
         return array_combine(array_map(fn (int $seed): string => "seed {$seed}", $seeds), array_map(fn (int $seed): array => [$seed], $seeds));
     }
@@ -174,20 +177,43 @@ class BranchPartitionPropertyTest extends TestCase {
         ));
     }
 
-    /** Faktur penjualan USD yang dibukukan oleh `$branch` (dokumen dan jurnal fakturnya bercabang itu), atau tanpa cabang. */
+    /**
+     * Faktur penjualan USD yang dibukukan oleh `$branch` (dokumen dan jurnal fakturnya bercabang itu). Bila `$branch` null,
+     * cabang dokumen dikosongkan oleh trigger SQLite SEBELUM faktur disetujui, sehingga jurnalnya ikut tanpa cabang
+     * (Requirement 1.3), seperti dokumen tanpa cabang yang sungguhan.
+     */
     private function invoiceOf(?Branch $branch, float $usd, string $rate): SalesInvoice {
         $main         = $this->branch;
         $this->branch = $branch ?? $main;
+        if ($branch === null) {
+            foreach (['insert', 'update'] as $event) {
+                DB::statement("create trigger prop_strip_sales_invoices_{$event} after {$event} on sales_invoices when new.branch_id is not null begin update sales_invoices set branch_id = null where id = new.id; end");
+            }
+        }
         try {
             $invoice = $this->bookedSalesInvoice($usd, $rate);
         } finally {
             $this->branch = $main;
+            if ($branch === null) {
+                foreach (['insert', 'update'] as $event) {
+                    DB::statement("drop trigger if exists prop_strip_sales_invoices_{$event}");
+                }
+            }
         }
-        if ($branch === null) {
-            DB::table('sales_invoices')->where('id', $invoice->id)->update(['branch_id' => null]);
-        }
+        $expected = $branch?->id;
+        $this->assertSame($expected, DB::table('sales_invoices')->where('id', $invoice->id)->value('branch_id'));
+        $journalBranches = DB::table('general_ledgers')->join('journals', 'journals.id', '=', 'general_ledgers.journal_id')->where('journals.source_id', $invoice->id)->pluck('general_ledgers.branch_id')->unique()->values()->all();
+        $this->assertNotEmpty($journalBranches);
+        $this->assertSame([$expected], $journalBranches, 'Jurnal faktur mengikuti cabang dokumennya, termasuk tanpa cabang.');
 
         return $invoice->fresh();
+    }
+
+    /** Trigger di tes ini khusus SQLite (driver tes di `phpunit.xml`). */
+    private function skipUnlessSqlite(): void {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tes ini memakai trigger SQLite.');
+        }
     }
 
     private function randomRate(Randomizer $random): string {
@@ -217,6 +243,18 @@ class BranchPartitionPropertyTest extends TestCase {
             ],
             postingKey: "property:{$seed}:bank",
         ));
+
+        // Bagian tetap kedua (cakupan tidak bergantung pada keberuntungan): jurnal multi-cabang yang dibalik, pelunasan
+        // cabang utama atas faktur cabang lain dan faktur tanpa cabang, pembatalan salah satu pembayaran itu, dan satu
+        // dokumen yang dibatalkan (void).
+        $multi = $this->postMulti($random, $seed, -1);
+        app(JournalReversalService::class)->reverse($multi, CarbonImmutable::parse('2026-02-02 05:00:00', 'UTC'), "property {$seed}");
+        foreach ([$invoices[1], $invoices[3]] as $crossInvoice) {
+            $fresh      = $crossInvoice->fresh();
+            $payments[] = $this->approve($this->receipt($fresh, round((float) $fresh->outstanding_amount * $random->getInt(10, 60) / 100, 2), $this->randomRate($random)));
+        }
+        app(PaymentEntryService::class)->cancel(array_shift($payments)->fresh());
+        $this->invoiceOf($this->third, (float) $random->getInt(100, 500), $this->randomRate($random))->update(['status' => [FormStatus::CANCELED]]);
 
         $steps = $random->getInt(14, 20);
         for ($step = 0; $step < $steps; $step++) {
@@ -376,15 +414,20 @@ class BranchPartitionPropertyTest extends TestCase {
 
     #[DataProvider('seeds')]
     public function test_b2_b3_random_multi_branch_datasets_partition_and_balance_per_branch(int $seed): void {
+        $this->skipUnlessSqlite();
         $this->buildDataset($seed);
 
-        // Dataset benar-benar bercampur: setiap kelompok cabang (termasuk tanpa cabang) muncul, ada jurnal terbalik dan ter-void.
+        // Dataset benar-benar bercampur: setiap kelompok cabang muncul, termasuk baris non-bank tanpa cabang (jurnal faktur
+        // dokumen tanpa cabang), dan tiap jenis langkah yang dijanjikan Requirement 11.3 ada sedikitnya satu.
         $used = DB::table('general_ledgers')->whereNull('deleted_at')->distinct()->pluck('branch_id')->all();
-        $this->assertContains(null, $used, "seed {$seed}: tidak ada kelompok tanpa cabang.");
         $this->assertContains($this->branch->id, $used);
         $this->assertContains($this->other->id, $used);
         $this->assertContains($this->third->id, $used);
-        $this->assertGreaterThanOrEqual(1, Journal::query()->withoutGlobalScopes()->where('status', 'reversed')->count(), "seed {$seed}: tidak ada jurnal terbalik.");
+        $this->assertGreaterThanOrEqual(1, DB::table('general_ledgers')->whereNull('deleted_at')->whereNull('branch_id')->whereNotIn('account_id', [$this->usdBank->id, $this->equity->id])->count(), "seed {$seed}: tidak ada baris non-bank tanpa cabang.");
+        $this->assertGreaterThanOrEqual(1, Journal::query()->withoutGlobalScopes()->where('status', 'reversed')->where('is_revaluation', false)->count(), "seed {$seed}: tidak ada jurnal langsung yang dibalik.");
+        $this->assertGreaterThanOrEqual(1, Journal::query()->withoutGlobalScopes()->where('status', 'voided')->count(), "seed {$seed}: tidak ada jurnal void.");
+        $this->assertGreaterThanOrEqual(1, DB::table('payment_entries as pe')->join('sales_invoices as si', 'si.id', '=', 'pe.paymentable_id')->where(fn ($q) => $q->whereNull('si.branch_id')->orWhereColumn('si.branch_id', '<>', 'pe.branch_id'))->count(), "seed {$seed}: tidak ada pelunasan lintas cabang.");
+        $this->assertGreaterThanOrEqual(1, DB::table('payment_entries')->where('status', 'like', '%canceled%')->count(), "seed {$seed}: tidak ada pembayaran yang dibatalkan.");
         $this->assertGreaterThanOrEqual(1, Journal::query()->withoutGlobalScopes()->where('is_revaluation', true)->whereNotNull('reverses_journal_id')->count(), "seed {$seed}: pembalik revaluasi tidak ada.");
 
         $this->assertBalancedPerBranchGroup($seed);

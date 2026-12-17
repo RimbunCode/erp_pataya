@@ -39,7 +39,9 @@ use Tests\TestCase;
  * Receipt, Stock Entry, dan empat jalur aset) sudah dibandingkan dengan cara yang sama di
  * `AutomaticJournalBranchTest::test_the_same_document_without_a_branch_posts_identical_lines_and_no_branch`; berkas ini
  * melengkapinya dengan jalur yang belum tercakup di sana: retur penjualan dan pembelian (nota kredit), pelunasan dan
- * pembayaran Fase 4, penerapan uang muka, dan revaluasi selisih kurs.
+ * pembayaran Fase 4, penerapan uang muka, dan revaluasi selisih kurs. Tidak dicakup: Journal Voucher (tidak diubah G1b),
+ * pembalikan jurnal (B-6 di tes pembalikan), dan jurnal penutup tahun (selalu tanpa cabang, U-G1b-9). Tes memakai trigger
+ * SQLite dan dilewati pada driver lain.
  */
 class CrossPostingBranchParityTest extends TestCase {
     use BuildsFinanceFixtures, BuildsSettlementScenarios, CreatesExchangeRates, EnablesEnginePosting, GrantsFiscalPeriodPermissions, RefreshDatabase;
@@ -155,8 +157,9 @@ class CrossPostingBranchParityTest extends TestCase {
     }
 
     /**
-     * Baris tanpa `branch_id`, ULID dinormalkan (dokumen dibuat ulang di tiap run sehingga id berbeda), dan diurutkan
-     * sebagai multiset.
+     * Baris tanpa `branch_id` (termasuk `line_no`, pihak, periode, dan versi pajak persis; setUp membuat pihak dan periode di luar
+     * savepoint sehingga id-nya sama antar run). ULID dokumen pada kunci posting dinormalkan karena dokumen dibuat ulang tiap
+     * run. Diurutkan sebagai multiset.
      *
      * @param  list<object>  $rows
      * @return list<array<int, mixed>>
@@ -164,11 +167,11 @@ class CrossPostingBranchParityTest extends TestCase {
     private function multiset(array $rows): array {
         $ulid  = '/[0-9a-z]{26}/i';
         $strip = fn (object $row): array => [
-            $row->code, (string) $row->debit, (string) $row->credit, $row->partyable_type, $row->partyable_id !== null,
+            $row->code, $row->line_no, (string) $row->debit, (string) $row->credit, $row->partyable_type, $row->partyable_id,
             $row->foreign_currency_code, $row->foreign_debit === null ? null : (string) $row->foreign_debit, $row->foreign_credit === null ? null : (string) $row->foreign_credit,
-            $row->exchange_rate === null ? null : (string) $row->exchange_rate, $row->tax_rule_version_id !== null,
+            $row->exchange_rate === null ? null : (string) $row->exchange_rate, $row->tax_rule_version_id,
             $row->posting_key === null ? null : preg_replace($ulid, '#', $row->posting_key), substr((string) $row->transaction_date, 0, 10),
-            $row->fiscal_period_id !== null, $row->source_type, (bool) $row->is_revaluation,
+            $row->fiscal_period_id, $row->source_type, (bool) $row->is_revaluation,
         ];
         $flat = array_map(fn (object $row): array => $strip($row), $rows);
         usort($flat, fn (array $a, array $b): int => json_encode($a) <=> json_encode($b));
@@ -186,6 +189,7 @@ class CrossPostingBranchParityTest extends TestCase {
 
     #[DataProvider('scenarios')]
     public function test_the_same_scenario_without_branches_posts_the_same_multiset_of_lines_and_only_the_branch_differs(string $scenario): void {
+        $this->skipUnlessSqlite();
         $posting = fn () => $this->{'run' . ucfirst($scenario)}();
 
         $with    = $this->ledgerOf($posting, true);
@@ -204,12 +208,14 @@ class CrossPostingBranchParityTest extends TestCase {
      * penanda revaluasi. Setiap kelompok cabang pada jurnal bercabang seimbang sendiri.
      */
     public function test_a_revaluation_posts_the_same_totals_per_account_with_or_without_document_branches(): void {
+        $this->skipUnlessSqlite();
         $posting = fn () => $this->runFxRevaluation();
 
         $with    = $this->ledgerOf($posting, true);
         $without = $this->ledgerOf($posting, false);
 
         $this->assertNotEmpty($with);
+        $this->assertSame([null], $this->branchesOf($without), 'Run tanpa cabang harus benar-benar tanpa cabang.');
         $perAccount = function (array $rows): array {
             $sums = [];
             foreach ($rows as $row) {
@@ -229,6 +235,13 @@ class CrossPostingBranchParityTest extends TestCase {
         }
         foreach ($groups as $key => $difference) {
             $this->assertSame('0.0000', $difference, "Kelompok cabang '{$key}' harus seimbang sendiri.");
+        }
+    }
+
+    /** Trigger dan DDL dalam savepoint di tes ini khusus SQLite (driver tes di `phpunit.xml`). */
+    private function skipUnlessSqlite(): void {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tes ini memakai trigger SQLite.');
         }
     }
 
