@@ -239,14 +239,19 @@ class QuotationSectionTest extends QuotationTestCase {
         $this->assertStringContainsString('Grant access permission to the depot.', $byTitle['Tenant Obligation']->content);
     }
 
-    public function test_seeder_idempoten_dan_memulihkan_isi_yang_berubah(): void {
+    public function test_seeder_idempoten_dan_tidak_menimpa_isi_yang_diubah_atau_membuat_ulang_yang_dihapus(): void {
         $this->seed(QuotationSectionTemplateSeeder::class);
+        // Keputusan 17 Desember 2026 (R-I1): seeder "buat bila belum ada", tidak menimpa sunting admin.
         QuotationSectionTemplate::where('title', 'Note')->update(['content' => 'diubah']);
+        $deleted = QuotationSectionTemplate::where('title', 'Terms & Conditions')->firstOrFail();
+        $deleted->delete();
 
         $this->seed(QuotationSectionTemplateSeeder::class);
 
-        $this->assertSame(5, QuotationSectionTemplate::count());
-        $this->assertStringContainsString('Rental time minimum', QuotationSectionTemplate::where('title', 'Note')->value('content'));
+        $this->assertSame(4, QuotationSectionTemplate::count());
+        $this->assertSame(5, QuotationSectionTemplate::withTrashed()->count());
+        $this->assertSame('diubah', QuotationSectionTemplate::where('title', 'Note')->value('content'));
+        $this->assertTrue(QuotationSectionTemplate::withTrashed()->findOrFail($deleted->id)->trashed());
     }
 
     public function test_halaman_baru_dan_detail_mengirim_template_ke_frontend(): void {
