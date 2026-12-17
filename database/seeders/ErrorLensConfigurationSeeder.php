@@ -13,7 +13,7 @@ class ErrorLensConfigurationSeeder extends Seeder {
      */
     public function run() {
         try {
-            ErrorLogConfig::upsert([
+            $defaults = [
                 [
                     'key'   => 'error_preferences.severityLevel',
                     'value' => '1xx,2xx,3xx,4xx,5xx',
@@ -50,7 +50,12 @@ class ErrorLensConfigurationSeeder extends Seeder {
                     'key'   => 'error_preferences.enableDisableErrorTracking',
                     'value' => '1',
                 ],
-            ], 'key');
+            ];
+
+            // "Buat bila belum ada": pengaturan yang sudah diubah admin tidak ditimpa.
+            foreach ($defaults as $config) {
+                ErrorLogConfig::firstOrCreate(['key' => $config['key']], ['value' => $config['value']]);
+            }
         } catch (\Throwable $e) {
         }
     }

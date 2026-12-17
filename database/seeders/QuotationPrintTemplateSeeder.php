@@ -73,12 +73,14 @@ class QuotationPrintTemplateSeeder extends Seeder {
         ];
 
         foreach ($variants as $variant) {
-            $template = PrintTemplate::where('name', $variant['name'])->first();
-            if (! $template && $variant['name'] === Quotation::PRINT_TEMPLATE_BY_TYPE['spare_part']) {
-                $template = PrintTemplate::where('model', Quotation::class)
-                    ->where('name', self::LEGACY_NAME)
-                    ->first();
+            // "Buat bila belum ada": templat yang sudah ada tidak ditimpa. Pengecualian satu kali: templat lama bernama
+            // LEGACY_NAME diganti nama dan diisi ulang bila nama barunya belum ada.
+            if (PrintTemplate::withTrashed()->where('name', $variant['name'])->exists()) {
+                continue;
             }
+            $template = $variant['name'] === Quotation::PRINT_TEMPLATE_BY_TYPE['spare_part']
+                ? PrintTemplate::where('model', Quotation::class)->where('name', self::LEGACY_NAME)->first()
+                : null;
             $template ??= new PrintTemplate;
 
             $template->fill([

@@ -83,7 +83,8 @@ class QuotationSectionTemplateSeeder extends Seeder {
      */
     public function run(): void {
         foreach ($this->getTemplates() as $template) {
-            QuotationSectionTemplate::updateOrCreate(
+            // "Buat bila belum ada": isi templat yang sudah diubah admin tidak ditimpa.
+            QuotationSectionTemplate::firstOrCreate(
                 ['name' => $template['name']],
                 $template,
             );

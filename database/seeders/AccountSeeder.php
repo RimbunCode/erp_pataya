@@ -7,38 +7,40 @@ use Illuminate\Database\Seeder;
 
 class AccountSeeder extends Seeder {
     /**
-     * @param  bool  $ownNormalBalance  akun berada di bawah akun yang menetapkan saldo normalnya sendiri
+     * Seeder "buat bila belum ada": akun yang sudah ada (termasuk yang dihapus lunak) tidak pernah diubah, sehingga nama,
+     * tipe, induk, dan saldo normal hasil penyesuaian admin tetap. Akun yang sudah ada tetap dipakai sebagai induk untuk
+     * akun bawaan baru di bawahnya.
      */
-    private function createAccounts(array $data, ?Account $accountParent = null, bool $ownNormalBalance = false) {
+    private function createAccounts(array $data, ?Account $accountParent = null): void {
         foreach ($data as $account) {
             $children      = $account['children'] ?? [];
             $normalBalance = $account['normal_balance'] ?? null;
             unset($account['children'], $account['normal_balance']);
-            $keepsBalanceType = $ownNormalBalance || $normalBalance !== null;
 
-            $acc    = Account::firstOrNew(['account_number' => $account['account_number']]);
-            $values = [
-                'account_name'      => $account['account_name'],
-                'have_transactions' => true,
-                ...$account,
-                'is_group'     => $account['is_group'] ?? false,
-                'account_type' => ($account['is_group'] ?? false) ? null : $account['account_type'] ?? null,
-                ...($accountParent ? [
-                    'parent_id'    => $accountParent->id,
-                    'root_type'    => $accountParent->root_type,
-                    'report_type'  => $accountParent->report_type,
-                    'balance_type' => $normalBalance ?? $accountParent->balance_type,
-                ] : []),
-            ];
-            // Seeder dapat dijalankan lagi pada lingkungan yang sudah berisi data: saldo normal akun yang sudah ada di bagian ini tidak diubah, karena
-            // itu membalik tanda saldo pada data berjalan. Nilai bawaannya hanya untuk akun yang baru dibuat.
-            if ($keepsBalanceType && $acc->exists) {
-                unset($values['balance_type']);
+            $acc = Account::withTrashed()->where('account_number', $account['account_number'])->first();
+            if ($acc?->trashed()) {
+                // Akun bawaan yang sengaja dihapus admin tidak dibuat ulang; akun anak ikut dilewati.
+                continue;
             }
-            $acc->fill($values)->save();
+            if ($acc === null) {
+                $acc = new Account;
+                $acc->fill([
+                    'account_name'      => $account['account_name'],
+                    'have_transactions' => true,
+                    ...$account,
+                    'is_group'     => $account['is_group'] ?? false,
+                    'account_type' => ($account['is_group'] ?? false) ? null : $account['account_type'] ?? null,
+                    ...($accountParent ? [
+                        'parent_id'    => $accountParent->id,
+                        'root_type'    => $accountParent->root_type,
+                        'report_type'  => $accountParent->report_type,
+                        'balance_type' => $normalBalance ?? $accountParent->balance_type,
+                    ] : []),
+                ])->save();
+            }
 
-            if ($account['is_group'] ?? false) {
-                $this->createAccounts($children, $acc, $keepsBalanceType);
+            if (($account['is_group'] ?? false) && $acc->is_group) {
+                $this->createAccounts($children, $acc);
             }
         }
     }

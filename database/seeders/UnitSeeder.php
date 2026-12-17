@@ -217,7 +217,8 @@ class UnitSeeder extends Seeder {
 
         foreach ($units as $group => $unit) {
             foreach ($unit as $name => $dataUnit) {
-                Unit::updateOrCreate([
+                // "Buat bila belum ada": satuan yang sudah ada (mis. nama atau faktor konversi yang disesuaikan admin) tidak ditimpa.
+                Unit::firstOrCreate([
                     'code'  => $dataUnit['code'],
                     'group' => $group == 'Others' ? null : $group,
                 ], [

@@ -21,7 +21,9 @@ use Illuminate\Support\Str;
  * masing dengan dua slot tanda tangan berdampingan: "Dibuat oleh"
  * (`role="creator"`) dan "Disetujui oleh" (`role="approver"`).
  *
- * Idempoten: dicocokkan berdasar `name`, aman dijalankan ulang. Template
+ * Idempoten: dicocokkan berdasar `name`; templat yang sudah ada TIDAK ditimpa, jadi aman dijalankan ulang di tiap
+ * deploy (perbaikan markup untuk templat yang sudah ada diterapkan dengan menghapus templat itu lalu menjalankan seeder
+ * ini secara manual). Template
  * "Default - ..." yang dibuat tangan TIDAK disentuh: nama template di sini
  * sengaja berbeda, dan seeder ini tidak pernah menimpa template lain.
  *
@@ -75,8 +77,13 @@ class StandardPrintTemplateSeeder extends Seeder {
             $definitionCss = $definition['css'] ?? $css;
             $permission    = Permission::where('model', $definition['model'])->first();
 
-            $template = PrintTemplate::where('name', self::nameFor($definition['label']))->first()
-                ?? new PrintTemplate;
+            // "Buat bila belum ada": templat Standar yang sudah ada (mungkin sudah diubah di pembuat templat) tidak ditimpa.
+            // Templat yang sengaja dihapus (soft delete) juga tidak dibuat ulang.
+            if (PrintTemplate::withTrashed()->where('name', self::nameFor($definition['label']))->exists()) {
+                continue;
+            }
+
+            $template = new PrintTemplate;
 
             $template->fill([
                 'name'                 => self::nameFor($definition['label']),
