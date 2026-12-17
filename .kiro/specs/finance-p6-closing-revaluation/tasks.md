@@ -232,6 +232,10 @@ Urutan: verifikasi + keputusan kebijakan (1), skema aditif (2), penegakan status
   - [x]* 13.2 Write tests (`PeriodCloseChecksTest`): lulus saat saldo nol, peringatan dengan sisi dan tautan saat tidak nol, dilewati saat belum dipetakan atau hanya pada profil draft, kumulatif sampai akhir periode, tidak memblokir gerbang, terdaftar di config dan punya terjemahan; `AccountRoleTest` memuat peran baru
     - Ide lanjutan yang sengaja tidak dikerjakan: check "rekonsiliasi bank selesai" (modul rekonsiliasi bank tidak ada), setting untuk menjadikan check ini blocking.
     - _Requirements: 12.1–12.6_
+- [x] 14. (Tugas lanjutan, ditambahkan 17 Desember 2026; keputusan pemilik produk dari audit menyeluruh) Penjaga pembatalan di periode tutup keras, tahun fiskal tertutup, dan masa pajak terkunci (Requirement 1.5a dan 11.7)
+  - [x] 14.1 `JournalVoidGuard` dan pemanggilannya di `AccountBalanceProjector::void()`; terjemahan `finances/journal.errors.void_*` dan `finances/taxLock.errors.void_locked` (id dan en).
+  - [x]* 14.2 Write tests: `JournalVoidGuardTest` (Sales Invoice, Purchase Invoice, Journal Voucher: ditolak di hard_closed, tahun tertutup, dan masa pajak terkunci tanpa perubahan data; lolos di open dan soft_closed; sakelar nonaktif tidak menegakkan).
+    - _Requirements: 1.5a, 11.7_
 
 ## Catatan
 

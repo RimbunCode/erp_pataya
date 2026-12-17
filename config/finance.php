@@ -17,6 +17,18 @@ use App\Services\Finances\Closing\Checks\UnclassifiedTaxCheck;
 return [
     /*
     |--------------------------------------------------------------------------
+    | Toleransi kurs tersirat pelunasan valas (Finance, keputusan pemilik produk 17 Desember 2026)
+    |--------------------------------------------------------------------------
+    |
+    | Faktur mata uang asing yang dilunasi dengan Payment Entry mata uang dasar memakai kurs tersirat
+    | `jumlah pembayaran / jumlah dialokasikan`. Bila menyimpang dari kurs master pada tanggal pembayaran lebih dari
+    | persentase ini, pelunasannya wajib izin `override_exchange_rate` dan alasan (seperti kurs ketikan). Nilai bawaan 2
+    | (persen) dipilih sebagai bawaan dan dapat diubah pemilik produk lewat `FINANCE_PAYMENT_IMPLIED_RATE_TOLERANCE_PERCENT`.
+    */
+    'payment_implied_rate_tolerance_percent' => (float) env('FINANCE_PAYMENT_IMPLIED_RATE_TOLERANCE_PERCENT', 2),
+
+    /*
+    |--------------------------------------------------------------------------
     | Ambang pengaman konversi presisi general_ledgers (Finance Fase 1, Task 8.3)
     |--------------------------------------------------------------------------
     |

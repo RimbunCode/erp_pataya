@@ -91,6 +91,23 @@ final class PaymentRateOverride {
     }
 
     /**
+     * Pelaku untuk alasan yang menyertai kurs tersirat alokasi di luar toleransi (keputusan 17 Desember 2026): pengguna
+     * ini bila berizin, atau pelaku tersimpan bila baris alokasi dan alasannya tidak berubah. Null selain itu.
+     */
+    public function recordedImpliedActor(?PaymentEntry $existing, string $reason, bool $sameAllocationRows): ?string {
+        if ($reason === '' || ! $this->settlement->isEnabled()) {
+            return null;
+        }
+        if ($this->mayOverride($existing)) {
+            return (string) Auth::id();
+        }
+
+        return $existing !== null && $sameAllocationRows && filled($existing->exchange_rate_override_by_id) && $existing->exchange_rate_override_reason === $reason
+            ? (string) $existing->exchange_rate_override_by_id
+            : null;
+    }
+
+    /**
      * Kurs ketikan hanya boleh diajukan atau diterapkan bila pelaku berizin dan alasannya tercatat. Pemanggil
      * memastikan sakelar pelunasan nyala.
      *

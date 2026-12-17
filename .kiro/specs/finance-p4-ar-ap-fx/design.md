@@ -122,7 +122,7 @@ Kasus yang didukung (tiga mata uang berbeda ditolak). Kurs sisi mata uang dasar 
 |---|---|---|---|
 | Dasar | Dasar | `allocated` | `payment_amount` (= `allocated`) |
 | USD | USD | `allocated × invoice_rate` | `allocated × payment_rate` |
-| USD | Dasar (bank mengonversi) | `allocated × invoice_rate` | `payment_amount` (kas dasar aktual alokasi ini) |
+| USD | Dasar (bank mengonversi) | `allocated × invoice_rate` | `payment_amount` (kas dasar aktual alokasi ini; kurs tersirat `payment_amount / allocated` yang menyimpang dari kurs master lebih dari `finance.payment_implied_rate_tolerance_percent` (2 persen bawaan) wajib izin `override_exchange_rate` dan alasan, diperiksa `PaymentImpliedRateGuard` di `PaymentAllocationService`; keputusan 17 Desember 2026) |
 | Dasar | USD | **ditolak** (mata uang invoice dasar, pembayaran asing — Q-P4-1) | |
 
 `realized_fx = base_at_payment − base_at_invoice` untuk `receive` (positif = untung); untuk `pay` tanda dibalik (utang bernilai dasar lebih besar dari yang dibayar = untung): `realized_fx = base_at_invoice − base_at_payment`. Keduanya dibulatkan ke minor unit dasar.

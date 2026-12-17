@@ -39,4 +39,8 @@ return [
         'from_address'         => 'Alamat Pengirim',
         'from_name'            => 'Nama Pengirim',
     ],
+    'errors' => [
+        'currency_locked' => 'Mata uang dasar tidak dapat diubah karena buku besar sudah berisi jurnal. Mengubahnya akan mencampur angka dalam mata uang berbeda.',
+        'timezone_locked' => 'Zona waktu perusahaan tidak dapat diubah karena sudah ada jurnal terposting atau periode fiskal yang ditutup. Mengubahnya akan menggeser hari jurnal dan batas periode yang sudah ditutup.',
+    ],
 ];

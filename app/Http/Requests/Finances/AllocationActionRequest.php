@@ -17,7 +17,11 @@ class AllocationActionRequest extends FormRequest {
 
     /** @return array<string, mixed> */
     public function rules(): array {
-        return AllocationRowRules::make(['required']);
+        return [
+            ...AllocationRowRules::make(['required']),
+            // Alasan memakai kurs tersirat di luar toleransi; hanya dibaca pemakaian uang muka.
+            'allocations.*.override_reason' => ['nullable', 'string', 'max:500'],
+        ];
     }
 
     /** @return list<string> id faktur tujuan, urut baris */
@@ -35,6 +39,7 @@ class AllocationActionRequest extends FormRequest {
             $row['id'],
             $row['amount'],
             $row['payment_amount'] ?? null,
+            $row['override_reason'] ?? null,
         ), $this->validated('allocations')));
     }
 }

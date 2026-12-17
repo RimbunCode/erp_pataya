@@ -80,6 +80,8 @@ return [
         'tolerance_out_of_range'        => 'The small difference tolerance (finance_payment_tolerance) must be between 0 and :max in the base currency.',
         'advance_party_required'        => 'The unallocated part of a payment is recorded as an advance, so a customer or supplier is required.',
         'advance_party_direction'       => 'Advances apply only to receipts from customers or payments to suppliers. Make the amount equal to the allocated amount or check the payment party.',
+        'implied_rate_forbidden'        => 'The implied settlement rate (payment amount divided by allocated amount) differs from the master rate by more than :percent percent. Only users allowed to override exchange rates may use it. Use an amount consistent with the master rate or ask an authorized user.',
+        'implied_rate_reason_required'  => 'The implied settlement rate differs from the master rate by more than :percent percent. Enter a reason for overriding the rate.',
     ],
 
     'messages' => [
