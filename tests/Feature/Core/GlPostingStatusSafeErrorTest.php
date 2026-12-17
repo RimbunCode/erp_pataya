@@ -22,6 +22,20 @@ class GlPostingStatusSafeErrorTest extends TestCase {
         Log::shouldHaveReceived('error')->once();
     }
 
+    public function test_wrapped_database_errors_are_recognized_and_message_is_localized(): void {
+        Log::spy();
+        $inner   = new QueryException('mysql', 'update journals set amount = ?', [123456], new \PDOException('SQLSTATE[40001] deadlock'));
+        $wrapped = new \RuntimeException('Posting gagal: ' . $inner->getMessage(), 0, $inner);
+
+        app()->setLocale('en');
+        $en = GlPostingStatus::safeError($wrapped);
+        app()->setLocale('id');
+        $id = GlPostingStatus::safeError($wrapped);
+
+        $this->assertStringContainsString('database error', $en);
+        $this->assertStringContainsString('basis data', $id);
+        $this->assertStringNotContainsString('123456', $en . $id);
+    }
     public function test_domain_errors_keep_their_message_but_are_truncated(): void {
         $this->assertSame('Akun belum dipetakan', GlPostingStatus::safeError(new \RuntimeException('Akun belum dipetakan')));
         $this->assertLessThanOrEqual(503, mb_strlen(GlPostingStatus::safeError(new \RuntimeException(str_repeat('x', 2000)))));

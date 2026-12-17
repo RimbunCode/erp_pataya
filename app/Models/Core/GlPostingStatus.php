@@ -166,8 +166,11 @@ class GlPostingStatus extends Model {
     public static function safeError(\Throwable $e): string {
         Log::error('Posting GL gagal: ' . $e->getMessage(), ['exception' => $e]);
 
-        if ($e instanceof QueryException || $e instanceof \PDOException) {
-            return 'Kesalahan basis data saat posting. Rincian ada di log aplikasi.';
+        // Galat basis data bisa dibungkus exception lain: telusuri rantai `previous`.
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof QueryException || $cause instanceof \PDOException) {
+                return __('core/glPostingStatus.safe_error.database');
+            }
         }
 
         return Str::limit($e->getMessage(), 500);

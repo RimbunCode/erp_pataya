@@ -18,4 +18,7 @@ return [
         'posted_at'          => 'Waktu Posting',
         'created_at'         => 'Waktu Dibuat',
     ],
+    'safe_error' => [
+        'database' => 'Kesalahan basis data saat posting. Rincian ada di log aplikasi.',
+    ],
 ];
