@@ -197,6 +197,7 @@ php artisan users:set-password {username=admin} {--generate}
 ```
 
 - Tanpa opsi: sandi dibaca lewat prompt tersembunyi (minimal 12 karakter, dengan konfirmasi). Butuh terminal interaktif.
+- Sandi harus lolos `Password::min(12)`; sesi aktif pengguna (driver sesi `database`) dicabut, dan perubahan dicatat di log tanpa nilai sandi.
 - `--generate`: membuat sandi acak dan menampilkannya sekali di terminal itu. Jangan dijalankan dari pipeline CI karena keluarannya tercatat.
 
 ### deploy:is-fresh-database
