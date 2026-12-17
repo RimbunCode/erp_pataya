@@ -9,7 +9,6 @@ use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
-use App\Models\User\User;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
@@ -21,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -318,19 +318,37 @@ class ImpliedRateGuardTest extends TestCase {
         $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $changed), 'implied_rate_forbidden');
     }
 
-    public function test_changing_the_currency_drops_an_actor_stored_for_another_currency(): void {
-        $invoice  = $this->bookedSalesInvoice(1000, '15500');
-        $approver = User::factory()->create();
+    /**
+     * Draft beralasan dan berpelaku (pengguna berizin) pada kurs tersirat yang menyimpang; sesudahnya pengguna tanpa izin.
+     */
+    private function approvedDraft(SalesInvoice $invoice): PaymentEntry {
         $this->grantOverride();
-        $draft = app(PaymentEntryService::class)->create($this->draftData($invoice, '15500000', null));
-        $draft->forceFill([
-            'currency_code'                 => 'USD',
-            'exchange_rate_override_reason' => 'R',
-            'exchange_rate_override_by_id'  => $approver->id,
-        ])->save();
-
+        $draft = app(PaymentEntryService::class)->create($this->draftData($invoice, '14000000', 'Potongan kurs disepakati'));
         $this->grantOverride(false);
-        $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '1000', 'R')), 'implied_rate_forbidden');
+
+        return $draft->fresh();
+    }
+
+    public function test_changing_only_the_currency_drops_an_actor_stored_for_another_currency(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $draft   = $this->approvedDraft($invoice);
+        // Baris alokasi dan alasan identik dengan input; hanya mata uang tersimpan yang berbeda.
+        $draft->forceFill(['currency_code' => 'USD'])->save();
+
+        $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '14000000', 'Potongan kurs disepakati')), 'implied_rate_forbidden');
+    }
+
+    public function test_changing_the_party_the_type_or_the_accounts_drops_the_stored_actor(): void {
+        $invoice  = $this->bookedSalesInvoice(1000, '15500');
+        $draft    = $this->approvedDraft($invoice);
+        $account  = $this->makeAccount('1999', 'Kas Uji', 'asset', 'debit', 'cash');
+        $original = $draft->only(['party_type', 'partyable_id', 'paymentable_id', 'account_paid_from_id', 'account_paid_to_id']);
+
+        foreach ([['party_type', 'supplier'], ['partyable_id', (string) Str::ulid()], ['paymentable_id', (string) Str::ulid()], ['account_paid_from_id', $account->id], ['account_paid_to_id', $account->id]] as [$field, $value]) {
+            $draft->forceFill([...$original, $field => $value])->save();
+
+            $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '14000000', 'Potongan kurs disepakati')), 'implied_rate_forbidden');
+        }
     }
 
     public function test_the_permission_is_read_from_the_roles_when_there_is_no_session(): void {
@@ -342,5 +360,22 @@ class ImpliedRateGuardTest extends TestCase {
         $this->grantModelPermissions($this->user, PaymentEntry::class, [PaymentRateOverride::PERMISSION]);
 
         $this->assertTrue($guard->mayOverride(null));
+    }
+
+    public function test_the_role_fallback_ignores_disabled_deleted_and_only_creator_roles(): void {
+        $this->actingAs($this->user);
+        Session::forget('permissions');
+        $guard = app(PaymentImpliedRateGuard::class);
+
+        $this->grantModelPermissions($this->user, PaymentEntry::class, [PaymentRateOverride::PERMISSION], roleDisabled: true);
+        $this->assertFalse($guard->mayOverride(null), 'Peran nonaktif');
+
+        $this->grantModelPermissions($this->user, PaymentEntry::class, [PaymentRateOverride::PERMISSION], onlyCreator: true);
+        $this->assertFalse($guard->mayOverride(null), 'Izin hanya milik sendiri');
+
+        $deleted = $this->grantModelPermissions($this->user, PaymentEntry::class, [PaymentRateOverride::PERMISSION]);
+        $this->assertTrue($guard->mayOverride(null));
+        $deleted->delete();
+        $this->assertFalse($guard->mayOverride(null), 'Peran terhapus lunak');
     }
 }
