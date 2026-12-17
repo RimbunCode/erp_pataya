@@ -17,6 +17,8 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseRequestItem;
+use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrderItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Service\WorkOrderItem;
 use App\Rules\AccessibleFinanceDocument;
@@ -44,6 +46,10 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
         PurchaseRequestItem::class,
         WorkOrderItem::class,
         AssetServiceConsumedItem::class,
+        // Baris PO hasil prefill Item Request merujuk sumber penjualan/internal (ItemRequestService::buildPrefillItem) dan
+        // ikut tersalin ke faktur lewat `...$item->toArray()`.
+        SalesOrderItem::class,
+        InternalOrderItem::class,
     ];
 
     use ValidatesDerivedBranch;

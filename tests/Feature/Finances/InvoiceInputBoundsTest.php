@@ -5,7 +5,12 @@ namespace Tests\Feature\Finances;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
+use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Purchase\PurchaseOrderItem;
+use App\Models\Purchase\PurchaseRequestItem;
+use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
@@ -47,6 +52,21 @@ class InvoiceInputBoundsTest extends TestCase {
         $this->assertFalse(Validator::make(['items' => [['price' => 0]]], ['items.*.price' => $rules['items.*.price']])->fails());
     }
 
+    /**
+     * Semua jenis sumber yang sah dihasilkan alur PR/PO/prefill Item Request (dan tersalin ke faktur lewat baris PO)
+     * harus lolos daftar putih; jenis di luar alur itu ditolak.
+     */
+    public function test_allowed_list_covers_every_source_type_generated_by_purchase_flows(): void {
+        $rule = ['items.*.referenceable_type' => (new PurchaseInvoiceRequest)->rules()['items.*.referenceable_type']];
+        $item = new PurchaseOrderItem;
+        $item->forceFill(['referenceable_type' => SalesOrderItem::class]);
+
+        $this->assertSame(SalesOrderItem::class, $item->toArray()['referenceable_type']);
+
+        foreach ([SalesOrderItem::class, InternalOrderItem::class, AssetServiceConsumedItem::class, WorkOrderItem::class, PurchaseRequestItem::class] as $type) {
+            $this->assertFalse(Validator::make(['items' => [['referenceable_type' => $type]]], $rule)->fails(), $type);
+        }
+    }
     public function test_purchase_invoice_referenceable_type_is_limited_to_the_allowed_list(): void {
         $rules = (new PurchaseInvoiceRequest)->rules();
         $rule  = ['items.*.referenceable_type' => $rules['items.*.referenceable_type']];
