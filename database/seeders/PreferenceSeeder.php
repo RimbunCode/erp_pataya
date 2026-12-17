@@ -100,6 +100,16 @@ class PreferenceSeeder extends Seeder {
         ]);
         SalesSetting::firstOrCreate(['singleton' => true]);
 
+        // Cabang utama dibuat hanya bila belum ada cabang utama sama sekali (termasuk yang kodenya diganti atau yang dihapus
+        // lunak), supaya tidak muncul cabang utama kedua pada deploy berikutnya.
+        $hasMainBranch = Branch::withoutGlobalScopes()->withTrashed()
+            ->where('is_main_branch', true)
+            ->whereNull('branchable_type')
+            ->exists();
+        if ($hasMainBranch) {
+            return;
+        }
+
         Branch::firstOrCreate([
             'code' => $preferencesArr['short_name'],
         ], [

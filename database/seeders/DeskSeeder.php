@@ -109,10 +109,12 @@ class DeskSeeder extends Seeder {
         ];
 
         foreach ($defs as $domainValue => $attrs) {
-            $this->desks[$domainValue] = Desk::firstOrCreate(
-                ['domain' => $domainValue, 'type' => DeskType::System->value],
-                $attrs + ['type' => DeskType::System],
-            );
+            // Desk sistem yang sengaja dihapus (soft delete) tidak dibuat ulang; menu baru tetap terpasang ke desk itu
+            // karena kode butuh referensinya, tetapi desk yang terhapus tidak tampil.
+            $this->desks[$domainValue] = Desk::withTrashed()
+                ->where('domain', $domainValue)
+                ->where('type', DeskType::System->value)
+                ->first() ?? Desk::create($attrs + ['type' => DeskType::System]);
         }
     }
 
@@ -150,6 +152,10 @@ class DeskSeeder extends Seeder {
         // keanggotaan desk-nya tidak ditambah lagi; penyesuaian menu oleh admin tetap setelah deploy.
         $existing = MenuItem::withTrashed()->where('route_name', $routeName)->first();
         if ($existing !== null) {
+            return;
+        }
+        // Folder induk yang sengaja dihapus admin: menu baru di dalamnya tidak dibuat (supaya tidak menggantung di folder tersembunyi).
+        if ($group && $this->menuGroups[$group]->trashed()) {
             return;
         }
 

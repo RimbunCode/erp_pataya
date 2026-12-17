@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Core\Currency;
 use App\Models\Finances\Account;
 use Illuminate\Database\Seeder;
 
@@ -21,6 +22,16 @@ class AccountSeeder extends Seeder {
             if ($acc?->trashed()) {
                 // Akun bawaan yang sengaja dihapus admin tidak dibuat ulang; akun anak ikut dilewati.
                 continue;
+            }
+            $currencyCode = $account['currency_code'] ?? null;
+            $hasCurrency  = $currencyCode !== null && Currency::where('code', $currencyCode)->exists();
+            if ($currencyCode !== null && ! $hasCurrency) {
+                // Mata uang belum ada (CountrySeeder belum berhasil): akun dibuat tanpa mata uang supaya seed tidak gagal pada
+                // FK; mata uangnya diisi pada deploy berikutnya begitu tersedia (hanya bila kosong).
+                unset($account['currency_code']);
+            }
+            if ($acc !== null && ! $acc->trashed() && $hasCurrency && $acc->currency_code === null) {
+                $acc->forceFill(['currency_code' => $currencyCode])->saveQuietly();
             }
             if ($acc === null) {
                 $acc = new Account;

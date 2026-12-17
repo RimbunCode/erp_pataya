@@ -217,11 +217,14 @@ class UnitSeeder extends Seeder {
 
         foreach ($units as $group => $unit) {
             foreach ($unit as $name => $dataUnit) {
-                // "Buat bila belum ada": satuan yang sudah ada (mis. nama atau faktor konversi yang disesuaikan admin) tidak ditimpa.
-                Unit::firstOrCreate([
-                    'code'  => $dataUnit['code'],
-                    'group' => $group == 'Others' ? null : $group,
-                ], [
+                // "Buat bila belum ada": satuan yang sudah ada (mis. nama atau faktor konversi yang disesuaikan admin) tidak
+                // ditimpa, dan satuan yang sengaja dihapus (soft delete) tidak dibuat ulang.
+                if (Unit::withTrashed()->where('code', $dataUnit['code'])->where('group', $group == 'Others' ? null : $group)->exists()) {
+                    continue;
+                }
+                Unit::create([
+                    'code'              => $dataUnit['code'],
+                    'group'             => $group == 'Others' ? null : $group,
                     'name'              => \ucwords(\strtolower(\str_replace('_', ' ', $name))),
                     'conversion_factor' => $dataUnit['conversion_factor'] ?? null,
                     'is_default'        => $dataUnit['is_default'] ?? true,

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Core;
 
+use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\Core\Currency;
+use App\Models\Core\Desk;
 use App\Models\Core\MenuItem;
 use App\Models\Core\PrintTemplate;
 use App\Models\CRM\Quotation;
@@ -14,6 +16,7 @@ use Database\Seeders\AccountSeeder;
 use Database\Seeders\CountrySeeder;
 use Database\Seeders\DeskSeeder;
 use Database\Seeders\ErrorLensConfigurationSeeder;
+use Database\Seeders\PreferenceSeeder;
 use Database\Seeders\QuotationPrintTemplateSeeder;
 use Database\Seeders\QuotationSectionTemplateSeeder;
 use Database\Seeders\StandardPrintTemplateSeeder;
@@ -184,5 +187,102 @@ class ReferenceSeedersNonOverwriteTest extends TestCase {
         $this->assertSame('Indonesia (nama pendek)', Country::where('code', 'ID')->value('name'));
         $this->assertSame('IDR.', Currency::where('code', 'IDR')->value('symbol'));
         $this->assertSame(1, Country::where('code', 'ID')->count());
+    }
+
+    public function test_unit_seeder_does_not_recreate_a_deleted_unit(): void {
+        $this->seed(UnitSeeder::class);
+        $unit = Unit::where('code', 'set')->firstOrFail();
+        Unit::where('id', $unit->id)->update(['deleted_at' => now()]);
+        $total = Unit::withTrashed()->count();
+
+        $this->seed(UnitSeeder::class);
+
+        $this->assertTrue(Unit::withTrashed()->findOrFail($unit->id)->trashed());
+        $this->assertSame($total, Unit::withTrashed()->count());
+    }
+
+    public function test_quotation_section_template_seeder_does_not_recreate_a_deleted_template(): void {
+        $this->seed(QuotationSectionTemplateSeeder::class);
+        $template = QuotationSectionTemplate::query()->firstOrFail();
+        $template->delete();
+        $total = QuotationSectionTemplate::withTrashed()->count();
+
+        $this->seed(QuotationSectionTemplateSeeder::class);
+
+        $this->assertTrue(QuotationSectionTemplate::withTrashed()->findOrFail($template->id)->trashed());
+        $this->assertSame($total, QuotationSectionTemplate::withTrashed()->count());
+    }
+
+    public function test_desk_seeder_does_not_recreate_a_deleted_system_desk(): void {
+        (new DeskSeeder)->run();
+        $desk = Desk::where('name', 'Helpdesk')->firstOrFail();
+        $desk->delete();
+        $total = Desk::withTrashed()->count();
+
+        (new DeskSeeder)->run();
+
+        $this->assertTrue(Desk::withTrashed()->findOrFail($desk->id)->trashed());
+        $this->assertSame($total, Desk::withTrashed()->count());
+    }
+
+    public function test_desk_seeder_skips_new_menu_items_inside_a_deleted_folder(): void {
+        (new DeskSeeder)->run();
+        $folder = MenuItem::where('route_name', 'like', '_group.%')->firstOrFail();
+        $child  = MenuItem::where('parent_id', $folder->id)->firstOrFail();
+        $child->forceDelete();
+        $folder->delete();
+
+        (new DeskSeeder)->run();
+
+        $this->assertSame(0, MenuItem::withTrashed()->where('route_name', $child->route_name)->count());
+    }
+
+    public function test_account_seeder_fills_missing_currency_later_without_overwriting_admin_values(): void {
+        Account::initPermissions();
+        // Tanpa mata uang IDR: seed tidak gagal pada FK, akun kas dibuat tanpa mata uang.
+        $this->seed(AccountSeeder::class);
+        $cash = Account::where('currency_code', null)->where('account_type', 'cash')->firstOrFail();
+        $bank = Account::where('account_type', 'bank')->firstOrFail();
+        $this->assertNull($bank->currency_code);
+
+        Currency::firstOrCreate(['code' => 'IDR'], ['name' => 'Indonesian rupiah']);
+        Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US dollar']);
+        $bank->forceFill(['currency_code' => 'USD'])->saveQuietly();
+        $this->seed(AccountSeeder::class);
+
+        $this->assertSame('IDR', $cash->fresh()->currency_code);
+        $this->assertSame('USD', $bank->fresh()->currency_code);
+    }
+
+    public function test_preference_seeder_does_not_create_a_second_main_branch_after_code_change_or_delete(): void {
+        $this->seed(PreferenceSeeder::class);
+        $main  = Branch::withoutGlobalScopes()->where('is_main_branch', true)->firstOrFail();
+        $count = Branch::withoutGlobalScopes()->withTrashed()->count();
+
+        $main->forceFill(['code' => 'KODE-BARU'])->saveQuietly();
+        $this->seed(PreferenceSeeder::class);
+        $this->assertSame($count, Branch::withoutGlobalScopes()->withTrashed()->count());
+
+        $main->delete();
+        $this->seed(PreferenceSeeder::class);
+        $this->assertSame($count, Branch::withoutGlobalScopes()->withTrashed()->count());
+        $this->assertSame(1, Branch::withoutGlobalScopes()->withTrashed()->where('is_main_branch', true)->count());
+    }
+
+    public function test_quotation_print_template_seeder_renames_the_legacy_template_only_once(): void {
+        $this->seed(QuotationPrintTemplateSeeder::class);
+        $name   = Quotation::PRINT_TEMPLATE_BY_TYPE['spare_part'];
+        $legacy = PrintTemplate::where('name', $name)->firstOrFail();
+        $legacy->forceFill(['name' => QuotationPrintTemplateSeeder::LEGACY_NAME])->saveQuietly();
+
+        $this->seed(QuotationPrintTemplateSeeder::class);
+
+        $this->assertSame($name, $legacy->fresh()->name);
+        $this->assertSame(0, PrintTemplate::where('name', QuotationPrintTemplateSeeder::LEGACY_NAME)->count());
+        $total = PrintTemplate::withTrashed()->count();
+
+        $this->seed(QuotationPrintTemplateSeeder::class);
+
+        $this->assertSame($total, PrintTemplate::withTrashed()->count());
     }
 }
