@@ -23,13 +23,18 @@ use Illuminate\Support\Str;
  *
  * PERINGATAN: karena role di-resolve berdasarkan `name`, menjalankan seeder
  * ini akan MENIMPA role dengan nama sama yang dibuat `AdministratorSeeder`.
- * Hanya jalankan di database staging, jangan di production.
+ * Seeder menolak berjalan di luar lingkungan local/staging/testing. Akun yang baru dibuat memakai sandi acak yang
+ * dicetak sekali ke konsol, atau sandi dari env `STAGING_SEED_PASSWORD` bila diisi (tidak ada sandi bawaan yang dikenal umum).
  */
 class StagingRoleSeeder extends Seeder {
     /** Module yang tidak diberikan akses View Only lintas-role (tetap privat). */
     private const EXCLUDED_VIEW_ONLY_MODULES = ['User'];
 
     public function run(): void {
+        if (! app()->environment(['local', 'staging', 'testing'])) {
+            throw new \RuntimeException('StagingRoleSeeder hanya boleh dijalankan di lingkungan local, staging, atau testing.');
+        }
+
         DB::transaction(function (): void {
             $defaultBranch = Branch::query()
                 ->where('is_main_branch', true)
@@ -67,18 +72,22 @@ class StagingRoleSeeder extends Seeder {
 
                 $this->syncRolePermissions($role, $payloads);
 
-                $user = User::withoutGlobalScope('exclude_example_data')->firstOrCreate(
+                $seedPassword = (string) (env('STAGING_SEED_PASSWORD') ?: Str::password(16, symbols: false));
+                $user         = User::withoutGlobalScope('exclude_example_data')->firstOrCreate(
                     ['username' => $roleDefinition['username']],
                     [
                         'name'              => $roleDefinition['name'],
                         'email'             => $roleDefinition['username'] . '@staging.test',
                         'email_verified_at' => now(),
-                        'password'          => bcrypt('password'),
+                        'password'          => bcrypt($seedPassword),
                         'default_branch_id' => $defaultBranch->id,
                         'remember_token'    => Str::random(10),
                         'status'            => FormStatus::ACTIVE,
                     ],
                 );
+                if ($user->wasRecentlyCreated && ! env('STAGING_SEED_PASSWORD')) {
+                    print_r("\e[93m  {$roleDefinition['username']} password: {$seedPassword} \e[39m" . \PHP_EOL);
+                }
                 $user->update([
                     'default_branch_id' => $defaultBranch->id,
                     'status'            => FormStatus::ACTIVE,

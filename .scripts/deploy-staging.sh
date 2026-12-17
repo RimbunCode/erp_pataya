@@ -59,12 +59,19 @@ composer dump-autoload -o
 if [ -z "$PREVIOUS" ]; then
   echo "🌱 First deployment detected! Running migrations with seeds..."
   php artisan migrate --force
+  php artisan db:seed --force
 else
   echo "🔄 Running migrations..."
   php artisan migrate --force
+
+  # Deploy berikutnya TIDAK menjalankan seed penuh: seed penuh bisa menimpa pengetatan akses yang dibuat admin
+  # (akun/peran dinonaktifkan, izin custom). Hanya seeder per kelas yang bersifat "buat bila belum ada":
+  # katalog permission, serta izin bawaan untuk permission baru.
+  for SEEDER in PermissionSeeder AdministratorSeeder ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder; do
+    php artisan db:seed --class="$SEEDER" --force
+  done
 fi
 
-php artisan db:seed --force
 php artisan optimize:clear
 php artisan optimize
 php artisan model:cache --strict

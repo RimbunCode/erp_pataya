@@ -45,33 +45,40 @@ class AdministratorSeeder extends Seeder {
                         'status'            => FormStatus::ACTIVE,
                     ],
                 );
-            $adminUser->update([
-                'default_branch_id' => $defaultBranch->id,
-                'status'            => FormStatus::ACTIVE,
-            ]);
+            // Seeder ini "buat bila belum ada": akun, peran, dan aturan izin yang sudah ada TIDAK ditimpa, supaya pengetatan
+            // akses oleh admin (akun dinonaktifkan, peran dinonaktifkan atau dihapus, aturan izin diubah) tidak batal saat
+            // seeder dijalankan ulang (pengetatan akses, 17 Desember 2026).
+            if ($adminUser->wasRecentlyCreated) {
+                $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
+                if (! config('app.debug')) {
+                    print_r("\e[93m  Admin Password: {$passwordAdmin} \e[39m" . \PHP_EOL);
+                }
+            }
 
-            $roleIds = [];
+            $newRoleIds = [];
             foreach ($this->defaultRoles() as $roleDefinition) {
                 $normalizedRoleDefinition = $this->normalizeRoleDefinition($roleDefinition);
 
-                $role = Role::updateOrCreate(
-                    ['name' => $normalizedRoleDefinition['name']],
-                    [
+                $role = Role::withTrashed()->where('name', $normalizedRoleDefinition['name'])->first();
+                if ($role?->trashed()) {
+                    // Peran bawaan yang sengaja dihapus admin tidak dihidupkan lagi.
+                    continue;
+                }
+                if ($role === null) {
+                    $role = Role::create([
+                        'name'        => $normalizedRoleDefinition['name'],
                         'description' => $normalizedRoleDefinition['description'],
                         'is_disabled' => $normalizedRoleDefinition['is_disabled'] ?? false,
-                    ],
-                );
-                $roleIds[] = $role->id;
+                    ]);
+                    $newRoleIds[] = $role->id;
+                }
 
                 $permissionPayloads = $this->buildRolePermissionPayloads($permissions, $normalizedRoleDefinition);
-                $this->syncRolePermissions($role, $permissionPayloads);
+                $this->addMissingRolePermissions($role, $permissionPayloads);
             }
 
-            $adminUser->roles()->sync($roleIds);
-            $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
-            if (! config('app.debug')) {
-                print_r("\e[93m  Admin Password: {$passwordAdmin} \e[39m" . \PHP_EOL);
-            }
+            // Hanya peran yang baru dibuat yang dipasang ke admin; peran lama yang dicabut dari admin tidak dipasang lagi.
+            $adminUser->roles()->syncWithoutDetaching($newRoleIds);
         });
     }
 
@@ -512,29 +519,28 @@ class AdministratorSeeder extends Seeder {
         return $payload['permission_id'] . '|' . $payload['level'] . '|' . ($payload['only_creator'] ? '1' : '0');
     }
 
-    private function syncRolePermissions(Role $role, Collection $permissionPayloads): void {
-        $targetKeys = $permissionPayloads->keys()->flip();
+    /**
+     * Menambah aturan izin yang belum pernah ada pada peran (termasuk yang sudah dihapus lunak). Aturan yang sudah ada
+     * tidak diubah atau dihapus, jadi izin custom dan aturan yang sengaja dicabut admin tetap seperti keputusan admin;
+     * permission baru dari rilis tetap sampai ke peran bawaan.
+     */
+    private function addMissingRolePermissions(Role $role, Collection $permissionPayloads): void {
+        $existingKeys = RolePermission::withTrashed()
+            ->where('role_id', $role->id)
+            ->get(['permission_id', 'level', 'only_creator'])
+            ->map(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey($rolePermission->toArray()))
+            ->flip();
 
-        $rulesToDelete = $role->rules()
-            ->get(['id', 'permission_id', 'level', 'only_creator'])
-            ->filter(function (RolePermission $rolePermission) use ($targetKeys): bool {
-                $payloadKey = $this->permissionPayloadKey($rolePermission->toArray());
+        foreach ($permissionPayloads as $key => $payload) {
+            if ($existingKeys->has($key)) {
+                continue;
+            }
 
-                return ! $targetKeys->has($payloadKey);
-            })
-            ->pluck('id');
-
-        if ($rulesToDelete->isNotEmpty()) {
-            RolePermission::query()->whereIn('id', $rulesToDelete->all())->delete();
-        }
-
-        foreach ($permissionPayloads as $payload) {
-            RolePermission::updateOrCreate([
+            RolePermission::create([
                 'role_id'       => $role->id,
                 'permission_id' => $payload['permission_id'],
                 'level'         => $payload['level'],
                 'only_creator'  => $payload['only_creator'],
-            ], [
                 'name'          => $payload['name'],
                 'module'        => $payload['module'],
                 'model'         => $payload['model'],

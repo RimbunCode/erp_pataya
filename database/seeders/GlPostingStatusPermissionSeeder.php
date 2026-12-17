@@ -33,7 +33,8 @@ class GlPostingStatusPermissionSeeder extends Seeder {
                 return;
             }
 
-            RolePermission::withTrashed()->updateOrCreate(
+            // Buat bila belum ada: aturan yang sudah ada (diubah atau dicabut admin) tidak ditimpa atau dihidupkan lagi.
+            RolePermission::withTrashed()->firstOrCreate(
                 [
                     'role_id'       => $role->id,
                     'permission_id' => $permission->id,
@@ -46,7 +47,6 @@ class GlPostingStatusPermissionSeeder extends Seeder {
                     'model'         => GlPostingStatus::class,
                     'is_submitable' => false,
                     'permissions'   => ['select' => true, 'read' => true, 'write' => true],
-                    'deleted_at'    => null,
                 ],
             );
         });
