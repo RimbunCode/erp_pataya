@@ -6,9 +6,9 @@ use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
+use App\Models\Finances\Journal;
 use App\Models\Finances\JournalVoucher;
 use App\Models\Finances\JournalVoucherItem;
-use App\Models\Finances\Journal;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\User\User;
@@ -19,6 +19,7 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -82,9 +83,9 @@ class JournalVoidGuardTest extends TestCase {
 
     private function cancelDocument(SalesInvoice|PurchaseInvoice|JournalVoucher $document): void {
         $service = match (true) {
-            $document instanceof SalesInvoice     => app(SalesInvoiceService::class),
-            $document instanceof PurchaseInvoice  => app(PurchaseInvoiceService::class),
-            default                               => app(JournalVoucherService::class),
+            $document instanceof SalesInvoice    => app(SalesInvoiceService::class),
+            $document instanceof PurchaseInvoice => app(PurchaseInvoiceService::class),
+            default                              => app(JournalVoucherService::class),
         };
         $service->cancel($document->fresh());
     }
@@ -94,7 +95,7 @@ class JournalVoidGuardTest extends TestCase {
     }
 
     private function periodOfJournal(Journal $journal): FiscalPeriod {
-        return app(FiscalPeriodService::class)->resolve(\Illuminate\Support\Carbon::parse($journal->transaction_date));
+        return app(FiscalPeriodService::class)->resolve(Carbon::parse($journal->transaction_date));
     }
 
     private function assertRejectedWithoutChange(SalesInvoice|PurchaseInvoice|JournalVoucher $document, Journal $journal, string $messageContains): void {
