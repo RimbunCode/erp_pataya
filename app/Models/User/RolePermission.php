@@ -64,6 +64,8 @@ class RolePermission extends Model {
             ->join('roles', 'roles.id', '=', 'role_permissions.role_id')
             ->join('user_role', 'user_role.role_id', '=', 'roles.id')
             ->where('user_role.user_id', Auth::user()->id)
+            ->where('roles.is_disabled', false)
+            ->whereNull('roles.deleted_at')
             ->where('model', $model);
         $result = [];
 

@@ -90,6 +90,21 @@ class MentionAudienceTest extends TestCase {
         );
     }
 
+    public function test_resolver_ignores_soft_deleted_and_disabled_roles(): void {
+        $deleted  = User::factory()->create();
+        $disabled = User::factory()->create();
+        $active   = User::factory()->create();
+        foreach ([$deleted, $disabled, $active] as $user) {
+            $this->grantDocumentAccess($user);
+        }
+        DB::table('roles')->whereIn('id', DB::table('user_role')->where('user_id', $deleted->id)->pluck('role_id'))->update(['deleted_at' => now()]);
+        DB::table('roles')->whereIn('id', DB::table('user_role')->where('user_id', $disabled->id)->pluck('role_id'))->update(['is_disabled' => 1]);
+
+        $allowed = app(MentionAudienceResolver::class)->readableBy(AssetService::class, null, [$deleted->id, $disabled->id, $active->id]);
+
+        $this->assertSame([$active->id], $allowed);
+    }
+
     public function test_resolve_model_class_rejects_unsafe_input(): void {
         $resolver = app(MentionAudienceResolver::class);
 
