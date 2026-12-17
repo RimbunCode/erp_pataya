@@ -678,28 +678,30 @@ export default function Form() {
                 (preview.data?.implied_rate?.deviates ||
                   data.exchange_rate_override_reason) && (
                   <div className="space-y-2">
-                    <Alert variant="warning" appearance="light" size="sm">
-                      <AlertContent>
-                        <AlertDescription>
-                          <p>
-                            {t(
-                              "finances.paymentAllocation.ui.rate.implied_notice",
-                              {
-                                percent:
-                                  preview.data?.implied_rate?.tolerance ?? "",
-                              },
-                            )}
-                          </p>
-                          {!settings.canOverrideRate && (
+                    {preview.data?.implied_rate?.deviates && (
+                      <Alert variant="warning" appearance="light" size="sm">
+                        <AlertContent>
+                          <AlertDescription>
                             <p>
                               {t(
-                                "finances.paymentAllocation.ui.rate.override_not_allowed",
+                                "finances.paymentAllocation.ui.rate.implied_notice",
+                                {
+                                  percent:
+                                    preview.data?.implied_rate?.tolerance ?? "",
+                                },
                               )}
                             </p>
-                          )}
-                        </AlertDescription>
-                      </AlertContent>
-                    </Alert>
+                            {!settings.canOverrideRate && (
+                              <p>
+                                {t(
+                                  "finances.paymentAllocation.ui.rate.override_not_allowed",
+                                )}
+                              </p>
+                            )}
+                          </AlertDescription>
+                        </AlertContent>
+                      </Alert>
+                    )}
                     {settings.canOverrideRate && (
                       <FormInput
                         name="exchange_rate_override_reason"

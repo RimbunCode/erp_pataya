@@ -282,6 +282,23 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     );
   });
 
+  it("pemberitahuan penyimpangan hilang saat jumlah dibetulkan walau alasan masih terisi", async () => {
+    form.initial = payment({
+      allocations: [{ id: "si-1", code: "SI-1", amount: 700 }],
+      exchange_rate_override_reason: "Potongan disepakati",
+    });
+    render(<Form />);
+
+    await screen.findByLabelText("finances.paymentAllocation.ui.amount SI-1");
+    expect(
+      screen.queryByText("finances.paymentAllocation.ui.rate.implied_notice"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", {
+        name: "finances.paymentEntry.columns.exchange_rate_override_reason",
+      }),
+    ).toBeInTheDocument();
+  });
   it("tanpa penyimpangan kurs tersirat isian alasan tidak ditampilkan pada pembayaran mata uang dasar", async () => {
     form.initial = payment({
       allocations: [{ id: "si-1", code: "SI-1", amount: 700 }],
