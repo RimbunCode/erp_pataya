@@ -6,7 +6,11 @@ use App\Models\Asset\Asset;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Core\Branch;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Model as BaseModel;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +37,8 @@ class CreateFromSourceReadPermissionTest extends TestCase {
 
         $this->setUpSettlement();
         Asset::initPermissions();
+        SalesOrder::initPermissions();
+        PurchaseOrder::initPermissions();
         $this->withoutVite();
 
         $this->otherUser   = User::factory()->create();
@@ -114,5 +120,55 @@ class CreateFromSourceReadPermissionTest extends TestCase {
 
         $this->ownedBy($this->srcSales, $this->otherUser);
         $this->http($grants)->get(route('paymentEntries.create', "paymentSchedule/{$schedule->id}"))->assertForbidden();
+    }
+
+    private function order(string $class, ?Branch $branch, User $creator): SalesOrder|PurchaseOrder {
+        return BaseModel::withoutEvents(fn () => $class::create(['code' => 'X-' . uniqid(), 'date' => now(), 'branch_id' => $branch?->id, 'created_by_id' => $creator->id]));
+    }
+
+    public function test_order_source_is_not_loaded_without_select_permission_or_for_someone_elses_only_own_documents(): void {
+        $so = $this->order(SalesOrder::class, null, $this->otherUser);
+        $po = $this->order(PurchaseOrder::class, null, $this->otherUser);
+
+        $none = [SalesInvoice::class => ['create' => true], PurchaseInvoice::class => ['create' => true]];
+        $this->http($none)->get(route('salesInvoices.create', "salesOrder/{$so->id}"))->assertNotFound();
+        $this->http($none)->get(route('purchaseInvoices.create', "purchaseOrder/{$po->id}"))->assertNotFound();
+
+        $own = $none + [
+            SalesOrder::class    => ['select' => true, 'read' => true, '_only_creator' => true],
+            PurchaseOrder::class => ['select' => true, 'read' => true, '_only_creator' => true],
+        ];
+        $this->http($own)->get(route('salesInvoices.create', "salesOrder/{$so->id}"))->assertNotFound();
+        $this->http($own)->get(route('purchaseInvoices.create', "purchaseOrder/{$po->id}"))->assertNotFound();
+    }
+
+    public function test_order_source_in_another_branch_is_not_found_for_a_branch_limited_user(): void {
+        $branchA = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $branchB = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $limited = User::factory()->create();
+        $limited->branches()->attach($branchA->id);
+        $limited->forceFill(['default_branch_id' => $branchA->id])->save();
+        BranchScopeCache::forget();
+        $so = $this->order(SalesOrder::class, $branchB, $this->otherUser);
+        $po = $this->order(PurchaseOrder::class, $branchB, $this->otherUser);
+        $grants = [
+            SalesInvoice::class    => ['create' => true, 'read' => true, 'select' => true],
+            PurchaseInvoice::class => ['create' => true, 'read' => true, 'select' => true],
+            SalesOrder::class      => ['select' => true, 'read' => true],
+            PurchaseOrder::class   => ['select' => true, 'read' => true],
+        ];
+
+        $this->http($grants)->actingAs($limited)->withSession(['currentBranch' => $branchA->id])->get(route('salesInvoices.create', "salesOrder/{$so->id}"))->assertNotFound();
+        $this->http($grants)->actingAs($limited)->withSession(['currentBranch' => $branchA->id])->get(route('purchaseInvoices.create', "purchaseOrder/{$po->id}"))->assertNotFound();
+    }
+
+    public function test_missing_and_denied_sources_get_the_same_answer(): void {
+        $grants = [SalesInvoice::class => ['create' => true, 'read' => true], PurchaseInvoice::class => ['create' => true, 'read' => true]];
+        $ulid   = (string) \Illuminate\Support\Str::ulid();
+
+        $this->http($grants)->get(route('salesInvoices.create', "salesInvoice/{$ulid}"))->assertNotFound();
+        $this->http($grants)->get(route('purchaseInvoices.create', "purchaseInvoice/{$ulid}"))->assertNotFound();
+        $this->http($grants)->get(route('salesInvoices.create', "salesOrder/{$ulid}"))->assertNotFound();
+        $this->http($grants)->get(route('purchaseInvoices.create', "purchaseOrder/{$ulid}"))->assertNotFound();
     }
 }

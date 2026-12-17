@@ -64,8 +64,12 @@ class SalesInvoiceController extends Controller {
                 switch ($modelOri) {
                     case 'salesOrder':
                         $so = SalesOrder::find($split[1]);
-                        // Sumber hanya dimuat bila pengguna boleh melihatnya: izin `select` (Finance Officer bawaan memegang `select` saja, keputusan 10 Desember 2026), termasuk aturan "hanya milik sendiri".
-                        abort_unless($so === null || FinancePermission::allows(SalesOrder::class, 'select', $so), 404);
+                        // Sumber hanya dimuat bila cabangnya boleh diakses dan pengguna boleh melihatnya (izin `select`: Finance Officer bawaan
+                        // memegang `select` saja, keputusan 10 Desember 2026; termasuk aturan "hanya milik sendiri"). Id yang tidak ada,
+                        // cabang lain, dan izin kurang dijawab sama: 404.
+                        abort_unless($so !== null
+                            && app(FinanceBranchAccess::class)->canAccessDocument(SalesOrder::class, $so->id)
+                            && FinancePermission::allows(SalesOrder::class, 'select', $so), 404);
                         if ($so) {
                             $salesInvoice = SalesInvoice::where('sales_order_id', $so->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -124,8 +128,8 @@ class SalesInvoiceController extends Controller {
 
                     case 'salesInvoice':
                         $salesInvoice = SalesInvoice::find($split[1]);
-                        // Retur atas faktur cabang lain tidak boleh menyalin isinya (P3); dijawab 404 seperti faktur yang tidak ada.
-                        abort_unless($salesInvoice === null || (app(FinanceBranchAccess::class)->canAccessDocument(SalesInvoice::class, $salesInvoice->id) && FinancePermission::allows(SalesInvoice::class, 'read', $salesInvoice)), 404);
+                        // Retur atas faktur cabang lain atau yang tidak boleh dibaca tidak menyalin isinya (P3); dijawab 404 sama seperti faktur yang tidak ada.
+                        abort_unless($salesInvoice !== null && (app(FinanceBranchAccess::class)->canAccessDocument(SalesInvoice::class, $salesInvoice->id) && FinancePermission::allows(SalesInvoice::class, 'read', $salesInvoice)), 404);
                         if ($salesInvoice) {
                             $salesInvoiceTarget = SalesInvoice::where('return_against_id', $salesInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
