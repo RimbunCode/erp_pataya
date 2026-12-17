@@ -152,7 +152,7 @@ class JournalVoidGuardTest extends TestCase {
         $period   = $this->periodOfJournal($journal);
         FiscalYear::query()->whereKey($period->fiscal_year_id)->update(['status' => FiscalYear::STATUS_CLOSED]);
 
-        $this->assertRejectedWithoutChange($document, $journal, 'closed');
+        $this->assertRejectedWithoutChange($document, $journal, 'fiscal year');
     }
 
     #[DataProvider('documentKinds')]

@@ -340,7 +340,9 @@ class StockDocumentBookingDateTest extends TestCase {
             app(StockEntryService::class)->cancel($entry->fresh());
             $this->fail('Pembatalan pada periode hard close harus ditolak.');
         } catch (ValidationException $e) {
+            // Kunci `status` dan pesan hard close milik JournalVoidGuard (Stock Entry tidak punya penjaga periode saat batal sendiri).
             $this->assertArrayHasKey('status', $e->errors());
+            $this->assertStringContainsString('hard closed', $e->errors()['status'][0]);
         }
 
         $this->assertSame(1, DB::transactionLevel(), 'Tidak boleh meninggalkan transaksi terbuka.');
@@ -364,7 +366,9 @@ class StockDocumentBookingDateTest extends TestCase {
             app(DeliveryNoteService::class)->cancel($note->fresh());
             $this->fail('Pembatalan pada periode hard close harus ditolak.');
         } catch (ValidationException $e) {
-            $this->assertNotEmpty($e->errors());
+            // Tes regresi umum: penjaga tanggal milik DeliveryNoteCancellation (kunci `date`) berjalan lebih dulu dari JournalVoidGuard.
+            $this->assertArrayHasKey('date', $e->errors());
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
         }
 
         $this->assertSame($quantity, (string) Stock::query()->sum('quantity'));

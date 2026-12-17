@@ -22,7 +22,7 @@ return [
         'tax_invoice_locked' => 'Faktur Pajak bertanggal :date berada pada masa pajak yang sudah dikunci (sampai :lock). Geser tanggal kunci lebih dulu bila memang perlu diubah.',
         'journal_locked'     => 'Jurnal berakun PPN bertanggal :date berada pada masa pajak yang sudah dikunci (sampai :lock). Gunakan tanggal sesudah tanggal kunci, atau geser tanggal kunci lebih dulu.',
         'void_locked'        => 'Pembatalan ditolak: jurnal berakun PPN bertanggal :date berada pada masa pajak yang sudah dikunci (sampai :lock). Geser tanggal kunci lebih dulu, atau gunakan dokumen koreksi sesudah tanggal kunci.',
-        'future_date'        =>'Tanggal kunci tidak boleh di masa depan.',
+        'future_date'        => 'Tanggal kunci tidak boleh di masa depan.',
         'reason_required'    => 'Alasan wajib diisi saat tanggal kunci dimundurkan atau kunci dilepas.',
     ],
 ];
