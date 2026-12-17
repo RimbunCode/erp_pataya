@@ -148,6 +148,14 @@ describe("AllocationPanel", () => {
     expect(screen.getByRole("link", { name: "JV-2" })).toBeInTheDocument();
   });
 
+  it("membungkus tabel dalam wadah gulir mendatar agar pane sempit tidak melebar", () => {
+    renderPanel();
+
+    const scroller = screen.getByTestId("allocation-rows-scroll");
+    expect(scroller).toHaveClass("overflow-x-auto", "min-w-0", "max-w-full");
+    expect(within(scroller).getByRole("table")).toBeInTheDocument();
+  });
+
   it("memakai uang muka ke faktur terbuka dan menampilkan galat barisnya", async () => {
     const user = userEvent.setup();
     routerPost.mockImplementation((_url, _data, options) =>

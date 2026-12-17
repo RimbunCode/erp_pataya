@@ -13,15 +13,36 @@ import { trimRate } from "./settlement";
 
 const LABEL = "finances.paymentAllocation.ui.rate";
 
+// Terjemahan tipe dan sumber kurs memakai kunci modul Kurs; `manual_input`
+// (kurs ketikan di dokumen) punya kunci sendiri. Nilai tak dikenal tampil apa adanya.
+const RATE_TYPE_LABEL = "finances.exchangeRate.columns.rate_type.options";
+const RATE_SOURCE_LABELS = [
+  "finances.paymentAllocation.ui.rate.source_options",
+  "finances.exchangeRate.columns.source.options",
+];
+
+function translateOrRaw(t, prefixes, value) {
+  if (!value) return value;
+  for (const prefix of prefixes) {
+    const key = `${prefix}.${value}`;
+    const label = t(key);
+    if (label && label !== key) return label;
+  }
+  return value;
+}
+
 // Jejak kurs yang tersimpan atau dari pratinjau: nilai, tipe, tanggal, sumber.
 export function RateTrail({ rate, reason }) {
   const { t } = useLaravelReactI18n();
   if (!rate?.exchange_rate_source) return null;
   const items = [
     ["value", trimRate(rate.exchange_rate)],
-    ["type", rate.exchange_rate_type],
+    ["type", translateOrRaw(t, [RATE_TYPE_LABEL], rate.exchange_rate_type)],
     ["date", String(rate.exchange_rate_date ?? "").slice(0, 10)],
-    ["source", rate.exchange_rate_source],
+    [
+      "source",
+      translateOrRaw(t, RATE_SOURCE_LABELS, rate.exchange_rate_source),
+    ],
     ["reason", reason],
   ].filter(([, value]) => value);
 

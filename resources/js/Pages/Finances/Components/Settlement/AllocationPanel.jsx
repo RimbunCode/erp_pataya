@@ -61,8 +61,14 @@ function Rows({ panel, onReverse }) {
   const amount = useAmountFormat();
 
   return (
-    <div className="overflow-x-auto px-1 py-1">
-      <table className="w-full text-sm" aria-label={t(`${LABEL}.panel.title`)}>
+    <div
+      data-testid="allocation-rows-scroll"
+      className="w-full max-w-full min-w-0 overflow-x-auto px-1 py-1"
+    >
+      <table
+        className="w-full text-sm whitespace-nowrap"
+        aria-label={t(`${LABEL}.panel.title`)}
+      >
         <thead>
           <tr className="border-b text-left">
             <Head>{t(`${COLUMNS}.kind`)}</Head>
@@ -227,7 +233,7 @@ function PanelBody({ panel, documentType, documentId }) {
   const actions = ["advance", "credit"].filter((name) => panel[name]);
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 max-w-full space-y-2">
       {actions.map((name) => (
         <div key={name} className="flex flex-wrap items-center gap-2 px-1">
           <span className="text-sm">

@@ -609,6 +609,13 @@ Selain itu: `PaymentEntryRequest`/`PaymentEntryService` memeriksa cabang pada si
 - **Pemeriksaan relevansi panel** (`allocationPanelVisible` dan pendaftaran `allocationPanel`) berupa closure, jadi tidak berjalan pada partial reload prop lain; pada panel yang tidak berlaku `allocationPanel` bernilai null dan tidak deferred.
 - **`FinanceBranchAccess`** `scoped` dengan hasil disimpan per request, pengguna, dan cabang terpilih; panel memakai record yang sudah dimuat sehingga jumlah query tidak bertambah per baris.
 
+### Temuan kecil verifikasi browser lokal (17 Desember 2026)
+
+- **Mengganti mata uang pada form Payment Entry mengosongkan alokasi yang sudah diisi: perilaku disengaja, bukan galat** (17 Desember 2026, pemilik produk menyetujui lewat jawaban chat; alasan: alokasi memakai kurs mata uang sebelumnya, jadi tidak berlaku lagi bagi mata uang yang baru).
+- **Kotak Nilai Tukar** menerjemahkan tipe kurs lewat `finances.exchangeRate.columns.rate_type.options.*` dan sumber kurs lewat `finances.exchangeRate.columns.source.options.*` serta `finances.paymentAllocation.ui.rate.source_options.manual_input` (kurs ketikan di dokumen); nilai yang tidak dikenal tampil apa adanya.
+- **Halaman detail Payment Entry** memuat akun asal dan akun tujuan dengan satu query akun (`PaymentEntry::preloadRelationsInBatch`, kait di `DataTable::loadRelations`), bukan dua query identik yang ditandai detektor N+1 sebagai `PaymentEntry->Account`. Tes: `PaymentEntryShowQueriesTest`.
+- **Panel alokasi** membungkus tabel dalam wadah `overflow-x-auto` yang tidak ikut melebarkan halaman (`min-w-0 max-w-full`); kolom Status dan tombol Balik terjangkau lewat gulir mendatar pada pane sempit.
+
 ### Belum dicakup (perilaku lama, di luar Task 10)
 
 Nota kredit otomatis saat persetujuan retur tidak memeriksa cabang; pembalikan alokasi tidak mencatat pelakunya. Sudah ditutup sesudah Task 10: pemeriksaan ulang kurs draft yang disimpan selagi sakelar mati (P1); afiliasi dan cabang nonaktif pada `BranchController::switch` (SEC-16 dan SEC-19, lewat `BranchAccess::canSwitchTo`); override kurs faktur dan batas cabang daftar dan rincian faktur (U-10-2 dan P3, PR #377, merged; lihat tabel keputusan di atas). Yang masih di luar cakupan dari bagian P3 dan SEC-19: baris anak faktur dan `PaymentSchedule` lewat pemilih generik, daftar status posting GL (`index`) (pengguna yang semua cabangnya nonaktif sudah ditolak penuh di semua modul sejak 13 Desember 2026; lihat "Tugas lanjutan sesudah Fase 4" di `tasks.md` dan decision log).

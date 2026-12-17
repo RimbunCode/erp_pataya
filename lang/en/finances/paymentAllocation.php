@@ -113,10 +113,13 @@ return [
         'no_open_documents'    => 'This party has no open invoices.',
         'close'                => 'Close',
         'rate'                 => [
-            'value'                => 'Rate used',
-            'type'                 => 'Rate type',
-            'date'                 => 'Rate date',
-            'source'               => 'Source',
+            'value'          => 'Rate used',
+            'type'           => 'Rate type',
+            'date'           => 'Rate date',
+            'source'         => 'Source',
+            'source_options' => [
+                'manual_input' => 'Manual input',
+            ],
             'reason'               => 'Override reason',
             'manage'               => 'Add the exchange rate',
             'ask_admin'            => 'Ask a user who manages exchange rates to add it.',
