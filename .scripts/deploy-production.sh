@@ -55,19 +55,22 @@ composer install --no-dev --optimize-autoloader
 composer dump-autoload -o
 
 # 6. Database & Cache
-# Deteksi apakah ini deploy pertama berdasarkan ada tidaknya riwayat release sebelumnya
-if [ -z "$PREVIOUS" ]; then
-  echo "🌱 First deployment detected! Running migrations with seeds..."
-  php artisan migrate --force
+# Migrasi dijalankan lebih dulu, lalu deploy pertama dideteksi dari DUA sinyal: belum ada release sebelumnya, ATAU database
+# masih kosong (tabel users belum berisi), supaya database yang di-reset tetap mendapat seed penuh walau symlink current ada.
+echo "🔄 Running migrations..."
+php artisan migrate --force
+
+if [ -z "$PREVIOUS" ] || php artisan deploy:is-fresh-database --quiet; then
+  echo "🌱 First deployment detected! Running full seed..."
   php artisan db:seed --force
 else
-  echo "🔄 Running migrations..."
-  php artisan migrate --force
-
-  # Deploy berikutnya TIDAK menjalankan seed penuh: seed penuh bisa menimpa pengetatan akses yang dibuat admin
-  # (akun/peran dinonaktifkan, izin custom). Hanya seeder per kelas yang bersifat "buat bila belum ada":
-  # katalog permission, serta izin bawaan untuk permission baru.
-  for SEEDER in PermissionSeeder AdministratorSeeder ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder; do
+  # Deploy berikutnya TIDAK menjalankan seed penuh: seed penuh bisa menimpa pengetatan akses atau data yang diubah admin.
+  # Hanya seeder per kelas yang bersifat "buat bila belum ada" (tidak menimpa yang sudah ada), urut seperti DatabaseSeeder.
+  # CountrySeeder sengaja TIDAK di sini: butuh API eksternal dan jarang berubah; jalankan manual bila perlu.
+  for SEEDER in \
+    ErrorLensConfigurationSeeder PermissionSeeder UnitSeeder PreferenceSeeder AdministratorSeeder \
+    ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder AccountSeeder TaxSeeder DeskSeeder \
+    QuotationSectionTemplateSeeder QuotationPrintTemplateSeeder StandardPrintTemplateSeeder; do
     php artisan db:seed --class="$SEEDER" --force
   done
 fi
