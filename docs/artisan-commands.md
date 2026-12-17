@@ -321,7 +321,8 @@ php artisan migrate
 # Rollback migration
 php artisan migrate:rollback
 
-# Seed database
+# Seed database (deploy pertama saja; deploy berikutnya hanya seeder per kelas yang "buat bila belum ada",
+# lihat docs/prd/finance-decision-log.md bagian pengetatan akses 17 Desember 2026)
 php artisan db:seed
 
 # Clear semua cache
