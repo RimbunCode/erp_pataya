@@ -12,6 +12,17 @@ RELEASES=$DIR/releases
 CURRENT=$DIR/current
 SHARED=$DIR/shared
 
+# 0. Cegah dua deploy lingkungan yang sama berjalan bersamaan (seeder "buat bila belum ada" tanpa unique index bisa
+# menghasilkan duplikat bila berbarengan). Dilewati bila flock tidak tersedia.
+if command -v flock > /dev/null 2>&1; then
+  mkdir -p "$DIR"
+  exec 9> "$DIR/.deploy.lock"
+  if ! flock -n 9; then
+    echo "❌ Deploy lain sedang berjalan, dibatalkan"
+    exit 1
+  fi
+fi
+
 # 1. Pengecekan file source
 if [ ! -f "$TEMP/release.tar.gz" ]; then
   echo "❌ Error: $TEMP/release.tar.gz tidak ditemukan!"
@@ -20,7 +31,8 @@ fi
 
 mkdir -p "$RELEASES"
 
-PREVIOUS=$(readlink -f "$CURRENT" 2>/dev/null || echo "")
+# `readlink -f` mengembalikan path walau symlink belum ada, jadi pastikan `current` benar-benar symlink.
+PREVIOUS=$([ -L "$CURRENT" ] && readlink -f "$CURRENT" 2>/dev/null || echo "")
 
 RELEASE_NAME=$(stat -c %Y "$TEMP/release.tar.gz")
 NEW_RELEASE="$RELEASES/$RELEASE_NAME"
