@@ -259,9 +259,9 @@ U-G1b-18 diputuskan 10 Desember 2026: FK tidak diubah. Bila kelak FK diubah menj
 
 | # | Properti | Diuji oleh |
 |---|---|---|
-| B-1 | Posting bercabang tidak mengubah multiset (akun, debit, kredit, pihak, asing, kurs, versi pajak, tanggal, `posting_key`) per dokumen dibanding posting tanpa cabang | golden per jenis posting |
-| B-2 | Partisi: Σ laporan per cabang + kelompok tanpa cabang = laporan semua cabang, per akun per periode | property test dataset acak |
-| B-3 | Setiap jurnal seimbang per kelompok cabang barisnya | property test + validator |
+| B-1 | Posting bercabang tidak mengubah multiset (akun, debit, kredit, pihak, asing, kurs, versi pajak, tanggal, `posting_key`) per dokumen dibanding posting tanpa cabang | golden per jenis posting: `AutomaticJournalBranchTest` (sepuluh jenis dokumen) dan `CrossPostingBranchParityTest` (retur, pelunasan, uang muka, revaluasi) |
+| B-2 | Partisi: Σ laporan per cabang + kelompok tanpa cabang = laporan semua cabang, per akun per periode | property test dataset acak: `BranchPartitionPropertyTest` (jalur view dan proyeksi) |
+| B-3 | Setiap jurnal seimbang per kelompok cabang barisnya | property test (`BranchPartitionPropertyTest`) + validator |
 | B-4 | Backfill idempoten; dry-run tanpa tulis; tidak menimpa nilai; tidak mengubah debit/kredit | test backfill |
 | B-5 | Hasil backfill = hasil posting baru untuk dokumen yang sama (satu penentu cabang) | test pembanding |
 | B-6 | Pembalik bercabang sama dengan asalnya per baris | test reversal dan backfill |

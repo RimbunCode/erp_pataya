@@ -74,8 +74,9 @@ Lint/Pint dijalankan sekali di akhir.
     - _Requirements: 2.1, 2.3, 2.4; U-G1b-5, U-G1b-6_
   - [x] 3.5 Balik `AutomaticJournalBranchTest` dan pernyataan cabang kosong di `ReturnCreditAllocationTest`: jurnal otomatis membawa cabang dokumen
     - _Requirements: 7.6_
-  - [ ]* 3.6 Write golden tests lintas jenis: satu skenario per jenis posting dibandingkan dengan snapshot baris sebelum perubahan (B-1)
+  - [x] 3.6 Write golden tests lintas jenis: satu skenario per jenis posting dibandingkan dengan snapshot baris sebelum perubahan (B-1)
     - **Validates: Requirements 4.1, 11.2**
+    - Dikerjakan 17 Desember 2026 atas persetujuan pemilik produk lewat jawaban langsung di chat. Berkas tes: `tests/Feature/Finances/Ledger/Branch/CrossPostingBranchParityTest.php` (retur penjualan dan pembelian, pelunasan dan pembayaran Fase 4, penerapan uang muka, revaluasi selisih kurs; skenario yang sama diposting dengan dan tanpa cabang dokumen, lalu multiset baris dibandingkan). Sepuluh jenis posting dokumen lainnya sudah dibandingkan dengan cara yang sama di `AutomaticJournalBranchTest`. Perbandingan memakai posting setara tanpa cabang, bukan snapshot sebelum perubahan.
 
 - [x] 4. Revaluasi selisih kurs per cabang (Fase 6)
   - [x] 4.1 `FxRevaluationService::postUnderLock`: cabang per baris posisi dari registry; baris laba/rugi lawan dipecah per cabang; kas/bank tanpa cabang. `posting_key`, `fx_revaluations`, `fx_revaluation_lines` tidak berubah
@@ -87,8 +88,9 @@ Lint/Pint dijalankan sekali di akhir.
 
 - [x] 5. Checkpoint A: posting baru
   - Jalankan test Finance (Ledger, Posting, Settlement, Closing) dan Report Finance per berkas, termasuk `LedgerWriteAllowlistTest`, P-3 proyeksi (Fase 5), dan test paritas. Semua hijau sebelum lanjut
-  - [ ]* 5.1 Write property tests B-2 dan B-3 (dataset acak: 2–3 cabang, dokumen tanpa cabang, pembalikan, pembatalan, alokasi lintas cabang, revaluasi)
+  - [x] 5.1 Write property tests B-2 dan B-3 (dataset acak: 2–3 cabang, dokumen tanpa cabang, pembalikan, pembatalan, alokasi lintas cabang, revaluasi)
     - **Validates: Requirements 4.3, 4.4, 11.3**
+    - Dikerjakan 17 Desember 2026 atas persetujuan pemilik produk lewat jawaban langsung di chat. Berkas tes: `tests/Feature/Finances/Ledger/Branch/BranchPartitionPropertyTest.php` (enam seed deterministik; cabang, jurnal multi-cabang, pembalikan, pembatalan dokumen dan pembayaran, pelunasan lintas cabang, revaluasi dan pembaliknya; partisi lewat jalur view dan proyeksi, keseimbangan per kelompok cabang).
 
 - [x] 6. Backfill
   - Catatan wajib sebelum 6.1 (putaran perbaikan 1, 10 Desember 2026):
