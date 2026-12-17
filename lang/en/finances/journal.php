@@ -64,6 +64,8 @@ return [
         'period_closed'               => 'Fiscal period :period is closed; a journal dated :date cannot be posted.',
         'period_not_defined'          => 'No fiscal period covers :date; the journal cannot be posted.',
         'period_soft_closed'          => 'Fiscal period :period is soft closed; only users with the post-in-soft-closed permission can post a journal dated :date.',
+        'void_period_hard_closed'     => 'Cancellation rejected: the journal dated :date is in fiscal period :period, which is hard closed. Reopen the period first, or use a correcting journal in the current period.',
+        'void_year_closed'            => 'Cancellation rejected: the journal dated :date is in fiscal year :year, which is closed. Reopen the year first, or use a correcting journal in the current period.',
         'period_hard_closed'          => 'Fiscal period :period is hard closed; a journal dated :date cannot be posted. Reopen the period first.',
         'document_period_closed'      => 'The document date :date falls in period :period, which is :status. The document cannot be approved until the period is reopened or the document date is changed.',
         'document_period_not_defined' => 'No fiscal period covers the document date :date. The document cannot be approved; create the fiscal period or change the document date.',

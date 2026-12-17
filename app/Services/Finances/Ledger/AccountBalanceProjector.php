@@ -235,18 +235,26 @@ final class AccountBalanceProjector {
             ->whereIn('id', $rows->pluck('journal_id')->filter()->unique()->values()->all())
             ->lockForUpdate()
             ->toBase()
-            ->get(['id', 'status', 'fiscal_period_id'])
+            ->get(['id', 'status', 'fiscal_period_id', 'transaction_date'])
             ->keyBy('id');
 
         $buckets = [];
+        $leaving = [];
         foreach ($rows as $row) {
             $owner = $row->journal_id === null ? null : $owners->get($row->journal_id);
             // Baris yang sudah di luar ledger (jurnalnya `voided`) tidak pernah dihitung, jadi tidak dikurangkan lagi.
             if ($owner !== null && ! \in_array($owner->status, [JournalStatus::Posted->value, JournalStatus::Reversed->value], true)) {
                 continue;
             }
+            if ($owner !== null) {
+                $leaving[$owner->id] ??= ['date' => $owner->transaction_date, 'period_id' => $owner->fiscal_period_id, 'account_ids' => []];
+                $leaving[$owner->id]['account_ids'][] = $row->account_id;
+            }
             $this->accumulate($buckets, $row->account_id, $owner?->fiscal_period_id, $row->branch_id, $row->debit, $row->credit);
         }
+
+        // Penjaga periode tertutup dan kunci masa pajak: ditolak sebelum `$mutate` menyentuh apa pun.
+        app(JournalVoidGuard::class)->assertMayVoid($leaving);
 
         foreach ($buckets as $bucket) {
             $bucket->debit  = $bucket->debit->negated();

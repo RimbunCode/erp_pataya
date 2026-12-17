@@ -21,7 +21,8 @@ return [
     'errors'             => [
         'tax_invoice_locked' => 'A tax invoice dated :date falls in a locked tax period (through :lock). Move the lock date first if this really needs to change.',
         'journal_locked'     => 'A journal with VAT accounts dated :date falls in a locked tax period (through :lock). Use a date after the lock date, or move the lock date first.',
-        'future_date'        => 'The lock date cannot be in the future.',
+        'void_locked'        => 'Cancellation rejected: the journal with VAT accounts dated :date is in a locked tax period (until :lock). Move the lock date first, or use a correcting document dated after the lock.',
+        'future_date'        =>'The lock date cannot be in the future.',
         'reason_required'    => 'A reason is required when the lock date moves back or the lock is removed.',
     ],
 ];
