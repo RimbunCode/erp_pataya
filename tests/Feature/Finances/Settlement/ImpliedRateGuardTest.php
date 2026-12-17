@@ -14,6 +14,7 @@ use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentImpliedRateGuard;
+use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementPreview;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Session;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
+use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
 /**
@@ -30,7 +32,7 @@ use Tests\TestCase;
  * Kurs master USD/IDR = 15.500; toleransi bawaan 2 persen (`finance.payment_implied_rate_tolerance_percent`).
  */
 class ImpliedRateGuardTest extends TestCase {
-    use BuildsFinanceFixtures, BuildsSettlementScenarios, CreatesExchangeRates, EnablesEnginePosting, EnablesPaymentSettlement, RefreshDatabase;
+    use BuildsFinanceFixtures, BuildsSettlementScenarios, CreatesExchangeRates, EnablesEnginePosting, EnablesPaymentSettlement, GrantsFiscalPeriodPermissions, RefreshDatabase;
 
     private const FIELD = 'allocations.0.payment_amount';
 
@@ -329,5 +331,16 @@ class ImpliedRateGuardTest extends TestCase {
 
         $this->grantOverride(false);
         $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '1000', 'R')), 'implied_rate_forbidden');
+    }
+
+    public function test_the_permission_is_read_from_the_roles_when_there_is_no_session(): void {
+        $this->actingAs($this->user);
+        Session::forget('permissions');
+        $guard = app(PaymentImpliedRateGuard::class);
+        $this->assertFalse($guard->mayOverride(null));
+
+        $this->grantModelPermissions($this->user, PaymentEntry::class, [PaymentRateOverride::PERMISSION]);
+
+        $this->assertTrue($guard->mayOverride(null));
     }
 }

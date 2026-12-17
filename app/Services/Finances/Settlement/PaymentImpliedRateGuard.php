@@ -15,6 +15,7 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Session;
 
 /**
  * Batas kurs tersirat pelunasan faktur mata uang asing yang dibayar dengan mata uang dasar (keputusan pemilik produk
@@ -104,8 +105,21 @@ final class PaymentImpliedRateGuard {
         event(new AuditableModelSaved($payment, 'implied_rate_override', [], [...$context, 'reason' => $reason, 'actor_id' => Auth::id()]));
     }
 
+    /**
+     * Izin dibaca dari sesi bila ada (request web: sama dengan controller dan kurs ketikan Task 10); di luar request web
+     * (job, perintah, approval lewat antrean) sesi kosong, sehingga peran aktif pengguna dibaca dari database
+     * (`FiscalPeriodService::userHolds`, hanya izin non-"hanya milik sendiri").
+     */
     public function mayOverride(?PaymentEntry $payment): bool {
-        return Auth::id() !== null && FinancePermission::allows(PaymentEntry::class, PaymentRateOverride::PERMISSION, $payment);
+        $user = Auth::user();
+        if ($user === null) {
+            return false;
+        }
+        if (Session::has('permissions')) {
+            return FinancePermission::allows(PaymentEntry::class, PaymentRateOverride::PERMISSION, $payment);
+        }
+
+        return $this->periods->userHolds($user, PaymentRateOverride::PERMISSION, PaymentEntry::class);
     }
 
     private function referenceRate(Model $document, string $invoiceCurrency, string $baseCurrency, mixed $paymentDate): ?BigDecimal {
