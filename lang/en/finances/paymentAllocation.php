@@ -145,9 +145,11 @@ return [
             ],
         ],
         'advance' => [
-            'title'     => 'Use advance',
-            'available' => 'Advance available:',
-            'submit'    => 'Apply advance',
+            'title'           => 'Use advance',
+            'available'       => 'Advance available:',
+            'submit'          => 'Apply advance',
+            'override_reason' => 'Implied rate reason',
+            'implied_notice'  => 'If the implied rate (payment amount divided by allocated amount) differs from the master rate by more than the tolerance, enter a reason. Only users allowed to override exchange rates can apply it.',
         ],
         'credit' => [
             'title'     => 'Use return credit',

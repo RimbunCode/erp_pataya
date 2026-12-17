@@ -190,6 +190,127 @@ describe("AllocationPanel", () => {
     expect(screen.getByText("melebihi sisa uang muka")).toBeInTheDocument();
   });
 
+  const foreignDocuments = () =>
+    axiosGet.mockResolvedValue({
+      data: {
+        base_currency: "IDR",
+        total_outstanding_base: "15500000.0000",
+        balance_base: null,
+        truncated: false,
+        documents: [
+          {
+            type: "salesInvoice",
+            id: "si-3",
+            code: "SI-3",
+            date: "2026-12-01",
+            currency_code: "USD",
+            outstanding: "1000.0000",
+            outstanding_base: "15500000.0000",
+            supported: true,
+            requires_payment_amount: true,
+          },
+        ],
+      },
+    });
+
+  it("pengguna berizin mengisi alasan kurs tersirat dan alasannya dikirim pada baris berjumlah pembayaran", async () => {
+    const user = userEvent.setup();
+    foreignDocuments();
+    pageProps.allocationPanel = panel({
+      advance: {
+        available: "20000000.0000",
+        currency_code: "IDR",
+        payment_type: "receive",
+        party_id: "cust-1",
+        can_override_rate: true,
+      },
+    });
+    renderPanel();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.paymentAllocation.ui.advance.title",
+      }),
+    );
+    expect(
+      screen.queryByRole("textbox", {
+        name: "finances.paymentAllocation.ui.advance.override_reason",
+      }),
+    ).not.toBeInTheDocument();
+    await user.type(
+      await screen.findByLabelText("finances.paymentAllocation.ui.amount SI-3"),
+      "1000",
+    );
+    await user.type(
+      screen.getByLabelText(
+        "finances.paymentAllocation.ui.payment_amount SI-3",
+      ),
+      "14000000",
+    );
+    await user.type(
+      await screen.findByRole("textbox", {
+        name: "finances.paymentAllocation.ui.advance.override_reason",
+      }),
+      "Potongan disepakati",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.paymentAllocation.ui.advance.submit",
+      }),
+    );
+
+    expect(routerPost).toHaveBeenCalledWith(
+      '/paymentAllocations.applyAdvance/"pe-1"',
+      {
+        allocations: [
+          {
+            id: "si-3",
+            amount: "1000",
+            payment_amount: "14000000",
+            override_reason: "Potongan disepakati",
+          },
+        ],
+      },
+      expect.any(Object),
+    );
+  });
+
+  it("pengguna tanpa izin mengganti kurs tidak melihat isian alasan", async () => {
+    const user = userEvent.setup();
+    foreignDocuments();
+    pageProps.allocationPanel = panel({
+      advance: {
+        available: "20000000.0000",
+        currency_code: "IDR",
+        payment_type: "receive",
+        party_id: "cust-1",
+        can_override_rate: false,
+      },
+    });
+    renderPanel();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.paymentAllocation.ui.advance.title",
+      }),
+    );
+    await user.type(
+      await screen.findByLabelText("finances.paymentAllocation.ui.amount SI-3"),
+      "1000",
+    );
+    await user.type(
+      screen.getByLabelText(
+        "finances.paymentAllocation.ui.payment_amount SI-3",
+      ),
+      "14000000",
+    );
+
+    expect(
+      screen.queryByRole("textbox", {
+        name: "finances.paymentAllocation.ui.advance.override_reason",
+      }),
+    ).not.toBeInTheDocument();
+  });
   it("memakai kredit retur lewat endpoint kredit", async () => {
     const user = userEvent.setup();
     pageProps.allocationPanel = panel({

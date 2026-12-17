@@ -145,9 +145,11 @@ return [
             ],
         ],
         'advance' => [
-            'title'     => 'Pakai uang muka',
-            'available' => 'Uang muka tersedia:',
-            'submit'    => 'Terapkan uang muka',
+            'title'           => 'Pakai uang muka',
+            'available'       => 'Uang muka tersedia:',
+            'submit'          => 'Terapkan uang muka',
+            'override_reason' => 'Alasan kurs tersirat',
+            'implied_notice'  => 'Bila kurs tersirat (jumlah pembayaran dibagi jumlah dialokasikan) menyimpang dari kurs master lebih dari toleransi, isi alasannya. Hanya pengguna berizin mengganti kurs yang dapat menerapkannya.',
         ],
         'credit' => [
             'title'     => 'Pakai kredit retur',

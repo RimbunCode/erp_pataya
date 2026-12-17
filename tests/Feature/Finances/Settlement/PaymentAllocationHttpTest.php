@@ -1272,6 +1272,9 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertFalse($panel['forbidden']);
         $this->assertSame([$invoice->id, true], [$panel['rows'][0]['target']['id'], $panel['rows'][0]['can_reverse']]);
         $this->assertSame('400.0000', $panel['advance']['available']);
+        $this->assertIsBool($panel['advance']['can_override_rate']);
+        $withoutOverride = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', $this->permissionsWithout(PaymentEntry::class, 'override_exchange_rate'));
+        $this->assertFalse($withoutOverride['advance']['can_override_rate']);
         $this->assertNotEmpty($panel['journals']);
 
         $onInvoice = $this->panel("/salesInvoices/{$invoice->id}", 'SalesInvoice/Show');
