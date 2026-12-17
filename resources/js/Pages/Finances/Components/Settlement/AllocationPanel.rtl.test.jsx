@@ -3,7 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // Panel alokasi pada halaman detail (Finance Fase 4, Task 10): baris, jurnal,
-// selisih kurs, aksi uang muka/kredit, dan pembalikan.
+// selisih kurs, aksi uang muka/kredit, dan pembalikan. jsdom tidak menghitung layout:
+// tes lebar hanya memeriksa kelas wadah gulir; bukti visualnya verifikasi browser 17 Desember 2026.
 
 const stableT = (key) => key;
 vi.mock("laravel-react-i18n", () => ({
@@ -146,6 +147,14 @@ describe("AllocationPanel", () => {
     expect(table).toHaveTextContent("15500 / 15600");
     expect(table).toHaveTextContent("IDR 60.000,00");
     expect(screen.getByRole("link", { name: "JV-2" })).toBeInTheDocument();
+  });
+
+  it("membungkus tabel dalam wadah gulir mendatar agar pane sempit tidak melebar", () => {
+    renderPanel();
+
+    const scroller = screen.getByTestId("allocation-rows-scroll");
+    expect(scroller).toHaveClass("overflow-x-auto", "min-w-0", "max-w-full");
+    expect(within(scroller).getByRole("table")).toBeInTheDocument();
   });
 
   it("memakai uang muka ke faktur terbuka dan menampilkan galat barisnya", async () => {

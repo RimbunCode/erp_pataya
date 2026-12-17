@@ -63,6 +63,37 @@ class PaymentEntry extends Model {
         ];
     }
 
+    /**
+     * Akun asal dan tujuan dimuat dengan satu query akun, bukan dua query identik (yang ditandai detektor N+1 sebagai
+     * `PaymentEntry->Account`). Akun terhapus lunak tetap dimuat bila `$withTrashed`, sama seperti relasinya.
+     *
+     * @param  array<int|string, mixed>  $toLoad
+     * @return array<int|string, mixed>
+     */
+    protected function preloadRelationsInBatch(array $toLoad, bool $withTrashed): array {
+        $columns = ['accountPaidTo' => 'account_paid_to_id', 'accountPaidFrom' => 'account_paid_from_id'];
+        $present = array_filter($columns, fn (string $column, string $name) => \in_array($name, $toLoad, true), ARRAY_FILTER_USE_BOTH);
+
+        // Model hasil select sebagian (kolom FK tidak ikut) jatuh ke load() biasa, bukan relasi null diam-diam.
+        $attributes = $this->getAttributes();
+        $complete   = \count(array_filter($columns, fn (string $column) => array_key_exists($column, $attributes))) === \count($columns);
+
+        if (\count($present) < \count($columns) || ! $complete) {
+            return $toLoad;
+        }
+
+        $ids      = array_values(array_unique(array_filter(array_map(fn (string $column) => $this->{$column}, $present))));
+        $accounts = $ids === []
+            ? collect()
+            : Account::query()->when($withTrashed, fn ($query) => $query->withTrashed())->whereIn('id', $ids)->get()->keyBy('id');
+
+        foreach ($present as $name => $column) {
+            $this->setRelation($name, $accounts->get($this->{$column}));
+        }
+
+        return array_filter($toLoad, fn ($relation) => ! \is_string($relation) || ! isset($columns[$relation]));
+    }
+
     protected array $configColumns = [
         'code' => [
             'order'  => 0,

@@ -113,10 +113,13 @@ return [
         'no_open_documents'    => 'Pihak ini tidak punya faktur terbuka.',
         'close'                => 'Tutup',
         'rate'                 => [
-            'value'                => 'Kurs terpakai',
-            'type'                 => 'Tipe kurs',
-            'date'                 => 'Tanggal kurs',
-            'source'               => 'Sumber',
+            'value'          => 'Kurs terpakai',
+            'type'           => 'Tipe kurs',
+            'date'           => 'Tanggal kurs',
+            'source'         => 'Sumber',
+            'source_options' => [
+                'manual_input' => 'Input manual',
+            ],
             'reason'               => 'Alasan mengganti',
             'manage'               => 'Tambahkan kurs',
             'ask_admin'            => 'Minta pengguna yang mengelola kurs untuk menambahkannya.',

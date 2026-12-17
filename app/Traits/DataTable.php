@@ -424,7 +424,7 @@ trait DataTable {
      * @return $this
      */
     public function loadRelations($relations = [], bool $withTrashed = false) {
-        $toLoad = static::getRelationKeys(false, $relations);
+        $toLoad = $this->preloadRelationsInBatch(static::getRelationKeys(false, $relations), $withTrashed);
 
         if (! $withTrashed) {
             $this->load($toLoad);
@@ -454,6 +454,18 @@ trait DataTable {
                 }
             }]);
         }
+    }
+
+    /**
+     * Kait bagi model yang punya beberapa relasi ke tabel yang sama (mis. akun asal dan akun tujuan): model memuat
+     * relasi itu sekaligus dalam satu query, mengisinya lewat `setRelation`, lalu mengembalikan sisa relasi yang
+     * masih harus dimuat. Bawaannya tidak mengubah apa pun.
+     *
+     * @param  array<int|string, mixed>  $toLoad
+     * @return array<int|string, mixed>
+     */
+    protected function preloadRelationsInBatch(array $toLoad, bool $withTrashed): array {
+        return $toLoad;
     }
 
     /**
