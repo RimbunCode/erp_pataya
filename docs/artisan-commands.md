@@ -197,7 +197,7 @@ php artisan users:set-password {username=admin} {--generate}
 ```
 
 - Tanpa opsi: sandi dibaca lewat prompt tersembunyi (minimal 12 karakter, dengan konfirmasi). Butuh terminal interaktif.
-- Sandi harus lolos `Password::min(12)`; sesi aktif pengguna (driver sesi `database`) dicabut, dan perubahan dicatat di log tanpa nilai sandi.
+- Sandi harus lolos `Password::min(12)`; sesi aktif pengguna dicabut hanya untuk driver sesi `database` (driver file/redis tidak; aplikasi tidak memakai token Sanctum), dan perubahan dicatat di log tanpa nilai sandi.
 - `--generate`: membuat sandi acak dan menampilkannya sekali di terminal itu. Jangan dijalankan dari pipeline CI karena keluarannya tercatat.
 
 ### deploy:is-fresh-database
@@ -205,8 +205,9 @@ php artisan users:set-password {username=admin} {--generate}
 **File:** `app/Console/Commands/Core/IsFreshDatabaseCommand.php`
 
 Dipakai skrip deploy setelah `migrate`. Kode keluar `0` bila tabel `users` belum ada atau tidak berisi baris apa pun
-(termasuk yang terhapus lunak), `1` bila database sudah dipakai. Menjadi sinyal kedua "deploy pertama" selain symlink
-`current`, supaya database yang di-reset tetap mendapat seed penuh.
+(termasuk yang terhapus lunak), `1` bila database sudah dipakai. Menjadi SATU-SATUNYA penentu seed penuh di skrip deploy
+(symlink `current` tidak ikut menentukan, hanya untuk rollback). Bila command gagal atau melempar galat (kode keluar bukan 0),
+skrip jatuh ke jalur aman tanpa seed penuh.
 
 ---
 
@@ -348,8 +349,8 @@ php artisan migrate
 # Rollback migration
 php artisan migrate:rollback
 
-# Seed database. Skrip deploy menjalankannya penuh hanya pada deploy pertama (symlink `current` belum ada ATAU
-# `deploy:is-fresh-database` sukses); deploy berikutnya menjalankan daftar seeder per kelas yang "buat bila belum ada"
+# Seed database. Skrip deploy menjalankannya penuh hanya bila `deploy:is-fresh-database` sukses (database
+# tanpa pengguna); deploy berikutnya menjalankan daftar seeder per kelas yang "buat bila belum ada"
 # (tidak menimpa data yang diubah admin), kecuali CountrySeeder (manual). Sandi awal admin non-lokal: env
 # ADMIN_INITIAL_PASSWORD (min. 12 karakter) di .env server, atau acak lalu `php artisan users:set-password admin`.
 # Rincian: docs/prd/finance-decision-log.md bagian pengetatan akses 17 Desember 2026.

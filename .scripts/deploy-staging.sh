@@ -13,7 +13,8 @@ CURRENT=$DIR/current
 SHARED=$DIR/shared
 
 # 0. Cegah dua deploy lingkungan yang sama berjalan bersamaan (seeder "buat bila belum ada" tanpa unique index bisa
-# menghasilkan duplikat bila berbarengan). Dilewati bila flock tidak tersedia.
+# menghasilkan duplikat bila berbarengan). Dilewati (dengan peringatan) bila flock tidak tersedia. fd 9 diwarisi proses anak;
+# aman selama skrip tidak meluncurkan proses latar berumur panjang (kunci dilepas otomatis saat skrip keluar).
 if command -v flock > /dev/null 2>&1; then
   mkdir -p "$DIR"
   exec 9> "$DIR/.deploy.lock"
@@ -21,6 +22,8 @@ if command -v flock > /dev/null 2>&1; then
     echo "❌ Deploy lain sedang berjalan, dibatalkan"
     exit 1
   fi
+else
+  echo "⚠️ flock tidak tersedia: deploy bersamaan tidak dicegah di server ini (hanya workflow GitHub yang membatasi)"
 fi
 
 # 1. Pengecekan file source
@@ -67,13 +70,15 @@ composer install --no-dev --optimize-autoloader
 composer dump-autoload -o
 
 # 6. Database & Cache
-# Migrasi dijalankan lebih dulu, lalu deploy pertama dideteksi dari DUA sinyal: belum ada release sebelumnya, ATAU database
-# masih kosong (tabel users belum berisi), supaya database yang di-reset tetap mendapat seed penuh walau symlink current ada.
+# Migrasi dijalankan lebih dulu. Seed penuh HANYA dipicu oleh `deploy:is-fresh-database` (database tanpa baris users, kode
+# keluar 0). `$PREVIOUS` tidak ikut menentukan: dipakai hanya untuk rollback health check. Dengan begitu percobaan ulang
+# deploy pertama yang gagal, atau `current` berupa direktori nyata, tidak menjalankan seed penuh pada database berisi.
+# Bila command itu gagal atau melempar galat (kode keluar bukan 0), skrip jatuh ke jalur aman: seeder per kelas saja.
 echo "🔄 Running migrations..."
 php artisan migrate --force
 
-if [ -z "$PREVIOUS" ] || php artisan deploy:is-fresh-database --quiet; then
-  echo "🌱 First deployment detected! Running full seed..."
+if php artisan deploy:is-fresh-database --quiet; then
+  echo "🌱 Fresh database detected! Running full seed..."
   php artisan db:seed --force
 else
   # Deploy berikutnya TIDAK menjalankan seed penuh: seed penuh bisa menimpa pengetatan akses atau data yang diubah admin.
