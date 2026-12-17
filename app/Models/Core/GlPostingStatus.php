@@ -19,6 +19,9 @@ use App\Traits\GuardsGenericLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class GlPostingStatus extends Model {
     use DataTable, GuardsGenericLookup, HasUlids;
@@ -154,5 +157,19 @@ class GlPostingStatus extends Model {
 
     public function scopeFailed(Builder $query): Builder {
         return $query->where('status', FormStatus::FAILED);
+    }
+
+    /**
+     * Ringkasan galat yang aman ditampilkan di daftar Status Posting GL. Galat basis data (berisi SQL dan nilai binding)
+     * diganti pesan umum; galat lain dipotong. Rincian lengkap dicatat ke log aplikasi.
+     */
+    public static function safeError(\Throwable $e): string {
+        Log::error('Posting GL gagal: ' . $e->getMessage(), ['exception' => $e]);
+
+        if ($e instanceof QueryException || $e instanceof \PDOException) {
+            return 'Kesalahan basis data saat posting. Rincian ada di log aplikasi.';
+        }
+
+        return Str::limit($e->getMessage(), 500);
     }
 }

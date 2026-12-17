@@ -94,7 +94,7 @@ class PostAssetDepreciationCommand extends Command {
                         'referenceable_id'   => $schedule->id,
                         'status'             => FormStatus::FAILED->value,
                         'retry_count'        => 1,
-                        'last_error'         => $e->getMessage(),
+                        'last_error'         => GlPostingStatus::safeError($e),
                     ]);
                     $failed++;
                     $failedAssets[$schedule->asset_id] = true;
