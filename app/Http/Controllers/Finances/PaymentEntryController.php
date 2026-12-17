@@ -59,7 +59,8 @@ class PaymentEntryController extends Controller {
                         // Jadwal milik faktur cabang lain tidak boleh dibaca (P3); jadwal yang tidak ada dijawab sama.
                         abort_unless($paymentSchedule !== null
                             && \in_array($paymentSchedule->payment_scheduleable_type, [SalesInvoice::class, PurchaseInvoice::class], true)
-                            && app(FinanceBranchAccess::class)->canAccessDocument($paymentSchedule->payment_scheduleable_type, $paymentSchedule->payment_scheduleable_id), 403);
+                            && app(FinanceBranchAccess::class)->canAccessDocument($paymentSchedule->payment_scheduleable_type, $paymentSchedule->payment_scheduleable_id)
+                            && FinancePermission::allows($paymentSchedule->payment_scheduleable_type, 'read', $paymentSchedule->referenceTo), 403);
 
                         $modelReference = $paymentSchedule->payment_scheduleable_type;
 
@@ -178,7 +179,9 @@ class PaymentEntryController extends Controller {
      * yang tidak ada dijawab sama.
      */
     private function assertInvoiceBranch(SalesInvoice|PurchaseInvoice|null $invoice): void {
-        abort_unless($invoice !== null && app(FinanceBranchAccess::class)->canAccess($invoice->branch_id), 403);
+        abort_unless($invoice !== null
+            && app(FinanceBranchAccess::class)->canAccess($invoice->branch_id)
+            && FinancePermission::allows($invoice::class, 'read', $invoice), 403);
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService;
@@ -60,6 +61,8 @@ class PurchaseInvoiceController extends Controller {
                 switch ($modelOri) {
                     case 'purchaseOrder':
                         $po = PurchaseOrder::find($split[1]);
+                        // Sumber hanya dimuat bila pengguna boleh melihatnya: izin `select` (Finance Officer bawaan memegang `select` saja, keputusan 10 Desember 2026), termasuk aturan "hanya milik sendiri".
+                        abort_unless($po === null || FinancePermission::allows(PurchaseOrder::class, 'select', $po), 404);
                         if ($po) {
                             $purchaseInvoice = PurchaseInvoice::where('purchase_order_id', $po->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -99,7 +102,7 @@ class PurchaseInvoiceController extends Controller {
                     case 'purchaseInvoice':
                         $purchaseInvoice = PurchaseInvoice::find($split[1]);
                         // Retur atas faktur cabang lain tidak boleh menyalin isinya (P3); dijawab 404 seperti faktur yang tidak ada.
-                        abort_unless($purchaseInvoice === null || app(FinanceBranchAccess::class)->canAccessDocument(PurchaseInvoice::class, $purchaseInvoice->id), 404);
+                        abort_unless($purchaseInvoice === null || (app(FinanceBranchAccess::class)->canAccessDocument(PurchaseInvoice::class, $purchaseInvoice->id) && FinancePermission::allows(PurchaseInvoice::class, 'read', $purchaseInvoice)), 404);
                         if ($purchaseInvoice) {
                             $purchaseInvoiceTarget = PurchaseInvoice::where('return_against_id', $purchaseInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
