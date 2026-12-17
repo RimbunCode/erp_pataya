@@ -4,7 +4,8 @@ import { render, screen } from "@testing-library/react";
 import { RateTrail } from "./PaymentRateField";
 
 // Jejak kurs: tipe dan sumber diterjemahkan lewat kunci modul Kurs; nilai tak
-// dikenal tampil apa adanya.
+// dikenal tampil apa adanya. `t` ditiru di sini; keberadaan kunci lang id/en dijaga
+// RateTrailLangKeysTest (PHPUnit).
 
 const translations = {
   "finances.paymentAllocation.ui.rate.source_options.manual_input":

@@ -74,7 +74,11 @@ class PaymentEntry extends Model {
         $columns = ['accountPaidTo' => 'account_paid_to_id', 'accountPaidFrom' => 'account_paid_from_id'];
         $present = array_filter($columns, fn (string $column, string $name) => \in_array($name, $toLoad, true), ARRAY_FILTER_USE_BOTH);
 
-        if (\count($present) < \count($columns)) {
+        // Model hasil select sebagian (kolom FK tidak ikut) jatuh ke load() biasa, bukan relasi null diam-diam.
+        $attributes = $this->getAttributes();
+        $complete   = \count(array_filter($columns, fn (string $column) => array_key_exists($column, $attributes))) === \count($columns);
+
+        if (\count($present) < \count($columns) || ! $complete) {
             return $toLoad;
         }
 

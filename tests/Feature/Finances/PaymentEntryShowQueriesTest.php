@@ -71,6 +71,10 @@ class PaymentEntryShowQueriesTest extends TestCase {
         return $payment->fresh();
     }
 
+    /**
+     * Pengaman umum: tes ini sendiri hijau juga sebelum perbaikan (relasinya memang sudah di-eager load); bukti
+     * regresi temuannya ada di tes jumlah query di bawah.
+     */
     public function test_show_loads_no_relation_lazily(): void {
         $payment = $this->approvedPayment();
 
@@ -85,18 +89,54 @@ class PaymentEntryShowQueriesTest extends TestCase {
         $this->assertSame([], $violations);
     }
 
-    public function test_show_reads_the_accounts_in_a_single_query(): void {
-        $payment = $this->approvedPayment();
-
-        $accountQueries = [];
-        DB::listen(function ($query) use (&$accountQueries): void {
+    /**
+     * @return list<string>
+     */
+    private function accountQueriesDuring(callable $callback): array {
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
             if (preg_match('/from "accounts"/i', $query->sql) === 1 && str_contains($query->sql, 'in (')) {
-                $accountQueries[] = $query->sql;
+                $queries[] = $query->sql;
             }
         });
+        $callback();
 
-        $this->http()->get(route('paymentEntries.show', $payment))->assertOk();
+        return $queries;
+    }
 
-        $this->assertLessThanOrEqual(1, \count($accountQueries), implode("\n", $accountQueries));
+    public function test_show_reads_the_accounts_in_a_single_query_and_carries_both(): void {
+        $payment = $this->approvedPayment();
+
+        $queries = $this->accountQueriesDuring(function () use ($payment): void {
+            $this->http()->get(route('paymentEntries.show', $payment))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('paymentEntry.account_paid_to.id', $payment->account_paid_to_id)
+                    ->where('paymentEntry.account_paid_from.id', $payment->account_paid_from_id));
+        });
+
+        $this->assertCount(1, $queries, implode("\n", $queries));
+    }
+
+    public function test_show_still_carries_a_soft_deleted_account(): void {
+        $payment = $this->approvedPayment();
+        Account::query()->whereKey($payment->account_paid_to_id)->first()->delete();
+
+        $this->http()->get(route('paymentEntries.show', $payment))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('paymentEntry.account_paid_to.id', $payment->account_paid_to_id)
+                ->where('paymentEntry.account_paid_from.id', $payment->account_paid_from_id));
+    }
+
+    public function test_partially_selected_model_falls_back_to_the_regular_load(): void {
+        $payment = $this->approvedPayment();
+        $partial = PaymentEntry::query()->select(['id', 'account_paid_to_id'])->find($payment->id);
+
+        $partial->loadRelations(['accountPaidTo', 'accountPaidFrom'], withTrashed: true);
+
+        $this->assertTrue($partial->relationLoaded('accountPaidTo'));
+        $this->assertTrue($partial->relationLoaded('accountPaidFrom'));
+        $this->assertSame($payment->account_paid_to_id, $partial->accountPaidTo?->id);
     }
 }

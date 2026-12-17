@@ -3,7 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // Panel alokasi pada halaman detail (Finance Fase 4, Task 10): baris, jurnal,
-// selisih kurs, aksi uang muka/kredit, dan pembalikan.
+// selisih kurs, aksi uang muka/kredit, dan pembalikan. jsdom tidak menghitung layout:
+// tes lebar hanya memeriksa kelas wadah gulir; bukti visualnya verifikasi browser 17 Desember 2026.
 
 const stableT = (key) => key;
 vi.mock("laravel-react-i18n", () => ({
