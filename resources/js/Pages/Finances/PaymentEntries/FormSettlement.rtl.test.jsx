@@ -253,6 +253,48 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     expect(screen.getAllByText("melebihi sisa tagihan")).toHaveLength(1);
   });
 
+  it("kurs tersirat di luar toleransi pada pembayaran mata uang dasar meminta alasan dan mengisinya ke form", async () => {
+    const user = userEvent.setup();
+    form.initial = payment({
+      allocations: [{ id: "si-1", code: "SI-1", amount: 700 }],
+    });
+    axiosPost.mockResolvedValue({
+      data: preview({ implied_rate: { deviates: true, tolerance: "2" } }),
+    });
+    render(<Form />);
+
+    expect(
+      await screen.findByText(
+        "finances.paymentAllocation.ui.rate.implied_notice",
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "finances.paymentEntry.columns.exchange_rate_override_reason",
+      }),
+      "Potongan disepakati",
+    );
+
+    expect(form.current.exchange_rate_override_reason).toBe(
+      "Potongan disepakati",
+    );
+  });
+
+  it("tanpa penyimpangan kurs tersirat isian alasan tidak ditampilkan pada pembayaran mata uang dasar", async () => {
+    form.initial = payment({
+      allocations: [{ id: "si-1", code: "SI-1", amount: 700 }],
+    });
+    render(<Form />);
+
+    await screen.findByLabelText("finances.paymentAllocation.ui.amount SI-1");
+    expect(
+      screen.queryByRole("textbox", {
+        name: "finances.paymentEntry.columns.exchange_rate_override_reason",
+      }),
+    ).not.toBeInTheDocument();
+  });
   it("override kurs mengirim kurs ketikan beserta alasan, dan melepasnya kembali ke master", async () => {
     const user = userEvent.setup();
     form.initial = payment({ currency: { code: "USD" } });

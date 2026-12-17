@@ -215,11 +215,12 @@ final class PaymentAllocationService {
      * @param  array<int, Model>  $documents  kunci sama dengan `$requests`
      * @param  BigDecimal  $total  bagian pembayaran yang sudah dialokasikan sebelumnya (mata uang pembayaran)
      * @param  bool  $locking  false hanya untuk pratinjau: riwayat alokasi tidak dibaca ulang dengan kunci
-     * @return array<int, array{0: Model, 1: BigDecimal, 2: BigDecimal, 3: SettlementAmounts}> kunci = indeks input
+     * @param  bool  $enforceImpliedRate  false hanya untuk pratinjau layar: kurs tersirat di luar toleransi ditandai, tidak ditolak
+     * @return array<int, array{0: Model, 1: BigDecimal, 2: BigDecimal, 3: SettlementAmounts, 4: bool}> kunci = indeks input
      *
      * @throws InvalidAllocationException
      */
-    private function planAllocations(PaymentEntry $payment, array $requests, array $documents, BigDecimal $total, bool $locking = true): array {
+    private function planAllocations(PaymentEntry $payment, array $requests, array $documents, BigDecimal $total, bool $locking = true, bool $enforceImpliedRate = true): array {
         $paymentId = $payment->getKey() === null ? null : (string) $payment->getKey();
         $plan      = [];
         foreach ($requests as $index => $request) {
@@ -257,7 +258,7 @@ final class PaymentAllocationService {
             }
             // Kurs tersirat pelunasan valas dengan mata uang dasar dibatasi (keputusan 17 Desember 2026).
             $deviates = $this->impliedRateDeviates($payment, $document, $currencies, $amount, $paymentAmount);
-            if ($deviates) {
+            if ($deviates && $enforceImpliedRate) {
                 $this->impliedRate->assertPaymentOverride($payment, "{$field}.payment_amount");
             }
             $total = $total->plus($paymentAmount);
@@ -289,7 +290,7 @@ final class PaymentAllocationService {
      *
      * @throws InvalidAllocationException kunci galat seperti `allocate()`, atau `allocations` bila sakelar mati
      */
-    public function previewAllocations(PaymentEntry $payment, array $inputs): array {
+    public function previewAllocations(PaymentEntry $payment, array $inputs, bool $enforceImpliedRate = true): array {
         $requests = $this->parseInputs($inputs);
         if (! app(PaymentSettlementSwitch::class)->isEnabled()) {
             $this->reject('allocations', 'settlement_off');
@@ -305,7 +306,7 @@ final class PaymentAllocationService {
         }
 
         $rows = [];
-        foreach ($this->planAllocations($payment, $requests, $documents, BigDecimal::zero(), locking: false) as $index => [$document, $amount, $paymentAmount, $amounts, $deviates]) {
+        foreach ($this->planAllocations($payment, $requests, $documents, BigDecimal::zero(), locking: false, enforceImpliedRate: $enforceImpliedRate) as $index => [$document, $amount, $paymentAmount, $amounts, $deviates]) {
             $rows[$index] = $this->previewRow($document, $amount, $paymentAmount, $amounts, $deviates);
         }
         ksort($rows);

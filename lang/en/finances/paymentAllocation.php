@@ -129,6 +129,7 @@ return [
             'use_master'           => 'Use master rate',
             'override'             => 'Use a different exchange rate',
             'override_not_allowed' => 'You are not allowed to override the exchange rate.',
+            'implied_notice'       => 'The implied settlement rate (payment amount divided by allocated amount) differs from the master rate by more than :percent percent. Only users allowed to override exchange rates can save it, and a reason is required.',
         ],
         'summary' => [
             'title'        => 'Payment Summary',

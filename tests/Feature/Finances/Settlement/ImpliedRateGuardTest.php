@@ -12,6 +12,7 @@ use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
 use App\Services\Finances\Settlement\PaymentImpliedRateGuard;
+use App\Services\Finances\Settlement\PaymentSettlementPreview;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -261,5 +262,26 @@ class ImpliedRateGuardTest extends TestCase {
 
         $this->assertNull($draft->fresh()->exchange_rate_override_reason);
         $this->assertNull($draft->fresh()->exchange_rate_override_by_id);
+    }
+
+    public function test_the_screen_preview_flags_a_deviating_implied_rate_without_rejecting_it(): void {
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $input   = [
+            'date'         => now()->toDateString(),
+            'paid_amount'  => 20_000_000,
+            'payment_type' => 'receive',
+            'party_type'   => 'customer',
+            'partyable'    => ['id' => $this->customerId],
+            'currency'     => ['code' => 'IDR'],
+            'allocations'  => [['id' => $invoice->id, 'amount' => '1000', 'payment_amount' => '14000000']],
+        ];
+
+        $result = app(PaymentSettlementPreview::class)->preview($input);
+
+        $this->assertTrue($result['implied_rate']['deviates']);
+        $this->assertArrayNotHasKey('allocations.0.payment_amount', $result['errors']);
+
+        $input['allocations'][0]['payment_amount'] = '15500000';
+        $this->assertFalse(app(PaymentSettlementPreview::class)->preview($input)['implied_rate']['deviates']);
     }
 }

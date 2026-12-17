@@ -129,6 +129,7 @@ return [
             'use_master'           => 'Pakai kurs master',
             'override'             => 'Pakai kurs lain',
             'override_not_allowed' => 'Anda tidak berizin mengganti kurs.',
+            'implied_notice'       => 'Kurs tersirat pelunasan (jumlah pembayaran dibagi jumlah dialokasikan) menyimpang dari kurs master lebih dari :percent persen. Hanya pengguna berizin mengganti kurs yang dapat menyimpannya, dan alasan wajib diisi.',
         ],
         'summary' => [
             'title'        => 'Ringkasan Pembayaran',
