@@ -73,7 +73,7 @@ class PaymentEntryService implements SubmitableService {
         // Pelaku kurs ketikan ditentukan server; nilai dari input selalu ditimpa (keputusan 5 Desember 2026, P1). Dinilai
         // sesudah pihak, dokumen, dan baris alokasi terbentuk karena persetujuan melekat pada transaksinya (N-1).
         $data['exchange_rate_override_by_id'] = app(PaymentRateOverride::class)->recordedActor($existing, $data)
-            ?? ($impliedDeviates ? app(PaymentRateOverride::class)->recordedImpliedActor($existing, (string) $data['exchange_rate_override_reason'], $this->sameAllocationRows($existing, $allocationInput)) : null);
+            ?? ($impliedDeviates ? app(PaymentRateOverride::class)->recordedImpliedActor($existing, (string) $data['exchange_rate_override_reason'], $data, $this->sameAllocationRows($existing, $allocationInput)) : null);
 
         if ($data['payment_type'] === 'internal_transfer') {
             unset($data['partyable'], $data['paymentable']);
@@ -116,7 +116,7 @@ class PaymentEntryService implements SubmitableService {
             'status'                        => [FormStatus::DRAFT],
             'exchange_rate_override_reason' => $reason === '' ? null : $reason,
             // Pelaku tersimpan hanya berlaku bila baris alokasinya tidak berubah (persetujuan melekat pada transaksinya).
-            'exchange_rate_override_by_id' => $this->sameAllocationRows($existing, $rows) ? $existing?->exchange_rate_override_by_id : null,
+            'exchange_rate_override_by_id' => $existing !== null && app(PaymentRateOverride::class)->keepsImpliedActor($existing, $data, $this->sameAllocationRows($existing, $rows)) ? $existing->exchange_rate_override_by_id : null,
         ]);
         $plan = app(PaymentAllocationService::class)->previewAllocations($draft, $inputs);
 

@@ -5,9 +5,11 @@ namespace Tests\Feature\Finances\Settlement;
 use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\InvalidAllocationException;
+use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\User\User;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\Settlement\AllocationInput;
 use App\Services\Finances\Settlement\PaymentAllocationService;
@@ -41,7 +43,13 @@ class ImpliedRateGuardTest extends TestCase {
     }
 
     private function grantOverride(bool $granted = true): void {
-        Session::put('permissions', [PaymentEntry::class => [0 => [['model' => PaymentEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['override_exchange_rate' => $granted]]]]]);
+        // Izin baca faktur dan alokasi disertakan agar penyunting dapat melihat baris draft (hanya izin kurs yang diubah-ubah).
+        $entry = fn (string $model, array $permissions): array => [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $permissions]]];
+        Session::put('permissions', [
+            PaymentEntry::class      => $entry(PaymentEntry::class, ['override_exchange_rate' => $granted, 'select' => true, 'read' => true, 'write' => true, 'create' => true]),
+            SalesInvoice::class      => $entry(SalesInvoice::class, ['select' => true, 'read' => true, 'write' => true]),
+            PaymentAllocation::class => $entry(PaymentAllocation::class, ['select' => true]),
+        ]);
         $this->actingAs($this->user);
     }
 
@@ -283,5 +291,43 @@ class ImpliedRateGuardTest extends TestCase {
 
         $input['allocations'][0]['payment_amount'] = '15500000';
         $this->assertFalse(app(PaymentSettlementPreview::class)->preview($input)['implied_rate']['deviates']);
+    }
+
+    public function test_a_stored_actor_survives_a_resave_of_the_same_draft_by_a_user_without_permission(): void {
+        $this->grantOverride();
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $draft   = app(PaymentEntryService::class)->create($this->draftData($invoice, '14000000', 'Potongan kurs disepakati'));
+        $actor   = (string) $draft->fresh()->exchange_rate_override_by_id;
+
+        $this->grantOverride(false);
+        app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '14000000', 'Potongan kurs disepakati'));
+
+        $this->assertSame($actor, (string) $draft->fresh()->exchange_rate_override_by_id);
+    }
+
+    public function test_changing_the_payment_day_drops_the_stored_actor(): void {
+        $this->grantOverride();
+        $invoice = $this->bookedSalesInvoice(1000, '15500');
+        $draft   = app(PaymentEntryService::class)->create($this->draftData($invoice, '14000000', 'Potongan kurs disepakati'));
+
+        $this->grantOverride(false);
+        $changed = [...$this->draftData($invoice, '14000000', 'Potongan kurs disepakati'), 'date' => now()->subDay()->toDateString()];
+
+        $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $changed), 'implied_rate_forbidden');
+    }
+
+    public function test_changing_the_currency_drops_an_actor_stored_for_another_currency(): void {
+        $invoice  = $this->bookedSalesInvoice(1000, '15500');
+        $approver = User::factory()->create();
+        $this->grantOverride();
+        $draft = app(PaymentEntryService::class)->create($this->draftData($invoice, '15500000', null));
+        $draft->forceFill([
+            'currency_code'                 => 'USD',
+            'exchange_rate_override_reason' => 'R',
+            'exchange_rate_override_by_id'  => $approver->id,
+        ])->save();
+
+        $this->grantOverride(false);
+        $this->assertRejectedOnPaymentAmount(fn () => app(PaymentEntryService::class)->update($draft->fresh(), $this->draftData($invoice, '1000', 'R')), 'implied_rate_forbidden');
     }
 }
