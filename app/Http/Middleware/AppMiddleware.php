@@ -163,13 +163,17 @@ class AppMiddleware extends Middleware {
             ->selectRaw('MAX(roles.deleted_at) as max_role_deleted_at')
             ->first();
 
-        return implode('|', [
+        $parts = [
             (string) ($permissions?->permission_count ?? 0),
             (string) ($permissions?->role_count ?? 0),
             (string) ($permissions?->max_permission_updated_at ?? '0'),
             (string) ($permissions?->max_user_role_updated_at ?? '0'),
-            (string) ($permissions?->max_role_updated_at ?? '0'),
-            (string) ($permissions?->max_role_deleted_at ?? '0'),
-        ]);
+        ];
+        // Penanda status peran hanya ditambahkan bila pengguna punya baris peran, agar pengguna tanpa peran tetap '0|0|0|0'.
+        if ($permissions?->max_role_updated_at !== null) {
+            $parts[] = (string) $permissions->max_role_updated_at . '/' . (string) ($permissions->max_role_deleted_at ?? '0');
+        }
+
+        return implode('|', $parts);
     }
 }
