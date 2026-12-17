@@ -4,6 +4,8 @@ namespace Tests\Feature\User;
 
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -41,11 +43,35 @@ class SetUserPasswordCommandTest extends TestCase {
     public function test_generate_prints_a_random_password_once_and_stores_its_hash(): void {
         $user = User::factory()->create(['username' => 'operator-z']);
 
-        $this->artisan('users:set-password', ['username' => 'operator-z', '--generate' => true])
-            ->expectsOutputToContain('Sandi baru (tampil sekali')
-            ->assertSuccessful();
+        $exit = Artisan::call('users:set-password', ['username' => 'operator-z', '--generate' => true]);
+        $out  = Artisan::output();
 
-        $this->assertFalse(Hash::check('password', $user->fresh()->password));
+        $this->assertSame(0, $exit);
+        $this->assertSame(1, preg_match('/: (\S{24})\s*$/m', $out, $m));
+        $this->assertTrue(Hash::check($m[1], $user->fresh()->password));
+    }
+
+    public function test_non_interactive_without_generate_fails_and_keeps_the_hash(): void {
+        $user = User::factory()->create(['username' => 'operator-n']);
+        $old  = $user->password;
+
+        $this->artisan('users:set-password', ['username' => 'operator-n', '--no-interaction' => true])->assertFailed();
+
+        $this->assertSame($old, $user->fresh()->password);
+    }
+
+    public function test_revokes_active_database_sessions_of_the_user(): void {
+        config(['session.driver' => 'database']);
+        $user  = User::factory()->create(['username' => 'operator-s']);
+        $other = User::factory()->create();
+        foreach ([[$user->id, 's1'], [$other->id, 's2']] as [$uid, $sid]) {
+            DB::table('sessions')->insert(['id' => $sid, 'user_id' => $uid, 'payload' => '', 'last_activity' => time()]);
+        }
+
+        $this->artisan('users:set-password', ['username' => 'operator-s', '--generate' => true])->assertSuccessful();
+
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $other->id)->count());
     }
 
     public function test_unknown_user_fails(): void {

@@ -4,8 +4,12 @@ namespace App\Console\Commands\User;
 
 use App\Models\User\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 /**
  * Mengatur sandi pengguna dari terminal server, tanpa sandi lewat argumen atau env perintah.
@@ -44,13 +48,14 @@ class SetUserPasswordCommand extends Command {
                 return self::FAILURE;
             }
 
-            $password = (string) $this->secret('Sandi baru (minimal ' . self::MIN_LENGTH . ' karakter)');
-            if (mb_strlen($password) < self::MIN_LENGTH) {
-                $this->error('Sandi terlalu pendek.');
+            // Tanpa fallback: bila input tersembunyi tidak tersedia, jangan menampilkan ketikan sandi.
+            $password = (string) $this->secret('Sandi baru (minimal ' . self::MIN_LENGTH . ' karakter)', false);
+            if (Validator::make(['password' => $password], ['password' => ['required', Password::min(self::MIN_LENGTH)]])->fails()) {
+                $this->error('Sandi tidak memenuhi syarat (minimal ' . self::MIN_LENGTH . ' karakter).');
 
                 return self::FAILURE;
             }
-            if ($password !== (string) $this->secret('Ulangi sandi baru')) {
+            if ($password !== (string) $this->secret('Ulangi sandi baru', false)) {
                 $this->error('Konfirmasi sandi tidak sama.');
 
                 return self::FAILURE;
@@ -61,6 +66,13 @@ class SetUserPasswordCommand extends Command {
             'password'       => Hash::make($password),
             'remember_token' => Str::random(10),
         ])->save();
+
+        // Cabut sesi aktif (driver sesi database) supaya sesi lama tidak tetap berlaku setelah sandi diganti.
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        }
+        // Jejak audit sederhana tanpa nilai sandi.
+        Log::info('Sandi pengguna diatur lewat artisan users:set-password', ['user_id' => $user->id, 'username' => $user->username, 'generated' => $generated]);
 
         $this->info('Sandi pengguna diperbarui.');
         if ($generated) {
