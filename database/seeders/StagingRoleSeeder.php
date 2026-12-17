@@ -86,7 +86,8 @@ class StagingRoleSeeder extends Seeder {
                     ],
                 );
                 if ($user->wasRecentlyCreated && ! config('app.staging_seed_password')) {
-                    print_r("\e[93m  {$roleDefinition['username']} password: {$seedPassword} \e[39m" . \PHP_EOL);
+                    // Sandi acak tidak dicetak ke keluaran; atur lewat `php artisan users:set-password <username>`.
+                    $this->command?->warn("Akun {$roleDefinition['username']} dibuat dengan sandi acak yang tidak ditampilkan. Atur: php artisan users:set-password {$roleDefinition['username']}");
                 }
                 $user->update([
                     'default_branch_id' => $defaultBranch->id,

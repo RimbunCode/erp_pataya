@@ -32,12 +32,14 @@ class AdministratorSeeder extends Seeder {
                 ->orderBy('name')
                 ->get();
 
-            // Lokal (debug): sandi tetap `admin` untuk pengujian. Lingkungan lain: sandi dari env `ADMIN_INITIAL_PASSWORD`
+            // Lingkungan lokal atau testing (BUKAN sekadar APP_DEBUG, yang kadang dinyalakan sementara di server): sandi tetap
+            // `admin` untuk pengujian. Lingkungan lain: sandi dari env `ADMIN_INITIAL_PASSWORD`
             // (config `app.admin_initial_password`, minimal 12 karakter) atau acak. Sandi TIDAK PERNAH dicetak, supaya tidak
             // masuk log CI/Actions; operator mengatur sandi lewat `php artisan users:set-password admin`.
             $configuredPassword = (string) config('app.admin_initial_password');
-            $useConfigured      = ! config('app.debug') && mb_strlen($configuredPassword) >= self::MIN_INITIAL_PASSWORD_LENGTH;
-            $passwordAdmin      = config('app.debug')
+            $isLocal            = app()->environment('local', 'testing');
+            $useConfigured      = ! $isLocal && mb_strlen($configuredPassword) >= self::MIN_INITIAL_PASSWORD_LENGTH;
+            $passwordAdmin      = $isLocal
                 ? 'admin'
                 : ($useConfigured ? $configuredPassword : Str::password(32));
             // Akun admin yang sengaja dihapus (soft delete) tidak dibuat ulang dan sandi baru tidak dicetak.
@@ -60,10 +62,13 @@ class AdministratorSeeder extends Seeder {
             // seeder dijalankan ulang (pengetatan akses, 17 Desember 2026).
             if ($adminUser?->wasRecentlyCreated) {
                 $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
-                if (! config('app.debug')) {
+                if (! $isLocal) {
                     // Tanpa nilai sandi: hanya sumbernya.
+                    if (! $useConfigured && $configuredPassword !== '') {
+                        $this->command?->warn('ADMIN_INITIAL_PASSWORD diabaikan karena kurang dari ' . self::MIN_INITIAL_PASSWORD_LENGTH . ' karakter.');
+                    }
                     $this->command?->warn($useConfigured
-                        ? 'Akun admin dibuat dengan sandi dari ADMIN_INITIAL_PASSWORD. Hapus variabel itu dari .env server setelah login pertama.'
+                        ? 'Akun admin dibuat dengan sandi dari ADMIN_INITIAL_PASSWORD. Ganti sandi setelah login pertama, lalu hapus variabel itu dari .env server dan jalankan php artisan optimize.'
                         : 'Akun admin dibuat dengan sandi acak yang tidak ditampilkan. Atur sandi di server: php artisan users:set-password admin');
                 }
             }
@@ -541,8 +546,12 @@ class AdministratorSeeder extends Seeder {
     private function addMissingRolePermissions(Role $role, Collection $permissionPayloads): void {
         $existingRules = RolePermission::withTrashed()
             ->where('role_id', $role->id)
+            // Baris hidup terakhir, supaya menang atas baris terhapus berkunci sama pada keyBy.
+            ->orderByRaw('(deleted_at is null) asc')
             ->get()
-            ->keyBy(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey($rolePermission->toArray()));
+            ->keyBy(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey(
+                $rolePermission->only(['permission_id', 'level', 'only_creator']),
+            ));
 
         foreach ($permissionPayloads as $key => $payload) {
             $existing = $existingRules->get($key);

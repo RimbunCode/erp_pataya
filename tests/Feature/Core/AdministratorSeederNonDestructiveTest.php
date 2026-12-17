@@ -15,6 +15,7 @@ use Database\Seeders\AdministratorSeeder;
 use Database\Seeders\GlPostingStatusPermissionSeeder;
 use Database\Seeders\StagingRoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
 
@@ -156,6 +157,24 @@ class AdministratorSeederNonDestructiveTest extends TestCase {
         $this->assertTrue(RolePermission::withTrashed()->find($rule->id)->trashed());
         $this->assertSame(['select' => true], RolePermission::withTrashed()->find($rule->id)->permissions);
     }
+
+    public function test_live_rule_wins_over_a_deleted_rule_with_the_same_key_when_adding_action_keys(): void {
+        $role       = Role::where('name', 'System Manager')->firstOrFail();
+        $permission = Permission::where('model', JournalVoucher::class)->firstOrFail();
+        $rule       = RolePermission::where('role_id', $role->id)->where('permission_id', $permission->id)->where('only_creator', false)->firstOrFail();
+        $old        = $rule->replicate();
+        $old->forceFill(['permissions' => ['select' => true]])->save();
+        $old->delete();
+        $rule->update(['permissions' => ['select' => true]]);
+
+        $this->seed(AdministratorSeeder::class);
+
+        $keys = array_keys($rule->fresh()->permissions);
+        $this->assertContains('select', $keys);
+        $this->assertGreaterThan(1, count($keys), 'Kunci aksi baru ditambahkan ke baris hidup.');
+        $this->assertSame(['select' => true], RolePermission::withTrashed()->find($old->id)->permissions);
+    }
+
     public function test_gl_posting_status_seeder_does_not_restore_a_revoked_rule(): void {
         $this->seed(GlPostingStatusPermissionSeeder::class);
         $role = Role::where('name', 'System Manager')->firstOrFail();
@@ -165,6 +184,18 @@ class AdministratorSeederNonDestructiveTest extends TestCase {
         $this->seed(GlPostingStatusPermissionSeeder::class);
 
         $this->assertSame(['select' => true], $rule->fresh()->permissions);
+    }
+
+    public function test_staging_role_seeder_never_prints_the_random_passwords(): void {
+        $this->app['env'] = 'staging';
+        config(['app.staging_seed_password' => null]);
+
+        ob_start();
+        Artisan::call('db:seed', ['--class' => StagingRoleSeeder::class, '--force' => true]);
+        $output = ob_get_clean() . Artisan::output();
+
+        $this->assertStringNotContainsString('password:', $output);
+        $this->assertStringContainsString('users:set-password', $output);
     }
 
     public function test_staging_role_seeder_refuses_to_run_in_production(): void {
