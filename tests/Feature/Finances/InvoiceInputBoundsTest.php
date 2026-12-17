@@ -67,6 +67,7 @@ class InvoiceInputBoundsTest extends TestCase {
             $this->assertFalse(Validator::make(['items' => [['referenceable_type' => $type]]], $rule)->fails(), $type);
         }
     }
+
     public function test_purchase_invoice_referenceable_type_is_limited_to_the_allowed_list(): void {
         $rules = (new PurchaseInvoiceRequest)->rules();
         $rule  = ['items.*.referenceable_type' => $rules['items.*.referenceable_type']];

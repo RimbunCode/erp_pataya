@@ -36,6 +36,7 @@ class GlPostingStatusSafeErrorTest extends TestCase {
         $this->assertStringContainsString('basis data', $id);
         $this->assertStringNotContainsString('123456', $en . $id);
     }
+
     public function test_domain_errors_keep_their_message_but_are_truncated(): void {
         $this->assertSame('Akun belum dipetakan', GlPostingStatus::safeError(new \RuntimeException('Akun belum dipetakan')));
         $this->assertLessThanOrEqual(503, mb_strlen(GlPostingStatus::safeError(new \RuntimeException(str_repeat('x', 2000)))));

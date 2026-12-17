@@ -3,10 +3,10 @@
 namespace Tests\Feature\Finances\Settlement;
 
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
-use App\Models\Core\Branch;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseOrder;
@@ -16,6 +16,7 @@ use App\Services\Core\BranchScopeCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -149,8 +150,8 @@ class CreateFromSourceReadPermissionTest extends TestCase {
         $limited->branches()->attach($branchA->id);
         $limited->forceFill(['default_branch_id' => $branchA->id])->save();
         BranchScopeCache::forget();
-        $so = $this->order(SalesOrder::class, $branchB, $this->otherUser);
-        $po = $this->order(PurchaseOrder::class, $branchB, $this->otherUser);
+        $so     = $this->order(SalesOrder::class, $branchB, $this->otherUser);
+        $po     = $this->order(PurchaseOrder::class, $branchB, $this->otherUser);
         $grants = [
             SalesInvoice::class    => ['create' => true, 'read' => true, 'select' => true],
             PurchaseInvoice::class => ['create' => true, 'read' => true, 'select' => true],
@@ -164,7 +165,7 @@ class CreateFromSourceReadPermissionTest extends TestCase {
 
     public function test_missing_and_denied_sources_get_the_same_answer(): void {
         $grants = [SalesInvoice::class => ['create' => true, 'read' => true], PurchaseInvoice::class => ['create' => true, 'read' => true]];
-        $ulid   = (string) \Illuminate\Support\Str::ulid();
+        $ulid   = (string) Str::ulid();
 
         $this->http($grants)->get(route('salesInvoices.create', "salesInvoice/{$ulid}"))->assertNotFound();
         $this->http($grants)->get(route('purchaseInvoices.create', "purchaseInvoice/{$ulid}"))->assertNotFound();
