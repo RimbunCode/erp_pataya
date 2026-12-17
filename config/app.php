@@ -132,6 +132,12 @@ return [
     |
     */
 
+    /*
+    | Sandi akun StagingRoleSeeder (opsional). Kosong: sandi acak dicetak sekali ke konsol.
+    */
+
+    'staging_seed_password' => env('STAGING_SEED_PASSWORD'),
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store'  => env('APP_MAINTENANCE_STORE', 'database'),

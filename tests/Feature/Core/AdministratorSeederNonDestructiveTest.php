@@ -70,14 +70,16 @@ class AdministratorSeederNonDestructiveTest extends TestCase {
         $role       = Role::where('name', 'Finance Officer')->firstOrFail();
         $permission = Permission::where('model', JournalVoucher::class)->firstOrFail();
         $rule       = RolePermission::where('role_id', $role->id)->where('permission_id', $permission->id)->firstOrFail();
-        $rule->update(['permissions' => ['select' => true, 'read' => true]]);
+        $rule->update(['permissions' => ['select' => true, 'read' => true, 'submit' => false]]);
 
         $other = RolePermission::where('role_id', $role->id)->where('permission_id', '!=', $permission->id)->firstOrFail();
         $other->delete();
 
         $this->seed(AdministratorSeeder::class);
 
-        $this->assertSame(['select' => true, 'read' => true], $rule->fresh()->permissions);
+        $kept = $rule->fresh()->permissions;
+        $this->assertTrue($kept['select'] && $kept['read']);
+        $this->assertFalse($kept['submit']);
         $this->assertSoftDeleted('role_permissions', ['id' => $other->id]);
         $this->assertSame(0, RolePermission::where('role_id', $role->id)->where('permission_id', $other->permission_id)->count());
     }
@@ -94,14 +96,66 @@ class AdministratorSeederNonDestructiveTest extends TestCase {
         $this->assertSame($before, RolePermission::where('role_id', $role->id)->where('permission_id', $permission->id)->count());
     }
 
-    public function test_reseeding_does_not_change_admin_password(): void {
+    public function test_reseeding_does_not_print_a_password_when_admin_already_exists(): void {
+        config(['app.debug' => false]);
         $before = $this->admin()->getRawOriginal('password');
 
+        ob_start();
         $this->seed(AdministratorSeeder::class);
+        $output = ob_get_clean();
+
+        $this->assertStringNotContainsString('Admin Password', $output);
 
         $this->assertSame($before, $this->admin()->getRawOriginal('password'));
     }
 
+    public function test_reseeding_does_not_recreate_a_deleted_admin_account(): void {
+        config(['app.debug' => false]);
+        $this->admin()->delete();
+
+        ob_start();
+        $this->seed(AdministratorSeeder::class);
+        $output = ob_get_clean();
+
+        $this->assertStringNotContainsString('Admin Password', $output);
+
+        $this->assertSame(0, User::withoutGlobalScope('exclude_example_data')->where('username', 'admin')->count());
+    }
+
+    public function test_reseeding_adds_only_new_action_keys_to_existing_rules(): void {
+        $role       = Role::where('name', 'System Manager')->firstOrFail();
+        $permission = Permission::where('model', JournalVoucher::class)->firstOrFail();
+        $rule       = RolePermission::where('role_id', $role->id)->where('permission_id', $permission->id)->where('only_creator', false)->firstOrFail();
+        $full       = $rule->permissions;
+        $this->assertTrue($full['submit']);
+
+        // Rilis lama: aksi `print` belum ada di baris; admin mencabut `submit` dan menambah kunci sendiri.
+        $old = $full;
+        unset($old['print']);
+        $old['submit'] = false;
+        $rule->update(['permissions' => $old]);
+
+        $this->seed(AdministratorSeeder::class);
+        $first = $rule->fresh()->permissions;
+        $this->seed(AdministratorSeeder::class);
+
+        $this->assertSame($full['print'], $first['print']);
+        $this->assertFalse($first['submit']);
+        $this->assertSame($first, $rule->fresh()->permissions);
+    }
+
+    public function test_reseeding_does_not_revive_a_revoked_rule_when_adding_action_keys(): void {
+        $role       = Role::where('name', 'System Manager')->firstOrFail();
+        $permission = Permission::where('model', JournalVoucher::class)->firstOrFail();
+        $rule       = RolePermission::where('role_id', $role->id)->where('permission_id', $permission->id)->where('only_creator', false)->firstOrFail();
+        $rule->update(['permissions' => ['select' => true]]);
+        $rule->delete();
+
+        $this->seed(AdministratorSeeder::class);
+
+        $this->assertTrue(RolePermission::withTrashed()->find($rule->id)->trashed());
+        $this->assertSame(['select' => true], RolePermission::withTrashed()->find($rule->id)->permissions);
+    }
     public function test_gl_posting_status_seeder_does_not_restore_a_revoked_rule(): void {
         $this->seed(GlPostingStatusPermissionSeeder::class);
         $role = Role::where('name', 'System Manager')->firstOrFail();

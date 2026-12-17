@@ -32,7 +32,9 @@ class AdministratorSeeder extends Seeder {
                 ->get();
 
             $passwordAdmin = config('app.debug') ? 'admin' : Utils::generateRandom(10, true);
-            $adminUser     = User::withoutGlobalScope('exclude_example_data')
+            // Akun admin yang sengaja dihapus (soft delete) tidak dibuat ulang dan sandi baru tidak dicetak.
+            $adminDeleted = User::withoutGlobalScope('exclude_example_data')->onlyTrashed()->where('username', 'admin')->exists();
+            $adminUser    = $adminDeleted ? null : User::withoutGlobalScope('exclude_example_data')
                 ->firstOrCreate(
                     ['username' => 'admin'],
                     [
@@ -48,7 +50,7 @@ class AdministratorSeeder extends Seeder {
             // Seeder ini "buat bila belum ada": akun, peran, dan aturan izin yang sudah ada TIDAK ditimpa, supaya pengetatan
             // akses oleh admin (akun dinonaktifkan, peran dinonaktifkan atau dihapus, aturan izin diubah) tidak batal saat
             // seeder dijalankan ulang (pengetatan akses, 17 Desember 2026).
-            if ($adminUser->wasRecentlyCreated) {
+            if ($adminUser?->wasRecentlyCreated) {
                 $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
                 if (! config('app.debug')) {
                     print_r("\e[93m  Admin Password: {$passwordAdmin} \e[39m" . \PHP_EOL);
@@ -78,7 +80,7 @@ class AdministratorSeeder extends Seeder {
             }
 
             // Hanya peran yang baru dibuat yang dipasang ke admin; peran lama yang dicabut dari admin tidak dipasang lagi.
-            $adminUser->roles()->syncWithoutDetaching($newRoleIds);
+            $adminUser?->roles()->syncWithoutDetaching($newRoleIds);
         });
     }
 
@@ -521,18 +523,29 @@ class AdministratorSeeder extends Seeder {
 
     /**
      * Menambah aturan izin yang belum pernah ada pada peran (termasuk yang sudah dihapus lunak). Aturan yang sudah ada
-     * tidak diubah atau dihapus, jadi izin custom dan aturan yang sengaja dicabut admin tetap seperti keputusan admin;
-     * permission baru dari rilis tetap sampai ke peran bawaan.
+     * tidak diubah atau dihapus, kecuali kunci aksi BARU (mis. aksi yang ditambah rilis pada model lama) yang belum ada
+     * di JSON `permissions`: kunci itu ditambahkan dengan nilai profil seeder. Kunci yang sudah ada (true atau false
+     * hasil pengaturan admin) tidak diubah, dan aturan yang dicabut admin tidak dihidupkan lagi.
      */
     private function addMissingRolePermissions(Role $role, Collection $permissionPayloads): void {
-        $existingKeys = RolePermission::withTrashed()
+        $existingRules = RolePermission::withTrashed()
             ->where('role_id', $role->id)
-            ->get(['permission_id', 'level', 'only_creator'])
-            ->map(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey($rolePermission->toArray()))
-            ->flip();
+            ->get()
+            ->keyBy(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey($rolePermission->toArray()));
 
         foreach ($permissionPayloads as $key => $payload) {
-            if ($existingKeys->has($key)) {
+            $existing = $existingRules->get($key);
+            if ($existing !== null) {
+                if ($existing->trashed()) {
+                    continue;
+                }
+
+                $current = (array) $existing->permissions;
+                $missing = array_diff_key($payload['permissions'], $current);
+                if ($missing !== []) {
+                    $existing->update(['permissions' => [...$current, ...$missing]]);
+                }
+
                 continue;
             }
 
@@ -549,7 +562,6 @@ class AdministratorSeeder extends Seeder {
             ]);
         }
     }
-
     /**
      * @param  array<int, string>  $permissionKeys
      * @return array<string, bool>

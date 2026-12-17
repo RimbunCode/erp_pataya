@@ -72,7 +72,7 @@ class StagingRoleSeeder extends Seeder {
 
                 $this->syncRolePermissions($role, $payloads);
 
-                $seedPassword = (string) (env('STAGING_SEED_PASSWORD') ?: Str::password(16, symbols: false));
+                $seedPassword = (string) (config('app.staging_seed_password') ?: Str::password(16, symbols: false));
                 $user         = User::withoutGlobalScope('exclude_example_data')->firstOrCreate(
                     ['username' => $roleDefinition['username']],
                     [
@@ -85,7 +85,7 @@ class StagingRoleSeeder extends Seeder {
                         'status'            => FormStatus::ACTIVE,
                     ],
                 );
-                if ($user->wasRecentlyCreated && ! env('STAGING_SEED_PASSWORD')) {
+                if ($user->wasRecentlyCreated && ! config('app.staging_seed_password')) {
                     print_r("\e[93m  {$roleDefinition['username']} password: {$seedPassword} \e[39m" . \PHP_EOL);
                 }
                 $user->update([
