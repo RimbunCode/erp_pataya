@@ -30,7 +30,7 @@ class AccountSeeder extends Seeder {
                     'balance_type' => $normalBalance ?? $accountParent->balance_type,
                 ] : []),
             ];
-            // `db:seed` dijalankan lagi saat deploy: saldo normal akun yang sudah ada di bagian ini tidak diubah, karena
+            // Seeder dapat dijalankan lagi pada lingkungan yang sudah berisi data: saldo normal akun yang sudah ada di bagian ini tidak diubah, karena
             // itu membalik tanda saldo pada data berjalan. Nilai bawaannya hanya untuk akun yang baru dibuat.
             if ($keepsBalanceType && $acc->exists) {
                 unset($values['balance_type']);
