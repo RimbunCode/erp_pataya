@@ -8,6 +8,7 @@ use App\Models\Core\ApprovalInstance;
 use App\Models\Model as AppModel;
 use App\Models\User\User;
 use App\Services\Core\Approval\ApprovalAccessService;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -120,7 +121,7 @@ class ApprovalDocumentLinkExpiryTest extends TestCase {
     }
 
     public function test_put_dan_delete_dengan_tautan_sah_tanpa_izin_dijawab_403(): void {
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
+        $this->withoutMiddleware(ValidateCsrfToken::class);
         Route::middleware('web')->get('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'show'])->name('linkdoc.show');
         Route::middleware('web')->put('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'update'])->name('linkdoc.update');
         Route::middleware('web')->delete('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'destroy'])->name('linkdoc.destroy');
