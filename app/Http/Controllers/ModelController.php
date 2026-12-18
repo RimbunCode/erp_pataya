@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset\AssetOwnershipMorphTo;
+use App\Models\Core\Log;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Sales\SalesSetting;
@@ -1467,7 +1468,16 @@ class ModelController extends Controller {
      * `lookupRequiresSelectPermission()` agar lookup tanpa izin ditolak 403. Model anak tanpa entri izin sendiri
      * mengikuti izin model induk lewat `lookupPermissionModel()` (lihat `LookupGuard::allows`).
      */
+    /**
+     * Log aktivitas tidak punya kolom cabang: batas cabangnya dihitung dari dokumen yang dicatat (lihat
+     * `CommandBranchScope::constrainMorphed`), hanya di `LogController`. Lewat lookup generik ditolak 404.
+     */
+    private function rejectLogModel(string $model): void {
+        abort_if(\is_a($model, Log::class, true), 404);
+    }
+
     private function enforceSelectForGuardedLookup(Request $request, string $model): void {
+        $this->rejectLogModel($model);
         if (! \class_exists($model) || ! \method_exists($model, 'lookupRequiresSelectPermission') || ! $model::lookupRequiresSelectPermission()) {
             return;
         }

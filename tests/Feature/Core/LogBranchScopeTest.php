@@ -131,4 +131,17 @@ class LogBranchScopeTest extends TestCase {
         $this->get(route('logs.show', $logB))->assertNotFound();
         $this->get(route('logs.show', $logA))->assertOk();
     }
+
+    public function test_log_tidak_bisa_diakses_lewat_lookup_generik(): void {
+        $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $this->makeLog(SalesOrder::class, (string) $other->id);
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->actingAs($this->limited);
+
+        $this->postJson('/model/datatable', ['model' => Log::class])->assertNotFound();
+        $this->postJson('/model', ['model' => Log::class])->assertNotFound();
+        $this->postJson('/model/select-data', ['model' => Log::class])->assertNotFound();
+    }
 }
