@@ -144,4 +144,20 @@ class LogBranchScopeTest extends TestCase {
         $this->postJson('/model', ['model' => Log::class])->assertNotFound();
         $this->postJson('/model/select-data', ['model' => Log::class])->assertNotFound();
     }
+
+    public function test_rincian_log_dokumen_cabang_lain_yang_boleh_dipakai_meminta_konfirmasi_pindah_cabang(): void {
+        $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $logB  = $this->makeLog(SalesOrder::class, (string) $other->id);
+        $this->limited->branches()->attach([$this->branchB->id]);
+        BranchScopeCache::forget();
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->limited);
+
+        $response = $this->get(route('logs.show', $logB));
+        $response->assertStatus(409);
+        $response->assertSee('BranchConfirm', false);
+    }
 }

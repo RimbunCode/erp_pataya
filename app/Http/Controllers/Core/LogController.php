@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
 use App\Models\Core\Log;
+use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\CommandBranchScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -28,8 +30,14 @@ class LogController extends Controller {
         return Inertia::render('Core/Logs/Index');
     }
 
-    public function show(Log $log) {
-        abort_unless(app(CommandBranchScope::class)->canSeeDocument($log->loggable_type, $log->loggable_id), 404);
+    public function show(Request $request, Log $log) {
+        if (! app(CommandBranchScope::class)->canSeeDocument($log->loggable_type, $log->loggable_id)) {
+            // Aturan rincian umum: cabang yang boleh dipakai pengguna mendapat konfirmasi pindah cabang; selain itu 404.
+            if ($request->user() instanceof User) {
+                BranchAccess::confirmLoggedDocumentBranch($request, $request->user(), $log->loggable_type, $log->loggable_id);
+            }
+            abort(404);
+        }
         $this->model = $log->loggable_type;
         $data        = class_exists($this->model) ? $this->model::find($log->loggable_id) : null;
 
