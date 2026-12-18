@@ -158,6 +158,12 @@ Setiap user diberi satu atau lebih **Role** (peran), dan setiap Role punya dafta
 | **Auditor** | Hanya bisa melihat dan mengekspor data di semua modul, tanpa bisa mengubah |
 
 > Satu user bisa memiliki lebih dari satu Role sekaligus — hak aksesnya adalah gabungan dari semua Role yang dimiliki.
+>
+> Role yang dinonaktifkan (`is_disabled`) atau dihapus lunak tidak ikut dihitung: tidak memberi hak akses, dan id-nya tidak masuk daftar `auth.user.id_roles` yang dibagikan ke halaman (dipakai untuk mengenali approver dan desk). Daftar itu dibuat ulang saat status role berubah (diputuskan 18 Desember 2026).
+
+### Tautan Dokumen Bertanda Tangan
+
+Tautan ke halaman dokumen dari halaman Persetujuan (`approvalInstances.show`) dibuat bertanda tangan, terikat ke pengguna yang membukanya, dan **berlaku 30 hari** (`config/auth.php` `document_link.expire_days`, env `AUTH_DOCUMENT_LINK_EXPIRE_DAYS`). Tautan lama tanpa masa berlaku tidak diterima (`Controller::isValidDocumentLink`). Tautan dibuat ulang setiap kali pengguna membuka dokumen dari halaman Persetujuan, jadi tautan yang kedaluwarsa cukup dibuka lagi dari sana (diputuskan 18 Desember 2026).
 
 ---
 
