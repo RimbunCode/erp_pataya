@@ -17,7 +17,7 @@ Urutan pengerjaan:
 
 - Branch dari `origin/feat/finance-engine` terbaru.
 - Tidak boleh mengubah jurnal, `general_ledgers`, `account_balances`, atau perhitungan Rekap Pajak.
-- `TaxInvoiceSerialAllocator`, pengaturan rentang nomor, dan `assignTaxInvoice()` dibiarkan (tidak dihapus, tidak dipakai aksi baru).
+- `TaxInvoiceSerialAllocator`, pengaturan rentang nomor, dan `assignTaxInvoice()` dan `recordTaxInvoice()` lama dihapus (18 Desember 2026, pemilik produk menyetujui); alokator dan pengaturan rentang dibiarkan.
 - Tes hanya di SQLite. Jangan menjalankan artisan atau tes ke MySQL dev atau staging.
 - Task `*` opsional; konfirmasi sebelum dikerjakan atau dilewati.
 
