@@ -2,17 +2,21 @@
 
 namespace Tests\Feature\Core;
 
+use App\Http\Controllers\Controller;
 use App\Http\Controllers\Core\ApprovalInstanceController;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Model as AppModel;
 use App\Models\User\User;
 use App\Services\Core\Approval\ApprovalAccessService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class ApprovalDocumentLinkExpiryTest extends TestCase {
+    use RefreshDatabase;
+
     private function redirectUrlFor(): string {
         Route::get('linkdoc/{linkDoc}', fn () => 'ok')->name('linkdoc.show');
         Route::getRoutes()->refreshNameLookups();
@@ -81,6 +85,7 @@ class ApprovalDocumentLinkExpiryTest extends TestCase {
 
         $make = function (string $url) use ($user): Request {
             $request = Request::create($url);
+            $request->setRouteResolver(fn () => Route::getRoutes()->getByName('linkdoc.show'));
             $request->setUserResolver(fn () => $user);
 
             return $request;
@@ -89,5 +94,63 @@ class ApprovalDocumentLinkExpiryTest extends TestCase {
         $this->assertTrue(ApprovalInstanceController::isValidDocumentLink($make(URL::temporarySignedRoute('linkdoc.show', now()->addDay(), ['linkDoc' => 7, 'u' => 5]))));
         $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make(URL::signedRoute('linkdoc.show', ['linkDoc' => 7, 'u' => 5]))));
         $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make(URL::temporarySignedRoute('linkdoc.show', now()->addDay(), ['linkDoc' => 7, 'u' => 9]))));
+    }
+
+    public function test_tautan_hanya_sah_untuk_method_aman_pada_rute_show(): void {
+        Route::get('linkdoc/{linkDoc}', fn () => 'ok')->name('linkdoc.show');
+        Route::put('linkdoc/{linkDoc}', fn () => 'ok')->name('linkdoc.update');
+        Route::getRoutes()->refreshNameLookups();
+        $user     = new User;
+        $user->id = 5;
+
+        $url  = URL::temporarySignedRoute('linkdoc.show', now()->addDay(), ['linkDoc' => 7, 'u' => 5]);
+        $make = function (string $method, string $routeName) use ($url, $user): Request {
+            $request = Request::create($url, $method);
+            $request->setUserResolver(fn () => $user);
+            $request->setRouteResolver(fn () => Route::getRoutes()->getByName($routeName));
+
+            return $request;
+        };
+
+        $this->assertTrue(ApprovalInstanceController::isValidDocumentLink($make('GET', 'linkdoc.show')));
+        $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make('PUT', 'linkdoc.update')));
+        $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make('DELETE', 'linkdoc.update')));
+        $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make('PUT', 'linkdoc.show')));
+        $this->assertFalse(ApprovalInstanceController::isValidDocumentLink($make('GET', 'linkdoc.update')));
+    }
+
+    public function test_put_dan_delete_dengan_tautan_sah_tanpa_izin_dijawab_403(): void {
+        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
+        Route::middleware('web')->get('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'show'])->name('linkdoc.show');
+        Route::middleware('web')->put('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'update'])->name('linkdoc.update');
+        Route::middleware('web')->delete('linkdoc/{linkDoc}', [LinkDocProbeController::class, 'destroy'])->name('linkdoc.destroy');
+        Route::getRoutes()->refreshNameLookups();
+
+        $this->withoutVite();
+        $user = User::factory()->create();
+        $url  = URL::temporarySignedRoute('linkdoc.show', now()->addDay(), ['linkDoc' => 7, 'u' => $user->id]);
+        $this->actingAs($user);
+
+        $this->get($url)->assertOk();
+        $this->put($url)->assertForbidden();
+        $this->delete($url)->assertForbidden();
+    }
+}
+
+class LinkDocProbeController extends Controller {
+    public function __construct(Request $request) {
+        parent::__construct($request, User::class);
+    }
+
+    public function show(): string {
+        return 'ok';
+    }
+
+    public function update(): string {
+        return 'ok';
+    }
+
+    public function destroy(mixed $id): string {
+        return 'ok';
     }
 }

@@ -120,10 +120,16 @@ abstract class Controller {
 
     /**
      * Tautan dokumen bertanda tangan sah bila tanda tangannya valid, punya masa berlaku (tautan lama
-     * tanpa `expires` tidak diterima), dan milik pengguna yang sedang masuk.
+     * tanpa `expires` tidak diterima), milik pengguna yang sedang masuk, dan hanya untuk method aman pada rute `*.show`
+     * (keputusan pemilik produk 18 Desember 2026, I-2).
      */
     public static function isValidDocumentLink(Request $request): bool {
-        return $request->hasValidSignature()
+        // Hanya untuk membaca rincian: method aman dan rute `*.show`. Aksi lain dengan tautan ini tetap lewat izin biasa.
+        $routeName = $request->route()?->getName();
+
+        return $request->isMethodSafe()
+            && \is_string($routeName) && str_ends_with($routeName, '.show')
+            && $request->hasValidSignature()
             && $request->query('expires') !== null
             && $request->user()?->id == ($request->u ?? '');
     }
