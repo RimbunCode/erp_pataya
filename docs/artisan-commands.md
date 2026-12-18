@@ -226,6 +226,8 @@ Perintah satu kali (keputusan pemilik produk 18 Desember 2026): merapikan nomor 
 - Bawaan (tanpa `--force`, atau dengan `--dry-run`) hanya melaporkan jumlah yang akan dirapikan; `--force` menulis.
 - Idempoten: nomor yang sudah angka saja tidak disentuh, jadi aman dijalankan ulang.
 - Baris yang bila dirapikan bentrok dengan nomor lain (dokumen lain, atau baris lain pada tabel yang sama) TIDAK diubah dan dilaporkan satu per satu; tidak ada nomor yang ditimpa. Nomor tanpa satu pun angka juga dilewati dan dilaporkan.
+- Hanya titik, strip, dan spasi yang dibuang. Nomor yang berisi karakter lain (mis. huruf) dilewati dan dilaporkan, tidak dibuang diam-diam.
+- Seluruh penulisan berjalan dalam satu transaksi. Bila ada nomor yang diterbitkan di sela analisis dan penulisan (pelanggaran kunci unik), transaksi dibatalkan, tidak ada yang tertulis, dan perintah mencetak pesan agar diulang (kode keluar tetap sukses supaya deploy tidak terhenti).
 - Ditulis lewat query builder (tanpa event model dan tanpa mengubah `updated_at`). Disarankan menjalankan tanpa `--force` lebih dulu, memeriksa daftar bentrok, lalu menjalankan dengan `--force`.
 
 ---

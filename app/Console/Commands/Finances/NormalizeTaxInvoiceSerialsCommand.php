@@ -23,6 +23,10 @@ class NormalizeTaxInvoiceSerialsCommand extends Command {
         foreach ($report['conflicts'] as $conflict) {
             $this->warn("  bentrok [{$conflict['table']} #{$conflict['id']}] \"{$conflict['from']}\" -> \"{$conflict['to']}\" ({$conflict['reason']})");
         }
+        $this->info('Nomor berisi karakter selain angka, titik, strip, spasi (dilewati): ' . \count($report['invalid']));
+        foreach ($report['invalid'] as $row) {
+            $this->warn("  karakter lain [{$row['table']} #{$row['id']}] \"{$row['from']}\"");
+        }
         foreach ($report['empty'] as $row) {
             $this->warn("  tanpa angka [{$row['table']} #{$row['id']}] \"{$row['from']}\"");
         }
@@ -34,7 +38,14 @@ class NormalizeTaxInvoiceSerialsCommand extends Command {
             return self::SUCCESS;
         }
 
-        $this->info('Ditulis: ' . $normalizer->apply($report['changes']));
+        $written = $normalizer->apply($report['changes']);
+        if ($written === null) {
+            $this->warn('Ada nomor yang diterbitkan di sela analisis dan penulisan (pelanggaran kunci unik): transaksi dibatalkan, tidak ada yang ditulis. Ulangi perintah ini.');
+
+            return self::SUCCESS;
+        }
+
+        $this->info('Ditulis: ' . $written);
 
         return self::SUCCESS;
     }

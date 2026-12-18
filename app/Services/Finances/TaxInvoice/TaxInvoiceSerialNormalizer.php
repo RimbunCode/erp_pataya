@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\TaxInvoice;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,17 +27,24 @@ class TaxInvoiceSerialNormalizer {
     ];
 
     /**
-     * @return array{changes: list<array{table: string, column: string, id: string, from: string, to: string}>, conflicts: list<array{table: string, id: string, from: string, to: string, reason: string}>, empty: list<array{table: string, id: string, from: string}>}
+     * @return array{changes: list<array{table: string, column: string, id: string, from: string, to: string}>, conflicts: list<array{table: string, id: string, from: string, to: string, reason: string}>, empty: list<array{table: string, id: string, from: string}>, invalid: list<array{table: string, id: string, from: string}>}
      */
     public function analyze(): array {
         /** @var array<string, list<array{table: string, id: string, owner: string, from: string, to: string}>> $groups */
-        $groups = [];
-        $empty  = [];
+        $groups  = [];
+        $empty   = [];
+        $invalid = [];
 
         foreach (self::TARGETS as $target) {
             foreach (DB::table($target['table'])->whereNotNull($target['column'])->get(['id', $target['column'] . ' as serial', $target['owner'] . ' as owner']) as $row) {
                 $from = (string) $row->serial;
-                $to   = (string) preg_replace('/\D/', '', $from);
+                // Hanya titik, strip, dan spasi yang dibuang; karakter lain (huruf dll.) dilaporkan, bukan dibuang diam-diam.
+                if (preg_match('/[^\d.\-\s]/', $from) === 1) {
+                    $invalid[] = ['table' => $target['table'], 'id' => (string) $row->id, 'from' => $from];
+
+                    continue;
+                }
+                $to = (string) preg_replace('/\D/', '', $from);
                 if ($to === '') {
                     $empty[] = ['table' => $target['table'], 'id' => (string) $row->id, 'from' => $from];
 
@@ -66,20 +74,25 @@ class TaxInvoiceSerialNormalizer {
             }
         }
 
-        return ['changes' => $changes, 'conflicts' => $conflicts, 'empty' => $empty];
+        return ['changes' => $changes, 'conflicts' => $conflicts, 'empty' => $empty, 'invalid' => $invalid];
     }
 
     /**
      * @param  list<array{table: string, column: string, id: string, from: string, to: string}>  $changes
      */
-    public function apply(array $changes): int {
+    public function apply(array $changes): ?int {
         $written = 0;
 
-        DB::transaction(function () use ($changes, &$written): void {
-            foreach ($changes as $change) {
-                $written += DB::table($change['table'])->where('id', $change['id'])->where($change['column'], $change['from'])->update([$change['column'] => $change['to']]);
-            }
-        });
+        try {
+            DB::transaction(function () use ($changes, &$written): void {
+                foreach ($changes as $change) {
+                    $written += DB::table($change['table'])->where('id', $change['id'])->where($change['column'], $change['from'])->update([$change['column'] => $change['to']]);
+                }
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Ada nomor yang diterbitkan di sela analisis dan penulisan: seluruh transaksi dibatalkan, perintah diulang.
+            return null;
+        }
 
         return $written;
     }

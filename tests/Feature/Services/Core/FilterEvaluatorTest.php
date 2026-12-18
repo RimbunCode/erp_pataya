@@ -162,6 +162,10 @@ class FilterEvaluatorTest extends TestCase {
         // Istilah yang bukan nomor tidak diubah.
         $this->assertSame(['r2'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => 'anan']])->pluck('id')->all());
 
+        $this->assertSame(['r1'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'in', 'v' => '010.00026-00000001,xyz']])->pluck('id')->all());
+        $this->assertSame(['r1'], $this->applyAnd(['i' => ['k' => 'name', 'o' => '=', 'v' => '0100.0026.00000001']])->pluck('id')->all());
+        $this->assertNotContains('r1', $this->applyAnd(['i' => ['k' => 'name', 'o' => '!=', 'v' => '010.00026-00000001']])->pluck('id')->all());
+
         // Tanpa penanda kolom, istilah bernomor dipakai apa adanya.
         unset($this->columns['name']['digitsOnly']);
         $this->assertSame([], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => '010.00026']])->pluck('id')->all());

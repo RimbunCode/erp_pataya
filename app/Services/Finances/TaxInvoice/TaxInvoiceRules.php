@@ -84,7 +84,7 @@ final class TaxInvoiceRules {
             throw new \InvalidArgumentException("Kolom nomor Faktur Pajak tidak dikenal: {$column}");
         }
 
-        $query->whereRaw("REPLACE(REPLACE({$column}, '.', ''), '-', '') = ?", [$digits]);
+        $query->whereRaw("REPLACE(REPLACE(REPLACE({$column}, '.', ''), '-', ''), ' ', '') = ?", [$digits]);
     }
 
     /**

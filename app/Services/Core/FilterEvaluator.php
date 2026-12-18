@@ -200,8 +200,8 @@ class FilterEvaluator {
 
         // Kolom bernomor angka-saja (mis. nomor Faktur Pajak): istilah cari berbentuk nomor (angka, titik, strip) disamakan
         // dengan nilai tersimpan. Hanya untuk operator teks; kolom lain dan istilah biasa tidak diubah.
-        if (($column['digitsOnly'] ?? false) === true && \in_array($base, ['matches', 'starts_with', 'ends_with', '='], true) && is_string($value) && preg_match('/^[\d.\-\s]*\d[\d.\-\s]*$/', $value) === 1) {
-            $value = preg_replace('/\D/', '', $value);
+        if (($column['digitsOnly'] ?? false) === true) {
+            $value = $this->normalizeDigitsOnlyValue($base, $value);
         }
 
         // Scalar
@@ -1238,6 +1238,24 @@ class FilterEvaluator {
     /**
      * @return list<mixed>
      */
+    /**
+     * Istilah berbentuk nomor (angka, titik, strip, spasi) pada kolom `digitsOnly` disamakan dengan nilai tersimpan (angka saja).
+     * Berlaku untuk operator teks, `=`, `!=`, dan `in` (daftar dipisah koma atau array); istilah biasa tidak diubah.
+     * Batas yang diketahui: kolom di dalam relasi bertingkat (dot-notation) tidak melewati jalur ini.
+     */
+    private function normalizeDigitsOnlyValue(string $base, mixed $value): mixed {
+        $one = static fn (mixed $term): mixed => is_string($term) && preg_match('/^[\d.\-\s]*\d[\d.\-\s]*$/', $term) === 1 ? preg_replace('/\D/', '', $term) : $term;
+
+        if (in_array($base, ['matches', 'starts_with', 'ends_with', '=', '!='], true)) {
+            return $one($value);
+        }
+        if ($base === 'in') {
+            return is_array($value) ? array_map($one, $value) : (is_string($value) ? implode(',', array_map(fn ($part) => $one(trim($part)), explode(',', $value))) : $value);
+        }
+
+        return $value;
+    }
+
     private function toList(mixed $value): array {
         if (is_array($value)) {
             return array_values(array_filter($value, fn ($v) => $v !== null && $v !== ''));

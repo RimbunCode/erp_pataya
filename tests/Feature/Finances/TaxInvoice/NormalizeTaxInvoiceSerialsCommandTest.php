@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Finances\TaxInvoice;
 
+use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
+use App\Services\Finances\TaxInvoice\TaxInvoiceSerialNormalizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -79,5 +81,38 @@ class NormalizeTaxInvoiceSerialsCommandTest extends TestCase {
         $this->artisan('finance:normalize-tax-invoice-serials', ['--force' => true])->expectsOutputToContain('tanpa angka (dilewati): 1')->assertSuccessful();
 
         $this->assertSame('..--', $this->serialOf('sales_invoices', $sales->id));
+    }
+
+    public function test_nomor_berisi_karakter_lain_dilewati_dan_dilaporkan(): void {
+        $sales = $this->taxSalesInvoice();
+        DB::table('sales_invoices')->where('id', $sales->id)->update(['tax_invoice_serial_number' => '010.000-26.0000A401']);
+
+        $this->artisan('finance:normalize-tax-invoice-serials', ['--force' => true])->expectsOutputToContain('(dilewati): 1')->assertSuccessful();
+
+        $this->assertSame('010.000-26.0000A401', $this->serialOf('sales_invoices', $sales->id));
+    }
+
+    public function test_pelanggaran_kunci_unik_saat_menulis_membatalkan_transaksi_dan_meminta_ulang(): void {
+        $first  = $this->taxSalesInvoice();
+        $second = $this->taxSalesInvoice();
+        DB::table('sales_invoices')->where('id', $first->id)->update(['tax_invoice_serial_number' => '010.000']);
+        DB::table('sales_invoices')->where('id', $second->id)->update(['tax_invoice_serial_number' => '010000']);
+
+        $result = app(TaxInvoiceSerialNormalizer::class)->apply([
+            ['table' => 'sales_invoices', 'column' => 'tax_invoice_serial_number', 'id' => $first->id, 'from' => '010.000', 'to' => '010000'],
+        ]);
+
+        $this->assertNull($result);
+        $this->assertSame('010.000', $this->serialOf('sales_invoices', $first->id));
+    }
+
+    public function test_pembanding_nomor_ikut_membuang_spasi(): void {
+        $sales = $this->taxSalesInvoice();
+        DB::table('sales_invoices')->where('id', $sales->id)->update(['tax_invoice_serial_number' => '010 000-26.0000']);
+
+        $query = DB::table('sales_invoices');
+        TaxInvoiceRules::whereSerialIs($query, 'tax_invoice_serial_number', '010000260000');
+
+        $this->assertSame(1, $query->count());
     }
 }
