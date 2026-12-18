@@ -15,7 +15,7 @@ return [
     'fields' => [
         'transaction_code' => 'Transaction Code',
         'serial_number'    => 'Tax Invoice Number',
-        'serial_hint'      => 'Digits, dots, and hyphens, up to 32 characters.',
+        'serial_hint'      => 'Digits, dots, and hyphens, up to 32 characters. The number is stored digits-only.',
         'date'             => 'Tax Invoice Date',
         'reason'           => 'Reason',
         'reason_optional'  => 'Reason (optional)',

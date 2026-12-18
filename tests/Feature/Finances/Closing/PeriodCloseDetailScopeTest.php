@@ -70,7 +70,7 @@ class PeriodCloseDetailScopeTest extends TestCase {
         $filtered = app(PeriodCloseDetailScope::class)->filter('pending_documents', $details);
 
         $this->assertSame([$own], $filtered['sample_ids']['sales_invoice']);
-        $this->assertSame(['x'], $filtered['sample_ids']['unknown_type']);
+        $this->assertSame([], $filtered['sample_ids']['unknown_type']);
         $this->assertSame(['sales_invoice' => 2], $filtered['counts']);
     }
 

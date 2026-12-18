@@ -299,7 +299,7 @@ class SalesInvoiceTaxInvoiceService {
     }
 
     /**
-     * Data lama: nomor tercatat di kolom faktur (mis. lewat `assignTaxInvoice`) tanpa baris riwayat.
+     * Data lama: nomor tercatat di kolom faktur tanpa baris riwayat (mis. lewat jalur lama `assignTaxInvoice`, yang sudah dihapus).
      */
     private function hasColumnSerial(SalesInvoice $invoice): bool {
         return ! empty($invoice->getRawOriginal('tax_invoice_serial_number'));

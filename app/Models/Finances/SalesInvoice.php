@@ -219,6 +219,7 @@ class SalesInvoice extends Model {
             'groupable'  => true,
         ],
         'tax_invoice_serial_number' => [
+            'digitsOnly' => true,
         ],
         'tax_invoice_date' => [
             'type' => 'date',

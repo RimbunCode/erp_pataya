@@ -152,6 +152,21 @@ class FilterEvaluatorTest extends TestCase {
         $this->assertEqualsCanonicalizing(['r1', 'r2'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'in', 'v' => 'Apple,Banana']])->pluck('id')->all());
     }
 
+    public function test_kolom_angka_saja_menyamakan_istilah_bernomor_tetapi_tidak_mengubah_kolom_lain(): void {
+        $this->seedRecords();
+        FilterTestRecord::query()->where('id', 'r1')->update(['name' => '0100002600000001']);
+        $this->columns['name']['digitsOnly'] = true;
+
+        $this->assertSame(['r1'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => '010.00026-0000']])->pluck('id')->all());
+        $this->assertSame(['r1'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'starts_with', 'v' => '010-000']])->pluck('id')->all());
+        // Istilah yang bukan nomor tidak diubah.
+        $this->assertSame(['r2'], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => 'anan']])->pluck('id')->all());
+
+        // Tanpa penanda kolom, istilah bernomor dipakai apa adanya.
+        unset($this->columns['name']['digitsOnly']);
+        $this->assertSame([], $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => '010.00026']])->pluck('id')->all());
+    }
+
     public function test_numeric_operators(): void {
         $this->seedRecords();
         $this->assertEqualsCanonicalizing(['r2'], $this->applyAnd(['i' => ['k' => 'qty', 'o' => '>', 'v' => 10]])->pluck('id')->all());

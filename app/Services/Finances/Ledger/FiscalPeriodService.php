@@ -427,6 +427,8 @@ final class FiscalPeriodService {
 
             if ($fiscalYear === null) {
                 // Pelanggaran kunci unik nama (permintaan serentak) dibiarkan naik: `generateYear()` mengulang sekali.
+                // Deadlock MySQL (1213) di antara dua permintaan serentak diulang oleh transaksi ini (attempts: 3);
+                // tes SQLite tidak dapat mensimulasikannya.
                 $fiscalYear = $this->insertYearLocked($name, $start, $end);
             } elseif ($fiscalYear->start_date->toDateString() !== $start->toDateString() || $fiscalYear->end_date->toDateString() !== $end->toDateString()) {
                 throw ValidationException::withMessages(['year' => __('finances/fiscalYear.errors.not_calendar_year', [
@@ -448,7 +450,7 @@ final class FiscalPeriodService {
             }
 
             return $fiscalYear;
-        });
+        }, attempts: 3);
     }
 
     /**
@@ -456,7 +458,7 @@ final class FiscalPeriodService {
      */
     public function createYear(string $name, CarbonInterface $start, CarbonInterface $end): FiscalYear {
         try {
-            return DB::transaction(fn (): FiscalYear => $this->insertYearLocked($name, $start, $end));
+            return DB::transaction(fn (): FiscalYear => $this->insertYearLocked($name, $start, $end), attempts: 3);
         } catch (UniqueConstraintViolationException) {
             // Dua permintaan serentak dengan nama yang sama: yang kalah dijawab 422, bukan galat basis data.
             throw ValidationException::withMessages(['name' => __('finances/fiscalYear.errors.duplicate_name', ['name' => $name])]);
@@ -497,7 +499,7 @@ final class FiscalPeriodService {
      */
     public function createPeriod(FiscalYear $year, string $name, CarbonInterface $start, CarbonInterface $end): FiscalPeriod {
         try {
-            return DB::transaction(fn (): FiscalPeriod => $this->insertPeriodLocked($year, $name, $start, $end));
+            return DB::transaction(fn (): FiscalPeriod => $this->insertPeriodLocked($year, $name, $start, $end), attempts: 3);
         } catch (UniqueConstraintViolationException) {
             // Dua permintaan serentak dengan nama yang sama: yang kalah dijawab 422, bukan galat basis data.
             throw ValidationException::withMessages(['name' => __('finances/fiscalPeriod.errors.duplicate_name', ['name' => $name])]);

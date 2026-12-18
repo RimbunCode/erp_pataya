@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances\Closing;
 
 use App\Enums\FormStatus;
+use App\Models\Core\Branch;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Core\Log;
 use App\Models\Finances\Account;
@@ -20,6 +21,7 @@ use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Finances\Closing\Checks\PendingDocumentsCheck;
 use App\Services\Finances\Closing\Checks\PostingQueueCheck;
 use App\Services\Finances\Closing\PeriodCloseService;
@@ -691,5 +693,32 @@ class PeriodCloseControllerTest extends TestCase {
         $this->actingWith(['select', 'close_period'])->put(route('periodClose.softClose', $this->period()))->assertRedirect();
 
         $this->assertSame($before, (bool) FinanceSetting::current()->enforce_fiscal_period);
+    }
+
+    public function test_legacy_unbalanced_sample_ids_follow_the_branch_rule_of_the_list(): void {
+        $this->useUnaffiliatedUser();
+        $branchA = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $branchB = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $this->user->branches()->attach($branchA->id);
+        $this->user->forceFill(['default_branch_id' => $branchA->id])->save();
+        BranchScopeCache::forget();
+
+        $own      = $this->postJournal('2026-01-10');
+        $other    = $this->postJournal('2026-01-11');
+        $noBranch = $this->postJournal('2026-01-12');
+        DB::table('journals')->where('id', $own->id)->update(['branch_id' => $branchA->id]);
+        DB::table('journals')->where('id', $other->id)->update(['branch_id' => $branchB->id]);
+        DB::table('journals')->where('id', $noBranch->id)->update(['branch_id' => null]);
+
+        $period = $this->period();
+        $run    = PeriodCloseRun::forceCreate(['fiscal_period_id' => $period->id, 'started_at' => now()->subMinute(), 'finished_at' => now()->subSeconds(50), 'status' => 'fail', 'stale' => false]);
+        PeriodCloseRunItem::forceCreate(['period_close_run_id' => $run->id, 'check_key' => 'legacy_unbalanced', 'severity' => 'blocking', 'status' => 'fail', 'message' => 'x', 'details' => ['count' => 3, 'sample_ids' => [(string) $own->id, (string) $other->id, (string) $noBranch->id]]]);
+
+        $items = $this->actingWith(['select', 'close_period'])->withSession(['currentBranch' => $branchA->id])
+            ->get(route('periodClose.index'))->viewData('page')['props']['selected']['run']['items'];
+
+        $details = collect($items)->firstWhere('check_key', 'legacy_unbalanced')['details'];
+        $this->assertSame(3, $details['count']);
+        $this->assertSame([(string) $own->id, (string) $noBranch->id], $details['sample_ids']);
     }
 }

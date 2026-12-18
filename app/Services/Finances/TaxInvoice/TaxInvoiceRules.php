@@ -19,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  * format resminya tidak dikodekan; hanya karakter dan panjang yang diperiksa.
  */
 final class TaxInvoiceRules {
+    /** Kolom nomor Faktur Pajak yang boleh dipakai `whereSerialIs` (nama kolom masuk ke SQL mentah). */
+    public const SERIAL_COLUMNS = ['tax_invoice_serial_number', 'serial_number'];
+
     /** Status faktur pasca-persetujuan (sama dengan `DocumentCoverageMatrix`); faktur `canceled` tidak termasuk. */
     public const POST_APPROVAL = [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID, FormStatus::OVERDUE, FormStatus::RETURNED];
 
@@ -76,6 +79,11 @@ final class TaxInvoiceRules {
      * @param  Builder|\Illuminate\Database\Eloquent\Builder  $query
      */
     public static function whereSerialIs($query, string $column, string $digits): void {
+        // Nama kolom disisipkan ke SQL mentah, jadi hanya kolom nomor Faktur Pajak yang dikenal yang boleh lewat.
+        if (! \in_array($column, self::SERIAL_COLUMNS, true)) {
+            throw new \InvalidArgumentException("Kolom nomor Faktur Pajak tidak dikenal: {$column}");
+        }
+
         $query->whereRaw("REPLACE(REPLACE({$column}, '.', ''), '-', '') = ?", [$digits]);
     }
 
@@ -148,7 +156,7 @@ final class TaxInvoiceRules {
 
     /**
      * DPP dan PPN Faktur Pajak (mata uang faktur): komponen PPN `tax_breakdown` bila terklasifikasi, selain itu jumlah item
-     * (Fase 3, Requirement 9; sama dengan `assignTaxInvoice`).
+     * (Fase 3, Requirement 9; menggantikan `assignTaxInvoice` yang sudah dihapus).
      *
      * @return array{dpp: float, ppn: float}
      */

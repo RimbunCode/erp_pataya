@@ -15,7 +15,7 @@ return [
     'fields' => [
         'transaction_code' => 'Kode Transaksi',
         'serial_number'    => 'Nomor Faktur Pajak',
-        'serial_hint'      => 'Angka, titik, dan tanda hubung, maksimal 32 karakter.',
+        'serial_hint'      => 'Angka, titik, dan tanda hubung, maksimal 32 karakter. Nomor disimpan hanya berupa angka.',
         'date'             => 'Tanggal Faktur Pajak',
         'reason'           => 'Alasan',
         'reason_optional'  => 'Alasan (opsional)',
