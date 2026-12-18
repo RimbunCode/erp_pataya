@@ -94,17 +94,17 @@ class UpdatePaymentableStatusTest extends TestCase {
 
     /** K-5: batas dibandingkan pada 4 desimal. Menjalankan listener sungguhan, bukan simulasi di bawah. */
     public function test_a_shortfall_that_rounds_away_at_four_decimals_is_paid(): void {
-        $this->assertSame([FormStatus::PAID], $this->statusFromListener(999.99995, 1000));
+        $this->assertSame([FormStatus::PAID], $this->statusFromListener('999.99995', 1000));
     }
 
     public function test_a_shortfall_of_one_ten_thousandth_is_partially_paid(): void {
-        $this->assertSame([FormStatus::PARTIALLY_PAID], $this->statusFromListener(999.9999, 1000));
+        $this->assertSame([FormStatus::PARTIALLY_PAID], $this->statusFromListener('999.9999', 1000));
     }
 
     /**
      * @return array<int, FormStatus>
      */
-    private function statusFromListener(float $newPaidAmount, float $amount): array {
+    private function statusFromListener(string $newPaidAmount, float $amount): array {
         $invoice = new class extends SalesInvoice
         {
             public function save(array $options = []): bool {

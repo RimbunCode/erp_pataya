@@ -1740,7 +1740,7 @@ final class PaymentAllocationService {
         $newPaidAmount = $this->decimal($document->getAttribute('paid_amount'))->plus($allocated)->toScale(self::SCALE, RoundingMode::HalfUp);
 
         $this->allocateToSchedules($document, $newPaidAmount);
-        event(new PaymentApplied($document, $newPaidAmount->toFloat()));
+        event(new PaymentApplied($document, (string) $newPaidAmount));
     }
 
     /**
