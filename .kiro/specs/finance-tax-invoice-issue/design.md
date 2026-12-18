@@ -11,7 +11,7 @@ Yang sudah ada dan dipakai: kolom `tax_invoice_*` (menyimpan Faktur Pajak aktif,
 3. **Perbaikan akibat langsung**: amend tidak menyalin kolom Faktur Pajak; penulisan tidak menggeser `submitted_at`.
 4. **Layar**: menu Aksi, dialog, panel riwayat, kolom dan saringan, teks id/en.
 
-`TaxInvoiceSerialAllocator` **tidak dipakai** aksi ini; kode, pengaturan rentang di Finances Settings, dan tesnya **dibiarkan, tidak dihapus**. `assignTaxInvoice()` (memakai alokator) juga dibiarkan untuk tes yang ada, dengan docblock "tidak dipakai aplikasi; aksi antarmuka memakai nomor dari Coretax (U-FP-2)".
+`TaxInvoiceSerialAllocator` **tidak dipakai** aksi ini (setelan rentang nomornya disembunyikan dari UI Finance Settings sejak 18 Desember 2026, pemilik produk menyetujui); kode, pengaturan rentang di Finances Settings, dan tesnya **dibiarkan, tidak dihapus**. `SalesInvoiceService::assignTaxInvoice()` (memakai alokator) dan `PurchaseInvoiceService::recordTaxInvoice()` (jalur lama tanpa riwayat) **dimatikan: kedua method dihapus** (diputuskan 18 Desember 2026, pemilik produk menyetujui: fitur lama yang tidak relevan dimatikan lebih dulu, berlaku untuk semua yang punya dua jalur; tidak ada rute, controller, atau layar yang memanggilnya). Kolom `tax_invoice_*` dan data lama tidak diubah; skenario hitung DPP/PPN-nya dipindah ke tes `TaxInvoiceRules::amounts`. Alokator dan pengaturan rentang tetap ada tetapi kini tanpa pemanggil produksi (menunggu keputusan pemilik produk).
 
 Jurnal, buku besar, proyeksi saldo, dan perhitungan Rekap Pajak tidak berubah.
 
@@ -91,7 +91,7 @@ Di grup yang sama dengan `Route::resourceDetail('salesInvoice', ...)`, semua `PO
 
 - `SalesInvoiceController::enforcePermission()`: ketiga method → `issue_tax_invoice`; `PurchaseInvoiceController::enforcePermission()`: `recordTaxInvoice` → `record_tax_invoice` (pola `JournalController`).
 - `extraPermissions()`: tambah `issue_tax_invoice` (SalesInvoice) dan `record_tax_invoice` (PurchaseInvoice).
-- Request turunan `FormRequest`, bukan `BaseFormRequest`. Nomor: `required|string|max:32|regex:/^[0-9.\-]+$/` sesudah `trim`; kode: `Rule::in(TaxInvoiceSerialAllocator::TRANSACTION_CODES)` (hanya daftar kodenya yang dipakai; pindahkan konstanta ke tempat bersama bila diinginkan, tanpa mengubah alokator); tanggal: `date_format:Y-m-d` dan batas di `after()`.
+- Request turunan `FormRequest`, bukan `BaseFormRequest`. Nomor: `required|string|max:32|regex:/^[0-9.\-]+$/` sesudah `trim`; `TaxInvoiceRules::normalizeSerial()` lalu membuang semua non-digit (disimpan angka saja, 18 Desember 2026) dan `TaxInvoiceRules::whereSerialIs()` membandingkan dengan kolom tersimpan tanpa titik dan strip; kode: `Rule::in(TaxInvoiceSerialAllocator::TRANSACTION_CODES)` (hanya daftar kodenya yang dipakai; pindahkan konstanta ke tempat bersama bila diinginkan, tanpa mengubah alokator); tanggal: `date_format:Y-m-d` dan batas di `after()`.
 
 ### Props halaman detail Sales Invoice
 
@@ -149,7 +149,7 @@ Kunci baris tidak bisa diuji sungguhan di SQLite; yang diuji: pemeriksaan dilaku
 1. **U-FP-18 ditutup 14 Desember 2026** (keputusan pemilik produk berdasarkan sumber sekunder; teks peraturan resmi tidak dibaca langsung). Bila akuntan kelak menyatakan lain, yang berubah hanya batas tanggal pengganti dan peringatan nomor (Task 9). **U-FP-19 ditutup 14 Desember 2026 (dibiarkan):** pengganti lintas amend pada faktur hasil amend bertanggal di bulan lain tercatat pada masa faktur hasil amend (Rekap memakai tanggal faktur); tidak diubah karena Rekap dibandingkan dengan jurnal menurut tanggal faktur yang sama, dan tanpa peringatan tambahan.
 2. **Penulisan tanpa hook model** melewati hook `saved` `LinkModel`. Diperiksa 11 Desember 2026: tidak ada `observe`/`ObservedBy` untuk kedua faktur; indeks command-search memakai template judul (`resolveTemplateTitle`), bukan `$searchScope` (yang adalah pencarian `LIKE` saat query di `DataTable`). Belum dipastikan: isi template judul dan `HaveTransactionsSyncService`; Task 1.2 memeriksanya.
 3. **Urutan kunci.** Pengganti lintas amend mengunci dua faktur; selalu urut id. Pemeriksaan ulang di review (Task 6).
-4. **Data dua tempat** (kolom faktur dan riwayat) bisa tidak sinkron bila ada penulis lain. Penulisnya hanya service ini (dan `assignTaxInvoice`/`recordTaxInvoice` lama yang hanya dipakai tes); `assignTaxInvoice` tidak menulis riwayat, jadi docblock-nya menyatakan tidak untuk aplikasi. Review memeriksa tidak ada pemanggil baru.
+4. **Data dua tempat** (kolom faktur dan riwayat) bisa tidak sinkron bila ada penulis lain. Penulisnya hanya service ini; jalur lama `assignTaxInvoice`/`recordTaxInvoice` sudah dihapus (18 Desember 2026, pemilik produk menyetujui), jadi tidak ada penulis kolom faktur lain. Review memeriksa tidak ada pemanggil baru.
 5. **Izin baru** tidak otomatis dimiliki peran yang ada.
 
 ## Perbaikan hasil review akhir (13 Desember 2026)

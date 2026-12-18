@@ -98,7 +98,7 @@ Spek ini adalah kelanjutan kait D-28 dan Requirement 13.6 spek `finance-p3-tax-e
 1. THE `DocumentTaxSnapshot` SHALL membangun satu komponen per baris pajak item (bukan per item); `describePersisted()` SHALL membaca nilai tersimpan dari pivot dengan kunci `lineRef` gabungan.
 2. THE snapshot yang gagal dibangun SHALL tetap tidak memblokir approve (Q-P3-6).
 3. THE `TaxInvoiceAmounts::fromBreakdown()` SHALL menjumlah DPP dan PPN hanya dari komponen berkategori PPN; PPh pada item yang sama tidak masuk kolom PPN (perilaku sudah per komponen, dikunci dengan test). Aturan `unclassified` Q-P3-9 tidak berubah.
-4. THE jalur fallback `assignTaxInvoice`/`recordTaxInvoice` (`sum(items.dpp_amount)`/`sum(items.tax_amount)`) SHALL memakai kolom agregat item; untuk item PPN + PPh, hasil fallback SHALL tidak memasukkan PPh ke `tax_invoice_ppn_amount` (dipastikan lewat Requirement 3.6 dan test).
+4. THE jalur fallback `TaxInvoiceRules::amounts()` (pengganti `assignTaxInvoice`/`recordTaxInvoice` yang dimatikan 18 Desember 2026) (`sum(items.dpp_amount)`/`sum(items.tax_amount)`) SHALL memakai kolom agregat item; untuk item PPN + PPh, hasil fallback SHALL tidak memasukkan PPh ke `tax_invoice_ppn_amount` (dipastikan lewat Requirement 3.6 dan test).
 5. THE `TaxBreakdownPanel` dan `UnclassifiedTaxUsage` SHALL membaca pajak dari pivot sehingga pajak non-utama ikut terhitung.
 
 ### Requirement 7: Migrasi data lama

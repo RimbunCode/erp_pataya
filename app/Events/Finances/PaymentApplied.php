@@ -10,6 +10,6 @@ class PaymentApplied {
 
     public function __construct(
         public readonly Model $paymentable,  // SalesInvoice | PurchaseInvoice
-        public readonly float $newPaidAmount,
+        public readonly string $newPaidAmount, // desimal sebagai string (skala alokasi), bukan float
     ) {}
 }

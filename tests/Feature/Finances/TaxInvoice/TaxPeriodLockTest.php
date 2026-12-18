@@ -143,23 +143,23 @@ class TaxPeriodLockTest extends TestCase {
         $service = app(SalesInvoiceTaxInvoiceService::class);
         $invoice = $this->taxSalesInvoice();
 
-        $this->assertLockedFor(fn () => $service->record($invoice, '01', '010.000-26.00000001', '2026-12-05'));
-        $this->assertLockedFor(fn () => $service->record($invoice, '01', '010.000-26.00000001', '2026-12-03'));
+        $this->assertLockedFor(fn () => $service->record($invoice, '01', '0100002600000001', '2026-12-05'));
+        $this->assertLockedFor(fn () => $service->record($invoice, '01', '0100002600000001', '2026-12-03'));
         $this->assertNull($invoice->fresh()->tax_invoice_serial_number);
 
-        $service->record($invoice, '01', '010.000-26.00000001', '2026-12-06');
-        $this->assertSame('010.000-26.00000001', $invoice->fresh()->tax_invoice_serial_number);
+        $service->record($invoice, '01', '0100002600000001', '2026-12-06');
+        $this->assertSame('0100002600000001', $invoice->fresh()->tax_invoice_serial_number);
     }
 
     public function test_marking_a_sales_tax_invoice_canceled_in_a_locked_month_is_refused(): void {
         $this->enforce();
         $service = app(SalesInvoiceTaxInvoiceService::class);
         $invoice = $this->taxSalesInvoice();
-        $service->record($invoice, '01', '010.000-26.00000001', '2026-12-05');
+        $service->record($invoice, '01', '0100002600000001', '2026-12-05');
 
         $this->setLock('2026-12-05');
         $this->assertLockedFor(fn () => $service->markCanceled($invoice->fresh(), 'Salah nama'));
-        $this->assertSame('010.000-26.00000001', $invoice->fresh()->tax_invoice_serial_number);
+        $this->assertSame('0100002600000001', $invoice->fresh()->tax_invoice_serial_number);
 
         $this->setLock('2026-12-04', 'dibuka kembali');
         $service->markCanceled($invoice->fresh(), 'Salah nama');
@@ -170,14 +170,14 @@ class TaxPeriodLockTest extends TestCase {
         $this->enforce();
         $service = app(SalesInvoiceTaxInvoiceService::class);
         $invoice = $this->taxSalesInvoice();
-        $service->record($invoice, '01', '010.000-26.00000001', '2026-12-05');
+        $service->record($invoice, '01', '0100002600000001', '2026-12-05');
 
         $this->setLock('2026-12-06');
-        $this->assertLockedFor(fn () => $service->recordReplacement($invoice->fresh(), '01', '010.000-26.00000002', '2026-12-08'));
+        $this->assertLockedFor(fn () => $service->recordReplacement($invoice->fresh(), '01', '0100002600000002', '2026-12-08'));
 
         $this->setLock('2026-12-04', 'dibuka kembali');
-        $service->recordReplacement($invoice->fresh(), '01', '010.000-26.00000002', '2026-12-08');
-        $this->assertSame('010.000-26.00000002', $invoice->fresh()->tax_invoice_serial_number);
+        $service->recordReplacement($invoice->fresh(), '01', '0100002600000002', '2026-12-08');
+        $this->assertSame('0100002600000002', $invoice->fresh()->tax_invoice_serial_number);
     }
 
     /* ------------------------------------------------------------------ Faktur Pajak Masukan */
@@ -186,30 +186,30 @@ class TaxPeriodLockTest extends TestCase {
         $this->enforce();
         $service = app(PurchaseInvoiceTaxInvoiceService::class);
         $invoice = $this->taxPurchaseInvoice();
-        $service->record($invoice, '01', '010.000-26.00000101', '2026-12-03');
+        $service->record($invoice, '01', '0100002600000101', '2026-12-03');
 
         $this->setLock('2026-12-05');
         // Tanggal baru terkunci.
-        $this->assertLockedFor(fn () => $service->record($invoice->fresh(), '01', '010.000-26.00000102', '2026-12-04'));
+        $this->assertLockedFor(fn () => $service->record($invoice->fresh(), '01', '0100002600000102', '2026-12-04'));
         // Tanggal baru terbuka, tetapi yang tercatat berada pada masa terkunci: tidak boleh diubah.
-        $this->assertLockedFor(fn () => $service->record($invoice->fresh(), '01', '010.000-26.00000102', '2026-12-08'));
-        $this->assertSame('010.000-26.00000101', $invoice->fresh()->tax_invoice_serial_number);
+        $this->assertLockedFor(fn () => $service->record($invoice->fresh(), '01', '0100002600000102', '2026-12-08'));
+        $this->assertSame('0100002600000101', $invoice->fresh()->tax_invoice_serial_number);
 
         // Faktur lain yang belum punya Faktur Pajak: tanggal terbuka lolos.
         $other = $this->taxPurchaseInvoice();
-        $service->record($other, '01', '010.000-26.00000103', '2026-12-08');
-        $this->assertSame('010.000-26.00000103', $other->fresh()->tax_invoice_serial_number);
+        $service->record($other, '01', '0100002600000103', '2026-12-08');
+        $this->assertSame('0100002600000103', $other->fresh()->tax_invoice_serial_number);
     }
 
     public function test_canceling_a_purchase_invoice_with_a_locked_tax_invoice_is_refused_and_changes_nothing(): void {
         $this->enforce();
         $invoice = $this->taxPurchaseInvoice();
-        app(PurchaseInvoiceTaxInvoiceService::class)->record($invoice, '01', '010.000-26.00000101', '2026-12-03');
+        app(PurchaseInvoiceTaxInvoiceService::class)->record($invoice, '01', '0100002600000101', '2026-12-03');
 
         $this->setLock('2026-12-05');
         $this->assertLockedFor(fn () => app(PurchaseInvoiceService::class)->cancel($invoice->fresh()));
         $fresh = $invoice->fresh();
-        $this->assertSame('010.000-26.00000101', $fresh->tax_invoice_serial_number);
+        $this->assertSame('0100002600000101', $fresh->tax_invoice_serial_number);
         $this->assertNotContains(FormStatus::CANCELED->value, array_map(fn ($s) => $s instanceof FormStatus ? $s->value : $s, (array) $fresh->status));
     }
 
@@ -222,16 +222,16 @@ class TaxPeriodLockTest extends TestCase {
         $this->setLock('2026-12-10');
         $this->assertNull($this->lock->enforcedLockDate());
         $first = $this->taxSalesInvoice();
-        $service->record($first, '01', '010.000-26.00000001', '2026-12-03');
-        $this->assertSame('010.000-26.00000001', $first->fresh()->tax_invoice_serial_number);
+        $service->record($first, '01', '0100002600000001', '2026-12-03');
+        $this->assertSame('0100002600000001', $first->fresh()->tax_invoice_serial_number);
 
         // Penegakan aktif tetapi tanpa kunci.
         $this->enforce();
         $this->setLock(null, 'dilepas');
         $this->assertNull($this->lock->enforcedLockDate());
         $second = $this->taxSalesInvoice();
-        $service->record($second, '01', '010.000-26.00000002', '2026-12-03');
-        $this->assertSame('010.000-26.00000002', $second->fresh()->tax_invoice_serial_number);
+        $service->record($second, '01', '0100002600000002', '2026-12-03');
+        $this->assertSame('0100002600000002', $second->fresh()->tax_invoice_serial_number);
     }
 
     /* ------------------------------------------------------------------ jurnal berakun PPN */

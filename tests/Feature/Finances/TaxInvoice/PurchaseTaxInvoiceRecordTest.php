@@ -28,6 +28,7 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
     use BuildsFinanceFixtures, BuildsTaxInvoiceFixtures, RefreshDatabase;
 
     private const SERIAL = '010.000-26.00000101';
+    private const DIGITS = '0100002600000101';
 
     protected function setUp(): void {
         parent::setUp();
@@ -55,7 +56,7 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
 
         $columns = $this->taxColumns('purchase_invoices', $invoice->id);
         $this->assertSame('01', $columns['tax_invoice_transaction_code']);
-        $this->assertSame(self::SERIAL, $columns['tax_invoice_serial_number']);
+        $this->assertSame(self::DIGITS, $columns['tax_invoice_serial_number']);
         $this->assertSame(TaxInvoiceRules::storedDate('2026-11-20'), $columns['tax_invoice_date']);
         $this->assertEqualsWithDelta(10000, $columns['tax_invoice_dpp_amount'], 0.001);
         $this->assertEqualsWithDelta(1100, $columns['tax_invoice_ppn_amount'], 0.001);
@@ -99,13 +100,13 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
 
         $this->record($invoice, ['tax_invoice_serial_number' => '010.000-26.00000102', 'tax_invoice_transaction_code' => '04', 'tax_invoice_date' => '2026-11-25'])->assertRedirect();
 
-        $this->assertSame('010.000-26.00000102', $invoice->fresh()->tax_invoice_serial_number);
+        $this->assertSame('0100002600000102', $invoice->fresh()->tax_invoice_serial_number);
         $this->assertSame('04', $invoice->fresh()->tax_invoice_transaction_code);
         $logs = Log::query()->where('loggable_id', $invoice->id)->where('action', 'tax_invoice_input_recorded')->orderBy('created_at')->orderBy('id')->get();
         $this->assertCount(2, $logs);
         $this->assertNull($logs[0]->data_before['tax_invoice_serial_number']);
-        $this->assertSame(self::SERIAL, $logs[1]->data_before['tax_invoice_serial_number']);
-        $this->assertSame('010.000-26.00000102', $logs[1]->data_after['tax_invoice_serial_number']);
+        $this->assertSame(self::DIGITS, $logs[1]->data_before['tax_invoice_serial_number']);
+        $this->assertSame('0100002600000102', $logs[1]->data_after['tax_invoice_serial_number']);
     }
 
     public function test_the_same_number_on_another_purchase_invoice_is_refused_but_the_own_number_can_be_resaved(): void {
@@ -229,7 +230,7 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
         $this->assertContains(FormStatus::CANCELED, (array) $invoice->fresh()->status);
         $this->assertTaxColumnsEmpty('purchase_invoices', $invoice->id);
         $log = Log::query()->where('loggable_id', $invoice->id)->where('action', 'tax_invoice_input_cleared')->sole();
-        $this->assertSame(self::SERIAL, $log->data_before['tax_invoice_serial_number']);
+        $this->assertSame(self::DIGITS, $log->data_before['tax_invoice_serial_number']);
         $this->assertNull($log->data_after['tax_invoice_serial_number']);
     }
 
@@ -239,5 +240,23 @@ class PurchaseTaxInvoiceRecordTest extends TestCase {
         app(PurchaseInvoiceService::class)->cancel($invoice);
 
         $this->assertSame(0, Log::query()->where('loggable_id', $invoice->id)->where('action', 'tax_invoice_input_cleared')->count());
+    }
+
+    public function test_the_serial_is_stored_as_digits_only_and_duplicates_ignore_separators(): void {
+        $first = $this->taxPurchaseInvoice();
+        $this->record($first, ['tax_invoice_serial_number' => '010-000.26.00000601'])->assertRedirect();
+        $this->assertSame('0100002600000601', $first->fresh()->tax_invoice_serial_number);
+
+        $this->record($this->taxPurchaseInvoice(), ['tax_invoice_serial_number' => '010.000-26.00000601'])->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_serial_number');
+
+        // Mengulang pencatatan pada faktur yang sama dengan penulisan lain bukan duplikat dirinya sendiri.
+        $this->record($first, ['tax_invoice_serial_number' => '0100002600000601'])->assertRedirect();
+    }
+
+    public function test_a_legacy_purchase_number_with_separators_still_blocks_the_digits_only_form(): void {
+        $old = $this->taxPurchaseInvoice();
+        DB::table('purchase_invoices')->where('id', $old->id)->update(['tax_invoice_serial_number' => '010.000-26.00000602']);
+
+        $this->record($this->taxPurchaseInvoice(), ['tax_invoice_serial_number' => '0100002600000602'])->assertUnprocessable()->assertJsonValidationErrors('tax_invoice_serial_number');
     }
 }

@@ -87,7 +87,7 @@ vi.mock("@/Components/NumberInput", () => ({
 }));
 
 describe("FinanceSettings RTL", () => {
-  it("renders finance settings page with tax invoice fields", () => {
+  it("tidak menampilkan setelan rentang nomor seri Faktur Pajak (nomor diketik dari Coretax)", () => {
     render(
       <FinanceSettings
         setting={{
@@ -99,39 +99,10 @@ describe("FinanceSettings RTL", () => {
       />,
     );
 
-    expect(screen.getByTestId("finance-settings-form")).toBeInTheDocument();
     expect(screen.getByText("Finance Settings")).toBeInTheDocument();
-    expect(translationMock).toHaveBeenCalledWith(
-      "finances.setting.title",
-      "Finance Settings",
-    );
-    expect(translationMock).toHaveBeenCalledWith(
-      "finances.setting.tax_invoice.title",
-      "Faktur Pajak",
-    );
-    expect(translationMock).toHaveBeenCalledWith(
-      "finances.setting.tax_invoice.range_start",
-      "Awal Rentang Nomor Seri",
-    );
-    expect(screen.queryAllByTestId("number-input")).toHaveLength(3);
-  });
-
-  it("disables inputs when canWrite is false", () => {
-    render(
-      <FinanceSettings
-        setting={{
-          tax_invoice_serial_range_start: 100,
-          tax_invoice_serial_range_end: 200,
-          tax_invoice_serial_last_used: 0,
-        }}
-        canWrite={false}
-      />,
-    );
-
-    const inputs = screen.getAllByTestId("number-input");
-    inputs.forEach((input) => {
-      expect(input).toBeDisabled();
-    });
+    expect(screen.queryByTestId("finance-settings-form")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Faktur Pajak" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Posting" })).toBeInTheDocument();
   });
   describe("Posting tab (separate discount cutover)", () => {
     const setting = {

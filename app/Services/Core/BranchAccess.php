@@ -185,6 +185,25 @@ final class BranchAccess {
             return;
         }
 
+        self::confirmDocumentBranchById($request, $user, $class, $value, $onlyCreator);
+    }
+
+    /**
+     * Rincian log aktivitas atas dokumen cabang lain: aturan konfirmasi pindah cabang yang sama dengan rincian dokumen
+     * (`confirmDocumentBranch`), tetapi dokumen dan id-nya diambil dari baris log, bukan dari parameter route.
+     */
+    public static function confirmLoggedDocumentBranch(Request $request, User $user, ?string $class, ?string $id): void {
+        if (! \is_string($class) || ! \is_string($id) || $id === '' || ! class_exists($class)) {
+            return;
+        }
+        self::confirmDocumentBranchById($request, $user, $class, $id, false);
+    }
+
+    private static function confirmDocumentBranchById(Request $request, User $user, string $class, string $value, bool $onlyCreator): void {
+        if (! $request->isMethodSafe() || ! self::isDocumentGuarded($class) || self::isMainBranchUser($user)) {
+            return;
+        }
+
         $table = (new $class)->getTable();
         $query = DB::table($table)->where($table . '.id', $value);
         if (\in_array(SoftDeletes::class, class_uses_recursive($class), true)) {

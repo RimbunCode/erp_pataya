@@ -172,7 +172,9 @@ class PurchaseInvoice extends Model {
             'valueTrans' => 'finances.taxInvoice.transaction_code.options',
             'groupable'  => true,
         ],
-        'tax_invoice_serial_number',
+        'tax_invoice_serial_number' => [
+            'digitsOnly' => true,
+        ],
         'tax_invoice_date' => [
             'type' => 'date',
         ],

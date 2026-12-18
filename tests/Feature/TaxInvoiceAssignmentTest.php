@@ -7,8 +7,7 @@ use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\User\User;
-use App\Services\Finances\PurchaseInvoiceService;
-use App\Services\Finances\SalesInvoiceService;
+use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -149,26 +148,18 @@ class TaxInvoiceAssignmentTest extends TestCase {
         }
     }
 
-    public function test_assign_tax_invoice_persists_dpp_ppn_breakdown_from_items(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_persists_dpp_ppn_breakdown_from_items(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $salesInvoice->load('items');
 
         $expectedDpp = $salesInvoice->items->sum('dpp_amount');
         $expectedPpn = $salesInvoice->items->sum('tax_amount');
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($salesInvoice, '04');
+        $result = TaxInvoiceRules::amounts($salesInvoice);
 
-        $this->assertNotNull($result->tax_invoice_serial_number);
-        $this->assertSame('04', $result->tax_invoice_transaction_code);
-        $this->assertEqualsWithDelta($expectedDpp, $result->tax_invoice_dpp_amount, 0.01, 'DPP header harus sama dengan sum item dpp_amount');
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01, 'PPN header harus sama dengan sum item tax_amount');
-        $this->assertEqualsWithDelta(0, $result->tax_invoice_ppnbm_amount, 0.01, 'PPnBM belum didukung (Requirement 4 skip), harus tetap 0');
+        $this->assertEqualsWithDelta($expectedDpp, $result['dpp'], 0.01, 'DPP header harus sama dengan sum item dpp_amount');
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01, 'PPN header harus sama dengan sum item tax_amount');
 
-        // Bukti persisted, bukan cuma di memory
-        $reloaded = $result->fresh();
-        $this->assertEqualsWithDelta($expectedDpp, $reloaded->tax_invoice_dpp_amount, 0.01);
-        $this->assertEqualsWithDelta($expectedPpn, $reloaded->tax_invoice_ppn_amount, 0.01);
     }
 
     /**
@@ -188,8 +179,7 @@ class TaxInvoiceAssignmentTest extends TestCase {
         ])]);
     }
 
-    public function test_assign_tax_invoice_sums_only_ppn_components_when_breakdown_is_classified(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_sums_only_ppn_components_when_breakdown_is_classified(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, [
             ['category' => 'ppn_standard', 'dpp' => '11000.00', 'tax' => '1320.00'],
@@ -198,28 +188,25 @@ class TaxInvoiceAssignmentTest extends TestCase {
             ['category' => 'pph_23', 'dpp' => '12000.00', 'tax' => '240.00'],
         ]);
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($salesInvoice->fresh(), '04');
+        $result = TaxInvoiceRules::amounts($salesInvoice->fresh());
 
-        $this->assertEqualsWithDelta(13000.00, $result->fresh()->tax_invoice_dpp_amount, 0.001);
-        $this->assertEqualsWithDelta(1720.00, $result->fresh()->tax_invoice_ppn_amount, 0.001);
-        $this->assertSame('040.0000000000001', $result->tax_invoice_serial_number, 'nomor seri tidak berubah');
+        $this->assertEqualsWithDelta(13000.00, $result['dpp'], 0.001);
+        $this->assertEqualsWithDelta(1720.00, $result['ppn'], 0.001);
     }
 
-    public function test_assign_tax_invoice_with_classified_breakdown_without_ppn_yields_zero(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_with_classified_breakdown_without_ppn_yields_zero(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, [
             ['category' => 'pph_23', 'dpp' => '12000.00', 'tax' => '240.00'],
         ]);
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($salesInvoice->fresh(), '04')->fresh();
+        $result = TaxInvoiceRules::amounts($salesInvoice->fresh());
 
-        $this->assertEqualsWithDelta(0, $result->tax_invoice_dpp_amount, 0.001);
-        $this->assertEqualsWithDelta(0, $result->tax_invoice_ppn_amount, 0.001);
+        $this->assertEqualsWithDelta(0, $result['dpp'], 0.001);
+        $this->assertEqualsWithDelta(0, $result['ppn'], 0.001);
     }
 
-    public function test_assign_tax_invoice_keeps_legacy_sum_when_breakdown_has_unclassified_component(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_keeps_legacy_sum_when_breakdown_has_unclassified_component(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, [
             ['category' => 'ppn_standard', 'dpp' => '1.00', 'tax' => '1.00'],
@@ -229,23 +216,22 @@ class TaxInvoiceAssignmentTest extends TestCase {
         $expectedDpp = $fresh->items->sum('dpp_amount');
         $expectedPpn = $fresh->items->sum('tax_amount');
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($fresh, '04')->fresh();
+        $result = TaxInvoiceRules::amounts($fresh);
 
-        $this->assertEqualsWithDelta($expectedDpp, $result->tax_invoice_dpp_amount, 0.01);
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01);
+        $this->assertEqualsWithDelta($expectedDpp, $result['dpp'], 0.01);
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01);
     }
 
-    public function test_assign_tax_invoice_keeps_legacy_sum_when_snapshot_failed_to_build(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_keeps_legacy_sum_when_snapshot_failed_to_build(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, []);
         $fresh       = $salesInvoice->fresh()->load('items');
         $expectedPpn = $fresh->items->sum('tax_amount');
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($fresh, '04')->fresh();
+        $result = TaxInvoiceRules::amounts($fresh);
 
         $this->assertGreaterThan(0, $expectedPpn);
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01);
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01);
     }
 
     private function createPurchaseInvoiceWithItem(): PurchaseInvoice {
@@ -265,7 +251,7 @@ class TaxInvoiceAssignmentTest extends TestCase {
         return PurchaseInvoice::findOrFail($purchaseInvoiceId);
     }
 
-    public function test_record_purchase_tax_invoice_keeps_legacy_sum_when_breakdown_has_unclassified_component(): void {
+    public function test_amounts_of_purchase_invoice_keeps_legacy_sum_when_breakdown_has_unclassified_component(): void {
         $purchaseInvoice = $this->createPurchaseInvoiceWithItem();
         $this->setBreakdown('purchase_invoices', $purchaseInvoice->id, [
             ['category' => 'ppn_standard', 'dpp' => '1.00', 'tax' => '1.00'],
@@ -275,29 +261,28 @@ class TaxInvoiceAssignmentTest extends TestCase {
         $expectedDpp = $fresh->items->sum('dpp_amount');
         $expectedPpn = $fresh->items->sum('tax_amount');
 
-        $result = app(PurchaseInvoiceService::class)->recordTaxInvoice($fresh, '01', '010.000-26.00000125', now())->fresh();
+        $result = TaxInvoiceRules::amounts($fresh);
 
         $this->assertGreaterThan(0, $expectedPpn);
-        $this->assertEqualsWithDelta($expectedDpp, $result->tax_invoice_dpp_amount, 0.01);
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01);
+        $this->assertEqualsWithDelta($expectedDpp, $result['dpp'], 0.01);
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01);
     }
 
-    public function test_record_purchase_tax_invoice_keeps_legacy_sum_when_snapshot_components_are_empty(): void {
+    public function test_amounts_of_purchase_invoice_keeps_legacy_sum_when_snapshot_components_are_empty(): void {
         $purchaseInvoice = $this->createPurchaseInvoiceWithItem();
         $this->setBreakdown('purchase_invoices', $purchaseInvoice->id, []);
         $fresh       = $purchaseInvoice->fresh()->load('items');
         $expectedDpp = $fresh->items->sum('dpp_amount');
         $expectedPpn = $fresh->items->sum('tax_amount');
 
-        $result = app(PurchaseInvoiceService::class)->recordTaxInvoice($fresh, '01', '010.000-26.00000126', now())->fresh();
+        $result = TaxInvoiceRules::amounts($fresh);
 
         $this->assertGreaterThan(0, $expectedPpn);
-        $this->assertEqualsWithDelta($expectedDpp, $result->tax_invoice_dpp_amount, 0.01);
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01);
+        $this->assertEqualsWithDelta($expectedDpp, $result['dpp'], 0.01);
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01);
     }
 
-    public function test_assign_tax_invoice_treats_legacy_component_with_classified_category_by_its_category(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_treats_legacy_component_with_classified_category_by_its_category(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, [
             // Legacy: tanpa versi aturan, kategori PPN terklasifikasi -> ikut dijumlahkan (Requirement 9.4).
@@ -307,32 +292,27 @@ class TaxInvoiceAssignmentTest extends TestCase {
             ['category' => 'pph_23', 'dpp' => '12000.00', 'tax' => '240.00', 'rule_version_id' => null],
         ]);
 
-        $result = app(SalesInvoiceService::class)->assignTaxInvoice($salesInvoice->fresh(), '04')->fresh();
+        $result = TaxInvoiceRules::amounts($salesInvoice->fresh());
 
-        $this->assertEqualsWithDelta(11000.00, $result->tax_invoice_dpp_amount, 0.001);
-        $this->assertEqualsWithDelta(1210.00, $result->tax_invoice_ppn_amount, 0.001);
+        $this->assertEqualsWithDelta(11000.00, $result['dpp'], 0.001);
+        $this->assertEqualsWithDelta(1210.00, $result['ppn'], 0.001);
     }
 
-    public function test_assign_tax_invoice_with_malformed_breakdown_throws_before_serial_is_allocated(): void {
-        $this->seedSerialRange(1, 100);
+    public function test_amounts_of_sales_invoice_with_malformed_breakdown_throws_a_non_validation_error(): void {
         $salesInvoice = $this->createSalesInvoiceWithItem(price: 1200, taxRate: 11);
         $this->setBreakdown('sales_invoices', $salesInvoice->id, [
             ['category' => 'ppn_standard', 'dpp' => 'bukan-angka', 'tax' => '1.00'],
         ]);
 
         try {
-            app(SalesInvoiceService::class)->assignTaxInvoice($salesInvoice->fresh(), '04');
+            TaxInvoiceRules::amounts($salesInvoice->fresh());
             $this->fail('Breakdown rusak harus melempar exception.');
         } catch (\Throwable $e) {
             $this->assertNotInstanceOf(ValidationException::class, $e);
         }
-
-        $this->assertSame(0, (int) FinanceSetting::query()->value('tax_invoice_serial_last_used'), 'nomor seri tidak boleh terpakai');
-        $this->assertNull($salesInvoice->fresh()->tax_invoice_serial_number);
-        $this->assertSame('040.0000000000001', app(TaxInvoiceSerialAllocator::class)->nextSerial('04'));
     }
 
-    public function test_record_purchase_tax_invoice_sums_only_ppn_components_when_breakdown_is_classified(): void {
+    public function test_amounts_of_purchase_invoice_sums_only_ppn_components_when_breakdown_is_classified(): void {
         $itemVariant       = ItemVariantFactory::new()->create();
         $purchaseInvoiceId = (string) Str::ulid();
         DB::table('purchase_invoices')->insert([
@@ -350,19 +330,13 @@ class TaxInvoiceAssignmentTest extends TestCase {
             ['category' => 'pph_23', 'dpp' => '12000.00', 'tax' => '240.00'],
         ]);
 
-        $result = app(PurchaseInvoiceService::class)->recordTaxInvoice(
-            PurchaseInvoice::findOrFail($purchaseInvoiceId),
-            '01',
-            '010.000-26.00000124',
-            now(),
-        )->fresh();
+        $result = TaxInvoiceRules::amounts(PurchaseInvoice::findOrFail($purchaseInvoiceId));
 
-        $this->assertSame('010.000-26.00000124', $result->tax_invoice_serial_number);
-        $this->assertEqualsWithDelta(11000.00, $result->tax_invoice_dpp_amount, 0.001);
-        $this->assertEqualsWithDelta(1320.00, $result->tax_invoice_ppn_amount, 0.001);
+        $this->assertEqualsWithDelta(11000.00, $result['dpp'], 0.001);
+        $this->assertEqualsWithDelta(1320.00, $result['ppn'], 0.001);
     }
 
-    public function test_record_purchase_tax_invoice_stores_supplier_issued_serial_verbatim(): void {
+    public function test_amounts_of_purchase_invoice_default_to_the_item_sums(): void {
         $itemVariant       = ItemVariantFactory::new()->create();
         $purchaseInvoiceId = (string) Str::ulid();
         DB::table('purchase_invoices')->insert([
@@ -387,21 +361,12 @@ class TaxInvoiceAssignmentTest extends TestCase {
         $purchaseInvoice = PurchaseInvoice::findOrFail($purchaseInvoiceId);
         $purchaseInvoice->load('items');
 
-        $expectedDpp    = $purchaseInvoice->items->sum('dpp_amount');
-        $expectedPpn    = $purchaseInvoice->items->sum('tax_amount');
-        $supplierSerial = '010.000-26.00000123';
+        $expectedDpp = $purchaseInvoice->items->sum('dpp_amount');
+        $expectedPpn = $purchaseInvoice->items->sum('tax_amount');
 
-        $result = app(PurchaseInvoiceService::class)->recordTaxInvoice(
-            $purchaseInvoice,
-            '01',
-            $supplierSerial,
-            now(),
-        );
+        $result = TaxInvoiceRules::amounts($purchaseInvoice);
 
-        // Nomor seri Faktur Pajak Masukan harus tersimpan PERSIS seperti yang
-        // diterbitkan supplier -- tidak boleh di-generate ulang oleh allocator.
-        $this->assertSame($supplierSerial, $result->tax_invoice_serial_number);
-        $this->assertEqualsWithDelta($expectedDpp, $result->tax_invoice_dpp_amount, 0.01);
-        $this->assertEqualsWithDelta($expectedPpn, $result->tax_invoice_ppn_amount, 0.01);
+        $this->assertEqualsWithDelta($expectedDpp, $result['dpp'], 0.01);
+        $this->assertEqualsWithDelta($expectedPpn, $result['ppn'], 0.01);
     }
 }

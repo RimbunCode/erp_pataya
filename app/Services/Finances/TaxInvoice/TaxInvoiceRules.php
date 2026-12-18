@@ -10,6 +10,7 @@ use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -18,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  * format resminya tidak dikodekan; hanya karakter dan panjang yang diperiksa.
  */
 final class TaxInvoiceRules {
+    /** Kolom nomor Faktur Pajak yang boleh dipakai `whereSerialIs` (nama kolom masuk ke SQL mentah). */
+    public const SERIAL_COLUMNS = ['tax_invoice_serial_number', 'serial_number'];
+
     /** Status faktur pasca-persetujuan (sama dengan `DocumentCoverageMatrix`); faktur `canceled` tidak termasuk. */
     public const POST_APPROVAL = [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID, FormStatus::OVERDUE, FormStatus::RETURNED];
 
@@ -48,7 +52,9 @@ final class TaxInvoiceRules {
     }
 
     /**
-     * Buang spasi di tepi nomor dan periksa karakter serta panjangnya.
+     * Periksa karakter dan panjang nomor yang diketik (titik dan strip masih boleh sebagai pemisah), lalu normalkan
+     * menjadi angka saja (keputusan pemilik produk 18 Desember 2026): pemisah dibuang sebelum cek duplikat dan sebelum
+     * disimpan, jadi penulisan berbeda dari nomor yang sama dikenali sebagai satu nomor.
      *
      * @throws ValidationException pada `tax_invoice_serial_number`
      */
@@ -58,7 +64,27 @@ final class TaxInvoiceRules {
             throw ValidationException::withMessages(['tax_invoice_serial_number' => __('finances/taxInvoice.errors.serial_format')]);
         }
 
-        return $serial;
+        $digits = preg_replace('/\D+/', '', $serial) ?? '';
+        if ($digits === '') {
+            throw ValidationException::withMessages(['tax_invoice_serial_number' => __('finances/taxInvoice.errors.serial_format')]);
+        }
+
+        return $digits;
+    }
+
+    /**
+     * Pembanding nomor untuk cek duplikat: kolom nomor yang tersimpan (data lama bisa memuat titik atau strip) disamakan
+     * dengan nomor ternormalisasi `$digits`.
+     *
+     * @param  Builder|\Illuminate\Database\Eloquent\Builder  $query
+     */
+    public static function whereSerialIs($query, string $column, string $digits): void {
+        // Nama kolom disisipkan ke SQL mentah, jadi hanya kolom nomor Faktur Pajak yang dikenal yang boleh lewat.
+        if (! \in_array($column, self::SERIAL_COLUMNS, true)) {
+            throw new \InvalidArgumentException("Kolom nomor Faktur Pajak tidak dikenal: {$column}");
+        }
+
+        $query->whereRaw("REPLACE(REPLACE(REPLACE({$column}, '.', ''), '-', ''), ' ', '') = ?", [$digits]);
     }
 
     /**
@@ -130,7 +156,7 @@ final class TaxInvoiceRules {
 
     /**
      * DPP dan PPN Faktur Pajak (mata uang faktur): komponen PPN `tax_breakdown` bila terklasifikasi, selain itu jumlah item
-     * (Fase 3, Requirement 9; sama dengan `assignTaxInvoice`).
+     * (Fase 3, Requirement 9; menggantikan `assignTaxInvoice` yang sudah dihapus).
      *
      * @return array{dpp: float, ppn: float}
      */

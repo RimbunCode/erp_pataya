@@ -1737,10 +1737,10 @@ final class PaymentAllocationService {
 
     /** Menambah total terbayar dokumen sebesar yang dialokasikan, lalu mendistribusikannya ke termin. */
     private function applyToDocument(Model $document, BigDecimal $allocated): void {
-        $newPaidAmount = round((float) $document->getAttribute('paid_amount') + $allocated->toFloat(), self::SCALE);
+        $newPaidAmount = $this->decimal($document->getAttribute('paid_amount'))->plus($allocated)->toScale(self::SCALE, RoundingMode::HalfUp);
 
         $this->allocateToSchedules($document, $newPaidAmount);
-        event(new PaymentApplied($document, $newPaidAmount));
+        event(new PaymentApplied($document, (string) $newPaidAmount));
     }
 
     /**
@@ -1770,29 +1770,30 @@ final class PaymentAllocationService {
             ]);
         }
 
-        $newPaid  = (float) $paymentable->paid_amount - $amount;
-        $credited = (float) $paymentable->credited_amount;
-        if ($newPaid < -0.005) {
+        $newPaid   = $this->decimal($paymentable->paid_amount)->minus(BigDecimal::of(Decimal::normalize($amount)));
+        $credited  = $this->decimal($paymentable->credited_amount);
+        $tolerance = BigDecimal::of('0.005');
+        if ($newPaid->isLessThan($tolerance->negated())) {
             throw ValidationException::withMessages([
                 'status' => __('finances/paymentEntry.errors.cancel_exceeds_paid'),
             ]);
         }
         if ($fromAllocations) {
-            $newPaid = max(0.0, round($newPaid, self::SCALE));
-            $target  = PaymentStatusResolver::resolve($newPaid + $credited, (float) $paymentable->amount);
+            $newPaid = BigDecimal::max(BigDecimal::zero(), $newPaid)->toScale(self::SCALE, RoundingMode::HalfUp);
+            $target  = PaymentStatusResolver::resolve($newPaid->plus($credited), $paymentable->amount);
         } else {
-            $newPaid = $newPaid < 0.005 ? 0.0 : $newPaid;
-            $settled = $newPaid + $credited;
+            $newPaid = $newPaid->isLessThan($tolerance) ? BigDecimal::zero() : $newPaid;
+            $settled = $newPaid->plus($credited);
             $target  = match (true) {
-                $settled <= 0.005                                => FormStatus::UNPAID,
-                $settled + 0.005 >= (float) $paymentable->amount => FormStatus::PAID,
-                default                                          => FormStatus::PARTIALLY_PAID,
+                $settled->isLessThanOrEqualTo($tolerance)                                                => FormStatus::UNPAID,
+                $settled->plus($tolerance)->isGreaterThanOrEqualTo($this->decimal($paymentable->amount)) => FormStatus::PAID,
+                default                                                                                  => FormStatus::PARTIALLY_PAID,
             };
         }
 
         $this->allocateToSchedules($paymentable, $newPaid);
 
-        $paymentable->paid_amount = $newPaid;
+        $paymentable->paid_amount = $newPaid->toFloat();
         $paymentable->status      = Utils::replaceStatus(
             (array) $paymentable->status,
             [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID],
@@ -1808,27 +1809,29 @@ final class PaymentAllocationService {
      * mengisi ruang yang tersisa, juga dari jadwal tertua. Dihitung dari total, bukan dari delta, sehingga dipakai sama
      * untuk penerapan dan pembatalan dan tidak me-reset jadwal yang sudah lunas. Kelebihan tidak dialokasikan.
      */
-    private function allocateToSchedules(Model $paymentable, float $totalPaid): void {
-        $remaining = max(0.0, $totalPaid);
-        $credit    = max(0.0, (float) $paymentable->credited_amount);
+    private function allocateToSchedules(Model $paymentable, float|string|BigDecimal $totalPaid): void {
+        $zero      = BigDecimal::zero();
+        $remaining = BigDecimal::max($zero, $totalPaid instanceof BigDecimal ? $totalPaid : $this->decimal($totalPaid));
+        $credit    = BigDecimal::max($zero, $this->decimal($paymentable->credited_amount));
 
         // Dibaca berkunci (terkini): snapshot transaksi pembatalan dapat lebih tua daripada kunci dokumen.
         $schedules = $paymentable->paymentSchedules()->reorder()->orderBy('due_date')->orderBy('id')->lockForUpdate()->get();
         foreach ($schedules as $schedule) {
-            $allocated = min((float) $schedule->payment_amount, $remaining);
-            $credited  = round(min(max(0.0, (float) $schedule->payment_amount - $allocated), $credit), self::SCALE);
+            $due       = $this->decimal($schedule->payment_amount);
+            $allocated = BigDecimal::min($due, $remaining);
+            $credited  = BigDecimal::min(BigDecimal::max($zero, $due->minus($allocated)), $credit)->toScale(self::SCALE, RoundingMode::HalfUp);
             $changes   = [];
-            if (abs($allocated - (float) $schedule->paid_amount) > 1e-6) {
-                $changes['paid_amount'] = $allocated;
+            if ($allocated->minus($this->decimal($schedule->paid_amount))->abs()->isGreaterThan(BigDecimal::of('0.000001'))) {
+                $changes['paid_amount'] = $allocated->toFloat();
             }
-            if (abs($credited - (float) $schedule->credited_amount) > 1e-6) {
-                $changes['credited_amount'] = $credited;
+            if ($credited->minus($this->decimal($schedule->credited_amount))->abs()->isGreaterThan(BigDecimal::of('0.000001'))) {
+                $changes['credited_amount'] = $credited->toFloat();
             }
             if ($changes !== []) {
                 $schedule->update($changes);
             }
-            $remaining -= $allocated;
-            $credit -= $credited;
+            $remaining = $remaining->minus($allocated);
+            $credit    = $credit->minus($credited);
         }
     }
 
@@ -2011,12 +2014,12 @@ final class PaymentAllocationService {
         }
 
         $document->credited_amount = $credited->toFloat();
-        $this->allocateToSchedules($document, (float) $document->paid_amount);
+        $this->allocateToSchedules($document, $this->decimal($document->paid_amount));
         if ($updateStatus) {
             $document->status = Utils::replaceStatus(
                 (array) $document->status,
                 [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID],
-                PaymentStatusResolver::resolve((float) $document->paid_amount + $credited->toFloat(), (float) $document->amount),
+                PaymentStatusResolver::resolve(PaymentStatusResolver::settled($document->paid_amount, (string) $credited), $document->amount),
                 forceInsert: true,
             );
         }

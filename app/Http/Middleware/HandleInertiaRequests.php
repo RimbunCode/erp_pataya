@@ -114,7 +114,13 @@ class HandleInertiaRequests extends Middleware {
             return $cachedRoleIds;
         }
 
-        $roleIds = $user->idRoles()->pluck('roles.id')->all();
+        // Peran nonaktif atau terhapus lunak tidak ikut: persetujuan dan desk hanya mengenali peran yang aktif (sama dengan
+        // penyusunan izin di AppMiddleware).
+        $roleIds = $user->idRoles()
+            ->where('roles.is_disabled', false)
+            ->whereNull('roles.deleted_at')
+            ->pluck('roles.id')
+            ->all();
 
         $request->session()->put(self::SESSION_USER_ROLE_IDS_KEY, $roleIds);
         $request->session()->put(self::SESSION_USER_ROLE_VERSION_KEY, $latestVersion);
@@ -127,7 +133,7 @@ class HandleInertiaRequests extends Middleware {
             ->join('roles', 'roles.id', '=', 'user_role.role_id')
             ->where('user_role.user_id', $user->getKey())
             ->whereNull('roles.deleted_at')
-            ->selectRaw('COUNT(roles.id) as role_count')
+            ->selectRaw('COUNT(CASE WHEN roles.is_disabled = 0 THEN roles.id END) as role_count')
             ->selectRaw('MAX(user_role.updated_at) as max_pivot_updated_at')
             ->selectRaw('MAX(roles.updated_at) as max_role_updated_at')
             ->first();

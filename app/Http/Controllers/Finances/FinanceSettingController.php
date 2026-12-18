@@ -21,8 +21,9 @@ class FinanceSettingController extends ModuleSettingController {
     }
 
     /**
-     * Mengubah `close_sequential` (penutupan periode berurutan, D-23) atau `enforce_fiscal_period` (penegakan periode)
-     * memerlukan izin `close_period` selain izin `write` pada setting (keputusan pemilik produk 6 Desember 2026).
+     * Mengubah `close_sequential` (penutupan periode berurutan, D-23), `enforce_fiscal_period` (penegakan periode), atau
+     * `pending_doc_check_types` (jenis dokumen yang diperiksa penjaga tutup periode; 18 Desember 2026) memerlukan izin
+     * `close_period` selain izin `write` pada setting (keputusan pemilik produk 6 Desember 2026 dan 18 Desember 2026).
      * Halaman setting mengirim kembali setiap kunci aturan, jadi pemeriksaan hanya berlaku bila nilainya benar-benar
      * berbeda dari yang tersimpan. Izin dibaca dari peran pengguna di database dan harus bukan izin hanya-pembuat.
      *
@@ -41,6 +42,28 @@ class FinanceSettingController extends ModuleSettingController {
             }
         }
 
+        if (array_key_exists('pending_doc_check_types', $data) && $this->pendingTypesChanged($data['pending_doc_check_types'], $settings->getForRead(FinanceSetting::class)->pending_doc_check_types)) {
+            app(FiscalPeriodService::class)->assertMayChangeClosingControl($request->user());
+        }
+
         return parent::update($request, $settings, $defaultRules);
+    }
+
+    /**
+     * Daftar jenis dokumen berubah bila isinya berbeda (urutan tidak berarti); null (bawaan) berbeda dari daftar kosong.
+     */
+    private function pendingTypesChanged(mixed $submitted, mixed $current): bool {
+        if ($submitted === null || $current === null) {
+            return $submitted !== $current;
+        }
+
+        $normalize = static function (mixed $types): array {
+            $list = array_values(array_unique(array_map('strval', (array) $types)));
+            sort($list);
+
+            return $list;
+        };
+
+        return $normalize($submitted) !== $normalize($current);
     }
 }

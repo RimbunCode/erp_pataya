@@ -186,36 +186,22 @@ describe("module settings behavior with real Inertia useForm", () => {
     expect(screen.getByRole("textbox")).toHaveValue("new server value");
   });
 
-  it("always renders the finance serial counter read-only for writers", () => {
-    render(
-      <FinanceSettings
-        canWrite
-        setting={{
-          tax_invoice_serial_range_start: 10,
-          tax_invoice_serial_range_end: 50,
-          tax_invoice_serial_last_used: 20,
-        }}
-      />,
-    );
-    expect(
-      screen.getByLabelText("Nomor Seri Terakhir Digunakan"),
-    ).toBeDisabled();
-  });
-
   it("omits the finance counter and database metadata from the submitted payload", async () => {
     const user = userEvent.setup();
     render(
-      <FinanceSettings
-        canWrite
-        setting={{
-          id: "metadata",
-          singleton: true,
-          updated_at: "2026-10-19",
-          tax_invoice_serial_range_start: 10,
-          tax_invoice_serial_range_end: 50,
-          tax_invoice_serial_last_used: 20,
-        }}
-      />,
+      <TooltipProvider delayDuration={0}>
+        <FinanceSettings
+          canWrite
+          setting={{
+            id: "metadata",
+            singleton: true,
+            updated_at: "2026-10-19",
+            tax_invoice_serial_range_start: 10,
+            tax_invoice_serial_range_end: 50,
+            tax_invoice_serial_last_used: 20,
+          }}
+        />
+      </TooltipProvider>,
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(router.put.mock.calls[0][1]).toEqual({

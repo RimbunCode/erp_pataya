@@ -299,7 +299,7 @@ class SalesInvoiceTaxInvoiceService {
     }
 
     /**
-     * Data lama: nomor tercatat di kolom faktur (mis. lewat `assignTaxInvoice`) tanpa baris riwayat.
+     * Data lama: nomor tercatat di kolom faktur tanpa baris riwayat (mis. lewat jalur lama `assignTaxInvoice`, yang sudah dihapus).
      */
     private function hasColumnSerial(SalesInvoice $invoice): bool {
         return ! empty($invoice->getRawOriginal('tax_invoice_serial_number'));
@@ -350,8 +350,8 @@ class SalesInvoiceTaxInvoiceService {
      * Nomor pernah dicatat: di riwayat (semua status) atau di kolom faktur, termasuk faktur soft-delete (data lama).
      */
     private function serialExists(string $serial): bool {
-        return DB::table('sales_invoice_tax_invoices')->where('serial_number', $serial)->exists()
-            || DB::table('sales_invoices')->where('tax_invoice_serial_number', $serial)->exists();
+        return DB::table('sales_invoice_tax_invoices')->tap(fn ($query) => TaxInvoiceRules::whereSerialIs($query, 'serial_number', $serial))->exists()
+            || DB::table('sales_invoices')->tap(fn ($query) => TaxInvoiceRules::whereSerialIs($query, 'tax_invoice_serial_number', $serial))->exists();
     }
 
     private function changeStatus(SalesInvoiceTaxInvoice $entry, string $status, ?string $reason): void {

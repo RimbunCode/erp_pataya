@@ -423,10 +423,13 @@ final class FiscalPeriodService {
         $end   = CarbonImmutable::create($year, 12, 31)->startOfDay();
 
         return DB::transaction(function () use ($name, $start, $end, $year): FiscalYear {
-            $fiscalYear = FiscalYear::query()->where('name', $name)->first();
+            $fiscalYear = FiscalYear::query()->where('name', $name)->lockForUpdate()->first();
 
             if ($fiscalYear === null) {
-                $fiscalYear = $this->createYear($name, $start, $end);
+                // Pelanggaran kunci unik nama (permintaan serentak) dibiarkan naik: `generateYear()` mengulang sekali.
+                // Deadlock MySQL (1213) di antara dua permintaan serentak diulang oleh transaksi ini (attempts: 3);
+                // tes SQLite tidak dapat mensimulasikannya.
+                $fiscalYear = $this->insertYearLocked($name, $start, $end);
             } elseif ($fiscalYear->start_date->toDateString() !== $start->toDateString() || $fiscalYear->end_date->toDateString() !== $end->toDateString()) {
                 throw ValidationException::withMessages(['year' => __('finances/fiscalYear.errors.not_calendar_year', [
                     'name'  => $name,
@@ -447,16 +450,33 @@ final class FiscalPeriodService {
             }
 
             return $fiscalYear;
-        });
+        }, attempts: 3);
     }
 
     /**
      * @throws ValidationException bila rentang tidak valid atau tumpang-tindih dengan tahun fiskal lain
      */
     public function createYear(string $name, CarbonInterface $start, CarbonInterface $end): FiscalYear {
+        try {
+            return DB::transaction(fn (): FiscalYear => $this->insertYearLocked($name, $start, $end), attempts: 3);
+        } catch (UniqueConstraintViolationException) {
+            // Dua permintaan serentak dengan nama yang sama: yang kalah dijawab 422, bukan galat basis data.
+            throw ValidationException::withMessages(['name' => __('finances/fiscalYear.errors.duplicate_name', ['name' => $name])]);
+        }
+    }
+
+    /**
+     * Membuat tahun fiskal di dalam transaksi pemanggil. Seluruh baris tahun dikunci lebih dulu (tabelnya kecil) supaya
+     * dua permintaan serentak tidak sama-sama lolos pemeriksaan tumpang-tindih; nama yang sama ditahan kunci unik.
+     *
+     * @throws ValidationException bila rentang tidak valid atau tumpang-tindih dengan tahun fiskal lain
+     */
+    private function insertYearLocked(string $name, CarbonInterface $start, CarbonInterface $end): FiscalYear {
         if ($end->toDateString() < $start->toDateString()) {
             throw ValidationException::withMessages(['end_date' => __('finances/fiscalYear.errors.invalid_range')]);
         }
+
+        FiscalYear::query()->lockForUpdate()->pluck('id');
 
         $overlap = FiscalYear::query()
             ->whereDate('start_date', '<=', $end->toDateString())
@@ -478,6 +498,23 @@ final class FiscalPeriodService {
      * @throws ValidationException bila rentang tidak valid, di luar tahun fiskalnya, tumpang-tindih, atau nama ganda
      */
     public function createPeriod(FiscalYear $year, string $name, CarbonInterface $start, CarbonInterface $end): FiscalPeriod {
+        try {
+            return DB::transaction(fn (): FiscalPeriod => $this->insertPeriodLocked($year, $name, $start, $end), attempts: 3);
+        } catch (UniqueConstraintViolationException) {
+            // Dua permintaan serentak dengan nama yang sama: yang kalah dijawab 422, bukan galat basis data.
+            throw ValidationException::withMessages(['name' => __('finances/fiscalPeriod.errors.duplicate_name', ['name' => $name])]);
+        }
+    }
+
+    /**
+     * Membuat periode di dalam transaksi pemanggil. Baris tahun induknya dikunci lebih dulu (urutan yang sama dengan
+     * penutupan: tahun, lalu periode), jadi dua permintaan serentak pada tahun yang sama berjalan bergantian dan
+     * pemeriksaan tumpang-tindih serta nama ganda membaca keadaan yang sudah pasti.
+     *
+     * @throws ValidationException
+     */
+    private function insertPeriodLocked(FiscalYear $year, string $name, CarbonInterface $start, CarbonInterface $end): FiscalPeriod {
+        $year     = FiscalYear::query()->whereKey($year->getKey())->lockForUpdate()->first() ?? $year;
         $startDay = $start->toDateString();
         $endDay   = $end->toDateString();
 

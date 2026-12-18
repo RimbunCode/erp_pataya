@@ -29,8 +29,8 @@ use Tests\TestCase;
 class SalesTaxInvoiceCancelReplaceTest extends TestCase {
     use BuildsFinanceFixtures, BuildsTaxInvoiceFixtures, RefreshDatabase;
 
-    private const FIRST  = '010.000-26.00000001';
-    private const SECOND = '010.000-26.00000002';
+    private const FIRST  = '0100002600000001';
+    private const SECOND = '0100002600000002';
 
     protected function setUp(): void {
         parent::setUp();
@@ -192,7 +192,7 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
         $others = $this->taxSalesInvoice(['created_by_id' => User::factory()->create()->id]);
         $this->seedActiveTaxInvoice($others, self::FIRST);
         $mine = $this->taxSalesInvoice(['created_by_id' => $this->user->id]);
-        $this->seedActiveTaxInvoice($mine, '010.000-26.00000009');
+        $this->seedActiveTaxInvoice($mine, '0100002600000009');
         $payload = $action === 'cancel'
             ? ['reason' => 'x']
             : ['tax_invoice_transaction_code' => '01', 'tax_invoice_serial_number' => self::SECOND, 'tax_invoice_date' => '2026-12-05'];
@@ -270,7 +270,7 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
         $this->assertNull($panel['replace_target']);
         $this->assertTrue($panel['can_record'], 'Faktur sendiri tetap boleh dicatat normal.');
 
-        [, $ownRevision] = $this->amendedPair($this->user->id, '010.000-26.00000007');
+        [, $ownRevision] = $this->amendedPair($this->user->id, '0100002600000007');
         $this->taxHttp(SalesInvoice::class, ['issue_tax_invoice'], onlyCreator: true);
         $this->assertTrue(app(TaxInvoicePanel::class)->forSales(SalesInvoice::query()->findOrFail($ownRevision->id))['can_replace']);
     }
@@ -345,7 +345,7 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
         $this->replace($invoice)->assertRedirect();
 
         $this->assertNull(SalesInvoiceTaxInvoice::query()->where('serial_number', self::SECOND)->sole()->reason);
-        $this->replace($this->recorded(null, '010.000-26.00000003'), ['tax_invoice_serial_number' => '010.000-26.00000004', 'reason' => str_repeat('a', 1001)])
+        $this->replace($this->recorded(null, '0100002600000003'), ['tax_invoice_serial_number' => '0100002600000004', 'reason' => str_repeat('a', 1001)])
             ->assertUnprocessable()->assertJsonValidationErrors('reason');
     }
 
@@ -412,7 +412,7 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
 
         $service = app(SalesInvoiceTaxInvoiceService::class);
         try {
-            $service->recordReplacement($invoice->fresh(), '01', '010.000-26.00000003', '2026-12-04');
+            $service->recordReplacement($invoice->fresh(), '01', '0100002600000003', '2026-12-04');
             $this->fail('Tanggal sebelum Faktur Pajak yang diganti harus ditolak service.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('tax_invoice_date', $e->errors());
@@ -442,12 +442,12 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
     public function test_a_replacement_can_follow_a_replacement_and_the_chain_is_kept(): void {
         $invoice = $this->recorded();
         $this->replace($invoice)->assertRedirect();
-        $this->replace($invoice, ['tax_invoice_serial_number' => '010.000-26.00000003'])->assertRedirect();
+        $this->replace($invoice, ['tax_invoice_serial_number' => '0100002600000003'])->assertRedirect();
 
         $rows = SalesInvoiceTaxInvoice::query()->orderBy('recorded_at')->orderBy('id')->get();
         $this->assertSame(['replaced', 'replaced', 'active'], $rows->pluck('status')->all());
         $this->assertSame([null, $rows[0]->id, $rows[1]->id], $rows->pluck('replaces_id')->all());
-        $this->assertSame('010.000-26.00000003', $invoice->fresh()->tax_invoice_serial_number);
+        $this->assertSame('0100002600000003', $invoice->fresh()->tax_invoice_serial_number);
     }
 
     public function test_a_replacement_still_needs_an_approved_invoice(): void {

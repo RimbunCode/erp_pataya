@@ -17,7 +17,7 @@ Urutan pengerjaan:
 
 - Branch dari `origin/feat/finance-engine` terbaru.
 - Tidak boleh mengubah jurnal, `general_ledgers`, `account_balances`, atau perhitungan Rekap Pajak.
-- `TaxInvoiceSerialAllocator`, pengaturan rentang nomor, dan `assignTaxInvoice()` dibiarkan (tidak dihapus, tidak dipakai aksi baru).
+- `TaxInvoiceSerialAllocator`, pengaturan rentang nomor, dan `assignTaxInvoice()` dan `recordTaxInvoice()` lama dihapus (18 Desember 2026, pemilik produk menyetujui); alokator dan pengaturan rentang dibiarkan.
 - Tes hanya di SQLite. Jangan menjalankan artisan atau tes ke MySQL dev atau staging.
 - Task `*` opsional; konfirmasi sebelum dikerjakan atau dilewati.
 
@@ -134,3 +134,5 @@ Urutan pengerjaan:
 - Task 6: 6.1 dan 6.2 selesai 13 Desember 2026 oleh reviewer independen: 0 Critical, 0 Important, 2 Minor.
 - Task 7.1: kedua temuan Minor dikerjakan. Minor 1 (keputusan pemilik produk 13 Desember 2026, lihat `requirements.md` bagian "Perbaikan hasil review akhir"): `SalesInvoiceTaxInvoiceService::recordReplacement()` memanggil `assertTargetOwnership()` untuk faktur sasaran lintas amend, kunci lang `finances/taxInvoice.errors.replace_target_not_own`, dan `TaxInvoicePanel` tidak menawarkan `can_replace` pada kasus itu. Minor 2: tes data provider hanya-milik-sendiri untuk rute cancel dan replace di `SalesTaxInvoiceCancelReplaceTest`. Berkas: `app/Services/Finances/TaxInvoice/SalesInvoiceTaxInvoiceService.php`, `TaxInvoicePanel.php`, `lang/id|en/finances/taxInvoice.php`, `tests/Feature/Finances/TaxInvoice/SalesTaxInvoiceCancelReplaceTest.php`.
 - Task 8: `pint --dirty` dan `npm run lint` (0 galat) dijalankan; 8.2 dan 8.3 sudah tercermin di `finance-p5-reporting/tasks.md` Task 16, PRD 18.3 butir 5, PRD 18.6 butir 2 (izin `issue_tax_invoice`, `record_tax_invoice`, migration riwayat) dan butir 8 (U-FP-18).
+
+- Putaran 3 (18 Desember 2026, keputusan pemilik produk): (1) setelan rentang nomor seri disembunyikan dari UI Finance Settings (tab Faktur Pajak dihapus dari `FinanceSettings.jsx`; kode, kolom, data tetap); (2) perintah satu kali `finance:normalize-tax-invoice-serials` merapikan nomor lama menjadi angka saja (bawaan laporan, `--force` menulis, bentrok dilewati dan dilaporkan; `TaxInvoiceSerialNormalizer`, tes `NormalizeTaxInvoiceSerialsCommandTest`; dokumentasi `docs/artisan-commands.md`). Langkah deploy: jalankan tanpa `--force`, periksa daftar bentrok, lalu dengan `--force`.
