@@ -118,6 +118,16 @@ abstract class Controller {
         return null;
     }
 
+    /**
+     * Tautan dokumen bertanda tangan sah bila tanda tangannya valid, punya masa berlaku (tautan lama
+     * tanpa `expires` tidak diterima), dan milik pengguna yang sedang masuk.
+     */
+    public static function isValidDocumentLink(Request $request): bool {
+        return $request->hasValidSignature()
+            && $request->query('expires') !== null
+            && $request->user()?->id == ($request->u ?? '');
+    }
+
     public function __construct(Request $request, ?string $model = null) {
         if (! $model) {
             return;
@@ -142,7 +152,7 @@ abstract class Controller {
             $method       = $currentRoute->getActionMethod();
 
             $customPermission = $this->exceptPermission($method) || $method == 'createPrintTemplate';
-            if (! ($request->hasValidSignature() && $request->user()->id == ($request->u ?? ''))) {
+            if (! static::isValidDocumentLink($request)) {
                 if ($customPermission != true) {
                     $this->permissions      = $request->session()->get('permissions');
                     $this->modelPermissions = $this->permissions[$this->model] ?? null;
@@ -150,22 +160,22 @@ abstract class Controller {
                         abort(403);
                     }
                     $keyPermission = match ($method) {
-                        'index'                  => 'select',
-                        'create'                 => 'create',
-                        'store'                  => 'create',
-                        'show'                   => 'read',
-                        'update'                 => 'write',
+                        'index'  => 'select',
+                        'create' => 'create',
+                        'store'  => 'create',
+                        'show'   => 'read',
+                        'update' => 'write',
                         'destroy', 'destroyMany' => 'delete',
-                        'import'                 => 'import',
-                        'export'                 => 'export',
-                        'share'                  => 'share',
-                        'submit'                 => 'submit',
-                        'cancel'                 => 'cancel',
-                        'print'                  => 'print',
-                        'printPdf'               => 'print',
-                        'emailPreview'           => 'print',
-                        'sendEmail'              => 'print',
-                        'amend'                  => 'amend',
+                        'import'       => 'import',
+                        'export'       => 'export',
+                        'share'        => 'share',
+                        'submit'       => 'submit',
+                        'cancel'       => 'cancel',
+                        'print'        => 'print',
+                        'printPdf'     => 'print',
+                        'emailPreview' => 'print',
+                        'sendEmail'    => 'print',
+                        'amend'        => 'amend',
                         'addComment',
                         'editComment',
                         'addTag',

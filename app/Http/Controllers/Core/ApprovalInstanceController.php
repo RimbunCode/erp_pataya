@@ -87,7 +87,7 @@ class ApprovalInstanceController extends Controller {
 
         $routeName  = "{$document->route}.show";
         $routeParam = $this->resolveRouteParameter($routeName, $document);
-        $targetUrl  = URL::signedRoute($routeName, [
+        $targetUrl  = URL::temporarySignedRoute($routeName, now()->addDays(max(1, (int) config('auth.document_link.expire_days', 30))), [
             $routeParam => $document->id,
             'u'         => $request->user()->id,
         ]);

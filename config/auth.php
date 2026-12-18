@@ -116,6 +116,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tautan Dokumen Bertanda Tangan
+    |--------------------------------------------------------------------------
+    |
+    | Masa berlaku (hari) tautan bertanda tangan ke halaman dokumen (mis. dari
+    | halaman persetujuan). Tautan lama tanpa kedaluwarsa tidak lagi valid;
+    | tautan baru dibuat ulang setiap kali pengguna membukanya dari aplikasi.
+    |
+    */
+
+    'document_link' => [
+        'expire_days' => (int) env('AUTH_DOCUMENT_LINK_EXPIRE_DAYS', 30),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
