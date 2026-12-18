@@ -648,17 +648,17 @@ class StockEntryService implements SubmitableService {
     }
 
     public function cancel(Model $stockEntry): mixed {
-        DB::beginTransaction();
-        ApprovalInstance::lockForDocument($stockEntry);
-        $stockEntry->update([
-            'status' => [
-                FormStatus::CANCELED,
-            ],
-        ]);
+        // Transaksi tertutup agar penolakan penjaga periode (saat status diubah) membatalkan semuanya, bukan meninggalkan transaksi terbuka.
+        DB::transaction(function () use ($stockEntry): void {
+            ApprovalInstance::lockForDocument($stockEntry);
+            $stockEntry->update([
+                'status' => [
+                    FormStatus::CANCELED,
+                ],
+            ]);
 
-        $this->rolllbackItems($stockEntry);
-
-        DB::commit();
+            $this->rolllbackItems($stockEntry);
+        });
 
         return $stockEntry;
 

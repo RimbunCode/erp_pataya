@@ -132,7 +132,11 @@ class PaymentSettlementPropertyTest extends TestCase {
             $part = $i >= 8 ? $remaining : min($remaining, $random->getInt(1, intdiv($units, 4)));
             $paid = Decimal::roundHalfUp(Decimal::multiply($this->cents($part), $this->randomRate($random)), $minor);
 
-            $payment = $this->approveWithAllocations($this->unlinked($direction, (float) $paid), [[$invoice->fresh(), $this->cents($part), $paid]]);
+            // Kurs tersirat acak jauh dari master: sejak 17 Desember 2026 wajib izin dan alasan (pelaku tercatat), jadi
+            // pembayaran dibuat seperti hasil simpan oleh pengguna berizin. Asersi akuntansinya tidak berubah.
+            $entry = $this->unlinked($direction, (float) $paid);
+            $entry->forceFill(['exchange_rate_override_reason' => 'Uji properti kurs tersirat', 'exchange_rate_override_by_id' => $this->user->id])->save();
+            $payment = $this->approveWithAllocations($entry->fresh(), [[$invoice->fresh(), $this->cents($part), $paid]]);
             $this->assertSettlementBalances($payment);
             $remaining -= $part;
         }

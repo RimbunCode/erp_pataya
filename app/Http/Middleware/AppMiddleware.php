@@ -119,6 +119,7 @@ class AppMiddleware extends Middleware {
             ->join('roles', 'roles.id', '=', 'user_role.role_id')
             ->where('user_role.user_id', $userId)
             ->where('roles.is_disabled', false)
+            ->whereNull('roles.deleted_at')
             ->get()
             ->groupBy([
                 'model',

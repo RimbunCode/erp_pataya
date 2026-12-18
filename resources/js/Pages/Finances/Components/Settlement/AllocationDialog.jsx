@@ -3,6 +3,7 @@ import { router } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Button } from "@/Components/ui/button";
+import { Textarea } from "@/Components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -55,14 +56,33 @@ function DialogBody({ mode, source, documentType, documentId, onClose }) {
   const [lines, setLines] = useState([]);
   const [sent, setSent] = useState({ errors: {}, ids: [] });
   const [processing, setProcessing] = useState(false);
+  const [reason, setReason] = useState("");
   const errors = splitAllocationErrors(sent.errors, sent.ids);
   const payload = requestLines(lines);
+  // Pembayaran mata uang dasar untuk faktur valas membawa kurs tersirat; yang menyimpang dari toleransi wajib
+  // alasan dari pengguna berizin (server yang menilai penyimpangannya).
+  const needsReason =
+    mode === "advance" &&
+    Boolean(source.can_override_rate) &&
+    payload.some(
+      (line) => line.payment_amount !== null && line.payment_amount !== "",
+    );
+  const trimmedReason = reason.trim();
 
   const submit = () => {
     const ids = payload.map((line) => line.id);
     router.post(
       action,
-      { allocations: payload },
+      {
+        allocations:
+          needsReason && trimmedReason !== ""
+            ? payload.map((line) =>
+                line.payment_amount
+                  ? { ...line, override_reason: trimmedReason }
+                  : line,
+              )
+            : payload,
+      },
       {
         preserveScroll: true,
         onStart: () => setProcessing(true),
@@ -98,6 +118,21 @@ function DialogBody({ mode, source, documentType, documentId, onClose }) {
           paymentCurrency={source.currency_code}
           showFx={false}
         />
+        {needsReason && (
+          <div className="mt-3 space-y-1">
+            <p className="text-sm text-muted-foreground">
+              {t(`${LABEL}.advance.implied_notice`)}
+            </p>
+            <Textarea
+              aria-label={t(`${LABEL}.advance.override_reason`)}
+              placeholder={t(`${LABEL}.advance.override_reason`)}
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+        )}
       </div>
       <DialogFooter>
         <Button type="button" variant="secondary" onClick={onClose}>

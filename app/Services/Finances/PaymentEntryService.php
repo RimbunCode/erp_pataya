@@ -17,6 +17,7 @@ use App\Models\Model;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\InternalTransferAccounts;
 use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
+use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Settlement\AllocationAccess;
@@ -62,14 +63,17 @@ class PaymentEntryService implements SubmitableService {
             $transferAccounts->assert($data['account_paid_from_id'], $data['account_paid_to_id'], $data['currency_code'], $data[InternalTransferAccounts::RECEIVED_FIELD], $data['date'] ?? null);
         }
         $data['exchange_rate'] = $data['exchange_rate'] ?? 1;
-        // Alasan hanya disimpan bila kursnya memang menimpa master (Task 10).
-        $reason                                = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
-        $data['exchange_rate_override_reason'] = $data['exchange_rate_source'] === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
-        $data['allocation_lines']              = $this->allocationLines($data);
+        // Alasan hanya disimpan bila kursnya memang menimpa master (Task 10) atau kurs tersirat alokasinya menyimpang dari
+        // toleransi (keputusan 17 Desember 2026).
+        $reason                                       = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
+        $allocationInput                              = $data['allocations'] ?? [];
+        [$data['allocation_lines'], $impliedDeviates] = $this->allocationLines($data, $reason, $existing);
+        $data['exchange_rate_override_reason']        = ($data['exchange_rate_source'] === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT || $impliedDeviates) && $reason !== '' ? $reason : null;
         unset($data['allocations']);
         // Pelaku kurs ketikan ditentukan server; nilai dari input selalu ditimpa (keputusan 5 Desember 2026, P1). Dinilai
         // sesudah pihak, dokumen, dan baris alokasi terbentuk karena persetujuan melekat pada transaksinya (N-1).
-        $data['exchange_rate_override_by_id'] = app(PaymentRateOverride::class)->recordedActor($existing, $data);
+        $data['exchange_rate_override_by_id'] = app(PaymentRateOverride::class)->recordedActor($existing, $data)
+            ?? ($impliedDeviates ? app(PaymentRateOverride::class)->recordedImpliedActor($existing, (string) $data['exchange_rate_override_reason'], $data, $this->sameAllocationRows($existing, $allocationInput)) : null);
 
         if ($data['payment_type'] === 'internal_transfer') {
             unset($data['partyable'], $data['paymentable']);
@@ -85,14 +89,15 @@ class PaymentEntryService implements SubmitableService {
      * ditimpa dari hasil ini.
      *
      * @param  array<string, mixed>  $data  atribut yang akan disimpan, ditambah `allocations` dari input
-     * @return list<array{document_type: string, document_id: string, amount: string, payment_amount: string|null}>|null
+     * @return array{0: list<array{document_type: string, document_id: string, amount: string, payment_amount: string|null}>|null, 1: bool}
+     *                                                                                                                                      baris tersimpan dan apakah ada baris yang kurs tersiratnya menyimpang dari toleransi
      *
      * @throws ValidationException
      */
-    private function allocationLines(array $data): ?array {
+    private function allocationLines(array $data, string $reason = '', ?PaymentEntry $existing = null): array {
         $rows = array_values($data['allocations'] ?? []);
         if ($rows === [] || $data['payment_type'] === 'internal_transfer') {
-            return null;
+            return [null, false];
         }
         if (($data['paymentable_id'] ?? null) !== null) {
             throw ValidationException::withMessages(['allocations' => __('finances/paymentEntry.errors.allocations_with_paymentable')]);
@@ -108,16 +113,53 @@ class PaymentEntryService implements SubmitableService {
 
         $draft = (new PaymentEntry)->forceFill([
             ...array_intersect_key($data, array_flip(['payment_type', 'date', 'paid_amount', 'currency_code', 'exchange_rate', 'exchange_rate_id', 'party_type', 'partyable_type', 'partyable_id'])),
-            'status' => [FormStatus::DRAFT],
+            'status'                        => [FormStatus::DRAFT],
+            'exchange_rate_override_reason' => $reason === '' ? null : $reason,
+            // Pelaku tersimpan hanya berlaku bila baris alokasinya tidak berubah (persetujuan melekat pada transaksinya).
+            'exchange_rate_override_by_id' => $existing !== null && app(PaymentRateOverride::class)->keepsImpliedActor($existing, $data, $this->sameAllocationRows($existing, $rows)) ? $existing->exchange_rate_override_by_id : null,
         ]);
         $plan = app(PaymentAllocationService::class)->previewAllocations($draft, $inputs);
 
-        return array_map(fn (int $index, object $row): array => [
+        $lines = array_map(fn (int $index, object $row): array => [
             'document_type'  => $row->allocatable_type,
             'document_id'    => $row->allocatable_id,
             'amount'         => $row->allocated_amount,
             'payment_amount' => $inputs[$index]->paymentAmount === null ? null : $row->payment_amount,
         ], array_keys($plan), array_values($plan));
+
+        return [$lines, collect($plan)->contains(fn (object $row): bool => $row->implied_rate_deviates)];
+    }
+
+    /**
+     * Apakah baris alokasi input sama dengan baris draft tersimpan (dokumen, jumlah, dan jumlah pembayaran).
+     *
+     * @param  array<int, mixed>  $rows  baris input `allocations`
+     */
+    private function sameAllocationRows(?PaymentEntry $existing, array $rows): bool {
+        $stored = array_values((array) ($existing?->allocation_lines ?? []));
+        $rows   = array_values($rows);
+        if ($existing === null || $stored === [] || \count($stored) !== \count($rows)) {
+            return false;
+        }
+
+        $key = function (mixed $id, mixed $amount, mixed $paymentAmount): string {
+            // Nilai bukan angka tidak pernah sama dengan yang tersimpan (validasi sebenarnya ada di pratinjau alokasi).
+            $normalize = function (mixed $value): string {
+                try {
+                    return \is_scalar($value) && $value !== '' ? Decimal::normalize($value) : '';
+                } catch (\InvalidArgumentException) {
+                    return '?';
+                }
+            };
+
+            return (string) $id . '|' . $normalize($amount) . '|' . $normalize($paymentAmount);
+        };
+        $left  = array_map(fn (mixed $line): string => $key(data_get($line, 'document_id'), data_get($line, 'amount'), data_get($line, 'payment_amount')), $stored);
+        $right = array_map(fn (mixed $row): string => $key(data_get($row, 'id'), data_get($row, 'amount'), data_get($row, 'payment_amount')), $rows);
+        sort($left);
+        sort($right);
+
+        return $left === $right;
     }
 
     /** Jenis dokumen yang dapat menerima alokasi menurut arah pembayaran. */

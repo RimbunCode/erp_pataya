@@ -672,6 +672,62 @@ export default function Form() {
                   }}
                 />
               </FormInput>
+              {!isForeign &&
+                isUnlinked &&
+                isDraft &&
+                (preview.data?.implied_rate?.deviates ||
+                  data.exchange_rate_override_reason) && (
+                  <div className="space-y-2">
+                    {preview.data?.implied_rate?.deviates && (
+                      <Alert variant="warning" appearance="light" size="sm">
+                        <AlertContent>
+                          <AlertDescription>
+                            <p>
+                              {t(
+                                "finances.paymentAllocation.ui.rate.implied_notice",
+                                {
+                                  percent:
+                                    preview.data?.implied_rate?.tolerance ?? "",
+                                },
+                              )}
+                            </p>
+                            {!settings.canOverrideRate && (
+                              <p>
+                                {t(
+                                  "finances.paymentAllocation.ui.rate.override_not_allowed",
+                                )}
+                              </p>
+                            )}
+                          </AlertDescription>
+                        </AlertContent>
+                      </Alert>
+                    )}
+                    {settings.canOverrideRate && (
+                      <FormInput
+                        name="exchange_rate_override_reason"
+                        required
+                        label={t(
+                          "finances.paymentEntry.columns.exchange_rate_override_reason",
+                        )}
+                      >
+                        <Textarea
+                          aria-label={t(
+                            "finances.paymentEntry.columns.exchange_rate_override_reason",
+                          )}
+                          rows={2}
+                          maxLength={500}
+                          value={data.exchange_rate_override_reason ?? ""}
+                          onChange={(event) =>
+                            setData(
+                              "exchange_rate_override_reason",
+                              event.target.value,
+                            )
+                          }
+                        />
+                      </FormInput>
+                    )}
+                  </div>
+                )}
               {isForeign && isSettlement && isDraft && (
                 <PaymentRateField
                   data={data}

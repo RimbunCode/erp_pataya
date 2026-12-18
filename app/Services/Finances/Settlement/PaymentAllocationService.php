@@ -114,6 +114,7 @@ final class PaymentAllocationService {
         private readonly PaymentPartyOwnership $ownership,
         private readonly FxEngine $fx,
         private readonly FiscalPeriodService $periods,
+        private readonly PaymentImpliedRateGuard $impliedRate,
     ) {}
 
     /**
@@ -214,11 +215,12 @@ final class PaymentAllocationService {
      * @param  array<int, Model>  $documents  kunci sama dengan `$requests`
      * @param  BigDecimal  $total  bagian pembayaran yang sudah dialokasikan sebelumnya (mata uang pembayaran)
      * @param  bool  $locking  false hanya untuk pratinjau: riwayat alokasi tidak dibaca ulang dengan kunci
-     * @return array<int, array{0: Model, 1: BigDecimal, 2: BigDecimal, 3: SettlementAmounts}> kunci = indeks input
+     * @param  bool  $enforceImpliedRate  false hanya untuk pratinjau layar: kurs tersirat di luar toleransi ditandai, tidak ditolak
+     * @return array<int, array{0: Model, 1: BigDecimal, 2: BigDecimal, 3: SettlementAmounts, 4: bool}> kunci = indeks input
      *
      * @throws InvalidAllocationException
      */
-    private function planAllocations(PaymentEntry $payment, array $requests, array $documents, BigDecimal $total, bool $locking = true): array {
+    private function planAllocations(PaymentEntry $payment, array $requests, array $documents, BigDecimal $total, bool $locking = true, bool $enforceImpliedRate = true): array {
         $paymentId = $payment->getKey() === null ? null : (string) $payment->getKey();
         $plan      = [];
         foreach ($requests as $index => $request) {
@@ -254,6 +256,11 @@ final class PaymentAllocationService {
             if ($amount->isGreaterThan($remaining)) {
                 $this->reject("{$field}.amount", 'exceeds_remaining');
             }
+            // Kurs tersirat pelunasan valas dengan mata uang dasar dibatasi (keputusan 17 Desember 2026).
+            $deviates = $this->impliedRateDeviates($payment, $document, $currencies, $amount, $paymentAmount);
+            if ($deviates && $enforceImpliedRate) {
+                $this->impliedRate->assertPaymentOverride($payment, "{$field}.payment_amount");
+            }
             $total = $total->plus($paymentAmount);
             if ($total->isGreaterThan($this->decimal($payment->paid_amount))) {
                 // Galat pada isian yang jumlahnya dibandingkan dengan pembayaran (mata uang pembayaran).
@@ -265,7 +272,7 @@ final class PaymentAllocationService {
             if ($amount->isEqualTo($remaining)) {
                 $amounts = $this->absorbRounding((string) $payment->payment_type, $document, $currencies, $amount, $amounts, "{$field}.amount", $locking);
             }
-            $plan[$index] = [$document, $amount, $paymentAmount, $amounts];
+            $plan[$index] = [$document, $amount, $paymentAmount, $amounts, $deviates];
         }
 
         return $plan;
@@ -283,7 +290,7 @@ final class PaymentAllocationService {
      *
      * @throws InvalidAllocationException kunci galat seperti `allocate()`, atau `allocations` bila sakelar mati
      */
-    public function previewAllocations(PaymentEntry $payment, array $inputs): array {
+    public function previewAllocations(PaymentEntry $payment, array $inputs, bool $enforceImpliedRate = true): array {
         $requests = $this->parseInputs($inputs);
         if (! app(PaymentSettlementSwitch::class)->isEnabled()) {
             $this->reject('allocations', 'settlement_off');
@@ -299,8 +306,8 @@ final class PaymentAllocationService {
         }
 
         $rows = [];
-        foreach ($this->planAllocations($payment, $requests, $documents, BigDecimal::zero(), locking: false) as $index => [$document, $amount, $paymentAmount, $amounts]) {
-            $rows[$index] = $this->previewRow($document, $amount, $paymentAmount, $amounts);
+        foreach ($this->planAllocations($payment, $requests, $documents, BigDecimal::zero(), locking: false, enforceImpliedRate: $enforceImpliedRate) as $index => [$document, $amount, $paymentAmount, $amounts, $deviates]) {
+            $rows[$index] = $this->previewRow($document, $amount, $paymentAmount, $amounts, $deviates);
         }
         ksort($rows);
 
@@ -355,17 +362,18 @@ final class PaymentAllocationService {
         return $remaining->isPositive() ? (string) $remaining->toScale(self::SCALE) : null;
     }
 
-    private function previewRow(Model $document, BigDecimal $amount, BigDecimal $paymentAmount, SettlementAmounts $amounts): object {
+    private function previewRow(Model $document, BigDecimal $amount, BigDecimal $paymentAmount, SettlementAmounts $amounts, bool $impliedRateDeviates = false): object {
         return (object) [
-            'allocatable_type'     => $document->getMorphClass(),
-            'allocatable_id'       => (string) $document->getKey(),
-            'allocated_amount'     => (string) $amount->toScale(self::SCALE),
-            'payment_amount'       => (string) $paymentAmount->toScale(self::SCALE),
-            'invoice_rate'         => $amounts->invoiceRate,
-            'payment_rate'         => $amounts->paymentRate,
-            'base_at_invoice_rate' => $amounts->baseAtInvoiceRate,
-            'base_at_payment_rate' => $amounts->baseAtPaymentRate,
-            'realized_fx'          => $amounts->realizedFx,
+            'allocatable_type'      => $document->getMorphClass(),
+            'allocatable_id'        => (string) $document->getKey(),
+            'allocated_amount'      => (string) $amount->toScale(self::SCALE),
+            'payment_amount'        => (string) $paymentAmount->toScale(self::SCALE),
+            'invoice_rate'          => $amounts->invoiceRate,
+            'payment_rate'          => $amounts->paymentRate,
+            'base_at_invoice_rate'  => $amounts->baseAtInvoiceRate,
+            'base_at_payment_rate'  => $amounts->baseAtPaymentRate,
+            'realized_fx'           => $amounts->realizedFx,
+            'implied_rate_deviates' => $impliedRateDeviates,
         ];
     }
 
@@ -1524,10 +1532,11 @@ final class PaymentAllocationService {
             $seen[$key] = true;
 
             $requests[$index] = [
-                'type'           => $input->documentType,
-                'id'             => $input->documentId,
-                'amount'         => $this->inputAmount($input->amount, "{$field}.amount"),
-                'payment_amount' => $input->paymentAmount === null ? null : $this->inputAmount($input->paymentAmount, "{$field}.payment_amount"),
+                'type'            => $input->documentType,
+                'id'              => $input->documentId,
+                'amount'          => $this->inputAmount($input->amount, "{$field}.amount"),
+                'payment_amount'  => $input->paymentAmount === null ? null : $this->inputAmount($input->paymentAmount, "{$field}.payment_amount"),
+                'override_reason' => \is_string($input->overrideReason) ? $input->overrideReason : null,
             ];
         }
 
@@ -1639,6 +1648,19 @@ final class PaymentAllocationService {
         }
 
         return ['invoice' => $invoice, 'payment' => $paying, 'base' => $base];
+    }
+
+    /**
+     * Pelunasan faktur mata uang asing dengan pembayaran mata uang dasar yang kurs tersiratnya menyimpang dari toleransi.
+     *
+     * @param  array{invoice: string, payment: string, base: string}  $currencies
+     */
+    private function impliedRateDeviates(PaymentEntry $payment, Model $document, array $currencies, BigDecimal $amount, ?BigDecimal $paymentAmount): bool {
+        if ($paymentAmount === null || $currencies['base'] === '' || $currencies['payment'] !== $currencies['base'] || $currencies['invoice'] === $currencies['base']) {
+            return false;
+        }
+
+        return $this->impliedRate->deviates($document, $currencies['invoice'], $currencies['base'], $payment->date, $amount, $paymentAmount);
     }
 
     /**
@@ -1848,6 +1870,11 @@ final class PaymentAllocationService {
         if ($amount->isGreaterThan($remaining)) {
             $this->reject("{$field}.amount", 'exceeds_remaining');
         }
+        // Kurs tersirat yang menyimpang dari toleransi: wajib izin dan alasan, dicatat di log audit (keputusan 17 Desember 2026).
+        $impliedReason = null;
+        if ($this->impliedRateDeviates($payment, $document, $currencies, $amount, $paymentAmount)) {
+            $impliedReason = $this->impliedRate->assertAdvanceOverride($payment, $request['override_reason'] ?? null, "{$field}.payment_amount");
+        }
 
         $advance   = $this->advanceBalance($payment);
         $available = $this->decimal($payment->paid_amount)->minus($this->sum($this->activeAllocations($payment)->pluck('payment_amount')));
@@ -1868,6 +1895,9 @@ final class PaymentAllocationService {
         $date       = $this->latestDate(CarbonImmutable::now(), $payment->date, $document->getAttribute('date'));
         $allocation = $this->persist($payment, $document, $amount, $paymentAmount, $amounts, PaymentAllocation::KIND_ADVANCE_APPLICATION, $date);
         $this->applyToDocument($document, $amount);
+        if ($impliedReason !== null) {
+            $this->impliedRate->recordAdvanceOverride($payment, $impliedReason, ['allocation_id' => (string) $allocation->getKey(), 'document_type' => $document->getMorphClass(), 'document_id' => (string) $document->getKey(), 'allocated_amount' => (string) $amount, 'payment_amount' => (string) $paymentAmount]);
+        }
 
         $this->linkJournal($allocation, app(AllocationReclassPoster::class)->advanceApplication(
             $payment,
