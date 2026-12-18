@@ -10,6 +10,7 @@ use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,7 +49,9 @@ final class TaxInvoiceRules {
     }
 
     /**
-     * Buang spasi di tepi nomor dan periksa karakter serta panjangnya.
+     * Periksa karakter dan panjang nomor yang diketik (titik dan strip masih boleh sebagai pemisah), lalu normalkan
+     * menjadi angka saja (keputusan pemilik produk 18 Desember 2026): pemisah dibuang sebelum cek duplikat dan sebelum
+     * disimpan, jadi penulisan berbeda dari nomor yang sama dikenali sebagai satu nomor.
      *
      * @throws ValidationException pada `tax_invoice_serial_number`
      */
@@ -58,7 +61,22 @@ final class TaxInvoiceRules {
             throw ValidationException::withMessages(['tax_invoice_serial_number' => __('finances/taxInvoice.errors.serial_format')]);
         }
 
-        return $serial;
+        $digits = preg_replace('/\D+/', '', $serial) ?? '';
+        if ($digits === '') {
+            throw ValidationException::withMessages(['tax_invoice_serial_number' => __('finances/taxInvoice.errors.serial_format')]);
+        }
+
+        return $digits;
+    }
+
+    /**
+     * Pembanding nomor untuk cek duplikat: kolom nomor yang tersimpan (data lama bisa memuat titik atau strip) disamakan
+     * dengan nomor ternormalisasi `$digits`.
+     *
+     * @param  Builder|\Illuminate\Database\Eloquent\Builder  $query
+     */
+    public static function whereSerialIs($query, string $column, string $digits): void {
+        $query->whereRaw("REPLACE(REPLACE({$column}, '.', ''), '-', '') = ?", [$digits]);
     }
 
     /**

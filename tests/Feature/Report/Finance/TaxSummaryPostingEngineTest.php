@@ -22,6 +22,8 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Tax\TaxRuleVersionService;
 use App\Services\Finances\TaxInvoice\PurchaseInvoiceTaxInvoiceService;
+use App\Services\Finances\TaxInvoice\SalesInvoiceTaxInvoiceService;
+use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Carbon\CarbonImmutable;
 use Database\Factories\Core\CountryFactory;
@@ -78,8 +80,6 @@ class TaxSummaryPostingEngineTest extends TestCase {
             'withholding_payable'    => $this->makeAccount('2310', 'Utang PPh', 'liability', 'credit'),
         ]);
         app(SettingsService::class)->updateInternal(FinanceSetting::class, ['tax_split_from' => ['sales_invoice' => '2026-12-01', 'purchase_invoice' => '2026-12-01']]);
-        // Rentang nomor seri Faktur Pajak untuk `assignTaxInvoice` (sama dengan pengaturan nyata).
-        FinanceSetting::updateOrCreate(['singleton' => true], ['tax_invoice_serial_range_start' => 1, 'tax_invoice_serial_range_end' => 999_999, 'tax_invoice_serial_last_used' => 0]);
 
         $this->ppn   = $this->tax('PPN 12', 12, 11, 12, Tax::CATEGORY_PPN_STANDARD);
         $this->pph23 = $this->tax('PPh 23', 2, 1, 1, Tax::CATEGORY_PPH_23, Tax::BEHAVIOR_WITHHOLDING);
@@ -310,11 +310,19 @@ class TaxSummaryPostingEngineTest extends TestCase {
         return $invoice->fresh();
     }
 
+    private int $fakturSequence = 0;
+
     /**
-     * Faktur Pajak diterbitkan lewat jalur service yang sama dengan aplikasi (`assignTaxInvoice`: nomor seri dari rentang
-     * `FinanceSetting`, jumlah dari rincian pajak).
+     * Faktur Pajak dicatat lewat jalur service yang sama dengan aplikasi (`SalesInvoiceTaxInvoiceService::record`: nomor
+     * dari Coretax, jumlah dari rincian pajak). Tanggalnya hari faktur.
      */
     private function issueFaktur(SalesInvoice $invoice): void {
-        app(SalesInvoiceService::class)->assignTaxInvoice($invoice->fresh(), TaxInvoiceSerialAllocator::TRANSACTION_CODES[0]);
+        $invoice = $invoice->fresh();
+        app(SalesInvoiceTaxInvoiceService::class)->record(
+            $invoice,
+            TaxInvoiceSerialAllocator::TRANSACTION_CODES[0],
+            '0100002600' . str_pad((string) ++$this->fakturSequence, 6, '0', STR_PAD_LEFT),
+            TaxInvoiceRules::dateBounds($invoice->date)[0],
+        );
     }
 }

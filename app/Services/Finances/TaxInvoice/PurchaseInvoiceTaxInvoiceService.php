@@ -81,8 +81,8 @@ class PurchaseInvoiceTaxInvoiceService {
      */
     private function serialUsedByOther(PurchaseInvoice $invoice, string $serial): bool {
         return DB::table('purchase_invoices')
-            ->where('tax_invoice_serial_number', $serial)
             ->where('id', '!=', $invoice->getKey())
+            ->tap(fn ($query) => TaxInvoiceRules::whereSerialIs($query, 'tax_invoice_serial_number', $serial))
             ->exists();
     }
 

@@ -52,7 +52,6 @@ use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
-use App\Services\Finances\Tax\TaxInvoiceAmounts;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Carbon\CarbonInterface;
@@ -1086,45 +1085,5 @@ class SalesInvoiceService implements SubmitableService {
 
     public function amend(Model $model): mixed {
         return $model;
-    }
-
-    /**
-     * Alokasikan nomor seri Faktur Pajak Keluaran & simpan breakdown DPP/PPN.
-     * Bukan bagian create()/update() -- Faktur Pajak adalah data legal terpisah
-     * yang di-assign eksplisit oleh user (mis. saat siap dilaporkan ke e-Faktur),
-     * bukan otomatis tiap invoice disimpan.
-     *
-     * PPnBM belum didukung (data model kategori tax barang mewah -- Requirement 4 --
-     * belum diimplementasi di spec ini), jadi tax_invoice_ppnbm_amount tetap 0.
-     *
-     * Tidak dipakai aplikasi: aksi antarmuka mencatat nomor yang diketik dari Coretax lewat
-     * `TaxInvoice\SalesInvoiceTaxInvoiceService` (spek finance-tax-invoice-issue, U-FP-2) dan tidak memakai alokator nomor
-     * ini. Method ini tidak menulis riwayat Faktur Pajak; dibiarkan hanya untuk tes yang ada.
-     *
-     * @param  string  $transactionCode  salah satu dari TaxInvoiceSerialAllocator::TRANSACTION_CODES
-     */
-    public function assignTaxInvoice(SalesInvoice $salesInvoice, string $transactionCode, string $statusCode = '0'): SalesInvoice {
-        if (! \in_array($transactionCode, TaxInvoiceSerialAllocator::TRANSACTION_CODES, true)) {
-            throw ValidationException::withMessages([
-                'tax_invoice_transaction_code' => 'Kode transaksi Faktur Pajak tidak valid.',
-            ]);
-        }
-
-        $salesInvoice->loadMissing('items');
-
-        // Requirement 9.1: hanya komponen PPN bila snapshot terklasifikasi; selain itu perilaku lama.
-        $ppnAmounts = TaxInvoiceAmounts::fromBreakdown($salesInvoice->tax_breakdown);
-
-        $serialNumber = app(TaxInvoiceSerialAllocator::class)->nextSerial($transactionCode, $statusCode);
-
-        $salesInvoice->update([
-            'tax_invoice_transaction_code' => $transactionCode,
-            'tax_invoice_serial_number'    => $serialNumber,
-            'tax_invoice_date'             => now(),
-            'tax_invoice_dpp_amount'       => $ppnAmounts['dpp'] ?? $salesInvoice->items->sum('dpp_amount'),
-            'tax_invoice_ppn_amount'       => $ppnAmounts['ppn'] ?? $salesInvoice->items->sum('tax_amount'),
-        ]);
-
-        return $salesInvoice;
     }
 }
