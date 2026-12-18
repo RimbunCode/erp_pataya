@@ -2,12 +2,14 @@
 
 namespace App\Services\Core\Setting;
 
+use App\Enums\JournalStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Core\ModuleSettingUpdated;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\Currency;
 use App\Models\Core\ModuleSetting as ModuleSettingModel;
 use App\Models\Finances\FinanceSetting;
+use App\Models\Finances\FiscalPeriod;
 use App\Services\Finances\Posting\DiscountSplit\DiscountSplitMappingValidator;
 use App\Services\Finances\Settlement\SettlementReadiness;
 use Closure;
@@ -75,6 +77,10 @@ class SettingsService {
                     ? null
                     : Currency::find(strtoupper($validated['default_currency_id']));
                 $setting->default_number_format = $currency?->number_format ?? '#,###.##';
+            }
+
+            if ($setting instanceof CoreSetting) {
+                $this->assertCompanyBasisUnlocked($setting);
             }
 
             if ($setting instanceof FinanceSetting) {
@@ -158,6 +164,27 @@ class SettingsService {
             throw ValidationException::withMessages([
                 'tax_invoice_serial_range_end' => __('validation.gte.numeric', ['attribute' => 'tax_invoice_serial_range_end', 'value' => $lastUsed]),
             ]);
+        }
+    }
+
+    /**
+     * Mata uang dasar dan zona waktu perusahaan menjadi dasar angka dan "hari" buku besar, sehingga mengubahnya setelah
+     * ada pembukuan merusak buku besar yang sudah terbentuk (keputusan pemilik produk 17 Desember 2026):
+     * - `default_currency_id` terkunci begitu ada jurnal (status apa pun);
+     * - `timezone` terkunci begitu ada jurnal terposting (`posted`/`reversed`) atau periode fiskal yang bukan `open`.
+     * Menyimpan nilai yang sama tidak ditolak. Pemeriksaan berjalan di dalam transaksi yang sudah mengunci baris setting.
+     *
+     * @throws ValidationException pada kolom yang diubah
+     */
+    private function assertCompanyBasisUnlocked(CoreSetting $setting): void {
+        if ($setting->isDirty('default_currency_id') && DB::table('journals')->exists()) {
+            throw ValidationException::withMessages(['default_currency_id' => __('core/company.errors.currency_locked')]);
+        }
+
+        if ($setting->isDirty('timezone')
+            && (DB::table('journals')->whereIn('status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])->exists()
+                || DB::table('fiscal_periods')->where('status', '!=', FiscalPeriod::STATUS_OPEN)->exists())) {
+            throw ValidationException::withMessages(['timezone' => __('core/company.errors.timezone_locked')]);
         }
     }
 

@@ -42,6 +42,7 @@ final class PaymentSettlementPreview {
      *     rate: array<string, ?string>,
      *     rows: list<array<string, ?string>>,
      *     summary: ?array<string, string>,
+     *     implied_rate: array{deviates: bool, tolerance: ?string},
      *     errors: array<string, string>
      * }
      */
@@ -50,7 +51,7 @@ final class PaymentSettlementPreview {
         $date     = $input['date'] ?? null;
         $rate     = $this->rate($currency, $date, $input['exchange_rate'] ?? null);
         $enabled  = app(PaymentSettlementSwitch::class)->isEnabled();
-        $result   = ['enabled' => $enabled, 'rate' => $rate, 'rows' => [], 'summary' => null, 'errors' => []];
+        $result   = ['enabled' => $enabled, 'rate' => $rate, 'rows' => [], 'summary' => null, 'errors' => [], 'implied_rate' => ['deviates' => false, 'tolerance' => null]];
         if ($rate['error'] !== null) {
             $result['errors']['exchange_rate'] = $rate['error'];
         }
@@ -80,7 +81,7 @@ final class PaymentSettlementPreview {
         try {
             $rows = $payment->paymentable_id !== null
                 ? $this->allocations->previewPaymentable($payment)
-                : array_values($this->allocations->previewAllocations($payment, $this->inputs($paymentType, $input['allocations'] ?? [])));
+                : array_values($this->allocations->previewAllocations($payment, $this->inputs($paymentType, $input['allocations'] ?? []), enforceImpliedRate: false));
         } catch (InvalidAllocationException|ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
                 $result['errors'][$field] = (string) ($messages[0] ?? '');
@@ -100,7 +101,9 @@ final class PaymentSettlementPreview {
             'base_at_payment_rate' => $row->base_at_payment_rate,
             'realized_fx'          => $row->realized_fx,
         ], $rows);
-        $result['summary'] = $this->summary($rows, $paid, (string) $rate['exchange_rate']);
+        // Kurs tersirat di luar toleransi hanya ditandai di layar; penolakannya (izin dan alasan) terjadi saat disimpan.
+        $result['implied_rate'] = ['deviates' => collect($rows)->contains(fn (object $row): bool => (bool) ($row->implied_rate_deviates ?? false)), 'tolerance' => app(PaymentImpliedRateGuard::class)->tolerancePercent()];
+        $result['summary']      = $this->summary($rows, $paid, (string) $rate['exchange_rate']);
 
         return $result;
     }

@@ -134,16 +134,21 @@ class AdvanceApplicationTest extends TestCase {
         $this->assertSame([], $this->customerOpenItems());
     }
 
+    /**
+     * Jumlah pembayaran 15.700.000 untuk USD 1.000 (kurs tersirat 15.700 vs master/faktur 15.500, selisih 1,3 persen) berada di
+     * dalam toleransi `finance.payment_implied_rate_tolerance_percent` (2 persen, 17 Desember 2026); nilai lama 15.900.000
+     * (2,6 persen) kini wajib izin dan alasan (`ImpliedRateGuardTest`).
+     */
     public function test_a_base_currency_advance_can_pay_a_foreign_invoice(): void {
         $this->enableSettlement();
         $payment = $this->customerAdvanceOf(16_000_000);
         $invoice = $this->bookedSalesInvoice(1000, '15500');
 
-        app(PaymentAllocationService::class)->applyAdvance($payment->fresh(), [AllocationInput::for($invoice, 1000, 15_900_000)]);
+        app(PaymentAllocationService::class)->applyAdvance($payment->fresh(), [AllocationInput::for($invoice, 1000, 15_700_000)]);
 
         $allocation = PaymentAllocation::query()->sole();
-        $this->assertSame(['15500000.0000', '15900000.0000', '400000.0000'], [$allocation->base_at_invoice_rate, $allocation->base_at_payment_rate, $allocation->realized_fx]);
-        $this->assertSame(['advance' => ['100000.0000', '-100000.0000']], $this->openByKind());
+        $this->assertSame(['15500000.0000', '15700000.0000', '200000.0000'], [$allocation->base_at_invoice_rate, $allocation->base_at_payment_rate, $allocation->realized_fx]);
+        $this->assertSame(['advance' => ['300000.0000', '-300000.0000']], $this->openByKind());
         $this->assertContains(FormStatus::PAID, $invoice->fresh()->status);
     }
 

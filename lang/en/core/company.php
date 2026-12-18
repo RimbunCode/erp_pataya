@@ -40,4 +40,8 @@ return [
         'from_name'            => 'Form Name',
     ],
 
+    'errors' => [
+        'currency_locked' => 'The base currency cannot be changed because the ledger already contains journals. Changing it would mix amounts in different currencies.',
+        'timezone_locked' => 'The company time zone cannot be changed because posted journals or closed fiscal periods exist. Changing it would shift journal days and the boundaries of closed periods.',
+    ],
 ];

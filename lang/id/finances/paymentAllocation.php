@@ -80,6 +80,8 @@ return [
         'tolerance_out_of_range'        => 'Toleransi selisih kecil (finance_payment_tolerance) harus antara 0 dan :max dalam mata uang dasar.',
         'advance_party_required'        => 'Bagian pembayaran yang tidak dialokasikan dicatat sebagai uang muka, jadi pelanggan atau pemasok wajib diisi.',
         'advance_party_direction'       => 'Uang muka hanya untuk penerimaan dari pelanggan atau pengeluaran kepada pemasok. Samakan jumlah dengan yang dialokasikan atau periksa pihak pembayaran.',
+        'implied_rate_forbidden'        => 'Kurs tersirat pelunasan (jumlah pembayaran dibagi jumlah dialokasikan) menyimpang dari kurs master lebih dari :percent persen. Hanya pengguna berizin mengganti kurs yang boleh memakainya. Samakan jumlah pembayaran dengan kurs master atau minta pengguna yang berwenang.',
+        'implied_rate_reason_required'  => 'Kurs tersirat pelunasan menyimpang dari kurs master lebih dari :percent persen. Isi alasan mengganti kurs.',
     ],
 
     'messages' => [
@@ -127,6 +129,7 @@ return [
             'use_master'           => 'Pakai kurs master',
             'override'             => 'Pakai kurs lain',
             'override_not_allowed' => 'Anda tidak berizin mengganti kurs.',
+            'implied_notice'       => 'Kurs tersirat pelunasan (jumlah pembayaran dibagi jumlah dialokasikan) menyimpang dari kurs master lebih dari :percent persen. Hanya pengguna berizin mengganti kurs yang dapat menyimpannya, dan alasan wajib diisi.',
         ],
         'summary' => [
             'title'        => 'Ringkasan Pembayaran',
@@ -142,9 +145,11 @@ return [
             ],
         ],
         'advance' => [
-            'title'     => 'Pakai uang muka',
-            'available' => 'Uang muka tersedia:',
-            'submit'    => 'Terapkan uang muka',
+            'title'           => 'Pakai uang muka',
+            'available'       => 'Uang muka tersedia:',
+            'submit'          => 'Terapkan uang muka',
+            'override_reason' => 'Alasan kurs tersirat',
+            'implied_notice'  => 'Bila kurs tersirat (jumlah pembayaran dibagi jumlah dialokasikan) menyimpang dari kurs master lebih dari toleransi, isi alasannya. Hanya pengguna berizin mengganti kurs yang dapat menerapkannya.',
         ],
         'credit' => [
             'title'     => 'Pakai kredit retur',

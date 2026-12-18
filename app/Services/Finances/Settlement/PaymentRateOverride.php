@@ -5,6 +5,7 @@ namespace App\Services\Finances\Settlement;
 use App\Models\Finances\PaymentEntry;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -88,6 +89,47 @@ final class PaymentRateOverride {
         return $existing !== null && $this->keepsRecordedOverride($existing, (string) $attributes['currency_code'], $attributes, $reason, $attributes)
             ? (string) $existing->exchange_rate_override_by_id
             : null;
+    }
+
+    /**
+     * Pelaku untuk alasan yang menyertai kurs tersirat alokasi di luar toleransi (keputusan 17 Desember 2026): pengguna
+     * ini bila berizin, atau pelaku tersimpan bila baris alokasi dan alasannya tidak berubah. Null selain itu.
+     */
+    public function recordedImpliedActor(?PaymentEntry $existing, string $reason, array $attributes, bool $sameAllocationRows): ?string {
+        if ($reason === '' || ! $this->settlement->isEnabled()) {
+            return null;
+        }
+        if ($this->mayOverride($existing)) {
+            return (string) Auth::id();
+        }
+
+        return $existing !== null && $this->keepsImpliedActor($existing, $attributes, $sameAllocationRows) && $existing->exchange_rate_override_reason === $reason
+            ? (string) $existing->exchange_rate_override_by_id
+            : null;
+    }
+
+    /**
+     * Apakah pelaku tersimpan masih berlaku untuk kurs tersirat: baris alokasi sama, mata uang pembayaran sama, hari
+     * dokumen sama (pembanding kurs master), dan field transaksi (jenis, pihak, dokumen yang dibayar) sama. Persetujuan
+     * melekat pada transaksinya; perubahan salah satunya menggugurkannya.
+     *
+     * @param  array<string, mixed>  $attributes  atribut yang akan disimpan (`currency_code`, `date`, kolom pihak)
+     */
+    public function keepsImpliedActor(PaymentEntry $existing, array $attributes, bool $sameAllocationRows): bool {
+        if (! $sameAllocationRows || ! filled($existing->exchange_rate_override_by_id)) {
+            return false;
+        }
+
+        $periods = app(FiscalPeriodService::class);
+        $text    = fn (mixed $value): string => \is_scalar($value) ? (string) $value : '';
+        foreach (self::TRANSACTION_FIELDS as $field) {
+            if ($text($existing->{$field}) !== $text($attributes[$field] ?? null)) {
+                return false;
+            }
+        }
+
+        return (string) $existing->currency_code === $text($attributes['currency_code'] ?? null)
+            && $periods->documentDay($existing->date) === $periods->documentDay($attributes['date'] ?? null);
     }
 
     /**

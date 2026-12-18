@@ -98,6 +98,8 @@ final class AllocationPanel {
             'currency_code' => $payment->currency_code,
             'payment_type'  => $payment->payment_type,
             'party_id'      => $payment->partyable_id,
+            // Kurs tersirat di luar toleransi hanya boleh dipakai pengguna berizin (keputusan 17 Desember 2026).
+            'can_override_rate' => FinancePermission::allows(PaymentEntry::class, PaymentRateOverride::PERMISSION, $payment),
         ];
         $panel['journals'] = $this->journals($payment, $panel['rows']);
 

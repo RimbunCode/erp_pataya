@@ -226,7 +226,10 @@ class BalanceReaderTest extends TestCase {
 
     public function test_a_timezone_change_disables_the_projection_and_misaligned_periods_are_read_from_the_view(): void {
         $this->reconcile();
-        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'UTC']);
+        // Zona waktu tidak lagi dapat diubah lewat SettingsService::update setelah ada jurnal (keputusan 17 Desember 2026), jadi
+        // perubahan data lama (mis. migrasi atau koreksi langsung di DB) ditiru dengan menulis kolomnya langsung.
+        CoreSetting::query()->update(['timezone' => 'UTC']);
+        app(SettingsService::class)->forget(CoreSetting::class);
 
         $this->assertSame(BalanceProjectionStatus::STATE_STALE_TIMEZONE, app(BalanceReader::class)->projectionState());
         $this->assertReaderMatches(timezone: 'UTC');

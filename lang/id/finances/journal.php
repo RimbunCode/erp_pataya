@@ -64,6 +64,8 @@ return [
         'period_closed'               => 'Periode fiskal :period sudah ditutup; jurnal bertanggal :date tidak dapat diposting.',
         'period_not_defined'          => 'Tidak ada periode fiskal untuk tanggal :date; jurnal tidak dapat diposting.',
         'period_soft_closed'          => 'Periode fiskal :period di-soft close; hanya pengguna dengan izin posting saat soft close yang dapat memposting jurnal bertanggal :date.',
+        'void_period_hard_closed'     => 'Pembatalan ditolak: jurnal bertanggal :date berada di periode fiskal :period yang sudah ditutup keras. Buka kembali periodenya lebih dulu, atau gunakan jurnal koreksi di periode berjalan.',
+        'void_year_closed'            => 'Pembatalan ditolak: jurnal bertanggal :date berada di tahun fiskal :year yang sudah ditutup. Buka kembali tahunnya lebih dulu, atau gunakan jurnal koreksi di periode berjalan.',
         'period_hard_closed'          => 'Periode fiskal :period di-hard close; jurnal bertanggal :date tidak dapat diposting. Buka kembali periodenya lebih dulu.',
         'document_period_closed'      => 'Tanggal dokumen :date berada di periode :period yang berstatus :status. Dokumen tidak dapat disetujui sebelum periodenya dibuka kembali atau tanggal dokumen diubah.',
         'document_period_not_defined' => 'Tidak ada periode fiskal untuk tanggal dokumen :date. Dokumen tidak dapat disetujui; buat periode fiskalnya atau ubah tanggal dokumen.',

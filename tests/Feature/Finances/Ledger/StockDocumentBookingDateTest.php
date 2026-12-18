@@ -324,6 +324,59 @@ class StockDocumentBookingDateTest extends TestCase {
     }
 
     /**
+     * Penjaga pembatalan (17 Desember 2026): membatalkan Stock Entry yang jurnalnya di periode hard close ditolak,
+     * dan penolakan itu membatalkan seluruh transaksi (stok, SLE, dan status tidak berubah).
+     */
+    public function test_cancelling_a_stock_entry_with_a_journal_in_a_hard_closed_period_is_rejected_without_side_effects(): void {
+        $date  = $this->pastDate();
+        $entry = $this->stockEntry($date);
+        app(StockEntryService::class)->onApproved($entry);
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $this->switchPeriodEnforcement();
+        $quantity = (string) Stock::query()->sum('quantity');
+        $ledger   = StockLedgerEntry::query()->count();
+
+        try {
+            app(StockEntryService::class)->cancel($entry->fresh());
+            $this->fail('Pembatalan pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            // Kunci `status` dan pesan hard close milik JournalVoidGuard (Stock Entry tidak punya penjaga periode saat batal sendiri).
+            $this->assertArrayHasKey('status', $e->errors());
+            $this->assertStringContainsString('hard closed', $e->errors()['status'][0]);
+        }
+
+        $this->assertSame(1, DB::transactionLevel(), 'Tidak boleh meninggalkan transaksi terbuka.');
+        $this->assertSame($quantity, (string) Stock::query()->sum('quantity'));
+        $this->assertSame($ledger, StockLedgerEntry::query()->count());
+        $this->assertStringNotContainsString('canceled', (string) DB::table('stock_entries')->where('id', $entry->id)->value('status'));
+        $this->assertSame('posted', (string) DB::table('journals')->where('id', $this->journalOf($entry)->id)->value('status'));
+    }
+
+    public function test_cancelling_a_delivery_note_with_a_journal_in_a_hard_closed_period_is_rejected_without_side_effects(): void {
+        $this->fakeStatusEvents();
+        $date = $this->pastDate();
+        $note = $this->deliveryNote($date);
+        (new DeliveryNoteService)->onApproved($note);
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $this->switchPeriodEnforcement();
+        $quantity = (string) Stock::query()->sum('quantity');
+        $ledger   = StockLedgerEntry::query()->count();
+
+        try {
+            app(DeliveryNoteService::class)->cancel($note->fresh());
+            $this->fail('Pembatalan pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            // Tes regresi umum: penjaga tanggal milik DeliveryNoteCancellation (kunci `date`) berjalan lebih dulu dari JournalVoidGuard.
+            $this->assertArrayHasKey('date', $e->errors());
+            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+        }
+
+        $this->assertSame($quantity, (string) Stock::query()->sum('quantity'));
+        $this->assertSame($ledger, StockLedgerEntry::query()->count());
+        $this->assertStringNotContainsString('canceled', (string) DB::table('delivery_notes')->where('id', $note->id)->value('status'));
+    }
+
+    /**
      * @param  list<array{type: string, id: string}>  $approvers  langkah berurutan; kosong bila $withStep true memakai satu pengguna acak
      */
     private function approvalScheme(string $model, bool $withStep, array $approvers = []): void {
