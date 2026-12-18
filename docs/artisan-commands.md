@@ -10,6 +10,7 @@
   - [have-transactions:sync](#have-transactionssync)
   - [users:set-password](#usersset-password)
   - [deploy:is-fresh-database](#deployis-fresh-database)
+  - [finance:normalize-tax-invoice-serials](#financenormalize-tax-invoice-serials)
   - [make:migrator](#makemigrator)
   - [run-legacy-migration](#run-legacy-migration)
 - [Scheduled Commands](#scheduled-commands)
@@ -208,6 +209,24 @@ Dipakai skrip deploy setelah `migrate`. Kode keluar `0` bila tabel `users` belum
 (termasuk yang terhapus lunak), `1` bila database sudah dipakai. Menjadi SATU-SATUNYA penentu seed penuh di skrip deploy
 (symlink `current` tidak ikut menentukan, hanya untuk rollback). Bila command gagal atau melempar galat (kode keluar bukan 0),
 skrip jatuh ke jalur aman tanpa seed penuh.
+
+---
+
+### finance:normalize-tax-invoice-serials
+
+**File:** `app/Console/Commands/Finances/NormalizeTaxInvoiceSerialsCommand.php` (logika di `app/Services/Finances/TaxInvoice/TaxInvoiceSerialNormalizer.php`)
+
+**Signature:**
+```
+php artisan finance:normalize-tax-invoice-serials {--dry-run} {--force}
+```
+
+Perintah satu kali (keputusan pemilik produk 18 Desember 2026): merapikan nomor Faktur Pajak lama yang tersimpan dengan titik, strip, atau spasi menjadi angka saja, sama dengan hasil `TaxInvoiceRules::normalizeSerial`. Mencakup `sales_invoices.tax_invoice_serial_number`, `sales_invoice_tax_invoices.serial_number`, dan `purchase_invoices.tax_invoice_serial_number`.
+
+- Bawaan (tanpa `--force`, atau dengan `--dry-run`) hanya melaporkan jumlah yang akan dirapikan; `--force` menulis.
+- Idempoten: nomor yang sudah angka saja tidak disentuh, jadi aman dijalankan ulang.
+- Baris yang bila dirapikan bentrok dengan nomor lain (dokumen lain, atau baris lain pada tabel yang sama) TIDAK diubah dan dilaporkan satu per satu; tidak ada nomor yang ditimpa. Nomor tanpa satu pun angka juga dilewati dan dilaporkan.
+- Ditulis lewat query builder (tanpa event model dan tanpa mengubah `updated_at`). Disarankan menjalankan tanpa `--force` lebih dulu, memeriksa daftar bentrok, lalu menjalankan dengan `--force`.
 
 ---
 

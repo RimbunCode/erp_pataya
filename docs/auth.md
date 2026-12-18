@@ -163,7 +163,7 @@ Setiap user diberi satu atau lebih **Role** (peran), dan setiap Role punya dafta
 
 ### Tautan Dokumen Bertanda Tangan
 
-Tautan ke halaman dokumen dari halaman Persetujuan (`approvalInstances.show`) dibuat bertanda tangan, terikat ke pengguna yang membukanya, dan **berlaku 30 hari** (`config/auth.php` `document_link.expire_days`, env `AUTH_DOCUMENT_LINK_EXPIRE_DAYS`). Tautan lama tanpa masa berlaku tidak diterima (`Controller::isValidDocumentLink`). Tautan dibuat ulang setiap kali pengguna membuka dokumen dari halaman Persetujuan, jadi tautan yang kedaluwarsa cukup dibuka lagi dari sana (diputuskan 18 Desember 2026).
+Tautan ke halaman dokumen dari halaman Persetujuan (`approvalInstances.show`) dibuat bertanda tangan, terikat ke pengguna yang membukanya, dan **berlaku 30 hari** (`config/auth.php` `document_link.expire_days`, env `AUTH_DOCUMENT_LINK_EXPIRE_DAYS`). Tautan lama tanpa masa berlaku tidak diterima (`Controller::isValidDocumentLink`). Tautan dibuat ulang setiap kali pengguna membuka dokumen dari halaman Persetujuan, jadi tautan yang kedaluwarsa cukup dibuka lagi dari sana (diputuskan 18 Desember 2026). Tautan hanya sah untuk method aman (GET/HEAD) pada rute `*.show`; PUT, DELETE, dan aksi lain dengan tautan itu tetap melewati pemeriksaan izin biasa (18 Desember 2026, pemilik produk menyetujui).
 
 ---
 

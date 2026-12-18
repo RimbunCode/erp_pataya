@@ -13,7 +13,7 @@ Masalah yang diselesaikan: Rekap Pajak (Fase 5 Requirement 8.2, U-5-44) membandi
 1. **Penerbitan sudah ada di service, tetapi tanpa pemanggil.** Pencarian `assignTaxInvoice` dan `recordTaxInvoice` di `app/`, `routes/`, dan `resources/` hanya menemukan definisinya sendiri dan satu komentar. Pemanggilnya hanya tes (`tests/Feature/TaxInvoiceAssignmentTest.php`, `tests/Feature/Report/Finance/TaxSummaryPostingEngineTest.php`).
 2. **`SalesInvoiceService::assignTaxInvoice($invoice, $transactionCode, $statusCode = '0')`**: memeriksa kode transaksi, mengambil nomor dari `TaxInvoiceSerialAllocator::nextSerial()`, lalu menulis `tax_invoice_transaction_code`, `tax_invoice_serial_number`, `tax_invoice_date = now()`, `tax_invoice_dpp_amount`, dan `tax_invoice_ppn_amount` lewat `$invoice->update([...])`. Nilai DPP/PPN dari `Tax/TaxInvoiceAmounts::fromBreakdown()` (Fase 3 Requirement 9, Q-P3-9). PPnBM tetap 0. Tidak ada pemeriksaan status faktur, cabang, izin, nomor yang sudah ada, atau kunci baris faktur.
 3. **`PurchaseInvoiceService::recordTaxInvoice($invoice, $transactionCode, $serialNumber, $taxInvoiceDate)`**: nomor dan tanggal diketik dari dokumen pemasok, DPP/PPN dihitung dari faktur pembelian dengan aturan yang sama. Tidak ada pemeriksaan status, format nomor, atau nomor ganda; nomor ganda akan menabrak indeks unik dan menjadi galat database.
-4. **Alokator nomor seri** (`TaxInvoiceSerialAllocator`) mengambil nomor berurutan dari rentang di Finances Settings (tab "Faktur Pajak"; spek `module-settings-foundation`). Kode transaksi yang diterima `01, 02, 03, 04, 07, 08, 09, 10` (`TRANSACTION_CODES`). **Sesudah keputusan U-FP-2 (11 Desember 2026), alokator tidak dipakai aksi spek ini**; kode, pengaturan rentang, dan tesnya dibiarkan, tidak dihapus.
+4. **Alokator nomor seri** (`TaxInvoiceSerialAllocator`) mengambil nomor berurutan dari rentang di Finances Settings (tab "Faktur Pajak" sudah disembunyikan dari UI sejak 18 Desember 2026; spek `module-settings-foundation`). Kode transaksi yang diterima `01, 02, 03, 04, 07, 08, 09, 10` (`TRANSACTION_CODES`). **Sesudah keputusan U-FP-2 (11 Desember 2026), alokator tidak dipakai aksi spek ini**; kode, pengaturan rentang, dan tesnya dibiarkan, tidak dihapus.
 5. **Kolom** (`2026_08_16_140254_...sales_invoices`, `2026_08_16_140255_...purchase_invoices`): `tax_invoice_transaction_code`, `tax_invoice_serial_number` (nullable, **unik**), `tax_invoice_date` (timestamp), `tax_invoice_dpp_amount`, `tax_invoice_ppn_amount`, `tax_invoice_ppnbm_amount` (double, default 0). Nilai dalam mata uang faktur; Rekap Pajak mengalikannya dengan kurs dokumen. Kolom ini hanya menyimpan **satu** Faktur Pajak; tidak ada tempat untuk riwayat (nomor yang dibatalkan atau diganti).
 6. **Kolom itu tidak bisa diisi lewat form.** `SalesInvoiceRequest` dan `PurchaseInvoiceRequest` tidak punya aturan untuk `tax_invoice_*`. Halaman `Show.jsx` kedua faktur tidak menampilkannya.
 7. **Menulis faktur yang sudah diajukan lewat model mengubah `submitted_at`.** Hook `saving` di `app/Traits/Submitable.php` mengisi `submitted_at = now()` setiap kali dokumen non-draft disimpan.
@@ -48,7 +48,7 @@ Temuan dari sumber berikut (disebut namanya saja): halaman Coretaxpedia pajak.go
 - Rekonsiliasi Faktur Pajak Masukan pada Rekap Pajak (Fase 5 Task 15, U-FP-15).
 - Pembatalan atau penggantian Faktur Pajak Masukan sebagai catatan riwayat (data masukan cukup diubah dengan audit, U-FP-9, dan dikosongkan saat faktur pembelian dibatalkan, U-FP-13).
 - Mengubah jurnal, buku besar, proyeksi saldo, atau penutupan periode.
-- Menghapus `TaxInvoiceSerialAllocator` atau pengaturan rentang nomor (dibiarkan; keputusan terpisah bila ingin dihapus atau disembunyikan).
+- Menghapus `TaxInvoiceSerialAllocator` atau pengaturan rentang nomor (kode, kolom, dan data dibiarkan; sejak 18 Desember 2026 setelan rentang nomor DISEMBUNYIKAN dari UI Finance Settings, keputusan pemilik produk).
 
 ## Glossary
 
@@ -214,13 +214,13 @@ Tidak ada (U-FP-1 sampai U-FP-19 sudah diputuskan).
 ## Catatan deploy
 
 - Izin baru (`issue_tax_invoice`, `record_tax_invoice`) perlu diberikan ke peran yang membutuhkan; periksa saat implementasi apakah peran bawaan mendapatkannya otomatis.
-- Rentang nomor di Finances Settings tidak lagi diperlukan untuk aksi ini (U-FP-2).
+- Rentang nomor di Finances Settings tidak lagi diperlukan untuk aksi ini (U-FP-2); sejak 18 Desember 2026 tab "Faktur Pajak" (rentang nomor) dihapus dari UI Finance Settings (pemilik produk menyetujui; kode, kolom, dan data tetap).
 
 ## Keputusan teknis implementasi tahap A (11 Desember 2026): butir 1 sampai 4 DIPUTUSKAN 12 Desember 2026; butir 5 menunggu konfirmasi pemilik produk
 
 Spek diam atau ambigu pada butir berikut; implementasi memilih perilaku teraman. **Butir 1 sampai 4 diputuskan pemilik produk 12 Desember 2026 (jawaban langsung di chat, disetujui pemilik produk) dan berlaku sebagai final; alasan: pilihan teraman bila spek diam atau ambigu. Perubahannya kelak mengikuti prosedur perubahan keputusan biasa.** Butir 5 belum termasuk keputusan 12 Desember 2026 dan tetap menunggu konfirmasi.
 
-1. Data lama (nomor di kolom faktur tanpa baris riwayat, mis. dari `assignTaxInvoice`): aksi catat ditolak sebagai "sudah tercatat"; aksi batal dan pengganti ditolak dengan pesan data lama (`no_history`). Tidak ada adopsi otomatis.
+1. Data lama (nomor di kolom faktur tanpa baris riwayat, mis. dari `assignTaxInvoice`): aksi catat ditolak sebagai "sudah tercatat"; aksi batal dan pengganti ditolak dengan pesan data lama (`no_history`). Tidak ada adopsi otomatis. Nomor lama bertitik, strip, atau spasi dirapikan menjadi angka saja oleh perintah satu kali `php artisan finance:normalize-tax-invoice-serials` (keputusan pemilik produk 18 Desember 2026; bawaan hanya laporan, `--force` menulis, baris yang bentrok dilewati dan dilaporkan).
 2. Sasaran pengganti pada rantai amend: hanya faktur yang lebih awal di keluarga amend yang sama (akar dan revisi dengan id lebih kecil). Bila lebih dari satu Faktur Pajak aktif ditemukan, ditolak (`ambiguous_target`), tidak menebak.
 3. Kolom uang riwayat (`dpp_amount`, `ppn_amount`) bertipe `double`, sama dengan kolom `tax_invoice_*` pada faktur. Pada faktur, kolom uang tidak boleh null: "kosong" berarti 0, sedangkan kode, nomor, dan tanggal null.
 4. Faktur Pajak Masukan: tanggal tidak dibatasi bawah (hanya tidak boleh sesudah hari ini menurut zona waktu perusahaan) dan tidak ada aturan PPN nol hanya untuk kode 07/08 (aturan itu hanya untuk keluaran).
