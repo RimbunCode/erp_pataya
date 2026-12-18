@@ -86,6 +86,23 @@ class CommandBranchScope {
     }
 
     /**
+     * Dari kumpulan id satu model, yang boleh dilihat pengguna saat ini menurut aturan daftar (urutan masukan dijaga).
+     * Model tanpa kolom cabang tidak disaring.
+     *
+     * @param  class-string<EloquentModel>  $class
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function visibleDocumentIds(string $class, array $ids): array {
+        if ($ids === [] || ! $this->isGuarded($class)) {
+            return $ids;
+        }
+        $visible = array_flip($this->visibleIds($class, $ids, true));
+
+        return array_values(array_filter($ids, fn (string $id): bool => isset($visible[$id])));
+    }
+
+    /**
      * Apakah satu baris indeks command boleh dilihat pengguna saat ini menurut aturan daftar.
      */
     public function canSee(Command $command): bool {

@@ -13,6 +13,7 @@ use App\Models\Finances\FiscalYear;
 use App\Models\Finances\PeriodCloseRun;
 use App\Models\Finances\PeriodCloseRunItem;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Closing\PeriodCloseDetailScope;
 use App\Services\Finances\Closing\PeriodCloseService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Database\Eloquent\Collection;
@@ -63,9 +64,9 @@ class PeriodCloseController extends Controller {
     protected function enforcePermission(string $method) {
         return match ($method) {
             'runChecks', 'softClose', 'hardClose' => 'close_period',
-            'reopen'                              => 'reopen_period',
-            'overrideWarning'                     => 'override_close_warning',
-            default                               => parent::enforcePermission($method),
+            'reopen'          => 'reopen_period',
+            'overrideWarning' => 'override_close_warning',
+            default           => parent::enforcePermission($method),
         };
     }
 
@@ -286,7 +287,7 @@ class PeriodCloseController extends Controller {
             'overridden'      => (bool) $item->overridden,
             'override_reason' => $item->override_reason,
             'overridden_by'   => $item->overriddenBy?->name,
-            'details'         => $this->safeDetails($details),
+            'details'         => $this->safeDetails(app(PeriodCloseDetailScope::class)->filter($item->check_key, $details)),
             'links'           => $this->resolveLinks($links),
             'hint'            => $item->status === PeriodCloseRun::STATUS_PASS ? null : $this->hint($item->check_key),
         ];
