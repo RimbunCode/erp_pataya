@@ -105,7 +105,8 @@ class CountrySeeder extends Seeder {
                 $ianaNames = array_merge($ianaNames, $timezoneMap[$offset] ?? []);
             }
 
-            Country::updateOrCreate(['code' => $code], [
+            // Data referensi "buat bila belum ada": negara dan mata uang yang sudah ada tidak ditimpa (penyesuaian admin tetap).
+            Country::firstOrCreate(['code' => $code], [
                 'name'      => $country['names']['common'] ?? $code,
                 'lang_code' => $country['languages'][0]['bcp47'] ?? null,
                 'url_flag'  => $country['flag']['url_svg'] ?? null,
@@ -137,7 +138,7 @@ class CountrySeeder extends Seeder {
         }
 
         foreach ($currencies as $currency) {
-            Currency::updateOrCreate(['code' => $currency['code']], $currency);
+            Currency::firstOrCreate(['code' => $currency['code']], $currency);
         }
 
         $this->command->info('Seeded ' . count($countries) . ' countries and ' . count($currencies) . ' currencies.');

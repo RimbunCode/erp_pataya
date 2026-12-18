@@ -270,14 +270,15 @@ class FinanceBranchLimitsTest extends TestCase {
 
     /**
      * Pengguna berbatas: dengan cabang sendiri terpilih, pembacaan faktur cabang B sudah tersaring global scope cabang
-     * sesi, jadi formulirnya kosong (200) dan isinya tidak pernah muncul.
+     * sesi, jadi dijawab 404 seperti faktur yang tidak ada dan isinya tidak pernah muncul.
      */
     public function test_return_form_of_an_invoice_in_another_branch_never_exposes_its_content(): void {
         $sales    = $this->http($this->limited, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"));
         $purchase = $this->http($this->limited, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"));
 
-        $this->assertSame(200, $sales->getStatusCode());
-        $this->assertSame(200, $purchase->getStatusCode());
+        // Jawaban sama dengan faktur yang tidak ada: 404 seragam (R-M1, 17 Desember 2026).
+        $this->assertSame(404, $sales->getStatusCode());
+        $this->assertSame(404, $purchase->getStatusCode());
         $this->assertStringNotContainsString($this->salesB->code, (string) $sales->getContent());
         $this->assertStringNotContainsString($this->purchaseB->code, (string) $purchase->getContent());
     }

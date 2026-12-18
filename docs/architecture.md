@@ -298,7 +298,7 @@ Custom macro di `routes/web.php` yang generate routes standar per resource:
 Route::resourceDetail('salesOrder', SalesOrderController::class, isSubmmitable: true);
 ```
 
-Menghasilkan routes: `index`, `store`, `create`, `show`, `update`, `destroy`, `addComment`, `removeComment`, `addTag`, `removeTag`, `addFile`, `removeFile`.
+Menghasilkan routes: `index`, `store`, `create`, `show`, `update`, `destroy`, `addComment`, `removeComment`, `addTag`, `removeTag`, `addFile`, `removeFile`. Aksi tambah (komentar, tag, lampiran, penugasan) memakai izin `read`; aksi lepas (`removeFile`, `removeTag`, `removeAssignee`) wajib izin `write`.
 
 Jika `isSubmmitable: true`, tambahan: `submit`, `cancel`, `amend`, `createPrintTemplate`, `print`.
 

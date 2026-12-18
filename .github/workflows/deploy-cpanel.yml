@@ -24,6 +24,14 @@ jobs:
       (github.event_name == 'pull_request' && github.event.pull_request.merged == true && !contains(github.event.pull_request.labels.*.name, 'skip-deploy')) ||
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch'
+    # Satu deploy per lingkungan pada satu waktu; deploy berikutnya menunggu, tidak membatalkan yang berjalan.
+    # Catatan: GitHub hanya menyimpan SATU run yang menunggu per group; run menunggu yang lama diganti yang terbaru
+    # (aman, karena tiap run membangun dari commitnya sendiri dan rilis terbaru mencakup yang lama).
+    # Secret SSH_PATH environment staging dan production HARUS berbeda (tmp/release.tar.gz dipakai bersama per SSH_PATH).
+    # Di tingkat job (bukan workflow) supaya run yang dilewati label skip-deploy tidak menggantikan deploy yang menunggu.
+    concurrency:
+      group: deploy-${{ github.event_name == 'push' && 'production' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment || 'staging') }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: ${{ github.event_name == 'push' && 'production' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment || 'staging') }}
 

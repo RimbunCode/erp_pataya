@@ -18,4 +18,7 @@ return [
         'posted_at'          => 'Posted At',
         'created_at'         => 'Created At',
     ],
+    'safe_error' => [
+        'database' => 'A database error occurred while posting. See the application log for details.',
+    ],
 ];

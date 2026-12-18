@@ -143,7 +143,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
 
         $row->status      = FormStatus::FAILED->value;
         $row->retry_count = $row->exists ? ((int) $row->retry_count) + 1 : 1;
-        $row->last_error  = $e->getMessage();
+        $row->last_error  = GlPostingStatus::safeError($e);
         $row->save();
     }
 }

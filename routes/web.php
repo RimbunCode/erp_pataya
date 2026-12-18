@@ -478,7 +478,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     // / Report Group
     // Laporan masalah dari banner ketidakcocokan KPI (bukan Ticket di menu Helpdesk)
     Route::prefix('/reports')->group(function () {
-        Route::post('/issues', [ReportIssueController::class, 'store'])->name('reports.issues.store');
+        Route::post('/issues', [ReportIssueController::class, 'store'])->middleware('throttle:10,1')->name('reports.issues.store');
         Route::get('/stock-balance', [StockBalanceReportController::class, 'index'])->name('reports.stockBalance');
         Route::get('/stock-mutation', [StockMutationReportController::class, 'index'])->name('reports.stockMutation');
         Route::get('/sales', [SalesReportController::class, 'index'])->name('reports.sales');

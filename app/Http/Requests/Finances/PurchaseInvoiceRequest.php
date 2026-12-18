@@ -8,6 +8,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Finances\Tax;
@@ -15,7 +16,11 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrderItem;
 use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
@@ -26,9 +31,27 @@ use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class PurchaseInvoiceRequest extends BaseFormRequest {
+    /**
+     * Jenis sumber baris yang boleh dirujuk lewat `referenceable` (daftar putih; jenis lain ditolak).
+     *
+     * @var list<class-string>
+     */
+    public const REFERENCEABLE_TYPES = [
+        PurchaseOrderItem::class,
+        PurchaseReceiptItem::class,
+        PurchaseRequestItem::class,
+        WorkOrderItem::class,
+        AssetServiceConsumedItem::class,
+        // Baris PO hasil prefill Item Request merujuk sumber penjualan/internal (ItemRequestService::buildPrefillItem) dan
+        // ikut tersalin ke faktur lewat `...$item->toArray()`.
+        SalesOrderItem::class,
+        InternalOrderItem::class,
+    ];
+
     use ValidatesDerivedBranch;
 
     /**
@@ -58,7 +81,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'items.*.item.id'                  => ['nullable', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'                   => ['nullable'],
             'items.*.description'              => ['nullable', 'string'],
-            'items.*.referenceable_type'       => ['nullable', 'string'],
+            'items.*.referenceable_type'       => ['nullable', 'string', Rule::in(self::REFERENCEABLE_TYPES)],
             'items.*.referenceable_id'         => ['nullable', 'string'],
             'items.*.quantity'                 => ['required', 'numeric', 'min:1'],
             'items.*.unit.id'                  => ['required', new ExistsExcludingTrashed('item_units')],

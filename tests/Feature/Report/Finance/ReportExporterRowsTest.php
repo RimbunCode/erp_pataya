@@ -46,4 +46,19 @@ class ReportExporterRowsTest extends TestCase {
 
         $this->assertStringContainsString('1251.10', app(ReportExporter::class)->csv($this->definition(), [], [], $rows));
     }
+
+    /** Teks pengguna yang diawali karakter rumus dinetralkan di CSV; angka negatif asli tetap angka. */
+    public function test_csv_neutralizes_formula_like_text_but_keeps_negative_numbers(): void {
+        $rows = collect([
+            (object) ['number' => '=1+1', 'name' => '@kolom', 'amount' => '-1500'],
+            (object) ['number' => '+cmd', 'name' => "\tsel", 'amount' => -20.5],
+            (object) ['number' => '-teks', 'name' => 'Biasa', 'amount' => '-3.25'],
+        ]);
+
+        $csv = app(ReportExporter::class)->csv($this->definition(), [], [], $rows);
+
+        $this->assertStringContainsString("'=1+1,'@kolom,-1500", $csv);
+        $this->assertStringContainsString("'+cmd,\"'\tsel\",-20.50", $csv);
+        $this->assertStringContainsString("'-teks,Biasa,-3.25", $csv);
+    }
 }

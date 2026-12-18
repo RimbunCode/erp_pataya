@@ -4,13 +4,16 @@ namespace Tests\Feature\Core;
 
 use App\Enums\DeskType;
 use App\Enums\Permission as PermissionEnum;
+use App\Http\Middleware\AppMiddleware;
 use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\Core\Desk;
+use App\Models\Finances\FiscalPeriod;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +158,78 @@ class AppMiddlewareSharedPropsTest extends TestCase {
         $this->assertArrayHasKey('permissions', $second['props'], 'permission berubah => dikirim ulang');
         $this->assertArrayNotHasKey('branchSettings', $second['props'], 'cabang tak berubah => tak dikirim ulang');
         $this->assertNotSame($this->keysOf($first, 'permissions'), $this->keysOf($second, 'permissions'));
+    }
+
+    /** Peran dengan izin penutupan periode, terpasang pada pengguna. */
+    private function attachClosingRole(User $user): Role {
+        $role = Role::create(['name' => 'role-' . uniqid()]);
+        $user->roles()->attach($role->id);
+        $permission = Permission::create([
+            'name'        => 'Close ' . uniqid(),
+            'model'       => FiscalPeriod::class,
+            'module'      => 'Test',
+            'permissions' => ['close_period'],
+        ]);
+        RolePermission::create([
+            'role_id'       => $role->id,
+            'permission_id' => $permission->id,
+            'model'         => FiscalPeriod::class,
+            'module'        => 'Test',
+            'name'          => 'Close',
+            'level'         => 0,
+            'only_creator'  => false,
+            'permissions'   => ['close_period' => true],
+        ]);
+
+        return $role;
+    }
+
+    public function test_soft_deleted_role_no_longer_grants_permissions(): void {
+        [$user] = $this->userWithTwoBranches();
+        $role   = $this->attachClosingRole($user);
+        $svc    = app(FiscalPeriodService::class);
+
+        $this->assertTrue($svc->userHolds($user, 'close_period'));
+
+        $role->delete();
+
+        $this->assertFalse($svc->userHolds($user, 'close_period'));
+        $this->assertArrayNotHasKey(FiscalPeriod::class, AppMiddleware::resolvePermissionsFor($user->id));
+    }
+
+    public function test_disabled_role_no_longer_grants_permissions(): void {
+        [$user] = $this->userWithTwoBranches();
+        $role   = $this->attachClosingRole($user);
+
+        $role->update(['is_disabled' => true]);
+
+        $this->assertFalse(app(FiscalPeriodService::class)->userHolds($user, 'close_period'));
+    }
+
+    public function test_disabling_a_role_resends_permissions_to_active_session(): void {
+        [$user]  = $this->userWithTwoBranches();
+        $role    = $this->attachClosingRole($user);
+        $version = $this->version($user);
+        $first   = $this->visit($user, $version);
+
+        $role->update(['is_disabled' => true]);
+
+        $second = $this->visit($user, $version, $this->allKeys($first));
+        $this->assertArrayHasKey('permissions', $second['props']);
+        $this->assertArrayNotHasKey(FiscalPeriod::class, $second['props']['permissions']);
+    }
+
+    public function test_soft_deleting_a_role_resends_permissions_to_active_session(): void {
+        [$user]  = $this->userWithTwoBranches();
+        $role    = $this->attachClosingRole($user);
+        $version = $this->version($user);
+        $first   = $this->visit($user, $version);
+
+        $role->delete();
+
+        $second = $this->visit($user, $version, $this->allKeys($first));
+        $this->assertArrayHasKey('permissions', $second['props']);
+        $this->assertArrayNotHasKey(FiscalPeriod::class, $second['props']['permissions']);
     }
 
     public function test_switching_current_branch_resends_branch_settings(): void {

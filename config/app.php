@@ -132,6 +132,18 @@ return [
     |
     */
 
+    /*
+    | Sandi akun StagingRoleSeeder (opsional). Kosong: sandi acak dicetak sekali ke konsol.
+    */
+
+    'staging_seed_password' => env('STAGING_SEED_PASSWORD'),
+
+    /*
+     * Sandi awal akun `admin` di lingkungan non-lokal (minimal 12 karakter). Bila kosong, sandi dibuat acak dan tidak
+     * ditampilkan; atur lewat `php artisan users:set-password admin`.
+     */
+    'admin_initial_password' => env('ADMIN_INITIAL_PASSWORD'),
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store'  => env('APP_MAINTENANCE_STORE', 'database'),

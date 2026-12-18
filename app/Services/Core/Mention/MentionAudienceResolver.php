@@ -87,6 +87,7 @@ class MentionAudienceResolver {
             ->where('role_permissions.model', $modelClass)
             ->where('role_permissions.level', 0)
             ->where('roles.is_disabled', false)
+            ->whereNull('roles.deleted_at')
             ->get(['user_role.user_id', 'role_permissions.only_creator', 'role_permissions.permissions']);
 
         // userId => ['all' => ada entry read non-only_creator, 'own' => ada entry read only_creator]

@@ -12,6 +12,20 @@ RELEASES=$DIR/releases
 CURRENT=$DIR/current
 SHARED=$DIR/shared
 
+# 0. Cegah dua deploy lingkungan yang sama berjalan bersamaan (seeder "buat bila belum ada" tanpa unique index bisa
+# menghasilkan duplikat bila berbarengan). Dilewati (dengan peringatan) bila flock tidak tersedia. fd 9 diwarisi proses anak;
+# aman selama skrip tidak meluncurkan proses latar berumur panjang (kunci dilepas otomatis saat skrip keluar).
+if command -v flock > /dev/null 2>&1; then
+  mkdir -p "$DIR"
+  exec 9> "$DIR/.deploy.lock"
+  if ! flock -n 9; then
+    echo "❌ Deploy lain sedang berjalan, dibatalkan"
+    exit 1
+  fi
+else
+  echo "⚠️ flock tidak tersedia: deploy bersamaan tidak dicegah di server ini (hanya workflow GitHub yang membatasi)"
+fi
+
 # 1. Pengecekan file source
 if [ ! -f "$TEMP/release.tar.gz" ]; then
   echo "❌ Error: $TEMP/release.tar.gz tidak ditemukan!"
@@ -20,7 +34,8 @@ fi
 
 mkdir -p "$RELEASES"
 
-PREVIOUS=$(readlink -f "$CURRENT" 2>/dev/null || echo "")
+# `readlink -f` mengembalikan path walau symlink belum ada, jadi pastikan `current` benar-benar symlink.
+PREVIOUS=$([ -L "$CURRENT" ] && readlink -f "$CURRENT" 2>/dev/null || echo "")
 
 RELEASE_NAME=$(stat -c %Y "$TEMP/release.tar.gz")
 NEW_RELEASE="$RELEASES/$RELEASE_NAME"
@@ -55,16 +70,28 @@ composer install --no-dev --optimize-autoloader
 composer dump-autoload -o
 
 # 6. Database & Cache
-# Deteksi apakah ini deploy pertama berdasarkan ada tidaknya riwayat release sebelumnya
-if [ -z "$PREVIOUS" ]; then
-  echo "🌱 First deployment detected! Running migrations with seeds..."
-  php artisan migrate --force
+# Migrasi dijalankan lebih dulu. Seed penuh HANYA dipicu oleh `deploy:is-fresh-database` (database tanpa baris users, kode
+# keluar 0). `$PREVIOUS` tidak ikut menentukan: dipakai hanya untuk rollback health check. Dengan begitu percobaan ulang
+# deploy pertama yang gagal, atau `current` berupa direktori nyata, tidak menjalankan seed penuh pada database berisi.
+# Bila command itu gagal atau melempar galat (kode keluar bukan 0), skrip jatuh ke jalur aman: seeder per kelas saja.
+echo "🔄 Running migrations..."
+php artisan migrate --force
+
+if php artisan deploy:is-fresh-database --quiet; then
+  echo "🌱 Fresh database detected! Running full seed..."
+  php artisan db:seed --force
 else
-  echo "🔄 Running migrations..."
-  php artisan migrate --force
+  # Deploy berikutnya TIDAK menjalankan seed penuh: seed penuh bisa menimpa pengetatan akses atau data yang diubah admin.
+  # Hanya seeder per kelas yang bersifat "buat bila belum ada" (tidak menimpa yang sudah ada), urut seperti DatabaseSeeder.
+  # CountrySeeder sengaja TIDAK di sini: butuh API eksternal dan jarang berubah; jalankan manual bila perlu.
+  for SEEDER in \
+    ErrorLensConfigurationSeeder PermissionSeeder UnitSeeder PreferenceSeeder AdministratorSeeder \
+    ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder AccountSeeder TaxSeeder DeskSeeder \
+    QuotationSectionTemplateSeeder QuotationPrintTemplateSeeder StandardPrintTemplateSeeder; do
+    php artisan db:seed --class="$SEEDER" --force
+  done
 fi
 
-php artisan db:seed --force
 php artisan optimize:clear
 php artisan optimize
 php artisan model:cache --strict

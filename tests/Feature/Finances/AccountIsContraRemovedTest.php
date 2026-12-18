@@ -100,12 +100,22 @@ class AccountIsContraRemovedTest extends TestCase {
      * @return array<string, array<string, array{model: class-string, level: int, only_creator: bool, permissions: array<string, bool>}[]>>
      */
     private function createPermissions(): array {
-        return [SalesInvoice::class => [[[
-            'model'        => SalesInvoice::class,
-            'level'        => 0,
-            'only_creator' => false,
-            'permissions'  => ['create' => true],
-        ]]]];
+        // Halaman "buat dari dokumen sumber" kini juga memeriksa izin atas sumbernya (A-3, 17 Desember 2026): `read`
+        // untuk faktur yang diretur dan `select` untuk Sales Order.
+        return [
+            SalesInvoice::class => [[[
+                'model'        => SalesInvoice::class,
+                'level'        => 0,
+                'only_creator' => false,
+                'permissions'  => ['create' => true, 'read' => true],
+            ]]],
+            SalesOrder::class => [[[
+                'model'        => SalesOrder::class,
+                'level'        => 0,
+                'only_creator' => false,
+                'permissions'  => ['select' => true],
+            ]]],
+        ];
     }
 
     #[Test]
@@ -221,7 +231,9 @@ class AccountIsContraRemovedTest extends TestCase {
     public function sales_invoice_create_from_sales_order_has_no_account_defaults(): void {
         $this->seed(AccountSeeder::class);
 
-        $user  = User::factory()->create();
+        $user = User::factory()->create();
+        // Pengguna cabang utama: halaman buat dari dokumen finance berbatas cabang menolak pengguna tanpa cabang (A-3).
+        $user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $order = $this->createSalesOrder();
 
         $this->actingAs($user)

@@ -25,6 +25,7 @@ class PaymentSchedulesRules {
             'payment_schedules.*.discount' => [
                 'nullable',
                 'numeric',
+                'min:0',
                 'required_with:payment_schedules.*.discount_type',
             ],
             'payment_schedules.*.discount_date' => [
@@ -33,7 +34,7 @@ class PaymentSchedulesRules {
                 'required_with:payment_schedules.*.discount',
             ],
             'payment_schedules.*.description'     => ['nullable', 'string'],
-            'payment_schedules.*.invoice_portion' => ['required', 'numeric'],
+            'payment_schedules.*.invoice_portion' => ['required', 'numeric', 'min:0', 'max:100'],
         ];
     }
 }

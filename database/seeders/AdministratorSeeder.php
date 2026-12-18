@@ -8,13 +8,14 @@ use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
-use App\Utils;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdministratorSeeder extends Seeder {
+    public const MIN_INITIAL_PASSWORD_LENGTH = 12;
+
     /**
      * Run the database seeds.
      */
@@ -31,8 +32,19 @@ class AdministratorSeeder extends Seeder {
                 ->orderBy('name')
                 ->get();
 
-            $passwordAdmin = config('app.debug') ? 'admin' : Utils::generateRandom(10, true);
-            $adminUser     = User::withoutGlobalScope('exclude_example_data')
+            // Lingkungan lokal atau testing (BUKAN sekadar APP_DEBUG, yang kadang dinyalakan sementara di server): sandi tetap
+            // `admin` untuk pengujian. Lingkungan lain: sandi dari env `ADMIN_INITIAL_PASSWORD`
+            // (config `app.admin_initial_password`, minimal 12 karakter) atau acak. Sandi TIDAK PERNAH dicetak, supaya tidak
+            // masuk log CI/Actions; operator mengatur sandi lewat `php artisan users:set-password admin`.
+            $configuredPassword = (string) config('app.admin_initial_password');
+            $isLocal            = app()->environment('local', 'testing');
+            $useConfigured      = ! $isLocal && mb_strlen($configuredPassword) >= self::MIN_INITIAL_PASSWORD_LENGTH;
+            $passwordAdmin      = $isLocal
+                ? 'admin'
+                : ($useConfigured ? $configuredPassword : Str::password(32));
+            // Akun admin yang sengaja dihapus (soft delete) tidak dibuat ulang dan sandi baru tidak dicetak.
+            $adminDeleted = User::withoutGlobalScope('exclude_example_data')->onlyTrashed()->where('username', 'admin')->exists();
+            $adminUser    = $adminDeleted ? null : User::withoutGlobalScope('exclude_example_data')
                 ->firstOrCreate(
                     ['username' => 'admin'],
                     [
@@ -45,33 +57,46 @@ class AdministratorSeeder extends Seeder {
                         'status'            => FormStatus::ACTIVE,
                     ],
                 );
-            $adminUser->update([
-                'default_branch_id' => $defaultBranch->id,
-                'status'            => FormStatus::ACTIVE,
-            ]);
+            // Seeder ini "buat bila belum ada": akun, peran, dan aturan izin yang sudah ada TIDAK ditimpa, supaya pengetatan
+            // akses oleh admin (akun dinonaktifkan, peran dinonaktifkan atau dihapus, aturan izin diubah) tidak batal saat
+            // seeder dijalankan ulang (pengetatan akses, 17 Desember 2026).
+            if ($adminUser?->wasRecentlyCreated) {
+                $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
+                if (! $isLocal) {
+                    // Tanpa nilai sandi: hanya sumbernya.
+                    if (! $useConfigured && $configuredPassword !== '') {
+                        $this->command?->warn('ADMIN_INITIAL_PASSWORD diabaikan karena kurang dari ' . self::MIN_INITIAL_PASSWORD_LENGTH . ' karakter.');
+                    }
+                    $this->command?->warn($useConfigured
+                        ? 'Akun admin dibuat dengan sandi dari ADMIN_INITIAL_PASSWORD. Ganti sandi setelah login pertama, lalu hapus variabel itu dari .env server dan jalankan php artisan optimize.'
+                        : 'Akun admin dibuat dengan sandi acak yang tidak ditampilkan. Atur sandi di server: php artisan users:set-password admin');
+                }
+            }
 
-            $roleIds = [];
+            $newRoleIds = [];
             foreach ($this->defaultRoles() as $roleDefinition) {
                 $normalizedRoleDefinition = $this->normalizeRoleDefinition($roleDefinition);
 
-                $role = Role::updateOrCreate(
-                    ['name' => $normalizedRoleDefinition['name']],
-                    [
+                $role = Role::withTrashed()->where('name', $normalizedRoleDefinition['name'])->first();
+                if ($role?->trashed()) {
+                    // Peran bawaan yang sengaja dihapus admin tidak dihidupkan lagi.
+                    continue;
+                }
+                if ($role === null) {
+                    $role = Role::create([
+                        'name'        => $normalizedRoleDefinition['name'],
                         'description' => $normalizedRoleDefinition['description'],
                         'is_disabled' => $normalizedRoleDefinition['is_disabled'] ?? false,
-                    ],
-                );
-                $roleIds[] = $role->id;
+                    ]);
+                    $newRoleIds[] = $role->id;
+                }
 
                 $permissionPayloads = $this->buildRolePermissionPayloads($permissions, $normalizedRoleDefinition);
-                $this->syncRolePermissions($role, $permissionPayloads);
+                $this->addMissingRolePermissions($role, $permissionPayloads);
             }
 
-            $adminUser->roles()->sync($roleIds);
-            $adminUser->branches()->syncWithoutDetaching([$defaultBranch->id]);
-            if (! config('app.debug')) {
-                print_r("\e[93m  Admin Password: {$passwordAdmin} \e[39m" . \PHP_EOL);
-            }
+            // Hanya peran yang baru dibuat yang dipasang ke admin; peran lama yang dicabut dari admin tidak dipasang lagi.
+            $adminUser?->roles()->syncWithoutDetaching($newRoleIds);
         });
     }
 
@@ -512,29 +537,43 @@ class AdministratorSeeder extends Seeder {
         return $payload['permission_id'] . '|' . $payload['level'] . '|' . ($payload['only_creator'] ? '1' : '0');
     }
 
-    private function syncRolePermissions(Role $role, Collection $permissionPayloads): void {
-        $targetKeys = $permissionPayloads->keys()->flip();
+    /**
+     * Menambah aturan izin yang belum pernah ada pada peran (termasuk yang sudah dihapus lunak). Aturan yang sudah ada
+     * tidak diubah atau dihapus, kecuali kunci aksi BARU (mis. aksi yang ditambah rilis pada model lama) yang belum ada
+     * di JSON `permissions`: kunci itu ditambahkan dengan nilai profil seeder. Kunci yang sudah ada (true atau false
+     * hasil pengaturan admin) tidak diubah, dan aturan yang dicabut admin tidak dihidupkan lagi.
+     */
+    private function addMissingRolePermissions(Role $role, Collection $permissionPayloads): void {
+        $existingRules = RolePermission::withTrashed()
+            ->where('role_id', $role->id)
+            // Baris hidup terakhir, supaya menang atas baris terhapus berkunci sama pada keyBy.
+            ->orderByRaw('(deleted_at is null) asc')
+            ->get()
+            ->keyBy(fn (RolePermission $rolePermission): string => $this->permissionPayloadKey(
+                $rolePermission->only(['permission_id', 'level', 'only_creator']),
+            ));
 
-        $rulesToDelete = $role->rules()
-            ->get(['id', 'permission_id', 'level', 'only_creator'])
-            ->filter(function (RolePermission $rolePermission) use ($targetKeys): bool {
-                $payloadKey = $this->permissionPayloadKey($rolePermission->toArray());
+        foreach ($permissionPayloads as $key => $payload) {
+            $existing = $existingRules->get($key);
+            if ($existing !== null) {
+                if ($existing->trashed()) {
+                    continue;
+                }
 
-                return ! $targetKeys->has($payloadKey);
-            })
-            ->pluck('id');
+                $current = (array) $existing->permissions;
+                $missing = array_diff_key($payload['permissions'], $current);
+                if ($missing !== []) {
+                    $existing->update(['permissions' => [...$current, ...$missing]]);
+                }
 
-        if ($rulesToDelete->isNotEmpty()) {
-            RolePermission::query()->whereIn('id', $rulesToDelete->all())->delete();
-        }
+                continue;
+            }
 
-        foreach ($permissionPayloads as $payload) {
-            RolePermission::updateOrCreate([
+            RolePermission::create([
                 'role_id'       => $role->id,
                 'permission_id' => $payload['permission_id'],
                 'level'         => $payload['level'],
                 'only_creator'  => $payload['only_creator'],
-            ], [
                 'name'          => $payload['name'],
                 'module'        => $payload['module'],
                 'model'         => $payload['model'],

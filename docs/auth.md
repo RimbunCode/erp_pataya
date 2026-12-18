@@ -71,7 +71,7 @@ if ($permissions === null || $permissionsVersion !== $latestVersion) {
 }
 ```
 
-Version hash terdiri dari: jumlah permissions, jumlah roles, timestamp update terakhir.
+Version hash terdiri dari: jumlah permission dan peran aktif, timestamp update terakhir permission, penugasan peran, dan status peran. Peran yang dinonaktifkan atau dihapus (soft delete) tidak memberi izin dan mengubah versi, sehingga sesi aktif memuat ulang izinnya (17 Desember 2026).
 
 ---
 

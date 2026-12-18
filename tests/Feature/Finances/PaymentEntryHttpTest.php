@@ -84,6 +84,9 @@ class PaymentEntryHttpTest extends TestCase {
                         ],
                     ],
                 ],
+                // Halaman buat-dari-faktur hanya memuat faktur yang boleh dibaca pengguna (pengetatan akses, 17 Desember 2026).
+                SalesInvoice::class    => [0 => [['model' => SalesInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]],
+                PurchaseInvoice::class => [0 => [['model' => PurchaseInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]],
             ],
             'permissions_version' => '0|0|0|0',
             'currentBranch'       => null,

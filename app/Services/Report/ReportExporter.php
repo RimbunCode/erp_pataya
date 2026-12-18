@@ -3,6 +3,7 @@
 namespace App\Services\Report;
 
 use App\Models\Model;
+use App\Services\Report\Export\ExportText;
 use App\Services\Report\Export\ExportValue;
 use App\Services\Report\Export\TemporaryExportFile;
 use Dompdf\Dompdf;
@@ -156,7 +157,13 @@ final class ReportExporter {
             return $csv ? number_format((float) $value, 2, '.', '') : $this->number((float) $value);
         }
 
-        return (string) $value;
+        $text = (string) $value;
+        // CSV: teks bukan angka yang diawali karakter rumus dinetralkan (aturan sama dengan ExportText); angka (termasuk negatif) tetap.
+        if ($csv && ! is_numeric($text)) {
+            return (new ExportText($text))->forExport(true);
+        }
+
+        return $text;
     }
 
     private function number(float $value): string {

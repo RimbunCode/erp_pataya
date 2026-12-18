@@ -146,21 +146,34 @@ class AppMiddleware extends Middleware {
             ->toArray();
     }
 
+    /**
+     * Versi izin pengguna. Ikut berubah saat peran dinonaktifkan, dihapus lunak, atau diubah,
+     * sehingga sesi aktif memuat ulang izin (hitungan hanya menghitung peran aktif).
+     */
     private function resolvePermissionsVersion(string $userId): string {
         $permissions = RolePermission::query()
             ->join('user_role', 'user_role.role_id', '=', 'role_permissions.role_id')
+            ->join('roles', 'roles.id', '=', 'user_role.role_id')
             ->where('user_role.user_id', $userId)
-            ->selectRaw('COUNT(role_permissions.id) as permission_count')
-            ->selectRaw('COUNT(DISTINCT user_role.role_id) as role_count')
+            ->selectRaw('COUNT(CASE WHEN roles.is_disabled = 0 AND roles.deleted_at IS NULL THEN role_permissions.id END) as permission_count')
+            ->selectRaw('COUNT(DISTINCT CASE WHEN roles.is_disabled = 0 AND roles.deleted_at IS NULL THEN user_role.role_id END) as role_count')
             ->selectRaw('MAX(role_permissions.updated_at) as max_permission_updated_at')
             ->selectRaw('MAX(user_role.updated_at) as max_user_role_updated_at')
+            ->selectRaw('MAX(roles.updated_at) as max_role_updated_at')
+            ->selectRaw('MAX(roles.deleted_at) as max_role_deleted_at')
             ->first();
 
-        return implode('|', [
+        $parts = [
             (string) ($permissions?->permission_count ?? 0),
             (string) ($permissions?->role_count ?? 0),
             (string) ($permissions?->max_permission_updated_at ?? '0'),
             (string) ($permissions?->max_user_role_updated_at ?? '0'),
-        ]);
+        ];
+        // Penanda status peran hanya ditambahkan bila pengguna punya baris peran, agar pengguna tanpa peran tetap '0|0|0|0'.
+        if ($permissions?->max_role_updated_at !== null) {
+            $parts[] = (string) $permissions->max_role_updated_at . '/' . (string) ($permissions->max_role_deleted_at ?? '0');
+        }
+
+        return implode('|', $parts);
     }
 }

@@ -46,7 +46,12 @@ class ReturnRefundTest extends TestCase {
         $permission = ['model' => PaymentEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true]];
 
         return $this
-            ->withSession(['permissions' => [PaymentEntry::class => [0 => [$permission]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->withSession(['permissions' => [
+                PaymentEntry::class => [0 => [$permission]],
+                // Halaman buat-dari-faktur hanya memuat faktur yang boleh dibaca pengguna (pengetatan akses, 17 Desember 2026).
+                SalesInvoice::class    => [0 => [['model' => SalesInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]],
+                PurchaseInvoice::class => [0 => [['model' => PurchaseInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]],
+            ], 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
             ->withCookie('lang', 'en')
             ->actingAs($this->user);
     }

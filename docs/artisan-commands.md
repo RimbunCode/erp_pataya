@@ -8,6 +8,8 @@
   - [make:feature](#makefeature)
   - [commands:index](#commandsindex)
   - [have-transactions:sync](#have-transactionssync)
+  - [users:set-password](#usersset-password)
+  - [deploy:is-fresh-database](#deployis-fresh-database)
   - [make:migrator](#makemigrator)
   - [run-legacy-migration](#run-legacy-migration)
 - [Scheduled Commands](#scheduled-commands)
@@ -183,6 +185,32 @@ References detected: 1847
 
 ---
 
+### users:set-password
+
+**File:** `app/Console/Commands/User/SetUserPasswordCommand.php`
+
+Mengatur sandi pengguna dari terminal server. Dipakai operator setelah deploy pertama bila akun `admin` dibuat dengan
+sandi acak (env `ADMIN_INITIAL_PASSWORD` kosong): seeder tidak pernah mencetak sandi ke log.
+
+```
+php artisan users:set-password {username=admin} {--generate}
+```
+
+- Tanpa opsi: sandi dibaca lewat prompt tersembunyi (minimal 12 karakter, dengan konfirmasi). Butuh terminal interaktif.
+- Sandi harus lolos `Password::min(12)`; sesi aktif pengguna dicabut hanya untuk driver sesi `database` (driver file/redis tidak; aplikasi tidak memakai token Sanctum), dan perubahan dicatat di log tanpa nilai sandi.
+- `--generate`: membuat sandi acak dan menampilkannya sekali di terminal itu. Jangan dijalankan dari pipeline CI karena keluarannya tercatat.
+
+### deploy:is-fresh-database
+
+**File:** `app/Console/Commands/Core/IsFreshDatabaseCommand.php`
+
+Dipakai skrip deploy setelah `migrate`. Kode keluar `0` bila tabel `users` belum ada atau tidak berisi baris apa pun
+(termasuk yang terhapus lunak), `1` bila database sudah dipakai. Menjadi SATU-SATUNYA penentu seed penuh di skrip deploy
+(symlink `current` tidak ikut menentukan, hanya untuk rollback). Bila command gagal atau melempar galat (kode keluar bukan 0),
+skrip jatuh ke jalur aman tanpa seed penuh.
+
+---
+
 ### make:migrator
 
 **File:** `app/Console/Commands/MakeMigratorCommand.php`
@@ -321,7 +349,11 @@ php artisan migrate
 # Rollback migration
 php artisan migrate:rollback
 
-# Seed database
+# Seed database. Skrip deploy menjalankannya penuh hanya bila `deploy:is-fresh-database` sukses (database
+# tanpa pengguna); deploy berikutnya menjalankan daftar seeder per kelas yang "buat bila belum ada"
+# (tidak menimpa data yang diubah admin), kecuali CountrySeeder (manual). Sandi awal admin non-lokal: env
+# ADMIN_INITIAL_PASSWORD (min. 12 karakter) di .env server, atau acak lalu `php artisan users:set-password admin`.
+# Rincian: docs/prd/finance-decision-log.md bagian pengetatan akses 17 Desember 2026.
 php artisan db:seed
 
 # Clear semua cache

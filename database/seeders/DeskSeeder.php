@@ -109,10 +109,12 @@ class DeskSeeder extends Seeder {
         ];
 
         foreach ($defs as $domainValue => $attrs) {
-            $this->desks[$domainValue] = Desk::firstOrCreate(
-                ['domain' => $domainValue, 'type' => DeskType::System->value],
-                $attrs + ['type' => DeskType::System],
-            );
+            // Desk sistem yang sengaja dihapus (soft delete) tidak dibuat ulang; menu baru tetap terpasang ke desk itu
+            // karena kode butuh referensinya, tetapi desk yang terhapus tidak tampil.
+            $this->desks[$domainValue] = Desk::withTrashed()
+                ->where('domain', $domainValue)
+                ->where('type', DeskType::System->value)
+                ->first() ?? Desk::create($attrs + ['type' => DeskType::System]);
         }
     }
 
@@ -146,10 +148,21 @@ class DeskSeeder extends Seeder {
             throw new \RuntimeException("DeskSeeder: url_override '{$urlOverride}' pada MenuItem '{$label}' harus absolute path diawali '/'.");
         }
 
-        $menuItem = MenuItem::updateOrCreate(
-            ['route_name' => $routeName],
+        // "Buat bila belum ada": menu yang sudah ada (atau yang sengaja dihapus admin) tidak diubah, dan
+        // keanggotaan desk-nya tidak ditambah lagi; penyesuaian menu oleh admin tetap setelah deploy.
+        $existing = MenuItem::withTrashed()->where('route_name', $routeName)->first();
+        if ($existing !== null) {
+            return;
+        }
+        // Folder induk yang sengaja dihapus admin: menu baru di dalamnya tidak dibuat (supaya tidak menggantung di folder tersembunyi).
+        if ($group && $this->menuGroups[$group]->trashed()) {
+            return;
+        }
+
+        $menuItem = MenuItem::create(
             [
-                'label' => $label,
+                'route_name' => $routeName,
+                'label'      => $label,
                 // Feedback user: grup di-skip (unwrap jadi flat) kalau cuma
                 // punya 1 child DI DESK TERTENTU (lihat
                 // ResolveActiveDesk::groupByMenuItemParent()) — keanggotaan
@@ -183,16 +196,17 @@ class DeskSeeder extends Seeder {
      * target bagi child-nya lewat parameter $group pada menuItem()).
      */
     private function menuGroup(string $label, string $icon, Domain $domain, ?string $displayLabel = null): void {
-        $this->menuGroups[$label] = MenuItem::updateOrCreate(
-            ['route_name' => '_group.' . \str($label)->slug()],
-            [
+        $routeName = '_group.' . \str($label)->slug();
+        // "Buat bila belum ada": folder yang sudah ada tidak diubah.
+        $this->menuGroups[$label] = MenuItem::withTrashed()->where('route_name', $routeName)->first()
+            ?? MenuItem::create([
+                'route_name'      => $routeName,
                 'label'           => $displayLabel ?? $label,
                 'icon'            => $icon,
                 'model'           => null,
                 'order'           => 0,
                 'primary_desk_id' => $this->desk($domain)->id,
-            ],
-        );
+            ]);
     }
 
     private function seedMenuItems(): void {

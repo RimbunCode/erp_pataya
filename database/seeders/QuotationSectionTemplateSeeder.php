@@ -83,10 +83,12 @@ class QuotationSectionTemplateSeeder extends Seeder {
      */
     public function run(): void {
         foreach ($this->getTemplates() as $template) {
-            QuotationSectionTemplate::updateOrCreate(
-                ['name' => $template['name']],
-                $template,
-            );
+            // "Buat bila belum ada": isi templat yang sudah diubah admin tidak ditimpa, dan templat yang sengaja dihapus
+            // (soft delete) tidak dibuat ulang.
+            if (QuotationSectionTemplate::withTrashed()->where('name', $template['name'])->exists()) {
+                continue;
+            }
+            QuotationSectionTemplate::create($template);
         }
     }
 }

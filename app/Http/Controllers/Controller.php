@@ -170,11 +170,12 @@ abstract class Controller {
                         'editComment',
                         'addTag',
                         'addFile',
-                        'removeFile',
                         'removeComment',
+                        'addAssignee' => 'read',
+                        // Melepas lampiran, tag, dan penugasan mengubah dokumen: wajib izin ubah (pengetatan akses, 17 Desember 2026).
+                        'removeFile',
                         'removeTag',
-                        'addAssignee',
-                        'removeAssignee' => 'read',
+                        'removeAssignee' => 'write',
                         default          => $this->enforcePermission($method),
                     };
                     if ($keyPermission) {

@@ -62,7 +62,7 @@ class PostPurchaseReceiptGeneralLedger implements ShouldQueue {
             ->update([
                 'status'      => FormStatus::FAILED->value,
                 'retry_count' => DB::raw('retry_count + 1'),
-                'last_error'  => $e->getMessage(),
+                'last_error'  => GlPostingStatus::safeError($e),
             ]);
     }
 }
