@@ -23,7 +23,7 @@ class TaxInvoiceAmendTest extends TestCase {
     use BuildsFinanceFixtures, BuildsTaxInvoiceFixtures, RefreshDatabase;
 
     private function serial(int $n): string {
-        return sprintf('010.000-26.%08d', $n);
+        return sprintf('01000026%08d', $n);
     }
 
     protected function setUp(): void {
