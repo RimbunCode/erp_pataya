@@ -8,6 +8,7 @@ use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Pembatasan cabang untuk pencarian command dan daftar "terakhir dibuka" (lanjutan SEC-10, 13 Desember 2026).
@@ -55,6 +56,36 @@ class CommandBranchScope {
     }
 
     /**
+     * Saring tabel dengan pasangan kolom polimorfik (jenis, id) menurut aturan DAFTAR, mis. log aktivitas: baris yang
+     * menunjuk dokumen ber-cabang hanya lolos bila dokumennya terlihat di daftar pengguna. Baris dengan jenis lain atau
+     * tanpa dokumen tidak disaring.
+     *
+     * @param  Builder<EloquentModel>  $builder
+     */
+    public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
+        foreach ($this->guardedModels() as $class) {
+            $idQuery = $this->listingIdQuery($class, true);
+            if ($idQuery === null) {
+                continue;
+            }
+
+            $builder->where(function (Builder $nested) use ($class, $idQuery, $typeColumn, $idColumn): void {
+                $nested->whereNull($typeColumn)
+                    ->orWhere($typeColumn, '!=', $class)
+                    ->orWhereIn($idColumn, $idQuery);
+            });
+        }
+    }
+
+    /**
+     * Apakah dokumen (jenis dan id) boleh dilihat pengguna saat ini menurut aturan daftar. Jenis tanpa kolom cabang atau
+     * tanpa dokumen selalu boleh.
+     */
+    public function canSeeDocument(?string $class, ?string $id): bool {
+        return $this->canSeeReference('record', $class, $id, true);
+    }
+
+    /**
      * Apakah satu baris indeks command boleh dilihat pengguna saat ini menurut aturan daftar.
      */
     public function canSee(Command $command): bool {
@@ -62,12 +93,12 @@ class CommandBranchScope {
             && $this->canSeeReference($command->type, $command->source_model_type, $command->source_model_id);
     }
 
-    private function canSeeReference(?string $type, ?string $class, ?string $id): bool {
+    private function canSeeReference(?string $type, ?string $class, ?string $id, bool $withTrashed = false): bool {
         if ($type !== 'record' || ! \is_string($class) || ! \is_string($id) || $id === '' || ! $this->isGuarded($class)) {
             return true;
         }
 
-        return $this->visibleIds($class, [$id]) !== [];
+        return $this->visibleIds($class, [$id], $withTrashed) !== [];
     }
 
     /**
@@ -75,9 +106,9 @@ class CommandBranchScope {
      * @param  list<string>  $ids
      * @return list<string>
      */
-    private function visibleIds(string $class, array $ids): array {
+    private function visibleIds(string $class, array $ids, bool $withTrashed = false): array {
         $model = new $class;
-        $query = $class::query();
+        $query = $this->baseQuery($class, $withTrashed);
         DataTableScope::applyBranchFilter($query);
 
         return $query->whereIn($model->getQualifiedKeyName(), $ids)
@@ -90,15 +121,30 @@ class CommandBranchScope {
      * @param  class-string<EloquentModel>  $class
      * @return Builder<EloquentModel>|null null bila aturan daftar tidak menambah syarat apa pun
      */
-    private function listingIdQuery(string $class): ?Builder {
+    private function listingIdQuery(string $class, bool $withTrashed = false): ?Builder {
         $model = new $class;
-        $query = $class::query();
+        $query = $this->baseQuery($class, $withTrashed);
         DataTableScope::applyBranchFilter($query);
         if ($query->getQuery()->wheres === []) {
             return null;
         }
 
         return $query->select($model->getQualifiedKeyName());
+    }
+
+    /**
+     * Dokumen terhapus lunak tetap dinilai bila diminta (log aktivitas tetap menunjuk dokumen yang sudah dihapus).
+     *
+     * @param  class-string<EloquentModel>  $class
+     * @return Builder<EloquentModel>
+     */
+    private function baseQuery(string $class, bool $withTrashed): Builder {
+        $query = $class::query();
+        if ($withTrashed && \in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
+            $query->withTrashed();
+        }
+
+        return $query;
     }
 
     private function isGuarded(string $class): bool {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
 use App\Models\Core\Log;
+use App\Services\Core\CommandBranchScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -19,12 +20,16 @@ class LogController extends Controller {
      */
     public function index(Request $request) {
         $this->setBreadcrumbs();
-        Log::dataTable($request);
+        $logs = Log::query();
+        // Log dokumen cabang lain tidak tampil (aturan daftar = cabang aktif, sama dengan pencarian command).
+        app(CommandBranchScope::class)->constrainMorphed($logs, 'loggable_type', 'loggable_id');
+        $logs->dataTable($request);
 
         return Inertia::render('Core/Logs/Index');
     }
 
     public function show(Log $log) {
+        abort_unless(app(CommandBranchScope::class)->canSeeDocument($log->loggable_type, $log->loggable_id), 404);
         $this->model = $log->loggable_type;
         $data        = class_exists($this->model) ? $this->model::find($log->loggable_id) : null;
 
