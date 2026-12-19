@@ -118,6 +118,20 @@ final class DocumentTaxRules {
     }
 
     /**
+     * Pajak baris sumber (pajak majemuk, atau pajak tunggal lama) untuk mengisi dokumen BARU dari dokumen sumber.
+     * Pivot dibuang agar `tax_rule_version_id` milik sumber tidak terbawa: server memilih versi menurut tanggal
+     * dokumen baru saat simpan, jadi pratinjau klien harus memilih dengan cara yang sama (temuan verifikasi 45,
+     * 19 Desember 2026). Model sumber tidak diubah (salinan).
+     *
+     * @return list<Tax>
+     */
+    public static function prefillTaxes(object $sourceItem): array {
+        $taxes = $sourceItem->taxes->isNotEmpty() ? $sourceItem->taxes->all() : ($sourceItem->tax ? [$sourceItem->tax] : []);
+
+        return array_map(fn (Tax $tax): Tax => (clone $tax)->unsetRelation('pivot'), $taxes);
+    }
+
+    /**
      * Versi aturan (active dan retired) untuk form invoice di klien: pratinjau dan keputusan menampilkan kolom DPP
      * (Requirement 12.8) memakai faktor/tarif/perilaku/kategori (sumber `dpp_amount` item: kategori PPN) dari sini, bukan konstanta klien. Versi `retired` ikut dikirim
      * karena dokumen yang sudah disimpan menampilkan versi yang dipakainya; pajak yang sudah dihapus tetap terbaca.

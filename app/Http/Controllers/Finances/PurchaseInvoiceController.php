@@ -93,7 +93,8 @@ class PurchaseInvoiceController extends Controller {
                                     'purchase_order_item'    => $item,
                                     'purchase_order_item_id' => $item->id,
                                     // Pajak majemuk: invoice dari PO membawa seluruh pajak baris PO (Requirement 14.4).
-                                    'taxes' => $item->taxes->isNotEmpty() ? $item->taxes->all() : ($item->tax ? [$item->tax] : []),
+                                    'taxes'               => DocumentTaxRules::prefillTaxes($item),
+                                    'tax_rule_version_id' => null,
                                 ]),
                                 'payment_schedules' => $po?->paymentSchedules->map(fn ($paymentSchedule) => [
                                     ...$paymentSchedule->toArray(),
