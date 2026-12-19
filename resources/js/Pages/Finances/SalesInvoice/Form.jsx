@@ -164,15 +164,25 @@ export default function Form() {
       data.latestDiscountKey,
     ],
   );
+  // Baris impor Sales Order (`sales_order_item`) yang belum dihitung ulang mapItem (belum punya `tax_lines`) masih
+  // membawa kolom pajak SO yang dihitung dengan versi aturan SO; untuk baris itu dipakai pratinjau menurut tanggal
+  // faktur (temuan verifikasi 45).
   const taxRows = useMemo(
     () =>
-      allItems.map((item, i) => ({
-        dpp_amount: item?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
-        tax_amount: item?.tax_amount ?? previews[i]?.tax_amount ?? 0,
-        withholding_amount:
-          item?.withholding_amount ?? previews[i]?.withholding_amount ?? 0,
-        tax_lines: item?.tax_lines ?? previews[i]?.tax_lines ?? [],
-      })),
+      allItems.map((item, i) => {
+        const own =
+          item?.sales_order_item && !Array.isArray(item?.tax_lines)
+            ? null
+            : item;
+
+        return {
+          dpp_amount: own?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
+          tax_amount: own?.tax_amount ?? previews[i]?.tax_amount ?? 0,
+          withholding_amount:
+            own?.withholding_amount ?? previews[i]?.withholding_amount ?? 0,
+          tax_lines: own?.tax_lines ?? previews[i]?.tax_lines ?? [],
+        };
+      }),
     [allItems, previews],
   );
 
