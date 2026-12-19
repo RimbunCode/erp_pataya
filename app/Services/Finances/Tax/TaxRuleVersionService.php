@@ -181,12 +181,26 @@ final class TaxRuleVersionService {
     /**
      * Memensiunkan versi `active`: tidak lagi dipilih resolver. Riwayat dokumen dan jurnal tidak berubah; tanggal
      * yang tidak lagi dicakup versi aktif lain membuat resolver gagal tertutup (`NoEffectiveTaxRuleException`).
+     *
+     * Pensiun hanya boleh bila sudah ada aturan pengganti: versi `active` lain milik pajak yang sama yang mulai
+     * berlaku sesudah versi ini (keputusan pemilik produk 19 Desember 2026, temuan verifikasi 43), agar pajak tidak
+     * kehilangan aturan berlaku di ujung rentangnya.
      */
     public function retire(TaxRuleVersion $version): TaxRuleVersion {
         return DB::transaction(function () use ($version): TaxRuleVersion {
             $locked = TaxRuleVersion::query()->whereKey($version->getKey())->lockForUpdate()->firstOrFail();
             if (! $locked->isActive()) {
                 throw InvalidTaxRuleVersionException::notActive($locked->status);
+            }
+
+            $hasSuccessor = TaxRuleVersion::query()
+                ->where('tax_id', $locked->tax_id)
+                ->where('status', TaxRuleVersion::STATUS_ACTIVE)
+                ->whereKeyNot($locked->getKey())
+                ->whereDate('effective_from', '>', $locked->effective_from)
+                ->exists();
+            if (! $hasSuccessor) {
+                throw InvalidTaxRuleVersionException::retireNeedsSuccessor();
             }
 
             $before = $this->snapshot($locked);

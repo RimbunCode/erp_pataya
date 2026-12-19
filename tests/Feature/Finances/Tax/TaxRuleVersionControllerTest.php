@@ -143,6 +143,14 @@ class TaxRuleVersionControllerTest extends TestCase {
             ->assertSessionHas('success');
         $this->assertSame(TaxRuleVersion::STATUS_ACTIVE, $draft->fresh()->status);
 
+        // Tanpa versi pengganti, pensiun ditolak (keputusan pemilik produk 19 Desember 2026).
+        $this->actingWith(['manage_rule_versions'])
+            ->put(route('taxRuleVersions.retire', [$this->tax, $draft]))
+            ->assertSessionHasErrors('version');
+        $this->assertSame(TaxRuleVersion::STATUS_ACTIVE, $draft->fresh()->status);
+
+        $this->service->activate($this->draft('2026-04-01'));
+
         $this->actingWith(['manage_rule_versions'])
             ->put(route('taxRuleVersions.retire', [$this->tax, $draft]))
             ->assertRedirect();

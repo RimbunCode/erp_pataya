@@ -94,9 +94,11 @@ class TaxRuleResolverTest extends TestCase {
     }
 
     public function test_draft_and_retired_versions_are_never_resolved(): void {
-        $tax     = Tax::query()->create(['name' => 'PPN', 'rate' => 11]);
-        $retired = $this->service->retire($this->activeVersion($tax, '2026-01-01', '2026-03-31'));
-        $this->service->createDraft($tax, ['effective_from' => '2026-04-01', 'rate' => 11, 'dpp_numerator' => 11, 'dpp_denominator' => 12]);
+        $tax   = Tax::query()->create(['name' => 'PPN', 'rate' => 11]);
+        $first = $this->activeVersion($tax, '2026-01-01', '2026-03-31');
+        $this->activeVersion($tax, '2026-04-01');
+        $retired = $this->service->retire($first);
+        $this->service->createDraft($tax, ['effective_from' => '2027-01-01', 'rate' => 11, 'dpp_numerator' => 11, 'dpp_denominator' => 12]);
 
         $this->assertSame(TaxRuleVersion::STATUS_RETIRED, $retired->status);
         $this->expectException(NoEffectiveTaxRuleException::class);
@@ -148,8 +150,10 @@ class TaxRuleResolverTest extends TestCase {
     }
 
     public function test_find_version_and_find_tax_serve_historical_snapshots(): void {
-        $tax     = Tax::query()->create(['name' => 'PPN lama', 'rate' => 10]);
-        $version = $this->service->retire($this->activeVersion($tax, '2024-01-01', null, 10));
+        $tax   = Tax::query()->create(['name' => 'PPN lama', 'rate' => 10]);
+        $first = $this->activeVersion($tax, '2024-01-01', null, 10);
+        $this->activeVersion($tax, '2025-01-01', null, 10);
+        $version = $this->service->retire($first);
         $tax->delete();
 
         $found = $this->resolver->findVersion((string) $version->getKey());
