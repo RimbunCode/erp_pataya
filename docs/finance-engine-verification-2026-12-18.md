@@ -153,6 +153,10 @@ Dijalankan per kelompok subfolder dengan `php -d memory_limit=3G vendor/bin/phpu
 - UI pada lebar 1024 px (19 Desember 2026): form SO dan SI tanpa overflow dokumen; area tabel hanya 486 px sehingga kolom berada di lantai `minWidth` (SI: 42/92/64/60/112/108/108/38) dan tabel bergulir horizontal di dalam wrapper `overflow-x: auto`; tidak ada teks terpotong atau kolom Pajak yang mendominasi. PO dan PI tidak diukur ulang pada lebar ini (memakai komponen dan pola `minWidth` yang sama).
 - Batas UI: halaman Quotation tidak punya grid FormTable sehingga tidak diukur; 5 form FormTable diukur pada 1280px; lebar viewport lain dan sebagian besar dari 69 pengguna FormTable belum diperiksa.
 
+### Tes yang tadinya error karena `sqliteCreateFunction`, dijalankan ulang (19 Desember 2026)
+
+Dengan build PHP static varian "common" (`dl.static-php.dev/static-php-cli/common`, punya `pdo_sqlite` penuh, dipasang di luar proyek dan hanya dipakai untuk tes ini), 11 file yang memanggil `sqliteCreateFunction` dijalankan: 286 tes, 285 lulus, 1 gagal. Satu kegagalan itu `PaymentAllocationHttpTest::test_the_preview_accepts_invoices_of_reachable_branches_and_refuses_the_rest_uniformly`, yang membandingkan dua respons berisi stack trace (baris 172 vs 173) karena `APP_DEBUG=true` di `.env` lokal; dengan `APP_DEBUG=false` tes ini lulus (13 assertion). Jadi 123 tes yang sebelumnya "belum terverifikasi" kini terverifikasi lulus; tidak ada kegagalan fungsional. Usul (butuh persetujuan pemilik produk karena mengubah konfigurasi tes): tambahkan `<env name="APP_DEBUG" value="false"/>` di `phpunit.xml`.
+
 ## 5. Temuan
 
 1. **COA seeder tidak lengkap untuk peran Posting Profile.** Hanya 22 akun daun; tidak ada akun untuk laba ditahan, selisih kurs (terealisasi/belum), uang muka pelanggan/pemasok, selisih pembayaran, pembulatan, penampung, piutang/hutang pajak dipotong, beban dokumen, aset dalam pengerjaan, selisih penyesuaian nilai aset. Posting yang butuh peran itu akan gagal (`UnresolvedAccountRole`). Terkait task `finance-p2-posting-engine` 1.3 yang masih `[ ]`.
@@ -343,7 +347,7 @@ Hampir seluruh fitur kini teruji lewat web (dengan izin artisan/DB dari pemilik 
 - **Laporan:** hanya tampilan dasar (supplier statement, neraca saldo, neraca, laba rugi, arus kas, umur piutang, rekap pajak, customer statement); filter, pembanding, dan ekspor belum diuji.
 - **Aturan Cabang:** `DELETE` oleh pengguna non-utama yang punya izin hapus (hasil yang diharapkan 404), dokumen yang tinggal di cabang yang sudah nonaktif, dan halaman konfirmasi pindah cabang setelah cabang dinonaktifkan.
 - **Alat `finance:*` read-only dijalankan setelah semua uji:** `reconcile-ledger` (semua invarian terpenuhi), `reconcile-subledger` (cocok), `reconcile-balances` (satu cermin `accounts.balance_amount` berselisih karena akun 4330 saya duplikasi dari 4320 lewat artisan; diperbaiki dengan `finance:rebuild-balances`, lalu cocok), `audit-gl` (tanpa pelanggaran; 4 baris GL soft-delete milik 2 pembatalan pembayaran), `parity-report` (kosong). `audit_dangling_account = 30` pada `reconcile-ledger` belum diselidiki.
-- File tes otomatis yang gagal karena lingkungan (PDO sqlite tanpa `sqliteCreateFunction`; 98 error di tingkat atas dan 25 di Settlement/Ledger, bagian 4) belum terverifikasi di VPS ini; jalankan di CI.
+- File tes otomatis yang gagal karena lingkungan (PDO sqlite tanpa `sqliteCreateFunction`) sudah dijalankan ulang dengan PHP yang punya `pdo_sqlite` penuh: lulus (lihat bagian 4).
 - **Keadaan data uji akhir:** penegakan periode fiskal AKTIF; `payment_allocation_enabled = 1`; tahun 2026 dibuka kembali (periode 12 soft close, lainnya hard close); Cabang Uji C nonaktif; draf SI-0008 dan beberapa dokumen draf masih ada; akun 4330/5330 serta peran `fx_gain`/`fx_loss` pada Posting Profile v2 dibuat lewat artisan.
 
 ## 7. Rekomendasi
