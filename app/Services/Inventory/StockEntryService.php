@@ -508,9 +508,14 @@ class StockEntryService implements SubmitableService {
                     }
                 }
 
+                // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
+                // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
+                $reservedByEntry = $item->quantity * $item->conversion_factor / $stockSource->conversion_factor;
+
                 $stockSource->update([
-                    'quantity'    => $stockSource->quantity - $qtyNeeded,
-                    'stock_queue' => $remainingQueue,
+                    'quantity'          => $stockSource->quantity - $qtyNeeded,
+                    'reserved_quantity' => max(0, $stockSource->reserved_quantity - $reservedByEntry),
+                    'stock_queue'       => $remainingQueue,
                 ]);
 
                 $stockSource->refresh();

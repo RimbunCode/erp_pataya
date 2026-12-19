@@ -250,4 +250,71 @@ class StockEntrySubmitTest extends TestCase {
             'GeneralLedger.transaction_date wajib terisi saat onApproved.',
         ));
     }
+
+    /**
+     * Temuan 47 (19 Desember 2026): submit() memasang cadangan di `reserved_quantity` untuk issue/consumption,
+     * tetapi approval tidak melepasnya sehingga sisa stok tidak bisa dipakai (ready_quantity ikut turun).
+     */
+    public function test_approved_item_issue_releases_the_reservation_made_at_submit(): void {
+        $branch    = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        $warehouse = Warehouse::create(['branch_id' => $branch->id, 'name' => 'Gudang Keluar', 'code' => 'WH-OUT']);
+        $unit      = Unit::create(['code' => 'PCS', 'name' => 'Piece']);
+        $item      = Item::create(['code' => 'ITEM-ISS', 'name' => 'Item Issue', 'default_unit_id' => $unit->id, 'type' => 'inventory']);
+
+        $itemVariant = ItemVariant::create([
+            'item_id'         => $item->id,
+            'code'            => 'ITEM-ISS-VAR',
+            'item_code'       => 'ITEM-ISS',
+            'item_name'       => 'Item Issue',
+            'type'            => 'inventory',
+            'default_unit_id' => $unit->id,
+        ]);
+        $itemUnit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'is_default' => true]);
+
+        $stock = Stock::create([
+            'item_variant_id'   => $itemVariant->id,
+            'warehouse_id'      => $warehouse->id,
+            'item_unit_id'      => $itemUnit->id,
+            'quantity'          => 5,
+            'conversion_factor' => 1,
+            'stock_queue'       => [['rate' => 1000, 'quantity' => 5, 'is_valuated' => true]],
+        ]);
+
+        $stockAccountId      = $this->makeAccountId('asset', 'stock');
+        $differenceAccountId = $this->makeAccountId('expense', 'stock_adjustment');
+
+        Auth::login($this->makeUser());
+        $this->enableEnginePosting(['stock' => $stockAccountId, 'stock_adjustment' => $differenceAccountId]);
+
+        $stockEntry = StockEntry::create([
+            'code'                  => 'SE-ISS-1',
+            'date'                  => now(),
+            'type'                  => 'item_issue',
+            'status'                => [FormStatus::DRAFT],
+            'branch_id'             => $branch->id,
+            'difference_account_id' => $differenceAccountId,
+        ]);
+        $stockEntry->items()->create([
+            'item_id'             => $itemVariant->id,
+            'source_warehouse_id' => $warehouse->id,
+            'quantity'            => 2,
+            'item_unit_id'        => $itemUnit->id,
+            'conversion_factor'   => 1,
+            'basic_rate'          => 1000,
+        ]);
+
+        $service = app(StockEntryService::class);
+        $service->submit($stockEntry->fresh());
+
+        // Tanpa skema approval, submit() langsung menyelesaikan dokumen (auto-approve); bila tidak, approve manual.
+        $fresh = $stockEntry->fresh();
+        if (! \in_array(FormStatus::COMPLETED, (array) $fresh->status, true)) {
+            $service->onApproved($fresh);
+        }
+
+        $stock = $stock->fresh();
+        $this->assertEquals(3.0, $stock->quantity);
+        $this->assertEquals(0.0, $stock->reserved_quantity, 'Approval wajib melepas cadangan yang dipasang submit.');
+        $this->assertEquals(3.0, $stock->ready_quantity, 'Sisa stok harus bisa dipakai lagi.');
+    }
 }
