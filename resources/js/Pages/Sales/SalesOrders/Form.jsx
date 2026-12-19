@@ -401,7 +401,7 @@ export default memo(function Form() {
   const itemColumns = [
     {
       name: "item",
-      minWidth: 120,
+      minWidth: 110,
       titleTrans: "sales.salesOrder.columns.item",
       required: true,
       width: 3,
@@ -640,7 +640,7 @@ export default memo(function Form() {
     },
     {
       name: "taxes",
-      minWidth: 120,
+      minWidth: 112,
       titleTrans: "sales.salesOrder.columns.tax",
       required: true,
       width: 2,
