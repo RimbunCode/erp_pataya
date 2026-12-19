@@ -250,4 +250,131 @@ class StockEntrySubmitTest extends TestCase {
             'GeneralLedger.transaction_date wajib terisi saat onApproved.',
         ));
     }
+
+    /**
+     * Temuan 47 (19 Desember 2026): submit() memasang cadangan di `reserved_quantity` untuk issue/consumption,
+     * tetapi approval tidak melepasnya sehingga sisa stok tidak bisa dipakai (ready_quantity ikut turun).
+     */
+    public function test_approved_item_issue_releases_the_reservation_made_at_submit(): void {
+        $branch    = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        $warehouse = Warehouse::create(['branch_id' => $branch->id, 'name' => 'Gudang Keluar', 'code' => 'WH-OUT']);
+        $unit      = Unit::create(['code' => 'PCS', 'name' => 'Piece']);
+        $item      = Item::create(['code' => 'ITEM-ISS', 'name' => 'Item Issue', 'default_unit_id' => $unit->id, 'type' => 'inventory']);
+
+        $itemVariant = ItemVariant::create([
+            'item_id'         => $item->id,
+            'code'            => 'ITEM-ISS-VAR',
+            'item_code'       => 'ITEM-ISS',
+            'item_name'       => 'Item Issue',
+            'type'            => 'inventory',
+            'default_unit_id' => $unit->id,
+        ]);
+        $itemUnit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'is_default' => true]);
+
+        $stock = Stock::create([
+            'item_variant_id'   => $itemVariant->id,
+            'warehouse_id'      => $warehouse->id,
+            'item_unit_id'      => $itemUnit->id,
+            'quantity'          => 5,
+            'conversion_factor' => 1,
+            'stock_queue'       => [['rate' => 1000, 'quantity' => 5, 'is_valuated' => true]],
+        ]);
+
+        $stockAccountId      = $this->makeAccountId('asset', 'stock');
+        $differenceAccountId = $this->makeAccountId('expense', 'stock_adjustment');
+
+        Auth::login($this->makeUser());
+        $this->enableEnginePosting(['stock' => $stockAccountId, 'stock_adjustment' => $differenceAccountId]);
+
+        $stockEntry = StockEntry::create([
+            'code'                  => 'SE-ISS-1',
+            'date'                  => now(),
+            'type'                  => 'item_issue',
+            'status'                => [FormStatus::DRAFT],
+            'branch_id'             => $branch->id,
+            'difference_account_id' => $differenceAccountId,
+        ]);
+        $stockEntry->items()->create([
+            'item_id'             => $itemVariant->id,
+            'source_warehouse_id' => $warehouse->id,
+            'quantity'            => 2,
+            'item_unit_id'        => $itemUnit->id,
+            'conversion_factor'   => 1,
+            'basic_rate'          => 1000,
+        ]);
+
+        $service = app(StockEntryService::class);
+        $service->submit($stockEntry->fresh());
+
+        // Tanpa skema approval, submit() langsung menyelesaikan dokumen (auto-approve); bila tidak, approve manual.
+        $fresh = $stockEntry->fresh();
+        if (! \in_array(FormStatus::COMPLETED, (array) $fresh->status, true)) {
+            $service->onApproved($fresh);
+        }
+
+        $stock = $stock->fresh();
+        $this->assertEquals(3.0, $stock->quantity);
+        $this->assertEquals(0.0, $stock->reserved_quantity, 'Approval wajib melepas cadangan yang dipasang submit.');
+        $this->assertEquals(3.0, $stock->ready_quantity, 'Sisa stok harus bisa dipakai lagi.');
+    }
+
+    /**
+     * Temuan 48 (19 Desember 2026): dua baris item dan gudang yang sama dalam satu dokumen diperiksa terhadap stok siap
+     * masing-masing sehingga totalnya bisa melebihi stok; kini permintaan diakumulasi per stok.
+     */
+    public function test_submit_rejects_two_lines_of_same_item_that_together_exceed_ready_stock(): void {
+        $branch    = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        $warehouse = Warehouse::create(['branch_id' => $branch->id, 'name' => 'Gudang Dua Baris', 'code' => 'WH-2L']);
+        $unit      = Unit::create(['code' => 'PCS', 'name' => 'Piece']);
+        $item      = Item::create(['code' => 'ITEM-2L', 'name' => 'Item 2L', 'default_unit_id' => $unit->id, 'type' => 'inventory']);
+
+        $itemVariant = ItemVariant::create([
+            'item_id'         => $item->id,
+            'code'            => 'ITEM-2L-VAR',
+            'item_code'       => 'ITEM-2L',
+            'item_name'       => 'Item 2L',
+            'type'            => 'inventory',
+            'default_unit_id' => $unit->id,
+        ]);
+        $itemUnit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'is_default' => true]);
+
+        $stock = Stock::create([
+            'item_variant_id'   => $itemVariant->id,
+            'warehouse_id'      => $warehouse->id,
+            'item_unit_id'      => $itemUnit->id,
+            'quantity'          => 5,
+            'conversion_factor' => 1,
+            'stock_queue'       => [['rate' => 1000, 'quantity' => 5, 'is_valuated' => true]],
+        ]);
+
+        Auth::login($this->makeUser());
+
+        $stockEntry = StockEntry::create([
+            'code'      => 'SE-2L-1',
+            'date'      => now(),
+            'type'      => 'item_issue',
+            'status'    => [FormStatus::DRAFT],
+            'branch_id' => $branch->id,
+        ]);
+        foreach ([3, 3] as $qty) {
+            $stockEntry->items()->create([
+                'item_id'             => $itemVariant->id,
+                'source_warehouse_id' => $warehouse->id,
+                'quantity'            => $qty,
+                'item_unit_id'        => $itemUnit->id,
+                'conversion_factor'   => 1,
+                'basic_rate'          => 1000,
+            ]);
+        }
+
+        try {
+            app(StockEntryService::class)->submit($stockEntry->fresh());
+            $this->fail('Dua baris (3 + 3) melebihi stok siap 5; submit wajib ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Gudang Dua Baris', collect($e->errors()['items'] ?? [])->implode(' '));
+        }
+
+        $this->assertEquals(0.0, $stock->fresh()->reserved_quantity, 'Penolakan wajib membatalkan seluruh cadangan.');
+        $this->assertEquals(5.0, $stock->fresh()->quantity);
+    }
 }

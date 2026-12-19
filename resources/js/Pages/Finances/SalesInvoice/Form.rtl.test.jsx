@@ -1893,6 +1893,26 @@ describe("SalesInvoice Form", () => {
       expect(screen.getAllByDisplayValue("24000").length).toBeGreaterThan(0);
     });
 
+    it("baris impor SO yang belum dihitung ulang mengabaikan kolom pajak salinan SO dan memakai pratinjau", () => {
+      mount({
+        items: [
+          {
+            ...serviceLine,
+            sales_order_item: { id: "so-item-1" },
+            price: 1200000,
+            // Salinan dari SO yang dihitung dengan versi aturan SO (angka usang).
+            dpp_amount: 1,
+            tax_amount: 2,
+            withholding_amount: 3,
+          },
+        ],
+      });
+
+      // Header memakai pratinjau menurut tanggal faktur (DPP 11/12 x 1.200.000), bukan salinan SO.
+      expect(screen.getAllByDisplayValue("1100000").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("1.00")).not.toBeInTheDocument();
+    });
+
     it("kolom pajak: TaxLinkModel multiple menerima array pajak dan menulis taxes + Pajak Utama", () => {
       mount();
       const setRow = vi.fn();

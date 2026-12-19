@@ -31,6 +31,10 @@ class InvalidTaxRuleVersionException extends RuntimeException {
         return new self(__('finances/taxRuleVersion.errors.not_active', ['status' => $status]));
     }
 
+    public static function retireNeedsSuccessor(): self {
+        return new self(__('finances/taxRuleVersion.errors.retire_needs_successor'));
+    }
+
     public static function invalidRate(): self {
         return new self(__('finances/taxRuleVersion.errors.invalid_rate'));
     }

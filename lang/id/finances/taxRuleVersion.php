@@ -35,6 +35,7 @@ return [
         'overlap'                        => 'Versi aktif :version (:from sampai :to) untuk pajak ini tumpang-tindih dengan rentang berlaku versi ini.',
         'not_draft'                      => 'Versi berstatus :status tidak dapat diubah; buat versi baru.',
         'not_active'                     => 'Hanya versi aktif yang dapat dipensiunkan (status saat ini: :status).',
+        'retire_needs_successor'         => 'Versi hanya dapat dipensiunkan bila sudah ada versi aktif pengganti yang berlaku sesudahnya. Buat dan aktifkan versi baru lebih dulu.',
         'invalid_rate'                   => 'Tarif harus antara 0 dan 100.',
         'invalid_dpp_factor'             => 'Faktor DPP tidak valid: pembilang dan penyebut harus bilangan bulat positif.',
         'dpp_factor_locked'              => 'Faktor DPP :factor belum dapat diaktifkan: kolom hitung dokumen invoice masih memakai 11/12 tetap, sehingga aturan berfaktor lain akan menyimpang dari angka dokumen.',

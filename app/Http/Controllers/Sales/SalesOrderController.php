@@ -110,7 +110,7 @@ class SalesOrderController extends Controller {
                                     'description' => $item->description,
                                     'quantity'    => $item->quantity,
                                     'price'       => $item->price,
-                                    'taxes'       => $item->taxes->isNotEmpty() ? $item->taxes->all() : ($item->tax ? [$item->tax] : []),
+                                    'taxes'       => DocumentTaxRules::prefillTaxes($item),
                                 ]),
                             ];
                         }

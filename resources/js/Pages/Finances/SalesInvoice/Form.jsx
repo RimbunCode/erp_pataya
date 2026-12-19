@@ -164,15 +164,25 @@ export default function Form() {
       data.latestDiscountKey,
     ],
   );
+  // Baris impor Sales Order (`sales_order_item`) yang belum dihitung ulang mapItem (belum punya `tax_lines`) masih
+  // membawa kolom pajak SO yang dihitung dengan versi aturan SO; untuk baris itu dipakai pratinjau menurut tanggal
+  // faktur (temuan verifikasi 45).
   const taxRows = useMemo(
     () =>
-      allItems.map((item, i) => ({
-        dpp_amount: item?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
-        tax_amount: item?.tax_amount ?? previews[i]?.tax_amount ?? 0,
-        withholding_amount:
-          item?.withholding_amount ?? previews[i]?.withholding_amount ?? 0,
-        tax_lines: item?.tax_lines ?? previews[i]?.tax_lines ?? [],
-      })),
+      allItems.map((item, i) => {
+        const own =
+          item?.sales_order_item && !Array.isArray(item?.tax_lines)
+            ? null
+            : item;
+
+        return {
+          dpp_amount: own?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
+          tax_amount: own?.tax_amount ?? previews[i]?.tax_amount ?? 0,
+          withholding_amount:
+            own?.withholding_amount ?? previews[i]?.withholding_amount ?? 0,
+          tax_lines: own?.tax_lines ?? previews[i]?.tax_lines ?? [],
+        };
+      }),
     [allItems, previews],
   );
 
@@ -261,6 +271,7 @@ export default function Form() {
     return [
       {
         name: "item",
+        minWidth: 92,
         titleTrans: "finances.salesInvoice.columns.item",
         required: true,
         width: 2,
@@ -404,6 +415,7 @@ export default function Form() {
       },
       {
         name: "quantity",
+        minWidth: 64,
         titleTrans: "finances.salesInvoice.columns.quantity",
         required: true,
         type: "number",
@@ -426,6 +438,7 @@ export default function Form() {
       },
       {
         name: "unit",
+        minWidth: 60,
         titleTrans: "finances.salesInvoice.columns.unit",
         required: true,
         cell({ data, setData, attributes, dataRow }) {
@@ -452,6 +465,7 @@ export default function Form() {
       },
       {
         name: "taxes",
+        minWidth: 112,
         titleTrans: "finances.salesInvoice.columns.tax",
         required: true,
         width: 1,
@@ -480,6 +494,7 @@ export default function Form() {
       },
       {
         name: "price",
+        minWidth: 108,
         titleTrans: "finances.salesInvoice.columns.price",
         required: true,
         width: 1,
@@ -500,6 +515,7 @@ export default function Form() {
       },
       {
         name: "gross_amount",
+        minWidth: 108,
         titleTrans: "finances.salesInvoice.columns.gross_amount",
         readOnly: true,
         show: true,
@@ -520,6 +536,7 @@ export default function Form() {
         // Kolom hanya tampil bila ada baris yang versi aturannya berfaktor selain 1/1; baris tanpa pajak atau
         // berfaktor 1/1 tidak menampilkan angka DPP (Requirement 12.8).
         name: "dpp_amount",
+        minWidth: 100,
         titleTrans: "finances.salesInvoice.columns.dpp_amount",
         readOnly: true,
         show: showDpp,

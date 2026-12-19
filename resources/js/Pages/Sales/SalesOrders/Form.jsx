@@ -401,6 +401,7 @@ export default memo(function Form() {
   const itemColumns = [
     {
       name: "item",
+      minWidth: 110,
       titleTrans: "sales.salesOrder.columns.item",
       required: true,
       width: 3,
@@ -565,6 +566,7 @@ export default memo(function Form() {
     },
     {
       name: "available_quantity",
+      minWidth: 64,
       titleTrans: "sales.salesOrder.columns.available_quantity",
       required: true,
       type: "number",
@@ -586,6 +588,7 @@ export default memo(function Form() {
     },
     {
       name: "quantity",
+      minWidth: 64,
       titleTrans: "sales.salesOrder.columns.quantity",
       required: true,
       type: "number",
@@ -610,6 +613,7 @@ export default memo(function Form() {
     },
     {
       name: "unit",
+      minWidth: 64,
       titleTrans: "sales.salesOrder.columns.unit",
       width: 2,
       cell({ data, setData, attributes, dataRow }) {
@@ -636,6 +640,7 @@ export default memo(function Form() {
     },
     {
       name: "taxes",
+      minWidth: 112,
       titleTrans: "sales.salesOrder.columns.tax",
       required: true,
       width: 2,
@@ -667,6 +672,7 @@ export default memo(function Form() {
     },
     {
       name: "price",
+      minWidth: 112,
       titleTrans: "sales.salesOrder.columns.price",
       required: true,
       width: 2,
@@ -690,6 +696,7 @@ export default memo(function Form() {
       // Total harga per baris (price x quantity), mengikuti kolom gross_amount
       // di form Sales Invoice. Hanya tampilan; basic_amount dihitung server.
       name: "gross_amount",
+      minWidth: 112,
       titleTrans: "sales.salesOrder.columns.gross_amount",
       readOnly: true,
       show: true,

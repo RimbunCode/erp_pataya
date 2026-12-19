@@ -211,8 +211,9 @@ class TaxRuleVersionServiceTest extends TestCase {
     }
 
     public function test_retire_removes_the_version_from_resolution(): void {
-        $tax      = $this->tax();
-        $version  = $this->service->activate($this->draft($tax, '2026-01-01'));
+        $tax     = $this->tax();
+        $version = $this->service->activate($this->draft($tax, '2026-01-01'));
+        $this->service->activate($this->draft($tax, '2026-04-01'));
         $resolver = app(TaxRuleResolver::class);
         $resolver->resolve($tax, CarbonImmutable::parse('2026-02-01'));
 
@@ -221,6 +222,23 @@ class TaxRuleVersionServiceTest extends TestCase {
         $this->assertSame(TaxRuleVersion::STATUS_RETIRED, $retired->status);
         $this->expectException(NoEffectiveTaxRuleException::class);
         $resolver->resolve($tax, CarbonImmutable::parse('2026-02-01'));
+    }
+
+    public function test_retire_is_rejected_without_an_active_successor(): void {
+        $tax     = $this->tax();
+        $version = $this->service->activate($this->draft($tax, '2026-01-01'));
+        $this->draft($tax, '2026-04-01');
+
+        $this->assertRejected(fn () => $this->service->retire($version), __('finances/taxRuleVersion.errors.retire_needs_successor'));
+        $this->assertTrue($version->refresh()->isActive(), 'Draft pengganti belum dihitung: harus berstatus active.');
+    }
+
+    public function test_retire_ignores_a_successor_of_another_tax(): void {
+        $ppn     = $this->tax();
+        $version = $this->service->activate($this->draft($ppn, '2026-01-01'));
+        $this->service->activate($this->draft($this->tax('PPh 23', 2), '2026-04-01', ['dpp_numerator' => 11, 'dpp_denominator' => 12, 'rate' => 2]));
+
+        $this->assertRejected(fn () => $this->service->retire($version), __('finances/taxRuleVersion.errors.retire_needs_successor'));
     }
 
     public function test_only_an_active_version_can_be_retired(): void {
@@ -300,7 +318,9 @@ class TaxRuleVersionServiceTest extends TestCase {
     public function test_changes_are_recorded_through_the_audit_event(): void {
         Event::fake([AuditableModelSaved::class]);
 
-        $version = $this->service->activate($this->draft($this->tax(), '2026-01-01'));
+        $tax     = $this->tax();
+        $version = $this->service->activate($this->draft($tax, '2026-01-01'));
+        $this->service->activate($this->draft($tax, '2026-04-01'));
         $this->service->retire($version);
 
         // Pajak yang dibuat test ikut memicu event audit; hanya event versi aturan yang dihitung.
@@ -310,6 +330,7 @@ class TaxRuleVersionServiceTest extends TestCase {
             ->values()
             ->all();
 
-        $this->assertSame(['created', 'activated', 'retired'], $actions);
+        // Mengaktifkan versi pengganti menutup rentang versi lama (`updated`) sebelum `activated`.
+        $this->assertSame(['created', 'activated', 'created', 'updated', 'activated', 'retired'], $actions);
     }
 }

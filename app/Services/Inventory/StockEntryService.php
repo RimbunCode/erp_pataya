@@ -292,6 +292,9 @@ class StockEntryService implements SubmitableService {
                 ->get()
                 ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
             $errorItems = [];
+            // Akumulasi permintaan per stok dalam satu dokumen: ready_quantity di model tidak ikut berubah setelah update
+            // cadangan (kolom turunan), sehingga baris kedua untuk item dan gudang yang sama lolos tanpa ini (temuan 48).
+            $requestedByStock = [];
             foreach ($items as $item) {
                 $stockKey  = $this->getStockKey($item->item_id, $item->source_warehouse_id);
                 $stock     = $stocks->get($stockKey);
@@ -303,13 +306,15 @@ class StockEntryService implements SubmitableService {
                     continue;
                 }
                 $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
-                if ($stock->ready_quantity < $quantity) {
+                $readyNow = $stock->ready_quantity - ($requestedByStock[$stockKey] ?? 0);
+                if ($readyNow < $quantity) {
                     $stockUnitName = $stock->unit?->name;
                     $orderUnitName = $item->unit?->name;
-                    $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$stock->ready_quantity} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                    $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$readyNow} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
 
                     continue;
                 }
+                $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
                 $stock->update([
                     'reserved_quantity' => $stock->reserved_quantity + $quantity,
                 ]);
@@ -508,9 +513,14 @@ class StockEntryService implements SubmitableService {
                     }
                 }
 
+                // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
+                // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
+                $reservedByEntry = $item->quantity * $item->conversion_factor / $stockSource->conversion_factor;
+
                 $stockSource->update([
-                    'quantity'    => $stockSource->quantity - $qtyNeeded,
-                    'stock_queue' => $remainingQueue,
+                    'quantity'          => $stockSource->quantity - $qtyNeeded,
+                    'reserved_quantity' => max(0, $stockSource->reserved_quantity - $reservedByEntry),
+                    'stock_queue'       => $remainingQueue,
                 ]);
 
                 $stockSource->refresh();

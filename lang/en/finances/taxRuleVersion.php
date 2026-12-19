@@ -35,6 +35,7 @@ return [
         'overlap'                        => 'Active version :version (:from to :to) of this tax overlaps the effective range of this version.',
         'not_draft'                      => 'A version with status :status cannot be changed; create a new version.',
         'not_active'                     => 'Only an active version can be retired (current status: :status).',
+        'retire_needs_successor'         => 'A version can only be retired once an active replacement version takes effect after it. Create and activate the new version first.',
         'invalid_rate'                   => 'The rate must be between 0 and 100.',
         'invalid_dpp_factor'             => 'Invalid tax base factor: numerator and denominator must be positive integers.',
         'dpp_factor_locked'              => 'Tax base factor :factor cannot be activated yet: invoice item calculated columns still use a fixed 11/12, so a rule with another factor would diverge from document amounts.',
