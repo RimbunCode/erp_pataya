@@ -611,7 +611,7 @@ abstract class Controller {
 
     public function cancel(string $id) {
         $data = $this->model::findOrFail($id);
-        abort_unless($data->canCancel ?? false, 422);
+        abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
 
         DB::beginTransaction();
         try {

@@ -21,5 +21,6 @@ return [
         'title'       => 'Koneksi gagal',
         'description' => 'Tidak dapat menghubungi server. Periksa koneksi Anda.',
     ],
-    'fetch_failed' => 'Gagal memuat data. Silakan coba lagi.',
+    'cancel_not_allowed' => 'Dokumen ini tidak dapat dibatalkan pada statusnya saat ini.',
+    'fetch_failed'       => 'Gagal memuat data. Silakan coba lagi.',
 ];

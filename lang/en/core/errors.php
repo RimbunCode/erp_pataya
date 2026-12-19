@@ -21,5 +21,6 @@ return [
         'title'       => 'Connection failed',
         'description' => 'Unable to reach the server. Please check your connection.',
     ],
-    'fetch_failed' => 'Failed to load data. Please try again.',
+    'cancel_not_allowed' => 'This document cannot be canceled in its current status.',
+    'fetch_failed'       => 'Failed to load data. Please try again.',
 ];

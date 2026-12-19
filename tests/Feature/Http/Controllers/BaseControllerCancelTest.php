@@ -153,6 +153,9 @@ class BaseControllerCancelTest extends TestCase {
             ->putJson($this->cancelUrl($doc->id));
 
         $response->assertStatus(422);
+        // Pesan wajib terbaca pengguna (sebelumnya kosong); keputusan pemilik produk 19 Desember 2026.
+        $response->assertJsonPath('message', __('core/errors.cancel_not_allowed'));
+        $this->assertNotSame('', (string) $response->json('message'));
         $this->assertTrue(\in_array(FormStatus::DRAFT, (array) $doc->fresh()->status));
     }
 
