@@ -271,6 +271,7 @@ export default function Form() {
     return [
       {
         name: "item",
+        minWidth: 92,
         titleTrans: "finances.salesInvoice.columns.item",
         required: true,
         width: 2,
@@ -414,6 +415,7 @@ export default function Form() {
       },
       {
         name: "quantity",
+        minWidth: 64,
         titleTrans: "finances.salesInvoice.columns.quantity",
         required: true,
         type: "number",
@@ -436,6 +438,7 @@ export default function Form() {
       },
       {
         name: "unit",
+        minWidth: 60,
         titleTrans: "finances.salesInvoice.columns.unit",
         required: true,
         cell({ data, setData, attributes, dataRow }) {
@@ -462,6 +465,7 @@ export default function Form() {
       },
       {
         name: "taxes",
+        minWidth: 112,
         titleTrans: "finances.salesInvoice.columns.tax",
         required: true,
         width: 1,
@@ -490,6 +494,7 @@ export default function Form() {
       },
       {
         name: "price",
+        minWidth: 108,
         titleTrans: "finances.salesInvoice.columns.price",
         required: true,
         width: 1,
@@ -510,6 +515,7 @@ export default function Form() {
       },
       {
         name: "gross_amount",
+        minWidth: 108,
         titleTrans: "finances.salesInvoice.columns.gross_amount",
         readOnly: true,
         show: true,
@@ -530,6 +536,7 @@ export default function Form() {
         // Kolom hanya tampil bila ada baris yang versi aturannya berfaktor selain 1/1; baris tanpa pajak atau
         // berfaktor 1/1 tidak menampilkan angka DPP (Requirement 12.8).
         name: "dpp_amount",
+        minWidth: 100,
         titleTrans: "finances.salesInvoice.columns.dpp_amount",
         readOnly: true,
         show: showDpp,

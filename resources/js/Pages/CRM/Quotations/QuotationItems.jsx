@@ -69,6 +69,7 @@ export function buildQuotationItemColumns(
     },
     {
       name: "item",
+      minWidth: 110,
       titleTrans: "crm.quotation.columns.item",
       required: true,
       width: 3,
@@ -130,6 +131,7 @@ export function buildQuotationItemColumns(
     },
     {
       name: "quantity",
+      minWidth: 64,
       titleTrans: "crm.quotation.columns.quantity",
       required: true,
       type: "number",
@@ -148,6 +150,7 @@ export function buildQuotationItemColumns(
     },
     !isNewUnit && {
       name: "item_unit",
+      minWidth: 64,
       titleTrans: "crm.quotation.columns.unit",
       show: true,
       width: 2,
@@ -166,6 +169,7 @@ export function buildQuotationItemColumns(
     },
     {
       name: "taxes",
+      minWidth: 120,
       titleTrans: "crm.quotation.columns.tax",
       required: true,
       width: 2,
@@ -193,6 +197,7 @@ export function buildQuotationItemColumns(
     },
     {
       name: "price",
+      minWidth: 112,
       title: priceTitle,
       show: true,
       width: 2,
@@ -226,6 +231,7 @@ export function buildQuotationItemColumns(
     },
     !isRental && {
       name: "amount",
+      minWidth: 112,
       titleTrans: "crm.quotation.columns.amount",
       show: true,
       width: 2,

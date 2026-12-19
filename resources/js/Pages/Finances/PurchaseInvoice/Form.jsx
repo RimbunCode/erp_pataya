@@ -254,6 +254,7 @@ export default function Form() {
     return [
       {
         name: "purchase_order_item",
+        minWidth: 92,
         titleTrans: "finances.purchaseInvoice.columns.item",
         required: true,
         width: 2,
@@ -400,6 +401,7 @@ export default function Form() {
       },
       {
         name: "quantity",
+        minWidth: 64,
         titleTrans: "finances.purchaseInvoice.columns.quantity",
         required: true,
         type: "number",
@@ -422,6 +424,7 @@ export default function Form() {
       },
       {
         name: "unit",
+        minWidth: 60,
         titleTrans: "finances.purchaseInvoice.columns.unit",
         required: true,
         cell({ data, setData, attributes, dataRow }) {
@@ -451,6 +454,7 @@ export default function Form() {
       },
       {
         name: "taxes",
+        minWidth: 112,
         titleTrans: "finances.purchaseInvoice.columns.tax",
         required: true,
         width: 1,
@@ -481,6 +485,7 @@ export default function Form() {
       },
       {
         name: "rate",
+        minWidth: 108,
         titleTrans: "finances.purchaseInvoice.columns.rate",
         required: true,
         width: 1,
@@ -503,6 +508,7 @@ export default function Form() {
         // Total harga per baris (rate x quantity), mengikuti kolom gross_amount
         // di form Sales Invoice.
         name: "gross_amount",
+        minWidth: 108,
         titleTrans: "finances.purchaseInvoice.columns.gross_amount",
         readOnly: true,
         show: true,
@@ -524,6 +530,7 @@ export default function Form() {
         // Kolom hanya tampil bila ada baris yang versi aturannya berfaktor selain 1/1, dan baris tanpa pajak atau
         // berfaktor 1/1 tidak menampilkan angka DPP (Requirement 12.8).
         name: "dpp_amount",
+        minWidth: 100,
         titleTrans: "finances.purchaseInvoice.columns.dpp_amount",
         readOnly: true,
         show: showDpp,

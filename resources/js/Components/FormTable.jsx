@@ -1380,10 +1380,11 @@ export default memo(
             className="rounded-md grid grid-cols-[auto_1fr_auto] text-sm  max-w-full w-full overflow-x-auto   *:border-b *:border-muted-foreground/25"
             style={{
               gridTemplateColumns: `auto ${filteredColumns
-                .map((column) =>
-                  fixedRows
-                    ? `minmax(${column.minWidth ?? 110}px, ${column.width ?? 1}fr)`
-                    : `${column.width ?? 1}fr`,
+                // Lantai lebar eksplisit: `1fr` polos berarti `minmax(auto, 1fr)`, sehingga kolom berisi chip/teks
+                // panjang (mis. Pajak) menekan kolom lain sampai selebar konten minimumnya.
+                .map(
+                  (column) =>
+                    `minmax(${column.minWidth ?? (fixedRows ? 110 : 72)}px, ${column.width ?? 1}fr)`,
                 )
                 .join(" ")} auto`,
             }}

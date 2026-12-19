@@ -242,6 +242,7 @@ export function PurchaseOrderFields({
     return [
       {
         name: "item",
+        minWidth: 110,
         titleTrans: "purchase.purchaseOrder.columns.item",
         required: true,
         width: 3,
@@ -339,6 +340,7 @@ export function PurchaseOrderFields({
       },
       {
         name: "quantity",
+        minWidth: 64,
         titleTrans: "purchase.purchaseOrder.columns.quantity",
         required: true,
         type: "number",
@@ -361,6 +363,7 @@ export function PurchaseOrderFields({
       },
       {
         name: "unit",
+        minWidth: 64,
         titleTrans: "purchase.purchaseOrder.columns.unit",
         cell({ data, setData, attributes, dataRow }) {
           return (
@@ -385,6 +388,7 @@ export function PurchaseOrderFields({
       },
       {
         name: "taxes",
+        minWidth: 120,
         titleTrans: "purchase.purchaseOrder.columns.tax",
         required: true,
         cell({ setData, attributes, dataRow }, index) {
@@ -416,6 +420,7 @@ export function PurchaseOrderFields({
       },
       {
         name: "rate",
+        minWidth: 112,
         titleTrans: "purchase.purchaseOrder.columns.rate",
         required: true,
         cell({ data: value, setData, attributes, dataRow }) {
@@ -438,6 +443,7 @@ export function PurchaseOrderFields({
         // Total harga per baris (rate x quantity), mengikuti kolom gross_amount
         // di form Sales Invoice. Hanya tampilan; basic_amount dihitung server.
         name: "gross_amount",
+        minWidth: 112,
         titleTrans: "purchase.purchaseOrder.columns.gross_amount",
         readOnly: true,
         show: true,
