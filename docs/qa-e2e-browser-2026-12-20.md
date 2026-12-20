@@ -166,3 +166,15 @@ Dinilai pengawas:
 - P-13 (over-receipt diterima, severity 2): perlu diperiksa terhadap spek toleransi penerimaan sebelum dinilai bug.
 - Sisanya (dua metode "Transfer Bank BCA", pesan validasi memakai nama field mentah, alert N+1 query, Penerimaan tidak menjurnal, submitted_at berubah saat pembayaran) tercatat severity 1-2 dan belum diverifikasi pengawas.
 - Belum diuji: klik ganda Simpan, harga nol atau negatif di PO/PI, viewport 375-1440, Bahasa Indonesia, alokasi lintas supplier.
+
+## 16. Gelombang 8: sapuan Bahasa Indonesia (agent LANG)
+
+Diverifikasi di kode dan diperbaiki (severity 2):
+- `/assetMovements`: kolom Tujuan menampilkan kunci mentah `movement.purpose.transfer`. Akar masalah: `AssetMovement::$configColumns['purpose']['valueTrans']` bernilai `movement.purpose`, tanpa prefiks `asset.`, padahal berkas bahasanya `asset/movement.php`. Sekarang `asset.movement.purpose`. Kasus yang sama ditemukan pengawas di `AssetService` (`service.type` menjadi `asset.service.type`).
+- `/users`: judul kolom foto menampilkan `user.user.columns.picture`. Ditambahkan `picture` di `lang/{id,en}/user/user.php`.
+
+Dilaporkan agent, belum diverifikasi pengawas:
+- Saat bahasa Indonesia aktif: sidebar seluruhnya Inggris; halaman `/items`, `/purchaseOrders` (termasuk status), `/taxes` dan form buat pajak, `/salesInvoices` tampil Inggris. Perlu dibedakan terjemahan yang belum ada dari halaman yang memakai cache sesi bahasa lama.
+- Severity 1: frasa campur ("Sales Order Baru", "Kelola Pelanggan (Customer)", "Peran (Roles)", "Ticket Baru"), status campur dalam satu sel, format "100,00" tanpa tanda persen di Helpdesk, deskripsi seed peran berbahasa Inggris.
+- Dugaan: `/journals` kolom Sumber menampilkan nilai ISO mentah (`2026-12-31T00:00:00.000000Z all`).
+- Tidak teruji: dialog, pesan validasi, laporan selain income statement, Module Settings, Company, Manual Book, Notifications.

@@ -17,6 +17,7 @@ return [
     'permissions'                => 'Izin',
     'my_profile'                 => 'Profile Saya',
     'columns'                    => [
+        'picture'            => 'Foto',
         'name'               => 'Nama',
         'username'           => 'Nama Pengguna',
         'email'              => 'Email',

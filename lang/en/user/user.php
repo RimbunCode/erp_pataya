@@ -17,6 +17,7 @@ return [
     'permissions'                => 'Permissions',
     'my_profile'                 => 'My Profile',
     'columns'                    => [
+        'picture'            => 'Picture',
         'name'               => 'Name',
         'username'           => 'Username',
         'email'              => 'Email',
