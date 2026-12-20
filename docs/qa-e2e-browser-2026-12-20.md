@@ -155,3 +155,14 @@ Aturan cabang (agent BRANCH3):
 - T-PAYN-04 dinilai ulang: tidak terulang. Admin (izin `override_exchange_rate` ada di DB) menyimpan draft PE USD dengan kurs 16.500, 16.100, dan 1 beserta alasan; semua tersimpan dan terbaca ulang setelah reload. Temuan awal dicabut (kemungkinan artefak input agent pertama). Sisa catatan, severity 2: kurs 1 untuk USD (selisih 99,99% dari kurs master) diterima tanpa peringatan di draft; ini bagian dari keputusan terbuka V-13 (kurs bawaan 1). Kasus tanpa kurs master belum diuji ulang.
 - T-PAYN-06 dinilai ulang: ubah alokasi SI-0008 dari 240.000 ke 200.000 tersimpan benar (Allocated 260.000, Unallocated 40.000). Sisa: toast "There are no allocations yet." muncul saat Simpan padahal alokasi ada (severity 2, pesan menyesatkan, H1/H9). Kasus alokasi 0 belum diulang.
 - Format angka (`cleanNumber`): "1.234,56" dan "11,10" benar; "abc" kosong. "11.10" menjadi 1.110,00 karena titik adalah pemisah ribuan pada format Indonesia (sesuai desain `cleanNumber`; severity 1, tidak ada peringatan visual); "1e3" menjadi 13 karena huruf dibuang (severity 1). "-5" dan "0" tampil tanpa error di form; penerimaan server belum diuji (terkait keputusan terbuka angka negatif).
+
+## 15. Gelombang 8: alur pembelian PO sampai pembayaran keluar (agent POPI)
+
+Alur lengkap berjalan tanpa blokir: PO-0002, Receipt-0003, PI-0005 (lunas), PO-0003 dan PI-0006 (belum dibayar 222.000), PO-0004 dengan over-receipt dan PI-0007 (dibatalkan), PE-0015 parsial 500.000, PE-0016 N:M 776.500 ke dua PI (dibatalkan), PE-0017 lunas 610.000. Hitungan total di layar cocok dengan hitungan manual (PPN 12% memakai DPP 11/12). Alokasi melebihi outstanding ditolak, pembatalan pembayaran mengembalikan outstanding, tombol Cancel hilang pada PI yang Paid. Required Date PO bisa diisi (klik, kosongkan, ketik 12/30/2026 10:00 AM, Tab), jadi hambatan sebelumnya adalah keterbatasan otomasi, bukan bug UI.
+
+Dinilai pengawas:
+- P-06 dan P-07 (jurnal PI tanpa PPN Masukan, semua ke 5220): sama dengan penilaian ulang di bagian 9. Akar masalahnya konfigurasi (`tax_split_from` kosong, role Document Expense dipetakan agent ke 5220), bukan kode. Tetap perlu keputusan pemilik produk soal pemetaan akun dan pemisahan pajak. Severity 3 (celah konfigurasi awal).
+- P-11 (Payable Aging GL 223.000 vs aging 222.000): selisih 1.000 berasal dari JV-0001 lama yang tidak masuk sub-ledger, bukan alur pembelian ini. Severity 2, data uji.
+- P-13 (over-receipt diterima, severity 2): perlu diperiksa terhadap spek toleransi penerimaan sebelum dinilai bug.
+- Sisanya (dua metode "Transfer Bank BCA", pesan validasi memakai nama field mentah, alert N+1 query, Penerimaan tidak menjurnal, submitted_at berubah saat pembayaran) tercatat severity 1-2 dan belum diverifikasi pengawas.
+- Belum diuji: klik ganda Simpan, harga nol atau negatif di PO/PI, viewport 375-1440, Bahasa Indonesia, alokasi lintas supplier.
