@@ -103,3 +103,20 @@ Saldo Bank Rupiah negatif (debit 334.000, kredit 1.098.900) berasal dari pembaya
 - Kurs SI USD (T-PIPAY, 18.424 padahal tabel 16.000): di DB `SalesInvoice-0003` bersumber `manual_input`, artinya angka itu diketik pengguna uji, bukan diambil dari tabel kurs. Dinilai artefak pengujian, severity 0.
 - Payment USD berkurs 1 (T-PIPAY-15): `PaymentEntry-0006/26` memang berisi `currency_code=USD`, `exchange_rate=1`, `paid_amount=5` dan `base_currency_code=IDR`, lalu dibatalkan oleh agent. Kurs bawaan 1 untuk mata uang asing tampak tidak diambil dari tabel kurs; belum direproduksi ulang oleh pengawas. Severity dipertahankan 3 sampai terbukti.
 - Jurnal PI berbeda untuk PO yang sama: `PurchaseINV-0003` menjurnal Dr 1241 396.000, Dr 5220 1.098.900, Cr 2214 396.000, Cr 2211 1.098.900. `PurchaseINV-0004` hanya Dr 5220 dan Cr 2211. Terbukti di DB. Keduanya memasukkan seluruh nilai (termasuk barang stok dan PPN) ke akun beban 5220 karena peran Document Expense dipetakan agent ke akun itu dan pemisahan pajak belum aktif. Ini campuran konfigurasi uji dengan perilaku yang perlu ditinjau spesifikasi posting pembelian (barang stok seharusnya tidak masuk beban). Severity 3, perlu pemilik produk.
+
+## 11. Gelombang 6 (Asset, tahun buku dan revaluasi, aturan cabang lanjutan)
+
+Diverifikasi pengawas:
+
+| ID | Temuan | Severity | Status |
+|---|---|---|---|
+| V-12 | Batalkan Asset Movement yang Submitted menghasilkan 500 `Call to a member function cancel() on null`. `Controller::cancel()` memakai `$this->service`, sedangkan `AssetMovementController` hanya mengisi properti privatnya sendiri. | 4 | Diperbaiki (properti service dasar ikut diisi). Terbukti: PUT cancel pada movement 0001 mengubah status menjadi `canceled`. Tes otomatis belum ada karena konstruktor controller bergantung pada route aktif. |
+| V-13 | Payment Entry mata uang asing berkurs bawaan 1. Direproduksi agent CLOSING4 dari awal tanpa mengetik kurs dan didukung data (`PaymentEntry-0006`, USD, kurs 1, 5 USD tercatat sebagai 5 IDR; JV 11,10 USD tercatat sebagai 11,10 IDR). Form memakai `exchange_rate: val?.exchange_rate ?? 1` dan nilai 1 itu lolos ke server. | 4 | Terbuka, perlu keputusan: tolak kurs 1 untuk mata uang asing atau biarkan kosong agar server mengambil dari tabel kurs. |
+
+Dilaporkan agent, belum diverifikasi pengawas:
+- Severity 4: Submit Value Adjustment aset gagal 500 karena `AssetCategoryAccount` tidak ada, dan kategori aset tidak punya jalur UI untuk mengisi akun (memblokir penyesuaian nilai, scrap dan jual aset, dan kemungkinan penyusutan).
+- Severity 3: Asset Movement menerima lokasi asal sama dengan tujuan; kunci terjemahan mentah `asset.movement.columns.*`; tugas Asset Maintenance tidak bisa diisi (input `task_name` ganda); sakelar alokasi banyak faktur (`finance_payment_allocation_enabled`) hanya bisa diubah lewat CLI sehingga panel N:M tidak bisa diuji di UI; role `retained_earnings` kosong sehingga Year End Closing tertahan.
+- Berhasil: tahun buku 2026 dan 2027 dibuat lewat UI (`/settings/fiscalPeriods`); pembayaran N:1 dan pembatalan sesuai; FX Revaluation terposting (selisih 26.906,40, baris per akun belum terverifikasi karena halaman detail jurnal kosong); transfer lokasi aset berhasil.
+- Aturan cabang untuk `kasirb`: SO PATAYA dan ID acak memberi GET 404 identik, PUT 404 identik dan DELETE 403 identik, tanpa efek pada data. Respons 404 dan 403 membocorkan nama model, exception dan path berkas (mode debug). Uji lanjutan (SO di cabang CBU, halaman konfirmasi pindah cabang, nonaktifkan cabang) terblokir: admin tidak terafiliasi ke CBU, CBU tidak punya gudang, dan tidak ada jalur UI untuk menonaktifkan cabang.
+
+Catatan data uji: tahun buku 2026 dan 2027, Posting Profile v3, akun 4320 dan 5320, kurs closing 31 Des 2026 sebesar 16.000 (asumsi uji), dan revaluasi JV-0028 dibuat agent. Keputusan memakai atau menghapusnya ada di pemilik produk; semuanya hanya ada di DB lokal.
