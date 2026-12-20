@@ -12,8 +12,8 @@ vi.mock("@/Pages/Core/CurrencyLinkModel", () => ({
       id={id}
       data-testid={id}
       disabled={disabled}
-      value={value ?? ""}
-      onChange={(event) => onValueChange(event.target.value)}
+      value={typeof value === "string" ? value : (value?.code ?? "")}
+      onChange={(event) => onValueChange({ code: event.target.value })}
     />
   ),
 }));

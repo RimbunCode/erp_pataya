@@ -42,6 +42,18 @@ export function initialRate(rate) {
   return PLAIN_DECIMAL.test(text) ? text : "";
 }
 
+/**
+ * Kode mata uang dari nilai LinkModel (objek `{ code, ... }`) atau string kode (data awal koreksi).
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function currencyCode(value) {
+  if (typeof value === "string") {
+    return value;
+  }
+  return value?.code ?? "";
+}
+
 function rowDate(value) {
   const text = value === null || value === undefined ? "" : String(value);
   return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
@@ -103,8 +115,12 @@ export default function RateFormDialog({ rateTypes, row, onClose }) {
       router.post(
         route("exchangeRates.save"),
         {
-          from_currency_code: values.from_currency_code.trim().toUpperCase(),
-          to_currency_code: values.to_currency_code.trim().toUpperCase(),
+          from_currency_code: currencyCode(values.from_currency_code)
+            .trim()
+            .toUpperCase(),
+          to_currency_code: currencyCode(values.to_currency_code)
+            .trim()
+            .toUpperCase(),
           rate_type: values.rate_type,
           rate: values.rate.trim(),
           rate_date: values.rate_date,
@@ -155,7 +171,9 @@ export default function RateFormDialog({ rateTypes, row, onClose }) {
                 id="exchange-rate-to"
                 disabled={isCorrection}
                 value={values.to_currency_code}
-                onValueChange={(val) => setField("to_currency_code", val ?? "")}
+                onValueChange={(val) =>
+                  setField("to_currency_code", val ?? null)
+                }
               />
             </Field>
             <Field
