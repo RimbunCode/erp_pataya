@@ -209,6 +209,14 @@ describe("Helpdesk Tickets Form", () => {
     expect(screen.getByTestId("stub-tiptap-editor")).toBeInTheDocument();
   });
 
+  it("section subject/content tetap dirender saat create walau defaultData sudah terisi", () => {
+    formPageDefaultData = { type: "task", priority: "medium" };
+    formPageIsCreate = true;
+    renderForm(<Form />);
+
+    expect(screen.getByTestId("forminput-subject")).toBeInTheDocument();
+  });
+
   it("section subject/content TIDAK dirender saat defaultData ada (edit mode)", () => {
     formPageDefaultData = { id: 1 };
     renderForm(<Form />);
