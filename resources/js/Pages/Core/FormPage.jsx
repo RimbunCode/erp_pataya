@@ -1215,7 +1215,9 @@ const FormPage = memo(
                             {t("core.form.cancel")}
                           </Button>
                         ))
-                : can("write", { user_id: defaultData?.created_by_id }) && (
+                : can(isCreate ? "create" : "write", {
+                    user_id: defaultData?.created_by_id,
+                  }) && (
                     <FormPageSaveButton
                       disabled={processing || waitingBeforeSubmit}
                     />

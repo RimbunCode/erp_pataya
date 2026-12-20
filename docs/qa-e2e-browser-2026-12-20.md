@@ -141,3 +141,11 @@ Aturan cabang (agent BRANCH3):
 - BR3-01: admin (pengguna cabang utama) yang aktif di PATAYA dapat mengubah SO CBU (PUT diproses validasi, 422, bukan 404). `BranchAccess::assertDocumentsAccessible` memang langsung `return` untuk pengguna cabang utama. Butir 3 Aturan Cabang berbunyi "tanpa pengecualian: cabang aktif wajib sama", sedangkan butir 1 dan 2 memberi pengecualian cabang utama. Spek ambigu; perlu keputusan pemilik produk.
 - BR3-02 (daftar dan Ctrl+K admin memuat dokumen CBU): sesuai butir 1 (pengguna cabang utama melihat semua cabang). Bukan bug. `/logs` tidak memuatnya; konsistensi `/logs` dengan butir 1 perlu dikonfirmasi.
 - Tidak teruji: halaman konfirmasi pindah cabang (admin cabang utama dikecualikan, jadi harus diuji dengan pengguna non-utama), kasirb pada SO CBU (sesi incognito dipakai bersama), nonaktifkan cabang (tidak ada UI).
+
+## 13. Gelombang 8: pengguna cabang non-utama (kasirb)
+
+- Lolos: daftar SO hanya memuat dokumen CBU; SO cabang PATAYA memberi 404 seragam dengan ID acak; Ctrl+K hanya memuat dokumen CBU; `/logs` 403; header `X-Branch-Id` salah memberi 409 pada PUT dan POST.
+- BR4-01 (severity 3), diverifikasi di kode dan diperbaiki: halaman buat baru (`/salesOrders/create`) tidak menampilkan tombol Simpan bagi pengguna yang hanya punya izin `create`, karena `FormPage.jsx` memeriksa `can("write")` juga pada mode buat. Sekarang memeriksa `create` pada mode buat. Tes RTL baru di `FormPage.rtl.test.jsx` (merah tanpa perbaikan, hijau dengan perbaikan).
+- BR4-02 (severity 2): sheet "Sales Order Baru" dari daftar memang bisa disimpan; ketidakkonsistenan itu hilang setelah perbaikan BR4-01.
+- BR4-04 (severity 2, dugaan): halaman debug 405 bertumpuk jejak di `/edit` dan `/show` untuk SO; sama dengan keluhan kebocoran mode debug (T-RBAC-01/02), berlaku selama `APP_DEBUG=true`.
+- Tidak teruji: halaman konfirmasi pindah cabang (membutuhkan pengguna dengan dua afiliasi cabang non-utama; mengubah DB di luar izin ini).
