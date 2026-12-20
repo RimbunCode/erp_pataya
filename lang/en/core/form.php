@@ -159,5 +159,7 @@ return [
     'link_model_deleted'                   => 'This item has been deleted.',
     'link_model_deleted_reselect_required' => 'This item has been deleted. Please select a new one.',
 
+    'tab_detail' => 'Detail',
+
     'system' => 'System',
 ];

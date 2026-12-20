@@ -380,7 +380,12 @@ const FormChildren = memo(function FormChildren({
                 className="text-base border-0 data-[state=active]:font-bold p-0! px-4! group rounded-none transition-colors"
               >
                 <span className="pt-2 pb-1 border-transparent w-fit group-data-[state=active]:border-foreground border-b transition-colors duration-300 ">
-                  {t(child.title || child.value)}
+                  {t(
+                    child.title ||
+                      (child.value === "detail"
+                        ? "core.form.tab_detail"
+                        : child.value),
+                  )}
                 </span>
               </TabsTrigger>
             );
