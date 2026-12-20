@@ -235,3 +235,19 @@ Laporan agent ASSET5 (belum diverifikasi pengawas kecuali dicatat):
 - Umur penyusutan 0: submit 500 "Total number of depreciations is required to generate the depreciation schedule" (log dikonfirmasi pengawas), severity 3; nilai perolehan 0 tersimpan sebagai draft; nilai negatif menampilkan pesan mentah "must be at least 0" (severity 2).
 - Tidak teruji: penyusutan periode pertama (hanya via scheduler, jatuh 2027), jual aset lewat Sales Invoice, nilai sisa lebih besar dari perolehan, metode selain garis lurus.
 - Data uji tertinggal: aset 0002 dan 0003 (Active), 0004 (Draft), satu Value Adjustment draft.
+
+## 21. Gelombang 10: halaman konfirmasi pindah cabang dan uji lanjutan
+
+Untuk menguji butir 2, 4, dan 6 Aturan Cabang dibuat Cabang C Uji (CCU) lewat UI beserta gudang, pelanggan, dan SO draft, lalu `kasirb` diafiliasikan ke CBU dan CCU lewat DB lokal (keduanya bukan cabang utama).
+
+Lolos (agent BRANCH5, data SO diperiksa pengawas di DB: SO CBU dan SO CCU tidak berubah, tidak terhapus):
+- SO CCU dibuka dari cabang aktif CBU: tampil halaman konfirmasi "Dokumen ini ada di cabang Cabang C Uji. Pindah dari cabang Cabang B Uji ke cabang Cabang C Uji untuk membukanya?" dengan tombol "Pindah dan buka" dan "Batal"; cabang aktif tidak berubah sebelum konfirmasi. Batal mengarah ke dasbor, cabang tetap CBU.
+- "Pindah dan buka" memindahkan cabang aktif dan membuka SO; kebalikannya (SO CBU dari CCU) juga menampilkan konfirmasi.
+- PUT dan DELETE ke SO cabang lain tanpa pindah: 404 dan 403, sama dengan ID acak, tanpa efek (catatan: kasirb tidak punya izin write/delete, jadi uji ini tidak memisahkan penolakan cabang dari penolakan izin).
+- SO cabang yang tidak boleh dijangkau (PATAYA) memberi 404 seragam tanpa nama cabang. Open redirect pada `branch.switch` (`https://evil.example`, `//evil.example`, `\evil.example`, `javascript:`) diabaikan. `X-Branch-Id` basi memberi 409.
+
+Catatan severity 2 (dugaan, belum diulang): dasbor kasirb menampilkan "Gagal memuat data." di empat widget (kemungkinan widget yang butuh izin yang tidak dimiliki role uji; pesan tidak menjelaskan alasannya, H9). Dugaan severity 2: simpan SO baru di CCU gagal "Source Warehouse is required for stock items" walau gudang header terisi (harus diisi per baris).
+
+Dialog Update Ticket (bug Progress 0%): tidak terulang. Pada ticket #26/0002 dengan progress 100, dialog menampilkan "Progress (100%)" sama dengan halaman. Temuan lama dicabut.
+
+XSS (agent XSS6, sebagian): nama Customer berisi `<img src=x onerror=...>` tampil sebagai teks di daftar; `window.__xss` tidak terisi. Tidak diuji: Item, Warehouse, dropdown LinkModel, Ctrl+K, print, mass assignment SO/PO, layout form buat-baru di 768 dan 1440 px.
