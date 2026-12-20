@@ -1,0 +1,61 @@
+# Laporan QA e2e browser, 20 Desember 2026
+
+Penguji: agent Haiku (Master, Sales, Purchase, Inventory, Finance, Setup, lalu gelombang ulang Sales2, Purchase2, Inventory2, Finance2). Pengawas dan penilai akhir: sesi utama. Lingkungan: database lokal `erp` yang dibersihkan lalu di-seed ulang (`migrate:fresh --drop-views --seed`), server `php artisan serve`, build produksi. Database `qc_dev` tidak disentuh. Catatan mentah per area ada di scratchpad sesi (`qa/*.md`); laporan ini memuat penilaian akhir.
+
+Skala severity Nielsen: 0 bukan masalah, 1 kosmetik, 2 minor, 3 mayor, 4 katastrofik atau memblokir.
+
+## 1. Temuan yang diverifikasi pengawas
+
+| ID | Temuan | Heuristik | Severity | Status |
+|---|---|---|---|---|
+| V-01 | Setelah `migrate:fresh --seed` pertama, `core_settings.default_currency_id` kosong. `PreferenceSeeder` berjalan sebelum `CountrySeeder`, jadi mata uang belum ada. Form SO, PO, PI dan SI memanggil `default_currency_id.toUpperCase()` dan seluruh halaman menjadi kosong tanpa pesan. Alur Sales dan Purchase terblokir di instalasi baru. Pada gelombang 2 ini memunculkan temuan T-SALES-01, T-PURCHASE-01 dan T-PURCHASE-02 sebagai bug terpisah, padahal satu akar. | H1, H9 | 4 | Akar terbukti (galat `toUpperCase` di konsol, hilang setelah `db:seed --class=PreferenceSeeder`). Belum diperbaiki di kode. |
+| V-02 | Kolom pertama daftar (order 0) berpindah ke kanan. `createHeaders` memakai `colFromCookie?.order \|\| col.order`, sehingga 0 dianggap kosong. Kolom tautan (isLink) yang tersimpan di urutan 0 jatuh ke paling kanan. Ini penyebab keluhan di `/taxes`. | H4 | 3 | Diperbaiki (`??`) dengan tes merah-hijau, diverifikasi di browser sesudah reload. |
+| V-03 | Label tab form berbunyi `detail` (kunci mentah). | H2 | 2 | Diperbaiki (`core.form.tab_detail`), diverifikasi di browser. |
+| V-04 | Dialog Tambah Pajak sempit (input sekitar 130 px). Penilaian Haiku "tidak sesak" salah. | H8 | 2 | Diperbaiki (`max-w-4xl`, input sekitar 500 px). |
+| V-05 | Dialog kurs memakai `<select>`, `input[type=date]` dan teks bebas untuk mata uang, bukan komponen proyek. | H4 | 2 | Diperbaiki (Select, DatetimePicker, CurrencyLinkModel). Dua regresi dari perbaikan ini ditemukan dan diperbaiki lewat uji browser: halaman kosong karena Tooltip tanpa provider, dan `trim is not a function` karena LinkModel mengembalikan objek. Tes unit yang me-mock komponen tidak menangkap keduanya. |
+| V-06 | SO dengan harga negatif (-5.000) lolos Submit. Terbukti di DB: `PSN/SO-0002/26` total -11.100, status `to_deliver` dan `to_bill`. | H5 | 3 | Terbukti, belum diperbaiki. Perlu keputusan aturan validasi (harga minimum 0). |
+| V-07 | Penyetelan Posting Profile tidak dipandu. Submit Stock Entry gagal dengan `The account role "stock" cannot be resolved ... master account: none`. Pesannya jujur tetapi instalasi baru tidak punya Posting Profile bawaan. Activate juga diterima walau peran wajib masih kosong (WHT Receivable, Document Expense, WHT Payable, Input Tax). | H5, H6 | 3 | Terverifikasi oleh agent Setup, profil dibuat lewat UI. |
+
+## 2. Temuan agent yang dinilai ulang (diturunkan atau dibatalkan)
+
+| ID | Klaim agent | Penilaian pengawas |
+|---|---|---|
+| T-FINANCE2-04 | Laba Rugi memuat untung fiktif 3.750.000 (severity 4) | Diturunkan ke 1. Item Receipt tanpa dokumen sumber memang memposting Dr 1241 persediaan, Cr 5110 penyesuaian stok. Itu perilaku yang dirancang. Saran produk: saldo awal sebaiknya lewat dokumen pembelian atau jurnal saldo awal. |
+| T-SALES2-01 | Jurnal SI tanpa baris PPN (severity 3) | Diturunkan ke konfigurasi. `tax_split_from` masih NULL (pemisahan pajak belum diaktifkan), jadi satu baris pendapatan adalah perilaku sebelum tanggal cutover. `tax_breakdown` pada SI memuat PPN 93.500 dengan benar. Perlu dicek ulang sesudah `tax_split_from` diisi. |
+| T-FINANCE-09 | Dialog tidak sesak | Dibatalkan, lihat V-04. |
+| T-SALES-02, T-SALES2-04 | Halaman edit dokumen Submitted kosong atau menampilkan `MethodNotAllowedHttpException` | Dinilai valid (severity 2), penyebab belum ditelusuri. |
+| T-MASTER-01, T-FINANCE-05, T-FINANCE-06 | Tarif pajak -5 dan 150 | Gelombang 3 melaporkan 150 dan -5 sekarang ditolak. Belum saya ulang sendiri. |
+
+## 3. Temuan lain dari agent (belum saya verifikasi sendiri)
+
+Severity 3:
+- Arus Kas: Bank Rupiah -1.000 dan saldo kas akhir 0 padahal buku besar +1.000 (T-FINANCE-03, T-FINANCE2-03). Direproduksi di dua gelombang oleh dua agent.
+- Tombol Simpan diklik tiga kali menghasilkan tiga pajak duplikat (T-FINANCE2-07).
+- Dialog item Quotation memaksa scroll horizontal pada sepuluh kolom (T-SALES-04).
+- Aksi pada Purchase Order dari PR (T-PURCHASE-01) kemungkinan satu akar dengan V-01, perlu diulang.
+
+Severity 2 (ringkas): `:rate%` bocor di judul pajak bertarif 0 (T-MASTER-02, T-FINANCE-07); nama metode bayar ganda diterima; tanggal jurnal bergeser ke 21 Des 05:00 dan jurnal tanpa periode fiskal (T-SALES2-03, T-SETUP-06); diskon 150% dan probabilitas 150 diam-diam dipotong ke 100; qty melebihi stok diterima form dan baru ditolak saat Submit; pesan validasi memuat timestamp ISO dan `items.0.quantity`; judul dialog hapus `Delete Work_order`; tombol Simpan gagal tanpa pesan bila Tax kosong; baris item kosong ikut tersimpan di draft; campuran bahasa (`Close`, header Internal Orders, `Select a item`, label `Customer`); `/stockLedgers` tanpa kolom gudang; kolom Aksi mendahului kolom tautan di beberapa daftar (perlu keputusan apakah Aksi dikecualikan dari aturan isLink pertama).
+
+Severity 0 (lulus): XSS tersimpan tampil sebagai teks (nama pemasok, nama pajak); 404 seragam untuk ID acak; validasi debit tidak sama kredit; Trial Balance dan Neraca seimbang; total Quotation dan SO cocok dengan hitungan manual (SO-0001: net 850.000, PPN 93.500, total 943.500); stok Issue melebihi saldo ditolak; dua baris item dan gudang sama yang melebihi stok ditolak; transfer antar gudang cocok di ledger; cancel DN ditolak selagi SI aktif.
+
+## 4. Cakupan yang belum selesai
+
+- Purchase: alur PR, PO, Penerimaan, PI belum berjalan di gelombang ulang. Agent gagal mengisi combobox item di form PR lewat otomasi, jadi perhitungan PO dan PI belum terverifikasi.
+- Sales: double-klik Simpan, harga nol, input jahat, tanggal maju, cancel SO, responsif 768 dan 1440, bahasa Indonesia untuk sebagian layar.
+- Inventory: create dan edit Item, varian, alternatif, barcode, Units konversi, reservasi dan approval, internal order, data jahat, 1024 px.
+- Finance: alokasi Payment Entry (tidak ada SI atau PI aktif saat itu), Tutup Tahun dan FX Revaluation (belum ada tahun buku), Receivable Aging, akses pengguna terbatas.
+- Lintas modul: modul Asset, CRM lengkap, Services, Helpdesk, Settings, Users dan Roles, Desk. Keamanan tingkat tinggi (CSRF, otorisasi per peran, rate limit) belum diuji.
+- Keterbatasan metode: Haiku dibatasi otomasi (combobox, picker), beberapa "temuan" berasal dari otomasi (ditandai dugaan oleh agent). Bahasa akun admin berganti-ganti saat banyak agent menguji bersamaan, sehingga hasil uji bahasa kurang bisa dipegang.
+
+## 5. Rekomendasi
+
+1. Perbaiki V-01: pindahkan penetapan mata uang dasar ke setelah `CountrySeeder` atau seed ulang `PreferenceSeeder` di akhir `DatabaseSeeder`, dan jaga form agar tidak gagal total bila mata uang dasar kosong. Perlu keputusan pemilik produk.
+2. Validasi harga dan kuantitas minimum 0 pada SO, PO, SI dan PI (V-06).
+3. Cegah klik ganda pada tombol Simpan form dialog (pajak duplikat).
+4. Telusuri tanda saldo kas di Arus Kas.
+5. Beri Posting Profile bawaan atau tolak Activate bila peran wajib kosong.
+6. Lanjutkan pengujian bagian 4 setelah item 1 diperbaiki.
+
+## 6. Perubahan kode dari sesi ini
+
+Commit lokal pada `chore/setup-project-vps` (PR #423 sudah merged, belum di-push): `8ffcb432` label tab detail, `990a34d5` urutan kolom isLink dan lebar dialog pajak, `a71f4fb9` dialog kurs memakai komponen standar, `51b59a0a` kode mata uang dialog kurs. Tes Vitest terkait lulus (1770 tes pada 71 berkas, ditambah 21 tes ExchangeRates).
