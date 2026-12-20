@@ -178,3 +178,17 @@ Dilaporkan agent, belum diverifikasi pengawas:
 - Severity 1: frasa campur ("Sales Order Baru", "Kelola Pelanggan (Customer)", "Peran (Roles)", "Ticket Baru"), status campur dalam satu sel, format "100,00" tanpa tanda persen di Helpdesk, deskripsi seed peran berbahasa Inggris.
 - Dugaan: `/journals` kolom Sumber menampilkan nilai ISO mentah (`2026-12-31T00:00:00.000000Z all`).
 - Tidak teruji: dialog, pesan validasi, laporan selain income statement, Module Settings, Company, Manual Book, Notifications.
+
+## 17. Gelombang 8: responsif 375/768/1440 (agent RESP)
+
+Cakupan: 375 px penuh (13 daftar dan form utama); 768 dan 1440 px daftar penuh, form hanya Sales Order. Diukur dari DOM, tanpa screenshot. Tidak ada overflow horizontal pada halaman; semua temuan severity 0-2.
+
+Dinilai pengawas:
+- Di 768 px sidebar memakan sekitar 256 px sehingga tabel bergulir di kontainer 446 px (kolom kanan tak terlihat tanpa scroll). Tidak overflow halaman; severity 2 (H8, desain minimalis), keputusan desain: sidebar dilipat di tablet atau tidak.
+- 11 sampai 21 elemen berukuran di bawah 40 px per daftar di 375 px (target sentuh), severity 2, bergantung pada komponen tabel bersama.
+- Breadcrumb judul form ("New Payment Entry") terpotong di 375 px; tabel item Sales Order bergulir horizontal di 375 dan 768 px (sudah lazim untuk tabel lebar); severity 2.
+- Kolom isLink bukan pertama pada beberapa daftar: kolom Action mendahului. Ini keputusan terbuka nomor 3 (apakah Aksi dikecualikan).
+- RESP-5 (tanggal Payment Entry tampil ISO mentah di daftar): belum dapat dikonfirmasi pengawas. `PaymentEntry` dan `SalesOrder` memakai konfigurasi kolom `date` dan cast `datetime` yang sama, jadi perbedaannya tidak terlihat dari kode; perlu diperiksa ulang di browser. Severity 2 bila benar.
+- RESP-9 (`/customers/create` kosong): Customer memakai panel dari `/customers`, bukan halaman penuh; status HTTP belum dikonfirmasi. Severity 1.
+- Alert N+1 saat membuka `/paymentEntries` (Customer->country): sudah tercatat sebagai pembaruan debug-only (P-18).
+- Belum diuji: form buat-baru selain Sales Order di 768 dan 1440 px, screenshot visual.
