@@ -418,7 +418,13 @@ export default memo(
     );
 
     const [mapColumns, columns] = useMemo(() => {
-      const newColumns = getColumns(t, dataTableColumns);
+      const built = getColumns(t, dataTableColumns);
+      // Kolom tautan (isLink) selalu di urutan pertama; sisanya tetap urut aslinya.
+      const entries = Object.entries(built);
+      const newColumns = Object.fromEntries([
+        ...entries.filter(([, col]) => col.isLink),
+        ...entries.filter(([, col]) => !col.isLink),
+      ]);
       return [newColumns, Object.values(newColumns)];
     }, [dataTableColumns, t]);
     const groupableColumns = useMemo(

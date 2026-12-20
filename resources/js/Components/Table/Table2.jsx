@@ -145,7 +145,7 @@ export const createHeaders = (headers, ignoreCookie = false) => {
       ...col,
       sort: null,
       show: show,
-      order: show ? colFromCookie?.order || col.order : undefined,
+      order: show ? (colFromCookie?.order ?? col.order) : undefined,
       size: colFromCookie?.size ?? convertColWidth(col.width),
     };
   });

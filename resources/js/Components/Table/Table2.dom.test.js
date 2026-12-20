@@ -101,4 +101,19 @@ describe("createHeaders", () => {
     const result = createHeaders(headers, true);
     expect(result[0].sort).toBeNull();
   });
+
+  it("order 0 dari cookie (kolom pertama) tetap 0, bukan jatuh ke order bawaan kolom", () => {
+    const key = datatableColumnsCookieKey("/test");
+    document.cookie = `${key}=${JSON.stringify({
+      name: { order: 0 },
+      rate: { order: 1 },
+    })}; path=/`;
+    const result = createHeaders({
+      name: { name: "name", title: "Name" },
+      rate: { name: "rate", title: "Rate" },
+    });
+    document.cookie = `${key}=; path=/; max-age=0`;
+    expect(result.find((h) => h.name === "name").order).toBe(0);
+    expect(result.find((h) => h.name === "rate").order).toBe(1);
+  });
 });

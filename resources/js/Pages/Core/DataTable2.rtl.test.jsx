@@ -504,6 +504,21 @@ describe("DataTable2", () => {
     expect(columnNames).not.toContain("canDelete");
   });
 
+  it("kolom isLink dipindah ke urutan pertama, sisanya tetap urut aslinya", async () => {
+    usePageMock.mockReturnValue({
+      props: makePageProps({
+        dataTableColumns: {
+          rate: { ...dataTableColumns.code, name: "rate" },
+          category: { ...dataTableColumns.code, name: "category" },
+          name: { ...dataTableColumns.name, isLink: true },
+        },
+      }),
+    });
+    await renderDataTable2(<DataTable2 />);
+    const props = table2Props.mock.calls.at(-1)[0];
+    expect(Object.keys(props.columns)).toEqual(["name", "rate", "category"]);
+  });
+
   it("meneruskan data.data dan options awal (sort/page/show) ke Table2", async () => {
     await renderDataTable2(<DataTable2 />);
     const props = table2Props.mock.calls.at(-1)[0];
