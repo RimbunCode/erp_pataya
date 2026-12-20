@@ -16,6 +16,8 @@ class AssetMovementController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, AssetMovement::class);
         $this->assetMovementService = app(AssetMovementService::class);
+        // Controller dasar (cancel, amend) memakai $this->service.
+        $this->service = $this->assetMovementService;
     }
 
     public function index(Request $request) {
