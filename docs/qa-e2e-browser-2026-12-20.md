@@ -207,3 +207,19 @@ Agent verifikator mereproduksi tiap klaim dari nol (REPRODUCED / NOT REPRODUCED)
 - S5-05, severity 3: form New User, Roles tetap "Loading ..." lebih dari 20 detik dan Branches kosong. Belum diselidiki akarnya.
 - Tidak terulang: XSS tersimpan pada nama Tax (ter-escape di daftar, rincian, Ctrl+K); mass assignment pada Tax diabaikan; IDOR admin tidak ada akses tak wajar. Belum diuji: customer/LinkModel untuk XSS, mass assignment pada SO/PO, IDOR lintas cabang.
 - Sisa data uji: dua Tax uji tidak terhapus (DELETE 422), satu bernama payload XSS.
+
+## 19. Gelombang 9: Year End Closing (agent YEC)
+
+Perubahan data uji oleh agent (DB lokal, perlu dikonfirmasi pemilik produk bila ingin dipertahankan): akun 3300 Laba Ditahan; Posting Profile v4 (efektif 23 Des 2026) dengan role `retained_earnings` = 3300 (versi aktif v3 tidak dapat diubah, jadi dibuat versi baru lalu diaktifkan); "Enforce Fiscal Periods" dinyalakan (global); soft close 2026-01 sampai 12; tahun 2026 ditutup.
+
+Diverifikasi pengawas lewat DB (read-only):
+- Jurnal penutup JV-0047/26: status `posted`, `is_closing = 1`, 31 Des 2026, debit = kredit = 6.897.006,40. Baris: 4110 Dr 2.147.006,40; 4210 Cr 900.000; 5110 Dr 4.750.000; 5220 Cr 2.430.900; 5320 Cr 26.906,40; 3300 Cr 3.539.200 (laba ditahan). Seimbang.
+- Setelah penutupan, saldo bersih akun pendapatan dan beban di buku besar semuanya 0,00 (4110, 4210, 5110, 5220, 5320).
+- Laba 3.539.200 berasal dari data uji (Item Receipt tanpa dokumen sumber memposting Cr 5110), bukan dari penjualan; sudah dinilai sebagai perilaku sesuai desain (bagian 7).
+- Posting ke periode Desember 2026 yang ditutup ditolak dengan pesan "hard closed ... Reopen the period first". Pesan menyebut 2026-12-21 untuk form 20 Des (zona waktu UTC vs WIB, lihat T-PAYN-03; kemungkinan hari dokumen WIB).
+
+Dilaporkan agent, belum diverifikasi pengawas:
+- Y-05 (severity 3): halaman rincian JV-0047 kosong, sama dengan T-CLOSING4-05; halaman rincian jurnal (JV) sudah dua kali dilaporkan kosong dan perlu diselidiki akarnya.
+- Y-01/Y-02 (severity 2): role `retained_earnings` hanya bisa diisi lewat Posting Profile versi baru dan akun laba ditahan belum disediakan seed.
+- Y-03 (severity 2): pesan blokir tanpa tautan ke dokumen; Y-04 (severity 2): 8 dokumen draft Desember hanya peringatan, tidak memblokir; Y-09 (severity 2): Posting Profile bisa diaktifkan walau role wajib kosong.
+- Tidak selesai: posting normal di 2027 (form JV tidak bisa diisi otomasi), Helpdesk dialog Update Ticket Progress 0% (browser tidak stabil).
