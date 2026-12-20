@@ -223,3 +223,15 @@ Dilaporkan agent, belum diverifikasi pengawas:
 - Y-01/Y-02 (severity 2): role `retained_earnings` hanya bisa diisi lewat Posting Profile versi baru dan akun laba ditahan belum disediakan seed.
 - Y-03 (severity 2): pesan blokir tanpa tautan ke dokumen; Y-04 (severity 2): 8 dokumen draft Desember hanya peringatan, tidak memblokir; Y-09 (severity 2): Posting Profile bisa diaktifkan walau role wajib kosong.
 - Tidak selesai: posting normal di 2027 (form JV tidak bisa diisi otomasi), Helpdesk dialog Update Ticket Progress 0% (browser tidak stabil).
+
+## 20. Gelombang 9: rincian jurnal kosong dan siklus aset (agent ASSET5)
+
+Diverifikasi pengawas dan diperbaiki (severity 3): halaman rincian jurnal penutup tahun (`/journals/{id}` untuk JV-0047) kosong total, dilaporkan dua kali (T-CLOSING4-05 dan Y-05). Akar masalah: `Finances/Journals/Form.jsx` membuat tautan sumber dengan `route("fiscalYears.show", id)`, padahal tidak ada route `fiscalYears.show` (hanya `yearEndClosings.*`); Ziggy melempar galat dan seluruh halaman tidak dirender. Server membalas 200 dengan props benar. Sekarang tautan hanya dibuat bila `route().has(...)`, selain itu sumber tampil sebagai teks. Tes RTL baru (merah tanpa perbaikan, hijau dengan perbaikan), 29 tes jurnal lulus, dan terbukti di browser setelah `npm run build`.
+
+Laporan agent ASSET5 (belum diverifikasi pengawas kecuali dicatat):
+- Lolos: aset Kendaraan garis lurus 120.000.000, 12 periode: 12 baris jadwal, total 120 juta (diverifikasi DB oleh agent), dimulai 1 Jan 2027.
+- ASSET5-04a (severity 4, konfigurasi): Value Adjustment gagal submit karena role `asset_revaluation` belum dipetakan di Posting Profile (log: "The account role asset_revaluation cannot be resolved ... role not mapped"); UI hanya menampilkan "internal server error" (severity 3). Pesan galat sebenarnya bagus tetapi tidak sampai ke pengguna.
+- Scrap gagal dengan toast "Failed" tanpa pesan (severity 3): dugaan tanggal 20 Des 2026 jatuh di periode 2026-12 yang kini hard closed oleh uji penutupan; pesan penolakan tidak tampil.
+- Umur penyusutan 0: submit 500 "Total number of depreciations is required to generate the depreciation schedule" (log dikonfirmasi pengawas), severity 3; nilai perolehan 0 tersimpan sebagai draft; nilai negatif menampilkan pesan mentah "must be at least 0" (severity 2).
+- Tidak teruji: penyusutan periode pertama (hanya via scheduler, jatuh 2027), jual aset lewat Sales Invoice, nilai sisa lebih besar dari perolehan, metode selain garis lurus.
+- Data uji tertinggal: aset 0002 dan 0003 (Active), 0004 (Draft), satu Value Adjustment draft.

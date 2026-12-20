@@ -148,9 +148,15 @@ export default function Form({
           testId="journal-source"
         >
           {source?.route && source?.id ? (
-            <Link href={route(`${source.route}.show`, source.id)}>
-              {sourceLabel || t("finances.journal.actions.view_source")}
-            </Link>
+            // Sumber tanpa halaman rincian (mis. tahun buku pada jurnal penutup) tampil sebagai teks;
+            // route() ke nama yang tidak ada melempar galat dan mengosongkan seluruh halaman.
+            (route()?.has?.(`${source.route}.show`) ?? true) ? (
+              <Link href={route(`${source.route}.show`, source.id)}>
+                {sourceLabel || t("finances.journal.actions.view_source")}
+              </Link>
+            ) : (
+              <span>{sourceLabel || none}</span>
+            )
           ) : (
             none
           )}
