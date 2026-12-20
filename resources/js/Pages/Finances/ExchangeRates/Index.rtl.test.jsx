@@ -12,6 +12,16 @@ vi.mock("@inertiajs/react", () => ({
   router: { post: vi.fn(), put: vi.fn() },
 }));
 
+vi.mock("@/Pages/Core/CurrencyLinkModel", () => ({
+  default: ({ id, value }) => <input id={id} readOnly value={value ?? ""} />,
+}));
+vi.mock("@/Components/Select", () => ({
+  default: ({ id, value }) => <select id={id} value={value} readOnly />,
+}));
+vi.mock("@/Components/DatetimePicker", () => ({
+  default: ({ value }) => <input readOnly value={value ?? ""} />,
+}));
+
 const dataTable2Props = vi.fn();
 vi.mock("@/Pages/Core/DataTable2", () => ({
   default: (props) => {

@@ -12,8 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/Components/ui/dialog";
+import DatetimePicker from "@/Components/DatetimePicker";
+import Select from "@/Components/Select";
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
+import { TooltipProvider } from "@/Components/ui/tooltip";
+import CurrencyLinkModel from "@/Pages/Core/CurrencyLinkModel";
 
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
 
@@ -76,8 +80,9 @@ export default function RateFormDialog({ rateTypes, row, onClose }) {
   });
   const [errors, setErrors] = useState({});
   const [processing, setProcessing] = useState(false);
-  const set = (name) => (event) =>
-    setValues((previous) => ({ ...previous, [name]: event.target.value }));
+  const set = (name) => (event) => setField(name, event.target.value);
+  const setField = (name, value) =>
+    setValues((previous) => ({ ...previous, [name]: value }));
 
   const submit = () => {
     const options = {
@@ -112,101 +117,99 @@ export default function RateFormDialog({ rateTypes, row, onClose }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {isCorrection
-              ? t("finances.exchangeRate.page.correct")
-              : t("finances.exchangeRate.page.add")}
-          </DialogTitle>
-          <DialogDescription>
-            {isCorrection
-              ? t("finances.exchangeRate.page.correct_description")
-              : t("finances.exchangeRate.page.form_description")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            id="exchange-rate-from"
-            label={t("finances.exchangeRate.columns.from_currency_code")}
-            error={errors.from_currency_code}
-            hint={t("finances.exchangeRate.page.currency_hint")}
-          >
-            <Input
-              id="exchange-rate-from"
-              maxLength={10}
-              disabled={isCorrection}
-              value={values.from_currency_code}
-              onChange={set("from_currency_code")}
-            />
-          </Field>
-          <Field
-            id="exchange-rate-to"
-            label={t("finances.exchangeRate.columns.to_currency_code")}
-            error={errors.to_currency_code}
-          >
-            <Input
-              id="exchange-rate-to"
-              maxLength={10}
-              disabled={isCorrection}
-              value={values.to_currency_code}
-              onChange={set("to_currency_code")}
-            />
-          </Field>
-          <Field
-            id="exchange-rate-type"
-            label={t("finances.exchangeRate.columns.rate_type")}
-            error={errors.rate_type}
-          >
-            <select
-              id="exchange-rate-type"
-              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              disabled={isCorrection}
-              value={values.rate_type}
-              onChange={set("rate_type")}
-            >
-              {(rateTypes ?? []).map((type) => (
-                <option key={type} value={type}>
-                  {t(`finances.exchangeRate.columns.rate_type.options.${type}`)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            id="exchange-rate-date"
-            label={t("finances.exchangeRate.columns.rate_date")}
-            error={errors.rate_date}
-          >
-            <Input
-              id="exchange-rate-date"
-              type="date"
-              disabled={isCorrection}
-              value={isCorrection ? rowDate(row?.rate_date) : values.rate_date}
-              onChange={set("rate_date")}
-            />
-          </Field>
-          <div className="sm:col-span-2">
+        {/* LinkModel memakai Tooltip; halaman ini tidak berada di dalam TooltipProvider. */}
+        <TooltipProvider>
+          <DialogHeader>
+            <DialogTitle>
+              {isCorrection
+                ? t("finances.exchangeRate.page.correct")
+                : t("finances.exchangeRate.page.add")}
+            </DialogTitle>
+            <DialogDescription>
+              {isCorrection
+                ? t("finances.exchangeRate.page.correct_description")
+                : t("finances.exchangeRate.page.form_description")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              id="exchange-rate-rate"
-              label={t("finances.exchangeRate.columns.rate")}
-              error={errors.rate}
+              id="exchange-rate-from"
+              label={t("finances.exchangeRate.columns.from_currency_code")}
+              error={errors.from_currency_code}
             >
-              <Input
-                id="exchange-rate-rate"
-                inputMode="decimal"
-                value={values.rate}
-                onChange={set("rate")}
+              <CurrencyLinkModel
+                id="exchange-rate-from"
+                disabled={isCorrection}
+                value={values.from_currency_code}
+                onValueChange={(val) =>
+                  setField("from_currency_code", val ?? "")
+                }
               />
             </Field>
+            <Field
+              id="exchange-rate-to"
+              label={t("finances.exchangeRate.columns.to_currency_code")}
+              error={errors.to_currency_code}
+            >
+              <CurrencyLinkModel
+                id="exchange-rate-to"
+                disabled={isCorrection}
+                value={values.to_currency_code}
+                onValueChange={(val) => setField("to_currency_code", val ?? "")}
+              />
+            </Field>
+            <Field
+              id="exchange-rate-type"
+              label={t("finances.exchangeRate.columns.rate_type")}
+              error={errors.rate_type}
+            >
+              <Select
+                id="exchange-rate-type"
+                disabled={isCorrection}
+                value={values.rate_type}
+                onValueChange={(val) => setField("rate_type", val)}
+                options={rateTypes ?? []}
+                optionTrans="finances.exchangeRate.columns.rate_type.options"
+              />
+            </Field>
+            <Field
+              id="exchange-rate-date"
+              label={t("finances.exchangeRate.columns.rate_date")}
+              error={errors.rate_date}
+            >
+              <DatetimePicker
+                type="date"
+                disabled={isCorrection}
+                value={
+                  isCorrection ? rowDate(row?.rate_date) : values.rate_date
+                }
+                onValueChange={(val) => setField("rate_date", val ?? "")}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field
+                id="exchange-rate-rate"
+                label={t("finances.exchangeRate.columns.rate")}
+                error={errors.rate}
+              >
+                <Input
+                  id="exchange-rate-rate"
+                  inputMode="decimal"
+                  value={values.rate}
+                  onChange={set("rate")}
+                />
+              </Field>
+            </div>
           </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t("finances.exchangeRate.page.cancel")}
-          </Button>
-          <Button type="button" disabled={processing} onClick={submit}>
-            {t("finances.exchangeRate.page.save")}
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("finances.exchangeRate.page.cancel")}
+            </Button>
+            <Button type="button" disabled={processing} onClick={submit}>
+              {t("finances.exchangeRate.page.save")}
+            </Button>
+          </DialogFooter>
+        </TooltipProvider>
       </DialogContent>
     </Dialog>
   );

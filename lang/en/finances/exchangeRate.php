@@ -45,7 +45,6 @@ return [
         'close'               => 'Close',
         'form_description'    => 'The rate is the amount of the target currency for 1 unit of the source currency. Use a dot as the decimal separator (15500.25). If the pair, type, and date already exist and are not used by any transaction, the value is corrected.',
         'correct_description' => 'Only the rate value can be corrected, and only while no transaction uses it.',
-        'currency_hint'       => 'Currency code, e.g. USD',
         'import_title'        => 'Import Rates from CSV',
         'import_description'  => 'Upload a CSV file with the header :columns (any order; comma or semicolon separated). Maximum :max MB. Valid rows are saved even when other rows fail.',
         'import_file'         => 'CSV file',

@@ -45,7 +45,6 @@ return [
         'close'               => 'Tutup',
         'form_description'    => 'Kurs berarti jumlah mata uang tujuan untuk 1 unit mata uang asal. Gunakan titik sebagai pemisah desimal (15500.25). Bila pasangan, tipe, dan tanggal sudah ada dan belum dipakai transaksi, nilainya dikoreksi.',
         'correct_description' => 'Hanya nilai kurs yang dapat dikoreksi, dan hanya bila belum dipakai transaksi.',
-        'currency_hint'       => 'Kode mata uang, mis. USD',
         'import_title'        => 'Impor Kurs dari CSV',
         'import_description'  => 'Unggah berkas CSV dengan header :columns (urutan bebas; pemisah koma atau titik koma). Maksimal :max MB. Baris yang valid tetap tersimpan walau baris lain galat.',
         'import_file'         => 'Berkas CSV',
