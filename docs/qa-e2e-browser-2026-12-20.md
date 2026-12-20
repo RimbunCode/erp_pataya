@@ -251,3 +251,5 @@ Catatan severity 2 (dugaan, belum diulang): dasbor kasirb menampilkan "Gagal mem
 Dialog Update Ticket (bug Progress 0%): tidak terulang. Pada ticket #26/0002 dengan progress 100, dialog menampilkan "Progress (100%)" sama dengan halaman. Temuan lama dicabut.
 
 XSS (agent XSS6, sebagian): nama Customer berisi `<img src=x onerror=...>` tampil sebagai teks di daftar; `window.__xss` tidak terisi. Tidak diuji: Item, Warehouse, dropdown LinkModel, Ctrl+K, print, mass assignment SO/PO, layout form buat-baru di 768 dan 1440 px.
+
+Mass assignment (ditinjau pengawas lewat kode, bukan browser): `Controller::store/update` memakai `$request->validated()` (`Controller.php:425`, `:574`), jadi field di luar aturan `FormRequest` (status, branch_id, created_by_id, grand_total, code) tidak ikut tersimpan walau dikirim. Belum dibuktikan dengan permintaan nyata ke SO dan PO; di Tax sudah dibuktikan diabaikan (SEC5).
