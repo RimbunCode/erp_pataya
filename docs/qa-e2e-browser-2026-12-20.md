@@ -73,3 +73,21 @@ Dilaporkan agent, belum diverifikasi pengawas:
 - Severity 2: kunci terjemahan mentah (`purchase.purchaseOrder.columns.net_total (IDR)`, `user.user.columns.picture`); penerimaan melebihi PO diterima (toleransi bawaan tidak terbatas); baris Receipt di Stock Ledger bernilai 0 untuk Valuation Rate dan Change In Stock Value; cetak SO tidak memuat Subtotal dan PPN; konversi lead menjadi customer tanpa konfirmasi; total biaya aset tampil `120000000.000.00`; jadwal penyusutan tidak tampil di UI.
 - Dinilai ulang pengawas: T-SALESPAY3-01 (pajak per baris saling menghapus) kemungkinan artefak otomasi karena SO-0001 dengan PPN di tiga baris berhasil disimpan di gelombang 3; diturunkan ke dugaan. "PPN 12%" yang berhasil 11% efektif adalah DPP Nilai Lain 11/12, perilaku yang dirancang, tetapi labelnya membingungkan (severity 1 sampai 2).
 - Tidak teruji: Payment Entry (tidak ada SI aktif), login `kasirb` dan seluruh uji akses terbatas (user belum bisa dibuat penuh lewat UI undangan), perhitungan PI, Helpdesk balas dan tutup, Movements, Maintenance, Value Adjustment, scrap atau jual aset.
+
+## 8. Gelombang 5 (RBAC, Purchase Invoice dan pembayaran, Helpdesk dan Asset sisa)
+
+Diverifikasi pengawas:
+
+| ID | Temuan | Severity | Status |
+|---|---|---|---|
+| V-09 | Tombol Unduh PDF di halaman cetak selalu gagal ("Gagal membuat PDF"). `Print.jsx` memanggil `route("*.print.pdf", { printTemplate })` tanpa parameter dokumen, Ziggy melempar galat dan tidak ada request terkirim. | 3 | Diperbaiki (parameter route saat ini ikut dikirim). Terbukti: request POST terkirim, server memakai fallback dompdf, berkas 3.567 byte terunduh. |
+| V-10 | Dialog "Update Ticket" menampilkan nilai bawaan (Progress 0%) alih-alih nilai tiket (progress 100). Direproduksi di browser. Akar belum ditemukan: dialog memakai komponen `Form` yang sama dan nilai bawaan `useFormPage` sendiri tampaknya menimpa `defaultValue` dialog. | 3 sampai 4 (Simpan bisa menimpa data) | Terbuka, perlu penelusuran. |
+| V-11 | Jurnal Purchase Invoice memasukkan seluruh DPP dan PPN (1.098.900) ke satu akun beban peran Document Expense (5220) tanpa baris PPN Masukan. Sama dengan Sales Invoice tanpa PPN Keluaran. Pemisahan pajak (`tax_split_from`) masih NULL, jadi ini perilaku sebelum tanggal cutover, bukan bug pasti. | 2 (konfigurasi) | Perlu diuji ulang setelah `tax_split_from` diisi. |
+
+Dilaporkan agent, belum diverifikasi pengawas:
+- Severity 4: payment USD dengan kurs 1 menjurnal 5 USD sebagai IDR; dua PI dari PO yang sama menghasilkan jurnal berbeda dan akun persediaan/2214 tidak dibersihkan.
+- Severity 3: tombol Select alokasi menimpa Paid Amount; PO tetap berstatus Billed setelah PI dibatalkan; kurs SO/SI USD 18.424 padahal tabel kurs 16000; tanda saldo kas di Arus Kas masih terbalik (tiga agent, tiga gelombang); Batas Waktu sebelum Tanggal Mulai diterima di tiket; tiket Selesai tidak bisa dibuka kembali; upload `shell.php` dan SVG berisi script diterima, 0 byte diterima, PNG 11 MB diterima padahal batas 10 MB; daftar tiket kosong di 375 px; Konten awal tiket tidak tampil di rincian.
+- Severity 2 (RBAC): respons 404 ID acak membocorkan nama model dan exception; respons DELETE 403 membocorkan exception dan path berkas (mode debug); tidak ada jalur UI untuk menonaktifkan cabang. Baik: menu kasirb sesuai izin, throttle login enam kali berfungsi, logout lalu Back tidak menampilkan halaman, X-Branch-Id basi menghasilkan 409.
+- Tidak teruji: N:M pada pembayaran, aturan cabang penuh untuk kasirb (SO di cabang CBU tidak berhasil disimpan lewat otomasi), ganti cabang, scrap dan jual aset, Value Adjustment, Movements, penyusutan.
+
+Perubahan kode tambahan dari gelombang 4 dan 5: `10db0764` form tiket baru, commit Print PDF (V-09). Akun `kasirb` (role Kasir Uji, cabang Cabang B Uji) diaktifkan lewat DB lokal untuk uji RBAC dengan izin pemilik produk untuk DB lokal.
