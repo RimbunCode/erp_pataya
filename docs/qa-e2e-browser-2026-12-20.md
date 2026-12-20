@@ -149,3 +149,9 @@ Aturan cabang (agent BRANCH3):
 - BR4-02 (severity 2): sheet "Sales Order Baru" dari daftar memang bisa disimpan; ketidakkonsistenan itu hilang setelah perbaikan BR4-01.
 - BR4-04 (severity 2, dugaan): halaman debug 405 bertumpuk jejak di `/edit` dan `/show` untuk SO; sama dengan keluhan kebocoran mode debug (T-RBAC-01/02), berlaku selama `APP_DEBUG=true`.
 - Tidak teruji: halaman konfirmasi pindah cabang (membutuhkan pengguna dengan dua afiliasi cabang non-utama; mengubah DB di luar izin ini).
+
+## 14. Gelombang 8: override kurs, alokasi draf, format angka (agent OVR)
+
+- T-PAYN-04 dinilai ulang: tidak terulang. Admin (izin `override_exchange_rate` ada di DB) menyimpan draft PE USD dengan kurs 16.500, 16.100, dan 1 beserta alasan; semua tersimpan dan terbaca ulang setelah reload. Temuan awal dicabut (kemungkinan artefak input agent pertama). Sisa catatan, severity 2: kurs 1 untuk USD (selisih 99,99% dari kurs master) diterima tanpa peringatan di draft; ini bagian dari keputusan terbuka V-13 (kurs bawaan 1). Kasus tanpa kurs master belum diuji ulang.
+- T-PAYN-06 dinilai ulang: ubah alokasi SI-0008 dari 240.000 ke 200.000 tersimpan benar (Allocated 260.000, Unallocated 40.000). Sisa: toast "There are no allocations yet." muncul saat Simpan padahal alokasi ada (severity 2, pesan menyesatkan, H1/H9). Kasus alokasi 0 belum diulang.
+- Format angka (`cleanNumber`): "1.234,56" dan "11,10" benar; "abc" kosong. "11.10" menjadi 1.110,00 karena titik adalah pemisah ribuan pada format Indonesia (sesuai desain `cleanNumber`; severity 1, tidak ada peringatan visual); "1e3" menjadi 13 karena huruf dibuang (severity 1). "-5" dan "0" tampil tanpa error di form; penerimaan server belum diuji (terkait keputusan terbuka angka negatif).
