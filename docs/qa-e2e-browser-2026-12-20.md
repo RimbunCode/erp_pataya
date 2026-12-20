@@ -192,3 +192,18 @@ Dinilai pengawas:
 - RESP-9 (`/customers/create` kosong): Customer memakai panel dari `/customers`, bukan halaman penuh; status HTTP belum dikonfirmasi. Severity 1.
 - Alert N+1 saat membuka `/paymentEntries` (Customer->country): sudah tercatat sebagai pembaruan debug-only (P-18).
 - Belum diuji: form buat-baru selain Sales Order di 768 dan 1440 px, screenshot visual.
+
+## 18. Gelombang 9: verifikasi independen klaim keamanan (agent SEC5)
+
+Agent verifikator mereproduksi tiap klaim dari nol (REPRODUCED / NOT REPRODUCED):
+
+- S5-01b, severity 4, diperbaiki: SVG berisi `<script>` yang diunggah sebagai lampiran terbuka di `/files/{id}/preview` dan menjalankan skrip di origin aplikasi (`window.__svgxss === 1`). `FileController::preview` kini menyajikan inline hanya `image/png`, `image/jpeg`, `image/gif`, `image/webp`, dan `application/pdf`; tipe lain (SVG, HTML, PHP, dan sebagainya) diunduh (`Content-Disposition: attachment`), plus `X-Content-Type-Options: nosniff`. Tes baru `FilePreviewDispositionTest` (merah tanpa perbaikan, hijau dengan perbaikan). Catatan: SVG tidak lagi bisa dipratinjau inline di lampiran; dicatat sebagai perubahan perilaku keamanan.
+- S5-01a, severity 3: `shell.php` diterima dan disajikan sebagai teks (source terbaca, tidak dieksekusi); kini diunduh, tidak lagi tampil inline. Penolakan ekstensi berbahaya saat unggah belum diputuskan (di luar spek, perlu konfirmasi pemilik produk).
+- S5-01c, severity 2: berkas 0 byte diterima. Belum diperbaiki.
+- S5-01d: PNG 11 MB TIDAK diterima; ditolak PHP `post_max_size` 8 MB (batas efektif 8 MB, bukan 10 MB) dan pesan peringatan PHP bocor di respons (debug). Severity 2.
+- S5-02, severity 3: logo perusahaan berisi teks bernama `.png` diterima dan disajikan `text/plain`. Belum diperbaiki.
+- S5-03, severity 2: respons 404/405/422 membocorkan nama model, path, dan trace; terkait `APP_DEBUG=true` di `.env` lokal. Di produksi harus `APP_DEBUG=false`.
+- S5-04a, severity 3: klik ganda Simpan Asset Category menghasilkan 500 `Duplicate entry` tanpa baris ganda (unique di DB menyelamatkan data, tetapi tanpa aturan validasi `unique` pada request). S5-04b, severity 3: dua POST bersamaan ke Tax menghasilkan dua baris identik (tidak ada unique). Belum diperbaiki.
+- S5-05, severity 3: form New User, Roles tetap "Loading ..." lebih dari 20 detik dan Branches kosong. Belum diselidiki akarnya.
+- Tidak terulang: XSS tersimpan pada nama Tax (ter-escape di daftar, rincian, Ctrl+K); mass assignment pada Tax diabaikan; IDOR admin tidak ada akses tak wajar. Belum diuji: customer/LinkModel untuk XSS, mass assignment pada SO/PO, IDOR lintas cabang.
+- Sisa data uji: dua Tax uji tidak terhapus (DELETE 422), satu bernama payload XSS.

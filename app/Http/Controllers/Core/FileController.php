@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class FileController extends Controller {
+    private const INLINE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'];
+
     /**
      * Display a listing of the resource.
      */
@@ -72,7 +74,11 @@ class FileController extends Controller {
             abort(404);
         }
 
-        return Storage::response($file->path, $file->name);
+        // Hanya gambar raster dan PDF yang boleh tampil inline; SVG, HTML, PHP, dan tipe lain diunduh
+        // supaya skrip dalam berkas unggahan tidak jalan di origin aplikasi (stored XSS).
+        $inline = in_array(Storage::mimeType($file->path), self::INLINE_MIME_TYPES, true);
+
+        return Storage::response($file->path, $file->name, ['X-Content-Type-Options' => 'nosniff'], $inline ? 'inline' : 'attachment');
     }
 
     /**
