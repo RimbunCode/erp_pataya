@@ -91,3 +91,9 @@ Dilaporkan agent, belum diverifikasi pengawas:
 - Tidak teruji: N:M pada pembayaran, aturan cabang penuh untuk kasirb (SO di cabang CBU tidak berhasil disimpan lewat otomasi), ganti cabang, scrap dan jual aset, Value Adjustment, Movements, penyusutan.
 
 Perubahan kode tambahan dari gelombang 4 dan 5: `10db0764` form tiket baru, commit Print PDF (V-09). Akun `kasirb` (role Kasir Uji, cabang Cabang B Uji) diaktifkan lewat DB lokal untuk uji RBAC dengan izin pemilik produk untuk DB lokal.
+
+## 9. Penilaian ulang pengawas: Arus Kas "tanda terbalik"
+
+Tiga agent di tiga gelombang melaporkan Arus Kas dengan saldo kas 0 dan Bank Rupiah bertanda terbalik (T-FINANCE-03, T-FINANCE2-03, T-PIPAY). Pengawas membuka laporan langsung: halaman itu sendiri menjelaskan sebabnya. Tidak ada akun yang berkategori arus kas "Cash and cash equivalents" (akun 1211 dan 1221 kosong), sehingga saldo kas tidak bisa dihitung, perubahan kas tampil 0,00, dan angka 2.688.606,40 masuk ke baris "Unclassified". Pemeriksaan mandiri laporan menandai dirinya `FAILED` dan menyarankan kategori yang benar. Jadi ini bukan kesalahan tanda, melainkan celah seed: `AccountSeeder` tidak mengisi `cash_flow_category` untuk akun kas dan bank, dan tahun buku belum dibuat (28 baris jurnal tanpa periode fiskal). Severity diturunkan dari 3 ke 2. Rekomendasi: isi kategori arus kas bawaan pada akun kas dan bank di seeder (perlu keputusan pemilik produk), atau tampilkan petunjuk setup yang lebih menonjol.
+
+Saldo Bank Rupiah negatif (debit 334.000, kredit 1.098.900) berasal dari pembayaran PI di data uji, tanpa penerimaan kas; ini data uji, bukan bug.
