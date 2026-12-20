@@ -120,3 +120,24 @@ Dilaporkan agent, belum diverifikasi pengawas:
 - Aturan cabang untuk `kasirb`: SO PATAYA dan ID acak memberi GET 404 identik, PUT 404 identik dan DELETE 403 identik, tanpa efek pada data. Respons 404 dan 403 membocorkan nama model, exception dan path berkas (mode debug). Uji lanjutan (SO di cabang CBU, halaman konfirmasi pindah cabang, nonaktifkan cabang) terblokir: admin tidak terafiliasi ke CBU, CBU tidak punya gudang, dan tidak ada jalur UI untuk menonaktifkan cabang.
 
 Catatan data uji: tahun buku 2026 dan 2027, Posting Profile v3, akun 4320 dan 5320, kurs closing 31 Des 2026 sebesar 16.000 (asumsi uji), dan revaluasi JV-0028 dibuat agent. Keputusan memakai atau menghapusnya ada di pemilik produk; semuanya hanya ada di DB lokal.
+
+## 12. Gelombang 7: alokasi pembayaran N:M dan aturan cabang
+
+Sakelar `finance_payment_allocation_enabled` diaktifkan pengawas lewat `finance:payment-allocation enable` (DB lokal, izin pemilik produk). Admin diafiliasikan ke CBU.
+
+Terverifikasi agent PAYN dan dinilai pengawas:
+
+- Lolos: satu pembayaran ke dua faktur (PE-0011 ke SI-0006 dan SI-0007, satu jurnal), dua pembayaran ke satu faktur (SI-0005 menjadi Paid), alokasi melebihi sisa ditolak, pembatalan pembayaran mengembalikan outstanding, tombol Cancel faktur hilang bila sudah dialokasikan, Receivable Aging dan Customer Statement sama-sama 615.000.
+- Konfigurasi, bukan bug kode (severity 3, celah seed): role `customer_advance` dan `fx_loss` belum dipetakan di Posting Profile aktif, sehingga uang muka, kelebihan bayar, dan selisih kurs realisasi tidak bisa disubmit (PE USD 11,10 terblokir). Perlu keputusan pemilik produk: akun apa yang dipakai.
+- T-PAYN-02 dinilai ulang: `DocumentExchangeRateResolver` memang memakai `RateType::Transaction`; tabel kurs hasil seed hanya berisi Spot/Closing. Setelah kurs Transaction 16.000 dibuat, kurs terisi otomatis. Ini celah data awal, bukan bug resolver; pesan "No transaction rate ... found" sudah jelas. Severity 2.
+- T-PAYN-04 (opsi override kurs tidak berfungsi): belum diverifikasi pengawas; kemungkinan penolakan memang sesuai `PaymentImpliedRateGuard`. Perlu dibaca spek override sebelum dinilai.
+- T-PAYN-03 (tanggal dokumen 20 Des 21:xx UTC dibaca 21 Des): sama dengan T-PIPAY-10/17. Server UTC, zona proyek Asia/Jakarta, jadi 21 Des WIB adalah perilaku benar (`documentDay`). Kemungkinan bukan bug; tampilan jam di form perlu dicek.
+- Sisa dugaan, belum diisolasi: draf alokasi 0 tidak tersimpan (T-PAYN-06); "11.10" dibaca 1.110 (format Indonesia, severity 1, by design).
+- Tidak teruji: Purchase Invoice dan pembayaran keluar (field Required Date PO tidak bisa diisi lewat otomasi).
+
+Aturan cabang (agent BRANCH3):
+
+- Lolos: SO, gudang, dan pelanggan CBU dibuat lewat UI; Delivery Note dari SO CBU tersimpan di CBU dan cabang aktif tidak pindah.
+- BR3-01: admin (pengguna cabang utama) yang aktif di PATAYA dapat mengubah SO CBU (PUT diproses validasi, 422, bukan 404). `BranchAccess::assertDocumentsAccessible` memang langsung `return` untuk pengguna cabang utama. Butir 3 Aturan Cabang berbunyi "tanpa pengecualian: cabang aktif wajib sama", sedangkan butir 1 dan 2 memberi pengecualian cabang utama. Spek ambigu; perlu keputusan pemilik produk.
+- BR3-02 (daftar dan Ctrl+K admin memuat dokumen CBU): sesuai butir 1 (pengguna cabang utama melihat semua cabang). Bukan bug. `/logs` tidak memuatnya; konsistensi `/logs` dengan butir 1 perlu dikonfirmasi.
+- Tidak teruji: halaman konfirmasi pindah cabang (admin cabang utama dikecualikan, jadi harus diuji dengan pengguna non-utama), kasirb pada SO CBU (sesi incognito dipakai bersama), nonaktifkan cabang (tidak ada UI).
