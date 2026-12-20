@@ -59,3 +59,17 @@ Severity 0 (lulus): XSS tersimpan tampil sebagai teks (nama pemasok, nama pajak)
 ## 6. Perubahan kode dari sesi ini
 
 Commit lokal pada `chore/setup-project-vps` (PR #423 sudah merged, belum di-push): `8ffcb432` label tab detail, `990a34d5` urutan kolom isLink dan lebar dialog pajak, `a71f4fb9` dialog kurs memakai komponen standar, `51b59a0a` kode mata uang dialog kurs. Tes Vitest terkait lulus (1770 tes pada 71 berkas, ditambah 21 tes ExchangeRates).
+
+## 7. Gelombang 4 (Purchase, Sales dan pembayaran, Admin, Asset dan Helpdesk)
+
+Diverifikasi pengawas:
+
+| ID | Temuan | Severity | Status |
+|---|---|---|---|
+| V-08 | Tiket Helpdesk tidak bisa dibuat: section Subjek dan Konten tersembunyi karena `!defaultData` salah pada mode create (T-21 agent). Terbukti di browser sebelum dan sesudah perbaikan. | 4 | Diperbaiki (`isCreate \|\| !defaultData`), tes ditambah. |
+
+Dilaporkan agent, belum diverifikasi pengawas:
+- Severity 3: Submit Purchase Invoice gagal dengan pesan umum "internal server error" karena peran `expense` belum dipetakan di Posting Profile (konfigurasi, tetapi pesan tidak bisa ditindaklanjuti); klik ganda Simpan kategori aset menghasilkan 500 `UniqueConstraintViolation` dengan SQL tampil (mode debug); unduh PDF SO selalu "Gagal membuat PDF"; logo perusahaan menerima teks berekstensi `.png` dan upload 11 MB ditolak dengan "Unable to reach the server"; halaman `/logs` kosong; form New User menampilkan Roles dan Branches "Loading..." terus.
+- Severity 2: kunci terjemahan mentah (`purchase.purchaseOrder.columns.net_total (IDR)`, `user.user.columns.picture`); penerimaan melebihi PO diterima (toleransi bawaan tidak terbatas); baris Receipt di Stock Ledger bernilai 0 untuk Valuation Rate dan Change In Stock Value; cetak SO tidak memuat Subtotal dan PPN; konversi lead menjadi customer tanpa konfirmasi; total biaya aset tampil `120000000.000.00`; jadwal penyusutan tidak tampil di UI.
+- Dinilai ulang pengawas: T-SALESPAY3-01 (pajak per baris saling menghapus) kemungkinan artefak otomasi karena SO-0001 dengan PPN di tiga baris berhasil disimpan di gelombang 3; diturunkan ke dugaan. "PPN 12%" yang berhasil 11% efektif adalah DPP Nilai Lain 11/12, perilaku yang dirancang, tetapi labelnya membingungkan (severity 1 sampai 2).
+- Tidak teruji: Payment Entry (tidak ada SI aktif), login `kasirb` dan seluruh uji akses terbatas (user belum bisa dibuat penuh lewat UI undangan), perhitungan PI, Helpdesk balas dan tutup, Movements, Maintenance, Value Adjustment, scrap atau jual aset.
