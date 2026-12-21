@@ -128,7 +128,10 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("500");
 
     renderInput(<NumberInput decimalScale={0} value={-25} />);
-    expect(screen.getAllByRole("textbox")[1]).toHaveValue("-25");
+    const negative = screen.getAllByRole("textbox")[1];
+    expect(negative).toHaveValue("-25");
+    await user.type(negative, "0");
+    expect(negative).toHaveValue("-250");
   });
 
   it("maxLength membatasi jumlah digit, menolak input melebihi batas", async () => {

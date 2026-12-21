@@ -41,4 +41,15 @@ class FilePreviewDispositionTest extends TestCase {
         $this->assertStringStartsWith($expected, $response->headers->get('Content-Disposition'));
         $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
     }
+
+    public function test_download_name_keeps_the_validated_extension(): void {
+        Storage::fake();
+        Storage::put('files/a.txt', 'halo');
+        $file = (new File)->forceFill(['id' => 'file-nama', 'name' => 'INV/001.bat', 'path' => 'files/a.txt', 'extension' => 'txt', 'is_public' => true]);
+
+        $disposition = app(FileController::class)->preview(Request::create('/'), $file)->headers->get('Content-Disposition');
+
+        $this->assertStringContainsString('INV-001.bat.txt', $disposition);
+    }
+
 }

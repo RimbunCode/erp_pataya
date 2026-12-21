@@ -267,3 +267,5 @@ Mass assignment (ditinjau pengawas lewat kode, bukan browser): `Controller::stor
 | Seeder dijalankan berurutan yang benar. | `CountrySeeder` sebelum `PreferenceSeeder`. |
 
 Kurs bawaan 1 pada Payment Entry (V-13) diperbaiki 21 Desember 2026: form mengirim kurs kosong bila faktur tidak membawa kurs, sehingga server mengambil dari tabel kurs. Masih terbuka: `cash_flow_category` di seeder, dan PR baru.
+
+Review independen (Claude Opus, 21 Desember 2026) atas perubahan ini menemukan 13 butir; semuanya diperbaiki, kecuali batasan berikut: indeks `taxes_name_unique` dilewati bila data lama punya nama ganda. Langkah setelah nama dirapikan: jalankan `php artisan migrate:refresh --path=database/migrations/2026_12_21_100001_add_unique_name_to_taxes_table.php`. Reviewer Antigravity tidak dijalankan (quota habis).

@@ -15,13 +15,14 @@ class SafeUpload implements ValidationRule {
         'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'htaccess',
         'asp', 'aspx', 'jsp', 'cgi', 'pl', 'py', 'rb', 'sh', 'bash',
         'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'js', 'mjs',
+        'xht', 'hta', 'wsf', 'vbe', 'jse', 'lnk', 'reg', 'cpl', 'psm1',
         'exe', 'dll', 'bat', 'cmd', 'com', 'msi', 'scr', 'ps1', 'vbs', 'jar', 'apk',
     ];
     private const BLOCKED_MIME_TYPES = [
         'text/x-php', 'application/x-httpd-php', 'text/html', 'application/xhtml+xml', 'image/svg+xml',
         'text/javascript', 'application/javascript', 'text/x-shellscript', 'text/x-python', 'text/x-perl',
         'application/x-dosexec', 'application/x-msdownload', 'application/x-executable', 'application/x-pie-executable',
-        'application/x-sharedlib',
+        'application/x-sharedlib', 'application/vnd.microsoft.portable-executable', 'application/hta', 'text/x-msdos-batch',
     ];
 
     public function validate(string $attribute, mixed $value, Closure $fail): void {

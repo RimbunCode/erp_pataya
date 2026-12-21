@@ -10,7 +10,9 @@ use App\Traits\TreeView;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class File extends Model {
     use DataTable, HasUlids, SoftDeletes, TreeView;
@@ -71,7 +73,27 @@ class File extends Model {
      * @param  callable(File)  $onUploadedFile
      * @return void
      */
-    private const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    public const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+    /** Tipe yang boleh tampil di browser; SVG, HTML, dan lainnya diunduh supaya skripnya tidak jalan di origin aplikasi. */
+    private const INLINE_MIME_TYPES = [...self::IMAGE_MIME_TYPES, 'application/pdf'];
+
+    /**
+     * Kirim isi berkas. Nama unduhan selalu berakhiran ekstensi yang divalidasi saat unggah: nama tampilan berasal dari
+     * klien dan tidak boleh mengubah tipe berkas (mis. "tagihan.bat" untuk berkas .txt).
+     */
+    public function toResponse(): StreamedResponse {
+        $name      = str_replace(['/', '\\'], '-', (string) $this->name);
+        $extension = (string) $this->extension;
+        if ($extension === '') {
+            $name = str_replace('.', '_', $name);
+        } elseif (! str_ends_with(strtolower($name), '.' . strtolower($extension))) {
+            $name .= '.' . $extension;
+        }
+        $inline = \in_array(Storage::mimeType($this->path), self::INLINE_MIME_TYPES, true);
+
+        return Storage::response($this->path, $name, ['X-Content-Type-Options' => 'nosniff'], $inline ? 'inline' : 'attachment');
+    }
 
     public static function uploadFile(Request $request, string $folderName, callable $onUploadedFile, array $defaultValue = [], bool $useFolder = true, bool $imageOnly = false) {
         if ($request->has('filesId')) {

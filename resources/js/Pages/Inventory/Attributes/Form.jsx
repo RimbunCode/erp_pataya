@@ -106,7 +106,6 @@ export default function Form() {
                 label={t("inventory.attribute.columns.range.increment")}
               >
                 <NumberInput
-                  allowNegativeValue
                   className="text-left"
                   min={0}
                   value={data.increment ?? 0}

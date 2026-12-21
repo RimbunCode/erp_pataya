@@ -101,10 +101,13 @@ return Application::configure(dirname(__DIR__))
         $exceptions->map(TaxPeriodLockedException::class, fn (TaxPeriodLockedException $e): ValidationException => ValidationException::withMessages(['date' => $e->getMessage()]));
         // Dua simpan bersamaan lolos aturan `unique` pada request; indeks DB yang menang dijawab 422, bukan 500.
         $exceptions->map(UniqueConstraintViolationException::class, function (UniqueConstraintViolationException $e): Throwable {
-            foreach (['taxes_name_unique' => 'name', 'asset_categories_category_name_unique' => 'category_name'] as $index => $field) {
+            foreach ([
+                'taxes_name_unique'                     => ['name', 'finances/taxes.columns.name'],
+                'asset_categories_category_name_unique' => ['category_name', 'asset/category.columns.category_name'],
+            ] as $index => [$field, $label]) {
                 // MariaDB menyebut nama indeks, SQLite menyebut kolomnya.
                 if (str_contains($e->getMessage(), $index) || str_contains($e->getMessage(), str_replace("_{$field}_unique", ".{$field}", $index))) {
-                    return ValidationException::withMessages([$field => __('validation.unique', ['attribute' => __('validation.attributes.' . $field)])]);
+                    return ValidationException::withMessages([$field => __('validation.unique', ['attribute' => __($label)])]);
                 }
             }
 

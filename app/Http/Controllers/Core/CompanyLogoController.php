@@ -19,10 +19,10 @@ class CompanyLogoController extends Controller {
             abort(404);
         }
         $file = File::find($fileId);
-        if (! Storage::exists($file->path)) {
+        if (! $file || ! Storage::exists($file->path)) {
             abort(404);
         }
 
-        return Storage::response($file->path, $file->name);
+        return $file->toResponse();
     }
 }

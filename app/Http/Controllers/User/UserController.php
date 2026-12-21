@@ -168,13 +168,14 @@ class UserController extends Controller {
     }
 
     public function image(Request $request, User $user) {
-        DB::beginTransaction();
-        File::uploadFile($request, 'ImageProfile', function ($file) use ($user) {
-            $user->update([
-                'image' => $file->id,
-            ]);
-        }, imageOnly: true);
-        DB::commit();
+        // transaction(): validasi unggahan yang gagal harus rollback, kalau tidak flash error ikut hilang.
+        DB::transaction(function () use ($request, $user): void {
+            File::uploadFile($request, 'ImageProfile', function ($file) use ($user) {
+                $user->update([
+                    'image' => $file->id,
+                ]);
+            }, imageOnly: true);
+        });
 
         return back();
     }

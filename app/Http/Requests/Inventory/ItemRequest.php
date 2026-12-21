@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Core\File;
 use App\Models\Finances\Tax;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\FormatVariantValidation;
@@ -88,7 +89,7 @@ class ItemRequest extends BaseFormRequest {
             'barcodes.*.barcode'          => ['required', 'string', 'min:3', 'max:255'],
             'barcodes.*.basic_unit.id'    => ['required', 'string', new ExistsExcludingTrashed('units')],
             'image'                       => ['nullable', 'array'],
-            'image.*.id'                  => ['required', 'string', new ExistsExcludingTrashed('files')],
+            'image.*.id'                  => ['required', 'string', new ExistsExcludingTrashed('files'), Rule::exists(File::class, 'id')->whereIn('mime_type', File::IMAGE_MIME_TYPES)],
             'default_sales_taxes'         => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
             'default_sales_taxes.*.id'    => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'default_sales_taxes.*.*'     => ['nullable'],

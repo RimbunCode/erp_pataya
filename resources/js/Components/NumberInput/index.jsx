@@ -475,15 +475,17 @@ export default forwardRef(function NumberInput(
     const input = el.value;
     const caret = el.selectionStart ?? input.length;
 
-    // Sanitasi karakter: digit, decimalSeparator, dan minus (jika diizinkan).
+    // Sanitasi karakter: digit, decimalSeparator, dan minus (jika diizinkan). Nilai yang sudah negatif tetap boleh
+    // diedit, supaya tandanya tidak terbalik diam-diam.
+    const canTypeNegative = allowNegativeValue ?? Number(value) < 0;
     const sep = config.decimalSeparator;
     let allowed = `0-9\\${sep}`;
-    if (allowNegativeValue === true) allowed += "\\-";
+    if (canTypeNegative) allowed += "\\-";
     let sanitized = input.replace(new RegExp(`[^${allowed}]`, "g"), "");
 
     // Normalisasi minus: hanya boleh satu dan di posisi paling depan.
     // Mengetik "-" di tengah (mis. "12-3", "5-") tetap berarti nilai negatif.
-    sanitized = normalizeSign(sanitized, allowNegativeValue === true);
+    sanitized = normalizeSign(sanitized, canTypeNegative);
 
     // decimalSeparator hanya boleh satu. Jika user mengetik separator baru
     // (tepat sebelum caret) padahal sudah ada, separator BERPINDAH ke posisi

@@ -50,9 +50,7 @@ class TaxesController extends Controller {
      */
     public function store(TaxRequest $request) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $tax = Tax::create($data);
-        DB::commit();
+        $tax  = DB::transaction(fn () => Tax::create($data));
 
         return redirect()->back()->with('id', $tax->id);
     }
@@ -130,9 +128,9 @@ class TaxesController extends Controller {
 
     public function update(TaxRequest $request, Tax $tax) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $tax->fillForUpdate($data);
-        DB::commit();
+        DB::transaction(function () use ($tax, $data): void {
+            $tax->fillForUpdate($data);
+        });
 
         return redirect()->back();
     }

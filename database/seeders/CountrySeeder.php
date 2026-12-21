@@ -6,6 +6,7 @@ use App\Models\Core\Country;
 use App\Models\Core\Currency;
 use App\Services\Finances\Ledger\Iso4217;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
@@ -19,12 +20,18 @@ class CountrySeeder extends Seeder {
         $hasMore = true;
 
         while ($hasMore) {
-            $response = Http::withToken($key)
-                ->get($url, [
-                    'limit'           => 100,
-                    'offset'          => $offset,
-                    'response_fields' => $fields,
-                ]);
+            try {
+                $response = Http::withToken($key)
+                    ->get($url, [
+                        'limit'           => 100,
+                        'offset'          => $offset,
+                        'response_fields' => $fields,
+                    ]);
+            } catch (ConnectionException $e) {
+                // Tanpa internet seed lain (termasuk admin) tetap harus jalan.
+                $this->command->error("REST Countries API tidak terjangkau: {$e->getMessage()}");
+                break;
+            }
 
             if ($response->failed()) {
                 $this->command->error("REST Countries API error: {$response->status()}");
