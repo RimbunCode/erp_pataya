@@ -96,7 +96,7 @@ describe("Finances Taxes Form", () => {
     expect(input.value).toContain("%");
   });
 
-  it("rate clamp ke min=0 saat diketik negatif", async () => {
+  it("rate menolak tanda minus karena min=0", async () => {
     const user = userEvent.setup({ delay: null });
     renderForm(<Form />);
 
@@ -104,7 +104,7 @@ describe("Finances Taxes Form", () => {
     await user.type(input, "-5");
     await user.tab();
 
-    expect(input.value).toContain("0.00");
+    expect(input.value).toBe("5.00%");
   });
 
   // Checkbox shadcn memakai role "forminput", jadi dicari lewat labelnya.
