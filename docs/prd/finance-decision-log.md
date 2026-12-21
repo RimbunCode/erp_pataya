@@ -1086,3 +1086,11 @@ Spek yang diubah: `finance-tax-invoice-issue` (Requirement 5 butir nomor, design
 ## 21 Desember 2026: akun bawaan untuk peran yang dipetakan manual
 
 Diputuskan pemilik produk: `AccountSeeder` menyediakan akun 2240 Uang Muka Pelanggan (`customer_advance`), 3300 Surplus Revaluasi Aset (`asset_revaluation`), dan 5320 Rugi Selisih Kurs (`fx_loss`) supaya akuntan punya akun untuk dipetakan. Pemetaan peran di Posting Profile tidak berubah: tetap dipilih akuntan, tidak otomatis.
+
+## 21 Desember 2026: keputusan dari uji e2e browser (pemilik produk, jawaban langsung di chat)
+
+1. Lookup generik untuk Pengguna, Pemasok, dan Cabang harus dijaga izin. Ini mengubah Q-P2-17 (guard `select` lookup generik tetap opt-in) untuk tiga model tersebut. Belum dikerjakan.
+2. Kolom Aksi pada halaman daftar selalu paling kiri; kolom tautan mengikuti sesudahnya.
+3. Kurs transaksi diambil dari tabel kurs perusahaan, dan dapat juga diambil dari Frankfurter. Belum dikerjakan.
+4. Pengguna yang diundang mengisi kata sandi lewat undangan; pengguna Google dapat mengisinya di halaman profil.
+

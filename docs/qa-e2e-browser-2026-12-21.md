@@ -283,13 +283,14 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 
 Temuan 20 Desember: mata uang dasar kosong sesudah seed, urutan kolom tautan, label tab, dialog Pajak, dialog kurs, dan harga negatif sudah **selesai**. Posting Profile tanpa bawaan dan klik ganda Simpan **masih terjadi**. Kolom Aksi di kiri kolom tautan menunggu keputusan.
 
-## 7. Keputusan yang diperlukan
+## 7. Keputusan pemilik produk (21 Desember 2026)
 
-- Apakah lookup generik untuk Pengguna, Pemasok, dan Cabang perlu dijaga izin.
-- Apakah kolom Aksi boleh mendahului kolom tautan.
-- Sumber kurs: tabel kurs perusahaan atau Frankfurter API.
-- Apakah perlu cara mengisi kata sandi pengguna selain undangan.
-- Pastikan `APP_DEBUG=false` di server.
+| Pertanyaan | Keputusan | Tindak lanjut |
+|---|---|---|
+| Izin lookup generik Pengguna, Pemasok, Cabang | Harus dijaga izin | Perbaikan menyusul setelah pengujian |
+| Posisi kolom Aksi pada daftar | Memang konsepnya: Aksi selalu paling kiri | Bukan temuan |
+| Sumber kurs | Tabel kurs perusahaan, dan bisa juga mengambil dari Frankfurter | Perbaikan menyusul (V-17) |
+| Kata sandi pengguna | Undangan mengisi lewat tautan undangan; register mengisi sendiri; pengguna Google bisa mengisinya di halaman profil | Profil saat ini menuntut kata sandi lama (`PasswordController`), jadi pengguna tanpa kata sandi perlu dicek |
 
 ## 8. Rekomendasi urutan perbaikan
 
