@@ -69,7 +69,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.taxes'               => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
             'items.*.taxes.*.id'          => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'           => ['nullable'],
-            'items.*.price'               => ['nullable', 'numeric'],
+            'items.*.price'               => ['nullable', 'numeric', 'min:0'],
             'items.*.source_warehouse.id' => ['nullable', new ExistsExcludingTrashed('warehouses')],
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],

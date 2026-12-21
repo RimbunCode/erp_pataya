@@ -200,7 +200,7 @@ const countDigits = (str) => {
  * @param {number|string|null} [props.value] nilai terkontrol dari parent (float)
  * @param {NumberInputOnValueChange} [props.onValueChange] callback saat nilai berubah
  * @param {boolean} [props.allowDecimals] izinkan desimal; bila `false`, decimalScale dipaksa 0; default `true`
- * @param {boolean} [props.allowNegativeValue] izinkan nilai negatif; default `true`
+ * @param {boolean} [props.allowNegativeValue] izinkan mengetik nilai negatif; default tidak (nilai negatif dari data tetap tampil)
  * @param {string} [props.groupSeparator] override pemisah ribuan
  * @param {string} [props.decimalSeparator] override pemisah desimal
  * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur)
@@ -233,7 +233,7 @@ export default forwardRef(function NumberInput(
     valueBefore,
     onValueChange,
     allowDecimals = true,
-    allowNegativeValue = true,
+    allowNegativeValue,
     groupSeparator,
     decimalSeparator,
     decimalScale,
@@ -300,7 +300,8 @@ export default forwardRef(function NumberInput(
       decimalSeparator: decimalSeparator ?? base.decimalSeparator,
       decimalScale: decimalScale ?? base.decimalScale,
       minDecimalScale,
-      allowNegativeValue,
+      // Tampilan tidak pernah membuang tanda minus dari data; yang dibatasi hanya ketikan.
+      allowNegativeValue: allowNegativeValue ?? true,
     };
 
     if (!allowDecimals) {
@@ -477,12 +478,12 @@ export default forwardRef(function NumberInput(
     // Sanitasi karakter: digit, decimalSeparator, dan minus (jika diizinkan).
     const sep = config.decimalSeparator;
     let allowed = `0-9\\${sep}`;
-    if (allowNegativeValue) allowed += "\\-";
+    if (allowNegativeValue === true) allowed += "\\-";
     let sanitized = input.replace(new RegExp(`[^${allowed}]`, "g"), "");
 
     // Normalisasi minus: hanya boleh satu dan di posisi paling depan.
     // Mengetik "-" di tengah (mis. "12-3", "5-") tetap berarti nilai negatif.
-    sanitized = normalizeSign(sanitized, allowNegativeValue);
+    sanitized = normalizeSign(sanitized, allowNegativeValue === true);
 
     // decimalSeparator hanya boleh satu. Jika user mengetik separator baru
     // (tepat sebelum caret) padahal sudah ada, separator BERPINDAH ke posisi
