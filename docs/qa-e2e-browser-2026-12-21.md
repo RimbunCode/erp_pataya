@@ -35,6 +35,12 @@ Kode: `origin/feat/finance-engine` (`64a6c629`, sesudah PR #424). Database lokal
 | V-26 | Journal Voucher menerima tanggal `31-02-2026` lalu menyimpannya sebagai 3 Maret (lewat payload server). | H5, data | 2 | `JournalVoucherRequest.php:72` (`CarbonImmutable::parse`). |
 | V-27 | Nilai ekstrem atau dua Simpan paralel memberi 500: nilai di luar rentang, tanggal 1900, deadlock, dan bentrok `formating_series`. | H9 | 3 | `storage/logs/laravel.log`. Pesan SQL tampil ke klien karena `APP_DEBUG=true` di lokal. |
 
+| V-28 | Cabang (`CBU`), Supplier, dan template Payment Term dengan nama atau kode ganda tersimpan; nomor akun `0`, `-1`, `12.5`, dan `' OR 1=1 --` diterima. | H5, data | 3 | Query database. Kode cabang ganda sama dengan V-11. |
+| V-29 | Picker Template Payment Term di SO dan PO mengosongkan pilihan; jatuh tempo tidak berubah. | H1, H5 | 3 | Agent pemeriksa di browser (belum diulang pengawas). |
+| V-30 | Kurs override 0 atau kosong diam-diam memakai kurs master; nilai negatif menjadi positif. | H1, H5 | 3 | Agent di browser dan database (belum diulang pengawas). |
+| V-31 | Faktor konversi satuan 0 diterima. | H5, data | 3 | Agent; master satuan menyimpan 0. |
+| V-32 | Unggah file 11 MB menampilkan sukses padahal tidak tersimpan (PHP lokal membatasi 2 MB). | H1 | 2 | Agent; tabel `files`. Terkait V-20. |
+
 ## 2. Klaim agent yang dibatalkan atau diturunkan
 
 | Klaim | Penilaian |
@@ -158,13 +164,13 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | T-PURCHASE2-3 | 3 | Simpan pemasok dengan nama+email sama "Berhasil" tapi tidak tersimpan (dugaan kuat) | Terbukti (agent pemeriksa): DB: `suppliers` hanya punya satu baris dengan email pemasok.x@example.com (Pemasok Uji X, dibuat 08:24:36), da |
 | T-PURCHASE2-1 | 2 | Endpoint datatable PO bocorkan pesan internal dan jejak stack | Lokal saja (APP_DEBUG) |
 | T-PURCHASE2-2 | 2 | Halaman langsung /suppliers/create dan /customers/create kosong (200, body 0 byte) | Terbukti (pemeriksa kedua): /suppliers/create dan /customers/create: body innerText 0 karakter setelah 3,5 dtk. |
-| T-PURCHASE2-4 | ? | Isian bank pada form pemasok tidak terbaca sebagai terisi (dugaan, belum dipastikan) | Tidak bisa diuji: /suppliers/create kosong (0 input, body kosong): `SupplierController::create()` (app/Http/Controllers/Purchase |
+| T-PURCHASE2-4 | ? | Isian bank pada form pemasok tidak terbaca sebagai terisi (dugaan, belum dipastikan) | Dibantah (agent pemeriksa): /suppliers (profil default, admin), tombol "Add Supplier" (1191,96) membuka form "New Supplier" sebagai dialog |
 
 ### RBAC
 
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
-| T-RBAC-2 | 3 | Simpan rincian pengguna gagal: "Isian roles minimal terdiri dari 1 item" walau peran dicentang | Tidak bisa diuji: Alasan: di /users/01mac16g3xjwfamjh09bff67cc (kasirb) tab Roles & Permissions, perubahan centang peran tidak m |
+| T-RBAC-2 | 3 | Simpan rincian pengguna gagal: "Isian roles minimal terdiri dari 1 item" walau peran dicentang | Tidak bisa diuji: /users/01mac16g3xjwfamjh09bff67cc (kasirb) > Roles & Permissions: centang berupa checkbox per peran (Approver, |
 | T-RBAC-1 | 2 | Form Pengguna: daftar Peran kosong saat "Tambah Pengguna" (tanpa pilihan peran) | Terbukti (pemeriksa kedua): (lihat bagian RBAC di atas). |
 | T-RBAC-3 | 2 | Sumber kata sandi pengguna tidak jelas (H10/H6) | Terbukti (agent pemeriksa): Pengguna berstatus Diundang hanya mendapat "Kirim Ulang Undangan" (resources/js/Pages/Users/ManageUsers/Show.j |
 | T-RBAC-5 | ? | Tautan 404 tidak uniform di sisi JSON (lihat T-RBAC-4) dan halaman edit dokumen menampilkan 405 dengan stack trace (suda | Lokal saja (APP_DEBUG) |
@@ -189,8 +195,8 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
 | S-1 | 3 | Status Lead "Baru" tampak terpilih tapi tidak terkirim (terverifikasi 1 kali) | Dibantah (agent pemeriksa): /leads > Add Lead. Isi Company Name "QA3 Lead S1", Status tidak disentuh (tampil "New"). Simpan: toast "Succes |
-| S-7 | 3 | Mengubah "Gudang Asal" (header) setelah item diisi mengosongkan item, total tetap lama (HITUNG, sev 3) | Tidak bisa diuji: /salesOrders/create lebar 1280. Baris 1 (PN-MS-001, 2,5 x 100.000, PPN 12% Uji, gudang PSN): Total Bersih 250. |
-| S-8 | 3 | Template Syarat Pembayaran "Net 30 Uji" di SO: due date tidak dihitung dan baris kosong tambahan (H5/HITUNG, sev 2-3) | Tidak bisa diuji: /salesOrders/create: Customer "Pelanggan Uji A" terpilih; tab Terms bisa dibuka (dispatch pointer event). Drop |
+| S-7 | 3 | Mengubah "Gudang Asal" (header) setelah item diisi mengosongkan item, total tetap lama (HITUNG, sev 3) | Tidak bisa diuji: Di SO ALLOC-1, baris 1 terisi PN-HD-001 dengan gudang PSN/GU-01 (available 20,00), belum ada baris 2 yang dipa |
+| S-8 | 3 | Template Syarat Pembayaran "Net 30 Uji" di SO: due date tidak dihitung dan baris kosong tambahan (H5/HITUNG, sev 2-3) | Dibantah (agent pemeriksa): /salesOrders/create, Customer "Pelanggan Uji A" terpilih. Tab Terms: klik field "Payment Term Template" (486,2 |
 | S-9 | 3 | Simpan SO/Quotation sering tidak merespons pada klik pertama dan gagal diam-diam bila ada isian wajib kosong (H1/H5, sev | Satu akar dengan V-15 |
 | S-2 | 2 | Header lead terkonversi menampilkan kunci mentah "status.converted" | Terbukti (pemeriksa kedua): /leads: sel Status di daftar Lead berisi kunci mentah "status.converted" (di sel, bukan he |
 | S-3 | 2 | Breadcrumb modul tidak konsisten antar halaman CRM | Dibantah (agent pemeriksa): Breadcrumb: /leads "Sales \ / \ / Kelola Lead"; /leads/01macrw6e0fpr4parkvg6490sd "Sales \ / \ / Kelola Lead \ |
@@ -201,7 +207,7 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
-| S-7 | 2 | Ganti Gudang Asal header mengosongkan item, total tetap lama: SEBAGIAN SALAH | Tidak bisa diuji: /salesOrders/create lebar 1280. Baris 1 (PN-MS-001, 2,5 x 100.000, PPN 12% Uji, gudang PSN): Total Bersih 250. |
+| S-7 | 2 | Ganti Gudang Asal header mengosongkan item, total tetap lama: SEBAGIAN SALAH | Tidak bisa diuji: Di SO ALLOC-1, baris 1 terisi PN-HD-001 dengan gudang PSN/GU-01 (available 20,00), belum ada baris 2 yang dipa |
 
 ### SERVICE
 
@@ -216,8 +222,8 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | T-SERVICE-14 | 2 | Tanggal diketik di filter laporan tersimpan salah dan terbawa ke halaman lain | Tidak bisa diuji: /reports/trial-balance: input Tanggal = `input[type=date]` (native). Ketik "31/12/2026" dan "12/31/2026" lewat |
 | T-SERVICE-15 | 2 | Format tanggal dan angka tidak konsisten | Terbukti (agent pemeriksa): Format tanggal berbeda antar halaman. /journals (daftar): "December 31st, 2026 at 5:00:00 AM" dan "December 22 |
 | T-SERVICE-2 | 2 | Pesan validasi Work Order memakai kunci mentah "items.0.quantity" | Terbukti (agent pemeriksa): Aturan `items.*.quantity` => `required, numeric, min:1` (app/Http/Requests/Service/WorkOrderRequest.php:44). T |
-| T-SERVICE-3 | 2 | Kosong pada field wajib Work Order: pesan bawaan browser berbahasa Inggris | Tidak bisa diuji: /workOrders/create kosong (body tanpa isi). Tombol "Tambah Work Order" di /workOrders tidak pindah halaman. Fo |
-| T-SERVICE-4 | 2 | Campuran bahasa dan kunci mentah di form/halaman Work Order | Tidak bisa diuji: Alasan: pengujian locale id mengubah bahasa akun. Aturan melarangnya (bahasa akun dipakai agent lain di profil |
+| T-SERVICE-3 | 2 | Kosong pada field wajib Work Order: pesan bawaan browser berbahasa Inggris | Dibantah (agent pemeriksa): /workOrders > "Add Work Order" (1182,96) membuka dialog "New Work Orders" (Detail, Date, For Internal?, Custom |
+| T-SERVICE-4 | 2 | Campuran bahasa dan kunci mentah di form/halaman Work Order | Terbukti (agent pemeriksa): Locale id di profil incognito (cookie `lang`, via /lang; profil default tidak disentuh). /workOrders: judul "W |
 | T-SERVICE-7 | 2 | Pesan unggah berkas memakai kunci mentah "files.0" | Terbukti (agent pemeriksa): /tickets/01mac2q666x6mpyxjzzzwzzrd3 > Lampiran > unggah QA3-berbahaya.html (berisi `<script>`). Pesan di dialo |
 | T-SERVICE-8 | 2 | Format tanggal dan label Inggris di rincian tiket | Terbukti (agent pemeriksa): /tickets/01mabyc162arprxa76thqz7x1r: tanggal tampil "12/21/2026", jam "9:19:23 AM" dan "9:19 AM". Sumber: reso |
 
@@ -227,20 +233,20 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 |---|---|---|---|
 | T-SETTINGS-13 | 3 | Template Email: kunci terjemahan mentah tampil sebagai judul kolom | Terbukti (pemeriksa kedua): /settings/emailTemplates: judul kolom mentah "core.emailTemplate.columns.name_model". |
 | T-SETTINGS-14 | 3 | Pengaturan Purchase seluruhnya berbahasa Inggris | Dibantah: /settings/modules/purchase: judul "Pengaturan Pembelian", tombol "Simpan", label "Transaks |
-| T-SETTINGS-19 | 3 | Dialog hapus ToDo menampilkan kunci terjemahan mentah | Tidak bisa diuji: /todos kosong (0 data; tabel tanpa baris). Tombol "ToDo Baru" (1199,96) tidak membuka form/dialog dan tidak pi |
-| T-SETTINGS-24 | 3 | Upload tanda tangan pengguna: toast berisi kunci mentah | Tidak bisa diuji: /users/01mabssgwh2n8drzhbrb9ypzee (Administrator), Signature > Upload, file kosong QA3 (empty-sig.png) dikirim |
+| T-SETTINGS-19 | 3 | Dialog hapus ToDo menampilkan kunci terjemahan mentah | Dibantah (agent pemeriksa): /todos > "New ToDo" (1199,96) membuka dialog New ToDo (Type, Priority, Status, Description, Save). Dibuat ToDo |
+| T-SETTINGS-24 | 3 | Upload tanda tangan pengguna: toast berisi kunci mentah | Terbukti (agent pemeriksa): /users/01mabssgwh2n8drzhbrb9ypzee (Administrator) > Signature. Unggah lewat input file tersembunyi (accept ima |
 | T-SETTINGS-26 | 3 | Dialog Upload logo seluruhnya berbahasa Inggris | Terbukti (agent pemeriksa): Dialog Upload di /settings/company (tombol di 1103,248): teks Inggris "Drag & Drop files here or upload from / |
 | T-SETTINGS-1 | 2 | Telepon perusahaan menerima huruf tanpa validasi format | Terbukti (agent pemeriksa): /settings/company, field Telepon tipe text tanpa validasi klien. core_settings.phone = "asdas" (non-angka) sud |
 | T-SETTINGS-10 | 2 | Seri Pemformatan: pesan validasi campur bahasa dan kalimat berulang | Terbukti (agent pemeriksa): /settings/formatingSeries/01mabss4g4dzqbspekzg0pt7by, Kode Format `<script>x</script> ` + 280 huruf A (panjang |
-| T-SETTINGS-12 | 2 | Skema Persetujuan: simpan gagal dengan toast "Gagal" tanpa alasan | Tidak bisa diuji: /settings/approvalSchemes > Add Approval Scheme, Name 308 karakter diisi. Simpan diblokir validasi native "Ple |
+| T-SETTINGS-12 | 2 | Skema Persetujuan: simpan gagal dengan toast "Gagal" tanpa alasan | Dibantah (agent pemeriksa): /settings/approvalSchemes > Add Approval Scheme (1164,96). Klik Model (484,196) membuka opsi (Assets, Sales Or |
 | T-SETTINGS-15 | 2 | Judul halaman Filter Templates dan tombol campur bahasa | Terbukti (agent pemeriksa): lang/id/core/filterTemplate.php:4 dan :6 berisi "Filter Templates" dalam file bahasa Indonesia, jadi judul tet |
 | T-SETTINGS-17 | 2 | Validasi angka native berbahasa Inggris di Pengaturan Penjualan | Dibantah (agent pemeriksa): /settings/modules/sales, Masa Berlaku Quotation: tanda minus diketik "-5" dan field tetap "5" (minus ditolak s |
 | T-SETTINGS-22 | 2 | /notifications: menampilkan JSON mentah ke pengguna | Terbukti (pemeriksa kedua): /notifications: body mentah `{"notifications":[{"id":...,"type":"App\\Notifications\\...`  |
 | T-SETTINGS-23 | 2 | ToDo: submit gagal diam-diam (field "priority" tersembunyi, tidak bisa difokus) | Satu akar dengan V-15 |
-| T-SETTINGS-25 | 2 | Upload logo perusahaan: pesan kosong memakai nama field "files.0" | Tidak bisa diuji: Alasan: unggah logo perusahaan adalah pengaturan global; bila file kosong diterima, logo perusahaan ikut berub |
+| T-SETTINGS-25 | 2 | Upload logo perusahaan: pesan kosong memakai nama field "files.0" | Terbukti (agent pemeriksa): /settings/company > Company Details > logo (1120,359) > dialog Upload > file kosong empty-sig.png (0 B) > Atta |
 | T-SETTINGS-27 | 2 | File yang ditolak tetap ada di daftar unggah | Terbukti (agent pemeriksa): Dialog Upload /settings/company, file shell.php (13 B). Setelah pilih file dan Attach: baris "PHP ● 13 B" teta |
 | T-SETTINGS-6 | 2 | Pesan validasi kosong campur bahasa: "Gagal Isian code wajib diisi." | Terbukti (agent pemeriksa): Aturan `code` required (app/Http/Requests/Core/CountryRequest.php:18) dan pemetaan atribut kosong (lang/id/val |
-| T-SETTINGS-2 | ? | Form Pengaturan Email: nilai Alamat Pengirim tidak divalidasi format email di sisi klien (dugaan) | Tidak bisa diuji: Alasan: Pengaturan Email adalah konfigurasi SMTP global; simpan dengan Host/Port kosong atau pengirim tidak va |
+| T-SETTINGS-2 | ? | Form Pengaturan Email: nilai Alamat Pengirim tidak divalidasi format email di sisi klien (dugaan) | Terbukti (agent pemeriksa): /settings/company > Email Setup. Sebelum: mail_* semua NULL, mail_from_address NULL. Native required (7 field: |
 | T-SETTINGS-8 | ? | Dialog Negara: label "Zona Waktu" dan tab "Detail Negara" dipisah tanpa pesan jelas | Dibantah (agent pemeriksa): Laporan sendiri sudah mencabut temuan ini: docs/qa-e2e-browser-2026-12-21.md / scratchpad qa2/SETTINGS.md bari |
 
 ### PURCHASE (gelombang 1)
@@ -248,13 +254,13 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
 | P-1 | 3 | Klik ganda Simpan pada Purchase Request membuat dua draf identik (2 kali) | Terlihat di DB: beberapa draf PR. Temuan klik ganda 20 Des MASIH TERJADI |
-| P-2 | 2 | Template syarat "Net 30" mengisi jatuh tempo dengan hari ini | Tidak bisa diuji: /purchaseOrders/create: pilih Pemasok QM2-S-PAR (berhasil). Template Syarat Pembayaran "Net 30 Uji": opsi munc |
+| P-2 | 2 | Template syarat "Net 30" mengisi jatuh tempo dengan hari ini | Terbukti (agent pemeriksa): /purchaseOrders > "Add Purchase Order" (1171,96) membuka dialog New Purchase Order (bukan halaman). Pemasok "P |
 
 ### CHAIN
 
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
-| T-CHAIN-D | 2 | Sesudah Simpan dokumen tetap "Belum Disimpan", tombol Ajukan muncul setelah muat ulang | Tidak bisa diuji: /purchaseReceipts/create: field "Purchase Order *" wajib, dan semua PO di DB berstatus draft (PSN/PO-(DRAFT/00 |
+| T-CHAIN-D | 2 | Sesudah Simpan dokumen tetap "Belum Disimpan", tombol Ajukan muncul setelah muat ulang | Tidak bisa diuji: Perlu PO tersubmit lalu Purchase Receipt. Belum dibuat dalam sesi ini. Draf PO yang ada (PSN/PO-(DRAFT/0018..0 |
 | T-CHAIN-K | 2 | Form Pembayaran Keluar berjudul "Pembayaran Masuk" | Terbukti (agent pemeriksa): Judul utama memakai kunci tunggal `finances.paymentEntry.title` = "Pembayaran Masuk" (lang/id/finances/payment |
 
 ### ALLOC
@@ -262,7 +268,7 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | ID | Sev | Temuan | Penilaian |
 |---|---|---|---|
 | T-ALLOC-1 | 3 | Sales Invoice dari SO USD "Success" tanpa dokumen | Terkait O-01, belum diverifikasi |
-| T-ALLOC-3 | 2 | Pesan validasi alokasi berbahasa Inggris | Tidak bisa diuji: Pesan alokasi hanya muncul di form alokasi. Di /paymentEntries/01mac5bb47zr7ngw6nftmrm3gz, tombol "Alokasi Pem |
+| T-ALLOC-3 | 2 | Pesan validasi alokasi berbahasa Inggris | Tidak bisa diuji: Pesan alokasi hanya muncul saat Payment Entry dengan alokasi ke faktur tersubmit. Sesi ini tidak punya faktur  |
 | T-ALLOC-4 | 2 | Tanda minus pada alokasi hilang tanpa pesan | Sesuai keputusan menolak minus; pesannya yang kurang |
 | T-ALLOC-8 | 2 | Baris item kosong kedua menjadi wajib | Terbukti (agent pemeriksa): /salesOrders/create: baris 1 diisi PN-HD-001. Baris 2 otomatis muncul dengan Item, Source Warehouse, Quantity, |
 
@@ -308,11 +314,14 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 - "PO menampilkan Success tetapi tidak tersimpan": direproduksi dua kali oleh pengawas, keduanya tersimpan. Penyebab klaim: field wajib kosong.
 - "Tanggal di periode 2025 yang hard closed diterima": penegakan periode sedang OFF, jadi sesuai rancangan. Penolakan saat ON sudah terbukti.
 
-### Klaim agent yang belum diverifikasi pengawas
+### Diuji sesudahnya
 
-- Kode cabang dan nama Supplier/Payment Term ganda diterima; nomor akun `0`, `-1`, `12.5` diterima; `credit` 12,5 dibulatkan menjadi 13.
-- Draf Sales Invoice boleh melebihi sisa SO (perilaku saat Submit belum diuji); gudang baris palsu tersimpan NULL di draf Stock Entry.
-- `/workOrders/create`, `/users/create`, `/settings/branches/create`, `/settings/printTemplates/create` kosong bila dibuka langsung.
+- Show per modul (Indonesia) pada 375, 768, 1024, 1440: tidak ada overflow dokumen. Kunci mentah di `/assetMovements` dan `/purchaseOrders`; sidebar tetap Inggris; tombol aksi utama `salesOrders` tersembunyi di luar layar 375 (dalam wadah scroll).
+- Matriks Asset: validasi server menolak dengan benar tetapi memakai nama atribut mentah; tanggal ekstrem dan paralel tidak diuji.
+- `/x/create` dibuka langsung kosong (suppliers, customers, work orders, dan lain-lain), tetapi tombol di halaman daftar membuka dialog yang berfungsi: severity 1.
+- Temuan baru dari agent (belum diulang pengawas): kunci mentah `core.todo.delete*` di dialog hapus ToDo; `user.signature.errors.unreadable_image` di unggah tanda tangan; halaman SO create kosong bila localStorage `formtable-columns_SalesOrderItems` berisi data (penyebab belum dipastikan).
+- APPR3-12 (pembuat tidak bisa membatalkan SO yang menunggu persetujuan) menunggu keputusan pemilik produk: boleh atau tidak.
+- Draf Sales Invoice yang melebihi sisa SO: perilaku saat Submit belum diuji.
 
 ### Bahasa
 
@@ -327,13 +336,12 @@ Laporan agent pemeriksa, belum diulang pengawas. Cakupan: create 49 halaman (ID 
 
 ### Verifikasi bagian 4
 
-Rekap 141 baris: 86 terbukti, 30 dibantah, 18 tidak bisa diuji, 6 lain, 1 belum. Putusan "agent pemeriksa" dibuat agent Haiku kedua dari kode, database, atau browser, dan tidak semuanya diulang pengawas.
+Rekap 141 baris: 91 terbukti, 35 dibantah, 8 tidak bisa diuji, 6 lain, 1 belum diverifikasi. Putusan "agent pemeriksa" dibuat agent Haiku kedua dari kode, database, atau browser, dan tidak semuanya diulang pengawas.
 
 ### Belum diuji
 
-- Show ID untuk sebagian besar modul; dialog validasi bahasa selain Negara; show dan edit pada berbagai ukuran layar.
-- Matriks isian form Asset; perilaku Submit atas draf yang melebihi sisa SO.
-- Pengaturan global (email, logo, profil perusahaan) tidak diubah agar data bersama tidak rusak.
+- ALLOC-1, T-ALLOC-3, CHAIN-D, RBAC-2, dan sebagian S-7 (prasyarat gagal dibuat atau UI tidak menyediakan jalur; alasan di bagian 4).
+- Submit draf over-billing; tanggal ekstrem dan paralel pada form Asset; dialog validasi bahasa selain Negara; show dalam bahasa Inggris pada berbagai lebar.
 
 ### Perubahan data lokal tambahan
 
