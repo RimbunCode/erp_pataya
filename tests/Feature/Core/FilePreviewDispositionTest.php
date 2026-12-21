@@ -51,5 +51,4 @@ class FilePreviewDispositionTest extends TestCase {
 
         $this->assertStringContainsString('INV-001.bat.txt', $disposition);
     }
-
 }
