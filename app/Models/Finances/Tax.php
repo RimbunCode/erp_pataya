@@ -63,6 +63,7 @@ class Tax extends Model {
         'name' => [
             'show'   => true,
             'isLink' => true,
+            'order'  => 0,
         ],
         'rate' => [
             'type' => 'numeric',
