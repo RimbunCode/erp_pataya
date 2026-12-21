@@ -173,7 +173,7 @@ class UserController extends Controller {
             $user->update([
                 'image' => $file->id,
             ]);
-        });
+        }, imageOnly: true);
         DB::commit();
 
         return back();

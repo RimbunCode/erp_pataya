@@ -161,7 +161,7 @@ class ItemController extends Controller {
         DB::beginTransaction();
         File::uploadFile($request, 'Item', function ($file) use ($item) {
             $item->update(['image' => $file->id]);
-        });
+        }, imageOnly: true);
         DB::commit();
 
         return back();

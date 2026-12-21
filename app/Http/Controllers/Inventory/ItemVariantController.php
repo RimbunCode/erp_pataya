@@ -120,7 +120,7 @@ class ItemVariantController extends Controller {
         DB::beginTransaction();
         File::uploadFile($request, 'ItemVariant', function ($file) use ($itemVariant) {
             $itemVariant->update(['image' => $file->id]);
-        });
+        }, imageOnly: true);
         DB::commit();
 
         return back();
