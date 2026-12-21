@@ -690,8 +690,9 @@ class MultiTaxOrderTest extends TestCase {
     }
 
     public function test_the_order_backfill_parity_is_checked_per_document(): void {
-        $first  = $this->createSalesOrder([$this->ppn()]);
-        $second = $this->createSalesOrder([$this->ppn()]);
+        $ppn    = $this->ppn();
+        $first  = $this->createSalesOrder([$ppn]);
+        $second = $this->createSalesOrder([$ppn]);
         SalesOrderItemTax::query()->delete();
 
         $migration = require base_path('database/migrations/2026_11_28_200002_backfill_order_item_taxes.php');

@@ -11,6 +11,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleTheme;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Middleware\ResolveActiveDesk;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -98,6 +99,17 @@ return Application::configure(dirname(__DIR__))
         // atau pembatalan dokumen menjadi galat validasi dengan pesan jelas, bukan halaman 500. Hanya exception ini; penolakan
         // periode lain (`ClosedPeriodException`) tidak berubah.
         $exceptions->map(TaxPeriodLockedException::class, fn (TaxPeriodLockedException $e): ValidationException => ValidationException::withMessages(['date' => $e->getMessage()]));
+        // Dua simpan bersamaan lolos aturan `unique` pada request; indeks DB yang menang dijawab 422, bukan 500.
+        $exceptions->map(UniqueConstraintViolationException::class, function (UniqueConstraintViolationException $e): Throwable {
+            foreach (['taxes_name_unique' => 'name', 'asset_categories_category_name_unique' => 'category_name'] as $index => $field) {
+                // MariaDB menyebut nama indeks, SQLite menyebut kolomnya.
+                if (str_contains($e->getMessage(), $index) || str_contains($e->getMessage(), str_replace("_{$field}_unique", ".{$field}", $index))) {
+                    return ValidationException::withMessages([$field => __('validation.unique', ['attribute' => __('validation.attributes.' . $field)])]);
+                }
+            }
+
+            return $e;
+        });
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (
                 config('app.debug')

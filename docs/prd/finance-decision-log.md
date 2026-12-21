@@ -1082,3 +1082,7 @@ Butir berikut tidak ditemukan secara tertulis di sumber dan ditandai "—" atau 
 10. **`pending_doc_check_types` butuh izin `close_period`.** Mengubah isi daftar jenis dokumen penjaga tutup periode memerlukan izin `close_period` selain `write` pada setting keuangan (pola yang sama dengan `close_sequential` dan `enforce_fiscal_period`); hanya berlaku bila isinya benar-benar berubah. Tidak ada kunci izin baru.
 
 Spek yang diubah: `finance-tax-invoice-issue` (Requirement 5 butir nomor, design), `finance-p3-tax-engine` dan `finance-multi-tax-per-item` (rujukan jalur lama), `finance-p5-reporting`, `finance-p6-closing-revaluation` (Requirement 1.10, 2.2(h), U-6-15, setting izin), `finance-p1-journal-core` (design pembuatan tahun dan periode), `docs/auth.md`, dan `CLAUDE.md` proyek (aturan cabang).
+
+## 21 Desember 2026: akun bawaan untuk peran yang dipetakan manual
+
+Diputuskan pemilik produk: `AccountSeeder` menyediakan akun 2240 Uang Muka Pelanggan (`customer_advance`), 3300 Surplus Revaluasi Aset (`asset_revaluation`), dan 5320 Rugi Selisih Kurs (`fx_loss`) supaya akuntan punya akun untuk dipetakan. Pemetaan peran di Posting Profile tidak berubah: tetap dipilih akuntan, tidak otomatis.

@@ -253,3 +253,17 @@ Dialog Update Ticket (bug Progress 0%): tidak terulang. Pada ticket #26/0002 den
 XSS (agent XSS6, sebagian): nama Customer berisi `<img src=x onerror=...>` tampil sebagai teks di daftar; `window.__xss` tidak terisi. Tidak diuji: Item, Warehouse, dropdown LinkModel, Ctrl+K, print, mass assignment SO/PO, layout form buat-baru di 768 dan 1440 px.
 
 Mass assignment (ditinjau pengawas lewat kode, bukan browser): `Controller::store/update` memakai `$request->validated()` (`Controller.php:425`, `:574`), jadi field di luar aturan `FormRequest` (status, branch_id, created_by_id, grand_total, code) tidak ikut tersimpan walau dikirim. Belum dibuktikan dengan permintaan nyata ke SO dan PO; di Tax sudah dibuktikan diabaikan (SEC5).
+
+## 22. Keputusan pemilik produk 21 Desember 2026 dan pengerjaannya
+
+| Keputusan | Pengerjaan |
+|---|---|
+| Akun untuk peran yang belum dipetakan ditambahkan ke `AccountSeeder`. | Akun 2240 Uang Muka Pelanggan, 3300 Surplus Revaluasi Aset, 5320 Rugi Selisih Kurs. Pemetaan peran di Posting Profile tetap manual (peran uang muka dan selisih kurs tidak pernah dipetakan otomatis). |
+| Cabang utama boleh mengubah dokumen cabang lain (menutup BR3-01). | Butir 3 Aturan Cabang di `CLAUDE.md` diubah; kode sudah sesuai. |
+| Unggahan wajib disaring dari berkas berbahaya. | Aturan `SafeUpload` (skrip, HTML, SVG, program, berkas 0 byte) pada semua unggahan lampiran; logo, foto profil, dan gambar item hanya PNG/JPG/GIF/WebP. |
+| Nama Tax dan Asset Category unik. | Aturan `unique` (termasuk baris terhapus lunak), indeks `taxes_name_unique` (dilewati dengan peringatan bila data lama punya nama ganda), bentrok bersamaan dijawab 422. |
+| Harga dan jumlah negatif ditolak. | `min:0` pada harga SO, biaya tambahan Stock Entry, dan nilai penyusutan aset; `NumberInput` tidak menerima ketikan minus kecuali `allowNegativeValue`. |
+| Urutan kolom tautan diatur lewat `order` di model. | Penyusunan ulang di `DataTable2` dicabut; `order => 0` pada Tax, Attribute, User. Kolom Aksi bawaan tabel tidak diatur `order`. |
+| Seeder dijalankan berurutan yang benar. | `CountrySeeder` sebelum `PreferenceSeeder`. |
+
+Kurs bawaan 1 pada Payment Entry (V-13) diperbaiki 21 Desember 2026: form mengirim kurs kosong bila faktur tidak membawa kurs, sehingga server mengambil dari tabel kurs. Masih terbuka: `cash_flow_category` di seeder, dan PR baru.
