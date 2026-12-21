@@ -345,9 +345,12 @@ Rekap 141 baris: 91 terbukti, 35 dibantah, 8 tidak bisa diuji, 6 lain, 1 belum d
 
 Hasil agent, belum diulang pengawas: CHAIN-D terbukti (sesudah Simpan muncul "Not Saved" dan tombol Submit hilang), T-ALLOC-3 terbukti (pesan alokasi berlebih berbahasa Inggris), ALLOC-1 terbukti (alokasi tercatat), S-7 terbukti (ganti gudang header mengosongkan gudang baris tanpa pesan), RBAC-2 terbukti sebagian (tab Peran pada halaman User tidak punya jalur simpan).
 
+### Form Asset: tanggal dan Simpan berulang
+
+Hasil agent, dibuktikan agent dari database, belum diulang pengawas (Sev 2): tanggal 0001 dan 9999 diterima; tanggal siap pakai sebelum tanggal beli dan akhir asuransi sebelum awalnya tersimpan; dua POST paralel membuat dua aset (klik ganda lewat UI aman); pesan tanggal tidak valid memakai nama atribut mentah.
+
 ### Belum diuji
 
-- Form Asset: tanggal ekstrem, Simpan paralel, klik ganda (pengujian dihentikan).
 - Show berbahasa Inggris pada berbagai lebar, dan dialog validasi dua bahasa selain form Negara (pengujian dihentikan).
 - Over-billing Purchase Invoice terhadap PO; V-29 sampai V-34 belum diulang pengawas.
 - "Semua kemungkinan pengisian data" tidak dapat dibuktikan habis; yang dilakukan adalah matriks per kelas isian untuk form di bagian 5.
