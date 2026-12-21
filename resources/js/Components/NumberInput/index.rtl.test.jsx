@@ -132,6 +132,8 @@ describe("NumberInput", () => {
     expect(negative).toHaveValue("-25");
     await user.type(negative, "0");
     expect(negative).toHaveValue("-250");
+    await user.type(negative, "{Backspace}{Backspace}{Backspace}3");
+    expect(negative).toHaveValue("-3");
   });
 
   it("maxLength membatasi jumlah digit, menolak input melebihi batas", async () => {

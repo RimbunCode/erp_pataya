@@ -477,7 +477,9 @@ export default forwardRef(function NumberInput(
 
     // Sanitasi karakter: digit, decimalSeparator, dan minus (jika diizinkan). Nilai yang sudah negatif tetap boleh
     // diedit, supaya tandanya tidak terbalik diam-diam.
-    const canTypeNegative = allowNegativeValue ?? Number(value) < 0;
+    const canTypeNegative =
+      allowNegativeValue ??
+      (Number(value) < 0 || String(displayValue).includes("-"));
     const sep = config.decimalSeparator;
     let allowed = `0-9\\${sep}`;
     if (canTypeNegative) allowed += "\\-";
