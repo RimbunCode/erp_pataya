@@ -37,7 +37,7 @@ Kode: `origin/feat/finance-engine` (`64a6c629`, sesudah PR #424). Database lokal
 | Selisih PPN | "12% (DPP Nilai Lain 11/12)" adalah tarif efektif 11%. Benar. |
 | PPN masuk ke beban atau Penjualan; beban dokumen masuk "Beban Penyusutan" | Konfigurasi Posting Profile uji (akun pajak tidak dipetakan, akun beban dipilih sembarang). |
 
-**O-01 (terbuka, sev sementara 2):** bila server memulangkan form ke `/create` tanpa pesan error, antarmuka tetap menampilkan "Success". Teramati oleh beberapa agent, belum saya reproduksi. Log memuat `1020 Record has changed since last read in table 'sessions'`, sehingga balapan penulisan sesi (yang bisa menghapus pesan error flash) adalah salah satu dugaan.
+**O-01 (akar terbukti, sev 3): pesan error validasi hilang dan antarmuka menampilkan "Success".** Server menolak dengan 302 dan menaruh error di flash session. Request web apa pun yang menyelip sebelum `GET` pengalihan (dicoba dengan `/notifications`) menghabiskan flash itu: tanpa sisipan halaman menerima 4 error, dengan sisipan 0. Halaman tanpa error dianggap berhasil oleh `resources/js/lib/inertiaToast.jsx`, dan dokumen tidak tersimpan. Ini menjelaskan klaim "Berhasil tetapi tidak tersimpan" dari beberapa agent.
 
 ## 3. Yang lulus
 
