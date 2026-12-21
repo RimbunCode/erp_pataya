@@ -39,7 +39,7 @@ class AssetMovement extends Model {
         'purpose' => [
             'show'       => true,
             'order'      => 1,
-            'valueTrans' => 'movement.purpose',
+            'valueTrans' => 'asset.movement.purpose',
             'groupable'  => true,
         ],
         'transaction_date' => [

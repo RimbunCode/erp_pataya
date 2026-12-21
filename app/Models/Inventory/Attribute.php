@@ -43,7 +43,7 @@ class Attribute extends Model {
         'name' => [
             'isLink' => true,
             'show'   => true,
-            'order'  => 1,
+            'order'  => 0,
         ],
         'options' => [
             'show'      => true,

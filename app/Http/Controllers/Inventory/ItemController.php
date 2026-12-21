@@ -158,11 +158,12 @@ class ItemController extends Controller {
     }
 
     public function image(Request $request, Item $item) {
-        DB::beginTransaction();
-        File::uploadFile($request, 'Item', function ($file) use ($item) {
-            $item->update(['image' => $file->id]);
+        // transaction(): validasi unggahan yang gagal harus rollback, kalau tidak flash error ikut hilang.
+        DB::transaction(function () use ($request, $item): void {
+            File::uploadFile($request, 'Item', function ($file) use ($item) {
+                $item->update(['image' => $file->id]);
+            }, imageOnly: true);
         });
-        DB::commit();
 
         return back();
     }

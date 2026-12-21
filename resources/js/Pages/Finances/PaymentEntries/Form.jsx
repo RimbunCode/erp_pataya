@@ -606,7 +606,8 @@ export default function Form() {
                         ...prev,
                         paymentable: val,
                         currency: val?.currency,
-                        exchange_rate: val?.exchange_rate ?? 1,
+                        // Kosong, bukan 1: angka 1 dianggap kurs ketikan; server mengambil dari tabel kurs.
+                        exchange_rate: val?.exchange_rate ?? null,
                         partyable: val?.[prev.party_type] ?? null,
                         paid_amount: amount,
                         payment_method: paymentMethod,

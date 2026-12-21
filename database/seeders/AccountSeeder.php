@@ -227,6 +227,10 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '2230',
                                 'account_type'   => 'payable',
                             ],
+                            [
+                                'account_name'   => 'Uang Muka Pelanggan',
+                                'account_number' => '2240',
+                            ],
                         ],
                     ],
                     [
@@ -267,6 +271,10 @@ class AccountSeeder extends Seeder {
                         'account_name'   => 'Laba',
                         'account_number' => '3200',
                         'is_group'       => true,
+                    ],
+                    [
+                        'account_name'   => 'Surplus Revaluasi Aset',
+                        'account_number' => '3300',
                     ],
                 ],
             ],
@@ -368,6 +376,11 @@ class AccountSeeder extends Seeder {
                             [
                                 'account_name'   => 'Rugi Pelepasan Aset',
                                 'account_number' => '5310',
+                                'account_type'   => 'expense_account',
+                            ],
+                            [
+                                'account_name'   => 'Rugi Selisih Kurs',
+                                'account_number' => '5320',
                                 'account_type'   => 'expense_account',
                             ],
                         ],

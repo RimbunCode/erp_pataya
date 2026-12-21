@@ -103,7 +103,7 @@ class AssetService extends Model {
         'type' => [
             'show'       => true,
             'order'      => 1,
-            'valueTrans' => 'service.type',
+            'valueTrans' => 'asset.service.type',
             'groupable'  => true,
         ],
         /**

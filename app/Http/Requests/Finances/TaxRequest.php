@@ -29,7 +29,8 @@ class TaxRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'          => ['required', 'string', 'min:3', 'max:255'],
+            // Unik termasuk baris terhapus lunak, sama dengan indeks `taxes_name_unique`.
+            'name'          => ['required', 'string', 'min:3', 'max:255', Rule::unique(Tax::class, 'name')->ignore($this->route('tax'))],
             'rate'          => ['required', 'numeric', 'min:0', 'max:100'],
             'category'      => ['sometimes', 'required', 'string', Rule::in(Tax::CATEGORIES)],
             'behavior'      => ['sometimes', 'required', 'string', Rule::in(Tax::BEHAVIORS)],

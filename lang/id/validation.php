@@ -149,6 +149,10 @@ return [
     'ulid'        => 'Isian :attribute harus berupa ULID yang valid.',
     'uuid'        => 'Isian :attribute harus berupa UUID yang valid.',
 
+    'upload_empty'     => 'Isian :attribute tidak boleh berkas kosong.',
+    'upload_dangerous' => 'Tipe berkas :attribute tidak diizinkan demi keamanan.',
+    'upload_image'     => 'Berkas harus berupa gambar PNG, JPG, GIF, atau WebP.',
+
     'custom' => [
         'attribute-name' => [
             'rule-name' => 'custom-message',

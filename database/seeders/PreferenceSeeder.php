@@ -48,9 +48,8 @@ class PreferenceSeeder extends Seeder {
             'tax_invoice_serial_last_used'   => 0,
         ];
         // FK nyata: hanya tanam kode negara/mata uang bila baris acuannya
-        // sudah ada (CountrySeeder berjalan setelah seeder ini dan butuh API
-        // eksternal). Kalau belum ada, biarkan null daripada menggagalkan
-        // seluruh seed instalasi baru.
+        // sudah ada (CountrySeeder butuh API eksternal dan bisa gagal).
+        // Kalau belum ada, biarkan null daripada menggagalkan seluruh seed.
         $countryId = Country::where('code', $preferencesArr['country_id'])->exists()
             ? $preferencesArr['country_id']
             : null;
@@ -80,8 +79,7 @@ class PreferenceSeeder extends Seeder {
             'num_per_page'          => $preferencesArr['num_per_page'],
             'per_page_options'      => $preferencesArr['per_page_options'],
         ]);
-        // CountrySeeder berjalan setelah seeder ini, jadi pada instalasi baru
-        // kedua FK masih null di run pertama. Lengkapi pada run berikutnya
+        // Bila CountrySeeder gagal pada seed pertama, lengkapi pada run berikutnya
         // hanya bila baris belum pernah diedit (updated_at == created_at).
         if ($core->created_at !== null && $core->created_at->equalTo($core->updated_at)) {
             $missing = array_filter(

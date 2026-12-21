@@ -117,11 +117,12 @@ class ItemVariantController extends Controller {
     }
 
     public function image(Request $request, ItemVariant $itemVariant) {
-        DB::beginTransaction();
-        File::uploadFile($request, 'ItemVariant', function ($file) use ($itemVariant) {
-            $itemVariant->update(['image' => $file->id]);
+        // transaction(): validasi unggahan yang gagal harus rollback, kalau tidak flash error ikut hilang.
+        DB::transaction(function () use ($request, $itemVariant): void {
+            File::uploadFile($request, 'ItemVariant', function ($file) use ($itemVariant) {
+                $itemVariant->update(['image' => $file->id]);
+            }, imageOnly: true);
         });
-        DB::commit();
 
         return back();
     }

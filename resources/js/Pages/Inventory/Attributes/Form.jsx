@@ -82,6 +82,7 @@ export default function Form() {
                 label={t("inventory.attribute.columns.range.from")}
               >
                 <NumberInput
+                  allowNegativeValue
                   className="text-left"
                   value={data.from_range ?? 0}
                   onValueChange={(val) => setData("from_range", val)}
@@ -93,6 +94,7 @@ export default function Form() {
                 label={t("inventory.attribute.columns.range.to")}
               >
                 <NumberInput
+                  allowNegativeValue
                   className="text-left"
                   value={data.to_range ?? 0}
                   onValueChange={(val) => setData("to_range", val)}

@@ -128,12 +128,17 @@ function Print({ data: _data, printTemplate, lang }) {
     setIsDownloadingPdf(true);
     try {
       const html = frame.current.contentDocument.documentElement.outerHTML;
-      const pdfRouteName = route()
+      const currentRoute = route();
+      const pdfRouteName = currentRoute
         .current()
         .replace(/\.print$/, ".print.pdf");
 
+      // Route PDF butuh parameter dokumen (mis. salesOrder) selain printTemplate.
       const response = await window.axios.post(
-        route(pdfRouteName, { printTemplate: template.id }),
+        route(pdfRouteName, {
+          ...currentRoute.params,
+          printTemplate: template.id,
+        }),
         { html },
         { responseType: "blob" },
       );

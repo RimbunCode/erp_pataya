@@ -6,6 +6,44 @@ vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => key }),
 }));
 
+vi.mock("@/Pages/Core/CurrencyLinkModel", () => ({
+  default: ({ id, value, onValueChange, disabled }) => (
+    <input
+      id={id}
+      data-testid={id}
+      disabled={disabled}
+      value={typeof value === "string" ? value : (value?.code ?? "")}
+      onChange={(event) => onValueChange({ code: event.target.value })}
+    />
+  ),
+}));
+vi.mock("@/Components/Select", () => ({
+  default: ({ id, value, onValueChange, options, disabled }) => (
+    <select
+      id={id}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => onValueChange(event.target.value)}
+    >
+      {options.map((option) => (
+        <option key={option} value={option}>
+          {option}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+vi.mock("@/Components/DatetimePicker", () => ({
+  default: ({ value, onValueChange, disabled }) => (
+    <input
+      data-testid="rate-date"
+      disabled={disabled}
+      value={value ?? ""}
+      onChange={(event) => onValueChange(event.target.value)}
+    />
+  ),
+}));
+
 const routerMock = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn() }));
 vi.mock("@inertiajs/react", () => ({ router: routerMock }));
 
@@ -35,14 +73,8 @@ describe("Finances/ExchangeRates/RateFormDialog", () => {
   it("menambah kurs: kode mata uang huruf besar dan tipe awal dari server", async () => {
     render(<RateFormDialog rateTypes={TYPES} row={null} onClose={vi.fn()} />);
 
-    await userEvent.type(
-      screen.getByLabelText("finances.exchangeRate.columns.from_currency_code"),
-      " usd",
-    );
-    await userEvent.type(
-      screen.getByLabelText("finances.exchangeRate.columns.to_currency_code"),
-      "idr",
-    );
+    await userEvent.type(screen.getByTestId("exchange-rate-from"), " usd");
+    await userEvent.type(screen.getByTestId("exchange-rate-to"), "idr");
     await userEvent.type(
       screen.getByLabelText("finances.exchangeRate.columns.rate"),
       "15800.5",
@@ -80,15 +112,12 @@ describe("Finances/ExchangeRates/RateFormDialog", () => {
       />,
     );
 
-    expect(
-      screen.getByLabelText("finances.exchangeRate.columns.from_currency_code"),
-    ).toBeDisabled();
+    expect(screen.getByTestId("exchange-rate-from")).toBeDisabled();
     expect(
       screen.getByLabelText("finances.exchangeRate.columns.rate_type"),
     ).toBeDisabled();
-    expect(
-      screen.getByLabelText("finances.exchangeRate.columns.rate_date"),
-    ).toHaveValue("2026-11-20");
+    expect(screen.getByTestId("rate-date")).toHaveValue("2026-11-20");
+    expect(screen.getByTestId("rate-date")).toBeDisabled();
 
     const rate = screen.getByLabelText("finances.exchangeRate.columns.rate");
     expect(rate).toHaveValue("15000.00000000");

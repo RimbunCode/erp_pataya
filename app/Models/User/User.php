@@ -92,14 +92,14 @@ class User extends Authenticatable {
     protected array $configColumns = [
         'picture' => [
             'show'      => true,
-            'order'     => 0,
+            'order'     => 1,
             'type'      => 'image',
             'width'     => 'fit',
             'dependsOn' => ['image', 'avatar_url'],
         ],
         'name' => [
             'show'   => true,
-            'order'  => 1,
+            'order'  => 0,
             'isLink' => true,
         ],
         'username' => [

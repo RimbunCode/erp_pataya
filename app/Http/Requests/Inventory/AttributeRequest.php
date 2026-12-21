@@ -23,7 +23,7 @@ class AttributeRequest extends BaseFormRequest {
         $values = $this->is_numeric ? [
             'from_range' => ['required', 'numeric'],
             'to_range'   => ['required', 'numeric'],
-            'increment'  => ['required', 'numeric'],
+            'increment'  => ['required', 'numeric', 'gt:0'],
         ] : [
             'values'         => ['required', 'array', 'min:1'],
             'values.*.value' => ['required', 'string', 'min:1', 'max:255', 'distinct'],

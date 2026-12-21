@@ -8,6 +8,7 @@ export default function Index() {
     <>
       <DataTable2
         form={<Form />}
+        classNameDialog="max-w-4xl!"
         templateItem={({ dataRow }) => (
           <div className="flex items-center justify-between p-4 border-b gap-x-4 border-muted-foreground/25">
             <Link

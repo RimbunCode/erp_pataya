@@ -110,6 +110,7 @@ export default function ValueField({
     case "currency":
       return (
         <NumberInput
+          allowNegativeValue
           className="text-left"
           value={value}
           onValueChange={onChange}
@@ -120,7 +121,12 @@ export default function ValueField({
       return (
         <RangePair
           render={(v, set) => (
-            <NumberInput className="text-left" value={v} onValueChange={set} />
+            <NumberInput
+              allowNegativeValue
+              className="text-left"
+              value={v}
+              onValueChange={set}
+            />
           )}
           value={value}
           onChange={onChange}

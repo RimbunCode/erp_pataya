@@ -394,17 +394,18 @@ abstract class Controller {
     }
 
     public function addFile(Request $request, $param) {
-        DB::beginTransaction();
         preg_match('/[^\\\\]+$/', $this->model, $folderName);
 
-        File::uploadFile($request, $folderName[0], function ($file) use ($param) {
-            Fileable::create([
-                'fileable_id'   => $param,
-                'fileable_type' => $this->model,
-                'file_id'       => $file->id,
-            ]);
+        // transaction(): validasi unggahan yang gagal harus rollback, kalau tidak flash error ikut hilang.
+        DB::transaction(function () use ($request, $param, $folderName): void {
+            File::uploadFile($request, $folderName[0], function ($file) use ($param) {
+                Fileable::create([
+                    'fileable_id'   => $param,
+                    'fileable_type' => $this->model,
+                    'file_id'       => $file->id,
+                ]);
+            });
         });
-        DB::commit();
 
         return back();
     }

@@ -94,6 +94,30 @@ describe("Finances Journals Form", () => {
     expect(link).toHaveTextContent("SI-0007");
   });
 
+  it("sumber tanpa halaman rincian (tahun buku): tampil sebagai teks, halaman tidak crash", () => {
+    const originalRoute = window.route;
+    window.route = (name, params) =>
+      name === undefined
+        ? { has: (routeName) => routeName !== "fiscalYears.show" }
+        : originalRoute(name, params);
+    formPageSeed.source = {
+      id: "fy1",
+      route: "fiscalYears",
+      templateLink: ":name",
+      name: "2026",
+    };
+
+    try {
+      render(<Form lines={[]} totals={null} minorUnit={2} />);
+
+      const cell = screen.getByTestId("journal-source");
+      expect(within(cell).queryByRole("link")).toBeNull();
+      expect(cell).toHaveTextContent("2026");
+    } finally {
+      window.route = originalRoute;
+    }
+  });
+
   it("tanpa source (jurnal manual): tidak ada tautan sumber", () => {
     formPageSeed.source = null;
     render(<Form lines={[]} totals={null} minorUnit={2} />);

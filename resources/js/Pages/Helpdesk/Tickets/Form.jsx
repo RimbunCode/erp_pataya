@@ -160,7 +160,7 @@ function Form() {
       </FormPageContent>
 
       {/* Grup 2: Subjek & Konten (digabung) */}
-      {!defaultData && (
+      {(isCreate || !defaultData) && (
         <FormPageContent value="detail">
           <div className="flex flex-col gap-4">
             <FormInput

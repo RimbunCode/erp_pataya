@@ -72,7 +72,7 @@ class FileController extends Controller {
             abort(404);
         }
 
-        return Storage::response($file->path, $file->name);
+        return $file->toResponse();
     }
 
     /**

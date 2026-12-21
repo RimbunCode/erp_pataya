@@ -698,7 +698,7 @@ describe("PaymentEntries Form", () => {
       expect(result).not.toHaveProperty("account_paid_to");
     });
 
-    it("exchange_rate fallback ke 1 bila paymentable tidak membawa exchange_rate", async () => {
+    it("exchange_rate kosong bila paymentable tidak membawa kurs, supaya server memakai tabel kurs", async () => {
       const user = userEvent.setup({ delay: null });
       const setData = vi.fn();
       formPageState = makeFormPageState({
@@ -717,7 +717,7 @@ describe("PaymentEntries Form", () => {
 
       const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
       const result = updater({ party_type: "customer" });
-      expect(result.exchange_rate).toBe(1);
+      expect(result.exchange_rate).toBeNull();
     });
   });
 

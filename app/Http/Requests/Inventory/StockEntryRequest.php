@@ -44,7 +44,7 @@ class StockEntryRequest extends BaseFormRequest {
             'additional_costs'            => ['nullable', 'array'],
             'additional_costs.*.id'       => ['required'],
             'additional_costs.*.purpose'  => ['required', 'string'],
-            'additional_costs.*.amount'   => ['required', 'numeric'],
+            'additional_costs.*.amount'   => ['required', 'numeric', 'min:0'],
         ];
     }
 }

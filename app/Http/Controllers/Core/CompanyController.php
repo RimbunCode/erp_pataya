@@ -118,7 +118,7 @@ class CompanyController extends Controller {
         DB::transaction(function () use ($request, $settings): void {
             File::uploadFile($request, 'Company', function (File $file) use ($settings): void {
                 $settings->update(CoreSetting::class, ['company_image_id' => $file->id]);
-            }, ['is_public' => true]);
+            }, ['is_public' => true], imageOnly: true);
         });
 
         return back();

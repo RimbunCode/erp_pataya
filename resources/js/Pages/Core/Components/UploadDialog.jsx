@@ -128,8 +128,11 @@ function UploadDialog({
             setProgress(false);
             setUploading(false);
           })
-          .catch(() => {
-            toast.error(t("core.form.upload_failed"));
+          .catch((error) => {
+            const reason = Object.values(
+              error?.response?.data?.errors ?? {},
+            )[0]?.[0];
+            toast.error(reason ?? t("core.form.upload_failed"));
             setProgress(false);
             setUploading(false);
           });
@@ -157,6 +160,10 @@ function UploadDialog({
         preserveState: true,
         preserveScroll: true,
         showProgress: true,
+        onError: (errors) => {
+          toast.error(Object.values(errors)[0] ?? t("core.form.upload_failed"));
+          setProgress(false);
+        },
         ...optionsProp,
         onProgress: (e) => {
           setProgress(e);

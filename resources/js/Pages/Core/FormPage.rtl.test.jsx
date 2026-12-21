@@ -131,6 +131,30 @@ describe("FormPage", () => {
     expect(screen.getByText("Konten form")).toBeInTheDocument();
   });
 
+  it("mode create: tombol Simpan tampil untuk izin create saja, tanpa write", () => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        permissions: {
+          PurchaseOrder: {
+            0: { r1: { only_creator: false, permissions: { create: true } } },
+          },
+        },
+      }),
+    });
+
+    render(
+      <FormPage name="purchaseOrder" isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "core.form.save" }),
+    ).toBeInTheDocument();
+  });
+
   it("mode edit: title fallback ke defaultData.code ketika tidak ada templateLink", () => {
     usePageMock.mockReturnValue({
       props: basePageProps({

@@ -119,6 +119,23 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("500");
   });
 
+  it("bawaan menolak ketikan minus, tetapi nilai negatif dari data tetap tampil", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderInput(<NumberInput decimalScale={0} />);
+    const input = screen.getByRole("textbox");
+    await user.type(input, "-500");
+
+    expect(input).toHaveValue("500");
+
+    renderInput(<NumberInput decimalScale={0} value={-25} />);
+    const negative = screen.getAllByRole("textbox")[1];
+    expect(negative).toHaveValue("-25");
+    await user.type(negative, "0");
+    expect(negative).toHaveValue("-250");
+    await user.type(negative, "{Backspace}{Backspace}{Backspace}3");
+    expect(negative).toHaveValue("-3");
+  });
+
   it("maxLength membatasi jumlah digit, menolak input melebihi batas", async () => {
     const user = userEvent.setup({ delay: null });
     renderInput(<NumberInput maxLength={3} decimalScale={0} />);
