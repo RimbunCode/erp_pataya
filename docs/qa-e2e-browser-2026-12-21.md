@@ -30,6 +30,11 @@ Kode: `origin/feat/finance-engine` (`64a6c629`, sesudah PR #424). Database lokal
 | V-22 | Tombol Balik pada jurnal bertanggal masa depan (jurnal revaluasi) tidak bisa disimpan: tanggal minimum 31 Des lebih besar daripada maksimum hari ini, tanpa pesan. | H5, H9 | 2 | Pemeriksa kedua di browser. |
 | V-23 | Kurs transaksi USD menuntut kurs tipe Transaction; kurs Spot yang ada diabaikan, sementara form sudah mengisi angka Frankfurter. | H2, H5 | 2 | Log `ValidationException`. |
 
+| V-24 | Master yang baru disimpan langsung bertanda `have_transactions` (Customer, Gudang, Kategori, Satuan, Atribut, Metode Bayar, dan lainnya), sehingga tombol Hapus dan checkbox hilang dan server menolak penghapusan. Penyebab: baris `commands` milik record itu sendiri dihitung sebagai referensi (`config/have_transactions.php` tidak mengecualikan tabel `commands`). | H3, data | 3 | Database: satu-satunya rujukan adalah baris `commands` self (dan cabang alamat untuk Customer). |
+| V-25 | Format varian yang diketik sebagai teks `{Item Code}-{Atribut}` (bukan lewat saran) lolos validasi dan menghasilkan dua varian berkode identik. | H5, data | 3 | Tabel `item_variants`. |
+| V-26 | Journal Voucher menerima tanggal `31-02-2026` lalu menyimpannya sebagai 3 Maret (lewat payload server). | H5, data | 2 | `JournalVoucherRequest.php:72` (`CarbonImmutable::parse`). |
+| V-27 | Nilai ekstrem atau dua Simpan paralel memberi 500: nilai di luar rentang, tanggal 1900, deadlock, dan bentrok `formating_series`. | H9 | 3 | `storage/logs/laravel.log`. Pesan SQL tampil ke klien karena `APP_DEBUG=true` di lokal. |
+
 ## 2. Klaim agent yang dibatalkan atau diturunkan
 
 | Klaim | Penilaian |
@@ -282,15 +287,41 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 | T-APPR3-12 | 2 | Pembuat tidak bisa membatalkan dokumen yang menunggu persetujuan | Perlu keputusan |
 | T-USD-3 | 2 | Pesan galat kurs berbahasa Inggris | Terbukti di log |
 
-## 5. Cakupan yang belum selesai
+## 5. Gelombang 3 dan cakupan yang belum selesai
 
-- **Tutup tahun 2026 belum dijalankan.** Hari ini 21 Desember: periode Desember belum berakhir dan revaluasi 31 Des belum dibalik (pembalikan otomatis 1 Januari), sehingga Hard Close Desember terblokir. Hanya pratinjau (laba bersih 7.678.589,38 cocok hitungan manual).
-- Payment Entry USD dengan kurs ketikan lewat override (T-USD-2).
-- Hapus dan hapus massal master tidak bisa diuji lewat UI (T-CRUD-1); varian, konversi satuan, unggah gambar barang, dan repack belum diuji.
-- Verifikasi ulang: semua temuan sev 3 dari agent sudah diberi putusan oleh pemeriksa kedua atau ketiga (terbukti, dibantah, atau tidak bisa diuji dengan alasan). Banyak sev 2 belum bisa diuji ulang; lihat kolom Penilaian di bagian 4.
-- Variasi isian dicoba per form oleh agent tetapi tidak sistematis untuk semua kolom.
-- Pengguna hanya bisa diberi kata sandi lewat undangan surel; akun uji `kasirb`, afiliasi admin ke CBU, sakelar alokasi, dan akun kategori aset diisi lewat database lokal.
-- Database uji sekarang: periode 2026 berstatus Soft Close, penegakan periode saya matikan kembali, skema persetujuan Sales Order masih aktif.
+### Diuji di gelombang 3
+
+| Butir | Hasil |
+|---|---|
+| Tutup tahun 2025 | Lulus. Tahun dibuat lewat UI, Hard Close 12 periode, jurnal penutup memindahkan 9.001.000 ke Laba Ditahan, Reopen membalik persis. Butuh penyesuaian data lokal: posting profile berlaku sejak 2025 dengan peran `retained_earnings`, dan Desember dibuka ke Soft Close dulu. |
+| Payment Entry USD dengan kurs override | Lulus untuk 16.600,5 (selisih kurs 1.665 cocok). Kurs 0 atau kosong diam-diam memakai kurs master; minus dibuang menjadi positif; 1 dan 999.999.999.999 diterima tanpa batas. |
+| Konversi satuan | 2 Box = 24 pcs dan nilai per unit benar; stok kurang ditolak. Faktor 0 diterima; faktor negatif lewat server diterima pada item. |
+| Unggah gambar | SVG berskrip, PHP bernama `.jpg`, dan file kosong ditolak. File 11 MB memberi toast sukses palsu tanpa berkas tersimpan (PHP lokal membatasi 2 MB). |
+| Varian | Dibuat dan dipakai di PO (lihat V-25). |
+| Repack | Tidak ada di aplikasi (Stock Entry hanya transfer, issue, consumption, receipt). |
+| Hapus master | Lihat V-07 dan V-24. Lokasi Aset, Kategori Aset, dan User bisa dihapus tunggal dan massal. |
+| Matriks isian | Customer, Tax, Warehouse, Supplier, Item, Branch, Account, Payment Term, PO, SO, JV, Stock Entry, SI, Payment Entry. Asset tidak teruji. Rincian per sel ada di catatan agent. |
+| Ukuran layar | 52 halaman create pada 375, 768, 1024, 1440: tidak ada overflow horizontal dokumen. `/customers/create` dan `/suppliers/create` kosong bila dibuka langsung. |
+
+### Klaim agent yang dibantah
+
+- "PO menampilkan Success tetapi tidak tersimpan": direproduksi dua kali oleh pengawas, keduanya tersimpan. Penyebab klaim: field wajib kosong.
+- "Tanggal di periode 2025 yang hard closed diterima": penegakan periode sedang OFF, jadi sesuai rancangan. Penolakan saat ON sudah terbukti.
+
+### Klaim agent yang belum diverifikasi pengawas
+
+- Kode cabang dan nama Supplier/Payment Term ganda diterima; nomor akun `0`, `-1`, `12.5` diterima; `credit` 12,5 dibulatkan menjadi 13.
+- Draf Sales Invoice boleh melebihi sisa SO (perilaku saat Submit belum diuji); gudang baris palsu tersimpan NULL di draf Stock Entry.
+- `/workOrders/create`, `/users/create`, `/settings/branches/create`, `/settings/printTemplates/create` kosong bila dibuka langsung.
+
+### Belum diuji
+
+- Bahasa pada semua form; show dan edit pada berbagai ukuran layar; matriks isian form Asset.
+- 81 temuan agent lama di bagian 4 yang belum diverifikasi ulang.
+
+### Perubahan data lokal tambahan
+
+Master dan sekitar 70 draf berawalan QA3, QM, dan QM2; tahun fiskal 2025 (periode 2025 kembali terbuka sebagian setelah Reopen, Desember Soft Close); posting profile v1 berlaku sejak 1 Januari 2025 dengan peran `retained_earnings`; penegakan periode OFF.
 
 ## 6. Status per butir permintaan
 
