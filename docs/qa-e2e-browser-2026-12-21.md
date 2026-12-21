@@ -41,6 +41,9 @@ Kode: `origin/feat/finance-engine` (`64a6c629`, sesudah PR #424). Database lokal
 | V-31 | Faktor konversi satuan 0 diterima. | H5, data | 3 | Agent; master satuan menyimpan 0. |
 | V-32 | Unggah file 11 MB menampilkan sukses padahal tidak tersimpan (PHP lokal membatasi 2 MB). | H1 | 2 | Agent; tabel `files`. Terkait V-20. |
 
+| V-33 | Sales Invoice boleh melebihi qty Sales Order: SO qty 2, faktur qty 3 diajukan dan diterima, SO menjadi `over_billed`. | H5, hitung | 3 | Agent di browser dan database (belum diulang pengawas). |
+| V-34 | Draf SO di `localStorage` membuat halaman create Sales Order kosong sampai draf itu dihapus. | H1, H9 | 3 | Agent di browser (belum diulang pengawas). |
+
 ## 2. Klaim agent yang dibatalkan atau diturunkan
 
 | Klaim | Penilaian |
@@ -338,10 +341,16 @@ Laporan agent pemeriksa, belum diulang pengawas. Cakupan: create 49 halaman (ID 
 
 Rekap 141 baris: 91 terbukti, 35 dibantah, 8 tidak bisa diuji, 6 lain, 1 belum diverifikasi. Putusan "agent pemeriksa" dibuat agent Haiku kedua dari kode, database, atau browser, dan tidak semuanya diulang pengawas.
 
+### Rantai yang sebelumnya terblokir
+
+Hasil agent, belum diulang pengawas: CHAIN-D terbukti (sesudah Simpan muncul "Not Saved" dan tombol Submit hilang), T-ALLOC-3 terbukti (pesan alokasi berlebih berbahasa Inggris), ALLOC-1 terbukti (alokasi tercatat), S-7 terbukti (ganti gudang header mengosongkan gudang baris tanpa pesan), RBAC-2 terbukti sebagian (tab Peran pada halaman User tidak punya jalur simpan).
+
 ### Belum diuji
 
-- ALLOC-1, T-ALLOC-3, CHAIN-D, RBAC-2, dan sebagian S-7 (prasyarat gagal dibuat atau UI tidak menyediakan jalur; alasan di bagian 4).
-- Submit draf over-billing; tanggal ekstrem dan paralel pada form Asset; dialog validasi bahasa selain Negara; show dalam bahasa Inggris pada berbagai lebar.
+- Form Asset: tanggal ekstrem, Simpan paralel, klik ganda (pengujian dihentikan).
+- Show berbahasa Inggris pada berbagai lebar, dan dialog validasi dua bahasa selain form Negara (pengujian dihentikan).
+- Over-billing Purchase Invoice terhadap PO; V-29 sampai V-34 belum diulang pengawas.
+- "Semua kemungkinan pengisian data" tidak dapat dibuktikan habis; yang dilakukan adalah matriks per kelas isian untuk form di bagian 5.
 
 ### Perubahan data lokal tambahan
 
