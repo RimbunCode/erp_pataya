@@ -359,6 +359,16 @@ Hasil agent, dibuktikan agent dari database, belum diulang pengawas (Sev 2): tan
 
 Master dan sekitar 70 draf berawalan QA3, QM, dan QM2; tahun fiskal 2025 (periode 2025 kembali terbuka sebagian setelah Reopen, Desember Soft Close); posting profile v1 berlaku sejak 1 Januari 2025 dengan peran `retained_earnings`; penegakan periode OFF. `quotation_validity_days` sempat diubah agent menjadi 5 dan sudah dikembalikan ke `null`.
 
+## 5a. Gelombang 4 (22 Desember 2026)
+
+Show page bahasa Inggris pada lebar 375, 768, 1024, 1440 (8 halaman): tidak ada overflow dokumen. Raw key tetap ada di Purchase Order (`purchase.purchaseOrder.columns.net_total`) dan Asset Movement (`asset.movement.columns.asset_id`, `source_location_id`, `target_location_id`). Label terpotong: "PPN 12% (DPP Nilai Lain 11/12)" di SO, PO, SI, PI; judul Asset di lebar 375 sampai 1024. Quotation dan Journal Voucher belum diperiksa dalam.
+
+Dialog validasi master (Tax, Payment Term, UOM, Country, Currency, Branch, id dan en): submit kosong hanya memunculkan pesan native browser ("Please fill out this field."), tetap berbahasa Inggris saat app berbahasa Indonesia. Validasi server tidak teruji. Country: "Timezones*" wajib tetapi tidak `:invalid`; belum dicek apakah server menolak.
+
+Toleransi tagih, kirim, dan terima: kode ada untuk SI, PI, Delivery Note, Purchase Receipt (`over_billing_tolerance_percent`, `over_delivery_tolerance_percent`, `over_receipt_tolerance_percent`). Nilai kosong berarti tanpa batas (keputusan 8 Desember 2026), jadi V-33 (SI melebihi SO diterima) adalah perilaku bawaan, bukan bug; yang kurang hanya peringatan di UI. Retur ada untuk Purchase Receipt, Delivery Note, SI, PI (`return_against_id`) dan sewa aset (`ReturnAssetFromRent`). Belum diuji di browser dengan toleransi terisi.
+
+PI over-billing terhadap PO: tidak teruji. Agent melaporkan POST /purchaseOrders balas 200 tanpa baris tersimpan; klaim serupa sudah dua kali dibantah supervisor (penyebabnya isian wajib kosong atau flash error hilang), jadi diperlakukan sebagai belum terbukti. Asset: Simpan sekali berhasil, tombol disabled saat proses (aset QA4 Aset Uji 01, DRAFT/0015). Tanggal 2099 dan sebelum 1900 belum teruji karena date picker menolak ketikan dan kalender macet di Maret 2063; kode `AssetRequest.php:54` hanya `nullable|date`.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
