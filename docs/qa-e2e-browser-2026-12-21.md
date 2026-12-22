@@ -371,6 +371,22 @@ PI over-billing terhadap PO: tidak teruji. Agent melaporkan POST /purchaseOrders
 
 Percobaan toleransi 5% dan retur (22 Desember 2026, dua agent Haiku): terblokir sebelum langkah Delivery Note, Receipt, Invoice, dan retur. Kedua agent melaporkan Save di `/salesOrders/create` dan `/purchaseOrders/create` memunculkan toast "Success" tetapi tidak ada baris tersimpan (SO tetap 38, PO tetap 21), dan log Laravel tidak mencatat error. Saya sendiri pernah menyimpan PO dengan sukses dua kali, jadi klaim ini belum terbukti. Satu temuan konkret saat saya membuka `/purchaseOrders/create` di profil default: dialog "Unfinished Form" (draft di localStorage dari uji sebelumnya) menutup form. Itu konsisten dengan V-34 dan dugaan utama penyebab Save yang tampak tidak bekerja (dialog draft atau baris item kosong), tetapi belum dibuktikan. Toleransi dikembalikan ke kosong (NULL) setelah percobaan. Stok INV-ITM-001 nol di semua gudang, jadi Delivery Note membutuhkan Stock Entry lebih dulu. Retur sewa aset tidak bisa dijangkau: tidak ada data sewa.
 
+Gelombang toleransi dan retur (22 Desember 2026, dokumen yang sudah ada karena Save SO/PO baru tetap tidak menyimpan, dugaan V-20; empat agent melaporkan pola sama: POST 200, tanpa error, flash, atau log). Hasil diverifikasi ke DB:
+
+| Alur | Hasil |
+|---|---|
+| Delivery Note 106% dari SO | Ditolak ("remaining 1.05"); 105% diterima, SO `over_delivered` |
+| Sales Invoice 106% | Ditolak (qty dan nilai); harga 105% diterima, 105,001% ditolak |
+| Retur DN: >asal, penuh, dua kali, batal | >asal ditolak; penuh diterima; kedua ditolak; batal membalik status SO |
+| Retur SI: >asal, penuh, dua kali, batal | Sama; batal menurunkan `returned_quantity` ke 0 |
+| Purchase Receipt 106% dari PO | Ditolak; 105% diterima, PO `over_received` |
+| Purchase Invoice 106%/105% | Ditolak karena sisa tagih PO 0; uji "105% diterima" dan toleransi harga tidak bisa dijalankan |
+| Retur PR: >asal, penuh, dua kali, batal | >asal ditolak; penuh diterima; kedua ditolak; batal berhasil |
+| Debit Note: >asal, penuh, dua kali | >asal ditolak; penuh diterima (PO `to_bill`, billed 0); kedua ditolak |
+| Batal Debit Note PSN/PurchaseINV-0005/26 | Ditolak: pemulihan nilai tagih melewati toleransi 5% |
+
+Catatan untuk pemilik produk: Debit Note yang sudah `returned` tidak bisa dibatalkan bila itu membuat PO melewati toleransi (sesuai keputusan 8 Desember 2026, jalan keluarnya menaikkan toleransi sementara). Invoice asal berstatus `paid` setelah retur penuh, perlu dicek apakah sesuai aturan pelunasan. DN asal tetap `delivered` setelah retur penuh; DN retur lalu dibatalkan, jadi konsisten. Tombol Save kadang baru bereaksi pada klik kedua (invoice dan debit note). Belum teruji: retur sewa dan penjualan aset (tidak ada data sewa), toleransi harga PI (PO tanpa sisa tagih), retur melalui Delivery Note aset.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
