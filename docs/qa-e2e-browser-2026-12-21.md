@@ -393,6 +393,8 @@ Verifikasi ulang pengawas (22 Desember 2026): V-31 terbukti dari kode (`ItemRequ
 
 Purchase Invoice terhadap PO dengan pajak valid (22 Desember 2026, diverifikasi ke DB): Save Sales Order dengan pajak PPN 12% DPP Nilai Lain tersimpan normal (SO draft 0037), jadi V-35 spesifik pajak tanpa versi aturan. PO PSN/PO-0005/26 qty 100 disubmit, Receipt penuh, lalu Purchase Invoice qty 106 ditolak ("remaining: 100", batas 5%), qty 105 diterima (PSN/PurchaseINV-0006/26) dan PO menjadi `received, over_billed`. Toleransi harga PI (1050 diterima, 1051 ditolak) belum teruji karena kuota qty PO habis setelah PI 105; butuh PO baru. Agent juga mencatat kolom pajak baris tampak kosong setelah dipilih di form PO dan PI walau jumlah terhitung dengan pajak (belum diselidiki).
 
+Toleransi harga PI dan V-29 (22 Desember 2026, DB dicek): PO PSN/PO-0006/26 qty 100 harga 1000 dengan Receipt penuh. Purchase Invoice harga 1051 ditolak ("The line value exceeds the source item remaining value plus the 5% tolerance (remaining value: 100000)"), harga 1050 diterima (PSN/PurchaseINV-0007/26). Toleransi nilai PI terbukti. V-29 terkonfirmasi ulang di SO dan PO: setelah Payment Term Template `Net 30 Uji` dipilih, kolom template kembali kosong, jadwal terisi Due Date hari ini (bukan hari ini + 30 hari menurut `credit_period`) dengan Invoice Portion 100% dan satu baris kosong tambahan; belum dicek apakah terbawa saat Save. V-30 tidak teruji: field Exchange Rate tidak tersedia untuk valuta IDR, perlu valuta non-IDR.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
