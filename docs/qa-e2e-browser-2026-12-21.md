@@ -395,6 +395,8 @@ Purchase Invoice terhadap PO dengan pajak valid (22 Desember 2026, diverifikasi 
 
 Toleransi harga PI dan V-29 (22 Desember 2026, DB dicek): PO PSN/PO-0006/26 qty 100 harga 1000 dengan Receipt penuh. Purchase Invoice harga 1051 ditolak ("The line value exceeds the source item remaining value plus the 5% tolerance (remaining value: 100000)"), harga 1050 diterima (PSN/PurchaseINV-0007/26). Toleransi nilai PI terbukti. V-29 terkonfirmasi ulang di SO dan PO: setelah Payment Term Template `Net 30 Uji` dipilih, kolom template kembali kosong, jadwal terisi Due Date hari ini (bukan hari ini + 30 hari menurut `credit_period`) dengan Invoice Portion 100% dan satu baris kosong tambahan; belum dicek apakah terbawa saat Save. V-30 tidak teruji: field Exchange Rate tidak tersedia untuk valuta IDR, perlu valuta non-IDR.
 
+Asset Movement dan V-30 (22 Desember 2026, kode dan DB dicek pengawas): `AssetMovementRequest.php:10` hanya menerima `purpose` `issue,receipt,transfer,transfer_and_issue`, jadi `rent_out`, `return_from_rent`, dan `sell` tidak bisa dibuat dari `/assetMovements` (jalur jual dan sewa ada di Delivery Note, `DeliveryNoteService.php:729-758`, belum diuji di browser). Retur sewa dan penjualan aset karena itu tetap tidak teruji; perlu keputusan pemilik produk apakah movement itu memang harus bisa dipilih dari UI. V-30 dikoreksi: field Exchange Rate di Sales Invoice `readOnly` (`SalesInvoice/Form.jsx:751-754`), jadi rate 0, kosong, dan negatif tidak bisa diketik. SI USD tanpa kurs ketikan tersimpan dengan kurs master (16500,5, draft DRAFT/0022) tanpa pesan; itu perilaku sesuai desain, bukan perubahan diam-diam. Jalur override kurs lewat izin `override_exchange_rate` belum diuji di UI.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
