@@ -391,6 +391,8 @@ Catatan untuk pemilik produk: Debit Note yang sudah `returned` tidak bisa dibata
 
 Verifikasi ulang pengawas (22 Desember 2026): V-31 terbukti dari kode (`ItemRequest.php:71`, `uoms.*.conversion_factor` hanya `nullable|numeric`, tanpa `min`, jadi 0 dan negatif lolos). V-32 didukung konfigurasi lokal (`upload_max_filesize` 2M, `post_max_size` 8M; berkas 11 MB melewati batas, penanganan galatnya perlu dicek di UI). V-33 diturunkan menjadi perilaku bawaan (toleransi kosong = tanpa batas). V-34 didukung temuan dialog "Unfinished Form" yang menutup form create. V-29 dan V-30 tetap berstatus "dilaporkan agent, belum diverifikasi pengawas".
 
+Purchase Invoice terhadap PO dengan pajak valid (22 Desember 2026, diverifikasi ke DB): Save Sales Order dengan pajak PPN 12% DPP Nilai Lain tersimpan normal (SO draft 0037), jadi V-35 spesifik pajak tanpa versi aturan. PO PSN/PO-0005/26 qty 100 disubmit, Receipt penuh, lalu Purchase Invoice qty 106 ditolak ("remaining: 100", batas 5%), qty 105 diterima (PSN/PurchaseINV-0006/26) dan PO menjadi `received, over_billed`. Toleransi harga PI (1050 diterima, 1051 ditolak) belum teruji karena kuota qty PO habis setelah PI 105; butuh PO baru. Agent juga mencatat kolom pajak baris tampak kosong setelah dipilih di form PO dan PI walau jumlah terhitung dengan pajak (belum diselidiki).
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
