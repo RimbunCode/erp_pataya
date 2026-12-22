@@ -387,6 +387,8 @@ Gelombang toleransi dan retur (22 Desember 2026, dokumen yang sudah ada karena S
 
 Catatan untuk pemilik produk: Debit Note yang sudah `returned` tidak bisa dibatalkan bila itu membuat PO melewati toleransi (sesuai keputusan 8 Desember 2026, jalan keluarnya menaikkan toleransi sementara). Invoice asal berstatus `paid` setelah retur penuh, perlu dicek apakah sesuai aturan pelunasan. DN asal tetap `delivered` setelah retur penuh; DN retur lalu dibatalkan, jadi konsisten. Tombol Save kadang baru bereaksi pada klik kedua (invoice dan debit note). Belum teruji: retur sewa dan penjualan aset (tidak ada data sewa), toleransi harga PI (PO tanpa sisa tagih), retur melalui Delivery Note aset.
 
+**V-35 (sev 3): Save SO/PO gagal tanpa pesan bila pajak tidak punya versi aturan.** Penyebab "Success tapi tidak tersimpan" yang dilaporkan empat agent akhirnya terbukti lewat log sementara (sudah dicabut): validasi `PurchaseOrderRequest` lolos, lalu `PurchaseOrderService::create` melempar `ValidationException` pada `items.0.taxes.0`: `No tax rule version is effective for "QM-Pajak-Nol" on 2026-12-22.` Pajak `QM-Pajak-Nol` punya 0 baris `tax_rule_versions`, tetapi masih bisa dipilih di form. Akibatnya: (a) pajak tanpa versi aturan tampil di pilihan dokumen; (b) galat service pada sel pajak di grid tidak tampil di UI; (c) toast "Success" palsu muncul (V-20), URL tetap `/create`. Ini menjelaskan klaim "PO/SO tidak tersimpan" pada gelombang 4, dan klaim PO lama bisa jadi sebagian benar bila memakai pajak tanpa versi. Usul: sembunyikan pajak tanpa versi efektif dari lookup, tampilkan galat `items.*.taxes.*` di sel, dan perbaiki V-20.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
