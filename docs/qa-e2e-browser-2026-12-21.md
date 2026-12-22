@@ -369,6 +369,8 @@ Toleransi tagih, kirim, dan terima: kode ada untuk SI, PI, Delivery Note, Purcha
 
 PI over-billing terhadap PO: tidak teruji. Agent melaporkan POST /purchaseOrders balas 200 tanpa baris tersimpan; klaim serupa sudah dua kali dibantah supervisor (penyebabnya isian wajib kosong atau flash error hilang), jadi diperlakukan sebagai belum terbukti. Asset: Simpan sekali berhasil, tombol disabled saat proses (aset QA4 Aset Uji 01, DRAFT/0015). Tanggal 2099 dan sebelum 1900 belum teruji karena date picker menolak ketikan dan kalender macet di Maret 2063; kode `AssetRequest.php:54` hanya `nullable|date`.
 
+Percobaan toleransi 5% dan retur (22 Desember 2026, dua agent Haiku): terblokir sebelum langkah Delivery Note, Receipt, Invoice, dan retur. Kedua agent melaporkan Save di `/salesOrders/create` dan `/purchaseOrders/create` memunculkan toast "Success" tetapi tidak ada baris tersimpan (SO tetap 38, PO tetap 21), dan log Laravel tidak mencatat error. Saya sendiri pernah menyimpan PO dengan sukses dua kali, jadi klaim ini belum terbukti. Satu temuan konkret saat saya membuka `/purchaseOrders/create` di profil default: dialog "Unfinished Form" (draft di localStorage dari uji sebelumnya) menutup form. Itu konsisten dengan V-34 dan dugaan utama penyebab Save yang tampak tidak bekerja (dialog draft atau baris item kosong), tetapi belum dibuktikan. Toleransi dikembalikan ke kosong (NULL) setelah percobaan. Stok INV-ITM-001 nol di semua gudang, jadi Delivery Note membutuhkan Stock Entry lebih dulu. Retur sewa aset tidak bisa dijangkau: tidak ada data sewa.
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
