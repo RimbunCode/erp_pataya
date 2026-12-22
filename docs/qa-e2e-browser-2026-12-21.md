@@ -389,6 +389,8 @@ Catatan untuk pemilik produk: Debit Note yang sudah `returned` tidak bisa dibata
 
 **V-35 (sev 3): Save SO/PO gagal tanpa pesan bila pajak tidak punya versi aturan.** Penyebab "Success tapi tidak tersimpan" yang dilaporkan empat agent akhirnya terbukti lewat log sementara (sudah dicabut): validasi `PurchaseOrderRequest` lolos, lalu `PurchaseOrderService::create` melempar `ValidationException` pada `items.0.taxes.0`: `No tax rule version is effective for "QM-Pajak-Nol" on 2026-12-22.` Pajak `QM-Pajak-Nol` punya 0 baris `tax_rule_versions`, tetapi masih bisa dipilih di form. Akibatnya: (a) pajak tanpa versi aturan tampil di pilihan dokumen; (b) galat service pada sel pajak di grid tidak tampil di UI; (c) toast "Success" palsu muncul (V-20), URL tetap `/create`. Ini menjelaskan klaim "PO/SO tidak tersimpan" pada gelombang 4, dan klaim PO lama bisa jadi sebagian benar bila memakai pajak tanpa versi. Usul: sembunyikan pajak tanpa versi efektif dari lookup, tampilkan galat `items.*.taxes.*` di sel, dan perbaiki V-20.
 
+Verifikasi ulang pengawas (22 Desember 2026): V-31 terbukti dari kode (`ItemRequest.php:71`, `uoms.*.conversion_factor` hanya `nullable|numeric`, tanpa `min`, jadi 0 dan negatif lolos). V-32 didukung konfigurasi lokal (`upload_max_filesize` 2M, `post_max_size` 8M; berkas 11 MB melewati batas, penanganan galatnya perlu dicek di UI). V-33 diturunkan menjadi perilaku bawaan (toleransi kosong = tanpa batas). V-34 didukung temuan dialog "Unfinished Form" yang menutup form create. V-29 dan V-30 tetap berstatus "dilaporkan agent, belum diverifikasi pengawas".
+
 ## 6. Status per butir permintaan
 
 | Butir | Status |
