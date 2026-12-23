@@ -37,6 +37,13 @@ export default function ReverseJournalDialog({
   const route = window.route;
   const form = useForm({ date: reversal.default_date ?? "", reason: "" });
 
+  // Jurnal bertanggal masa depan (mis. revaluasi): tanggal terawal lebih besar dari terlambat yang diizinkan, jadi belum
+  // bisa dibalik sampai tanggal jurnalnya tiba (V-22).
+  const windowEmpty =
+    !!reversal.min_date &&
+    !!reversal.max_date &&
+    reversal.min_date > reversal.max_date;
+
   const submit = (event) => {
     event.preventDefault();
     form.post(route("journals.reverse", journal.id), {
@@ -71,6 +78,13 @@ export default function ReverseJournalDialog({
               onChange={(event) => form.setData("date", event.target.value)}
             />
             <InputError message={form.errors.date} />
+            {windowEmpty && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("finances.journal.reverse.window_empty", {
+                  date: reversal.min_date,
+                })}
+              </p>
+            )}
           </div>
 
           <div className="grid gap-2">
@@ -99,7 +113,9 @@ export default function ReverseJournalDialog({
             </Button>
             <Button
               type="submit"
-              disabled={form.processing || form.data.reason.trim() === ""}
+              disabled={
+                form.processing || windowEmpty || form.data.reason.trim() === ""
+              }
             >
               {t("finances.journal.reverse.submit")}
             </Button>

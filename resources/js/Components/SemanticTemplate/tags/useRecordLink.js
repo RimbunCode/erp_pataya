@@ -2,6 +2,21 @@ import usePermission from "@/Hooks/usePermission";
 import { getValueObject } from "@/lib/utils";
 
 /**
+ * Nama route yang tidak terdaftar (mis. modul tanpa halaman rincian: Payment Schedule, GL Posting Status) membuat
+ * `window.route()` melempar galat dan mengosongkan seluruh halaman (V-12). Kembalikan `null` agar sel tanpa tautan.
+ * @param {string} name
+ * @param {string} param
+ * @returns {string|null}
+ */
+function safeRoute(name, param) {
+  try {
+    return window.route().has(name) ? window.route(name, param) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Menentukan tautan navigasi ke sebuah record, memakai aturan yang sama dengan
  * `isLink` dan kolom `type: 'relation'` di `Cell` (Table2).
  *
@@ -44,15 +59,17 @@ export default function useRecordLink(
     // konteks kolom (kartu mobile, chip, ...) baris data DataTable membawa
     // `row.route` (nama resource, tanpa ".show") dan `id`.
     if (route) {
-      return { href: window.route(route ?? "", row?.[primaryKey] ?? "") };
+      const href = safeRoute(route, row?.[primaryKey] ?? "");
+
+      return href ? { href } : null;
     }
     if (!requireColumnRoute && row?.route) {
-      return {
-        href: window.route(
-          `${row.route}.show`,
-          row?.[primaryKey ?? "id"] ?? "",
-        ),
-      };
+      const href = safeRoute(
+        `${row.route}.show`,
+        row?.[primaryKey ?? "id"] ?? "",
+      );
+
+      return href ? { href } : null;
     }
 
     return null;
@@ -78,12 +95,12 @@ export default function useRecordLink(
     return null;
   }
 
-  return {
-    href:
-      value[column?.signedRouteKey] ??
-      window.route(
-        value?.route ? `${value.route}.show` : (route ?? ""),
-        value?.[primaryKey] ?? "",
-      ),
-  };
+  const href =
+    value[column?.signedRouteKey] ??
+    safeRoute(
+      value?.route ? `${value.route}.show` : (route ?? ""),
+      value?.[primaryKey] ?? "",
+    );
+
+  return href ? { href } : null;
 }
