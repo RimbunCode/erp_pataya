@@ -16,7 +16,8 @@ class LabelledValidator extends Validator {
     public function getDisplayableAttribute($attribute): string {
         $label = parent::getDisplayableAttribute($attribute);
 
-        if ($label !== $attribute && $label !== str_replace('_', ' ', Str::snake($attribute))) {
+        // Laravel juga mengirim angka batas (`gt:0`, `lt:100`) lewat metode ini.
+        if (is_numeric($attribute) || ($label !== $attribute && $label !== str_replace('_', ' ', Str::snake($attribute)))) {
             return $label;
         }
 

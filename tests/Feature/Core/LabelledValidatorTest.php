@@ -39,4 +39,11 @@ class LabelledValidatorTest extends TestCase {
             Validator::make([], ['customer_branch.id' => 'required'], [], ['customer_branch.id' => 'Nomor X'])->errors()->first(),
         );
     }
+
+    public function test_numeric_limit_stays_in_the_message(): void {
+        app()->setLocale('id');
+
+        $this->assertSame('Isian kurs harus lebih besar dari 0.', Validator::make(['exchange_rate' => -1], ['exchange_rate' => 'numeric|gt:0'])->errors()->first());
+        $this->assertSame('Isian kurs harus kurang dari 100.5.', Validator::make(['exchange_rate' => 200], ['exchange_rate' => 'numeric|lt:100.5'])->errors()->first());
+    }
 }
