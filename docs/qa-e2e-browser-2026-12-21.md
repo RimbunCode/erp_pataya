@@ -471,7 +471,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | V-30, V-37 | Kurs ketikan 0, kosong, minus, atau bukan angka ditolak dengan pesan. Titik dan koma dibaca benar. Kurs yang jauh dari master diberi peringatan. | B |
 | V-31 | Faktor konversi harus lebih dari 0. | B |
 | V-34 | Draf atau pengaturan kolom yang rusak dibuang; halaman create tetap tampil. | B |
-| V-36 | Retur sewa dilacak per baris Delivery Note asal, termasuk satuan berkonversi. | T |
+| V-36 | Retur sewa dilacak per baris Delivery Note asal, termasuk satuan berkonversi. Retur yang dibuat sebelum perbaikan tidak dihitung mundur. | T |
 | P-1 | Klik ganda Simpan hanya membuat satu dokumen. | B |
 | S-2, S-7 | Status Lead terbaca. Mengganti gudang header tidak mengosongkan gudang baris tanpa pesan. | B |
 | T-ASSET-8, T-SERVICE-14 | Tanggal yang diketik tersimpan saat pindah field, tanpa Enter, dalam format hari/bulan/tahun. | B |
@@ -482,7 +482,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | T-APPR-2 | Skema persetujuan bisa diubah, dinonaktifkan, dan dihapus selama belum dipakai. | B |
 | T-APPR-3, T-LIFE-1 | Scrap dan Jadwalkan Perawatan meminta konfirmasi. | B |
 | T-APPR3-6 | Dokumen yang ditolak menampilkan alasan penolakan di atas form. | B |
-| T-AMEND | Dokumen batal hanya punya satu revisi yang berlaku. | T |
+| T-AMEND | Dokumen batal hanya punya satu revisi yang berlaku. | B |
 | T-AUTH-3, T-AUTH-6, T-AUTH-10 | Header keamanan dasar dan `X-Powered-By` dihapus (CSP belum dipasang); tombol Back sesudah logout tidak menampilkan data; ada tombol lihat kata sandi. | B |
 | T-CHAIN-K | Judul form pembayaran menjadi "Pembayaran" untuk semua arah. | B |
 | T-ALLOC-3, T-ALLOC-4 | Pesan alokasi memakai nama isian; angka minus ditolak dengan pesan. | T |

@@ -2,6 +2,8 @@
 
 namespace App\Services\Core;
 
+use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
 use App\Models\Scopes\DataTableScope;
@@ -58,23 +60,66 @@ class CommandBranchScope {
     /**
      * Saring tabel dengan pasangan kolom polimorfik (jenis, id) menurut aturan DAFTAR, mis. log aktivitas: baris yang
      * menunjuk dokumen ber-cabang hanya lolos bila dokumennya terlihat di daftar pengguna. Baris dengan jenis lain atau
-     * tanpa dokumen tidak disaring.
+     * tanpa dokumen tidak disaring. Persetujuan dan langkahnya tidak punya cabang sendiri, jadi dinilai lewat dokumen
+     * yang disetujui.
      *
      * @param  Builder<EloquentModel>  $builder
      */
     public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
+        $this->constrainGuarded($builder, $typeColumn, $idColumn);
+
+        $instances = ApprovalInstance::withTrashed()->select('id');
+        if (! $this->constrainGuarded($instances, 'document_type', 'document_id')) {
+            return;
+        }
+        $steps = ApprovalInstanceStep::withTrashed()->select('id')->whereIn('approval_instance_id', $instances);
+
+        foreach ([ApprovalInstance::class => $instances, ApprovalInstanceStep::class => $steps] as $class => $visible) {
+            $builder->where(function (Builder $nested) use ($class, $visible, $typeColumn, $idColumn): void {
+                $nested->whereNull($typeColumn)
+                    ->orWhere($typeColumn, '!=', $class)
+                    ->orWhereIn($idColumn, $visible);
+            });
+        }
+    }
+
+    /**
+     * Dokumen yang menentukan cabang sebuah log: untuk persetujuan dan langkahnya, dokumen yang disetujui.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public function loggedDocument(?string $class, ?string $id): array {
+        $instanceId = match ($class) {
+            ApprovalInstance::class     => $id,
+            ApprovalInstanceStep::class => ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id'),
+            default                     => null,
+        };
+        $instance = $instanceId === null ? null : ApprovalInstance::withTrashed()->find($instanceId, ['id', 'document_type', 'document_id']);
+
+        return $instance === null ? [$class, $id] : [$instance->document_type, $instance->document_id];
+    }
+
+    /**
+     * @param  Builder<covariant EloquentModel>  $builder
+     * @return bool apakah ada syarat yang ditambahkan (pengguna cabang utama melihat semua)
+     */
+    private function constrainGuarded(Builder $builder, string $typeColumn, string $idColumn): bool {
+        $constrained = false;
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class, true);
             if ($idQuery === null) {
                 continue;
             }
 
+            $constrained = true;
             $builder->where(function (Builder $nested) use ($class, $idQuery, $typeColumn, $idColumn): void {
                 $nested->whereNull($typeColumn)
                     ->orWhere($typeColumn, '!=', $class)
                     ->orWhereIn($idColumn, $idQuery);
             });
         }
+
+        return $constrained;
     }
 
     /**

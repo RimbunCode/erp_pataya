@@ -200,7 +200,12 @@ describe("FormPage", () => {
           id: "po-1",
           code: "PO-0001",
           status: [status],
-          approvalable: { steps: [{ notes: null }, { notes: "Harga salah" }] },
+          approvalable: {
+            steps: [
+              { status: "approved", notes: "OK, lanjut" },
+              { status: "rejected", notes: "Harga salah" },
+            ],
+          },
         },
       }),
     });
@@ -214,6 +219,7 @@ describe("FormPage", () => {
     );
 
     expect(screen.queryByText(/Harga salah/) !== null).toBe(shown);
+    expect(screen.queryByText(/OK, lanjut/)).toBeNull();
   });
 
   it("mode edit: title fallback ke defaultData.code ketika tidak ada templateLink", () => {

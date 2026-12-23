@@ -31,10 +31,12 @@ class LogController extends Controller {
     }
 
     public function show(Request $request, Log $log) {
-        if (! app(CommandBranchScope::class)->canSeeDocument($log->loggable_type, $log->loggable_id)) {
+        $scope                       = app(CommandBranchScope::class);
+        [$documentType, $documentId] = $scope->loggedDocument($log->loggable_type, $log->loggable_id);
+        if (! $scope->canSeeDocument($documentType, $documentId)) {
             // Aturan rincian umum: cabang yang boleh dipakai pengguna mendapat konfirmasi pindah cabang; selain itu 404.
             if ($request->user() instanceof User) {
-                BranchAccess::confirmLoggedDocumentBranch($request, $request->user(), $log->loggable_type, $log->loggable_id);
+                BranchAccess::confirmLoggedDocumentBranch($request, $request->user(), $documentType, $documentId);
             }
             abort(404);
         }

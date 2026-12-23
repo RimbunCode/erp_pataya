@@ -3,10 +3,14 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalInstanceStep;
+use App\Models\Core\ApprovalScheme;
 use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\Core\Todo;
 use App\Models\Sales\SalesOrder;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
@@ -130,6 +134,32 @@ class LogBranchScopeTest extends TestCase {
 
         $this->get(route('logs.show', $logB))->assertNotFound();
         $this->get(route('logs.show', $logA))->assertOk();
+    }
+
+    public function test_log_persetujuan_mengikuti_cabang_dokumen_yang_disetujui(): void {
+        $logs = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $order    = SalesOrderFactory::new()->create(['branch_id' => $branch->id]);
+            $instance = ApprovalInstance::forceCreate(['document_type' => SalesOrder::class, 'document_id' => $order->id, 'approval_scheme_id' => ApprovalScheme::forceCreate([
+                'name' => "Skema {$key}", 'permission_id' => Permission::where('model', SalesOrder::class)->value('id'), 'name_model' => 'Sales Order', 'model' => SalesOrder::class,
+            ])->id]);
+            $step       = ApprovalInstanceStep::forceCreate(['approval_instance_id' => $instance->id, 'sequence' => 1, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $this->limited->id]);
+            $logs[$key] = [$this->makeLog(ApprovalInstanceStep::class, (string) $step->id), $this->makeLog(ApprovalInstance::class, (string) $instance->id)];
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        foreach ([0, 1] as $i) {
+            $this->assertContains((string) $logs['own'][$i]->id, $visible);
+            $this->assertNotContains((string) $logs['other'][$i]->id, $visible);
+        }
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->limited);
+        $this->get(route('logs.show', $logs['other'][0]))->assertNotFound();
+        $this->get(route('logs.show', $logs['own'][0]))->assertOk();
     }
 
     public function test_log_tidak_bisa_diakses_lewat_lookup_generik(): void {

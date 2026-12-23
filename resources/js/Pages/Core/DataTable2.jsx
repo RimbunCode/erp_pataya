@@ -346,6 +346,13 @@ export default memo(
     // Tree filter aktif (untuk seed builder). TIDAK ikut ke URL — hanya `fid`.
     const [filterTree, setFilterTree] = useState(null);
     const dialogRef = useRef();
+    // Buang `create` dari URL, agar refresh atau Back tidak membuka dialog tambah lagi.
+    useEffect(() => {
+      if (!query?.create) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("create");
+      window.history.replaceState(window.history.state, "", url);
+    }, []);
 
     // const [columns] = useState(
     //   _columns.findIndex((x) => x.name === "created_at") > -1

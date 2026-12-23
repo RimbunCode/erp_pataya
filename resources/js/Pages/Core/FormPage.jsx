@@ -356,6 +356,7 @@ const FormChildren = memo(function FormChildren({
 
   const rejectionNotes = inArray(defaultData?.status, "rejected")
     ? (defaultData?.approvalable?.steps ?? [])
+        .filter((step) => inArray(step.status, "rejected"))
         .map((step) => step.notes)
         .filter(Boolean)
     : [];
