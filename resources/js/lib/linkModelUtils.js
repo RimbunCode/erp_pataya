@@ -235,7 +235,12 @@ export const convertTemplateLink = (value, search, asObject = false) => {
       );
       return firstVal != null ? escapeHtml(firstVal) : match;
     }
-    return newValue != null ? escapeHtml(newValue) : match;
+    // Tanggal JSON (`2026-12-31T00:00:00.000000Z`) cukup tanggalnya.
+    return newValue != null
+      ? escapeHtml(
+          String(newValue).replace(/^(\d{4}-\d\d-\d\d)T[\d:.]+Z$/, "$1"),
+        )
+      : match;
   });
   if (!asObject && search == null) {
     const titleMatch = item.match(/<title(.*?)>(.*?)<\/title>/i);

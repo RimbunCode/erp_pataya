@@ -365,6 +365,23 @@ describe("Table2", () => {
     expect(window.route).not.toHaveBeenCalled();
   });
 
+  it("kolom numeric memakai pemisah ribuan dan desimal apa adanya", () => {
+    render(
+      <Table2
+        columns={{
+          qty: { name: "qty", title: "Qty", type: "numeric" },
+          rate: { name: "rate", title: "Rate", type: "numeric" },
+        }}
+        data={[{ id: 1, qty: 105000, rate: "18418.1234" }]}
+        persistColumns={false}
+        isDynamicData
+      />,
+    );
+
+    expect(screen.getByText("105,000")).toBeInTheDocument();
+    expect(screen.getByText("18,418.1234")).toBeInTheDocument();
+  });
+
   // V-12: modul tanpa halaman rincian (Payment Schedule, dll) -- Ziggy melempar untuk route tak dikenal.
   it("route tak dikenal pada kolom isLink dan relasi: sel tanpa tautan, tidak melempar", () => {
     window.route = vi.fn(() => {
