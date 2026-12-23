@@ -409,6 +409,9 @@ class Asset extends Model {
     }
 
     public function removeRentedQuantity(float $quantity): void {
+        if ($quantity > (float) $this->rental_quantity + 0.000001) {
+            throw new LogicException(__('asset/asset.return_exceeds_rented_quantity'));
+        }
         $this->rental_quantity = max(0, (float) $this->rental_quantity - $quantity);
         $this->recomputeQuantityStatus(FormStatus::IN_RENT, FormStatus::PARTIALLY_RENTED, $this->rental_quantity);
         $this->save();

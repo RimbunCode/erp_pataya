@@ -102,6 +102,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
                 }
             }
 
+            $this->validateRentalReturnQuantity($validator, $rows, $assetIds, $isReturn, $rentRows);
             $this->validateAssetServiceConsumedItemQuantity($validator);
 
             // Baris di luar SO/IO: izin khusus, Asset aktif dan belum ada di DN submitted lain;
@@ -112,6 +113,40 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
             $this->validateReturnRows($validator, $rows, $assetIds);
         });
+    }
+
+    /**
+     * Retur sewa aset: total jumlah retur per aset tidak boleh melebihi `rental_quantity` yang sedang disewa (V-36).
+     * Pemeriksaan ulang ada di `Asset::removeRentedQuantity` saat approve.
+     *
+     * @param  array<int|string, array<string,mixed>>  $rows
+     * @param  array<int|string, ?string>  $assetIds
+     * @param  array<int|string, mixed>  $rentRows
+     */
+    private function validateRentalReturnQuantity(Validator $validator, array $rows, array $assetIds, bool $isReturn, array $rentRows): void {
+        if (! $isReturn) {
+            return;
+        }
+
+        $perAsset = [];
+        foreach ($rows as $index => $row) {
+            $assetId = $assetIds[$index] ?? null;
+            if (blank($assetId) || blank($row['referenceable_id'] ?? null) || ! isset($rentRows[$index])) {
+                continue;
+            }
+            $perAsset[$assetId]['qty'] = ($perAsset[$assetId]['qty'] ?? 0) + (float) ($row['quantity'] ?? 0);
+            $perAsset[$assetId]['row'] ??= $index;
+        }
+        if ($perAsset === []) {
+            return;
+        }
+
+        $rented = DB::table('assets')->whereIn('id', array_keys($perAsset))->pluck('rental_quantity', 'id');
+        foreach ($perAsset as $assetId => $info) {
+            if ($info['qty'] > (float) ($rented[$assetId] ?? 0) + 0.000001) {
+                $validator->errors()->add("items.{$info['row']}.quantity", __('asset/asset.return_exceeds_rented_quantity'));
+            }
+        }
     }
 
     /**

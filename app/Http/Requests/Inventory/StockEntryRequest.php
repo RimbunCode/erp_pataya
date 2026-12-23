@@ -40,7 +40,7 @@ class StockEntryRequest extends BaseFormRequest {
             'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new ExistsExcludingTrashed('warehouses')],
             'items.*.target_warehouse.*'  => ['nullable'],
             'items.*.basic_rate'          => ['nullable', 'required_if:type,item_receipt', 'numeric', 'min:0'],
-            'items.*.conversion_factor'   => ['nullable', 'numeric', 'min:0'],
+            'items.*.conversion_factor'   => ['nullable', 'numeric', 'gt:0'],
             'additional_costs'            => ['nullable', 'array'],
             'additional_costs.*.id'       => ['required'],
             'additional_costs.*.purpose'  => ['required', 'string'],

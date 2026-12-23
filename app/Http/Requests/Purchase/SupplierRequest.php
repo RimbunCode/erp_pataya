@@ -5,6 +5,7 @@ namespace App\Http\Requests\Purchase;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class SupplierRequest extends BaseFormRequest {
     /**
@@ -22,7 +23,7 @@ class SupplierRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'branch_of.id'    => ['nullable', 'string', new ExistsExcludingTrashed('suppliers')],
-            'name'            => ['required', 'string', 'min:3', 'max:255'],
+            'name'            => ['required', 'string', 'min:3', 'max:255', Rule::unique('suppliers', 'name')->whereNull('deleted_at')->ignore($this->route('supplier'))],
             'phone'           => ['required', 'string', 'min:3', 'max:255'],
             'email'           => ['required', 'string', 'min:3', 'max:255', 'email:rfc'],
             'banks'           => ['required', 'array', 'min:1'],

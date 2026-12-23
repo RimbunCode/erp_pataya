@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finances;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class PaymentTermTemplateRequest extends BaseFormRequest {
@@ -22,7 +23,7 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'        => ['required', 'string', 'min:3', 'max:255'],
+            'name'        => ['required', 'string', 'min:3', 'max:255', Rule::unique('payment_term_templates', 'name')->whereNull('deleted_at')->ignore($this->route('paymentTermTemplate'))],
             'description' => ['nullable', 'string'],
             'items'       => ['required', 'array', 'min:1'],
             'items.*.id'  => ['required', 'string'],

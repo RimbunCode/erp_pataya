@@ -68,6 +68,11 @@ class JournalVoucherRequest extends BaseFormRequest {
             return;
         }
 
+        // Tanggal yang tidak ada di kalender (31-02) jangan digeser Carbon ke bulan berikutnya: biarkan aturan `date` menolaknya (V-26).
+        if (date_parse($date)['warning_count'] > 0) {
+            return;
+        }
+
         try {
             $normalized = CarbonImmutable::parse($date)->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i:s');
         } catch (\Throwable) {
@@ -81,7 +86,11 @@ class JournalVoucherRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                => ['required', 'date'],
+            'date' => ['required', 'date', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (\is_string($value) && date_parse($value)['warning_count'] > 0) {
+                    $fail(__('validation.date', ['attribute' => $attribute]));
+                }
+            }],
             'description'         => ['nullable', 'string', 'max:1000'],
             'items'               => ['required', 'array', 'min:2'],
             'items.*.id'          => ['nullable', 'string'],

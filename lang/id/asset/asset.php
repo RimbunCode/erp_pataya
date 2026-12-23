@@ -42,6 +42,7 @@ return [
     'cannot_transition_status'               => 'Aset tidak dapat bertransisi ke status :to dari status saat ini.',
     'total_number_of_depreciations_required' => 'Total jumlah penyusutan wajib diisi untuk menghitung jadwal penyusutan.',
     'insufficient_available_quantity'        => 'Kuantitas yang diminta melebihi kuantitas tersedia aset ini.',
+    'return_exceeds_rented_quantity'         => 'Jumlah retur melebihi jumlah aset yang sedang disewa.',
     'asset_not_rentable'                     => 'Aset ini tidak dapat disewakan/ditransaksikan.',
     'item_mismatch'                          => 'Aset yang dipilih tidak sesuai dengan item baris ini.',
     'quantity_mismatch'                      => 'Total kuantitas aset yang dipilih tidak sesuai dengan kuantitas baris.',

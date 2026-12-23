@@ -50,6 +50,7 @@ return [
     ],
 
     'excluded_source_tables' => [
+        'commands',
         'logs',
         'taggables',
         'fileables',

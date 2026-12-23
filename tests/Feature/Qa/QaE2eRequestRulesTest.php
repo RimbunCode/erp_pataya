@@ -4,8 +4,10 @@ namespace Tests\Feature\Qa;
 
 use App\Http\Requests\Core\BranchRequest;
 use App\Http\Requests\Core\CountryRequest;
+use App\Http\Requests\Finances\JournalVoucherRequest;
 use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Models\Core\Branch;
+use App\Rules\FormatVariantValidation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
@@ -46,5 +48,32 @@ class QaE2eRequestRulesTest extends TestCase {
         $errors  = Validator::make(['code' => 'DUP'], ['code' => $request->rules()['code']])->errors();
 
         $this->assertTrue($errors->has('code'));
+    }
+
+    public function test_account_number_rejects_non_numeric_formats(): void {
+        $rule = ['account_number' => ['required', 'string', 'regex:/^\d+(\.\d+)*$/']];
+
+        foreach (['-1', "' OR 1=1 --", 'abc'] as $bad) {
+            $this->assertTrue(Validator::make(['account_number' => $bad], $rule)->fails(), $bad);
+        }
+        foreach (['1251.1', '1231', '12.5'] as $ok) {
+            $this->assertFalse(Validator::make(['account_number' => $ok], $rule)->fails(), $ok);
+        }
+    }
+
+    public function test_variant_format_rejects_unknown_placeholder(): void {
+        $attrs = [['attribute' => ['id' => 'a1', 'name' => 'Warna']]];
+        $rule  = new FormatVariantValidation($attrs);
+
+        $this->assertTrue(Validator::make(['f' => '{Item Code}-{Warna}-{Atribut}'], ['f' => [$rule]])->fails());
+        $this->assertFalse(Validator::make(['f' => '{Item Code}-{Warna}'], ['f' => [new FormatVariantValidation($attrs)]])->fails());
+    }
+
+    public function test_journal_voucher_rejects_nonexistent_calendar_date(): void {
+        $request = new JournalVoucherRequest;
+        $rule    = ['date' => $request->rules()['date']];
+
+        $this->assertTrue(Validator::make(['date' => '31-02-2026'], $rule)->fails());
+        $this->assertFalse(Validator::make(['date' => '2026-02-28'], $rule)->fails());
     }
 }
