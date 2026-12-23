@@ -7,6 +7,10 @@ import axios from "axios";
 vi.mock("axios", () => ({ default: { post: vi.fn(), get: vi.fn() } }));
 
 const usePageMock = vi.fn();
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key }),
+}));
+
 vi.mock("@inertiajs/react", () => ({ usePage: () => usePageMock() }));
 
 import ReportLayout from "./ReportLayout";
@@ -34,10 +38,9 @@ describe("ReportLayout", () => {
   it("tautan unduh membawa filter pada alamat halaman", () => {
     render(<ReportLayout />);
 
-    expect(screen.getByRole("link", { name: "Unduh CSV" })).toHaveAttribute(
-      "href",
-      "/reports.export/csv?warehouse_id=a",
-    );
+    expect(
+      screen.getByRole("link", { name: "report.page.download_csv" }),
+    ).toHaveAttribute("href", "/reports.export/csv?warehouse_id=a");
   });
 
   it("melaporkan masalah dengan kunci laporan, bukan judulnya", async () => {

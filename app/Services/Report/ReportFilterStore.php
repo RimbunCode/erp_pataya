@@ -47,6 +47,10 @@ final class ReportFilterStore {
                 if ($value !== null && ! \is_string($value)) {
                     throw ValidationException::withMessages([$key => __('validation.string', ['attribute' => $key])]);
                 }
+                // Tanggal yang tidak terbaca tidak boleh tersimpan: `Carbon::parse` akan gagal di setiap kunjungan berikutnya.
+                if (str_starts_with($key, 'date_') && $request->filled($key) && strtotime((string) $value) === false) {
+                    throw ValidationException::withMessages([$key => __('validation.date', ['attribute' => $key])]);
+                }
                 $values[$key] = $request->filled($key) ? (string) $value : null;
             }
             $request->session()->put($sessionKey, $values);

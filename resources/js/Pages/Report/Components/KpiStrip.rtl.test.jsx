@@ -74,4 +74,14 @@ describe("KpiStrip", () => {
 
     expect(screen.getByText("Dihitung ulang")).toBeInTheDocument();
   });
+
+  it("jumlah tidak diberi desimal paksaan", () => {
+    render(
+      <KpiStrip
+        items={[{ key: "n", label: "Jumlah", value: 18, type: "number" }]}
+      />,
+    );
+
+    expect(screen.getByText("18")).toBeInTheDocument();
+  });
 });

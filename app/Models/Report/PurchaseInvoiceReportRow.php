@@ -23,6 +23,18 @@ class PurchaseInvoiceReportRow extends Model {
     public $translateKey                    = 'report_rows.purchase_invoice';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'supplier_invoice' => [
             'show'   => true,
             'order'  => 0,
@@ -81,9 +93,12 @@ class PurchaseInvoiceReportRow extends Model {
             'order' => 11,
         ],
         'payment_label' => [
-            'show'      => true,
-            'order'     => 12,
-            'dependsOn' => ['payment_status'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 12,
+            'dependsOn'   => ['payment_status'],
         ],
         'supplier_id' => [
             'ignore' => true,

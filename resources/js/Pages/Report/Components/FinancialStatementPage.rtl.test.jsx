@@ -106,10 +106,9 @@ describe("Report/Components/FinancialStatementPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Total Pendapatan")).toBeInTheDocument();
     expect(screen.getByText("-100,00")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Unduh PDF" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("reports.export"),
-    );
+    expect(
+      screen.getByRole("link", { name: "report.page.download_pdf" }),
+    ).toHaveAttribute("href", expect.stringContaining("reports.export"));
     expect(
       screen.queryByText("report.finance.columns.percent"),
     ).not.toBeInTheDocument();

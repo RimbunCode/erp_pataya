@@ -23,6 +23,18 @@ class SalesInvoiceReportRow extends Model {
     public $translateKey                    = 'report_rows.sales_invoice';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'code' => [
             'show'   => true,
             'order'  => 0,
@@ -72,9 +84,12 @@ class SalesInvoiceReportRow extends Model {
             'order' => 9,
         ],
         'payment_label' => [
-            'show'      => true,
-            'order'     => 10,
-            'dependsOn' => ['payment_status'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 10,
+            'dependsOn'   => ['payment_status'],
         ],
         'customer_id' => [
             'ignore' => true,

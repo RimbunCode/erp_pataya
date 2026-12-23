@@ -4,6 +4,7 @@ import { router } from "@inertiajs/react";
 import axios from "axios";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+import DatetimePicker from "@/Components/DatetimePicker";
 import SearchSelect from "@/Components/Select";
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
@@ -144,6 +145,7 @@ function SearchField({ field, id, current, branch, onChange }) {
 // ReportFilterStore memperlakukannya sebagai filter eksplisit dan menimpa nilai
 // lama di session.
 export default function ReportFilterBar({ fields = [], values = {} }) {
+  const { t } = useLaravelReactI18n();
   if (fields.length === 0) {
     return null;
   }
@@ -176,14 +178,34 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
         const id = `report-filter-${field.key}`;
         const current = values[field.key] ?? "";
 
-        // `month` = masa pajak (`YYYY-MM`), dikirim apa adanya ke server.
-        if (field.type === "date" || field.type === "month") {
+        if (field.type === "date") {
+          const shown = current || (field.default ?? "");
+          return (
+            <div key={field.key} className="flex flex-col gap-1.5">
+              <Label htmlFor={id}>{field.label}</Label>
+              <DatetimePicker
+                id={id}
+                type="date"
+                value={shown}
+                onValueChange={(value) => {
+                  // Picker juga melapor saat blur tanpa perubahan; jangan muat ulang atau simpan nilai bawaan.
+                  if ((value ?? "") !== shown) {
+                    change(field.key, value ?? "");
+                  }
+                }}
+              />
+            </div>
+          );
+        }
+
+        // Masa pajak (`YYYY-MM`), dikirim apa adanya ke server. DatetimePicker belum punya mode bulan.
+        if (field.type === "month") {
           return (
             <div key={field.key} className="flex flex-col gap-1.5">
               <Label htmlFor={id}>{field.label}</Label>
               <Input
                 id={id}
-                type={field.type}
+                type="month"
                 value={current || (field.default ?? "")}
                 onChange={(event) => change(field.key, event.target.value)}
               />
@@ -219,7 +241,9 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_OPTION}>Semua</SelectItem>
+                <SelectItem value={ALL_OPTION}>
+                  {t("report.filter.all")}
+                </SelectItem>
                 {(field.options ?? []).map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}

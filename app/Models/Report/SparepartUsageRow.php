@@ -23,6 +23,18 @@ class SparepartUsageRow extends Model {
     public $translateKey                    = 'report_rows.sparepart_usage';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'transaction_date' => [
             'type'  => 'datetime',
             'show'  => true,
