@@ -26,10 +26,13 @@ return [
     ],
 
     'columns' => [
-        'code'             => 'Code',
-        'purpose'          => 'Purpose',
-        'transaction_date' => 'Transaction Date',
-        'branch_id'        => 'Branch',
-        'status'           => 'Status',
+        'code'               => 'Code',
+        'purpose'            => 'Purpose',
+        'transaction_date'   => 'Transaction Date',
+        'branch_id'          => 'Branch',
+        'status'             => 'Status',
+        'asset_id'           => 'Asset',
+        'source_location_id' => 'Source Location',
+        'target_location_id' => 'Target Location',
     ],
 ];

@@ -12,6 +12,7 @@ return [
     'emailTemplate'      => 'Template Email',
     'columns'            => [
         'name'              => 'Nama',
+        'name_model'        => 'Nama Model',
         'model'             => 'Model',
         'model.placeholder' => 'Pilih model',
         'is_default'        => 'Default',

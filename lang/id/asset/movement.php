@@ -26,10 +26,13 @@ return [
     ],
 
     'columns' => [
-        'code'             => 'Kode',
-        'purpose'          => 'Tujuan',
-        'transaction_date' => 'Tanggal Transaksi',
-        'branch_id'        => 'Cabang',
-        'status'           => 'Status',
+        'code'               => 'Kode',
+        'purpose'            => 'Tujuan',
+        'transaction_date'   => 'Tanggal Transaksi',
+        'branch_id'          => 'Cabang',
+        'status'             => 'Status',
+        'asset_id'           => 'Aset',
+        'source_location_id' => 'Lokasi Sumber',
+        'target_location_id' => 'Lokasi Tujuan',
     ],
 ];

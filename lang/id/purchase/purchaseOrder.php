@@ -138,6 +138,7 @@ return [
         'withholding_amount'           => 'Pajak Potong (Info)',
         'amount'                       => 'Jumlah',
         'total'                        => 'Total Jumlah',
+        'net_total'                    => 'Total Bersih',
         'additional_discount'          => 'Diskon Tambahan',
         'discount_on'                  => 'Terapkan Diskon Tambahan Pada',
         'discount_on.placeholder'      => 'Pilih penerapan diskon tambahan',

@@ -12,6 +12,7 @@ return [
     'emailTemplate'      => 'Email Template',
     'columns'            => [
         'name'              => 'Name',
+        'name_model'        => 'Model Name',
         'model'             => 'Model',
         'model.placeholder' => 'Select a model',
         'is_default'        => 'Is Default',

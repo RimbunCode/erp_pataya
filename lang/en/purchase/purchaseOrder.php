@@ -138,6 +138,7 @@ return [
         'withholding_amount'           => 'Withholding Tax (Info)',
         'amount'                       => 'Amount',
         'total'                        => 'Total Amount',
+        'net_total'                    => 'Net Total',
 
         'additional_discount'     => 'Additional Discount',
         'discount_on'             => 'Apply Additional Discount On',
