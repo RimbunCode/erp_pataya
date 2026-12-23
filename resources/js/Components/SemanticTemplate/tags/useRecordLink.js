@@ -10,7 +10,7 @@ import { getValueObject } from "@/lib/utils";
  */
 function safeRoute(name, param) {
   try {
-    return window.route().has(name) ? window.route(name, param) : null;
+    return window.route(name, param);
   } catch {
     return null;
   }
