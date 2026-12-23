@@ -614,6 +614,11 @@ export default function Form() {
                 ]}
                 fields={[
                   "amount",
+                  "discount_on",
+                  "discount_rate",
+                  "discount_amount",
+                  "exchange_rate",
+                  "external_note",
                   "items.rate",
                   "items.basic_amount",
                   "items.tax_rate",
