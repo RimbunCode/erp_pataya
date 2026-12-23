@@ -523,6 +523,8 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | T-SETTINGS-2 | Format email divalidasi server; tidak ada data salah yang tersimpan. |
 | T-AUTH-8, T-PURCHASE2-1, T-RBAC-5 | Jejak galat hanya tampil karena `APP_DEBUG=true` di lokal. |
 | T-CHAIN-D, T-SETTINGS-23, T-ALLOC-8 | Tidak muncul lagi saat diulang. |
+| S-6, S-10, S-11, T-PURCHASE2-3 | "Berhasil" padahal tidak tersimpan: akarnya V-20 dan V-35, keduanya sudah diperbaiki. Pemasok dengan nama dan email kembar memang boleh dan tersimpan. |
+| T-FIN-15 | Pukul 05.00 UTC adalah pukul 12.00 WIB; tanggal jurnal stok benar. |
 | Baris berstatus "Dibantah" atau catatan positif di bagian 4 | Tidak memerlukan perubahan. |
 
 ### 9.3 Menunggu keputusan pemilik produk
