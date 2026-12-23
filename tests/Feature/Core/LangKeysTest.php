@@ -79,4 +79,20 @@ class LangKeysTest extends TestCase {
 
         $this->assertSame([], $missing);
     }
+
+    /** Di server, folder lang harus ditulis dengan garis miring (`core/form.system`); dengan titik kuncinya tampil mentah. */
+    #[Test]
+    public function kunci_di_server_menghasilkan_teks(): void {
+        $missing = [];
+        foreach ($this->files(app_path()) as $path) {
+            preg_match_all("/\\b(?:__|trans|trans_choice)\\(\\s*'([a-zA-Z0-9_\\/]+(?:\\.[a-zA-Z0-9_]+)+)'\\s*[,)]/", file_get_contents($path), $matches);
+            foreach ($matches[1] as $key) {
+                if (! trans()->hasForLocale($key, 'id')) {
+                    $missing[$key] = basename($path);
+                }
+            }
+        }
+
+        $this->assertSame([], $missing);
+    }
 }

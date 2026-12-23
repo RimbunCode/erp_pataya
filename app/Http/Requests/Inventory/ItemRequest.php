@@ -72,7 +72,7 @@ class ItemRequest extends BaseFormRequest {
             }
 
             if (filled($this->input('attributes')) && $this->producesDuplicateSku()) {
-                $validator->errors()->add('format_variant', __('validation.distinct', ['attribute' => __('inventory.item.columns.format_variant')]));
+                $validator->errors()->add('format_variant', __('validation.distinct', ['attribute' => __('inventory/item.columns.format_variant')]));
             }
 
             foreach (['default_sales_taxes', 'default_purchase_taxes'] as $field) {

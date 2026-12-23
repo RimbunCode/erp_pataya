@@ -559,10 +559,10 @@ describe("Helpdesk Tickets Show", () => {
       });
       renderShow({ ticket });
 
-      const expectedStart = new Date(
-        "2026-08-01T00:00:00Z",
-      ).toLocaleDateString();
-      const expectedDue = new Date("2026-08-15T00:00:00Z").toLocaleDateString();
+      // Tanggal mengikuti bahasa aplikasi (prop `lang`; di tes ini tidak diisi, jadi en-GB), bukan bahasa browser.
+      const tanggal = (v) => new Date(v).toLocaleDateString("en-GB");
+      const expectedStart = tanggal("2026-08-01T00:00:00Z");
+      const expectedDue = tanggal("2026-08-15T00:00:00Z");
       expect(screen.getByText(expectedStart)).toBeInTheDocument();
       expect(screen.getByText(expectedDue)).toBeInTheDocument();
     });

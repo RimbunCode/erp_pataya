@@ -437,7 +437,7 @@ class UserController extends Controller {
     public function resendInvitation(User $user) {
         if (! $user->isAwaitingActivation()) {
             throw ValidationException::withMessages([
-                'invitation' => __('user.user.invitation.not_pending'),
+                'invitation' => __('user/user.invitation.not_pending'),
             ]);
         }
 

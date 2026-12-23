@@ -46,7 +46,7 @@ class UpdateFilterTemplateRequest extends BaseFormRequest {
 
         if (! $cleaner->hasValidItems($cleaned)) {
             throw ValidationException::withMessages([
-                'filter' => __('core.datatable.filter.validation.empty_tree'),
+                'filter' => __('core/datatable.filter.validation.empty_tree'),
             ]);
         }
 

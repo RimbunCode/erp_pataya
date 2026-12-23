@@ -85,7 +85,7 @@ class ModuleDefaultRulesService {
 
     private function assertCurrentVersion(string $module, ?string $expectedVersion): void {
         if ($expectedVersion !== null && ! hash_equals($this->version($module, true), $expectedVersion)) {
-            throw new HttpException(409, __('core.errors.http.409'));
+            throw new HttpException(409, __('core/errors.http.409'));
         }
     }
 

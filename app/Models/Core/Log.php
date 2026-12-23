@@ -62,7 +62,7 @@ class Log extends Model {
 
             $userLabel = $this->user
                 ? '<a href="' . route('users.show', $this->user->id) . '" rel="noopener noreferrer" target="_blank">' . e($this->user->name) . '</a>'
-                : __('core.form.system');
+                : __('core/form.system');
 
             return str_replace(':user', $userLabel, $content);
         });

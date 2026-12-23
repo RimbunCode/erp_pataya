@@ -316,7 +316,7 @@ class PrintTemplateRenderService {
             $parts[] = sprintf(
                 '<img src="%s" alt="%s" style="max-height:58px;display:block;margin:0 auto;" />',
                 e($signature['image']),
-                e(__('user.signature.preview_alt')),
+                e(__('user/signature.preview_alt')),
             );
         } elseif ($signature['name'] !== null) {
             // Fallback FR9: nama DAN tanggal dalam bentuk teks, bukan slot
@@ -396,11 +396,11 @@ class PrintTemplateRenderService {
                     array_keys((array) $value),
                 )),
                 'date', 'time', 'datetime' => $this->formatDateTimeValue($value, $col['type'], $opts['lang'] ?? 'en'),
-                'boolean'                  => "<input type='checkbox' " . ($value ? 'checked' : '') . '>',
-                'formStatus'               => __("status.{$value}"),
-                'string'                   => $this->formatStringValue($value, $col),
-                'currency', 'number'       => $this->formatNumericValue($value, $col, $data, $opts),
-                default                    => $value,
+                'boolean'    => "<input type='checkbox' " . ($value ? 'checked' : '') . '>',
+                'formStatus' => __("status.{$value}"),
+                'string'     => $this->formatStringValue($value, $col),
+                'currency', 'number' => $this->formatNumericValue($value, $col, $data, $opts),
+                default => $value,
             };
         }
 

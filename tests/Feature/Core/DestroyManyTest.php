@@ -99,7 +99,7 @@ class DestroyManyTest extends TestCase {
             ->withSession($this->permissions())
             ->delete(route('suppliers.destroyMany'), ['ids' => $this->ids($suppliers)])
             ->assertRedirect(route('suppliers.index'))
-            ->assertSessionHas('success', __('core.datatable.deleted_count', ['count' => 3]));
+            ->assertSessionHas('success', __('core/datatable.deleted_count', ['count' => 3]));
 
         foreach ($suppliers as $supplier) {
             $this->assertSoftDeleted($supplier);
@@ -221,7 +221,7 @@ class DestroyManyTest extends TestCase {
             ->assertUnprocessable();
 
         $this->assertStringContainsString('LOCKED', $response->json('errors.delete.0'));
-        $this->assertStringContainsString(__('core.datatable.delete_not_allowed'), $response->json('errors.delete.0'));
+        $this->assertStringContainsString(__('core/datatable.delete_not_allowed'), $response->json('errors.delete.0'));
         $this->assertNotSoftDeleted($normal);
         $this->assertNotSoftDeleted($locked);
 
