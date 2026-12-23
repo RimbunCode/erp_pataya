@@ -354,6 +354,12 @@ const FormChildren = memo(function FormChildren({
     return ids;
   }, [_menus]);
 
+  const rejectionNotes = inArray(defaultData?.status, "rejected")
+    ? (defaultData?.approvalable?.steps ?? [])
+        .map((step) => step.notes)
+        .filter(Boolean)
+    : [];
+
   const containerRef = useRevealFirstError({
     errors,
     menus,
@@ -429,6 +435,17 @@ const FormChildren = memo(function FormChildren({
             </TabsTrigger>
           )}
         </TabsList>
+        {rejectionNotes.length > 0 && (
+          <p
+            role="note"
+            className="px-4 py-3 text-sm border-b text-destructive bg-destructive/10"
+          >
+            <span className="font-medium">
+              {t("core.form.rejection_reason")}:
+            </span>{" "}
+            {rejectionNotes.join("; ")}
+          </p>
+        )}
         <FormPageProvider
           disabled={disabled}
           errors={errors}

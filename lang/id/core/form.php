@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'rejection_reason' => 'Alasan penolakan',
     'unfinished' => [
         'title'    => 'Formulir Belum Selesai',
         'subtitle' => 'Anda memiliki draf form ini yang belum selesai. Apakah Anda ingin melanjutkan?',

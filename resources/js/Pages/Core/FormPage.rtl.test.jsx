@@ -155,6 +155,32 @@ describe("FormPage", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["rejected", true],
+    ["submitted", false],
+  ])("dokumen %s: alasan penolakan tampil = %s", (status, shown) => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: [status],
+          approvalable: { steps: [{ notes: null }, { notes: "Harga salah" }] },
+        },
+      }),
+    });
+
+    render(
+      <FormPage name="purchaseOrder">
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    expect(screen.queryByText(/Harga salah/) !== null).toBe(shown);
+  });
+
   it("mode edit: title fallback ke defaultData.code ketika tidak ada templateLink", () => {
     usePageMock.mockReturnValue({
       props: basePageProps({

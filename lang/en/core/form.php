@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'rejection_reason' => 'Rejection reason',
     'unfinished' => [
         'title'    => 'Unfinished Form',
         'subtitle' => 'You have an incomplete draft of this form. Would you like to continue?',
