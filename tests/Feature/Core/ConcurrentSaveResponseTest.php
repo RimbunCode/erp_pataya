@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core;
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,7 +25,9 @@ class ConcurrentSaveResponseTest extends TestCase {
         config(['app.debug' => false]);
         Route::get('/_uji/bentrok', fn () => throw new QueryException('mysql', 'update accounts', [], new PDOException($message)));
 
+        Exceptions::fake();
         $response = $this->getJson('/_uji/bentrok')->assertStatus($status);
+        Exceptions::assertReported(QueryException::class);
         $this->assertStringNotContainsString('SQLSTATE', $response->getContent());
     }
 }

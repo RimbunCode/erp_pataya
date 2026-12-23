@@ -64,6 +64,7 @@ final class LookupGuard {
         ],
         Supplier::class => [
             Asset::class, PaymentEntry::class, PurchaseInvoice::class, PurchaseOrder::class, PurchaseReceipt::class,
+            Supplier::class,
         ],
         Branch::class => [
             Asset::class, AssetCategory::class, AssetLocation::class, AssetMaintenanceTeam::class, DeliveryNote::class,

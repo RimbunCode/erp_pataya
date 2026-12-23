@@ -335,7 +335,7 @@ class DeliveryNoteService implements SubmitableService {
                 // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
                 if ($returnAgainst && $this->isRentalLine($item)) {
                     $origin = $item->returnAgainstItem()->lockForUpdate()->first();
-                    $origin->update(['returned_quantity' => $origin->returned_quantity + (float) $item->quantity]);
+                    $origin->update(['returned_quantity' => $origin->returned_quantity + $this->quantityInOriginUnit($item, $origin)]);
                 }
 
                 try {

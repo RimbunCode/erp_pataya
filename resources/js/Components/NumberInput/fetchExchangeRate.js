@@ -78,7 +78,7 @@ export async function fetchCompanyRate(currency, date) {
   try {
     const query = new URLSearchParams({ currency });
     if (date) query.set("date", date);
-    const res = await fetch(`/exchangeRates/lookup?${query}`, {
+    const res = await fetch(`${window.route("exchangeRates.lookup")}?${query}`, {
       headers: {
         Accept: "application/json",
         "X-Requested-With": "XMLHttpRequest",

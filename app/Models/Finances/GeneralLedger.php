@@ -3,6 +3,7 @@
 namespace App\Models\Finances;
 
 use App\Exceptions\Finances\ImmutableLedgerException;
+use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Model;
@@ -213,8 +214,12 @@ class GeneralLedger extends Model {
         return $this->morphTo('partyable');
     }
 
+    /** `morphWith` memuat relasi yang dirujuk `templateLink` dokumen sumber; tanpanya label tampil sebagai token mentah. */
     public function referenceable() {
-        return $this->morphTo();
+        return $this->morphTo()->morphWith([
+            AssetDepreciationSchedule::class => ['asset'],
+            SalesInvoiceItem::class          => ['item', 'asset'],
+        ]);
     }
 
     /*

@@ -1812,6 +1812,7 @@ const FormPageDialog = memo(
       ignoreDraft = false,
       sidebarContent,
       open: openProps,
+      defaultOpen = false,
       onOpenChange,
       onSuccess,
       postOption = {},
@@ -1820,7 +1821,7 @@ const FormPageDialog = memo(
   ) {
     const { t } = useLaravelReactI18n();
     const route = window.route;
-    const [internalOpen, setInternalOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(defaultOpen);
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const isControlled = openProps !== undefined;
     const open = isControlled ? openProps : internalOpen;

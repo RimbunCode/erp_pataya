@@ -10,6 +10,7 @@ return [
         'activity_text'       => 'Activity',
         'loggable_type_label' => 'Module',
         'loggable'            => 'Document',
+        'type'                => 'Type',
         'user'                => 'User',
         'created_at'          => 'Time',
     ],
@@ -28,6 +29,13 @@ return [
             'reopened'  => 'Reopened',
             'activated' => 'Activated',
             'retired'   => 'Retired',
+        ],
+    ],
+
+    'type' => [
+        'options' => [
+            'comment' => 'Comment',
+            'log'     => 'System log',
         ],
     ],
 ];

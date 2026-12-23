@@ -159,7 +159,20 @@ return [
         ],
     ],
 
+    'values' => [
+        'type' => [
+            'item_transfer'    => 'Transfer Item',
+            'item_issue'       => 'Pengeluaran Item',
+            'item_consumption' => 'Pemakaian Item',
+            'item_receipt'     => 'Penerimaan Item',
+        ],
+    ],
+
     'attributes' => [
+        'items.*.basic_rate'            => 'harga dasar item',
+        'parent_account.id'             => 'akun induk',
+        'assign_to.type'                => 'jenis penerima tugas',
+        'vat'                           => 'NPWP',
         'name'                          => 'nama',
         'code'                          => 'kode',
         'date'                          => 'tanggal',

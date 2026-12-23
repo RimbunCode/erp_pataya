@@ -78,7 +78,7 @@ class UserRequest extends BaseFormRequest {
 
         $submitted = $this->input('branches');
         $saved     = PermissionChecker::forUser($this)->canAction(User::class, 'manage_branches')
-            ? (\is_array($submitted) ? $submitted : [])
+            ? (\is_array($submitted) ? $submitted : null)
             : null;
 
         return [new ExistsExcludingTrashed('branches'), new AllowedDefaultBranch($target, $saved)];

@@ -112,10 +112,10 @@ vi.mock("./FormPage", () => ({
   useFormPageMeta: () => undefined,
   FormPageContext: React.createContext(),
   FormPageDialog: React.forwardRef(function StubFormPageDialog(
-    { children, title, name },
+    { children, title, name, defaultOpen = false },
     ref,
   ) {
-    const [open, setOpen] = React.useState(false);
+    const [open, setOpen] = React.useState(defaultOpen);
     React.useImperativeHandle(ref, () => ({ open: () => setOpen(true) }));
     if (!open) return null;
     return (

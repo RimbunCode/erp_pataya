@@ -18,6 +18,7 @@ return [
         'view_reference' => 'Lihat Dokumen Sumber',
     ],
     'columns' => [
+        'transaction_date'           => 'Tanggal Transaksi',
         'code'                       => 'Kode',
         'name'                       => 'Nama',
         'group'                      => 'Grup',

@@ -1091,6 +1091,6 @@ Diputuskan pemilik produk: `AccountSeeder` menyediakan akun 2240 Uang Muka Pelan
 
 1. Lookup generik untuk Pengguna, Pemasok, dan Cabang harus dijaga izin. Ini mengubah Q-P2-17 (guard `select` lookup generik tetap opt-in) untuk tiga model tersebut. **Dikerjakan 23 Desember 2026** (`LookupGuard::PICKER_CONSUMERS`): `/model` dan `/model/select-data` terbuka bagi pengguna dengan izin `select` atas model itu, atau `create`/`write` atas dokumen yang formnya memakai pilihan tersebut; `/model/datatable` tetap wajib `select`. Alasan: menutup kebocoran daftar pengguna, pemasok, dan cabang tanpa menghilangkan pilihan pada form. Akibatnya pengguna yang hanya boleh melihat tidak mendapat pilihan pada filter kolom Pengguna/Pemasok/Cabang di daftar.
 2. Kolom Aksi pada halaman daftar selalu paling kiri; kolom tautan mengikuti sesudahnya.
-3. Kurs transaksi diambil dari tabel kurs perusahaan, dan dapat juga diambil dari Frankfurter. Belum dikerjakan.
+3. Kurs transaksi diambil dari tabel kurs perusahaan, dan dapat juga diambil dari Frankfurter. **Dikerjakan 23 Desember 2026:** form valas mengambil kurs dari tabel kurs perusahaan (`exchangeRates.lookup`); Frankfurter hanya cadangan bila tabel tidak punya kurs untuk tanggal itu.
 4. Pengguna yang diundang mengisi kata sandi lewat undangan; pengguna Google dapat mengisinya di halaman profil. **Dikerjakan 23 Desember 2026:** `PUT /password` tidak meminta kata sandi lama bila akun belum punya kata sandi (hanya akun sendiri; akun undangan yang belum aktif tetap ditolak, SEC-12).
 

@@ -971,7 +971,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 'valuation_rate'             => 0,
                 'balance_stock_value'        => StockQueue::value($stock?->stock_queue ?? []),
                 'change_in_stock_value'      => 0,
-                'stock_queue'                => $pendingSLEs->first()?->stock_queue ?? [],
+                'stock_queue'                => $stock?->stock_queue ?? [],
                 'referenceable_type'         => PurchaseInvoice::class,
                 'referenceable_id'           => $purchaseInvoice->id,
                 'is_valuated'                => false,

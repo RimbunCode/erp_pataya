@@ -130,10 +130,20 @@ class QaE2eSessionFlashTest extends TestCase {
         $payload = ['usernameOrEmail' => 'tidak-ada', 'password' => 'salah'];
 
         for ($i = 0; $i < 5; $i++) {
-            $this->post('login', $payload)->assertSessionHasErrors('status');
+            $this->post('login', $payload)->assertSessionHasErrors(['email' => trans('auth.failed')]);
         }
 
-        $this->post('login', $payload)->assertSessionHasErrors('email');
+        $this->post('login', $payload);
+        $this->assertStringNotContainsString(trans('auth.failed'), session('errors')->first('email'));
+    }
+
+    public function test_login_throttle_limits_one_ip_across_many_usernames(): void {
+        for ($i = 0; $i < 30; $i++) {
+            $this->post('login', ['usernameOrEmail' => "akun-{$i}", 'password' => 'salah'])->assertSessionHasErrors(['email' => trans('auth.failed')]);
+        }
+
+        $this->post('login', ['usernameOrEmail' => 'akun-baru', 'password' => 'salah']);
+        $this->assertStringNotContainsString(trans('auth.failed'), session('errors')->first('email'));
     }
 
     public function test_signature_processing_messages_are_translated(): void {

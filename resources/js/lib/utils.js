@@ -260,7 +260,11 @@ export function getLocaleDate(locale) {
 
 export function getValueObject(obj, key) {
   const keys = key.split(".");
-  const newValue = keys.reduce((x, y) => x?.[y], obj);
+  // `templateLink` menulis nama relasi (`approvalInstance`), JSON Eloquent mengirimnya snake_case.
+  const newValue = keys.reduce(
+    (x, y) => x?.[y] ?? x?.[y.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)],
+    obj,
+  );
   return newValue;
 }
 

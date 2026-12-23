@@ -25,7 +25,6 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 $temporaryPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'temp';
 
@@ -122,9 +121,12 @@ return Application::configure(dirname(__DIR__))
         });
         // Dua simpan bersamaan (deadlock, lock timeout, atau galat 1020 MariaDB) sudah dibatalkan utuh oleh database: jawab 409
         // dengan ajakan mencoba lagi, bukan 500 berisi pesan SQL (QA V-27).
-        $exceptions->map(QueryException::class, fn (QueryException $e): Throwable => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)
-            ? new ConflictHttpException(__('core/errors.http.409'), $e)
-            : $e);
+        // `render`, bukan `map`: exception aslinya tetap tercatat di log.
+        $exceptions->render(fn (QueryException $e, Request $request): ?Response => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)
+            ? ($request->expectsJson() || $request->hasHeader('X-Inertia')
+                ? response()->json(['message' => __('core/errors.http.409')], 409)
+                : response(__('core/errors.http.409'), 409))
+            : null);
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (
                 config('app.debug')

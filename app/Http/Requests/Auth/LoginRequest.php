@@ -47,25 +47,21 @@ class LoginRequest extends BaseFormRequest {
             $login_type => $this->input('usernameOrEmail'),
         ]);
 
-        $user = User::where('email', $this->input('usernameOrEmail'))->orWhere('username', $this->input('usernameOrEmail'))->first();
-        if (! $user?->password) {
-            // Akun yang tidak ada ikut dihitung agar percobaan menebak nama pengguna juga dibatasi (V-13).
-            RateLimiter::hit($this->throttleKey());
+        $inactive = false;
+        $loggedIn = Auth::attemptWhen($this->only($login_type, 'password'), function (User $user) use (&$inactive): bool {
+            $inactive = $user->status == FormStatus::INACTIVE;
 
-            throw ValidationException::withMessages([
-                'status' => trans('auth.failed'),
-            ]);
-        } elseif ($user->status == FormStatus::INACTIVE) {
-            throw ValidationException::withMessages([
-                'status' => trans('auth.disabled'),
-            ]);
-        }
-        if (! Auth::attempt($this->only($login_type, 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey());
+            return ! $inactive;
+        }, $this->boolean('remember'));
 
-            throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
-            ]);
+        if (! $loggedIn) {
+            // Akun yang tidak ada, tanpa kata sandi, dan salah kata sandi dijawab dan dihitung sama (V-13, V-14); status
+            // nonaktif hanya disebut sesudah kata sandinya benar.
+            $this->countFailure();
+
+            throw ValidationException::withMessages($inactive
+                ? ['status' => trans('auth.disabled')]
+                : ['email' => trans('auth.failed')]);
         }
 
         RateLimiter::clear($this->throttleKey());
@@ -77,13 +73,15 @@ class LoginRequest extends BaseFormRequest {
      * @throws ValidationException
      */
     public function ensureIsNotRateLimited(): void {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        $key = collect([$this->throttleKey() => 5, $this->ipThrottleKey() => 30])
+            ->search(fn (int $max, string $key): bool => RateLimiter::tooManyAttempts($key, $max));
+        if ($key === false) {
             return;
         }
 
         event(new Lockout($this));
 
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+        $seconds = RateLimiter::availableIn($key);
 
         throw ValidationException::withMessages([
             'email' => trans('auth.throttle', [
@@ -91,6 +89,16 @@ class LoginRequest extends BaseFormRequest {
                 'minutes' => ceil($seconds / 60),
             ]),
         ]);
+    }
+
+    /** Dihitung per akun dan per IP: tanpa batas per IP, satu kata sandi bisa dicoba ke banyak nama pengguna (V-13). */
+    private function countFailure(): void {
+        RateLimiter::hit($this->throttleKey());
+        RateLimiter::hit($this->ipThrottleKey());
+    }
+
+    private function ipThrottleKey(): string {
+        return 'login-ip|' . $this->ip();
     }
 
     /**

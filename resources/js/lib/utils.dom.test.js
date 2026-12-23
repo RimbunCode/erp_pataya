@@ -108,6 +108,15 @@ describe("isNullOrWhitespace", () => {
 });
 
 describe("getValueObject", () => {
+  it("nama relasi camelCase membaca kunci snake_case dari JSON", () => {
+    expect(
+      getValueObject(
+        { approval_instance: { document: "SO-1" } },
+        "approvalInstance.document",
+      ),
+    ).toBe("SO-1");
+  });
+
   it("resolve nested path dot-notation", () => {
     expect(getValueObject({ a: { b: { c: 42 } } }, "a.b.c")).toBe(42);
   });

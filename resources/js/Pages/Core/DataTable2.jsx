@@ -346,15 +346,6 @@ export default memo(
     // Tree filter aktif (untuk seed builder). TIDAK ikut ke URL — hanya `fid`.
     const [filterTree, setFilterTree] = useState(null);
     const dialogRef = useRef();
-    // `/x/create` dialihkan ke daftar dengan `?create=1`: buka dialog tambah sekali.
-    useEffect(() => {
-      if (!query?.create || !form || !canCreate) return;
-      dialogRef.current?.open();
-      // Buang hanya `create`, agar refresh atau Back tidak membuka dialog lagi.
-      const url = new URL(window.location.href);
-      url.searchParams.delete("create");
-      window.history.replaceState(window.history.state, "", url);
-    }, []);
 
     // const [columns] = useState(
     //   _columns.findIndex((x) => x.name === "created_at") > -1
@@ -1565,6 +1556,8 @@ export default memo(
         {form && canCreate && (
           <FormPageDialog
             ref={dialogRef}
+            // `/x/create` dialihkan ke daftar dengan `?create=1`.
+            defaultOpen={Boolean(query?.create)}
             title={t(`${translateKey}.new`)}
             className={classNameDialog}
             defaultValue={defaultValueForm}

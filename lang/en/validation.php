@@ -193,7 +193,20 @@ return [
     |
     */
 
+    'values' => [
+        'type' => [
+            'item_transfer'    => 'Item Transfer',
+            'item_issue'       => 'Item Issue',
+            'item_consumption' => 'Item Consumption',
+            'item_receipt'     => 'Item Receipt',
+        ],
+    ],
+
     'attributes' => [
+        'items.*.basic_rate'            => 'item basic rate',
+        'parent_account.id'             => 'parent account',
+        'assign_to.type'                => 'assignee type',
+        'vat'                           => 'tax ID',
         'name'                          => 'name',
         'code'                          => 'code',
         'date'                          => 'date',
