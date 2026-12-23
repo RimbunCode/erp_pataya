@@ -495,6 +495,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | T-LANG-1/5/6/7/8/9/10, T-SETTINGS-15/19 | Halaman menunggu berkas bahasa aktif sebelum tampil (penyebab halaman berbahasa Inggris). Teks Inggris dan kunci mentah diganti. | B |
 | T-LANG-11, T-LANG-12, T-SERVICE-8/15 | Tanggal mengikuti bahasa aplikasi. Jam berbahasa Inggris pada toast disembunyikan. | B |
 | Review: log data anak | Log persetujuan, posting GL, kartu stok, jadwal, dan alokasi pembayaran mengikuti cabang dokumen induknya, di daftar maupun rincian (1.637 log di MariaDB: daftar dan rincian sama). | T, K |
+| Regresi: kunci terjemahan di server | 14 pesan server tampil sebagai kunci mentah karena folder ditulis dengan titik. Semua diganti dan dijaga `LangKeysTest`. | T |
 | Review: tombol Back | Setelah `/…/create` membuka dialog, Back tidak membuka dialog itu lagi. | B, T |
 | T-LANG-15 (sebagian) | Teks Indonesia yang tertulis langsung di komponen dashboard, laporan, dan editor dipindah ke berkas bahasa. Judul widget yang tersimpan di database: lihat 9.3. | T |
 | T-RBAC-1, T-RBAC-2 | Daftar peran tampil di form pengguna, dan perubahan peran tersimpan. | B |
