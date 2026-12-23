@@ -20,7 +20,7 @@ import { gooeyToast as toast } from "@/lib/gooeyToast";
 import usePermission from "@/Hooks/usePermission";
 import { router, usePage } from "@inertiajs/react";
 
-export default function Show({ user }) {
+export default function Show({ user, hasPassword = true }) {
   const { t } = useLaravelReactI18n();
   const changePasswordDialogRef = useRef();
   const { user: authUser } = usePage().props.auth;
@@ -38,6 +38,9 @@ export default function Show({ user }) {
       },
     );
   };
+  const passwordTitle = hasPassword
+    ? "user.user.manage_password.change_password"
+    : "user.user.manage_password.create_password";
   const currentPath = window.location.pathname.replace(/\/$/, "");
   const currentQueryString = window.location.search;
   const basePath = `${currentPath}/image`;
@@ -165,7 +168,7 @@ export default function Show({ user }) {
                   variant="primary"
                   onClick={() => changePasswordDialogRef.current?.open()}
                 >
-                  {t("user.user.manage_password.change_password")}
+                  {t(passwordTitle)}
                 </Button>
               </>
             )
@@ -180,9 +183,9 @@ export default function Show({ user }) {
         ignoreDraft
         method="put"
         routeName="password.update"
-        title={t("user.user.manage_password.change_password")}
+        title={t(passwordTitle)}
       >
-        <FormChangePassword />
+        <FormChangePassword hasPassword={hasPassword} />
       </FormPageDialog>
     </>
   );

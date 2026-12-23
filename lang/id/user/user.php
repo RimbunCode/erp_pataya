@@ -52,6 +52,7 @@ return [
     ],
     'manage_password' => [
         'change_password' => 'Ubah Kata Sandi',
+        'create_password' => 'Buat Kata Sandi',
         'columns'         => [
             'current_password'             => 'Kata Sandi Saat Ini',
             'current_password.description' => 'Isi jika Anda ingin mengubah kata sandi',

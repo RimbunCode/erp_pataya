@@ -6,7 +6,7 @@ import PasswordInput from "@/Components/PasswordInput";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useState } from "react";
 
-function FormChangePassword() {
+function FormChangePassword({ hasPassword = true }) {
   const { t } = useLaravelReactI18n();
   const { data, setData } = useFormPage({
     current_password: "",
@@ -17,20 +17,22 @@ function FormChangePassword() {
   return (
     <FormPageContent value="change-password">
       <div className="grid grid-cols-1 gap-y-4">
-        <FormInput
-          name="password"
-          required={true}
-          label={t("user.user.manage_password.columns.current_password")}
-        >
-          <PasswordInput
-            autoComplete="off"
-            value={data.current_password}
-            onValueChange={(val) => setData("current_password", val)}
-          />
-        </FormInput>
+        {hasPassword && (
+          <FormInput
+            name="current_password"
+            required={true}
+            label={t("user.user.manage_password.columns.current_password")}
+          >
+            <PasswordInput
+              autoComplete="off"
+              value={data.current_password}
+              onValueChange={(val) => setData("current_password", val)}
+            />
+          </FormInput>
+        )}
         <div>
           <FormInput
-            name="new_password"
+            name="password"
             required={true}
             label={t("user.user.manage_password.columns.password")}
           >

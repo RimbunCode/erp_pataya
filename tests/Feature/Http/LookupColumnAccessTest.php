@@ -48,7 +48,8 @@ class LookupColumnAccessTest extends TestCase {
      */
     private function actingWith(array $grants = []): static {
         $permissions = [];
-        foreach ($grants as $model) {
+        // Lookup Pengguna dijaga (keputusan 21 Desember 2026); yang diuji di sini pembatasan kolom sesudah izin lolos.
+        foreach ([User::class, ...$grants] as $model) {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
         }
 

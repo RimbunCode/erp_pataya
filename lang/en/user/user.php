@@ -52,6 +52,7 @@ return [
     ],
     'manage_password' => [
         'change_password' => 'Change Password',
+        'create_password' => 'Create Password',
         'columns'         => [
             'current_password'             => 'Current Password',
             'current_password.description' => 'Fill if you want to change your password',

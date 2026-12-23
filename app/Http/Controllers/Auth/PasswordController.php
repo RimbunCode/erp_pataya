@@ -13,12 +13,18 @@ class PasswordController extends Controller {
      * Update the user's password.
      */
     public function update(Request $request): RedirectResponse {
+        $user = $request->user();
+        // Akun undangan hanya mendapat kredensial lewat tautan undangan (SEC-12).
+        abort_if($user->isAwaitingActivation(), 403);
+
+        // Pengguna tanpa kata sandi (masuk lewat Google) boleh membuatnya untuk dirinya sendiri
+        // (keputusan pemilik produk 21 Desember 2026); yang sudah punya tetap wajib kata sandi lama.
         $validated = $request->validate([
-            'current_password' => ['required', 'current_password'],
+            'current_password' => $user->password === null ? ['nullable'] : ['required', 'current_password'],
             'password'         => ['required', Password::defaults(), 'confirmed'],
         ]);
 
-        $request->user()->update([
+        $user->update([
             'password' => Hash::make($validated['password']),
         ]);
 

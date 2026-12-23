@@ -2,9 +2,29 @@
 
 namespace App\Services\Core\Lookup;
 
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetCategory;
+use App\Models\Asset\AssetLocation;
+use App\Models\Asset\AssetMovement;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
+use App\Models\Core\ApprovalScheme;
+use App\Models\Core\Branch;
+use App\Models\CRM\Lead;
+use App\Models\CRM\Opportunity;
+use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\Warehouse;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Purchase\Supplier;
+use App\Models\Sales\SalesOrder;
 use App\Models\Scopes\DataTableScope;
+use App\Models\Service\WorkOrder;
+use App\Models\User\User;
 use App\Services\Core\PermissionChecker;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Report\ReportAccess;
@@ -30,6 +50,31 @@ final class LookupGuard {
 
     /** Faktur yang mendukung opt-in `includeGlobalBranch` lintas cabang yang dapat dijangkau. */
     private const ACROSS_BRANCHES_MODELS = [SalesInvoice::class, PurchaseInvoice::class];
+
+    /**
+     * Pilihan Pengguna, Pemasok, dan Cabang (keputusan pemilik produk 21 Desember 2026): boleh dicari dengan izin `select`
+     * atas modelnya, atau `create`/`write` atas salah satu dokumen di bawah yang formnya memakai pilihan itu. Sengaja bukan
+     * `GuardsGenericLookup`: global scope-nya akan mengosongkan relasi nama di dokumen lain. Form baru yang memakai salah
+     * satu pilihan ini wajib menambahkan modelnya di sini.
+     */
+    private const PICKER_CONSUMERS = [
+        User::class => [
+            ApprovalScheme::class, Asset::class, AssetMaintenance::class, AssetMaintenanceTeam::class, AssetMovement::class,
+            AssetService::class, Lead::class, Opportunity::class, Warehouse::class,
+        ],
+        Supplier::class => [
+            Asset::class, PaymentEntry::class, PurchaseInvoice::class, PurchaseOrder::class, PurchaseReceipt::class,
+        ],
+        Branch::class => [
+            Asset::class, AssetCategory::class, AssetLocation::class, AssetMaintenanceTeam::class, DeliveryNote::class,
+            SalesInvoice::class, SalesOrder::class, User::class, Warehouse::class, WorkOrder::class,
+        ],
+    ];
+
+    /** @param  class-string  $model */
+    public static function isPicker(string $model): bool {
+        return isset(self::PICKER_CONSUMERS[$model]);
+    }
 
     public static function activate(Request $request): void {
         $request->attributes->set(self::ATTRIBUTE, true);
@@ -71,6 +116,15 @@ final class LookupGuard {
      * @param  class-string  $model  model yang memakai `GuardsGenericLookup` atau punya `lookupRequiresSelectPermission()`
      */
     public static function allows(Request $request, string $model): bool {
+        if (self::isPicker($model)) {
+            $checker = PermissionChecker::forUser($request);
+
+            return $checker->canAction($model, 'select') || \array_any(
+                self::PICKER_CONSUMERS[$model],
+                static fn (string $document): bool => $checker->canAction($document, 'create') || $checker->canAction($document, 'write'),
+            );
+        }
+
         // Model anak berinduk beragam (mis. jadwal pembayaran): cukup izin `select` atas salah satu jenis induknya (izin
         // hanya-pembuat tidak dihitung bila modelnya menolaknya); baris per jenis disaring oleh `constrainLookupParent()`.
         if (\method_exists($model, 'lookupPermissionModels')) {

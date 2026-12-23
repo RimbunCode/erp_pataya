@@ -251,14 +251,14 @@ function Form() {
                         className="min-h-6 "
                         key={role.id}
                         disabled={isLoadingPermissions || role.is_disabled}
-                        checked={data.roles.includes(role.id)}
+                        checked={!!data.roles?.includes(role.id)}
                         onCheckedChange={(val) => {
                           if (val) {
-                            setData("roles", [...data.roles, role.id]);
+                            setData("roles", [...(data.roles ?? []), role.id]);
                           } else {
                             setData(
                               "roles",
-                              data.roles.filter((x) => x !== role.id),
+                              data.roles?.filter((x) => x !== role.id) ?? [],
                             );
                           }
                         }}
@@ -331,7 +331,10 @@ function Form() {
                     checked={data.branches?.includes(branch.id)}
                     onCheckedChange={(val) => {
                       if (val) {
-                        setData("branches", [...data.branches, branch.id]);
+                        setData("branches", [
+                          ...(data.branches ?? []),
+                          branch.id,
+                        ]);
                       } else {
                         setData(
                           "branches",
