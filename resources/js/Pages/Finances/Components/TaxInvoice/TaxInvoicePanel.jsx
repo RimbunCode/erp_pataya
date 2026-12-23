@@ -1,6 +1,8 @@
 import { usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+import { formatIsoDate } from "@/lib/utils";
+
 import { FormPageContent } from "@/Pages/Core/FormPage";
 import { formatAmount } from "./formatAmount";
 
@@ -13,6 +15,7 @@ function Note({ children, role = "status" }) {
 }
 
 function ActiveSummary({ active, t, numberFormat }) {
+  const { currentLocale } = useLaravelReactI18n();
   return (
     <dl
       className="grid grid-cols-2 gap-x-4 gap-y-1 px-1 py-1 text-sm md:grid-cols-5"
@@ -34,7 +37,7 @@ function ActiveSummary({ active, t, numberFormat }) {
         <dt className="text-muted-foreground">
           {t("finances.taxInvoice.panel.columns.date")}
         </dt>
-        <dd>{active.tax_invoice_date}</dd>
+        <dd>{formatIsoDate(active.tax_invoice_date, currentLocale?.())}</dd>
       </div>
       <div>
         <dt className="text-muted-foreground">
@@ -57,6 +60,7 @@ function ActiveSummary({ active, t, numberFormat }) {
 }
 
 function HistoryTable({ rows, t, numberFormat }) {
+  const { currentLocale } = useLaravelReactI18n();
   return (
     <div className="overflow-x-auto px-1 py-1">
       <table className="w-full text-sm" data-testid="tax-invoice-history">
@@ -108,7 +112,9 @@ function HistoryTable({ rows, t, numberFormat }) {
               <td className="px-3 py-2">
                 {t(`finances.taxInvoice.status.${row.status}`)}
               </td>
-              <td className="px-3 py-2">{row.tax_invoice_date}</td>
+              <td className="px-3 py-2">
+                {formatIsoDate(row.tax_invoice_date, currentLocale?.())}
+              </td>
               <td className="px-3 py-2 tabular-nums">
                 {formatAmount(row.dpp_amount, numberFormat)}
               </td>

@@ -19,7 +19,7 @@ import Link from "@/Components/Link";
 import { Label } from "@/Components/ui/label";
 import { Switch } from "@/Components/ui/switch";
 import { Textarea } from "@/Components/ui/textarea";
-import { getLocaleDate } from "@/lib/utils";
+import { formatIsoDate, getLocaleDate } from "@/lib/utils";
 import { format } from "date-fns";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -430,8 +430,12 @@ export default function Index({
                         data-testid="fiscal-period"
                       >
                         <td className="px-3 py-2">{period.name}</td>
-                        <td className="px-3 py-2">{period.start_date}</td>
-                        <td className="px-3 py-2">{period.end_date}</td>
+                        <td className="px-3 py-2">
+                          {formatIsoDate(period.start_date, currentLocale?.())}
+                        </td>
+                        <td className="px-3 py-2">
+                          {formatIsoDate(period.end_date, currentLocale?.())}
+                        </td>
                         <td className="px-3 py-2">
                           <Badge variant={isOpen ? "default" : "secondary"}>
                             {t(

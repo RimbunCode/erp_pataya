@@ -141,7 +141,7 @@ describe("TaxInvoicePanel", () => {
     render(<TaxInvoicePanel />);
 
     expect(screen.getByTestId("tax-invoice-active")).toHaveTextContent(
-      "2026-11-20",
+      "Nov 20, 2026",
     );
     expect(screen.queryByTestId("tax-invoice-history")).not.toBeInTheDocument();
   });

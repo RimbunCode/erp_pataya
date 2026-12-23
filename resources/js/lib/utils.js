@@ -1,5 +1,5 @@
 import { Children, cloneElement } from "react";
-import { differenceInCalendarDays } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { enUS, id as idLocale } from "date-fns/locale";
 import {
   every,
@@ -256,6 +256,20 @@ export function getLocaleDate(locale) {
     default:
       return enUS;
   }
+}
+
+/**
+ * Tanggal `YYYY-MM-DD` dari server menjadi teks sesuai bahasa; nilai lain dikembalikan apa adanya.
+ * @param {string|null|undefined} value
+ * @param {string} locale
+ * @returns {string|null|undefined}
+ */
+export function formatIsoDate(value, locale) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? "")
+    ? format(new Date(`${value}T00:00:00`), "PP", {
+        locale: getLocaleDate(locale),
+      })
+    : value;
 }
 
 export function getValueObject(obj, key) {

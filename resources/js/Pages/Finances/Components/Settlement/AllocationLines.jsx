@@ -1,6 +1,8 @@
 import { useRef } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+import { formatIsoDate } from "@/lib/utils";
+
 import Link from "@/Components/Link";
 import NumberInput from "@/Components/NumberInput";
 import { Button } from "@/Components/ui/button";
@@ -90,7 +92,7 @@ export default function AllocationLines({
   paymentCurrency,
   showFx = true,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const amount = useAmountFormat();
   const lineFor = (id) => (lines ?? []).find((line) => line.id === id);
   const listed = new Set(documents.map((document) => document.id));
@@ -150,7 +152,7 @@ export default function AllocationLines({
                   )}
                   <RowErrors messages={errors[document.id]} />
                 </Cell>
-                <Cell>{document.date}</Cell>
+                <Cell>{formatIsoDate(document.date, currentLocale?.())}</Cell>
                 <Cell className="text-right">
                   {amount(document.outstanding, document.currency_code)}
                 </Cell>
