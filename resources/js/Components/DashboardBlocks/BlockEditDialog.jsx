@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { Button } from "@/Components/ui/button";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: tombol Edit + Dialog utk block Section/Shortcut/Link
 // Card/Quick List/Card/Chart (Text TETAP inline — pengecualian, TipTap
@@ -40,6 +41,7 @@ export default function BlockEditDialog({
   onCancelNew,
   validate,
 }) {
+  const { t } = useLaravelReactI18n();
   const resolveInitial = () =>
     initialDraft !== undefined ? initialDraft : (block.config ?? {});
   const [draft, setDraft] = useState(resolveInitial);
@@ -93,10 +95,10 @@ export default function BlockEditDialog({
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={handleCancel}>
-            Batal
+            {t("core.form.cancel")}
           </Button>
           <Button type="button" onClick={handleApply} disabled={!!errorMessage}>
-            Terapkan
+            {t("core.formtable.apply")}
           </Button>
         </DialogFooter>
       </DialogContent>

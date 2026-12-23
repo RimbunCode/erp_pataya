@@ -7,6 +7,7 @@ import { Head, router } from "@inertiajs/react";
 import { PencilIcon } from "lucide-react";
 import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // desk-dashboard-builder: halaman "dashboard" (route existing, dulu union
 // SEMUA Dashboard milik user via user_dashboards) sekarang MERUPAKAN Desk
@@ -61,6 +62,7 @@ function flattenBlocks(blocks, parentRef = null) {
 // jangan langsung masuk mode edit begitu buka halaman), tombol "Edit"
 // eksplisit yang membuka draft lokal, "Simpan"/"Batal" yang commit/revert.
 export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
+  const { t } = useLaravelReactI18n();
   const initialWidgets = () => (dashboard?.widgets ?? []).map(toStateBlock);
   const [widgets, setWidgets] = useState(initialWidgets);
   const [isEditing, setIsEditing] = useState(false);
@@ -103,7 +105,7 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
         });
       })
       .catch(() => {
-        gooeyToast.error("Gagal menyimpan perubahan dashboard.");
+        gooeyToast.error(t("core.toast.dashboard_save_failed"));
         setIsSaving(false);
       });
   };
@@ -120,10 +122,10 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
                 onClick={cancelEditing}
                 disabled={isSaving}
               >
-                Batal
+                {t("core.form.cancel")}
               </Button>
               <Button type="button" onClick={saveEditing} disabled={isSaving}>
-                {isSaving ? "Menyimpan..." : "Simpan"}
+                {isSaving ? t("core.form.saving") : t("core.form.save")}
               </Button>
             </div>
           ) : (

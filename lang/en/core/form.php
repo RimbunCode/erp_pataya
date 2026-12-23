@@ -2,7 +2,7 @@
 
 return [
     'rejection_reason' => 'Rejection reason',
-    'unfinished' => [
+    'unfinished'       => [
         'title'    => 'Unfinished Form',
         'subtitle' => 'You have an incomplete draft of this form. Would you like to continue?',
         'ignore'   => 'Ignore',
@@ -185,5 +185,15 @@ return [
 
     'tab_detail' => 'Detail',
 
-    'system' => 'System',
+    'system'          => 'System',
+    'form_not_found'  => 'Form not found',
+    'reset_color'     => 'Reset color',
+    'icon_grid_error' => 'Failed to show the icon grid. Close and reopen this picker.',
+    'icon_not_found'  => 'Icon not found.',
+    'choose_icon'     => 'Choose icon',
+    'search_icon'     => 'Search icon ...',
+    'choose_menu'     => 'Choose menu...',
+    'url_or_path'     => 'https://... or /path',
+    'view_columns_in' => 'View columns in :label',
+    'no_columns'      => 'No columns',
 ];

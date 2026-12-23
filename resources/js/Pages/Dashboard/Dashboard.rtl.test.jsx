@@ -48,6 +48,8 @@ window.route = (name) => name;
 
 import Dashboard from "./Dashboard";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const dashboard = (ids) => ({
   title: "Home",
   widgets: ids.map((id) => ({ id, type: "text", children: [] })),

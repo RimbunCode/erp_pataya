@@ -5,6 +5,7 @@ import Link from "../Link";
 import { PencilIcon } from "lucide-react";
 import usePermission from "@/Hooks/usePermission";
 import { usePage } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: split dari ChartCardBlock.jsx — Chart sekarang entity
 // sendiri (bukan lagi Widget bertipe bar/pie/line/doughnut).
@@ -16,6 +17,7 @@ export default function ChartBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   // Feedback user: sama seperti NumberCardBlock — jalan pintas hover ke
   // Settings utk edit Chart-nya sendiri, di LUAR mode edit block, gate
   // ganda: hak akses edit Dashboard (page prop `canEdit`, BEDA arti dari
@@ -32,7 +34,7 @@ export default function ChartBlock({
         <ChartDisplay chart={block.chart} filters={block.chart.filters ?? {}} />
       ) : (
         <div className="flex h-24 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-          Belum ada Chart dipilih
+          {t("core.dashboard.no_chart")}
         </div>
       )}
       {showEditEntityLink && (
@@ -55,7 +57,7 @@ export default function ChartBlock({
           isNew={block.isNew}
           onCancelNew={onDelete}
           validate={(draft) =>
-            !draft.chart?.id ? "Chart wajib dipilih." : null
+            !draft.chart?.id ? t("core.dashboard.chart_required") : null
           }
           onSave={(draft) =>
             onUpdate({

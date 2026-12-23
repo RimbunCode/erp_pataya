@@ -526,7 +526,9 @@ const NestedSelect = forwardRef(function NestedSelect(
                               !isSplitChevron &&
                                 "group-data-[selected=true]:text-accent-foreground/80",
                             )}
-                            aria-label={`Lihat kolom di dalam ${item.label}`}
+                            aria-label={t("core.form.view_columns_in", {
+                              label: item.label,
+                            })}
                             onMouseDown={(event) => {
                               event.preventDefault();
                               event.stopPropagation();
@@ -556,7 +558,7 @@ const NestedSelect = forwardRef(function NestedSelect(
                 </CommandItem>
               </CommandGroup>
             ) : currentOptions.length === 0 ? (
-              <CommandEmpty>Tidak ada kolom</CommandEmpty>
+              <CommandEmpty>{t("core.form.no_columns")}</CommandEmpty>
             ) : (
               <>
                 {currentNode && (
@@ -645,7 +647,9 @@ const NestedSelect = forwardRef(function NestedSelect(
                                 !isSplitChevron &&
                                   "group-data-[selected=true]:text-accent-foreground/80",
                               )}
-                              aria-label={`Lihat kolom di dalam ${opt.label}`}
+                              aria-label={t("core.form.view_columns_in", {
+                                label: opt.label,
+                              })}
                               onMouseDown={(event) => {
                                 event.preventDefault();
                                 event.stopPropagation();

@@ -43,7 +43,11 @@ export default forwardRef(function PrintPreview({ template }, ref) {
     }
     Promise.all(
       [...codes].map((code) =>
-        getCurrencyConfig(code, default_currency_id)
+        getCurrencyConfig(
+          code,
+          default_currency_id,
+          t("core.errors.fetch_failed"),
+        )
           .then((cfg) => [code.toUpperCase(), cfg?.symbol ?? null])
           .catch(() => [code.toUpperCase(), null]),
       ),

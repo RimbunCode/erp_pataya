@@ -332,7 +332,11 @@ function PreviewModal({
         if (defaultCurrencyCode) codes.push(defaultCurrencyCode.toUpperCase());
         const currencyEntries = await Promise.all(
           [...new Set(codes)].map((code) =>
-            getCurrencyConfig(code, defaultCurrencyCode)
+            getCurrencyConfig(
+              code,
+              defaultCurrencyCode,
+              tRef.current("core.errors.fetch_failed"),
+            )
               .then((config) => [code, config?.symbol ?? null])
               .catch(() => [code, null]),
           ),

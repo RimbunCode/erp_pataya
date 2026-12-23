@@ -44,7 +44,7 @@ export default function ShowGeneral({
           <FormComponent isCreate={isCreate} />
         </Suspense>
       ) : (
-        <div>Form tidak ditemukan</div>
+        <div>{t("core.form.form_not_found")}</div>
       )}
     </FormPage>
   );

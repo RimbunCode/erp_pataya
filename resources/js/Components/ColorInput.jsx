@@ -7,6 +7,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { XIcon } from "lucide-react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function normalizeHexColor(value) {
   const normalized = String(value || "").trim();
@@ -35,6 +36,7 @@ export default function ColorInput({
   placeholder,
   className,
 }) {
+  const { t } = useLaravelReactI18n();
   const currentValue = String(value ?? "");
   const [draftValue, setDraftValue] = useState(currentValue);
 
@@ -96,7 +98,7 @@ export default function ColorInput({
             type="button"
             size="icon-xs"
             onClick={handleReset}
-            aria-label="Reset warna"
+            aria-label={t("core.form.reset_color")}
           >
             <XIcon />
           </InputGroupButton>

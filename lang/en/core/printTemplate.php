@@ -70,6 +70,17 @@ return [
     'style_settings' => 'Style Settings',
 
     'editor' => [
+        'no_layer'                     => 'No layers yet. Click Add to create one.',
+        'no_tokens_canvas'             => 'No tokens on the canvas yet.',
+        'select_in_canvas'             => 'Select on Canvas',
+        'select_data_token_hint'       => 'Select a component with a data-token attribute on the canvas to change its configuration.',
+        'select_label_key_hint'        => 'Select a component with a data-label-key attribute on the canvas to change its configuration.',
+        'pick_token'                   => 'Select token',
+        'pick_label_key'               => 'Select label key',
+        'pick_relation_path'           => 'Select relation path',
+        'relation_columns_unavailable' => 'No relation columns available on this component yet.',
+        'apply_path_columns'           => 'Apply Path & Columns',
+
         // Mode Kustom dan dialog sisip variabel
         'custom_mode'                      => 'Custom Mode',
         'custom_mode_description'          => 'Arrange the relation table header freely.',

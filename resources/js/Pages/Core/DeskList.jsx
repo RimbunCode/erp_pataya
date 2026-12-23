@@ -34,6 +34,7 @@ import DeskForm from "@/Pages/Core/Desk/Form";
 import { cn } from "@/lib/utils";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
 import useDeleteModal from "@/Hooks/useDeleteModal";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const VISIBLE_CONTAINER = "visible";
 const HIDDEN_CONTAINER = "hidden";
@@ -64,6 +65,7 @@ function DeskCardVisual({
   onToggleHidden,
   cardProps,
 }) {
+  const { t } = useLaravelReactI18n();
   const { className: colorClassName, style: colorStyle } =
     getDeskColorStyle(desk);
 
@@ -98,7 +100,7 @@ function DeskCardVisual({
               onToggleHidden(desk);
             }}
             className="rounded p-1 text-muted-foreground hover:bg-muted"
-            aria-label="Sembunyikan desk"
+            aria-label={t("core.dashboard.hide_desk")}
           >
             <X className="size-4" />
           </button>
@@ -122,7 +124,7 @@ function DeskCardVisual({
               onPointerDown={(event) => event.stopPropagation()}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
-              aria-label="Opsi desk"
+              aria-label={t("core.dashboard.desk_options")}
             >
               <EllipsisVertical className="size-4" />
             </Button>
@@ -135,7 +137,7 @@ function DeskCardVisual({
               disabled={desk.isDefault}
               onSelect={() => onSetDefault(desk)}
             >
-              Jadikan Default
+              {t("core.dashboard.set_default")}
             </DropdownMenuItem>
             {desk.canEdit && (
               <DropdownMenuItem onSelect={() => onEdit(desk)}>
@@ -147,7 +149,7 @@ function DeskCardVisual({
                 className="text-destructive focus:text-destructive"
                 onSelect={() => onDestroy(desk)}
               >
-                Hapus
+                {t("core.form.delete")}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -269,6 +271,7 @@ function DeskGrid({ desks, editMode, ...cardHandlers }) {
 }
 
 export default function DeskList({ desks: initialDesks }) {
+  const { t } = useLaravelReactI18n();
   const route = window.route;
   const addDeskDialogRef = useRef(null);
   const { deleteItem } = useDeleteModal();
@@ -467,7 +470,7 @@ export default function DeskList({ desks: initialDesks }) {
           {editMode ? (
             <>
               <Check className="size-4" />
-              Selesai
+              {t("core.dashboard.done")}
             </>
           ) : (
             <>
@@ -512,7 +515,9 @@ export default function DeskList({ desks: initialDesks }) {
                     <PlusIcon />
                   </span>
                   <div className="flex flex-col items-center gap-1">
-                    <span className="text-sm font-medium">Tambah Desk</span>
+                    <span className="text-sm font-medium">
+                      {t("core.dashboard.add_desk")}
+                    </span>
                   </div>
                 </div>
               </DroppableArea>
@@ -520,7 +525,7 @@ export default function DeskList({ desks: initialDesks }) {
 
             <div className="space-y-2 border-t pt-4">
               <p className="text-sm font-medium text-muted-foreground">
-                Tersembunyi
+                {t("core.dashboard.hidden")}
               </p>
               <SortableContext items={hiddenIds} strategy={rectSortingStrategy}>
                 <DroppableArea
@@ -569,7 +574,7 @@ export default function DeskList({ desks: initialDesks }) {
 
       <FormPageDialog
         ref={addDeskDialogRef}
-        title="Desk Baru"
+        title={t("core.dashboard.new_desk")}
         name="desk"
         className="max-w-(--breakpoint-2xl)!"
         onSuccess={() => router.reload({ only: ["desks"] })}

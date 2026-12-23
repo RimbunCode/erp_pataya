@@ -70,6 +70,17 @@ return [
     'style_settings' => 'Pengaturan Gaya (Style)',
 
     'editor' => [
+        'no_layer'                     => 'Belum ada layer. Klik Add untuk menambah layer baru.',
+        'no_tokens_canvas'             => 'Belum ada token di canvas.',
+        'select_in_canvas'             => 'Pilih di Canvas',
+        'select_data_token_hint'       => 'Pilih komponen dengan atribut data-token di canvas untuk mengubah konfigurasi.',
+        'select_label_key_hint'        => 'Pilih komponen dengan atribut data-label-key di canvas untuk mengubah konfigurasi.',
+        'pick_token'                   => 'Pilih token',
+        'pick_label_key'               => 'Pilih label key',
+        'pick_relation_path'           => 'Pilih relation path',
+        'relation_columns_unavailable' => 'Kolom relasi belum tersedia pada komponen ini.',
+        'apply_path_columns'           => 'Terapkan Path & Kolom',
+
         // Mode Kustom dan dialog sisip variabel
         'custom_mode'                      => 'Mode Kustom',
         'custom_mode_description'          => 'Susun header tabel relasi secara bebas.',

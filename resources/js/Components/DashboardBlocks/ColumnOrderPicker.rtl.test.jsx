@@ -65,9 +65,7 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
     renderPicker({ value: [] });
 
     expect(
-      screen.getByText(
-        "Belum ada kolom dipilih — pilih minimal satu kolom untuk ditampilkan.",
-      ),
+      screen.getByText("TR:core.dashboard.no_columns_selected"),
     ).toBeInTheDocument();
     expect(addButton()).toBeInTheDocument();
   });
@@ -76,7 +74,7 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
     renderPicker({ value: ["status", "name"] });
 
     const rows = screen
-      .getAllByLabelText("Hapus kolom")
+      .getAllByLabelText("TR:core.dashboard.remove_column")
       .map((btn) => btn.closest("div"));
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("TR:core.status")).toBeInTheDocument();
@@ -86,7 +84,9 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
   it("mengabaikan nama di value yg tidak ada di daftar columns (kolom sudah dihapus/rename)", () => {
     renderPicker({ value: ["name", "kolom_hantu"] });
 
-    expect(screen.getAllByLabelText("Hapus kolom")).toHaveLength(1);
+    expect(
+      screen.getAllByLabelText("TR:core.dashboard.remove_column"),
+    ).toHaveLength(1);
     expect(screen.getByText("Nama")).toBeInTheDocument();
   });
 
@@ -95,7 +95,9 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
 
     // Hanya "name" yg lolos isSelectableColumn -- 3 lainnya (type relations,
     // meta append "route", dan hidden) difilter keluar dari daftar terpilih.
-    expect(screen.getAllByLabelText("Hapus kolom")).toHaveLength(1);
+    expect(
+      screen.getAllByLabelText("TR:core.dashboard.remove_column"),
+    ).toHaveLength(1);
     expect(screen.getByText("Nama")).toBeInTheDocument();
   });
 
@@ -103,9 +105,7 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
     renderPicker({ value: undefined });
 
     expect(
-      screen.getByText(
-        "Belum ada kolom dipilih — pilih minimal satu kolom untuk ditampilkan.",
-      ),
+      screen.getByText("TR:core.dashboard.no_columns_selected"),
     ).toBeInTheDocument();
   });
 
@@ -114,7 +114,9 @@ describe("ColumnOrderPicker — daftar kolom terpilih", () => {
     const onChange = vi.fn();
     renderPicker({ value: ["name", "status", "code"], onChange });
 
-    await user.click(screen.getAllByLabelText("Hapus kolom")[1]);
+    await user.click(
+      screen.getAllByLabelText("TR:core.dashboard.remove_column")[1],
+    );
 
     expect(onChange).toHaveBeenCalledWith(["name", "code"]);
   });

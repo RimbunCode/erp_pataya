@@ -96,10 +96,12 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
         {loading ? (
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <LoadingIcon className="size-4" />
-            <span>Memuat data...</span>
+            <span>{t("core.dashboard.loading_data")}</span>
           </div>
         ) : isError ? (
-          <div className="text-sm text-destructive">Gagal memuat data.</div>
+          <div className="text-sm text-destructive">
+            {t("core.dashboard.load_failed")}
+          </div>
         ) : (
           <div className="space-y-2.5">
             <div className="flex items-center gap-2.5">
@@ -118,7 +120,11 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
                   ) : (
                     <ArrowDownRight className="h-3.5 w-3.5" />
                   )}
-                  {Math.abs(percentage).toFixed(1)}%
+                  {Math.abs(percentage).toLocaleString(currentLocale(), {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}
+                  %
                 </span>
               )}
             </div>

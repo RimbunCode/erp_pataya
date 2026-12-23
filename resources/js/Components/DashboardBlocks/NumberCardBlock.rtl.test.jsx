@@ -87,6 +87,8 @@ window.route = (name, id) => `${name}/${id}`;
 
 import NumberCardBlock from "./NumberCardBlock";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const baseBlock = {
   id: "block-1",
   numberCard: { id: 7, label: "Total Penjualan", filters: { year: 2026 } },

@@ -34,6 +34,7 @@ describe("getCurrencyConfig", () => {
       "App\\Models\\Core\\Currency",
       { code: "IDR" },
       { limit: 1 },
+      undefined,
     );
   });
 

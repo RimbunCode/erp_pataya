@@ -500,9 +500,15 @@ export const getFonts = async () => {
  * @typedef {object} DataModelOptions
  * @property {number=} limit jika 1 maka hanya mengembalikan satu item
  * @param {DataModelOptions & Record<string, unknown>} [options] opsi tambahan (default `{}`)
+ * @param {string} [errorMessage] pesan toast saat gagal (terjemahkan di pemanggil)
  * @returns {Promise<Record<string, unknown> | Array<Record<string, unknown>>>}
  */
-export const getDataModel = async (model, filters, options = {}) => {
+export const getDataModel = async (
+  model,
+  filters,
+  options = {},
+  errorMessage = "Gagal memuat data. Silakan coba lagi.",
+) => {
   try {
     const result = await axios.post(window.route("model"), {
       model,
@@ -512,7 +518,7 @@ export const getDataModel = async (model, filters, options = {}) => {
     const data = result?.data?.data;
     return options.limit == 1 ? data[0] : data;
   } catch (error) {
-    gooeyToast.error("Gagal memuat data. Silakan coba lagi.");
+    gooeyToast.error(errorMessage);
     throw error;
   }
 };

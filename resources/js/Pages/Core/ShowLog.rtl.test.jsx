@@ -24,7 +24,7 @@ import ShowLog from "./ShowLog";
 describe("ShowLog", () => {
   it("formPathname yang tidak ditemukan menampilkan pesan 'Form tidak ditemukan'", () => {
     render(<ShowLog title="Log Judul" formPathname="Pages/TidakAda/Form" />);
-    expect(screen.getByText("Form tidak ditemukan")).toBeInTheDocument();
+    expect(screen.getByText("TR:core.form.form_not_found")).toBeInTheDocument();
   });
 
   it("meneruskan title dan disabled=true ke FormPageDiff", () => {

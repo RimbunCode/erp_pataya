@@ -7,6 +7,7 @@ import { richTextValue } from "@/lib/richText";
 import DashboardCanvas from "@/Components/DashboardCanvas";
 import GroupDropZone from "@/Components/GroupDropZone";
 import TiptapEditor from "@/Components/TiptapEditor";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Requirement 1.7-1.11, 2.1-2.1d, 3.7, 3.12: container universal — label
 // rich-text-lite (TiptapEditor variant="minimal") + description opsional
@@ -25,6 +26,7 @@ export default function SectionBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   const config = block.config ?? {};
 
   return (
@@ -64,7 +66,7 @@ export default function SectionBlock({
           onCancelNew={onDelete}
           validate={(draft) =>
             !draft.label?.html?.replace(/<[^>]*>/g, "").trim()
-              ? "Judul Section wajib diisi."
+              ? t("core.dashboard.section_title_required")
               : null
           }
           onSave={(draft) =>
@@ -73,7 +75,9 @@ export default function SectionBlock({
           renderForm={(draft, patchDraft) => (
             <>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">Judul Section</label>
+                <label className="text-sm font-medium">
+                  {t("core.dashboard.section_title")}
+                </label>
                 <TiptapEditor
                   variant="minimal"
                   value={richTextValue(draft.label)}
@@ -84,7 +88,10 @@ export default function SectionBlock({
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium">
-                  Icon <span className="text-muted-foreground">(opsional)</span>
+                  Icon{" "}
+                  <span className="text-muted-foreground">
+                    {t("core.dashboard.optional")}
+                  </span>
                 </label>
                 <IconPicker
                   value={draft.icon}
@@ -135,7 +142,7 @@ export default function SectionBlock({
             activeDragType !== "section" &&
             activeDragType !== "link_card_item"
           }
-          label="Lepas di sini untuk masuk section"
+          label={t("core.dashboard.drop_into_section")}
         />
       )}
     </div>

@@ -25,6 +25,7 @@ import { richTextValue } from "@/lib/richText";
 import { resolveIcon } from "@/lib/deskIcons";
 import { resolveShortcutHref } from "@/Components/DashboardBlocks/ShortcutBlock";
 import { usePage } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 let localItemRefCounter = 0;
 function makeLocalItemRef() {
@@ -37,6 +38,7 @@ function makeLocalItemRef() {
 // — teks biru + ikon panah eksternal kecil, TANPA border per-item (mode
 // baca). Mode edit tetap perlu handle (drag-reorder) + tombol edit/hapus.
 function LinkCardItemRow({ item, canEdit, onUpdate, onDelete, allMenuItems }) {
+  const { t } = useLaravelReactI18n();
   const [open, setOpen] = useState(!!item.isNew);
   const config = item.config ?? {};
   const {
@@ -103,7 +105,9 @@ function LinkCardItemRow({ item, canEdit, onUpdate, onDelete, allMenuItems }) {
             <circle cx="11" cy="13" r="1.3" />
           </svg>
         </button>
-        <span className="truncate">{config.label || "Item baru"}</span>
+        <span className="truncate">
+          {config.label || t("core.dashboard.new_item")}
+        </span>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <button
@@ -130,7 +134,7 @@ function LinkCardItemRow({ item, canEdit, onUpdate, onDelete, allMenuItems }) {
         isNew={item.isNew}
         onCancelNew={onDelete}
         validate={(draft) =>
-          !draft.label?.trim() ? "Label wajib diisi." : null
+          !draft.label?.trim() ? t("core.dashboard.label_required") : null
         }
         onSave={(draft) => onUpdate({ ...item, config: draft, isNew: false })}
         renderForm={(draft, patchDraft) => (
@@ -175,6 +179,7 @@ export default function LinkCardBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   const { allMenuItems = [] } = usePage().props;
   const config = block.config ?? {};
   const hasIcon = !!config.icon;
@@ -275,7 +280,7 @@ export default function LinkCardBlock({
             onClick={addChild}
           >
             <PlusIcon className="size-3.5" />
-            Tambah Item
+            {t("core.dashboard.add_item")}
           </Button>
           {/* Feedback user: zona ini hanya relevan untuk link_card_item.
               Sebelumnya ikut menyala saat block tipe lain diseret — drop-nya
@@ -297,7 +302,9 @@ export default function LinkCardBlock({
           isNew={block.isNew}
           onCancelNew={onDelete}
           validate={(draft) =>
-            !draft.label?.trim() ? "Judul grup wajib diisi." : null
+            !draft.label?.trim()
+              ? t("core.dashboard.group_title_required")
+              : null
           }
           onSave={(draft) =>
             onUpdate({ ...block, config: draft, isNew: false })
@@ -305,11 +312,13 @@ export default function LinkCardBlock({
           renderForm={(draft, patchDraft) => (
             <>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">Judul Grup</label>
+                <label className="text-sm font-medium">
+                  {t("core.dashboard.group_title")}
+                </label>
                 <Input
                   value={draft.label ?? ""}
                   onChange={(e) => patchDraft({ label: e.target.value })}
-                  placeholder="Judul grup"
+                  placeholder={t("core.dashboard.group_title_placeholder")}
                 />
               </div>
               <div className="flex flex-col gap-1.5">

@@ -58,7 +58,7 @@ describe("ReportLayout", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Laporkan masalah ini" }),
+      screen.getByRole("button", { name: "report.finance.page.report_issue" }),
     );
 
     expect(axios.post).toHaveBeenCalledWith(

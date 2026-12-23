@@ -33,7 +33,7 @@ import useInViewport from "@/Hooks/useInViewport";
 // chart_source_type: time-series [{period,total|average}], group_by
 // {labels,datasets}, heatmap {timestampSecond: count}.
 function ChartDisplay({ chart, filters = {} }) {
-  const { currentLocale } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const { preferences } = usePage().props;
   const [activePeriod, setActivePeriod] = React.useState(null);
   // Opsi C optimasi dashboard: tunda POST getData sampai Chart ini
@@ -309,11 +309,11 @@ function ChartDisplay({ chart, filters = {} }) {
       {loading ? (
         <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
           <LoadingIcon className="size-4" />
-          <span>Memuat data...</span>
+          <span>{t("core.dashboard.loading_data")}</span>
         </div>
       ) : error ? (
         <div className="flex h-40 items-center justify-center text-sm text-destructive">
-          Gagal memuat data.
+          {t("core.dashboard.load_failed")}
         </div>
       ) : isHeatmap ? (
         <HeatmapCalendar

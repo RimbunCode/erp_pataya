@@ -5,6 +5,7 @@ import {
 } from "@/Components/ui/tooltip";
 
 import { Info } from "lucide-react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 /**
  * Description opsional yang tampil sebagai tooltip pada ikon info —
@@ -24,6 +25,7 @@ export function hasBlockDescription(description) {
 }
 
 export default function BlockDescriptionTooltip({ description }) {
+  const { t } = useLaravelReactI18n();
   if (!hasBlockDescription(description)) return null;
 
   const isPlainText = typeof description === "string";
@@ -34,7 +36,7 @@ export default function BlockDescriptionTooltip({ description }) {
         <span
           tabIndex={0}
           role="button"
-          aria-label="Informasi tambahan"
+          aria-label={t("core.dashboard.extra_info")}
           className="inline-flex size-4 items-center justify-center text-muted-foreground"
         >
           <Info className="size-3.5" />

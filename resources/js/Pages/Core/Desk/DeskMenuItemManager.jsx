@@ -43,6 +43,7 @@ import { resolveIcon } from "@/lib/deskIcons";
 import { useMemo } from "react";
 import { usePage } from "@inertiajs/react";
 import { useState } from "react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const TOP_CONTAINER = "top";
 // group-footer:{parentRowId} adalah id sintetis (bukan rowId row manapun) —
@@ -61,6 +62,7 @@ function DeskMenuItemPickerDialog({
   scopeParentId = null,
   onConfirm,
 }) {
+  const { t } = useLaravelReactI18n();
   const { allMenuItems = [] } = usePage().props;
   const [search, setSearch] = useState("");
   const [checked, setChecked] = useState(new Set());
@@ -148,11 +150,11 @@ function DeskMenuItemPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent forceAsDialog className="max-w-lg overflow-hidden!">
         <DialogHeader className="pb-2 border-b">
-          <DialogTitle>Tambah Menu</DialogTitle>
+          <DialogTitle>{t("core.dashboard.add_menu")}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-2 max-h-96 overflow-y-auto">
           <Input
-            placeholder="Cari menu ..."
+            placeholder={t("core.dashboard.search_menu")}
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -161,7 +163,7 @@ function DeskMenuItemPickerDialog({
             <div className="flex flex-col">
               {groups[0].items.length === 0 && (
                 <p className="py-2 text-sm text-muted-foreground">
-                  Tidak ada menu tersedia.
+                  {t("core.dashboard.no_menu_available")}
                 </p>
               )}
               {groups[0].items.map((item) => (
@@ -210,7 +212,7 @@ function DeskMenuItemPickerDialog({
                     <AccordionContent className="pl-8 pb-0!">
                       {items.length === 0 ? (
                         <p className="py-2 text-sm text-muted-foreground">
-                          Tidak ada menu tersedia.
+                          {t("core.dashboard.no_menu_available")}
                         </p>
                       ) : (
                         items.map((item) => (
@@ -262,7 +264,7 @@ function DeskMenuItemPickerDialog({
             size="sm"
             onClick={handleConfirm}
           >
-            Tambah ({checked.size})
+            {t("core.dashboard.add_count", { count: checked.size })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -286,6 +288,7 @@ function DeskMenuItemRow({
   collapsibleOpen,
   onToggleCollapsible,
 }) {
+  const { t } = useLaravelReactI18n();
   const {
     attributes,
     listeners,
@@ -317,7 +320,7 @@ function DeskMenuItemRow({
           {...(isOverlay ? {} : attributes)}
           {...(isOverlay ? {} : listeners)}
           className="cursor-grab rounded p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
-          aria-label="Urutkan menu"
+          aria-label={t("core.dashboard.reorder_menu")}
         >
           <GripVertical className="size-4" />
         </button>
@@ -328,7 +331,7 @@ function DeskMenuItemRow({
             type="button"
             onClick={onToggleCollapsible}
             className="p-1 rounded hover:bg-muted"
-            aria-label="Buka/tutup sub-menu"
+            aria-label={t("core.dashboard.toggle_submenu")}
           >
             <ChevronRight
               className={cn(
@@ -352,7 +355,7 @@ function DeskMenuItemRow({
         <Input
           value={row.label ?? ""}
           onChange={(e) => onLabelChange(e.target.value)}
-          placeholder="Label grup"
+          placeholder={t("core.dashboard.group_label")}
           className="h-7 text-sm flex-1"
         />
       ) : (
@@ -365,7 +368,7 @@ function DeskMenuItemRow({
           size="icon"
           className="size-7"
           onClick={onAddChild}
-          aria-label="Tambah sub-menu"
+          aria-label={t("core.dashboard.add_submenu")}
         >
           <PlusIcon className="size-4" />
         </Button>
@@ -375,7 +378,7 @@ function DeskMenuItemRow({
           type="button"
           onClick={onRemove}
           className="rounded p-1 text-muted-foreground hover:bg-muted"
-          aria-label="Hapus menu"
+          aria-label={t("core.dashboard.remove_menu")}
         >
           <X className="size-4" />
         </button>
@@ -389,6 +392,7 @@ function DeskMenuItemRow({
 // row ini ke grup, di posisi terakhir". Hanya grup virtual yg py strip ini —
 // MenuItem asli tidak pernah bisa jadi wadah nesting (lihat handleDragEnd).
 function GroupDropZone({ parentRowId, disabled, isActive }) {
+  const { t } = useLaravelReactI18n();
   const { setNodeRef, isOver } = useDroppable({
     id: `group-footer:${parentRowId}`,
     disabled,
@@ -407,7 +411,7 @@ function GroupDropZone({ parentRowId, disabled, isActive }) {
         !isActive && "opacity-0",
       )}
     >
-      Lepas di sini untuk masuk grup
+      {t("core.dashboard.drop_into_group")}
     </div>
   );
 }
@@ -479,6 +483,7 @@ function unflattenRows(flat) {
 }
 
 export default function DeskMenuItemManager({ value, onChange, disabled }) {
+  const { t } = useLaravelReactI18n();
   const { allMenuItems = [] } = usePage().props;
   const rows = useMemo(() => withRowIds(value ?? []), [value]);
   const flatRows = useMemo(() => flattenRows(rows), [rows]);
@@ -786,7 +791,7 @@ export default function DeskMenuItemManager({ value, onChange, disabled }) {
           disabled={disabled}
           onClick={() => setPickerOpen(true)}
         >
-          <PlusIcon className="size-4" /> Tambah Menu
+          <PlusIcon className="size-4" /> {t("core.dashboard.add_menu")}
         </Button>
         <Button
           type="button"
@@ -801,7 +806,7 @@ export default function DeskMenuItemManager({ value, onChange, disabled }) {
 
       {flatRows.length === 0 ? (
         <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-          Belum ada menu dipilih.
+          {t("core.dashboard.no_menu_selected")}
         </p>
       ) : (
         <DndContext

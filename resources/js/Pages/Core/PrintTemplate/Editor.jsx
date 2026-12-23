@@ -685,7 +685,7 @@ function PrintTemplate({
             }),
           (editor) => gjsRelationsTable(editor),
           gjsStaticHTML,
-          gjsSignature,
+          (editor) => gjsSignature(editor, { t }),
           editorFlattenMediaPlugin,
         ]}
         onEditor={onEditor}

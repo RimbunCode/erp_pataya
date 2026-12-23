@@ -5,6 +5,7 @@ import NumberCardLinkModel from "@/Components/NumberCardLinkModel";
 import { PencilIcon } from "lucide-react";
 import usePermission from "@/Hooks/usePermission";
 import { usePage } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: split dari ChartCardBlock.jsx — sekarang NumberCard punya
 // entity sendiri (bukan lagi Widget bertipe "card"), block ini cuma
@@ -18,6 +19,7 @@ export default function NumberCardBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   // Feedback user: di LUAR mode edit dashboard (canEdit di sini = mode edit
   // block AKTIF, bukan hak akses), tetap tawarkan jalan pintas ke Settings
   // utk edit NumberCard-nya sendiri — cuma muncul saat hover, dan cuma
@@ -39,7 +41,7 @@ export default function NumberCardBlock({
         />
       ) : (
         <div className="flex h-24 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-          Belum ada Number Card dipilih
+          {t("core.dashboard.no_number_card")}
         </div>
       )}
       {showEditEntityLink && (
@@ -62,7 +64,9 @@ export default function NumberCardBlock({
           isNew={block.isNew}
           onCancelNew={onDelete}
           validate={(draft) =>
-            !draft.numberCard?.id ? "Number Card wajib dipilih." : null
+            !draft.numberCard?.id
+              ? t("core.dashboard.number_card_required")
+              : null
           }
           onSave={(draft) =>
             onUpdate({

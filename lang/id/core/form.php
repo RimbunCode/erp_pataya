@@ -2,7 +2,7 @@
 
 return [
     'rejection_reason' => 'Alasan penolakan',
-    'unfinished' => [
+    'unfinished'       => [
         'title'    => 'Formulir Belum Selesai',
         'subtitle' => 'Anda memiliki draf form ini yang belum selesai. Apakah Anda ingin melanjutkan?',
         'ignore'   => 'Abaikan',
@@ -185,5 +185,15 @@ return [
 
     'tab_detail' => 'Detail',
 
-    'system' => 'Sistem',
+    'system'          => 'Sistem',
+    'form_not_found'  => 'Form tidak ditemukan',
+    'reset_color'     => 'Reset warna',
+    'icon_grid_error' => 'Gagal menampilkan grid icon. Tutup dan buka lagi picker ini.',
+    'icon_not_found'  => 'Icon tidak ditemukan.',
+    'choose_icon'     => 'Pilih icon',
+    'search_icon'     => 'Cari icon ...',
+    'choose_menu'     => 'Pilih menu...',
+    'url_or_path'     => 'https://... atau /path',
+    'view_columns_in' => 'Lihat kolom di dalam :label',
+    'no_columns'      => 'Tidak ada kolom',
 ];

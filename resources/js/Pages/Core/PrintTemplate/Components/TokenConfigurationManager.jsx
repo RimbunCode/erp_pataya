@@ -1182,7 +1182,7 @@ function TokenConfigurationManager() {
         <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
           {!unifiedTokenItems.length ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              Belum ada token di canvas.
+              {t("core.printTemplate.editor.no_tokens_canvas")}
             </p>
           ) : (
             <Accordion type="single" collapsible className="mt-2 w-full">
@@ -1212,7 +1212,7 @@ function TokenConfigurationManager() {
                         className="h-7 text-xs"
                         onClick={() => handleTokenSelect(item.config)}
                       >
-                        Pilih di Canvas
+                        {t("core.printTemplate.editor.select_in_canvas")}
                       </Button>
                     </AccordionContent>
                   </AccordionItem>
@@ -1228,8 +1228,7 @@ function TokenConfigurationManager() {
 
         {!selectedTokenConfig ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            Pilih komponen dengan atribut data-token di canvas untuk mengubah
-            konfigurasi.
+            {t("core.printTemplate.editor.select_data_token_hint")}
           </p>
         ) : (
           <div className="mt-2 space-y-2">
@@ -1263,7 +1262,7 @@ function TokenConfigurationManager() {
                     });
                   }}
                   options={tokenTreeOptions}
-                  placeholder="Pilih token"
+                  placeholder={t("core.printTemplate.editor.pick_token")}
                 />
               </div>
 
@@ -1303,8 +1302,7 @@ function TokenConfigurationManager() {
 
         {!selectedLabelConfig ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            Pilih komponen dengan atribut data-label-key di canvas untuk
-            mengubah konfigurasi.
+            {t("core.printTemplate.editor.select_label_key_hint")}
           </p>
         ) : (
           <div className="mt-2 space-y-2">
@@ -1317,7 +1315,7 @@ function TokenConfigurationManager() {
                     setLabelFormState({ labelKey: value })
                   }
                   options={labelTreeOptions}
-                  placeholder="Pilih label key"
+                  placeholder={t("core.printTemplate.editor.pick_label_key")}
                 />
               </div>
             </div>
@@ -1369,7 +1367,9 @@ function TokenConfigurationManager() {
                     }));
                   }}
                   options={relationPathTreeOptions}
-                  placeholder="Pilih relation path"
+                  placeholder={t(
+                    "core.printTemplate.editor.pick_relation_path",
+                  )}
                 />
               </div>
 
@@ -1379,7 +1379,9 @@ function TokenConfigurationManager() {
                 </Label>
                 {!activeRelationConfig.columns?.length ? (
                   <p className="text-xs text-muted-foreground">
-                    Kolom relasi belum tersedia pada komponen ini.
+                    {t(
+                      "core.printTemplate.editor.relation_columns_unavailable",
+                    )}
                   </p>
                 ) : (
                   <DndContext
@@ -1494,7 +1496,7 @@ function TokenConfigurationManager() {
                 className="h-8 text-xs"
                 onClick={() => applyRelationConfiguration(activeRelationConfig)}
               >
-                Terapkan Path & Kolom
+                {t("core.printTemplate.editor.apply_path_columns")}
               </Button>
             </div>
           </div>

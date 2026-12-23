@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 import ConsistencyWarning from "./ConsistencyWarning";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 vi.mock("axios", () => ({
   default: { post: vi.fn() },
 }));

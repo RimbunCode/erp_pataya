@@ -27,6 +27,8 @@ vi.mock("@dnd-kit/core", async () => {
 
 import GroupDropZone from "./GroupDropZone";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const setNodeRefSpy = vi.fn();
 
 beforeEach(() => {

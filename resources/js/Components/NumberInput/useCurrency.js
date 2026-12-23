@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getCurrencyConfig } from "./getCurrencyConfig";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 
 /**
@@ -63,6 +64,7 @@ export function resolveCurrencyInput(currencyCode) {
 export function useCurrency(currencyCode) {
   const { default_currency_id } = usePage().props.preferences ?? {};
   const [state, setState] = useState({ symbol: null, loading: false });
+  const { t } = useLaravelReactI18n();
 
   // Stabilkan dependency: object literal baru tiap render akan memicu effect
   // berulang, maka turunkan ke nilai primitif (kind/symbol/code).
@@ -88,7 +90,11 @@ export function useCurrency(currencyCode) {
     let ignore = false;
     setState((prev) => ({ ...prev, loading: true }));
 
-    getCurrencyConfig(resolutionCode, default_currency_id)
+    getCurrencyConfig(
+      resolutionCode,
+      default_currency_id,
+      t("core.errors.fetch_failed"),
+    )
       .then((config) => {
         if (ignore) return;
         setState({ symbol: config?.symbol ?? null, loading: false });

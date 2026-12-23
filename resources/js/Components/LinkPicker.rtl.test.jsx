@@ -33,6 +33,8 @@ vi.mock("@/Components/Select", () => ({
 
 import LinkPicker from "./LinkPicker";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const noop = () => {};
 
 // Harness terkontrol -- menyimpan value di state lokal supaya interaksi

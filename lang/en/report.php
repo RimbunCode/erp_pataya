@@ -722,4 +722,10 @@ return [
             'total_value' => 'Total Stock Value',
         ],
     ],
+    'widget' => [
+        'mismatch'         => 'KPI figures (:kpi_rows rows) do not match the table (:table_rows rows). The figures shown may be inaccurate.',
+        'recount_accurate' => 'Recalculate accurately',
+        'recount_failed'   => 'Recalculation failed. Try again.',
+        'chart_empty'      => 'No data in this range.',
+    ],
 ];

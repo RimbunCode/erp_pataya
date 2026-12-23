@@ -722,4 +722,10 @@ return [
             'total_value' => 'Total Nilai Persediaan',
         ],
     ],
+    'widget' => [
+        'mismatch'         => 'Angka KPI (:kpi_rows baris) tidak cocok dengan isi tabel (:table_rows baris). Angka yang ditampilkan mungkin tidak akurat.',
+        'recount_accurate' => 'Hitung ulang akurat',
+        'recount_failed'   => 'Gagal menghitung ulang. Coba lagi.',
+        'chart_empty'      => 'Tidak ada data pada rentang ini.',
+    ],
 ];

@@ -179,7 +179,11 @@ describe("PrintPreview", () => {
     await renderPrintPreview();
 
     await vi.waitFor(() => {
-      expect(getCurrencyConfigMock).toHaveBeenCalledWith("IDR", "IDR");
+      expect(getCurrencyConfigMock).toHaveBeenCalledWith(
+        "IDR",
+        "IDR",
+        "TR:core.errors.fetch_failed",
+      );
     });
   });
 
@@ -253,7 +257,11 @@ describe("PrintPreview", () => {
     });
 
     await vi.waitFor(() => {
-      expect(getCurrencyConfigMock).toHaveBeenCalledWith("USD", "IDR");
+      expect(getCurrencyConfigMock).toHaveBeenCalledWith(
+        "USD",
+        "IDR",
+        "TR:core.errors.fetch_failed",
+      );
       expect(ref.current.contentDocument.body.innerHTML).toContain("$ 1,000");
     });
   });
