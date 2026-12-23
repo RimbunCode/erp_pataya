@@ -301,6 +301,20 @@ trait Submitable {
             $newCode       = $dataOri->code . "-{$dataOri->revision_number}";
             $amendedFromId = $dataOri->id;
         }
+
+        // Satu revisi berlaku per dokumen (T-AMEND). Diperiksa di bawah kunci baris dokumen akar di atas; dokumen yang
+        // sedang direvisi (`$this`) boleh revisi yang ditolak/dibatalkan.
+        $hasLiveRevision = static::query()
+            ->where('amended_from_id', $amendedFromId)
+            ->whereKeyNot($this->id)
+            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
+            ->exists();
+        if ($hasLiveRevision) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['code' => __('purchase/amend.revision_exists')]);
+        }
         $newData = $this->replicate([
             'id',
             'created_at',

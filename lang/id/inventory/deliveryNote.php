@@ -16,6 +16,7 @@ return [
     'status'                           => 'Status',
     'source'                           => 'Gudang Asal',
     'asset_row_no_unit_warehouse'      => 'Baris Asset tidak boleh memiliki Unit atau Gudang Asal.',
+    'sold_asset_cannot_be_returned'    => 'Aset yang dijual tidak bisa diretur lewat Delivery Note. Batalkan Delivery Note penjualannya.',
     'free_asset_cannot_be_returned'    => 'Asset di luar Sales Order tidak dapat diretur.',
     'over_delivery_tolerance_exceeded' => 'Kuantitas pengiriman melebihi batas yang diizinkan (:limit; sisa sebelum toleransi: :remaining).',
     'return_origin_not_returnable'     => 'Delivery Note yang diretur harus sudah terkirim, tidak boleh sudah dibatalkan, dan tidak boleh berupa retur.',

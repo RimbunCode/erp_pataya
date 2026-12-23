@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature\Qa;
+
+use App\Http\Requests\Inventory\DeliveryNoteRequest;
+use App\Http\Requests\Inventory\ItemRequest;
+use App\Http\Requests\Inventory\StockEntryRequest;
+use App\Http\Requests\Inventory\UnitRequest;
+use App\Http\Requests\Purchase\PurchaseOrderRequest;
+use App\Http\Requests\Purchase\PurchaseReceiptRequest;
+use App\Http\Requests\Purchase\PurchaseRequestRequest;
+use App\Http\Requests\Sales\InternalOrderRequest;
+use App\Http\Requests\Sales\SalesOrderRequest;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/** QA 21 Desember 2026: V-27 (nilai ekstrem jadi pesan validasi), V-31 (faktor konversi), V-09 (wajib gudang). */
+class QaStockInputBoundsTest extends TestCase {
+    use RefreshDatabase;
+
+    /**
+     * Galat aturan field asli FormRequest untuk satu field (aturan `exists`/`unique` field lain tidak ikut).
+     *
+     * @param  class-string  $class
+     * @param  array<string, mixed>  $data
+     */
+    private function failsOn(string $class, array $data, string $ruleKey): bool {
+        $request = $class::create('/', 'POST', $data);
+        $request->setContainer(app());
+
+        return Validator::make($data, [$ruleKey => $request->rules()[$ruleKey]])->fails();
+    }
+
+    /** @return array<string, array{0: class-string, 1: string}> */
+    public static function dateFields(): array {
+        return [
+            'stock entry'      => [StockEntryRequest::class, 'date'],
+            'delivery note'    => [DeliveryNoteRequest::class, 'delivery_date'],
+            'purchase request' => [PurchaseRequestRequest::class, 'date'],
+            'purchase order'   => [PurchaseOrderRequest::class, 'date'],
+            'purchase receipt' => [PurchaseReceiptRequest::class, 'date'],
+            'sales order'      => [SalesOrderRequest::class, 'date'],
+            'internal order'   => [InternalOrderRequest::class, 'date'],
+        ];
+    }
+
+    #[DataProvider('dateFields')]
+    public function test_dates_outside_the_column_range_are_validation_errors(string $class, string $field): void {
+        $this->assertTrue($this->failsOn($class, [$field => '1900-01-01'], $field));
+        $this->assertTrue($this->failsOn($class, [$field => '2100-01-01'], $field));
+        $this->assertFalse($this->failsOn($class, [$field => '2026-12-21'], $field));
+    }
+
+    /** @return array<string, array{0: class-string}> */
+    public static function quantityRequests(): array {
+        return array_map(fn (array $case): array => [$case[0]], self::dateFields());
+    }
+
+    #[DataProvider('quantityRequests')]
+    public function test_extreme_quantities_are_validation_errors(string $class): void {
+        $this->assertTrue($this->failsOn($class, ['items' => [['quantity' => '1e300']]], 'items.*.quantity'));
+        $this->assertFalse($this->failsOn($class, ['items' => [['quantity' => 1000]]], 'items.*.quantity'));
+    }
+
+    public function test_extreme_prices_and_document_totals_are_validation_errors(): void {
+        $this->assertTrue($this->failsOn(PurchaseOrderRequest::class, ['items' => [['rate' => 1e20]]], 'items.*.rate'));
+        $this->assertTrue($this->failsOn(SalesOrderRequest::class, ['items' => [['price' => 1e20]]], 'items.*.price'));
+        $this->assertTrue($this->failsOn(StockEntryRequest::class, ['items' => [['basic_rate' => 1e20]]], 'items.*.basic_rate'));
+
+        // Masing-masing di bawah batas, hasil kalinya tidak muat di kolom jurnal.
+        $huge = [['quantity' => 1e8, 'rate' => 1e11, 'price' => 1e11, 'basic_rate' => 1e11]];
+        foreach ([PurchaseOrderRequest::class, SalesOrderRequest::class, StockEntryRequest::class] as $class) {
+            $this->assertTrue($this->failsOn($class, ['items' => $huge], 'items'), $class);
+            $this->assertFalse($this->failsOn($class, ['items' => [['quantity' => 10, 'rate' => 1000, 'price' => 1000, 'basic_rate' => 1000]]], 'items'), $class);
+        }
+        $this->assertTrue($this->failsOn(PurchaseOrderRequest::class, ['exchange_rate' => 100000, 'items' => [['quantity' => 1e6, 'rate' => 1e6]]], 'items'), 'kurs ikut dihitung');
+    }
+
+    public function test_conversion_factor_must_be_positive_and_may_be_fractional(): void {
+        $cases = [
+            [UnitRequest::class, 'conversion_factor', fn ($value) => ['conversion_factor' => $value]],
+            [ItemRequest::class, 'uoms.*.conversion_factor', fn ($value) => ['uoms' => [['conversion_factor' => $value]]]],
+            [StockEntryRequest::class, 'items.*.conversion_factor', fn ($value) => ['items' => [['conversion_factor' => $value]]]],
+        ];
+        foreach ($cases as [$class, $key, $data]) {
+            $this->assertTrue($this->failsOn($class, $data(0), $key), "{$class} 0");
+            $this->assertTrue($this->failsOn($class, $data(-1), $key), "{$class} -1");
+            $this->assertFalse($this->failsOn($class, $data(0.5), $key), "{$class} 0.5");
+        }
+    }
+
+    public function test_stock_entry_requires_the_warehouse_that_matches_its_type(): void {
+        $expected = [
+            'item_issue'       => [true, false],
+            'item_consumption' => [true, false],
+            'item_receipt'     => [false, true],
+            'item_transfer'    => [true, true],
+        ];
+        $rules = (new StockEntryRequest)->rules();
+        $only  = array_intersect_key($rules, array_flip(['items.*.source_warehouse.id', 'items.*.target_warehouse.id']));
+
+        foreach ($expected as $type => [$source, $target]) {
+            $errors = Validator::make(['type' => $type, 'items' => [['quantity' => 1]]], $only)->errors();
+            $this->assertSame([$source, $target], [$errors->has('items.0.source_warehouse.id'), $errors->has('items.0.target_warehouse.id')], $type);
+        }
+    }
+}

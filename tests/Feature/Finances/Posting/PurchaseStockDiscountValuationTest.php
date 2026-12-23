@@ -9,6 +9,7 @@ use App\Models\Finances\Account;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -23,6 +24,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -543,5 +545,108 @@ class PurchaseStockDiscountValuationTest extends TestCase {
         $this->assertTrue((bool) $entry->is_valuated);
         $this->assertEqualsWithDelta(900.0, (float) $entry->valuation_rate, 1e-6);
         $this->assertSame(['1300' => [1800.0, 0.0], '2100' => [0.0, 1800.0]], $this->linesOf($this->journalSignature($invoice->fresh()), 'stock'));
+    }
+
+    /**
+     * @return list<float> saldo nilai SLE receipt, urut dibuat
+     */
+    private function receiptBalances(): array {
+        return StockLedgerEntry::query()->where('referenceable_type', PurchaseReceipt::class)->orderBy('id')
+            ->get()->map(fn ($sle) => (float) $sle->balance_stock_value)->all();
+    }
+
+    private function orderQuantity(int $quantity): void {
+        $this->poItem->update(['quantity' => $quantity]);
+        $this->stock()->updateDetails('increment', 'incomings', $this->po->code, $quantity - 2);
+    }
+
+    /** QA V-02: saldo nilai baris kedua = seluruh antrean (10 unit), bukan porsi baris itu (6 unit). */
+    public function test_valuation_keeps_the_running_stock_balance_of_two_partial_receipts(): void {
+        $this->orderQuantity(10);
+        $this->approveReceipt(4);
+        $this->approveReceipt(6);
+
+        $invoice = $this->approveInvoice(0, ['quantity' => 10]);
+
+        $this->assertSame([4000.0, 10000.0], $this->receiptBalances());
+        $this->assertSame(['1300' => [10000.0, 0.0], '2100' => [0.0, 10000.0]], $this->linesOf($this->journalSignature($invoice), 'stock'));
+        $this->assertEqualsWithDelta(10000.0, array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $this->stock()->stock_queue)), 1e-6);
+    }
+
+    public function test_valuation_at_a_different_rate_shifts_every_balance_that_holds_the_layer(): void {
+        $this->orderQuantity(10);
+        $this->approveReceipt(4);
+        $this->approveReceipt(6);
+
+        $this->approveInvoice(0, ['quantity' => 10, 'rate' => 1200]);
+
+        $this->assertSame([4800.0, 12000.0], $this->receiptBalances());
+    }
+
+    public function test_partial_invoices_that_split_a_receipt_keep_the_balance(): void {
+        $this->orderQuantity(10);
+        $this->approveReceipt(4);
+        $this->approveReceipt(6);
+
+        $this->approveInvoice(0, ['quantity' => 7, 'rate' => 1200]);
+        // baris 1 (4 unit) dan 3 dari baris 2 dinilai 1.200; pecahan baris 2 memegang saldo yang sama
+        $this->assertSame([4800.0, 11400.0, 11400.0], $this->receiptBalances());
+
+        $this->approveInvoice(0, ['quantity' => 3, 'rate' => 1200]);
+        $this->assertSame([4800.0, 12000.0, 12000.0], $this->receiptBalances());
+    }
+
+    /** Baris SLE over-bill (menunggu receipt) tidak memindahkan stok: saldonya saldo stok saat itu, bukan 0. */
+    public function test_an_over_bill_pending_entry_carries_the_current_stock_balance(): void {
+        $this->orderQuantity(10);
+        $this->approveReceipt(4);
+
+        $invoice = $this->approveInvoice(0, ['quantity' => 10]);
+
+        $pending = StockLedgerEntry::query()->where('referenceable_type', PurchaseInvoice::class)->where('referenceable_id', $invoice->id)->firstOrFail();
+        $this->assertEqualsWithDelta(4000.0, (float) $pending->balance_stock_value, 1e-6);
+        $this->assertEqualsWithDelta(4.0, (float) $pending->quantity_after_transaction, 1e-6);
+    }
+
+    /** Dua tagihan parsial berharga beda dari taksiran (1.000): baris sesudah penilaian = nilai antrean. */
+    public function test_two_split_invoices_at_other_rates_leave_later_rows_at_the_queue_value(): void {
+        $this->orderQuantity(12);
+        $this->approveReceipt(4);
+        $this->approveReceipt(6);
+        $this->approveReceipt(2);
+        $this->approveInvoice(0, ['quantity' => 7, 'rate' => 1200]);
+
+        $this->approveInvoice(0, ['quantity' => 3, 'rate' => 1500]);
+
+        // urut dibuat: baris 1, baris 2, baris 3, pecahan baris 2. Baris 3 = seluruh antrean (2 x 1.000 belum ditagih).
+        $this->assertSame([4800.0, 12900.0, 14900.0, 12900.0], $this->receiptBalances());
+        $this->assertEqualsWithDelta(StockQueue::value($this->stock()->stock_queue), 14900.0, 1e-6);
+    }
+
+    /** Stok terpakai sebelum dua tagihan parsial: unit yang tersisa tidak boleh digeser dua kali. */
+    public function test_split_invoices_after_consumption_keep_the_later_row_at_the_queue_value(): void {
+        $this->orderQuantity(6);
+        $this->approveReceipt(6);
+
+        // Pengiriman FIFO 2 unit: baris ledger sesudahnya memegang 4 unit pada taksiran 1.000.
+        $stock                = $this->stock();
+        $queue                = $stock->stock_queue;
+        $queue[0]['quantity'] = 4;
+        $stock->update(['stock_queue' => $queue, 'quantity' => 4]);
+        $delivery = StockLedgerEntry::query()->firstOrFail()->replicate(['code']);
+        $delivery->fill([
+            'referenceable_type'         => DeliveryNote::class,
+            'referenceable_id'           => (string) str()->ulid(),
+            'quantity_change'            => -2,
+            'quantity_after_transaction' => 4,
+            'balance_stock_value'        => 4000,
+            'stock_queue'                => $queue,
+        ])->save();
+
+        $this->approveInvoice(0, ['quantity' => 3, 'rate' => 1200]);
+        $this->approveInvoice(0, ['quantity' => 3, 'rate' => 1500]);
+
+        $this->assertEqualsWithDelta(5100.0, StockQueue::value($this->stock()->stock_queue), 1e-6);
+        $this->assertEqualsWithDelta(5100.0, (float) $delivery->fresh()->balance_stock_value, 1e-6);
     }
 }

@@ -49,6 +49,7 @@ use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
+use App\Services\Inventory\Fifo\StockQueue;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
@@ -867,8 +868,13 @@ class PurchaseInvoiceService implements SubmitableService {
                 continue;
             }
 
+            // Dibaca ulang: saldo baris ini bisa sudah digeser penilaian layer sebelumnya pada loop ini.
+            $sle->refresh();
+
             $sleQty      = $sle->quantity_change;
             $allocateQty = min($sleQty, $remainingQty, $eligible ?? $sleQty);
+
+            $balance = $sle->balance_stock_value + $this->shiftStockBalances($sle, $rate, (float) $allocateQty);
 
             $newSle = null;
             if ($allocateQty < $sleQty) {
@@ -877,18 +883,18 @@ class PurchaseInvoiceService implements SubmitableService {
                 $newSle->quantity_change       = $allocateQty;
                 $newSle->change_in_stock_value = $rate * $allocateQty;
                 $newSle->valuation_rate        = $rate;
-                $newSle->balance_stock_value   = $rate * $allocateQty;
+                $newSle->balance_stock_value   = $balance;
                 $newSle->is_valuated           = true;
                 $newSle->save();
 
                 // Kurangi SLE lama
-                $sle->update(['quantity_change' => $sleQty - $allocateQty]);
+                $sle->update(['quantity_change' => $sleQty - $allocateQty, 'balance_stock_value' => $balance]);
             } else {
                 // Update SLE secara keseluruhan
                 $sle->update([
                     'change_in_stock_value' => $rate * $allocateQty,
                     'valuation_rate'        => $rate,
-                    'balance_stock_value'   => $rate * $allocateQty,
+                    'balance_stock_value'   => $balance,
                     'is_valuated'           => true,
                 ]);
             }
@@ -950,15 +956,20 @@ class PurchaseInvoiceService implements SubmitableService {
 
         // Sisa qty over-bill: SLE baru tanpa valuasi (pending)
         if ($remainingQty > 0 && $overBill !== null) {
+            // Stok tidak bergerak: baris ini membawa saldo stok saat ini, bukan 0.
+            $stock = Stock::where('item_variant_id', $pendingSLEs->first()?->item_id ?? $overBill['item_id'])
+                ->where('warehouse_id', $pendingSLEs->first()?->warehouse_id ?? $overBill['warehouse_id'])
+                ->first();
+
             StockLedgerEntry::create([
                 'item_id'                    => $pendingSLEs->first()?->item_id ?? $overBill['item_id'],
                 'warehouse_id'               => $pendingSLEs->first()?->warehouse_id ?? $overBill['warehouse_id'],
                 'item_unit_id'               => $pendingSLEs->first()?->item_unit_id ?? $overBill['item_unit_id'],
                 'conversion_factor'          => $pendingSLEs->first()?->conversion_factor ?? 1,
                 'quantity_change'            => $remainingQty,
-                'quantity_after_transaction' => 0,
+                'quantity_after_transaction' => $stock?->actual_quantity ?? 0,
                 'valuation_rate'             => 0,
-                'balance_stock_value'        => 0,
+                'balance_stock_value'        => StockQueue::value($stock?->stock_queue ?? []),
                 'change_in_stock_value'      => 0,
                 'stock_queue'                => $pendingSLEs->first()?->stock_queue ?? [],
                 'referenceable_type'         => PurchaseInvoice::class,
@@ -969,6 +980,55 @@ class PurchaseInvoiceService implements SubmitableService {
         }
 
         return $totalValue;
+    }
+
+    /**
+     * `balance_stock_value` adalah nilai seluruh antrean pada saat baris ditulis, dengan layer belum ditagih pada rate
+     * taksiran. Penilaian faktur hanya menggeser selisih (rate faktur - taksiran): pada baris-baris sesudahnya yang
+     * masih memegang layer ini dan pada pecahan baris yang sama. Snapshot `stock_queue` tidak diubah (dipakai retry GL).
+     *
+     * @return float selisih untuk baris `$sle` sendiri (ditulis pemanggil)
+     */
+    private function shiftStockBalances(StockLedgerEntry $sle, float $rate, float $qty): float {
+        // Snapshot baris sendiri dibuat sebelum `sle_id` diisi: layer miliknya entri terakhir tanpa id.
+        $own = collect($sle->stock_queue)->last(fn ($entry) => \in_array($entry['sle_id'] ?? null, [null, $sle->id], true));
+        if ($own === null) {
+            return 0.0;
+        }
+        $delta = ($rate - (float) $own['rate']) * $qty;
+
+        $others = StockLedgerEntry::query()
+            ->where('item_id', $sle->item_id)
+            ->where('warehouse_id', $sle->warehouse_id)
+            ->whereKeyNot($sle->id)
+            ->where(fn ($query) => $query
+                ->whereLike('stock_queue', "%{$sle->id}%")
+                ->orWhere(fn ($split) => $split
+                    ->where('referenceable_type', $sle->referenceable_type)
+                    ->where('referenceable_id', $sle->referenceable_id)
+                    ->where('quantity_after_transaction', $sle->quantity_after_transaction)))
+            ->lockForUpdate()
+            ->get();
+
+        // Pecahan `$sle` yang sudah dinilai tagihan sebelumnya (memegang `sle_id` sendiri, bukan `$sle->id`).
+        $splits = $others->filter(fn (StockLedgerEntry $row) => $row->referenceable_id === $sle->referenceable_id
+            && (float) $row->quantity_after_transaction === (float) $sle->quantity_after_transaction);
+
+        foreach ($others as $other) {
+            $held = collect($other->stock_queue)->firstWhere('sle_id', $sle->id);
+            if ($held === null) {
+                $shift = $delta;
+            } else {
+                // Baris yang ditulis sebelum pecahan dibuat masih menghitung unit pecahan itu di snapshot-nya.
+                $valued = $splits->filter(fn (StockLedgerEntry $split) => $split->id > $other->id)->sum('quantity_change');
+                $shift  = ($rate - (float) $held['rate']) * min($qty, max(0.0, (float) $held['quantity'] - $valued));
+            }
+            if ($shift != 0) {
+                $other->update(['balance_stock_value' => $other->balance_stock_value + $shift]);
+            }
+        }
+
+        return $delta;
     }
 
     /**

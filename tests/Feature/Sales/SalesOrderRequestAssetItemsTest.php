@@ -107,7 +107,8 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
         $request->setContainer(app());
         $rules = $request->rules();
 
-        $this->assertSame(['required', 'array', 'min:1'], $rules['items']);
+        // Aturan keempat: batas total nilai dokumen (QA V-27).
+        $this->assertSame(['required', 'array', 'min:1'], \array_slice($rules['items'], 0, 3));
         $this->assertArrayNotHasKey('asset_items', $rules);
         $this->assertContains('required_without:items.*.asset.id', $rules['items.*.item.id']);
         $this->assertContains('required_without:items.*.item.id', $rules['items.*.asset.id']);

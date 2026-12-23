@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
@@ -39,7 +40,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'return_against.id'                       => ['nullable', new ExistsExcludingTrashed('purchase_receipts')],
-            'date'                                    => ['required', 'date'],
+            'date'                                    => ['required', 'date', ...InputBounds::DATE],
             'purchase_order.id'                       => ['required', new ExistsExcludingTrashed('purchase_orders')],
             'supplier.id'                             => ['required', new ExistsExcludingTrashed('suppliers')],
             'external_note'                           => ['nullable', 'string'],
@@ -50,8 +51,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'                          => ['nullable'],
             'items.*.replaces_purchase_order_item_id' => ['nullable', new ExistsExcludingTrashed('purchase_order_items')],
-            'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0'],
-            'items.*.quantity'                        => ['required', 'numeric', 'min:0'],
+            'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
+            'items.*.quantity'                        => ['required', 'numeric', 'min:0', InputBounds::QUANTITY],
             'items.*.unit.id'                         => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                          => ['nullable'],
             'items.*.target_warehouse.id'             => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('warehouses')],

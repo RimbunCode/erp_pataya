@@ -9,6 +9,7 @@ use App\Http\Requests\Concerns\ValidatesRowTaxRequired;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\ItemVariant;
@@ -39,12 +40,13 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
-            'date'           => ['required', 'date'],
-            'rent_date.from' => [Rule::requiredIf($this->is_rent ?? false), 'date', 'nullable'],
+            'date'           => ['required', 'date', ...InputBounds::DATE],
+            'rent_date.from' => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
             'rent_date.to'   => [
                 Rule::requiredIf($this->is_rent ?? false),
                 Rule::date()->afterOrEqual($this->start_date ?? now()),
                 'date',
+                ...InputBounds::DATE,
                 'nullable',
             ],
             'is_rent'                     => ['nullable', 'boolean'],
@@ -54,14 +56,14 @@ class SalesOrderRequest extends BaseFormRequest {
             'customer_branch.*'           => ['nullable'],
             'reference_so.id'             => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'reference_so.*'              => ['nullable'],
-            'items'                       => ['required', 'array', 'min:1'],
+            'items'                       => ['required', 'array', 'min:1', InputBounds::total('price', $this->input('exchange_rate'))],
             'items.*.id'                  => ['required', 'string'],
             'items.*.item.id'             => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'              => ['nullable'],
             'items.*.asset.id'            => ['required_without:items.*.item.id', 'nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'             => ['nullable'],
             'items.*.description'         => ['nullable', 'string'],
-            'items.*.quantity'            => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'            => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
             'items.*.tax.id'              => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -69,7 +71,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.taxes'               => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
             'items.*.taxes.*.id'          => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'           => ['nullable'],
-            'items.*.price'               => ['nullable', 'numeric', 'min:0'],
+            'items.*.price'               => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'items.*.source_warehouse.id' => ['nullable', new ExistsExcludingTrashed('warehouses')],
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],

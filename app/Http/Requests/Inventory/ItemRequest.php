@@ -68,7 +68,7 @@ class ItemRequest extends BaseFormRequest {
             'is_fixed_asset'                => ['nullable', 'boolean'],
             'uoms'                          => ['required', 'array', 'min:1'],
             'uoms.*.id'                     => ['required', 'string', new ExistsExcludingTrashed('units')],
-            'uoms.*.conversion_factor'      => ['nullable', 'numeric', 'gt:0'],
+            'uoms.*.conversion_factor'      => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'uoms.*.isCustom'               => ['nullable', 'boolean'],
             'uoms.*.readOnly'               => ['nullable', 'boolean'],
             'uoms.*.isManual'               => ['nullable', 'boolean'],

@@ -12,6 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class SubmitableSnapshotFormatTest extends TestCase {
@@ -181,7 +182,7 @@ class SubmitableSnapshotFormatTest extends TestCase {
             'code' => 'PR-0001',
         ]);
         $original->status = [FormStatus::SUBMITTED];
-        $original->save();
+        $original->saveQuietly();
         $original->refresh();
         $this->assertSame($format, $original->submitted_format);
 
@@ -189,6 +190,39 @@ class SubmitableSnapshotFormatTest extends TestCase {
         $amended->refresh();
 
         $this->assertSame($format, $amended->submitted_format);
+    }
+
+    public function test_a_canceled_document_cannot_be_amended_while_a_revision_is_live(): void {
+        DB::table('formating_series')->insert([
+            'id'         => (string) str()->ulid(),
+            'name'       => 'Purchase Request',
+            'model'      => SubmitableSnapshotDocument::class,
+            'logs'       => json_encode([]),
+            'format'     => 'PR-@[iiii]',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $original         = SubmitableSnapshotDocument::create(['code' => 'PR-0001']);
+        $original->status = [FormStatus::CANCELED];
+        $original->saveQuietly();
+
+        $first = $original->fresh()->amend(false);
+
+        try {
+            $original->fresh()->amend(false);
+            $this->fail('Revisi kedua harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('code', $exception->errors());
+        }
+
+        // Revisi yang dibatalkan boleh direvisi lagi; sesudah itu akar tetap ditolak.
+        $first->status = [FormStatus::CANCELED];
+        $first->saveQuietly();
+        $second = $first->fresh()->amend(false);
+        $this->assertSame($original->id, $second->amended_from_id);
+
+        $this->expectException(ValidationException::class);
+        $original->fresh()->amend(false);
     }
 
     public function test_formating_series_generate_preserves_code_for_amended_document(): void {

@@ -7,6 +7,7 @@ use App\Http\Requests\Concerns\NormalizesRowTaxes;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use DateTimeInterface;
@@ -57,13 +58,13 @@ class PurchaseOrderRequest extends BaseFormRequest {
      */
     public static function fieldRules(Request $request): array {
         $date              = $request->input('date');
-        $requiredDateRules = ['required', 'date'];
+        $requiredDateRules = ['required', 'date', ...InputBounds::DATE];
         if (is_scalar($date) || $date instanceof DateTimeInterface) {
             $requiredDateRules[] = Rule::date()->afterOrEqual($date instanceof DateTimeInterface ? $date : (string) $date);
         }
 
         return [
-            'date'                        => ['required', 'date'],
+            'date'                        => ['required', 'date', ...InputBounds::DATE],
             'required_date'               => $requiredDateRules,
             'external_note'               => ['nullable', 'string'],
             'supplier.id'                 => ['required', new ExistsExcludingTrashed('suppliers')],
@@ -71,7 +72,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'exchange_rate'               => ExchangeRateInputRules::make(),
             'currency.code'               => ['nullable', 'exists:currencies,code'],
             'currency.*'                  => ['nullable'],
-            'items'                       => ['required', 'array', 'min:1'],
+            'items'                       => ['required', 'array', 'min:1', InputBounds::total('rate', $request->input('exchange_rate'))],
             'items.*.id'                  => ['required', 'string'],
             'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'              => ['nullable'],
@@ -79,7 +80,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'items.*.referenceable_type'  => ['nullable', 'string'],
             'items.*.referenceable_id'    => ['nullable', 'string'],
             'items.*.required_date'       => $requiredDateRules,
-            'items.*.quantity'            => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'            => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
             'items.*.target_warehouse.id' => ['required', new ExistsExcludingTrashed('warehouses')],
@@ -89,7 +90,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'items.*.taxes'               => ['required', 'array', 'min:1', 'max:' . ItemTaxSelection::MAX_TAXES],
             'items.*.taxes.*.id'          => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'           => ['nullable'],
-            'items.*.rate'                => ['required', 'numeric', 'min:0'],
+            'items.*.rate'                => ['required', 'numeric', 'min:0', InputBounds::MONEY],
             ...AdditionalDiscountRules::make($request),
             ...PaymentSchedulesRules::make($request),
         ];

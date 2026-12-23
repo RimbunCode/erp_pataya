@@ -332,6 +332,12 @@ class DeliveryNoteService implements SubmitableService {
                     $item->referenceable->increment('delivered_quantity', $item->quantity);
                 }
 
+                // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
+                if ($returnAgainst && $this->isRentalLine($item)) {
+                    $origin = $item->returnAgainstItem()->lockForUpdate()->first();
+                    $origin->update(['returned_quantity' => $origin->returned_quantity + (float) $item->quantity]);
+                }
+
                 try {
                     $this->handleAssetDeliveryItem($item, $deliveryNote, (bool) $returnAgainst);
                 } catch (LogicException $e) {
@@ -554,7 +560,7 @@ class DeliveryNoteService implements SubmitableService {
 
     /**
      * Kumpulkan pesan error retur: dokumen asal tidak boleh dibatalkan dan bukan retur; tiap
-     * baris yang menyentuh `returned_quantity` (bukan asset, bukan jasa AssetService) wajib menunjuk baris asal dengan barang
+     * baris yang menyentuh `returned_quantity` (sewa aset, atau bukan asset dan bukan jasa AssetService) wajib menunjuk baris asal dengan barang
      * yang sama; total retur per baris asal (satuan baris asal) tidak boleh melebihi sisa `quantity - returned_quantity`.
      * Baris asal dikunci (urut id) sebelum dibaca.
      *
@@ -573,7 +579,7 @@ class DeliveryNoteService implements SubmitableService {
             $errors[] = __('inventory/deliveryNote.return_origin_not_returnable');
         }
 
-        $tracked = $items->filter(fn (DeliveryNoteItem $item): bool => ! $item->asset_id && ! $this->isAssetServiceLine($item));
+        $tracked = $items->filter(fn (DeliveryNoteItem $item): bool => $this->isRentalLine($item) || (! $item->asset_id && ! $this->isAssetServiceLine($item)));
         $sources = DeliveryNoteItem::query()
             ->whereIn('id', $tracked->pluck('return_against_item_id')->filter()->unique()->sort()->values()->all())
             ->orderBy('id')
@@ -589,7 +595,7 @@ class DeliveryNoteService implements SubmitableService {
 
                 continue;
             }
-            if (! $source || $source->delivery_note_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id) {
+            if (! $source || $source->delivery_note_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id || $source->asset_id !== $item->asset_id) {
                 $errors[] = __('inventory/deliveryNote.return_source_invalid');
 
                 continue;
@@ -603,6 +609,13 @@ class DeliveryNoteService implements SubmitableService {
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /** Baris sewa aset (SO rental). */
+    private function isRentalLine(DeliveryNoteItem $item): bool {
+        return $item->asset_id
+            && $item->referenceable instanceof SalesOrderItem
+            && (bool) ($item->referenceable->salesOrder?->is_rent ?? false);
     }
 
     /** Kuantitas baris retur dalam satuan baris asal (satuan `returned_quantity` dan `unreturned_quantity`). */
@@ -684,6 +697,10 @@ class DeliveryNoteService implements SubmitableService {
             event(new AssetSoldViaDelivery($item));
 
             return;
+        }
+
+        if ($returnAgainst && ! $isRentSo) {
+            throw new LogicException(__('inventory/deliveryNote.sold_asset_cannot_be_returned'));
         }
 
         // Hanya alur sewa (SO rental / retur) yang mewajibkan rentable; SO penjualan menjual Asset.
