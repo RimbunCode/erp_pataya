@@ -829,6 +829,7 @@ const FormPage = memo(
       return () => beforeSubmitHandlers.current.delete(handler);
     }, []);
     const [waitingBeforeSubmit, setWaitingBeforeSubmit] = useState(false);
+    const submitLock = useRef(false);
     const layoutRef = useRef(null); // wrapper AppLayout
     const lastPositionRef = useRef(0);
     const showHeaderRef = useRef(true);
@@ -921,7 +922,9 @@ const FormPage = memo(
           onSubmit={async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (disabled || waitingBeforeSubmit) return;
+            // Ref (bukan state) agar klik ganda dalam satu render tidak lolos dan membuat dua dokumen (P-1).
+            if (disabled || waitingBeforeSubmit || submitLock.current) return;
+            submitLock.current = true;
             setWaitingBeforeSubmit(true);
             try {
               await Promise.all(
@@ -929,11 +932,16 @@ const FormPage = memo(
               );
             } catch {
               setWaitingBeforeSubmit(false);
+              submitLock.current = false;
               return;
             }
             setWaitingBeforeSubmit(false);
             e.action = "update";
             onSubmit?.(e);
+            // `processing` sudah true sebelum kunci dilepas, jadi tombol nonaktif menggantikan kunci ini.
+            setTimeout(() => {
+              submitLock.current = false;
+            }, 400);
           }}
         >
           <div
