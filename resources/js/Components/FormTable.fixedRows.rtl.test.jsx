@@ -14,7 +14,8 @@ vi.mock("@/Pages/Core/FormPage", () => ({
   FormChildren: ({ children }) => <div>{children}</div>,
 }));
 vi.mock("@/Hooks/useCanUpdate", () => ({ default: () => true }));
-vi.mock("@/Hooks/use-mobile", () => ({ useIsMobile: () => false }));
+const mobile = vi.hoisted(() => ({ value: false }));
+vi.mock("@/Hooks/use-mobile", () => ({ useIsMobile: () => mobile.value }));
 vi.mock("./ui/tooltip", () => ({
   Tooltip: ({ children }) => <>{children}</>,
   TooltipTrigger: ({ children }) => <>{children}</>,
@@ -270,5 +271,20 @@ describe("FormTable fixed source rows", () => {
     const grid = container.querySelector("[style*='grid-template-columns']");
     expect(grid).toHaveClass("overflow-x-auto");
     expect(grid.style.gridTemplateColumns).toContain("minmax(220px, 2fr)");
+  });
+
+  it("mobile: lantai lebar kolom 128px agar tajuk dan input terbaca (T-RESP-5)", () => {
+    mobile.value = true;
+    const { container } = render(
+      <FormTable
+        name="MobileItems"
+        columns={[{ name: "qty", title: "Qty", show: true }]}
+        value={[]}
+      />,
+    );
+    const grid = container.querySelector("[style*='grid-template-columns']");
+
+    expect(grid.style.gridTemplateColumns).toContain("minmax(128px, 1fr)");
+    mobile.value = false;
   });
 });

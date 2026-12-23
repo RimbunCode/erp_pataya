@@ -68,6 +68,8 @@ return [
         'fileable',
         'model',
         'reference',
+        // Cabang alamat milik pelanggan/pemasok, bukan transaksi (V-24, T-CRUD-1).
+        'branchable',
     ],
 
     'excluded_submitable_statuses' => [

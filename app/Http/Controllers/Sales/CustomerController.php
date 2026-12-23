@@ -29,8 +29,8 @@ class CustomerController extends Controller {
     }
 
     public function create() {
-        $this->setBreadcrumbs();
-        // return Inertia::render('Sales/Customers/Show');
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('customers.index', ['create' => 1]);
     }
 
     /**

@@ -27,13 +27,16 @@ class TagController extends Controller {
 
             return response()->json($tags);
         }
+
+        return $request->expectsJson() ? null : redirect()->route('dashboard');
     }
 
     /**
      * Show the form for creating a new resource.
      */
     public function create() {
-        //
+        // Tidak ada halaman Tag.
+        return redirect()->route('dashboard');
     }
 
     /**

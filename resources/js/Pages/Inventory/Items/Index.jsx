@@ -14,6 +14,11 @@ export default function Index() {
             className=""
           >
             <p className="text-base font-medium text-left">{dataRow.name}</p>
+            <p className="text-sm text-left text-muted-foreground">
+              {[dataRow.code, dataRow.category?.name]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </Link>
         </div>
       )}

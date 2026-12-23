@@ -964,12 +964,16 @@ const FormPage = memo(
             data-header
             className={cn(
               // showHeader ? "top-0" : "-top-16",
-              " transition-[top] duration-300 ease-in-out sticky z-10 flex items-center justify-between pt-4 pb-2 border-b gap-x-4 bg-background border-muted-foreground/25",
+              " transition-[top] duration-300 ease-in-out sticky z-10 flex flex-wrap items-center justify-between pt-4 pb-2 border-b gap-x-4 gap-y-2 bg-background border-muted-foreground/25",
             )}
           >
             <Head title={title} />
-            <div className="flex items-center gap-x-2">
-              {title && <h1 className="text-xl font-bold">{title}</h1>}
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              {title && (
+                <h1 className="text-xl font-bold min-w-0 break-words">
+                  {title}
+                </h1>
+              )}
               {badge}
               {defaultData?.status &&
                 (Array.isArray(defaultData?.appendStatus) ? (
@@ -985,7 +989,7 @@ const FormPage = memo(
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-x-2 ">
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto max-w-full">
               {typeof controls === "function" ? controls({ form }) : controls}
               {printable && !inArray(defaultData?.status, "draft") && (
                 <Deferred

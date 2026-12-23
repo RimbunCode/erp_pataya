@@ -2,9 +2,11 @@ import DataTable2 from "@/Pages/Core/DataTable2";
 import Form from "./Form";
 import Link from "@/Components/Link";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function Index() {
   const route = window.route;
+  const { t } = useLaravelReactI18n();
   return (
     <DataTable2
       form={<Form />}
@@ -28,7 +30,7 @@ function Index() {
               {dataRow.contact_name}
             </p>
             <p className="text-sm text-muted-foreground capitalize">
-              {dataRow.status}
+              {t(`status.${dataRow.status}`)}
             </p>
           </Link>
         </div>

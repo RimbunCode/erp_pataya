@@ -34,7 +34,8 @@ class LeadController extends Controller {
     }
 
     public function create() {
-        $this->setBreadcrumbs();
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('leads.index', ['create' => 1]);
     }
 
     /**

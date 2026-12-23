@@ -94,7 +94,7 @@ import {
   sameGroups,
   sameRootLevel,
 } from "@/Components/Table/Group/groupLevels";
-import Table2, { createHeaders } from "@/Components/Table/Table2";
+import Table2, { Cell, createHeaders } from "@/Components/Table/Table2";
 import axios from "axios";
 import { compareLabels } from "@/lib/compareLabels";
 import { createFilterGroup, createFilterItem } from "@/Hooks/useNestedFilters";
@@ -346,6 +346,15 @@ export default memo(
     // Tree filter aktif (untuk seed builder). TIDAK ikut ke URL — hanya `fid`.
     const [filterTree, setFilterTree] = useState(null);
     const dialogRef = useRef();
+    // `/x/create` dialihkan ke daftar dengan `?create=1`: buka dialog tambah sekali.
+    useEffect(() => {
+      if (!query?.create || !form || !canCreate) return;
+      dialogRef.current?.open();
+      // Buang hanya `create`, agar refresh atau Back tidak membuka dialog lagi.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("create");
+      window.history.replaceState(window.history.state, "", url);
+    }, []);
 
     // const [columns] = useState(
     //   _columns.findIndex((x) => x.name === "created_at") > -1
@@ -1018,7 +1027,8 @@ export default memo(
         : null;
     // Kartu mobile satu baris data: `templateItem` halaman didahulukan; tanpa
     // itu, kartu dirender dari `mobileTemplate()` model (page prop). Tanpa
-    // keduanya: tidak ada kartu (perilaku lama).
+    // keduanya: kartu dari kolom yang tampil, supaya daftar tidak kosong
+    // (T-RESP-1).
     const mobileItem = (row) => {
       if (templateItem) {
         return templateItem({
@@ -1038,7 +1048,39 @@ export default memo(
           row={row}
           context="mobile"
         />
-      ) : null;
+      ) : (
+        columnsCard(row)
+      );
+    };
+    // Hanya kolom yang tampil: backend hanya men-select itu. Kolom tautan jadi judul.
+    const columnsCard = (row) => {
+      const visible = createHeaders({ ...mapColumns }).filter(
+        (col) =>
+          col.show &&
+          !["mixed", "json", "relations", "image"].includes(col.type),
+      );
+      visible.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
+      if (visible.length === 0) return null;
+      const heading = visible.find((col) => col.isLink) ?? visible[0];
+      return (
+        <div className="flex flex-col gap-y-1 p-4 border-b border-muted-foreground/25 text-sm">
+          <div className="font-medium break-words">
+            <Cell {...heading} row={row} />
+          </div>
+          <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
+            {visible
+              .filter((col) => col !== heading)
+              .map((col) => (
+                <React.Fragment key={col.name}>
+                  <dt className="text-muted-foreground">{col.title}</dt>
+                  <dd className="min-w-0 break-words">
+                    <Cell {...col} row={row} />
+                  </dd>
+                </React.Fragment>
+              ))}
+          </dl>
+        </div>
+      );
     };
     // Kartu mobile + shell (checkbox mode pilih, long-press, menu ⋯). Tanpa
     // `selectable`: shell tetap dipasang demi menu ⋯, tapi long-press no-op.

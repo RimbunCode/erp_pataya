@@ -140,9 +140,8 @@ vi.mock("@/Components/Table/Table2", async () => {
   // MEMUTASI argumen; stub yang tak meniru dua hal itu tak bisa membuktikan
   // klaim "salinan dangkal / dibaca saat dipanggil". Komponen Table2 sendiri
   // tetap di-stub (sudah ditest di Table2.rtl.test.jsx).
-  const { createHeaders, datatableColumnsCookieKey } = await vi.importActual(
-    "@/Components/Table/Table2",
-  );
+  const { Cell, createHeaders, datatableColumnsCookieKey } =
+    await vi.importActual("@/Components/Table/Table2");
   return {
     default: (props) => {
       table2Props(props);
@@ -181,6 +180,7 @@ vi.mock("@/Components/Table/Table2", async () => {
     },
     DATE_GROUP_GRANULARITIES: ["day", "month", "quarter", "half", "year"],
     DEFAULT_NUMBER_GROUP_RANGE_OPTIONS: [10, 100, 1000],
+    Cell,
     createHeaders,
     datatableColumnsCookieKey,
   };
@@ -1313,6 +1313,15 @@ describe("DataTable2", () => {
       expect(screen.getByText("TR:supplier.add")).toBeInTheDocument();
     });
 
+    it("?create=1 membuka dialog tambah saat halaman dimuat", async () => {
+      usePageMock.mockReturnValue({
+        props: makePageProps({ ziggy: { query: { create: "1" } } }),
+      });
+      await renderDataTable2(<DataTable2 form={<div>Form Isi</div>} />);
+
+      expect(screen.getByText("Form Isi")).toBeInTheDocument();
+    });
+
     it("klik tombol Add membuka FormPageDialog berisi form", async () => {
       const user = userEvent.setup({ delay: null });
       await renderDataTable2(<DataTable2 form={<div>Form Isi</div>} />);
@@ -1395,13 +1404,13 @@ describe("DataTable2", () => {
         expect(screen.queryByText("S1")).not.toBeInTheDocument();
       });
 
-      it("tanpa templateItem dan tanpa mobileTemplate: tidak ada kartu (perilaku lama)", async () => {
+      it("tanpa templateItem dan tanpa mobileTemplate: kartu dari kolom yang tampil (T-RESP-1)", async () => {
         usePageMock.mockReturnValue({
           props: makePageProps({ mobileTemplate: null }),
         });
         await renderDataTable2(<DataTable2 />);
 
-        expect(screen.queryByText("Supplier A")).not.toBeInTheDocument();
+        expect(screen.getByText("Supplier A")).toBeInTheDocument();
       });
 
       it("kartu mobileTemplate memakai shell kartu (menu aksi) seperti templateItem", async () => {

@@ -34,13 +34,17 @@ class FileController extends Controller {
 
             return response()->json($files->get());
         }
+
+        // Dibuka langsung dari browser: endpoint ini hanya melayani pustaka berkas di dialog (T-LANG-17).
+        return $request->expectsJson() ? null : redirect()->route('dashboard');
     }
 
     /**
      * Show the form for creating a new resource.
      */
     public function create() {
-        //
+        // Tidak ada halaman File.
+        return redirect()->route('dashboard');
     }
 
     /**

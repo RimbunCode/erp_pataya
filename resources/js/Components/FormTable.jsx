@@ -587,7 +587,10 @@ const FormTableItem = memo(function FormTableItem({
   );
 });
 
-/** Konfigurasi kolom yang rusak atau berbentuk lain dibuang; tanpa ini halaman gagal render (V-34). */
+/**
+ * Konfigurasi kolom yang rusak atau berbentuk lain dibuang; tanpa ini halaman gagal render (V-34).
+ * @param key
+ */
 const readColumnConfig = (key) => {
   try {
     const saved = getFromLocalStorage(key);
@@ -1408,9 +1411,11 @@ export default memo(
               gridTemplateColumns: `auto ${filteredColumns
                 // Lantai lebar eksplisit: `1fr` polos berarti `minmax(auto, 1fr)`, sehingga kolom berisi chip/teks
                 // panjang (mis. Pajak) menekan kolom lain sampai selebar konten minimumnya.
+                // Di mobile lantainya 128px: 64-72px memotong tajuk dan input tak terbaca, grid
+                // toh sudah bisa di-scroll (T-RESP-5).
                 .map(
                   (column) =>
-                    `minmax(${column.minWidth ?? (fixedRows ? 110 : 72)}px, ${column.width ?? 1}fr)`,
+                    `minmax(${Math.max(column.minWidth ?? (fixedRows ? 110 : 72), isMobile ? 128 : 0)}px, ${column.width ?? 1}fr)`,
                 )
                 .join(" ")} auto`,
             }}

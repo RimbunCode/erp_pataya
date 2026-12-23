@@ -62,4 +62,8 @@ return [
     'over_billed'                     => 'Over Billed',
     'posted'                          => 'Posted',
     'failed'                          => 'Failed',
+    'contacted'                       => 'Contacted',
+    'qualified'                       => 'Qualified',
+    'unqualified'                     => 'Unqualified',
+    'converted'                       => 'Converted',
 ];

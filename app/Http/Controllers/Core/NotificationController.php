@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller {
@@ -12,7 +13,12 @@ class NotificationController extends Controller {
         parent::__construct($request);
     }
 
-    public function index(Request $request): JsonResponse {
+    public function index(Request $request): JsonResponse|RedirectResponse {
+        // Navigasi browser tidak boleh menampilkan JSON mentah (T-SETTINGS-22).
+        if (! $request->expectsJson()) {
+            return redirect()->route('dashboard');
+        }
+
         $user = $request->user();
 
         return response()->json([

@@ -37,6 +37,8 @@ use Symfony\Component\Uid\Ulid;
 trait DataTable {
     use HasExampleData;
 
+    public const DOCUMENT_META_DEFER_GROUP = 'documentMeta';
+
     /**
      * Kolom sort default untuk halaman List/DataTable (dibaca
      * DataTableScope::addDataTable() sebagai fallback saat request tidak
@@ -851,13 +853,16 @@ trait DataTable {
                     'relationPanels',
                 ),
             ] : []),
+            // Empat prop sidebar ringan (logs, tags, attachments, assignees) satu grup defer = satu request
+            // (V-19). connections, relationPanels, postedAccounts, dan taxBreakdown tetap grup sendiri agar yang
+            // berat tidak menahan yang ringan dan bisa gagal sendiri.
             'logs' => Inertia::defer(
                 fn () => Log::with('user')
                     ->where('loggable_type', static::class)
                     ->where('loggable_id', operator: $this->id)
                     ->orderByDesc('created_at')
                     ->get(),
-                'logs',
+                self::DOCUMENT_META_DEFER_GROUP,
             ),
             // Konteks dokumen utk autocomplete mention di Comments: dikirim balik ke
             // users.index supaya kandidat dibatasi ke user yang boleh membaca dokumen ini.
@@ -867,11 +872,11 @@ trait DataTable {
             ],
             'tags' => Inertia::defer(
                 fn () => $this->tags()->get(['id', 'name']),
-                'tags',
+                self::DOCUMENT_META_DEFER_GROUP,
             ),
             'attachments' => Inertia::defer(
                 fn () => $this->files()->get(['id', 'name']),
-                'attachments',
+                self::DOCUMENT_META_DEFER_GROUP,
             ),
             'assignees' => Inertia::defer(
                 fn () => Todo::where('reference_type', static::class)
@@ -885,7 +890,7 @@ trait DataTable {
                         'name'            => $todo->allocatedTo?->name,
                         'status'          => $todo->status,
                     ]),
-                'assignees',
+                self::DOCUMENT_META_DEFER_GROUP,
             ),
         ]);
     }

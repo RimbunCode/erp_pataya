@@ -62,4 +62,8 @@ return [
     'over_billed'                     => 'Kelebihan Ditagih',
     'posted'                          => 'Terposting',
     'failed'                          => 'Gagal',
+    'contacted'                       => 'Sudah Dihubungi',
+    'qualified'                       => 'Memenuhi Syarat',
+    'unqualified'                     => 'Tidak Memenuhi Syarat',
+    'converted'                       => 'Dikonversi',
 ];

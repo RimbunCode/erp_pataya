@@ -18,7 +18,7 @@ return [
     'main_cannot_be_disabled'  => 'Cabang utama tidak boleh dinonaktifkan.',
     'main_cannot_change_owner' => 'Cabang utama tidak boleh diubah menjadi alamat pelanggan atau pemasok.',
     'columns'                  => [
-        'title'                       => 'Kode',
+        'title'                       => 'Nama',
         'code'                        => 'Kode',
         'name'                        => 'Nama',
         'email'                       => 'Email',
