@@ -49,6 +49,9 @@ class LoginRequest extends BaseFormRequest {
 
         $user = User::where('email', $this->input('usernameOrEmail'))->orWhere('username', $this->input('usernameOrEmail'))->first();
         if (! $user?->password) {
+            // Akun yang tidak ada ikut dihitung agar percobaan menebak nama pengguna juga dibatasi (V-13).
+            RateLimiter::hit($this->throttleKey());
+
             throw ValidationException::withMessages([
                 'status' => trans('auth.failed'),
             ]);
@@ -94,6 +97,6 @@ class LoginRequest extends BaseFormRequest {
      * Get the rate limiting throttle key for the request.
      */
     public function throttleKey(): string {
-        return Str::transliterate(Str::lower($this->string('email')) . '|' . $this->ip());
+        return Str::transliterate(Str::lower($this->string('usernameOrEmail')) . '|' . $this->ip());
     }
 }
