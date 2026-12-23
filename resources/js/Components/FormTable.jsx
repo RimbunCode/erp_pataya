@@ -587,6 +587,9 @@ const FormTableItem = memo(function FormTableItem({
   );
 });
 
+// Referensi tetap: `[]` baru tiap render dianggap perubahan dari parent dan mengganti baris yang sedang diketik (T-ASSET-19).
+const NO_ROWS = [];
+
 /**
  * Konfigurasi kolom yang rusak atau berbentuk lain dibuang; tanpa ini halaman gagal render (V-34).
  * @param key
@@ -771,7 +774,7 @@ export default memo(
     if (value && !Array.isArray(value)) {
       throw new Error("value must be an array");
     }
-    value = value ?? [];
+    value = value ?? NO_ROWS;
     const getItemKey = useCallback((item) => item?.[keyItem], [keyItem]);
     const withItemKey = useCallback(
       (item = {}) => ({

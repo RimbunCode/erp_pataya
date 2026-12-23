@@ -71,4 +71,15 @@ describe("Asset Maintenances: baris tugas bisa diisi", () => {
       periodicity: 30,
     });
   });
+
+  it("input yang sedang diketik tidak diganti sesudah huruf pertama", async () => {
+    window.route = () => "/x";
+    const { container } = render(<Show />);
+    const input = container.querySelector('[name="task_name"]');
+
+    fireEvent.change(input, { target: { value: "G" } });
+    await wait();
+
+    expect(container.querySelector('[name="task_name"]')).toBe(input);
+  });
 });
