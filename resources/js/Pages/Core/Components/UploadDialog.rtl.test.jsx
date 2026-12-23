@@ -26,6 +26,7 @@ vi.mock("@headlessui/react", async (importOriginal) => {
 const routerPost = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   router: { post: (...a) => routerPost(...a) },
+  usePage: () => ({ props: { uploadMaxBytes: 2 * 1024 * 1024 } }),
 }));
 
 const axiosPost = vi.fn();
@@ -142,9 +143,9 @@ afterEach(() => {
 describe("UploadDialog", () => {
   it("merender dropzone home dengan tombol My Device dan Library", async () => {
     await renderDialog();
-    expect(screen.getByText("My Device")).toBeInTheDocument();
-    expect(screen.getByText("Library")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attach" })).toBeDisabled();
+    expect(screen.getByText("TR:core.form.upload_dialog.my_device")).toBeInTheDocument();
+    expect(screen.getByText("TR:core.form.upload_dialog.library")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).toBeDisabled();
   });
 
   it("memilih file lewat input file menambahkannya ke daftar dan mengaktifkan tombol Attach", async () => {
@@ -154,7 +155,7 @@ describe("UploadDialog", () => {
     uploadFile(input, makeFile());
 
     expect(screen.getByDisplayValue("photo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attach" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).not.toBeDisabled();
   });
 
   it("menghapus file dari daftar mengembalikan tombol Attach ke disabled", async () => {
@@ -163,7 +164,7 @@ describe("UploadDialog", () => {
 
     const input = document.querySelector('input[type="file"]');
     uploadFile(input, makeFile());
-    expect(screen.getByRole("button", { name: "Attach" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).not.toBeDisabled();
 
     // FileItem punya satu tombol icon-only (Trash2) tanpa accessible name teks.
     const buttons = screen.getAllByRole("button");
@@ -173,17 +174,17 @@ describe("UploadDialog", () => {
     await user.click(removeButton);
 
     expect(screen.queryByDisplayValue("photo")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attach" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).toBeDisabled();
   });
 
   it("beralih ke menu Library menyembunyikan dropzone dan menampilkan Library stub", async () => {
     const user = setupUser();
     await renderDialog();
 
-    await user.click(screen.getByText("Library"));
+    await user.click(screen.getByText("TR:core.form.upload_dialog.library"));
 
     expect(screen.getByTestId("library-stub")).toBeInTheDocument();
-    expect(screen.queryByText("My Device")).not.toBeInTheDocument();
+    expect(screen.queryByText("TR:core.form.upload_dialog.my_device")).not.toBeInTheDocument();
   });
 
   it("mode onBuffer: klik Attach mengunggah via axios.post ke files.store lalu memanggil onBuffer & onClose", async () => {
@@ -197,7 +198,7 @@ describe("UploadDialog", () => {
 
     const input = document.querySelector('input[type="file"]');
     uploadFile(input, makeFile());
-    await user.click(screen.getByRole("button", { name: "Attach" }));
+    await user.click(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" }));
 
     expect(axiosPost).toHaveBeenCalledWith(
       "files.store",
@@ -222,7 +223,7 @@ describe("UploadDialog", () => {
 
     const input = document.querySelector('input[type="file"]');
     uploadFile(input, makeFile());
-    await user.click(screen.getByRole("button", { name: "Attach" }));
+    await user.click(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" }));
 
     await vi.waitFor(() =>
       expect(toastError).toHaveBeenCalledWith("TR:core.form.upload_failed"),
@@ -241,7 +242,7 @@ describe("UploadDialog", () => {
 
     const input = document.querySelector('input[type="file"]');
     uploadFile(input, makeFile());
-    await user.click(screen.getByRole("button", { name: "Attach" }));
+    await user.click(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" }));
 
     expect(routerPost).toHaveBeenCalledWith(
       "/todos/9/file?tab=files",
@@ -271,18 +272,18 @@ describe("UploadDialog", () => {
     // Seharusnya ditolak (imageOnly=true), tapi jalur onChange input file
     // tidak melakukan validasi apa pun -- file non-image tetap masuk daftar.
     expect(screen.getByDisplayValue("doc")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attach" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).not.toBeDisabled();
   });
 
   it("memilih file dari Library mengaktifkan Attach berdasar checklistFile, bukan files[]", async () => {
     const user = setupUser();
     await renderDialog();
 
-    await user.click(screen.getByText("Library"));
-    expect(screen.getByRole("button", { name: "Attach" })).toBeDisabled();
+    await user.click(screen.getByText("TR:core.form.upload_dialog.library"));
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).toBeDisabled();
 
     await user.click(screen.getByText("pick-library-file-123"));
-    expect(screen.getByRole("button", { name: "Attach" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" })).not.toBeDisabled();
   });
 
   it("single=true menyembunyikan tombol Browse tambahan di footer", async () => {
@@ -291,6 +292,52 @@ describe("UploadDialog", () => {
     const input = document.querySelector('input[type="file"]');
     uploadFile(input, makeFile());
 
-    expect(screen.queryByText("Browse")).not.toBeInTheDocument();
+    expect(screen.queryByText("TR:core.form.upload_dialog.browse")).not.toBeInTheDocument();
+  });
+});
+
+describe("UploadDialog batas ukuran dan berkas ditolak", () => {
+  beforeEach(() => {
+    mockMatchMedia();
+    toastError.mockClear();
+    routerPost.mockReset();
+  });
+
+  const pick = async (files) => {
+    await act(async () => {
+      render(
+        <Dialog open>
+          <UploadDialog onClose={() => {}} />
+        </Dialog>,
+      );
+    });
+    const input = document.body.querySelector('input[type="file"]');
+    await act(async () => {
+      fireEvent.change(input, { target: { files } });
+    });
+  };
+  const file = (name, size) => {
+    const f = new File(["x"], name, { type: "text/plain" });
+    Object.defineProperty(f, "size", { value: size });
+    return f;
+  };
+
+  it("V-32: berkas di atas batas server tidak ditambahkan dan ada pesan", async () => {
+    await pick([file("besar.txt", 3 * 1024 * 1024)]);
+
+    expect(toastError).toHaveBeenCalledWith("TR:core.form.upload_dialog.too_large");
+    expect(screen.queryByDisplayValue("besar")).toBeNull();
+  });
+
+  it("T-SETTINGS-27: berkas yang ditolak server keluar dari daftar", async () => {
+    routerPost.mockImplementation((url, data, options) =>
+      options.onError({ "files.0": "ditolak" }),
+    );
+    await pick([file("jahat.txt", 10), file("baik.txt", 10)]);
+
+    await userEvent.click(screen.getByRole("button", { name: "TR:core.form.upload_dialog.attach" }));
+
+    expect(screen.queryByDisplayValue("jahat")).toBeNull();
+    expect(screen.getByDisplayValue("baik")).toBeInTheDocument();
   });
 });

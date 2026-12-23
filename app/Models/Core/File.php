@@ -10,7 +10,9 @@ use App\Traits\TreeView;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -116,6 +118,12 @@ class File extends Model {
                 'isPublic.*' => ['required'],
                 'name'       => ['required', 'array'],
                 'name.*'     => ['required', 'string'],
+            ], [
+                // Berkas di atas `upload_max_filesize` PHP tidak sampai ke aplikasi; pesan bawaan "gagal diunggah" tidak menjelaskan sebabnya.
+                'files.*.uploaded' => __('core/form.upload_dialog.too_large', [
+                    'name' => ':attribute',
+                    'max'  => Number::fileSize(UploadedFile::getMaxFilesize()),
+                ]),
             ]);
             // Folder = parent nested-set. Insert ke parent ber-rgt rendah
             // meng-shift seluruh subtree kanan (O(n) update) → lambat untuk

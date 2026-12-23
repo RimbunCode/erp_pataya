@@ -200,7 +200,7 @@ class UserController extends Controller {
 
         if ($bytes === false) {
             throw ValidationException::withMessages([
-                'signature' => __('user.signature.errors.unreadable_image'),
+                'signature' => __('user/signature.errors.unreadable_image'),
             ]);
         }
 

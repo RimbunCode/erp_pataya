@@ -106,4 +106,19 @@ describe("Auth Login", () => {
 
     expect(setData).toHaveBeenCalledWith("remember", true);
   });
+
+  it("T-AUTH-10: tombol mata menampilkan dan menyembunyikan kata sandi tanpa mengirim form", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { post } = setupUseForm({ password: "rahasia" });
+    const { container } = render(<Login errors={{}} />);
+    const input = container.querySelector("#password");
+    const toggle = input.parentElement.querySelector("button");
+
+    expect(input).toHaveAttribute("type", "password");
+    await user.click(toggle);
+    expect(input).toHaveAttribute("type", "text");
+    await user.click(toggle);
+    expect(input).toHaveAttribute("type", "password");
+    expect(post).not.toHaveBeenCalled();
+  });
 });

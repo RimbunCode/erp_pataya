@@ -15,10 +15,24 @@ class PreserveFlashOnBackgroundRequests {
     public function handle(Request $request, Closure $next): Response {
         $response = $next($request);
 
-        if ($request->hasSession() && $request->expectsJson() && ! $request->header('X-Inertia')) {
+        if ($request->hasSession() && $this->isBackground($request)) {
             $request->session()->reflash();
         }
 
         return $response;
+    }
+
+    /**
+     * JSON biasa (polling, lookup) atau GET Inertia yang bukan navigasi: prefetch, deferred, dan reload parsial.
+     * Keterbatasan: redirect sesudah POST ber-`only` juga GET parsial, sehingga errornya bertahan satu navigasi lagi. Aplikasi
+     * ini hanya memakai `only` pada `router.reload` (GET).
+     */
+    private function isBackground(Request $request): bool {
+        if (! $request->header('X-Inertia')) {
+            return $request->expectsJson();
+        }
+
+        return $request->isMethod('GET') && ($request->header('Purpose') === 'prefetch'
+            || $request->hasHeader('X-Inertia-Partial-Data') || $request->hasHeader('X-Inertia-Partial-Except'));
     }
 }

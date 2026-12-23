@@ -64,6 +64,7 @@ import { ButtonGroup } from "@/Components/ui/button-group";
 import Comments from "./Components/Comments";
 import EmailSendDialog from "./Components/EmailSendDialog";
 import FormInput from "@/Components/FormInput";
+import { useRevealFirstError, validateForm } from "@/lib/formValidation";
 import Link from "@/Components/Link";
 import LinkModel from "@/Components/LinkModel";
 import LoadingIcon from "@/Components/LoadingIcon";
@@ -164,6 +165,13 @@ const FormPageContent = forwardRef(function FormPageContent(
   const [id] = useState(generateRandom(8));
   const [openCollapsible, setOpenCollapsible] = useState(defaultOpen);
   const childrenArray = useMemo(() => Children.toArray(children), [children]);
+  const serverErrors = useFormPageMeta()?.errors;
+  // Field galat bisa berada di bagian yang tertutup; buka agar pesannya terlihat (V-15).
+  useEffect(() => {
+    if (serverErrors && Object.keys(serverErrors).length > 0) {
+      setOpenCollapsible(true);
+    }
+  }, [serverErrors]);
 
   useEffect(() => {
     if (showAt && !value) {
@@ -346,6 +354,13 @@ const FormChildren = memo(function FormChildren({
     return ids;
   }, [_menus]);
 
+  const containerRef = useRevealFirstError({
+    errors,
+    menus,
+    selected: menuSelected,
+    select: setMenuSelected,
+  });
+
   return (
     <Tabs
       value={menuSelected ?? menus?.[0]?.value ?? ""}
@@ -354,6 +369,7 @@ const FormChildren = memo(function FormChildren({
       asChild
     >
       <div
+        ref={containerRef}
         className={cn(
           "flex flex-col order-1 max-w-full  border rounded-xl lg:col-start-1 border-muted-foreground/25",
           "[&_:not(div[role=content])+div[role=content]]:border-t-0 [&_div[role=content]:first-child]:border-t-0! [&_div[role=content]]:border-t [&_div[role=content]]:border-muted-foreground/25",
@@ -917,6 +933,7 @@ const FormPage = memo(
         hideDeskSwitcher={hideDeskSwitcher}
       >
         <form
+          noValidate
           onKeyDown={onKeyDown}
           ref={formRef}
           onSubmit={async (e) => {
@@ -924,6 +941,7 @@ const FormPage = memo(
             e.stopPropagation();
             // Ref (bukan state) agar klik ganda dalam satu render tidak lolos dan membuat dua dokumen (P-1).
             if (disabled || waitingBeforeSubmit || submitLock.current) return;
+            if (!validateForm(e.currentTarget, t)) return;
             submitLock.current = true;
             setWaitingBeforeSubmit(true);
             try {
@@ -937,11 +955,9 @@ const FormPage = memo(
             }
             setWaitingBeforeSubmit(false);
             e.action = "update";
+            // Kunci ini hanya menutup jeda `beforeSubmit`; selama request berjalan `useDraftForm` yang mengunci.
+            submitLock.current = false;
             onSubmit?.(e);
-            // `processing` sudah true sebelum kunci dilepas, jadi tombol nonaktif menggantikan kunci ini.
-            setTimeout(() => {
-              submitLock.current = false;
-            }, 400);
           }}
         >
           <div
@@ -1953,6 +1969,7 @@ const FormPageDialog = memo(
       e.stopPropagation();
       if (disabled) return;
       if (!name) return;
+      if (!validateForm(e.currentTarget, t)) return;
       const pluralized = routeName ?? `${pluralize.plural(name ?? "")}.store`;
       // File sudah ter-upload sebagai draft (punya id). Submit cukup kirim
       // filesId[] → File::uploadFile cabang filesId → Fileable dibuat &
@@ -2006,6 +2023,7 @@ const FormPageDialog = memo(
         >
           <TooltipProvider>
             <form
+              noValidate
               ref={formRef}
               onKeyDown={onKeyDown}
               onSubmit={_onSubmit}

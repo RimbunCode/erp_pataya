@@ -196,6 +196,9 @@ class AuthenticatedSessionController extends Controller {
 
         request()->session()->regenerateToken();
 
+        // Sesudah invalidate, kalau tidak penandanya ikut terhapus. History lama jadi tak bisa didekripsi (T-AUTH-6).
+        Inertia::clearHistory();
+
         return redirect('/');
     }
 }

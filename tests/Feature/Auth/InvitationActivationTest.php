@@ -222,7 +222,8 @@ class InvitationActivationTest extends TestCase {
     public function test_invited_user_cannot_request_a_password_reset(): void {
         $user = $this->invitedUser();
 
-        $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasErrors('email');
+        // Jawaban netral (V-14); SEC-12 hanya melarang tautannya terkirim.
+        $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasNoErrors();
 
         Notification::assertNotSentTo($user, ResetPassword::class);
     }

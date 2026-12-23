@@ -829,3 +829,78 @@ describe("useDraftForm: cleanup saat unmount", () => {
     expect(useAlertDraftForm.getState().showAlert).toBe(false);
   });
 });
+
+describe("useDraftForm: draf rusak dan klik ganda", () => {
+  const key = "purchaseOrder_1_create";
+  const render = () =>
+    renderHook(() =>
+      useDraftForm("purchaseOrder", { items: [], note: "" }, { isCreate: true }),
+    );
+  const store = (value) =>
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: Buffer.from(value).toString("base64") }),
+    );
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    resetFakeFormState();
+  });
+
+  it.each(["oops", '"teks"', "[1]"])(
+    "V-34: draf %s dibuang tanpa melempar galat",
+    (value) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      store(value);
+
+      expect(render).not.toThrow();
+      expect(localStorage.getItem(key)).toBeNull();
+    },
+  );
+
+  it("V-34: Lanjutkan tidak mengubah field array menjadi bentuk lain", () => {
+    store('{"items":null,"note":"draf"}');
+    const { result } = render();
+
+    act(() => useAlertDraftForm.getState().continue());
+
+    expect(result.current.data).toEqual({ items: [], note: "draf" });
+  });
+
+  it("P-1: submit kedua diabaikan selama request berjalan, boleh lagi sesudah selesai atau galat", () => {
+    const calls = [];
+    postSpy.mockImplementation((url, options) => {
+      calls.push(options);
+      options.onStart({});
+    });
+    const { result } = render();
+
+    act(() => {
+      result.current.post("/a");
+      result.current.post("/a");
+    });
+    expect(calls).toHaveLength(1);
+
+    act(() => calls[0].onError({}));
+    act(() => result.current.post("/a"));
+    expect(calls).toHaveLength(2);
+
+    // Galat jaringan: hanya onFinish yang dipanggil.
+    act(() => calls[1].onFinish({}));
+    act(() => result.current.post("/a"));
+    expect(calls).toHaveLength(3);
+  });
+
+  it("P-1: visit yang dibatalkan sebelum mulai tidak mengunci form", () => {
+    postSpy.mockReset();
+    const { result } = render();
+
+    act(() => {
+      result.current.post("/a");
+      result.current.post("/a");
+    });
+
+    expect(postSpy).toHaveBeenCalledTimes(2);
+  });
+});

@@ -21,6 +21,10 @@ class SecurityHeaders {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        // Halaman berisi data pengguna tidak disimpan browser, agar Back sesudah logout tidak menampilkannya (T-AUTH-6).
+        if ($request->user() && ($response->headers->has('X-Inertia') || str_starts_with((string) $response->headers->get('Content-Type'), 'text/html'))) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
         $response->headers->remove('X-Powered-By');
         header_remove('X-Powered-By');
 

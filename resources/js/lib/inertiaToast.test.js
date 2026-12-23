@@ -445,4 +445,23 @@ describe("setupInertiaToast", () => {
       offs.forEach((off) => expect(off).toHaveBeenCalledTimes(1));
     });
   });
+
+  it("V-32: 413 menjelaskan bahwa unggahan terlalu besar", () => {
+    getHandler("httpException")({ detail: { response: { status: 413 } } });
+
+    expect(toastMock.error.mock.calls[0][1].description).toBe(
+      "Unggahan melebihi batas server. Tidak ada yang tersimpan.",
+    );
+  });
+
+  it("Coba lagi mengulang visit pengguna, bukan reload deferred sesudahnya", () => {
+    getHandler("start")({ detail: { visit: { url: "/a", method: "post" } } });
+    getHandler("start")({
+      detail: { visit: { url: "/b", method: "get", deferredProps: true } },
+    });
+    getHandler("networkError")({ detail: {} });
+    toastMock.error.mock.calls[0][1].action.onClick();
+
+    expect(routerVisitMock).toHaveBeenCalledWith("/a", { method: "post" });
+  });
 });

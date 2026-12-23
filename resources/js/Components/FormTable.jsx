@@ -60,6 +60,8 @@ import {
   getFromLocalStorage,
   saveToLocalStorage,
 } from "@/lib/utils";
+import InputError from "@/Components/InputError";
+import { useFieldValidity, validateForm } from "@/lib/formValidation";
 
 import { Button } from "./ui/button";
 import { CSS } from "@dnd-kit/utilities";
@@ -449,6 +451,16 @@ const DiffFormTableItem = memo(function DiffFormTableItem({
   );
 });
 
+const FieldCell = ({ name, children }) => {
+  const { message, fieldProps } = useFieldValidity(name);
+  return (
+    <div {...fieldProps} className="has-[.custom-cell]:block! flex-wrap">
+      {children}
+      {message && <InputError message={message} className="w-full text-xs" />}
+    </div>
+  );
+};
+
 const FormTableItem = memo(function FormTableItem({
   index,
   columns,
@@ -525,7 +537,7 @@ const FormTableItem = memo(function FormTableItem({
       {columns &&
         columns.map((col) => {
           return (
-            <div key={col.name} className="has-[.custom-cell]:block!">
+            <FieldCell key={col.name} name={col.name}>
               <Cell
                 onToggleDialog={toggleDialog}
                 onCellKeyDown={cellOnKeyDown}
@@ -543,7 +555,7 @@ const FormTableItem = memo(function FormTableItem({
                 updateData={updateData}
                 className="rounded-none border-0 focus-visible:ring-offset-1 bg-background"
               />
-            </div>
+            </FieldCell>
           );
         })}
       <div className="flex items-center px-1 gap-x-1">
@@ -575,6 +587,18 @@ const FormTableItem = memo(function FormTableItem({
   );
 });
 
+/** Konfigurasi kolom yang rusak atau berbentuk lain dibuang; tanpa ini halaman gagal render (V-34). */
+const readColumnConfig = (key) => {
+  try {
+    const saved = getFromLocalStorage(key);
+    if (!saved || Array.isArray(saved)) return saved;
+  } catch (error) {
+    console.error("Discarding unreadable column config", key, error);
+  }
+  localStorage.removeItem(key);
+  return null;
+};
+
 const createHeaders = (key, headers, reset) => {
   const columnsMap = new Map(
     headers
@@ -590,13 +614,13 @@ const createHeaders = (key, headers, reset) => {
   if (reset) return Array.from(columnsMap.values());
 
   let finalColumns = [];
-  const columnsFromCookie = getFromLocalStorage(key);
+  const columnsFromCookie = readColumnConfig(key);
   if (!columnsFromCookie) {
     return Array.from(columnsMap.values());
   }
 
   columnsFromCookie.forEach((col) => {
-    const oriCol = columnsMap.get(col.name);
+    const oriCol = columnsMap.get(col?.name);
     if (!oriCol) return;
     oriCol.show =
       col.show || oriCol.required || col.locked || (oriCol.show ?? false);
@@ -1321,6 +1345,7 @@ export default memo(
               isDialog
               readOnly={effectiveReadOnly}
               disabled={disabled}
+              isLast={currentIndex >= _data.length - 1}
               index={currentIndex}
               item={currentRow}
               additionalData={currentAdditionalData}
@@ -1342,6 +1367,7 @@ export default memo(
         currentRowFieldCount,
         defaultRowFieldCount,
         disabled,
+        _data.length,
         keyItem,
         effectiveReadOnly,
         t,
@@ -1508,11 +1534,13 @@ export default memo(
             )}
           >
             <form
+              noValidate
               ref={formRef}
               onKeyDown={onKeyDown}
               onSubmit={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                if (!validateForm(e.currentTarget, t)) return;
                 if (submitable && currentIndex >= 0 && currentData) {
                   updateData(currentIndex, currentData);
                 }

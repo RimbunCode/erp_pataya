@@ -5,6 +5,7 @@ import { checkFileType, formatBytes } from "@/lib/utils";
 import { Button } from "@/Components/ui/button";
 import { FormCheckbox } from "@/Components/ui/checkbox";
 import { Input } from "@/Components/ui/input";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function FileItem({
   id,
@@ -14,6 +15,7 @@ function FileItem({
   name = null,
   isPublic = false,
 }) {
+  const { t } = useLaravelReactI18n();
   const [thumbnail] = useState(
     checkFileType("image/*", file.type) ? (
       <img
@@ -58,7 +60,7 @@ function FileItem({
               isPublic: val,
             });
           }}
-          label="Public"
+          label={t("core.form.upload_dialog.public")}
           className="mt-1 flex items-center gap-x-2 **:pointer-events-auto!"
         />
       </div>

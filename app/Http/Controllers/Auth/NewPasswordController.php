@@ -64,8 +64,9 @@ class NewPasswordController extends Controller {
             return redirect()->route('login')->with('status', __($status));
         }
 
+        // Email tak dikenal dijawab sama dengan token salah (V-14).
         throw ValidationException::withMessages([
-            'email' => [trans($status)],
+            'email' => [trans($status === Password::INVALID_USER ? Password::INVALID_TOKEN : $status)],
         ]);
     }
 }

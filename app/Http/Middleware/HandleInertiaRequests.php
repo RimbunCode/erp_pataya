@@ -7,7 +7,9 @@ use App\Models\Core\Country;
 use App\Models\User\User;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
 
@@ -37,6 +39,9 @@ class HandleInertiaRequests extends Middleware {
      * @return array<string, mixed>
      */
     public function share(Request $request): array {
+        // Butuh `crypto.subtle` (HTTPS atau localhost); di HTTP biasa klien Inertia akan gagal berpindah halaman (T-AUTH-6).
+        Inertia::encryptHistory($request->isSecure() || \in_array($request->getHost(), ['localhost', '127.0.0.1'], true));
+
         $isDebug    = config('app.debug');
         $flashKeys  = $request->session()->has('_flash') ? $request->session()->get('_flash')['old'] : [];
         $user       = $request->user();
@@ -55,6 +60,8 @@ class HandleInertiaRequests extends Middleware {
                 'user' => $sharedUser,
             ],
             'lang' => $request->cookie('lang') ?? 'en',
+            // Batas unggah efektif: PHP (upload_max_filesize, post_max_size) dan aturan 10 MB di `File::uploadFile`.
+            'uploadMaxBytes' => min(UploadedFile::getMaxFilesize(), 10240 * 1024),
             // Cabang yang tampil saat halaman dimuat: klien mengirimnya kembali (`X-Branch-Id`) pada permintaan ubah data.
             'activeBranchId' => fn () => $request->user() ? $request->session()->get('currentBranch') : null,
             'ziggy'          => fn () => [

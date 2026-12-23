@@ -51,6 +51,13 @@ const TOAST_TYPE = {
  * @returns {string}
  */
 const httpErrorMessage = (status, tf) => {
+  if (status === 413) {
+    return tf(
+      "core.form.upload_dialog.too_large_request",
+      "Unggahan melebihi batas server. Tidak ada yang tersimpan.",
+    );
+  }
+
   const fallback = HTTP_ERROR_FALLBACK[status];
   if (fallback) {
     return tf(`core.errors.http.${status}`, fallback);
@@ -265,7 +272,6 @@ export function setupInertiaToast({ t }) {
   };
 
   const offStart = router.on("start", (event) => {
-    lastVisit = event.detail.visit;
     if (!event.detail.visit?.deferredProps) {
       // Visit baru (bukan background reload deferred-props) — errors lama
       // sudah tidak relevan lagi, boleh toast lagi jika submit ini gagal.
@@ -276,6 +282,8 @@ export function setupInertiaToast({ t }) {
       // reload ini tidak boleh memunculkan loading/sukses kedua (toast "Berhasil" ganda).
       return;
     }
+    // Sesudah cek deferred: "Coba lagi" harus mengulang visit pengguna, bukan reload latar.
+    lastVisit = event.detail.visit;
     clearTimer();
     timer = setTimeout(() => {
       toastId = settle(TOAST_TYPE.DEFAULT, t("core.toast.loading"), {

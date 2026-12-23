@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render as rtlRender, screen } from "@testing-library/react";
+import { act, render as rtlRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -180,5 +181,41 @@ describe("DatetimePicker — label kalender mengikuti bahasa aplikasi", () => {
     expect(
       screen.queryByRole("button", { name: "Now" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("DatetimePicker: tanggal ketikan tersimpan tanpa Enter (T-ASSET-8)", () => {
+  function Harness({ onChange }) {
+    const [value, setValue] = useState(null);
+    return (
+      <>
+        {/* callback inline: identitas berubah tiap render, seperti di form asli */}
+        <DatetimePicker
+          type="date"
+          value={value}
+          onValueChange={(v) => {
+            setValue(v);
+            onChange(v);
+          }}
+        />
+        <button type="button">luar</button>
+      </>
+    );
+  }
+
+  it.each([
+    ["klik di luar", (user) => user.click(screen.getByText("luar"))],
+    ["Tab", (user) => user.tab()],
+  ])("%s", async (_, leave) => {
+    const user = userEvent.setup({ delay: null });
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+
+    await user.click(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "2026-12-01");
+    await leave(user);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-01");
   });
 });

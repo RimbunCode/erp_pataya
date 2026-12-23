@@ -13,6 +13,34 @@ import { useIsDirtyForm } from "./useIsDirtyForm";
 
 const DRAFT_AUTOSAVE_DEBOUNCE_MS = 600;
 
+const isPlainObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** Draf di localStorage bisa rusak atau dari versi lama; yang tak terbaca dibuang agar halaman tetap tampil (V-34). */
+const readDraft = (key) => {
+  try {
+    const draft = getFromLocalStorage(key);
+    if (!draft || isPlainObject(draft)) return draft;
+  } catch (error) {
+    console.error("Discarding unreadable draft", key, error);
+  }
+  removeFromLocalStorage(key);
+  return null;
+};
+
+/** Draf ditimpakan di atas data awal; field yang seharusnya array tidak boleh berubah bentuk (V-34). */
+const mergeDraft = (initialData, draft) => {
+  const merged = { ...initialData, ...draft };
+  Object.entries(initialData ?? {}).forEach(([field, initial]) => {
+    if (Array.isArray(initial)) {
+      merged[field] = Array.isArray(merged[field])
+        ? merged[field].filter((row) => row !== null)
+        : initial;
+    }
+  });
+  return merged;
+};
+
 export const useAlertDraftForm = create((set) => ({
   showAlert: false,
   setShowAlert: (value) => set({ showAlert: value }),
@@ -56,6 +84,9 @@ export const useDraftForm = (
     setKeepDraftOnClean,
   } = useIsDirtyForm();
   const skipSaveRef = useRef(false);
+  // Kunci selama request ubah data berjalan agar klik ganda tidak membuat dua dokumen (P-1). Diambil di `onStart` (sinkron),
+  // jadi visit yang dibatalkan `onBefore` tidak meninggalkan kunci.
+  const inFlightRef = useRef(false);
   const skipRemovalRef = useRef(false);
   const checkedDraftKeyRef = useRef(null);
   const autosaveTimeoutRef = useRef(null);
@@ -77,6 +108,8 @@ export const useDraftForm = (
     ...form
   } = useForm(initialData ?? {});
   const dataRef = useRef(form.data);
+  const initialDataRef = useRef(initialData);
+  initialDataRef.current = initialData;
   const resetRef = useRef(form.reset);
   const setDataRef = useRef(form.setData);
   // pastikan alert draft tidak tersisa saat unmount
@@ -217,7 +250,7 @@ export const useDraftForm = (
 
   const loadDraft = useCallback(() => {
     if (!key) return;
-    const dataCookie = getFromLocalStorage(key);
+    const dataCookie = readDraft(key);
     if (!dataCookie || isDeepEmpty(dataCookie)) return;
     setCancel(() => {
       setShowAlert(false);
@@ -225,7 +258,7 @@ export const useDraftForm = (
       removeFromLocalStorage(key);
     });
     setContinue(() => {
-      setDataRef.current?.(dataCookie);
+      setDataRef.current?.(mergeDraft(initialDataRef.current, dataCookie));
       removeFromLocalStorage(key);
       setShowAlert(false);
       onContinueDraft?.();
@@ -261,6 +294,7 @@ export const useDraftForm = (
         replace: true,
         ...options,
         onSuccess: (e) => {
+          inFlightRef.current = false;
           setShowAlert(false); // pastikan alert unfinished ditutup saat sukses submit
           if (!isDialog) {
             // `form.setDefaults(object)` di Inertia v2.3.18 itu MERGE, bukan
@@ -312,6 +346,7 @@ export const useDraftForm = (
           if (options?.onBefore) options.onBefore(e);
         },
         onError: (errors) => {
+          inFlightRef.current = false;
           // jangan biarkan alert unfinished menggantung pada error
           setShowAlert(false);
           skipSaveRef.current = false; // aktifkan kembali autosave jika gagal
@@ -319,6 +354,14 @@ export const useDraftForm = (
             flushDraftSave();
           }
           if (options?.onError) options.onError(errors);
+        },
+        onStart: (visit) => {
+          inFlightRef.current = true;
+          options?.onStart?.(visit);
+        },
+        onFinish: (visit) => {
+          inFlightRef.current = false;
+          options?.onFinish?.(visit);
         },
       };
     },
@@ -338,6 +381,7 @@ export const useDraftForm = (
     ...form,
     key,
     submit(method, url, options) {
+      if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
       submitForm(method, url, getOptions(options));
@@ -348,16 +392,19 @@ export const useDraftForm = (
       getForm(url, getOptions(options));
     },
     patch(url, options) {
+      if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
       patchForm(url, getOptions(options));
     },
     post(url, options) {
+      if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
       postForm(url, getOptions(options));
     },
     put(url, options) {
+      if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
       putForm(url, getOptions(options));
