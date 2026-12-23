@@ -13,7 +13,7 @@ import { formatNumber, formatTyping, normalizeSign } from "./formatNumber";
 import { cleanNumber } from "./cleanNumber";
 import { parseNumberFormat } from "./parseNumberFormat";
 import { resolveCurrencyInput, useCurrency } from "./useCurrency";
-import { fetchExchangeRate } from "./fetchExchangeRate";
+import { fetchCompanyRate, fetchExchangeRate } from "./fetchExchangeRate";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -212,7 +212,7 @@ const countDigits = (str) => {
  * @param {string} [props.prefix] teks di depan; menang atas symbol currency
  * @param {string} [props.suffix] teks di belakang
  * @param {"default"|string} [props.currencyCode] kode currency untuk menarik symbol; `"default"` memakai preference default
- * @param {boolean} [props.enableExchangeRate] aktifkan fetch exchange rate otomatis dari Frankfurter API; default `false`
+ * @param {boolean} [props.enableExchangeRate] aktifkan fetch exchange rate otomatis (tabel kurs perusahaan, cadangan Frankfurter); default `false`
  * @param {(result: { rate: number, base: string, quote: string, date: string|null } | null) => void} [props.onExchangeRate] callback hasil exchange rate; `{ rate: 1 }` bila currency sama dengan default, `null` bila error
  * @param {import('react').Ref<HTMLInputElement>} ref ref yang diteruskan ke elemen `<input>`
  * @returns {import('react').ReactElement}
@@ -411,7 +411,10 @@ export default forwardRef(function NumberInput(
       return;
     }
 
-    const promise = fetchExchangeRate(baseCode, { quote: quoteCode });
+    // Tabel kurs perusahaan lebih dulu; Frankfurter hanya cadangan bila pasangan itu belum ada di tabel.
+    const promise = fetchCompanyRate(baseCode).then(
+      (company) => company ?? fetchExchangeRate(baseCode, { quote: quoteCode }),
+    );
 
     toast.promise(promise, {
       loading: tRef.current("core.toast.exchange_rate.loading", {
