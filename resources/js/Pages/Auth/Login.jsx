@@ -11,6 +11,7 @@ import { FormCheckbox } from "@/Components/ui/checkbox";
 import GuestLayout from "@/Layouts/GuestLayout";
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
+import PasswordInput from "@/Components/PasswordInput";
 import Link from "@/Components/Link";
 import React from "react";
 import { RiErrorWarningFill } from "@remixicon/react";
@@ -105,9 +106,8 @@ export default function Login({ errors }) {
                     t("auth.login.password")
                   )}
                 </Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   name="password"
                   autoComplete="password"
                   value={data.password}
