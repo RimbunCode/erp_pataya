@@ -7,6 +7,7 @@ export default function Index() {
 
   return (
     <DataTable2
+      primaryKey="code"
       templateItem={({ dataRow }) => (
         <Link
           as="button"

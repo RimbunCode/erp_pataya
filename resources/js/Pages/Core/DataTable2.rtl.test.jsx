@@ -163,11 +163,14 @@ vi.mock("@/Components/Table/Table2", async () => {
             trigger-options-changed
           </button>
           {props.data?.map((row) => (
-            <div key={row.id} data-testid={`row-${row.id}`}>
+            <div
+              key={row.id ?? row.code}
+              data-testid={`row-${row.id ?? row.code}`}
+            >
               {props.selectable && props.isRowSelectable?.(row) !== false && (
                 <input
                   type="checkbox"
-                  aria-label={`check-${row.id}`}
+                  aria-label={`check-${row.id ?? row.code}`}
                   checked={props.selection?.isSelected(row) ?? false}
                   onChange={(e) =>
                     props.selection?.toggle(row, e.target.checked)
@@ -948,6 +951,25 @@ describe("DataTable2", () => {
           screen.queryByText("TR:core.datatable.delete_selected"),
         ).not.toBeInTheDocument(),
       );
+    });
+
+    it("primaryKey selain id: hanya baris yang dicentang terpilih dan kuncinya yang dikirim", async () => {
+      const user = userEvent.setup({ delay: null });
+      const rows = [
+        { code: "ID", name: "Indonesia" },
+        { code: "QZ", name: "Uji" },
+      ];
+      setPage({ bulkDestroy: true, data: { ...baseData, data: rows } });
+      await renderDataTable2(<DataTable2 primaryKey="code" />);
+      await checkRows(user, "ID");
+      expect(screen.getByRole("checkbox", { name: "check-ID" })).toBeChecked();
+      expect(
+        screen.getByRole("checkbox", { name: "check-QZ" }),
+      ).not.toBeChecked();
+
+      await user.click(screen.getByRole("button", { name: bulkDeleteName(1) }));
+      await user.click(confirmButton());
+      expect(routerDelete.mock.calls[0][1].data).toEqual({ ids: ["ID"] });
     });
 
     it("hapus massal dengan usePasswordConfirmationForDelete mengirim password", async () => {

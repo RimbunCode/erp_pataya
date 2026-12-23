@@ -247,6 +247,7 @@ export function classifyOptionsChange(
  * (aksi hapus bawaan selalu ditambahkan di akhir kecuali `hideDeleteAction`)
  * @property {boolean} selectable default true; false = tanpa checkbox & bulk bar
  * @property {boolean} hideDeleteAction default false; true = tanpa aksi hapus bawaan
+ * @property {string} primaryKey kolom kunci baris, default `id` (negara dan mata uang memakai `code`)
  * @property {TemplateItemCallback} templateItem akan ditampilkan saat mode mobile
  * @property {string} title
  * @property {AddButtonProps} addButton
@@ -264,6 +265,7 @@ export default memo(
       rowActions = EMPTY_ROW_ACTIONS,
       selectable = true,
       hideDeleteAction = false,
+      primaryKey = "id",
       templateItem,
       usePasswordConfirmationForDelete,
       forceCanCreate,
@@ -873,7 +875,10 @@ export default memo(
     // Seleksi dikosongkan saat halaman/filter/sort/group berubah (`options`)
     // atau data server dimuat ulang (`treeVersion`, mis. setelah hapus).
     const selectionResetKey = `${treeVersion}|${JSON.stringify(options)}`;
-    const selection = useRowSelection({ resetKey: selectionResetKey });
+    const selection = useRowSelection({
+      resetKey: selectionResetKey,
+      primaryKey,
+    });
     // Mode pilih mobile: aktif via long-press kartu / item "Pilih" di menu header;
     // berakhir saat seleksi turun dari >0 ke 0 (masuk via menu tanpa centang
     // tetap aktif) atau saat "Batal pilih".
@@ -912,7 +917,7 @@ export default memo(
           label: t("core.datatable.delete"),
           bulkDestroy,
           onSingle: (row) =>
-            deleteItem(`${plural}.destroy`, row.id, {
+            deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
             }),
           onBulk: (rows) =>
@@ -929,6 +934,7 @@ export default memo(
         bulkDestroy,
         deleteItem,
         plural,
+        primaryKey,
         usePasswordConfirmationForDelete,
       ],
     );
@@ -1001,7 +1007,7 @@ export default memo(
     const submitBulkDelete = (password) => {
       router.delete(window.route(`${plural}.destroyMany`), {
         data: {
-          ids: bulkDeleteState.rows.map((row) => row.id),
+          ids: bulkDeleteState.rows.map((row) => row[primaryKey]),
           ...(usePasswordConfirmationForDelete ? { password } : {}),
         },
         preserveScroll: true,
@@ -1043,7 +1049,7 @@ export default memo(
           // (memicu setState store DeleteDialog selama render).
           // @deprecated: hapus kini lewat menu ⋯ kartu / bulk bar.
           deleteItem: () =>
-            deleteItem(`${plural}.destroy`, row.id, {
+            deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
             }),
         });
@@ -1095,7 +1101,7 @@ export default memo(
       if (!item) return null;
       return (
         <MobileRowShell
-          key={row.id}
+          key={row[primaryKey]}
           selectionMode={selectable && selectionMode && isRowSelectable(row)}
           checked={selection.isSelected(row)}
           onToggle={(checked) => selection.toggle(row, checked)}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 /**
  * State seleksi baris lintas halaman/mode (desktop & mobile).
  *
- * Kunci Map = `row.id` apa adanya (ULID string atau number, tanpa coercion),
+ * Kunci Map = `row[primaryKey]` (bawaan `id`) apa adanya (ULID string atau number, tanpa coercion),
  * sehingga id "1" dan 1 dianggap berbeda. Objek baris terbaru selalu disimpan
  * agar `rows` tidak basi saat data dimuat ulang.
  *
@@ -12,41 +12,51 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  * Seleksi dikosongkan saat `resetKey` berubah (selain render pertama).
  * @param root0
  * @param root0.resetKey
+ * @param root0.primaryKey
  */
-export default function useRowSelection({ resetKey } = {}) {
+export default function useRowSelection({ resetKey, primaryKey = "id" } = {}) {
   const [selected, setSelected] = useState(() => new Map());
 
-  const toggle = useCallback((row, checked) => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (checked) {
-        next.set(row.id, row);
-      } else {
-        next.delete(row.id);
-      }
-      return next;
-    });
-  }, []);
-
-  const setMany = useCallback((rows, checked) => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      for (const row of rows) {
+  const toggle = useCallback(
+    (row, checked) => {
+      setSelected((prev) => {
+        const next = new Map(prev);
         if (checked) {
-          next.set(row.id, row);
+          next.set(row[primaryKey], row);
         } else {
-          next.delete(row.id);
+          next.delete(row[primaryKey]);
         }
-      }
-      return next;
-    });
-  }, []);
+        return next;
+      });
+    },
+    [primaryKey],
+  );
+
+  const setMany = useCallback(
+    (rows, checked) => {
+      setSelected((prev) => {
+        const next = new Map(prev);
+        for (const row of rows) {
+          if (checked) {
+            next.set(row[primaryKey], row);
+          } else {
+            next.delete(row[primaryKey]);
+          }
+        }
+        return next;
+      });
+    },
+    [primaryKey],
+  );
 
   const clear = useCallback(() => {
     setSelected((prev) => (prev.size === 0 ? prev : new Map()));
   }, []);
 
-  const isSelected = useCallback((row) => selected.has(row.id), [selected]);
+  const isSelected = useCallback(
+    (row) => selected.has(row[primaryKey]),
+    [selected, primaryKey],
+  );
 
   const rows = useMemo(() => Array.from(selected.values()), [selected]);
 
