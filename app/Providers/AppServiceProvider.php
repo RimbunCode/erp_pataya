@@ -13,6 +13,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Asset\Accounting\AssetBranchSource;
 use App\Services\Asset\Accounting\AssetValueAdjustmentPanelSource;
 use App\Services\Core\HaveTransactionsSyncService;
+use App\Services\Core\LabelledValidator;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PaymentEntryPanelSource;
 use App\Services\Finances\Accounting\PurchaseInvoicePanelSource;
@@ -33,9 +34,11 @@ use App\Services\Inventory\Accounting\StockEntryPanelSource;
 use App\Services\Purchase\Accounting\PurchaseReceiptPanelSource;
 use App\Services\Sales\Accounting\SalesInvoicePanelSource;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -88,6 +91,8 @@ class AppServiceProvider extends ServiceProvider {
      */
     public function boot(): void {
         Vite::prefetch(concurrency: 3);
+
+        Validator::resolver(fn (Translator $translator, array $data, array $rules, array $messages, array $attributes): LabelledValidator => new LabelledValidator($translator, $data, $rules, $messages, $attributes));
 
         // Pembatas sendiri untuk pemeriksaan pra-penutupan periode (Finance Fase 6, Task 5): kunci per pengguna dengan
         // awalan tersendiri, sehingga tidak berbagi hitungan dengan rute lain yang memakai `throttle:N,M` tanpa nama.
