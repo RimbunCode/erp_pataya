@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Core\Branch;
 use App\Models\Sales\Customer;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -51,7 +52,7 @@ class BranchRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'code'                  => ['required', 'string', 'max:255'],
+            'code'                  => ['required', 'string', 'max:255', Rule::unique(Branch::class, 'code')->whereNull('branchable_id')->withoutTrashed()->ignore($this->route('branch'))],
             'name'                  => ['required', 'string', 'max:255'],
             'branchable_type'       => ['nullable', 'string', 'max:255'],
             'branchable_id'         => ['nullable', 'string', 'max:255'],

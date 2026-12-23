@@ -42,6 +42,13 @@ class AssetCategory extends Model {
         ];
     }
 
+    /**
+     * Kategori yang masih dipakai aset (termasuk aset terhapus lunak) tidak boleh dihapus.
+     */
+    public function canDelete(): bool {
+        return ! Asset::withTrashed()->where('asset_category_id', $this->id)->exists();
+    }
+
     public function accounts(): HasMany {
         return $this->hasMany(AssetCategoryAccount::class);
     }

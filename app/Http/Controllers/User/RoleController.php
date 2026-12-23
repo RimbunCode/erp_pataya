@@ -54,7 +54,7 @@ class RoleController extends Controller {
             'is_disabled' => $data['is_disabled'] ?? false,
         ]);
 
-        $this->updatePermissions($role, $data['rules']);
+        $this->updatePermissions($role, $data['rules'] ?? []);
 
         DB::commit();
 
@@ -172,7 +172,7 @@ class RoleController extends Controller {
             'is_disabled' => $data['is_disabled'] ?? false,
         ]);
 
-        $this->updatePermissions($role, $data['rules']);
+        $this->updatePermissions($role, $data['rules'] ?? []);
 
         DB::commit();
 

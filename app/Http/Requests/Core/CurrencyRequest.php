@@ -6,6 +6,8 @@ use App\Http\Requests\BaseFormRequest;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class CurrencyRequest extends BaseFormRequest {
+    protected bool $tagsBranch = false;
+
     public function authorize(): bool {
         return true;
     }

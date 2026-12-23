@@ -3,11 +3,27 @@
 namespace App\Http\Requests\Helpdesk;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use Illuminate\Validation\Rule;
 
 class TicketRequest extends BaseFormRequest {
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        $html = $this->input('content');
+        if (\is_array($html)) {
+            $this->merge(['content' => null]);
+        } elseif (\is_string($html) && $html !== '') {
+            $this->merge(['content' => app(HTMLSanitizerService::class)->sanitize($html)->sanitizedHTML]);
+        }
+
+        $contentJson = $this->input('content_json');
+        if (\is_string($contentJson) && $contentJson !== '') {
+            $decoded = json_decode($contentJson, true);
+            $this->merge(['content_json' => \is_array($decoded) ? $decoded : null]);
+        }
     }
 
     public function rules(): array {
@@ -23,6 +39,8 @@ class TicketRequest extends BaseFormRequest {
             'start_date'     => ['required', 'date'],
             'due_date'       => ['nullable', 'date'],
             'end_date'       => ['nullable', 'date'],
+            'content'        => ['nullable', 'string'],
+            'content_json'   => ['nullable', 'array'],
         ];
     }
 }

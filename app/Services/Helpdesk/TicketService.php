@@ -5,6 +5,7 @@ namespace App\Services\Helpdesk;
 use App\Models\Core\FormatingSeries;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 
 class TicketService {
@@ -31,7 +32,7 @@ class TicketService {
             $data['progress'] = 100;
         }
 
-        $ticket = Ticket::create($data);
+        $ticket = Ticket::create(Arr::except($data, ['content', 'content_json']));
 
         TicketResponse::create([
             'ticket_id'      => $ticket->id,
@@ -45,15 +46,15 @@ class TicketService {
             'progress'       => $ticket->progress,
             'start_date'     => $ticket->start_date,
             'due_date'       => $ticket->due_date,
-            'content'        => null,
-            'content_json'   => null,
+            'content'        => $data['content'] ?? null,
+            'content_json'   => $data['content_json'] ?? null,
         ]);
 
         return $ticket;
     }
 
     public function update(Ticket $ticket, array $data): Ticket {
-        $data = [...$data, ...$this->assigneeAttributes($data)];
+        $data = Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']);
 
         $ticket->fillForUpdate($data);
 

@@ -6,6 +6,8 @@ use App\Http\Requests\BaseFormRequest;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class CountryRequest extends BaseFormRequest {
+    protected bool $tagsBranch = false;
+
     public function authorize(): bool {
         return true;
     }
