@@ -98,6 +98,8 @@ return [
             'branch' => 'Ini akan tersarang lebih dalam dari :max level. Pertimbangkan untuk menyederhanakan.',
         ],
         'operator' => [
+            'and'                 => 'dan',
+            'or'                  => 'atau',
             'set'                 => 'Diisi',
             '!set'                => 'Tidak Diisi',
             '='                   => 'Sama Dengan',

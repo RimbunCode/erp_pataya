@@ -321,7 +321,9 @@ function Form() {
           <div className="grid [&>div]:px-3 gap-x-1 grid-cols-[auto_1fr_auto] text-sm [&>div>*]:px-1h max-w-full w-full overflow-x-auto [&>div>*]:h-full [&>div>*]:items-center [&>div>*]:flex [&>div>*]:justify-center [&>div>*]:py-2 [&>div>*:not(:last-child)]:border-0">
             <div className="grid grid-cols-subgrid col-span-full items-center rounded-md bg-muted [&>div]:font-bold [&>div]:text-sm lg:[&>div]:text-base">
               <div className="pr-2! pl-2! justify-start! text-left">No.</div>
-              <div className="justify-start! text-left">Rows per Page</div>
+              <div className="justify-start! text-left">
+                {t("core.common.rows_per_page")}
+              </div>
               <div className="text-center">Default</div>
             </div>
             {data?.per_page_options &&
@@ -443,7 +445,9 @@ export default function Company({ company }) {
                       </Button>
                     </DialogTrigger>
                   </TooltipTrigger>
-                  <TooltipContent align="center">Upload</TooltipContent>
+                  <TooltipContent align="center">
+                    {t("core.common.upload")}
+                  </TooltipContent>
                 </Tooltip>
                 {company.company_image && (
                   <Tooltip>
@@ -463,7 +467,9 @@ export default function Company({ company }) {
                         <Trash2Icon className="size-5!" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent align="center">Remove</TooltipContent>
+                    <TooltipContent align="center">
+                      {t("core.common.remove_image")}
+                    </TooltipContent>
                   </Tooltip>
                 )}
               </div>

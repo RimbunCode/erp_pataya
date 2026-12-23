@@ -8,7 +8,7 @@ return [
         'quantity' => 'Total Qty',
         'return'   => ['title' => 'Info Retur Pengiriman'],
     ],
-    'title'                            => 'Delivery Notes',
+    'title'                            => 'Delivery Note',
     'add'                              => 'Delivery Note Baru',
     'new'                              => 'Delivery Note Baru',
     'items'                            => 'Item',

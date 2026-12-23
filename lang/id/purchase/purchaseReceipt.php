@@ -8,7 +8,7 @@ return [
         'date'     => 'Tanggal',
         'quantity' => 'Total Qty',
     ],
-    'title'                  => 'Purchase Receipts',
+    'title'                  => 'Purchase Receipt',
     'add'                    => 'Purchase Receipt Baru',
     'supplier'               => 'Pemasok',
     'new'                    => 'Purchase Receipt Baru',

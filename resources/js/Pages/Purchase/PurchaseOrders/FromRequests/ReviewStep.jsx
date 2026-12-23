@@ -10,6 +10,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/Components/ui/alert";
+import { formatNumber } from "@/lib/numberFormat";
 import { EMPTY_TAX_RULE_VERSIONS } from "@/lib/taxRules";
 import { calculatePurchaseOrderAmounts } from "../purchaseOrderAmounts";
 import { formatWarningQuantity, getQuantityWarnings } from "./allocationState";
@@ -32,6 +33,7 @@ export default function ReviewStep({
 }) {
   const taxRuleVersions =
     usePage().props?.taxRuleVersions ?? EMPTY_TAX_RULE_VERSIONS;
+  const numberFormat = usePage().props?.preferences?.default_number_format;
   const { t } = useLaravelReactI18n();
   const [pending, setPending] = useState(false);
   const [serverErrors, setServerErrors] = useState({});
@@ -191,7 +193,11 @@ export default function ReviewStep({
                     {t("purchase.purchaseOrder.columns.total")}
                   </dt>
                   <dd className="font-semibold">
-                    {currency} {total.amount.toLocaleString()}
+                    {currency}{" "}
+                    {formatNumber(total.amount, {
+                      full: true,
+                      numberFormat,
+                    })}
                   </dd>
                 </div>
               </dl>

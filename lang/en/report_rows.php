@@ -76,6 +76,7 @@ return [
     'purchase_invoice' => [
         'title'   => 'Purchase Invoice Report',
         'columns' => [
+            'code'                => 'Invoice Number',
             'supplier_invoice'    => 'Supplier Invoice No.',
             'transaction_date'    => 'Invoice Date',
             'supplier_name'       => 'Supplier',
@@ -125,6 +126,7 @@ return [
         'title'   => 'Team Member Report',
         'columns' => [
             'transaction_date' => 'Activity Date',
+            'pic_name'         => 'PIC',
             'pic_label'        => 'PIC',
             'code'             => 'Job Code',
             'asset_name'       => 'Asset',

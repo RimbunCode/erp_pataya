@@ -25,7 +25,8 @@ import userEvent from "@testing-library/user-event";
 // Show.jsx sendiri berperilaku benar.
 // ============================================================================
 
-const stableT = (key) => key;
+const stableT = (key, values) =>
+  values?.count !== undefined ? `${values.count} ${key}` : key;
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT }),
 }));
@@ -115,7 +116,7 @@ describe("Show (SalesOrders)", () => {
       expect(screen.getByTestId("stub-form")).toBeInTheDocument();
       // controls() mengembalikan undefined ketika !salesOrder?.submitted_at
       expect(
-        screen.queryByRole("button", { name: "Mark Done" }),
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
       ).not.toBeInTheDocument();
     });
 
@@ -127,7 +128,7 @@ describe("Show (SalesOrders)", () => {
         JSON.stringify({ isCreate: false, disabled: false }),
       );
       expect(
-        screen.queryByRole("button", { name: "Mark Done" }),
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
       ).not.toBeInTheDocument();
     });
 
@@ -182,7 +183,7 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      expect(screen.getByText("+5 Over")).toBeInTheDocument();
+      expect(screen.getByText("+5 core.reconcile.over")).toBeInTheDocument();
     });
 
     it("delta < 0 menampilkan 'N Under'", () => {
@@ -199,10 +200,10 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      expect(screen.getByText("-6 Under")).toBeInTheDocument();
+      expect(screen.getByText("-6 core.reconcile.under")).toBeInTheDocument();
     });
 
-    it("delta === 0 menampilkan 'Match'", () => {
+    it("delta === 0 menampilkan 'core.reconcile.match'", () => {
       const salesOrder = baseSalesOrder({
         items: [
           {
@@ -217,7 +218,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       // Dua kolom (deliver & bill) sama-sama Match untuk item ini.
-      expect(screen.getAllByText("Match")).toHaveLength(2);
+      expect(screen.getAllByText("core.reconcile.match")).toHaveLength(2);
     });
 
     it("delivered_quantity/billed_quantity null diperlakukan sebagai 0 (bukan crash / render null)", () => {
@@ -235,7 +236,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       // delta = 0 - 3 = -3 -> Under, bukan null/undefined (jadi tetap render badge)
-      expect(screen.getAllByText("-3 Under")).toHaveLength(2);
+      expect(screen.getAllByText("-3 core.reconcile.under")).toHaveLength(2);
     });
 
     // Spec sales-order-asset-in-items-column: `items` berisi baris biasa dan baris asset.
@@ -262,7 +263,7 @@ describe("Show (SalesOrders)", () => {
 
       expect(screen.getByText("Barang Biasa")).toBeInTheDocument();
       expect(screen.getByText("Unit Aset")).toBeInTheDocument();
-      expect(screen.getByText("-1 Under")).toBeInTheDocument();
+      expect(screen.getByText("-1 core.reconcile.under")).toBeInTheDocument();
     });
 
     it("dokumen yang hanya punya baris aset tetap menampilkan ItemsQtyTable", () => {
@@ -303,7 +304,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       expect(
-        screen.getByRole("button", { name: "Sync Items" }),
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
     });
 
@@ -318,7 +319,9 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       expect(screen.queryByText("Barang E")).not.toBeInTheDocument();
-      expect(screen.queryByText("Qty SO")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.qty_so"),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -336,10 +339,10 @@ describe("Show (SalesOrders)", () => {
     // salesOrder.submitted_at (di baseSalesOrder) juga membuat ItemsQtyTable
     // ikut dirender berdampingan dengan RentalDurationTable -- kalau item
     // yang sama muncul di keduanya (nama sama), query harus di-scope ke
-    // tabel rental saja (dicari lewat header "Durasi (hari)") supaya tidak
+    // tabel rental saja (dicari lewat header "core.reconcile.duration_days") supaya tidak
     // "Found multiple elements".
     function getRentalTable() {
-      return screen.getByText("Durasi (hari)").closest("table");
+      return screen.getByText("core.reconcile.duration_days").closest("table");
     }
 
     it("baris asset di items tampil di RentalDurationTable (SO rent berisi aset)", () => {
@@ -356,7 +359,9 @@ describe("Show (SalesOrders)", () => {
 
       const rentalTable = within(getRentalTable());
       expect(rentalTable.getByText("Unit Sewa Aset")).toBeInTheDocument();
-      expect(rentalTable.getByText("Berjalan")).toBeInTheDocument();
+      expect(
+        rentalTable.getByText("core.reconcile.running"),
+      ).toBeInTheDocument();
     });
 
     it("tidak is_rent: RentalDurationTable tidak dirender", () => {
@@ -369,17 +374,21 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      expect(screen.queryByText("Durasi (hari)")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.duration_days"),
+      ).not.toBeInTheDocument();
     });
 
     it("items kosong: RentalDurationTable tidak merender apa pun", () => {
       const salesOrder = rentSalesOrder({ items: [], rental_durations: {} });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      expect(screen.queryByText("Durasi (hari)")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.duration_days"),
+      ).not.toBeInTheDocument();
     });
 
-    it("status running: menghitung totalDays dari sum segments.duration_days dan label 'Berjalan' warna biru", () => {
+    it("status running: menghitung totalDays dari sum segments.duration_days dan label 'core.reconcile.running' warna biru", () => {
       const salesOrder = rentSalesOrder({
         items: [{ id: 1, item_name: "Unit Sewa A" }],
         rental_durations: {
@@ -394,12 +403,12 @@ describe("Show (SalesOrders)", () => {
       const table = within(getRentalTable());
       expect(table.getByText("Unit Sewa A")).toBeInTheDocument();
       expect(table.getByText("7")).toBeInTheDocument();
-      const badge = table.getByText("Berjalan");
+      const badge = table.getByText("core.reconcile.running");
       expect(badge).toBeInTheDocument();
       expect(badge).toHaveClass("text-blue-600");
     });
 
-    it("status completed: label 'Selesai' warna hijau", () => {
+    it("status completed: label 'core.reconcile.completed' warna hijau", () => {
       const salesOrder = rentSalesOrder({
         items: [{ id: 2, item_name: "Unit Sewa B" }],
         rental_durations: {
@@ -408,11 +417,11 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      const badge = screen.getByText("Selesai");
+      const badge = screen.getByText("core.reconcile.completed");
       expect(badge).toHaveClass("text-green-600");
     });
 
-    it("status partially_completed: label 'Sebagian Selesai' warna amber", () => {
+    it("status partially_completed: label 'core.reconcile.partially_completed' warna amber", () => {
       const salesOrder = rentSalesOrder({
         items: [{ id: 3, item_name: "Unit Sewa C" }],
         rental_durations: {
@@ -424,7 +433,7 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      const badge = screen.getByText("Sebagian Selesai");
+      const badge = screen.getByText("core.reconcile.partially_completed");
       expect(badge).toHaveClass("text-amber-600");
       expect(screen.getByText("3")).toBeInTheDocument();
     });
@@ -441,9 +450,15 @@ describe("Show (SalesOrders)", () => {
       const table = within(getRentalTable());
       expect(table.getByText("Unit Sewa D")).toBeInTheDocument();
       expect(table.getByText("5")).toBeInTheDocument();
-      expect(table.queryByText("Berjalan")).not.toBeInTheDocument();
-      expect(table.queryByText("Selesai")).not.toBeInTheDocument();
-      expect(table.queryByText("Sebagian Selesai")).not.toBeInTheDocument();
+      expect(
+        table.queryByText("core.reconcile.running"),
+      ).not.toBeInTheDocument();
+      expect(
+        table.queryByText("core.reconcile.completed"),
+      ).not.toBeInTheDocument();
+      expect(
+        table.queryByText("core.reconcile.partially_completed"),
+      ).not.toBeInTheDocument();
     });
 
     it("item tanpa entry duration di rental_durations di-skip (baris tidak dirender)", () => {
@@ -508,10 +523,10 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       expect(
-        screen.queryByRole("button", { name: "Sync Items" }),
+        screen.queryByRole("button", { name: "core.reconcile.sync_items" }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Mark Done" }),
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
       ).toBeInTheDocument();
     });
 
@@ -530,7 +545,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       expect(
-        screen.getByRole("button", { name: "Sync Items" }),
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
     });
 
@@ -630,13 +645,15 @@ describe("Show (SalesOrders)", () => {
         <Show salesOrder={mismatchSalesOrder()} defaultData={{}} flash={{}} />,
       );
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      // "Sync Items" muncul 3x (tombol header, judul dialog, tombol konfirmasi)
+      // "core.reconcile.sync_items" muncul 3x (tombol header, judul dialog, tombol konfirmasi)
       // -- verifikasi judul dialog spesifik lewat role heading.
       expect(
-        screen.getByRole("heading", { name: "Sync Items" }),
+        screen.getByRole("heading", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
       // ItemsQtyTable direplikasi di dalam dialog -- nama item juga muncul di sana
       expect(screen.getAllByText("Barang Mismatch").length).toBeGreaterThan(0);
@@ -648,8 +665,12 @@ describe("Show (SalesOrders)", () => {
         <Show salesOrder={mismatchSalesOrder()} defaultData={{}} flash={{}} />,
       );
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
-      await user.click(screen.getByRole("button", { name: "Batal" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.cancel" }),
+      );
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(routerPost).not.toHaveBeenCalled();
@@ -663,12 +684,16 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = mismatchSalesOrder({ id: 77 });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
-      // Ada 2 tombol "Sync Items" saat dialog terbuka (header controls +
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
+      // Ada 2 tombol "core.reconcile.sync_items" saat dialog terbuka (header controls +
       // tombol konfirmasi footer) -- ambil tombol di dalam dialog.
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Sync Items" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.sync_items",
+        }),
       );
 
       expect(routerPost).toHaveBeenCalledTimes(1);
@@ -688,11 +713,13 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = baseSalesOrder({ status: "draft" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
       expect(
-        screen.getByText(/Validasi bahwa qty delivered/),
+        screen.getByText(/core\.reconcile\.done_so_description/),
       ).toBeInTheDocument();
     });
 
@@ -704,10 +731,14 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = baseSalesOrder({ id: 12, status: "draft" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(routerPost).toHaveBeenCalledTimes(1);
@@ -729,15 +760,21 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = baseSalesOrder({ id: 1, status: "draft" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(screen.getByText("Barang X")).toBeInTheDocument();
-      expect(screen.getByText(/Delivered 3/)).toBeInTheDocument();
-      expect(screen.getByText(/Billed 5/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/core\.reconcile\.delivered 3/),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/core\.reconcile\.billed 5/)).toBeInTheDocument();
       // Dialog tetap terbuka setelah error (tidak ada onClose di path onError)
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
@@ -754,10 +791,14 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = baseSalesOrder({ id: 1, status: "draft" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(screen.getByText("Barang Y")).toBeInTheDocument();
@@ -768,8 +809,12 @@ describe("Show (SalesOrders)", () => {
       const salesOrder = baseSalesOrder({ status: "draft" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
-      await user.click(screen.getByRole("button", { name: "Batal" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.cancel" }),
+      );
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(routerPost).not.toHaveBeenCalled();

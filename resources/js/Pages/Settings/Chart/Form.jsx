@@ -65,7 +65,7 @@ export default function Form() {
     () => [
       {
         name: "assignable",
-        title: "Role / User",
+        titleTrans: "core.common.role_or_user",
         required: true,
         cell({ data: rowData, setData: setRowData, attributes }) {
           return (
@@ -159,7 +159,7 @@ export default function Form() {
           )}
 
           {isCustom && (
-            <FormInput name="method" label="Custom Source">
+            <FormInput name="method" label={t("core.common.custom_source")}>
               <Input
                 value={data?.method}
                 onValueChange={(val) => setData("method", val)}

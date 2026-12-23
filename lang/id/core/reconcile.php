@@ -1,0 +1,31 @@
+<?php
+
+// Rekonsiliasi qty pada rincian Sales Order dan Purchase Order.
+return [
+    'over'                => ':count Lebih',
+    'under'               => ':count Kurang',
+    'match'               => 'Sesuai',
+    'item'                => 'Item',
+    'status'              => 'Status',
+    'duration_days'       => 'Durasi (hari)',
+    'running'             => 'Berjalan',
+    'completed'           => 'Selesai',
+    'partially_completed' => 'Sebagian Selesai',
+    'qty_so'              => 'Qty SO',
+    'qty_po'              => 'Qty PO',
+    'delivered'           => 'Terkirim',
+    'delta_deliver'       => 'Δ Kirim',
+    'received'            => 'Diterima',
+    'delta_receive'       => 'Δ Terima',
+    'billed'              => 'Ditagih',
+    'delta_bill'          => 'Δ Tagih',
+    'sync_items'          => 'Sinkronkan Item',
+    'mark_done'           => 'Tandai Selesai',
+    'processing'          => 'Memproses...',
+    'cancel'              => 'Batal',
+    'sync_so_description' => 'Item SO akan direkonsiliasi berdasarkan data Invoice dan Delivery Note. Jika ada perbedaan rate/tax/warehouse, item akan dipecah secara otomatis. Tindakan ini tidak bisa dibatalkan.',
+    'sync_po_description' => 'Item PO akan direkonsiliasi berdasarkan data Invoice dan Receipt. Jika ada perbedaan rate/tax/warehouse, item akan dipecah secara otomatis. Tindakan ini tidak bisa dibatalkan.',
+    'done_so_description' => 'Validasi bahwa qty terkirim sama dengan qty ditagih untuk semua item, lalu finalisasi Sales Order sebagai selesai.',
+    'done_po_description' => 'Validasi bahwa qty diterima sama dengan qty ditagih untuk semua item, lalu finalisasi Purchase Order sebagai selesai.',
+    'mismatch'            => 'Qty tidak cocok untuk beberapa item:',
+];

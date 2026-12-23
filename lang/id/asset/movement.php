@@ -26,6 +26,13 @@ return [
     ],
 
     'columns' => [
+
+        'canCancel' => 'Dapat Dibatalkan',
+
+        'reference_id' => 'Dokumen Referensi',
+
+        'reference_type'     => 'Jenis Referensi',
+        'to_custodian_id'    => 'Penanggung Jawab Tujuan',
         'code'               => 'Kode',
         'purpose'            => 'Tujuan',
         'transaction_date'   => 'Tanggal Transaksi',

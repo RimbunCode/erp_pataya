@@ -16,9 +16,13 @@ export default memo(function Form() {
 
   return (
     <>
-      <FormPageContent title="Detail" value="detail">
+      <FormPageContent title={t("inventory.warehouse.detail")} value="detail">
         <div className="grid pt-2 gap-x-8 gap-y-4">
-          <FormInput name="branch" label="Branch" required={true}>
+          <FormInput
+            name="branch"
+            label={t("inventory.warehouse.columns.branch")}
+            required={true}
+          >
             <BranchLinkModel
               placeholder={t("inventory.warehouse.columns.branch.placeholder")}
               value={data.branch}
@@ -27,19 +31,27 @@ export default memo(function Form() {
               filters={filters}
             />
           </FormInput>
-          <FormInput name="code" label="Code" required={true}>
+          <FormInput
+            name="code"
+            label={t("inventory.warehouse.columns.code")}
+            required={true}
+          >
             <Input
               value={data.code}
               onChange={(e) => setData("code", e.target.value)}
             />
           </FormInput>
-          <FormInput name="name" label="Name" required={true}>
+          <FormInput
+            name="name"
+            label={t("inventory.warehouse.columns.name")}
+            required={true}
+          >
             <Input
               value={data.name}
               onChange={(e) => setData("name", e.target.value)}
             />
           </FormInput>
-          <FormInput name="pic" label="PIC">
+          <FormInput name="pic" label={t("inventory.warehouse.columns.pic")}>
             <UserLinkModel
               placeholder={t("inventory.warehouse.columns.pic.placeholder")}
               value={data.pic}

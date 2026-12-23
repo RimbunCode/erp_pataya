@@ -76,6 +76,7 @@ return [
     'purchase_invoice' => [
         'title'   => 'Laporan Invoice Pembelian',
         'columns' => [
+            'code'                => 'Nomor Invoice',
             'supplier_invoice'    => 'No. Invoice Supplier',
             'transaction_date'    => 'Tanggal Invoice',
             'supplier_name'       => 'Supplier',
@@ -125,6 +126,7 @@ return [
         'title'   => 'Laporan Anggota Tim',
         'columns' => [
             'transaction_date' => 'Tanggal Aktivitas',
+            'pic_name'         => 'PIC',
             'pic_label'        => 'PIC',
             'code'             => 'Kode Pekerjaan',
             'asset_name'       => 'Aset',

@@ -4,6 +4,7 @@ return [
     'title'              => 'Warehouses',
     'add'                => 'Add Warehouse',
     'new'                => 'New Warehouse',
+    'detail'             => 'Detail',
     'delete'             => 'Delete Warehouse',
     'delete.description' => 'Are you sure you want to delete this warehouse?',
     'delete.confirm'     => 'Delete',

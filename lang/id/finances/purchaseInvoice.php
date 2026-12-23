@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title'                                            => 'Purchase Invoices',
+    'title'                                            => 'Purchase Invoice',
     'add'                                              => 'Purchase Invoice Baru',
     'supplier'                                         => 'Pemasok',
     'new'                                              => 'Purchase Invoice Baru',

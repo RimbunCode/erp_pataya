@@ -98,6 +98,8 @@ return [
             'branch' => 'This will nest deeper than :max levels. Consider simplifying.',
         ],
         'operator' => [
+            'and'                 => 'and',
+            'or'                  => 'or',
             'set'                 => 'Set',
             '!set'                => 'Not Set',
             '='                   => 'Equals',

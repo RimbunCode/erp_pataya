@@ -16,7 +16,13 @@ return [
         'message' => 'Ticket :ticket: the KPI of report :report does not match the table contents.',
     ],
 
+    'page' => [
+        'download_pdf' => 'Download PDF',
+        'download_csv' => 'Download CSV',
+    ],
+
     'filter' => [
+        'all'              => 'All',
         'receivable_party' => 'Customer',
         'payable_party'    => 'Supplier',
         'item'             => 'Item',
@@ -57,7 +63,7 @@ return [
         'party_search_placeholder' => 'Type a name to search',
         'party_search_loading'     => 'Searching…',
         'party_search_error'       => 'Search failed. Try typing again.',
-        'party_search_empty'       => 'No party found.',
+        'party_search_empty'       => 'No matching party. The list only contains parties that already have ledger transactions in this branch.',
         'party_search_more'        => 'Only some parties are listed. Type a name to narrow down.',
     ],
 
@@ -225,7 +231,7 @@ return [
             'invalid_buckets' => 'Aging limits must be :count increasing whole numbers between 1 and :max days.',
         ],
         'party_statement' => [
-            'choose_party' => 'Choose a party first.',
+            'choose_party' => 'Choose a party first. The list only contains parties that already have ledger transactions.',
             'kpi'          => [
                 'total_line' => 'Lines',
                 'opening'    => 'Opening Balance',

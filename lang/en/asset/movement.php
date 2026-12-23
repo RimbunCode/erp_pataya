@@ -26,6 +26,13 @@ return [
     ],
 
     'columns' => [
+
+        'canCancel' => 'Can Cancel',
+
+        'reference_id' => 'Reference Document',
+
+        'reference_type'     => 'Reference Type',
+        'to_custodian_id'    => 'Target Custodian',
         'code'               => 'Code',
         'purpose'            => 'Purpose',
         'transaction_date'   => 'Transaction Date',

@@ -7,7 +7,7 @@ return [
         'date'   => 'Tanggal',
         'status' => 'Status',
     ],
-    'title'                       => 'Sales Orders',
+    'title'                       => 'Sales Order',
     'add'                         => 'Sales Order Baru',
     'customer'                    => 'Pelanggan',
     'for_rent'                    => 'Untuk Disewa?',

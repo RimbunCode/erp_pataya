@@ -11,8 +11,12 @@ return [
     'cancel'             => 'Cancel',
     'emailTemplate'      => 'Email Template',
     'columns'            => [
+        'body_html'         => 'Body (HTML)',
+        'body_json'         => 'Body (JSON)',
+        'recipient_path'    => 'Recipient Path',
         'name'              => 'Name',
         'name_model'        => 'Model Name',
+        'title'             => 'Title',
         'model'             => 'Model',
         'model.placeholder' => 'Select a model',
         'is_default'        => 'Is Default',

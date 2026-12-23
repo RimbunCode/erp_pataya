@@ -25,28 +25,37 @@ import { router } from "@inertiajs/react";
 import { useState } from "react";
 
 function QtyBadge({ delta }) {
+  const { t } = useLaravelReactI18n();
   if (delta === null || delta === undefined) return null;
   if (delta > 0)
     return (
       <span className="ml-1 text-xs font-medium text-green-600">
-        +{delta} Over
+        {t("core.reconcile.over", { count: `+${delta}` })}
       </span>
     );
   if (delta < 0)
     return (
       <span className="ml-1 text-xs font-medium text-red-600">
-        {delta} Under
+        {t("core.reconcile.under", { count: delta })}
       </span>
     );
-  return <span className="ml-1 text-xs font-medium text-gray-500">Match</span>;
+  return (
+    <span className="ml-1 text-xs font-medium text-gray-500">
+      {t("core.reconcile.match")}
+    </span>
+  );
 }
 
 function RentalStatusBadge({ status }) {
+  const { t } = useLaravelReactI18n();
   const map = {
-    running: { label: "Berjalan", className: "text-blue-600" },
-    completed: { label: "Selesai", className: "text-green-600" },
+    running: { label: t("core.reconcile.running"), className: "text-blue-600" },
+    completed: {
+      label: t("core.reconcile.completed"),
+      className: "text-green-600",
+    },
     partially_completed: {
-      label: "Sebagian Selesai",
+      label: t("core.reconcile.partially_completed"),
       className: "text-amber-600",
     },
   };
@@ -61,6 +70,7 @@ function RentalStatusBadge({ status }) {
 }
 
 function RentalDurationTable({ items, durations }) {
+  const { t } = useLaravelReactI18n();
   if (!items?.length) return null;
 
   return (
@@ -68,9 +78,13 @@ function RentalDurationTable({ items, durations }) {
       <table className="w-full text-sm">
         <thead className="bg-muted text-muted-foreground">
           <tr>
-            <th className="px-3 py-2 text-left">Item</th>
-            <th className="px-3 py-2 text-right">Durasi (hari)</th>
-            <th className="px-3 py-2 text-right">Status</th>
+            <th className="px-3 py-2 text-left">{t("core.reconcile.item")}</th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.duration_days")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.status")}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -100,6 +114,7 @@ function RentalDurationTable({ items, durations }) {
 }
 
 function ItemsQtyTable({ items }) {
+  const { t } = useLaravelReactI18n();
   if (!items?.length) return null;
 
   return (
@@ -107,12 +122,22 @@ function ItemsQtyTable({ items }) {
       <table className="w-full text-sm">
         <thead className="bg-muted text-muted-foreground">
           <tr>
-            <th className="px-3 py-2 text-left">Item</th>
-            <th className="px-3 py-2 text-right">Qty SO</th>
-            <th className="px-3 py-2 text-right">Delivered</th>
-            <th className="px-3 py-2 text-right">Δ Deliver</th>
-            <th className="px-3 py-2 text-right">Billed</th>
-            <th className="px-3 py-2 text-right">Δ Bill</th>
+            <th className="px-3 py-2 text-left">{t("core.reconcile.item")}</th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.qty_so")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.delivered")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.delta_deliver")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.billed")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.delta_bill")}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -240,7 +265,7 @@ export default function Show({ salesOrder, defaultData, flash }) {
                     size="sm"
                     onClick={() => setSyncDialogOpen(true)}
                   >
-                    Sync Items
+                    {t("core.reconcile.sync_items")}
                   </Button>
                 )}
                 <Button
@@ -249,7 +274,7 @@ export default function Show({ salesOrder, defaultData, flash }) {
                   size="sm"
                   onClick={() => setMarkDoneDialogOpen(true)}
                 >
-                  Mark Done
+                  {t("core.reconcile.mark_done")}
                 </Button>
 
                 {isValidStatus(salesOrder?.status) &&
@@ -336,11 +361,9 @@ export default function Show({ salesOrder, defaultData, flash }) {
       <Dialog open={syncDialogOpen} onOpenChange={setSyncDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Sync Items</DialogTitle>
+            <DialogTitle>{t("core.reconcile.sync_items")}</DialogTitle>
             <DialogDescription>
-              Items SO akan direkonsiliasi berdasarkan data Invoice dan Delivery
-              Note. Jika ada perbedaan rate/tax/warehouse, items akan dipecah
-              secara otomatis. Tindakan ini tidak bisa dibatalkan.
+              {t("core.reconcile.sync_so_description")}
             </DialogDescription>
           </DialogHeader>
 
@@ -352,10 +375,12 @@ export default function Show({ salesOrder, defaultData, flash }) {
               onClick={() => setSyncDialogOpen(false)}
               disabled={loading}
             >
-              Batal
+              {t("core.reconcile.cancel")}
             </Button>
             <Button onClick={handleSyncItems} disabled={loading}>
-              {loading ? "Memproses..." : "Sync Items"}
+              {loading
+                ? t("core.reconcile.processing")
+                : t("core.reconcile.sync_items")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -365,23 +390,23 @@ export default function Show({ salesOrder, defaultData, flash }) {
       <Dialog open={markDoneDialogOpen} onOpenChange={setMarkDoneDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Mark Done</DialogTitle>
+            <DialogTitle>{t("core.reconcile.mark_done")}</DialogTitle>
             <DialogDescription>
-              Validasi bahwa qty delivered sama dengan qty billed untuk semua
-              item, lalu finalisasi Sales Order sebagai COMPLETED.
+              {t("core.reconcile.done_so_description")}
             </DialogDescription>
           </DialogHeader>
 
           {mismatchErrors.length > 0 && (
             <div className="rounded border border-red-300 bg-red-50 p-3">
               <p className="mb-2 text-sm font-medium text-red-700">
-                Qty tidak cocok untuk beberapa item:
+                {t("core.reconcile.mismatch")}
               </p>
               <ul className="space-y-1 text-sm text-red-600">
                 {mismatchErrors.map((m, i) => (
                   <li key={i}>
-                    <strong>{m.item_name}</strong>: Delivered {m.delivered_qty}{" "}
-                    ≠ Billed {m.billed_qty}
+                    <strong>{m.item_name}</strong>:{" "}
+                    {t("core.reconcile.delivered")} {m.delivered_qty} ≠{" "}
+                    {t("core.reconcile.billed")} {m.billed_qty}
                   </li>
                 ))}
               </ul>
@@ -394,10 +419,12 @@ export default function Show({ salesOrder, defaultData, flash }) {
               onClick={() => setMarkDoneDialogOpen(false)}
               disabled={loading}
             >
-              Batal
+              {t("core.reconcile.cancel")}
             </Button>
             <Button onClick={handleMarkDone} disabled={loading}>
-              {loading ? "Memproses..." : "Mark Done"}
+              {loading
+                ? t("core.reconcile.processing")
+                : t("core.reconcile.mark_done")}
             </Button>
           </DialogFooter>
         </DialogContent>

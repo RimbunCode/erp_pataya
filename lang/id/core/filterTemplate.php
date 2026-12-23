@@ -1,15 +1,15 @@
 <?php
 
 return [
-    'title'              => 'Filter Templates',
-    'add'                => 'Buat Filter Template',
-    'filterTemplates'    => 'Filter Templates',
-    'new'                => 'Filter Template Baru',
-    'delete'             => 'Hapus Filter Template',
-    'delete.description' => 'Apakah Anda yakin ingin menghapus filter template ini?',
+    'title'              => 'Template Filter',
+    'add'                => 'Buat Template Filter',
+    'filterTemplates'    => 'Template Filter',
+    'new'                => 'Template Filter Baru',
+    'delete'             => 'Hapus Template Filter',
+    'delete.description' => 'Apakah Anda yakin ingin menghapus template filter ini?',
     'delete.confirm'     => 'Hapus',
     'cancel'             => 'Batal',
-    'filterTemplate'     => 'Filter Template',
+    'filterTemplate'     => 'Template Filter',
     'columns'            => [
         'name'              => 'Nama',
         'model'             => 'Model',

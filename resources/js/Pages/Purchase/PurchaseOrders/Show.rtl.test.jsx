@@ -35,7 +35,8 @@ import userEvent from "@testing-library/user-event";
 // Show.jsx sendiri berperilaku benar.
 // ============================================================================
 
-const stableT = (key) => key;
+const stableT = (key, values) =>
+  values?.count !== undefined ? `${values.count} ${key}` : key;
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT }),
 }));
@@ -122,7 +123,7 @@ describe("Show (PurchaseOrders)", () => {
       expect(screen.getByTestId("stub-form")).toBeInTheDocument();
       // controls() mengembalikan undefined ketika !purchaseOrder?.submitted_at
       expect(
-        screen.queryByRole("button", { name: "Mark Done" }),
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
       ).not.toBeInTheDocument();
     });
 
@@ -134,7 +135,7 @@ describe("Show (PurchaseOrders)", () => {
         JSON.stringify({ isCreate: false, disabled: false }),
       );
       expect(
-        screen.queryByRole("button", { name: "Mark Done" }),
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
       ).not.toBeInTheDocument();
     });
 
@@ -164,7 +165,7 @@ describe("Show (PurchaseOrders)", () => {
       });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      expect(screen.getByText("+5 Over")).toBeInTheDocument();
+      expect(screen.getByText("+5 core.reconcile.over")).toBeInTheDocument();
     });
 
     it("delta < 0 menampilkan 'N Under'", () => {
@@ -181,10 +182,10 @@ describe("Show (PurchaseOrders)", () => {
       });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      expect(screen.getByText("-6 Under")).toBeInTheDocument();
+      expect(screen.getByText("-6 core.reconcile.under")).toBeInTheDocument();
     });
 
-    it("delta === 0 menampilkan 'Match'", () => {
+    it("delta === 0 menampilkan 'core.reconcile.match'", () => {
       const purchaseOrder = basePurchaseOrder({
         items: [
           {
@@ -199,7 +200,7 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       // Dua kolom (receive & bill) sama-sama Match untuk item ini.
-      expect(screen.getAllByText("Match")).toHaveLength(2);
+      expect(screen.getAllByText("core.reconcile.match")).toHaveLength(2);
     });
 
     it("received_quantity/billed_quantity null diperlakukan sebagai 0 (bukan crash / render null)", () => {
@@ -217,7 +218,7 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       // delta = 0 - 3 = -3 -> Under, bukan null/undefined (jadi tetap render badge)
-      expect(screen.getAllByText("-3 Under")).toHaveLength(2);
+      expect(screen.getAllByText("-3 core.reconcile.under")).toHaveLength(2);
     });
 
     it("fallback nama item ke item.item?.name kalau item_name tidak ada", () => {
@@ -242,7 +243,9 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       expect(screen.queryByText("Item")).not.toBeInTheDocument();
-      expect(screen.queryByText("Qty PO")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.qty_po"),
+      ).not.toBeInTheDocument();
     });
 
     it("tidak submitted_at: ItemsQtyTable tidak dirender sama sekali", () => {
@@ -256,7 +259,9 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       expect(screen.queryByText("Barang E")).not.toBeInTheDocument();
-      expect(screen.queryByText("Qty PO")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.qty_po"),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -276,10 +281,10 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       expect(
-        screen.queryByRole("button", { name: "Sync Items" }),
+        screen.queryByRole("button", { name: "core.reconcile.sync_items" }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Mark Done" }),
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
       ).toBeInTheDocument();
     });
 
@@ -297,7 +302,7 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       expect(
-        screen.getByRole("button", { name: "Sync Items" }),
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
     });
 
@@ -315,7 +320,7 @@ describe("Show (PurchaseOrders)", () => {
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
       expect(
-        screen.getByRole("button", { name: "Sync Items" }),
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
     });
 
@@ -353,7 +358,7 @@ describe("Show (PurchaseOrders)", () => {
         screen.queryByRole("button", { name: /core.form.actions/ }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Mark Done" }),
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
       ).not.toBeInTheDocument();
     });
   });
@@ -379,13 +384,15 @@ describe("Show (PurchaseOrders)", () => {
       const user = userEvent.setup({ delay: null });
       render(<Show purchaseOrder={mismatchPurchaseOrder()} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      // "Sync Items" muncul 2x (tombol header, tombol konfirmasi) -- judul
+      // "core.reconcile.sync_items" muncul 2x (tombol header, tombol konfirmasi) -- judul
       // dialog spesifik lewat role heading.
       expect(
-        screen.getByRole("heading", { name: "Sync Items" }),
+        screen.getByRole("heading", { name: "core.reconcile.sync_items" }),
       ).toBeInTheDocument();
       // ItemsQtyTable direplikasi di dalam dialog -- nama item juga muncul di sana
       expect(screen.getAllByText("Barang Mismatch").length).toBeGreaterThan(0);
@@ -395,8 +402,12 @@ describe("Show (PurchaseOrders)", () => {
       const user = userEvent.setup({ delay: null });
       render(<Show purchaseOrder={mismatchPurchaseOrder()} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
-      await user.click(screen.getByRole("button", { name: "Batal" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.cancel" }),
+      );
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(routerPost).not.toHaveBeenCalled();
@@ -410,12 +421,16 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = mismatchPurchaseOrder({ id: 77 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
-      // Ada 2 tombol "Sync Items" saat dialog terbuka (header controls +
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
+      // Ada 2 tombol "core.reconcile.sync_items" saat dialog terbuka (header controls +
       // tombol konfirmasi footer) -- ambil tombol di dalam dialog.
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Sync Items" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.sync_items",
+        }),
       );
 
       expect(routerPost).toHaveBeenCalledTimes(1);
@@ -427,24 +442,30 @@ describe("Show (PurchaseOrders)", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("loading: tombol Batal & konfirmasi disabled dan label berubah jadi 'Memproses...'", async () => {
+    it("loading: tombol Batal & konfirmasi disabled dan label berubah jadi 'core.reconcile.processing'", async () => {
       routerPost.mockImplementation(() => {
         // Sengaja tidak memanggil onFinish supaya state loading bisa diamati.
       });
       const user = userEvent.setup({ delay: null });
       render(<Show purchaseOrder={mismatchPurchaseOrder()} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Sync Items" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.sync_items" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Sync Items" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.sync_items",
+        }),
       );
 
       expect(
-        within(dialog).getByRole("button", { name: "Memproses..." }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.processing",
+        }),
       ).toBeDisabled();
       expect(
-        within(dialog).getByRole("button", { name: "Batal" }),
+        within(dialog).getByRole("button", { name: "core.reconcile.cancel" }),
       ).toBeDisabled();
     });
   });
@@ -456,11 +477,13 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder();
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
       expect(
-        screen.getByText(/Validasi bahwa qty receipt sama dengan qty invoice/),
+        screen.getByText(/core\.reconcile\.done_po_description/),
       ).toBeInTheDocument();
     });
 
@@ -472,10 +495,14 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder({ id: 12 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(routerPost).toHaveBeenCalledTimes(1);
@@ -498,15 +525,21 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder({ id: 1 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(screen.getByText("Barang X")).toBeInTheDocument();
-      expect(screen.getByText(/Received 3/)).toBeInTheDocument();
-      expect(screen.getByText(/Billed 5/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/core\.reconcile\.received 3/),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/core\.reconcile\.billed 5/)).toBeInTheDocument();
       // Dialog tetap terbuka setelah error (tidak ada onClose di path onError)
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
@@ -523,10 +556,14 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder({ id: 1 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(screen.getByText("Barang Y")).toBeInTheDocument();
@@ -537,8 +574,12 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder();
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
-      await user.click(screen.getByRole("button", { name: "Batal" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.cancel" }),
+      );
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(routerPost).not.toHaveBeenCalled();
@@ -562,17 +603,23 @@ describe("Show (PurchaseOrders)", () => {
       const purchaseOrder = basePurchaseOrder({ id: 1 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
 
-      await user.click(screen.getByRole("button", { name: "Mark Done" }));
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.mark_done" }),
+      );
       const dialog = screen.getByRole("dialog");
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
       expect(screen.getByText("Barang Z")).toBeInTheDocument();
 
       // Submit kedua kali -- kali ini sukses, mismatchErrors sebelumnya
       // dibersihkan di awal handleMarkDone (setMismatchErrors([])).
       await user.click(
-        within(dialog).getByRole("button", { name: "Mark Done" }),
+        within(dialog).getByRole("button", {
+          name: "core.reconcile.mark_done",
+        }),
       );
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

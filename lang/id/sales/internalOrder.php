@@ -6,7 +6,7 @@ return [
         'code'   => 'No Internal Order',
         'status' => 'Status',
     ],
-    'title'   => 'Internal Orders',
+    'title'   => 'Internal Order',
     'add'     => 'Tambah Internal Order Baru',
     'branch'  => 'Cabang Pelanggan',
     'new'     => 'Internal Order Baru',

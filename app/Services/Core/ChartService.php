@@ -10,6 +10,7 @@ use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Dispatcher 3 jalur TERPISAH TOTAL (mirror ERPNext `dashboard_chart.py::get()`):
@@ -141,6 +142,14 @@ class ChartService {
     }
 
     /**
+     * Kunci gaya frontend (`helpdesk.ticket.status...`) menunjuk berkas di subfolder `lang/`, yang di PHP ditulis
+     * `helpdesk/ticket...`; tanpa ini labelnya tampil sebagai kunci mentah (T-LANG-1).
+     */
+    private function translateValue(string $key): string {
+        return __(Lang::has($key) ? $key : preg_replace('/\./', '/', $key, 1));
+    }
+
+    /**
      * Requirement 5.3: label relasi HANYA di-resolve kalau user punya
      * Select ke model relasinya — kalau tidak, nilai mentah (FK id) apa
      * adanya, TIDAK ada lookup ke model relasi sama sekali.
@@ -163,7 +172,7 @@ class ChartService {
                 $decoded = json_decode((string) $k, true);
                 $value   = is_array($decoded) ? ($decoded[0] ?? null) : $k;
 
-                return $value !== null ? __("{$columnMeta['valueTrans']}.{$value}") : $k;
+                return $value !== null ? $this->translateValue("{$columnMeta['valueTrans']}.{$value}") : $k;
             }, $rawKeys);
         }
 
@@ -251,12 +260,12 @@ class ChartService {
             $startDate = $config['dateRange']['from'] ?? null;
             $endDate   = $config['dateRange']['to'] ?? null;
             $interval  = match ($chart->time_interval) {
-                'daily', 'day'         => 'day',
-                'weekly', 'week'       => 'week',
-                'monthly', 'month'     => 'month',
+                'daily', 'day' => 'day',
+                'weekly', 'week' => 'week',
+                'monthly', 'month' => 'month',
                 'quarterly', 'quarter' => 'quarter',
-                'yearly', 'year'       => 'year',
-                default                => 'month',
+                'yearly', 'year' => 'year',
+                default => 'month',
             };
             $locale = $config['locale'] ?? app()->getLocale();
             $query  = $modelClass::query();

@@ -7,6 +7,10 @@ return [
     'name'  => 'ToDo',
     'edit'  => 'Edit ToDo',
 
+    'delete'             => 'Delete ToDo',
+    'delete.description' => 'Are you sure you want to delete this ToDo?',
+    'delete.confirm'     => 'Delete',
+
     'columns' => [
         'code'               => 'Code',
         'description'        => 'Description',

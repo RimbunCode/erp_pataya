@@ -1,4 +1,5 @@
 import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 import React, { forwardRef, useEffect, useState } from "react";
 
 import { Button } from "./ui/button";
@@ -9,6 +10,7 @@ export default forwardRef(function PasswordInput(
   { className, disabled, visible, onVisibleChange, ...props },
   ref,
 ) {
+  const { t } = useLaravelReactI18n();
   const [internalVisible, setInternalVisible] = useState(false);
   const isControlled = visible !== undefined;
   const isVisible = isControlled ? Boolean(visible) : internalVisible;
@@ -54,6 +56,11 @@ export default forwardRef(function PasswordInput(
           size="icon"
           className={cn("size-6")}
           onClick={toggleVisibility}
+          aria-label={t(
+            isVisible
+              ? "core.common.hide_password"
+              : "core.common.show_password",
+          )}
         >
           {isVisible ? (
             <EyeOffIcon className="size-3.5" aria-hidden="true" />
