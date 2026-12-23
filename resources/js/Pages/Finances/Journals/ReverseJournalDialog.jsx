@@ -15,6 +15,8 @@ import { Textarea } from "@/Components/ui/textarea";
 import { useForm } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+import { formatIsoDate } from "@/lib/utils";
+
 /**
  * Dialog Balik (reverse) jurnal (Requirement 11.2): meminta tanggal dan alasan,
  * lalu `POST journals.reverse`. Alasan wajib; tanggal dibatasi dari tanggal jurnal asal sampai hari ini dalam zona
@@ -33,7 +35,7 @@ export default function ReverseJournalDialog({
   journal,
   reversal = {},
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const route = window.route;
   const form = useForm({ date: reversal.default_date ?? "", reason: "" });
 
@@ -82,7 +84,7 @@ export default function ReverseJournalDialog({
             {windowEmpty && (
               <p className="text-sm text-destructive" role="alert">
                 {t("finances.journal.reverse.window_empty", {
-                  date: reversal.min_date,
+                  date: formatIsoDate(reversal.min_date, currentLocale?.()),
                 })}
               </p>
             )}

@@ -849,3 +849,9 @@ html {
     display: none !important;
   }
 }
+
+/* Jam pada toast memakai bahasa browser ("7:05:37 PM"), bukan bahasa aplikasi; prop `showTimestamp` pustaka tidak berpengaruh. */
+.gooey-header > .gooey-timestamp,
+.gooey-timestamp {
+  display: none;
+}

@@ -25,6 +25,5 @@ export default function GooeyToastRoot() {
     return teardown;
   }, []);
 
-  // Jam pada toast bawaan pustaka selalu berformat Inggris ("7:05:37 PM").
-  return <GooeyToaster closeButton showTimestamp={false} />;
+  return <GooeyToaster closeButton />;
 }
