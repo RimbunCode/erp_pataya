@@ -253,4 +253,8 @@ class AssetService extends Model {
             'customer_branch_id' => $renter->customer_branch_id,
         ]);
     }
+
+    public function canCancel(): bool {
+        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true);
+    }
 }

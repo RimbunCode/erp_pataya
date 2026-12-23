@@ -1404,7 +1404,7 @@ const FormPage = memo(
         )}
         {submitable &&
           defaultData?.submitted_at &&
-          !inArray(defaultData?.status, ["canceled", "completed"]) && (
+          !inArray(defaultData?.status, "canceled") && (
             <AlertDialog
               open={showAlertBeforeCancel}
               onOpenChange={setShowAlertBeforeCancel}

@@ -145,4 +145,8 @@ class PurchaseRequest extends Model {
     public function items() {
         return $this->hasMany(PurchaseRequestItem::class)->with(['item', 'unit']);
     }
+
+    public function canCancel(): bool {
+        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true);
+    }
 }
