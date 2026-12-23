@@ -44,6 +44,10 @@ class AssetValueAdjustmentService implements SubmitableService {
 
         try {
             $data = $this->flattenRelationFields($data);
+            // Ganti aset pada draft: snapshot nilai saat ini mengikuti aset baru.
+            if (isset($data['asset_id']) && $data['asset_id'] !== $model->asset_id) {
+                $model->current_asset_value = Asset::findOrFail($data['asset_id'])->bookValue();
+            }
             $model->update([
                 ...Arr::only($data, ['asset_id', 'date', 'new_asset_value', 'branch_id']),
                 // Update draft mengosongkan akun lama; engine mengisinya (Q-P2-23, 2026-11-22).
@@ -81,6 +85,8 @@ class AssetValueAdjustmentService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
+        $this->assertAccounts($model);
+
         DB::beginTransaction();
 
         try {
@@ -121,6 +127,7 @@ class AssetValueAdjustmentService implements SubmitableService {
         if ((float) $model->difference_amount !== 0.0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
         }
+        $this->assertAccounts($model);
 
         DB::transaction(function () use ($model, $bookingDate) {
             $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
@@ -140,6 +147,12 @@ class AssetValueAdjustmentService implements SubmitableService {
         });
 
         return null;
+    }
+
+    private function assertAccounts(Model $model): void {
+        if ((float) $model->difference_amount !== 0.0) {
+            $model->asset->assertCategoryAccounts('fixed_asset_account_id');
+        }
     }
 
     public function onRejected(Model $model): mixed {

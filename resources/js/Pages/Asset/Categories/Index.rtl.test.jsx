@@ -17,7 +17,7 @@ describe("Asset/Categories Index", () => {
   it("meneruskan templateItem, form, classNameDialog ke DataTable2", () => {
     render(<Index />);
     expect(typeof capturedProps.templateItem).toBe("function");
-    expect(capturedProps.classNameDialog).toBe("max-w-4xl!");
+    expect(capturedProps.classNameDialog).toBe("max-w-(--breakpoint-2xl)!");
     expect(capturedProps.form).toBeTruthy();
   });
 

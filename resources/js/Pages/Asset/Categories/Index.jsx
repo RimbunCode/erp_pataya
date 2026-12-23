@@ -19,7 +19,7 @@ export default function Index() {
           </Link>
         </div>
       )}
-      classNameDialog="max-w-4xl!"
+      classNameDialog="max-w-(--breakpoint-2xl)!"
       form={<Form />}
     />
   );

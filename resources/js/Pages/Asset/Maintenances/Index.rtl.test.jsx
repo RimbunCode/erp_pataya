@@ -9,11 +9,18 @@ vi.mock("@/Pages/Core/DataTable2", () => ({
   },
 }));
 
+vi.mock("./Show", () => ({ default: () => null }));
+
 import Index from "./Index";
 
 window.route = (name, param) => (param != null ? `${name}/${param}` : name);
 
 describe("Asset Maintenances Index", () => {
+  it("T-ASSET-18: memberi form sehingga tombol tambah tampil", () => {
+    render(<Index />);
+    expect(capturedProps.form).toBeTruthy();
+  });
+
   it("meneruskan templateItem ke DataTable2", () => {
     render(<Index />);
     expect(typeof capturedProps.templateItem).toBe("function");
@@ -24,7 +31,7 @@ describe("Asset Maintenances Index", () => {
     const dataRow = {
       id: 5,
       asset: { asset_name: "Forklift Toyota" },
-      maintenanceTeam: { team_name: "Tim Maintenance A" },
+      maintenance_team: { team_name: "Tim Maintenance A" },
     };
     const deleteItem = vi.fn();
     render(capturedProps.templateItem({ dataRow, deleteItem }));

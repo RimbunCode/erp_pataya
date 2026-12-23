@@ -20,8 +20,10 @@ vi.mock("laravel-react-i18n", () => ({
 }));
 
 const usePageMock = vi.fn();
+const routerReload = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
+  router: { reload: (...args) => routerReload(...args) },
 }));
 
 let formPageSeed = {};
@@ -113,6 +115,42 @@ describe("Asset ValueAdjustments Form", () => {
         screen.queryByTestId("forminput-difference_account"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("T-ASSET-10: aset baru dipilih memuat dan menampilkan nilai buku", () => {
+    formPageSeed = { asset: { id: "a1", name: "Laptop" } };
+    usePageMock.mockReturnValue({
+      props: { preferences: {}, assetBookValue: { id: "a1", value: 4000 } },
+    });
+    renderForm(<Form />);
+
+    expect(routerReload).toHaveBeenCalledWith({
+      only: ["assetBookValue"],
+      data: { book_value_asset: "a1" },
+      preserveUrl: true,
+    });
+    expect(
+      screen
+        .getByTestId("forminput-current_asset_value")
+        .querySelector("input"),
+    ).toHaveValue("4,000.00");
+  });
+
+  it("T-ASSET-10: dokumen tersimpan memakai snapshot tanpa memuat ulang", () => {
+    routerReload.mockClear();
+    formPageSeed = {
+      asset: { id: "a1" },
+      asset_id: "a1",
+      current_asset_value: 5000,
+    };
+    renderForm(<Form />);
+
+    expect(routerReload).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByTestId("forminput-current_asset_value")
+        .querySelector("input"),
+    ).toHaveValue("5,000.00");
   });
 
   it("current_asset_value selalu disabled (read-only)", () => {

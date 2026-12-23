@@ -73,6 +73,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 2. WHEN `Asset::scrap()` dipanggil AND `is_depreciable === true` AND sisa nilai buku > 0, THE system SHALL memposting 1 pasang jurnal write-off (debit `accumulatedDepreciationAccount` sisa, credit `fixedAssetAccount`) sebesar sisa nilai buku.
 3. THE system SHALL menyimpan referensi jurnal write-off ke `Asset.journal_entry_for_scrap_id`.
 4. IF `is_depreciable === false` ATAU sisa nilai buku = 0, THEN THE system SHALL TIDAK memposting jurnal write-off apapun.
+5. IF akun kategori untuk cabang Asset belum lengkap (scrap: akun aset tetap dan akumulasi penyusutan, hanya bila jurnal write-off akan dibuat; Value Adjustment dengan selisih bukan nol: akun aset tetap, saat submit dan saat approve), THEN THE system SHALL menolak aksi sebelum status berubah dengan pesan validasi yang menyebut kategori dan cabang (23 Desember 2026, temuan QA V-08). Penyusutan terjadwal tetap mengikuti Requirement 3.4.
 
 ### Requirement 5: Asset Value Adjustment (Revaluasi Manual)
 
@@ -101,3 +102,4 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 1. THE system SHALL TIDAK menambahkan halaman Inertia baru untuk `AssetDepreciationSchedule` (read-only, cukup ditampilkan sebagai bagian relasi di `Asset/Assets/Show.jsx` jika diperlukan pada task implementasi).
 2. THE system SHALL menyediakan minimal 1 halaman Inertia untuk `AssetValueAdjustment` (Index + Form/Show) mengikuti pola submittable existing, KARENA ini dokumen yang dibuat manual oleh user (bukan hasil generate otomatis).
+3. THE rincian Asset SHALL menampilkan jadwal penyusutan baca-saja (tanggal, nilai, akumulasi, status posting; 23 Desember 2026, temuan QA T-ASSET-7). Aksi scrap dan jadwalkan perawatan SHALL meminta konfirmasi lebih dulu (temuan QA T-APPR-3, T-LIFE-1).

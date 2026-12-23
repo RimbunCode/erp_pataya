@@ -2,6 +2,7 @@ import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 
 import AssetLinkModel from "@/Pages/Asset/Assets/AssetLinkModel";
 import AssetMaintenanceTeamLinkModel from "@/Pages/Asset/MaintenanceTeams/AssetMaintenanceTeamLinkModel";
+import DatetimePicker from "@/Components/DatetimePicker";
 import FormInput from "@/Components/FormInput";
 import FormTable from "@/Components/FormTable";
 import { Input } from "@/Components/ui/input";
@@ -29,7 +30,21 @@ export default function Show() {
           return (
             <Input
               value={value ?? ""}
-              onChange={(e) => setData(e.target.value)}
+              onChange={(e) => setData("task_name", e.target.value)}
+              {...attributes}
+            />
+          );
+        },
+      },
+      {
+        name: "maintenance_type",
+        titleTrans: "asset.maintenance.task.columns.maintenance_type",
+        required: true,
+        cell({ data: value, setData, attributes }) {
+          return (
+            <Input
+              value={value ?? ""}
+              onChange={(e) => setData("maintenance_type", e.target.value)}
               {...attributes}
             />
           );
@@ -44,7 +59,7 @@ export default function Show() {
             <NumberInput
               allowDecimals={false}
               value={value}
-              onValueChange={(val) => setData(val)}
+              onValueChange={(val) => setData("periodicity", val)}
               {...attributes}
               className="text-left"
             />
@@ -54,19 +69,29 @@ export default function Show() {
       {
         name: "next_due_date",
         titleTrans: "asset.maintenance.task.columns.next_due_date",
-        cell({ data: value }) {
-          return <span>{value}</span>;
+        required: true,
+        minWidth: 180,
+        cell({ data: value, setData, attributes }) {
+          return (
+            <DatetimePicker
+              type="date"
+              value={value}
+              onValueChange={(val) => setData("next_due_date", val)}
+              {...attributes}
+            />
+          );
         },
       },
       {
         name: "description",
         titleTrans: "asset.maintenance.task.columns.description",
+        show: true,
         cell({ data: value, setData, attributes }) {
           return (
             <Textarea
               rows={1}
               value={value ?? ""}
-              onChange={(e) => setData(e.target.value)}
+              onChange={(e) => setData("description", e.target.value)}
               {...attributes}
             />
           );
@@ -75,6 +100,8 @@ export default function Show() {
       {
         name: "assign_to",
         titleTrans: "asset.maintenance.task.columns.assign_to",
+        show: true,
+        minWidth: 180,
         cell({ data: value, setData, attributes }) {
           return (
             <UserLinkModel
@@ -107,8 +134,8 @@ export default function Show() {
           label={t("asset.maintenance.columns.maintenanceTeam")}
         >
           <AssetMaintenanceTeamLinkModel
-            value={data?.maintenanceTeam}
-            onValueChange={(val) => setData("maintenanceTeam", val)}
+            value={data?.maintenance_team}
+            onValueChange={(val) => setData("maintenance_team", val)}
           />
         </FormInput>
       </div>

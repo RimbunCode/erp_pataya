@@ -20,8 +20,8 @@ import userEvent from "@testing-library/user-event";
 //   per action dengan label t(`asset.asset.actions.${toSnakeCase(action)}`).
 // - toSnakeCase(action): mengubah camelCase ("setInMaintenance") jadi
 //   snake_case ("set_in_maintenance") untuk key terjemahan.
-// - Tidak ada dialog konfirmasi sama sekali -- klik action langsung
-//   memanggil router.post (beda dari PurchaseOrders yang pakai dialog).
+// - scrap dan setInMaintenance meminta konfirmasi (AlertDialog) dulu;
+//   action lain langsung memanggil router.post.
 // - Tidak ada flash/banner, tidak ada tabel item, tidak ada usePermission.
 //
 // FormPage & Form DISTUB sebagai black-box -- test ini TIDAK meretest logic
@@ -268,6 +268,7 @@ describe("Show (Assets)", () => {
         screen.getByRole("button", { name: "core.form.actions" }),
       );
       await user.click(await screen.findByText("asset.asset.actions.scrap"));
+      await user.click(screen.getByText("asset.asset.confirm.yes"));
 
       expect(routerPost).toHaveBeenCalledTimes(1);
       const [url, payload, options] = routerPost.mock.calls[0];
@@ -308,6 +309,7 @@ describe("Show (Assets)", () => {
         screen.getByRole("button", { name: "core.form.actions" }),
       );
       await user.click(await screen.findByText("asset.asset.actions.scrap"));
+      await user.click(screen.getByText("asset.asset.confirm.yes"));
 
       expect(
         screen.getByRole("button", { name: "core.form.actions" }),
@@ -327,6 +329,7 @@ describe("Show (Assets)", () => {
         screen.getByRole("button", { name: "core.form.actions" }),
       );
       await user.click(await screen.findByText("asset.asset.actions.scrap"));
+      await user.click(screen.getByText("asset.asset.confirm.yes"));
       expect(
         screen.getByRole("button", { name: "core.form.actions" }),
       ).toBeDisabled();
@@ -338,6 +341,45 @@ describe("Show (Assets)", () => {
       expect(
         screen.getByRole("button", { name: "core.form.actions" }),
       ).not.toBeDisabled();
+    });
+  });
+
+  describe("konfirmasi (T-APPR-3, T-LIFE-1)", () => {
+    it.each(["scrap", "set_in_maintenance"])(
+      "%s: tidak mengirim apa pun sebelum dikonfirmasi, Batal membatalkan",
+      async (key) => {
+        const user = userEvent.setup({ delay: null });
+        render(<Show asset={baseAsset()} defaultData={{}} />);
+
+        await user.click(
+          screen.getByRole("button", { name: "core.form.actions" }),
+        );
+        await user.click(await screen.findByText(`asset.asset.actions.${key}`));
+
+        expect(screen.getByRole("alertdialog")).toHaveTextContent(
+          `asset.asset.confirm.${key}`,
+        );
+        await user.click(screen.getByText("asset.asset.cancel"));
+
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+        expect(routerPost).not.toHaveBeenCalled();
+      },
+    );
+
+    it("setInMaintenance dikirim sekali setelah dikonfirmasi", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(<Show asset={baseAsset({ id: 3 })} defaultData={{}} />);
+
+      await user.click(
+        screen.getByRole("button", { name: "core.form.actions" }),
+      );
+      await user.click(
+        await screen.findByText("asset.asset.actions.set_in_maintenance"),
+      );
+      await user.click(screen.getByText("asset.asset.confirm.yes"));
+
+      expect(routerPost).toHaveBeenCalledTimes(1);
+      expect(routerPost.mock.calls[0][0]).toContain("setInMaintenance");
     });
   });
 });

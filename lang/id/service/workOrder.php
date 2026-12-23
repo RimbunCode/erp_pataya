@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title'              => 'Work Orders',
+    'title'              => 'Work Order',
     'add'                => 'Tambah Work Order',
     'work_orders'        => 'Work Order',
     'new'                => 'Work Order Baru',
@@ -22,12 +22,16 @@ return [
         'create_stockEntry' => 'Buat Konsumsi Item',
     ],
     'columns' => [
+        'branch'                       => 'Cabang',
+        'customerBranch'               => 'Cabang Pelanggan',
+        'itemService'                  => 'Item Perbaikan',
         'code'                         => 'Kode',
         'customer'                     => 'Pelanggan',
         'customer_branch'              => 'Cabang Pelanggan',
         'internal_branch'              => 'Cabang Internal',
         'date'                         => 'Tanggal',
         'item_service'                 => 'Item Perbaikan',
+        'item_service.hint'            => 'Hanya item bertipe Kendaraan yang bisa dipilih.',
         'item_service.placeholder'     => 'Pilih item perbaikan',
         'external_note'                => 'Catatan Eksternal',
         'items'                        => 'Item',
@@ -35,8 +39,8 @@ return [
         'item.placeholder'             => 'Pilih item',
         'description'                  => 'Deskripsi',
         'quantity'                     => 'Kuantitas',
-        'unit'                         => 'Unit',
-        'unit.placeholder'             => 'Pilih unit',
+        'unit'                         => 'Satuan',
+        'unit.placeholder'             => 'Pilih satuan',
         'for_internal'                 => 'Untuk Internal?',
         'alternative'                  => 'Alternatif',
         'alternative.placeholder'      => 'Pilih alternatif item',
@@ -51,7 +55,7 @@ return [
             'work_order' => 'Work Order',
             'item'       => 'Item',
             'quantity'   => 'Kuantitas',
-            'unit'       => 'Unit',
+            'unit'       => 'Satuan',
         ],
     ],
 ];

@@ -43,6 +43,14 @@ vi.mock("@/Components/FormInput", () => ({
   ),
 }));
 
+vi.mock("@/Components/DatetimePicker", () => ({
+  default: ({ value, onValueChange }) => (
+    <button type="button" onClick={() => onValueChange("2026-10-01")}>
+      tanggal:{value}
+    </button>
+  ),
+}));
+
 const captured = {};
 vi.mock("@/Components/FormTable", () => ({
   default: (props) => {
@@ -129,7 +137,7 @@ describe("Asset Maintenances Show", () => {
   });
 
   it("memilih maintenanceTeam via AssetMaintenanceTeamLinkModel memanggil setData", () => {
-    formPageSeed = { maintenanceTeam: null };
+    formPageSeed = { maintenance_team: null };
     render(<Show />);
 
     fireEvent.click(screen.getByTestId("maintenance-team-link-model"));
@@ -174,7 +182,7 @@ describe("Asset Maintenances Show", () => {
     const input = screen.getByDisplayValue("Ganti oli");
     fireEvent.change(input, { target: { value: "Ganti filter" } });
 
-    expect(setDataCell).toHaveBeenCalledWith("Ganti filter");
+    expect(setDataCell).toHaveBeenCalledWith("task_name", "Ganti filter");
   });
 
   it("kolom periodicity cell mengubah value menjadi Number saat onChange", () => {
@@ -189,18 +197,22 @@ describe("Asset Maintenances Show", () => {
     const input = screen.getByDisplayValue("30");
     fireEvent.change(input, { target: { value: "60" } });
 
-    expect(setDataCell).toHaveBeenCalledWith(60);
+    expect(setDataCell).toHaveBeenCalledWith("periodicity", 60);
   });
 
-  it("kolom next_due_date cell menampilkan value sebagai teks read-only", () => {
+  it("kolom next_due_date cell memilih tanggal lewat DatetimePicker", () => {
     render(<Show />);
 
     const column = captured.formTableProps.columns.find(
       (c) => c.name === "next_due_date",
     );
-    render(column.cell({ data: "2026-09-01" }));
+    const setDataCell = vi.fn();
+    render(
+      column.cell({ data: "2026-09-01", setData: setDataCell, attributes: {} }),
+    );
+    fireEvent.click(screen.getByText("tanggal:2026-09-01"));
 
-    expect(screen.getByText("2026-09-01")).toBeInTheDocument();
+    expect(setDataCell).toHaveBeenCalledWith("next_due_date", "2026-10-01");
   });
 
   it("kolom assign_to cell memanggil setData('assign_to', ...) via UserLinkModel", () => {

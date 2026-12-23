@@ -38,6 +38,18 @@ vi.mock("@/Components/FormInput", () => ({
   ),
 }));
 
+// Tabel akun per cabang punya tes sendiri (Form.accounts.rtl.test.jsx).
+vi.mock("@/Components/FormTable", () => ({ default: () => null }));
+vi.mock("@/Hooks/useBranchFieldAccess", () => ({
+  default: () => ({ filters: {} }),
+}));
+vi.mock("@/Pages/Settings/Branches/BranchLinkModel", () => ({
+  default: () => null,
+}));
+vi.mock("@/Pages/Finances/Accounts/AccountLinkModel", () => ({
+  default: () => null,
+}));
+
 const renderForm = (ui) => render(<TooltipProvider>{ui}</TooltipProvider>);
 
 import Form from "./Form";

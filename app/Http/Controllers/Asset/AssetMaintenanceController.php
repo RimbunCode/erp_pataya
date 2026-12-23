@@ -8,6 +8,7 @@ use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Services\Asset\Maintenance\AssetMaintenanceService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class AssetMaintenanceController extends Controller {
@@ -38,11 +39,14 @@ class AssetMaintenanceController extends Controller {
 
     public function store(AssetMaintenanceRequest $request) {
         $data        = $request->validated();
-        $maintenance = $this->assetMaintenanceService->create($data);
+        $maintenance = DB::transaction(function () use ($data) {
+            $maintenance = $this->assetMaintenanceService->create($data);
+            foreach ($data['tasks'] ?? [] as $taskData) {
+                $this->assetMaintenanceService->createTask($maintenance, $taskData);
+            }
 
-        foreach ($data['tasks'] ?? [] as $taskData) {
-            $this->assetMaintenanceService->createTask($maintenance, $taskData);
-        }
+            return $maintenance;
+        });
 
         return redirect()->route('assetMaintenances.show', $maintenance)->with('id', $maintenance->id);
     }
