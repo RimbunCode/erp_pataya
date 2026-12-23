@@ -437,3 +437,50 @@ Temuan 20 Desember: mata uang dasar kosong sesudah seed, urutan kolom tautan, la
 2. V-04, V-06, V-08 (fitur tidak bisa dipakai atau kehilangan data).
 3. V-03, V-05, V-07, V-09, V-10, V-11 (validasi server).
 4. O-01, V-12 sampai V-15, V-18, V-19.
+
+## 9. Status perbaikan (23 Desember 2026)
+
+Dikerjakan di branch `qa/e2e-2026-12-21`. Tes otomatis baru ada di `tests/Feature/Qa/QaE2eRequestRulesTest.php`. Hanya V-12 yang dibuktikan ulang di browser (halaman `/logs` tampil 101 baris sesudah build ulang); sisanya diverifikasi lewat tes atau pembacaan kode.
+
+**Sudah diperbaiki**
+
+| Temuan | Perbaikan |
+|---|---|
+| V-04 | `BaseFormRequest` punya properti `tagsBranch`; Country dan Currency mematikannya. |
+| V-05 | Role tanpa izin disimpan (`$data['rules'] ?? []`). |
+| V-06 | `TicketRequest` menerima dan menyanitasi `content` dan `content_json`; `TicketService::create` menyimpannya di respons pertama. |
+| V-07 | `AssetCategory::canDelete()` menolak kategori yang masih dipakai aset (termasuk aset terhapus lunak). |
+| V-09 | Stock Entry wajib gudang asal atau tujuan sesuai tipe. |
+| V-10, V-11 | Nama Lokasi Aset dan kode Cabang (cabang perusahaan) unik. |
+| V-12 | Penyebab: `useRecordLink` memanggil `window.route()` untuk modul tanpa halaman rincian (Payment Schedule, GL Posting Status, Approval Step, Payment Allocation) sehingga React gagal render. Sekarang `safeRoute()` mengembalikan sel tanpa tautan. Sama dengan T-LANG-17 untuk `/logs`. |
+| V-13, V-14 | Kunci throttle login memakai `usernameOrEmail`, akun yang tidak ada ikut dihitung; `POST /forgot-password` dibatasi `throttle:5,1`. Perbedaan pesan email terdaftar atau tidak sengaja tidak diubah (uji undangan SEC-12 mengharapkannya). |
+| V-16 | Form Purchase Invoice tidak memuat `discount_*`, `exchange_rate`, dan `external_note` dari PO (`fields` pada `PurchaseOrderLinkModel`); sudah ditambahkan, sama seperti Sales Invoice. |
+| V-17 | Endpoint `GET /exchangeRates/lookup` membaca kurs Transaction dari tabel kurs perusahaan; `NumberInput` memakainya lebih dulu dan jatuh ke Frankfurter hanya bila belum ada kurs (keputusan 21 Desember). |
+| V-20, V-32 (sebagian), V-35 | Middleware `PreserveFlashOnBackgroundRequests` mempertahankan flash session untuk permintaan JSON non-Inertia, sehingga polling tidak lagi menghabiskan pesan error. V-35 (pajak tanpa versi aturan) kini tampil di sel pajak karena error tidak hilang; pajak itu masih bisa dipilih. |
+| V-22 | Dialog Balik jurnal menampilkan pesan dan menonaktifkan Simpan bila jurnal bertanggal masa depan (aturan "tidak boleh masa depan", keputusan 12 November, tidak diubah). |
+| V-24 | Tabel `commands` dikeluarkan dari sumber `have_transactions` (`excluded_source_tables`). Record yang sudah telanjur bertanda perlu `HaveTransactionsSyncCommand`. |
+| V-25 | Placeholder `{...}` yang bukan Item Code atau nama atribut ditolak (`FormatVariantValidation`). Penyebab pasti belum direproduksi. |
+| V-26 | Tanggal yang tidak ada di kalender (31-02) ditolak di Journal Voucher. |
+| V-28 | Nama Supplier dan Payment Term Template unik; nomor akun hanya angka dan titik. |
+| V-31 | Faktor konversi satuan harus lebih dari 0 (Item, Unit, Stock Entry). |
+| V-36 | Retur sewa aset ditolak bila jumlah melebihi `rental_quantity` aktif; `Asset::removeRentedQuantity` melempar galat sebagai pengaman. |
+| T-CRUD-2 | Nama Kategori unik per tipe. |
+| T-AUTH-3 | Header keamanan dasar dan penghapusan `X-Powered-By` (`SecurityHeaders`). CSP belum dipasang. |
+| T-FIN-2, T-MASTER-3/6/8, T-SETTINGS-6/10, T-SERVICE-2/7, T-SETTINGS-25 | `attributes` di `lang/id/validation.php` dan `lang/en/validation.php` diisi sehingga pesan tidak lagi memuat nama field mentah. |
+| T-LANG-3, T-ASSET-13, T-LANG-2, T-SETTINGS-13 | Kunci terjemahan `purchase.purchaseOrder.columns.net_total`, kolom Asset Movement, dan `name_model` Template Cetak dan Email ditambahkan. |
+| P-1 | `FormPage` memakai kunci `ref` agar klik ganda Simpan dalam satu render tidak lolos. |
+
+**Tidak dikerjakan, dengan alasan**
+
+| Temuan | Alasan |
+|---|---|
+| V-01, V-02 | Perlu penilaian akuntan dan reproduksi di data bersih; alur stok dan posting PI-dari-PO tidak diubah tanpa itu. |
+| V-03, V-33 | Sesuai keputusan 8 Desember 2026: toleransi NULL berarti tanpa batas. Bukan bug. |
+| V-08 | Akun per cabang untuk Kategori Aset belum punya UI; itu fitur baru (perlu spec). Galat 500 baru berubah bila fitur itu dibuat. |
+| V-15, S-9, T-INV-2, T-MASTER-7, T-SETTINGS-23 | Gelembung bawaan browser pada field wajib; perlu pola validasi klien seragam di seluruh form (perubahan lintas banyak form, perlu spec). |
+| V-18 | Sakelar alokasi pembayaran butuh UI pengaturan baru. |
+| V-19, V-27 | Perlu profil kinerja dan batas rentang per field; belum dikerjakan. |
+| V-21, V-23 | Perilaku akuntansi yang perlu keputusan pemilik produk dan akuntan. |
+| V-29, V-30, V-34, V-37 | Tidak direproduksi atau sesuai rancangan: picker Payment Term memang dikosongkan sesudah memilih dan mengisi jadwal dari `credit_period` template; kurs kosong memakai kurs master; draf `localStorage` memang menampilkan dialog "Unfinished Form". Batas rentang kurs Payment Entry menunggu keputusan. |
+| T-APPR3-8 | Wajib alasan saat menolak mengubah perilaku di luar spek; menunggu persetujuan pemilik produk. |
+| Sisanya di bagian 4 | Banyak yang sudah dibantah di tabel; yang terbukti dan belum dikerjakan (mis. T-RESP-*, T-WIDE-*, T-SERVICE-9/12/13, T-ASSET-8, T-AUTH-10, T-LANG-1/9/11/12/14/15, T-APPR-2/3, T-LIFE-1, T-CLOSE-6, T-CRUD-1) masih terbuka. |
