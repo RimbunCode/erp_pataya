@@ -438,49 +438,99 @@ Temuan 20 Desember: mata uang dasar kosong sesudah seed, urutan kolom tautan, la
 3. V-03, V-05, V-07, V-09, V-10, V-11 (validasi server).
 4. O-01, V-12 sampai V-15, V-18, V-19.
 
-## 9. Status perbaikan (23 Desember 2026)
+## 9. Status perbaikan (diperbarui 23 Desember 2026)
 
-Dikerjakan di branch `qa/e2e-2026-12-21`. Tes otomatis baru ada di `tests/Feature/Qa/QaE2eRequestRulesTest.php`. Hanya V-12 yang dibuktikan ulang di browser (halaman `/logs` tampil 101 baris sesudah build ulang); sisanya diverifikasi lewat tes atau pembacaan kode.
+Dikerjakan di branch `qa/e2e-2026-12-21`. Tabel ini menggantikan versi sebelumnya dan mencakup semua ID di bagian 1 dan 4.
 
-**Sudah diperbaiki**
+Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, atau database `erp` (MariaDB); **T** = dibuktikan tes otomatis saja; **K** = dibaca dari kode atau data.
 
-| Temuan | Perbaikan |
+### 9.1 Sudah diperbaiki
+
+| ID | Perbaikan | Bukti |
+|---|---|---|
+| V-02 | Penilaian faktur menggeser saldo ledger stok sebesar selisih harga, bukan menimpanya. Saldo lama yang sudah salah di database `erp` tidak diperbaiki mundur. | T |
+| V-04 | Country dan Currency tidak lagi disisipi `branch`; kode ganda ditolak dengan pesan. | B |
+| V-05 | Peran tanpa izin bisa disimpan. | B |
+| V-06 | Isi tiket tersimpan dan tampil di riwayat. | B |
+| V-07 | Kategori Aset yang dipakai aset tidak bisa dihapus. | T |
+| V-08, T-ASSET-7 | Akun Kategori Aset per cabang punya UI; akun yang belum lengkap ditolak dengan pesan, bukan 500; jadwal penyusutan tampil. | B |
+| V-09, V-10, V-11, V-28 | Gudang wajib menurut tipe Stock Entry; nama lokasi, kode cabang, nama pemasok, dan nama template pembayaran unik; nomor akun hanya angka dan titik. | B |
+| V-12, T-LANG-17, T-RBAC2-6, T-PURCHASE2-2, T-SETTINGS-22 | `/logs` tampil. Alamat yang dulu kosong atau JSON (`/files`, `/notifications`, `/x/create`) diarahkan ke halaman yang benar. | B |
+| V-13, V-14 | Throttle login menghitung akun yang tidak ada (5 kali per akun dan IP, 30 per menit per IP). Lupa kata sandi dibatasi dan jawabannya sama untuk email terdaftar atau tidak. | B |
+| V-15, S-9, T-INV-2, T-MASTER-7 | Field wajib yang kosong ditandai di dalam form dengan pesan sesuai bahasa, dan tab yang memuatnya dibuka. | B |
+| V-16, V-17, V-23, T-USD-3 | Diskon dan kurs PO terbawa ke Purchase Invoice. Kurs diambil dari tabel perusahaan, Frankfurter cadangan. Pesan kurs yang tidak ditemukan menyebut tipe kursnya. | B |
+| V-19 | Sesudah Simpan hanya ada satu POST, satu pengalihan, dan dua permintaan data tertunda. | B |
+| V-20, V-32, V-35, T-ALLOC-1 | Pesan error tidak dihabiskan permintaan lain. Berkas yang melewati batas server ditolak sebelum dikirim. Pajak tanpa versi aturan tidak ditawarkan. | B |
+| V-21 | Form pembayaran memberi peringatan bila tanggalnya pada atau sebelum revaluasi yang sudah diposting. Perhitungan revaluasi tidak berubah. | T |
+| V-22 | Dialog Balik Jurnal menjelaskan tanggal paling awal pembalikan dan menonaktifkan tombolnya. | B |
+| V-24 | Master baru tidak langsung bertanda terpakai dan bisa dihapus. | B |
+| V-25 | Placeholder format varian yang tidak dikenal ditolak. | T |
+| V-26 | Tanggal yang tidak ada di kalender ditolak. | B |
+| V-27 | Nilai di luar rentang ditolak dengan pesan. Bentrok simpan bersamaan dijawab 409 dengan pesan, bukan 500. | B |
+| V-29, P-2 | Template pembayaran mengisi jatuh tempo menurut masa kredit. | B |
+| V-30, V-37 | Kurs ketikan 0, kosong, minus, atau bukan angka ditolak dengan pesan. Titik dan koma dibaca benar. Kurs yang jauh dari master diberi peringatan. | B |
+| V-31 | Faktor konversi harus lebih dari 0. | B |
+| V-34 | Draf atau pengaturan kolom yang rusak dibuang; halaman create tetap tampil. | B |
+| V-36 | Retur sewa dilacak per baris Delivery Note asal, termasuk satuan berkonversi. | T |
+| P-1 | Klik ganda Simpan hanya membuat satu dokumen. | B |
+| S-2, S-7 | Status Lead terbaca. Mengganti gudang header tidak mengosongkan gudang baris tanpa pesan. | B |
+| T-ASSET-8, T-SERVICE-14 | Tanggal yang diketik tersimpan saat pindah field, tanpa Enter, dalam format hari/bulan/tahun. | B |
+| T-ASSET-10, T-ASSET-14 | Nilai aset saat ini terisi sebelum simpan; kolom lokasi pada Perpindahan Aset diperlebar. | T |
+| T-ASSET-13, T-LANG-2, T-LANG-3, T-SETTINGS-13 | Kunci terjemahan yang hilang ditambahkan. | B |
+| T-ASSET-18 | Daftar Maintenance punya tombol tambah. | B |
+| T-ASSET-19 | Baris tugas bisa diisi. Uji ulang menemukan akar yang lebih luas: pada form baru, tabel baris mengganti input sesudah huruf pertama sehingga fokus hilang. Diperbaiki di `FormTable`, jadi berlaku untuk semua tabel item. | B |
+| T-APPR-2 | Skema persetujuan bisa diubah, dinonaktifkan, dan dihapus selama belum dipakai. | B |
+| T-APPR-3, T-LIFE-1 | Scrap dan Jadwalkan Perawatan meminta konfirmasi. | B |
+| T-APPR3-6 | Dokumen yang ditolak menampilkan alasan penolakan di atas form. | B |
+| T-AMEND | Dokumen batal hanya punya satu revisi yang berlaku. | T |
+| T-AUTH-3, T-AUTH-6, T-AUTH-10 | Header keamanan dasar dan `X-Powered-By` dihapus (CSP belum dipasang); tombol Back sesudah logout tidak menampilkan data; ada tombol lihat kata sandi. | B |
+| T-CHAIN-K | Judul form pembayaran menjadi "Pembayaran" untuk semua arah. | B |
+| T-ALLOC-3, T-ALLOC-4 | Pesan alokasi memakai nama isian; angka minus ditolak dengan pesan. | T |
+| T-CRUD-1, T-CRUD-2 | Rincian master punya tombol Hapus; nama kategori unik per tipe. | B |
+| T-INV-8 | Tombol Batal pada dokumen berstatus Selesai tidak bereaksi karena dialog konfirmasinya tidak ditampilkan. Sekarang mengikuti `canCancel` dari server. | B |
+| T-INV-4, T-INV-11 | Pesan stok kurang berbahasa Indonesia; kartu mobile menampilkan kode dan kategori. | B |
+| T-FIN-2, T-MASTER-3/6/8/12, T-SETTINGS-6/10/25, T-SERVICE-2/7 | Pesan validasi memakai label terbaca. Field bersarang tanpa label sendiri memakai label segmen terakhirnya (`LabelledValidator`), jadi field baru tidak kembali tampil mentah. | B |
+| T-MASTER-1 | Kolom daftar cabang sejajar dengan tajuknya. | B |
+| T-MASTER-5 | Membuat tahun fiskal yang sudah ada dijawab pesan, bukan "Berhasil". | B |
+| T-LANG-1/5/6/7/8/9/10, T-SETTINGS-15/19 | Halaman menunggu berkas bahasa aktif sebelum tampil (penyebab halaman berbahasa Inggris). Teks Inggris dan kunci mentah diganti. | B |
+| T-LANG-11, T-LANG-12, T-SERVICE-8/15 | Tanggal mengikuti bahasa aplikasi. Jam berbahasa Inggris pada toast disembunyikan. | B |
+| T-LANG-15 (sebagian) | Teks Indonesia yang tertulis langsung di komponen dashboard, laporan, dan editor dipindah ke berkas bahasa. Judul widget yang tersimpan di database: lihat 9.3. | T |
+| T-RBAC-1, T-RBAC-2 | Daftar peran tampil di form pengguna, dan perubahan peran tersimpan. | B |
+| T-RBAC-3 | Pengguna Google tanpa kata sandi bisa mengisinya di profil. | T |
+| T-RESP-1/2/3/5, T-WIDE-1 | Daftar punya kartu di 375 px, tanggal kartu terformat, tabel bisa digeser, dan tombol aksi tetap di layar pada 375, 768, dan 1024. | B |
+| T-SERVICE-4, T-SERVICE-10, T-SERVICE-11, T-WIDE-7, T-WIDE-8 | Label laporan dan Work Order diterjemahkan; buku besar pihak memberi petunjuk memilih pihak. | B |
+| T-SETTINGS-1 | Telepon divalidasi formatnya. | B |
+| T-SETTINGS-24/26/27 | Dialog unggah berbahasa Indonesia, memberi alasan penolakan, dan mengeluarkan berkas yang ditolak dari daftar. | B |
+| Lookup Pengguna, Pemasok, Cabang | Dijaga izin (keputusan 21 Desember 2026). | B |
+
+### 9.2 Tidak diubah karena sesuai rancangan atau tidak terbukti
+
+| ID | Alasan |
 |---|---|
-| V-04 | `BaseFormRequest` punya properti `tagsBranch`; Country dan Currency mematikannya. |
-| V-05 | Role tanpa izin disimpan (`$data['rules'] ?? []`). |
-| V-06 | `TicketRequest` menerima dan menyanitasi `content` dan `content_json`; `TicketService::create` menyimpannya di respons pertama. |
-| V-07 | `AssetCategory::canDelete()` menolak kategori yang masih dipakai aset (termasuk aset terhapus lunak). |
-| V-09 | Stock Entry wajib gudang asal atau tujuan sesuai tipe. |
-| V-10, V-11 | Nama Lokasi Aset dan kode Cabang (cabang perusahaan) unik. |
-| V-12 | Penyebab: `useRecordLink` memanggil `window.route()` untuk modul tanpa halaman rincian (Payment Schedule, GL Posting Status, Approval Step, Payment Allocation) sehingga React gagal render. Sekarang `safeRoute()` mengembalikan sel tanpa tautan. Sama dengan T-LANG-17 untuk `/logs`. |
-| V-13, V-14 | Kunci throttle login memakai `usernameOrEmail`, akun yang tidak ada ikut dihitung; `POST /forgot-password` dibatasi `throttle:5,1`. Perbedaan pesan email terdaftar atau tidak sengaja tidak diubah (uji undangan SEC-12 mengharapkannya). |
-| V-16 | Form Purchase Invoice tidak memuat `discount_*`, `exchange_rate`, dan `external_note` dari PO (`fields` pada `PurchaseOrderLinkModel`); sudah ditambahkan, sama seperti Sales Invoice. |
-| V-17 | Endpoint `GET /exchangeRates/lookup` membaca kurs Transaction dari tabel kurs perusahaan; `NumberInput` memakainya lebih dulu dan jatuh ke Frankfurter hanya bila belum ada kurs (keputusan 21 Desember). |
-| V-20, V-32 (sebagian), V-35 | Middleware `PreserveFlashOnBackgroundRequests` mempertahankan flash session untuk permintaan JSON non-Inertia, sehingga polling tidak lagi menghabiskan pesan error. V-35 (pajak tanpa versi aturan) kini tampil di sel pajak karena error tidak hilang; pajak itu masih bisa dipilih. |
-| V-22 | Dialog Balik jurnal menampilkan pesan dan menonaktifkan Simpan bila jurnal bertanggal masa depan (aturan "tidak boleh masa depan", keputusan 12 November, tidak diubah). |
-| V-24 | Tabel `commands` dikeluarkan dari sumber `have_transactions` (`excluded_source_tables`). Record yang sudah telanjur bertanda perlu `HaveTransactionsSyncCommand`. |
-| V-25 | Placeholder `{...}` yang bukan Item Code atau nama atribut ditolak (`FormatVariantValidation`). Penyebab pasti belum direproduksi. |
-| V-26 | Tanggal yang tidak ada di kalender (31-02) ditolak di Journal Voucher. |
-| V-28 | Nama Supplier dan Payment Term Template unik; nomor akun hanya angka dan titik. |
-| V-31 | Faktor konversi satuan harus lebih dari 0 (Item, Unit, Stock Entry). |
-| V-36 | Retur sewa aset ditolak bila jumlah melebihi `rental_quantity` aktif; `Asset::removeRentedQuantity` melempar galat sebagai pengaman. |
-| T-CRUD-2 | Nama Kategori unik per tipe. |
-| T-AUTH-3 | Header keamanan dasar dan penghapusan `X-Powered-By` (`SecurityHeaders`). CSP belum dipasang. |
-| T-FIN-2, T-MASTER-3/6/8, T-SETTINGS-6/10, T-SERVICE-2/7, T-SETTINGS-25 | `attributes` di `lang/id/validation.php` dan `lang/en/validation.php` diisi sehingga pesan tidak lagi memuat nama field mentah. |
-| T-LANG-3, T-ASSET-13, T-LANG-2, T-SETTINGS-13 | Kunci terjemahan `purchase.purchaseOrder.columns.net_total`, kolom Asset Movement, dan `name_model` Template Cetak dan Email ditambahkan. |
-| P-1 | `FormPage` memakai kunci `ref` agar klik ganda Simpan dalam satu render tidak lolos. |
+| V-03, V-33 | Toleransi kosong berarti tanpa batas (keputusan 8 Desember 2026). |
+| V-18 | Sakelar alokasi pembayaran sengaja belum dibuka sampai tahap 18.6 rencana finance. |
+| T-FIN-6 | Pembatalan jurnal menghapus baris GL secara lunak, sesuai keputusan D-13. |
+| T-ASSET-16 | Movement tanpa skema persetujuan memang langsung berlaku. |
+| T-SERVICE-1 | Item Perbaikan memang dibatasi ke kategori kendaraan; form diberi petunjuk. |
+| T-SERVICE-9 | Stock Entry penerimaan tanpa dokumen asal mengkredit akun penyesuaian stok 5110. |
+| T-SERVICE-12 | Laporan memuat `AssetService` (menu Work Orders yang baru); `WorkOrder` lama sudah digantikan (spek `modul-laporan`). |
+| T-APPR3-12 | Pembatalan saat menunggu persetujuan boleh bagi pengguna berizin `cancel` (spek `cancel-workflow-improvements`, Requirement 2 dan 3). |
+| T-USD-2 | Tanpa centang kurs berbeda, kolom kurs baca-saja dan server memakai kurs master. |
+| S-4 | Pilihan Sumber Lead kosong karena datanya belum diisi. |
+| T-SETTINGS-2 | Format email divalidasi server; tidak ada data salah yang tersimpan. |
+| T-AUTH-8, T-PURCHASE2-1, T-RBAC-5 | Jejak galat hanya tampil karena `APP_DEBUG=true` di lokal. |
+| T-CHAIN-D, T-SETTINGS-23, T-ALLOC-8 | Tidak muncul lagi saat diulang. |
+| Baris berstatus "Dibantah" atau catatan positif di bagian 4 | Tidak memerlukan perubahan. |
 
-**Tidak dikerjakan, dengan alasan**
+### 9.3 Menunggu keputusan pemilik produk
 
-| Temuan | Alasan |
-|---|---|
-| V-01, V-02 | Perlu penilaian akuntan dan reproduksi di data bersih; alur stok dan posting PI-dari-PO tidak diubah tanpa itu. |
-| V-03, V-33 | Sesuai keputusan 8 Desember 2026: toleransi NULL berarti tanpa batas. Bukan bug. |
-| V-08 | Akun per cabang untuk Kategori Aset belum punya UI; itu fitur baru (perlu spec). Galat 500 baru berubah bila fitur itu dibuat. |
-| V-15, S-9, T-INV-2, T-MASTER-7, T-SETTINGS-23 | Gelembung bawaan browser pada field wajib; perlu pola validasi klien seragam di seluruh form (perubahan lintas banyak form, perlu spec). |
-| V-18 | Sakelar alokasi pembayaran butuh UI pengaturan baru. |
-| V-19, V-27 | Perlu profil kinerja dan batas rentang per field; belum dikerjakan. |
-| V-21, V-23 | Perilaku akuntansi yang perlu keputusan pemilik produk dan akuntan. |
-| V-29, V-30, V-34, V-37 | Tidak direproduksi atau sesuai rancangan: picker Payment Term memang dikosongkan sesudah memilih dan mengisi jadwal dari `credit_period` template; kurs kosong memakai kurs master; draf `localStorage` memang menampilkan dialog "Unfinished Form". Batas rentang kurs Payment Entry menunggu keputusan. |
-| T-APPR3-8 | Wajib alasan saat menolak mengubah perilaku di luar spek; menunggu persetujuan pemilik produk. |
-| Sisanya di bagian 4 | Banyak yang sudah dibantah di tabel; yang terbukti dan belum dikerjakan (mis. T-RESP-*, T-WIDE-*, T-SERVICE-9/12/13, T-ASSET-8, T-AUTH-10, T-LANG-1/9/11/12/14/15, T-APPR-2/3, T-LIFE-1, T-CLOSE-6, T-CRUD-1) masih terbuka. |
+| ID | Pertanyaan | Rekomendasi |
+|---|---|---|
+| V-01 | Akun beban bawaan pada Posting Profile bisa berisi akun selain 2214, sehingga faktur dari PO tidak menutup 2214. Tolak aktivasi profil seperti itu? | Tolak, sesudah dipastikan akuntan. |
+| T-INV-6 | Kuantitas minimal 1, sehingga 0,5 kg tidak bisa dicatat. | Ganti menjadi lebih dari 0. |
+| T-APPR3-8 | Alasan penolakan wajib diisi? | Ya. |
+| T-SERVICE-13 | Laporan menghitung dokumen draf dan batal? | Tidak dihitung; perlu migrasi baru untuk empat view. |
+| T-CLOSE-6 | Profil posting baru baru berlaku besok. | Tetap, dan tampilkan keterangannya di form. |
+| T-LANG-13, T-LANG-15 | Nama widget, menu, dan seri tersimpan di database dalam satu bahasa. | Terjemahkan label bawaan saat ditampilkan. |
+| T-LANG-14 | Format angka mengikuti perusahaan, bukan bahasa pengguna. | Tetap. |
+| T-AUTH-9 | Tamu harus memilih bahasa lebih dulu. | Pakai bahasa browser, dengan tombol ganti bahasa. |

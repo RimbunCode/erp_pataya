@@ -464,5 +464,12 @@ return [
         'variant'                               => 'varian',
         'warehouse'                             => 'gudang',
         'year'                                  => 'tahun',
+        'mail_from_address'                     => 'alamat pengirim',
+        'mail_from_name'                        => 'nama pengirim',
+        'mail_host'                             => 'host email',
+        'mail_port'                             => 'port email',
+        'mail_username'                         => 'nama pengguna email',
+        'mail_password'                         => 'kata sandi email',
+        'mail_encryption'                       => 'enkripsi email',
     ],
 ];
