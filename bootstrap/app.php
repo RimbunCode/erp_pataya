@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleTheme;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
 use App\Http\Middleware\ResolveActiveDesk;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
@@ -52,6 +53,7 @@ return Application::configure(dirname(__DIR__))
 
         $middleware->web(append: [
             HandleTheme::class,
+            PreserveFlashOnBackgroundRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             HandleInertiaRequests::class,
         ]);

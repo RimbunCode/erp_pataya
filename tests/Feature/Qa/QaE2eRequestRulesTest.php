@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Qa;
 
+use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
 use App\Http\Requests\Core\BranchRequest;
 use App\Http\Requests\Core\CountryRequest;
 use App\Http\Requests\Finances\JournalVoucherRequest;
@@ -9,6 +10,8 @@ use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Models\Core\Branch;
 use App\Rules\FormatVariantValidation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
@@ -75,5 +78,19 @@ class QaE2eRequestRulesTest extends TestCase {
 
         $this->assertTrue(Validator::make(['date' => '31-02-2026'], $rule)->fails());
         $this->assertFalse(Validator::make(['date' => '2026-02-28'], $rule)->fails());
+    }
+
+    public function test_background_json_request_keeps_flash_for_next_navigation(): void {
+        $session = app('session')->driver('array');
+        $session->start();
+        $session->put('_flash', ['old' => ['errors'], 'new' => []]);
+
+        $request = Request::create('/notifications', 'GET', server: ['HTTP_ACCEPT' => 'application/json']);
+        $request->setLaravelSession($session);
+
+        (new PreserveFlashOnBackgroundRequests)->handle($request, fn () => new Response);
+        $session->ageFlashData();
+
+        $this->assertContains('errors', $session->get('_flash.old'));
     }
 }
