@@ -4,6 +4,7 @@ namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class CurrencyRequest extends BaseFormRequest {
     protected bool $tagsBranch = false;
@@ -17,7 +18,7 @@ class CurrencyRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'code'          => ['required', 'string', 'max:10'],
+            'code'          => ['required', 'string', 'max:10', Rule::unique('currencies', 'code')->ignore($this->route('currency'), 'code')],
             'name'          => ['required', 'string', 'max:255'],
             'symbol'        => ['nullable', 'string', 'max:10'],
             'number_format' => ['nullable', 'string', 'max:20'],

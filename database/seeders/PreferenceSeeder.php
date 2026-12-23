@@ -26,7 +26,7 @@ class PreferenceSeeder extends Seeder {
             'company_name'          => 'PATAYA',
             'short_name'            => 'PSN',
             'email'                 => 'pataya@gmail.com',
-            'phone'                 => 'asdas',
+            'phone'                 => '021-12345678',
             'street'                => 'Jl. Rungkut Mejoyo Selatan No.9',
             'city'                  => 'Surabaya',
             'state'                 => 'Jawa Timur',

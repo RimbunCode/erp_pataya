@@ -102,6 +102,7 @@ export default function Show() {
       <FormPageContent value="detail" title={null}>
         <div className="grid gap-x-3 gap-y-4">
           <FormInput
+            name="format"
             error={error}
             required={true}
             label={t("core.formatingSeries.columns.format")}

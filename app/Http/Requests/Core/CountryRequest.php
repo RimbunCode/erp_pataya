@@ -4,6 +4,7 @@ namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class CountryRequest extends BaseFormRequest {
     protected bool $tagsBranch = false;
@@ -17,7 +18,7 @@ class CountryRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'code'        => ['required', 'string', 'max:2'],
+            'code'        => ['required', 'string', 'max:2', Rule::unique('countries', 'code')->ignore($this->route('country'), 'code')],
             'name'        => ['required', 'string', 'max:255'],
             'lang_code'   => ['nullable', 'string', 'max:20'],
             'url_flag'    => ['nullable', 'string', 'max:500'],

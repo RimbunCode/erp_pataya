@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AllocationRowRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
@@ -73,7 +74,7 @@ class PaymentEntryRequest extends BaseFormRequest {
         $documentRequired = $settlement ? [] : ['required_unless:payment_type,internal_transfer'];
 
         return [
-            'date'              => ['required', 'date'],
+            'date'              => ['required', 'date', ...InputBounds::DATE],
             'paid_amount'       => ['required', 'numeric', 'gt:0', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
             'payment_type'      => ['required', 'string', 'in:receive,pay,internal_transfer'],
             'payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],

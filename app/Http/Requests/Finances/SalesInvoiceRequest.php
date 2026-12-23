@@ -10,6 +10,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
@@ -53,7 +54,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                           => ['required', 'date'],
+            'date'                           => ['required', 'date', ...InputBounds::DATE],
             'sales_order.id'                 => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'sales_order.*'                  => ['nullable'],
             'return_against.id'              => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],

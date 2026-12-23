@@ -38,7 +38,7 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
             // validasi. Kolom DB-nya string biasa (tanpa enum), jadi konsistensi
             // nilai murni dijaga di sini.
             'items.*.due_date_based_on' => ['required', 'string', 'in:days_after_invoice_date,weeks_after_invoice_week,months_after_invoice_month'],
-            'items.*.credit_period'     => ['required', 'numeric', 'min:0'],
+            'items.*.credit_period'     => ['required', 'numeric', 'min:0', 'max:3650'],
             'items.*.invoice_portion'   => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.discount_type'     => ['nullable', 'string'],
             'items.*.discount'          => ['nullable', 'numeric', 'required_with:items.*.discount_type'],

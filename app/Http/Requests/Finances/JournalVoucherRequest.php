@@ -6,6 +6,7 @@ use App\Exceptions\Finances\ClosedPeriodException;
 use App\Exceptions\Finances\InvalidJournalException;
 use App\Exceptions\Finances\UnbalancedJournalException;
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\Account;
 use App\Models\Finances\FinanceSetting;
 use App\Rules\ExistsExcludingTrashed;
@@ -86,7 +87,7 @@ class JournalVoucherRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                => ['required', 'date'],
+            'date'                => ['required', 'date', ...InputBounds::DATE],
             'description'         => ['nullable', 'string', 'max:1000'],
             'items'               => ['required', 'array', 'min:2'],
             'items.*.id'          => ['nullable', 'string'],

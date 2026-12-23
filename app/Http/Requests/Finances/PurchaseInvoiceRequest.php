@@ -8,6 +8,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -68,7 +69,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                             => ['required', 'date'],
+            'date'                             => ['required', 'date', ...InputBounds::DATE],
             'purchase_order.id'                => ['nullable', new ExistsExcludingTrashed('purchase_orders')],
             'purchase_order.*'                 => ['nullable'],
             'return_against.id'                => ['nullable', 'bail', new ExistsExcludingTrashed('purchase_invoices'), new AccessibleFinanceDocument(PurchaseInvoice::class)],

@@ -13,6 +13,8 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
 use App\Http\Middleware\ResolveActiveDesk;
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,6 +25,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 $temporaryPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'temp';
 
@@ -117,6 +120,11 @@ return Application::configure(dirname(__DIR__))
 
             return $e;
         });
+        // Dua simpan bersamaan (deadlock, lock timeout, atau galat 1020 MariaDB) sudah dibatalkan utuh oleh database: jawab 409
+        // dengan ajakan mencoba lagi, bukan 500 berisi pesan SQL (QA V-27).
+        $exceptions->map(QueryException::class, fn (QueryException $e): Throwable => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)
+            ? new ConflictHttpException(__('core/errors.http.409'), $e)
+            : $e);
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (
                 config('app.debug')

@@ -223,6 +223,8 @@ export default function Form() {
         markFieldEdited={markFieldEdited}
         isFieldEdited={isFieldEdited}
         errors={errors}
+        taxRuleVersions={pageProps.taxRuleVersions}
+        date={data?.date}
         value={data?.items ?? []}
         onValueChange={(val) => setData("items", val)}
         readOnly={disabled}

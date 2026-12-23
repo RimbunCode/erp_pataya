@@ -23,8 +23,11 @@ class TicketResponseRequest extends BaseFormRequest {
 
         $contentJson = $this->input('content_json');
         if (is_string($contentJson) && $contentJson !== '') {
-            $decoded = json_decode($contentJson, true);
-            $this->merge(['content_json' => is_array($decoded) ? $decoded : null]);
+            $contentJson = json_decode($contentJson, true);
+            $this->merge(['content_json' => is_array($contentJson) ? $contentJson : null]);
+        }
+        if (is_array($contentJson)) {
+            $this->merge(['content_json' => app(HTMLSanitizerService::class)->sanitizeEditorJson($contentJson)]);
         }
     }
 
