@@ -49,7 +49,7 @@ class PurchaseOrderService implements SubmitableService {
         $data['base_currency_code'] = $defaultCurrency;
 
         if ($data['currency_code'] != $defaultCurrency && empty($data['exchange_rate'])) {
-            throw ValidationException::withMessages(['exchange_rate' => 'Exchange rate is required for non-default currency.']);
+            throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.required')]);
         }
 
         $data['exchange_rate'] = $data['currency_code'] == $defaultCurrency ? 1 : $data['exchange_rate'];

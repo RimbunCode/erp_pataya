@@ -8,7 +8,7 @@ import {
 } from "@/Components/ui/dialog";
 
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
+import DatetimePicker from "@/Components/DatetimePicker";
 import InputError from "@/Components/InputError";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
@@ -69,13 +69,14 @@ export default function ReverseJournalDialog({
             <Label htmlFor="journal-reverse-date">
               {t("finances.journal.reverse.date")}
             </Label>
-            <Input
+            <DatetimePicker
               id="journal-reverse-date"
               type="date"
               min={reversal.min_date}
               max={reversal.max_date}
+              disabled={windowEmpty}
               value={form.data.date}
-              onChange={(event) => form.setData("date", event.target.value)}
+              onValueChange={(value) => form.setData("date", value ?? "")}
             />
             <InputError message={form.errors.date} />
             {windowEmpty && (

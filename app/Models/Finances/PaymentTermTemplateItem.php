@@ -20,21 +20,27 @@ class PaymentTermTemplateItem extends Model {
 
     protected array $configColumns = [
         'due_date_based_on' => [
+            'linkable'   => true,
             'order'      => 1,
             'show'       => true,
             'valueTrans' => 'finances.paymentTerm.columns.due_date_based_on.options',
         ],
         'credit_period' => [
-            'type'  => 'numeric',
-            'order' => 2,
-            'show'  => true,
+            'linkable' => true,
+            'type'     => 'numeric',
+            'order'    => 2,
+            'show'     => true,
         ],
         'invoice_portion' => [
-            'type'  => 'numeric',
-            'order' => 3,
-            'show'  => true,
+            'linkable' => true,
+            'type'     => 'numeric',
+            'order'    => 3,
+            'show'     => true,
         ],
-        'paymentMethod' => [
+        'discount_type'     => ['linkable' => true],
+        'discount'          => ['type' => 'numeric', 'linkable' => true],
+        'payment_method_id' => ['linkable' => true],
+        'paymentMethod'     => [
             'order' => 4,
             'show'  => true,
         ],

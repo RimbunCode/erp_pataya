@@ -15,6 +15,13 @@ class PaymentSettlementPreviewRequest extends FormRequest {
         return true;
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array {
+        return [...parent::attributes(), ...AllocationRowRules::attributes()];
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array {
         return [

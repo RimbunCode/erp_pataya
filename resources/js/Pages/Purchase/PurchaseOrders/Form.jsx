@@ -2,7 +2,12 @@ import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 import React, { useCallback, useEffect, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { generateRandom } from "@/lib/utils";
-import { EMPTY_TAX_RULE_VERSIONS, rulesOf, taxesOfRow } from "@/lib/taxRules";
+import {
+  EMPTY_TAX_RULE_VERSIONS,
+  effectiveTaxFilter,
+  rulesOf,
+  taxesOfRow,
+} from "@/lib/taxRules";
 import { previewInvoiceLine, summarizeTaxLines } from "@/lib/invoiceTaxPreview";
 import { calculatePurchaseOrderAmounts } from "./purchaseOrderAmounts";
 import {
@@ -411,6 +416,11 @@ export function PurchaseOrderFields({
                 {...attributes}
                 filters={{
                   group: dataRow?.item?.default_tax?.group,
+                  ...effectiveTaxFilter(
+                    pageProps.taxRuleVersions,
+                    data.date,
+                    taxesOfRow(dataRow),
+                  ),
                 }}
               />
               <InputError message={taxError} className="px-1 text-xs" />
@@ -586,6 +596,7 @@ export function PurchaseOrderFields({
                 className="text-left"
                 currencyCode={data.currency}
                 enableExchangeRate
+                exchangeRateDate={data.date}
                 onExchangeRate={(result) => {
                   if (result) {
                     setData("exchange_rate", result.rate);

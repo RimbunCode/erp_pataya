@@ -57,7 +57,8 @@ return [
 
     'errors' => [
         'already_exists'       => 'A rate for this pair, type, and date already exists. Change its value with the Correct action in the rate list.',
-        'no_rate'              => 'No :type rate from :from to :to found for :date. Add the rate in the Exchange Rates master.',
+        'required'             => 'Exchange rate is required for a non-base currency.',
+        'no_rate'              => 'No :type rate from :from to :to found for :date. Add a rate of that type in the Exchange Rates master; rates of another type (such as Spot) are not used instead.',
         'immutable_referenced' => 'This rate is already used by transactions and cannot be changed or deleted. Create a rate with another type or date.',
         'not_found'            => 'The selected exchange rate was not found (it may have been deleted). Reload and try again.',
         'same_currency'        => 'The source and target currencies must be different.',

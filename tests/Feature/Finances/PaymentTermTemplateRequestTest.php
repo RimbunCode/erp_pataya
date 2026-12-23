@@ -3,7 +3,9 @@
 namespace Tests\Feature\Finances;
 
 use App\Http\Requests\Finances\PaymentTermTemplateRequest;
+use App\Models\Finances\PaymentTermTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -84,5 +86,17 @@ class PaymentTermTemplateRequestTest extends TestCase {
 
         $this->assertTrue($validator->fails());
         $this->assertArrayHasKey('items.0.due_date_based_on', $validator->errors()->toArray());
+    }
+
+    /** V-28: nama unik saat tambah, tetapi menyimpan ulang template yang sama dengan namanya sendiri tetap boleh. */
+    public function test_nama_unik_saat_update_mengabaikan_record_sendiri(): void {
+        $template = PaymentTermTemplate::forceCreate(['name' => 'Termin 30 Hari']);
+        $other    = PaymentTermTemplate::forceCreate(['name' => 'Termin 60 Hari']);
+        $request  = PaymentTermTemplateRequest::create('/paymentTermTemplates/' . $template->id, 'PUT');
+        $request->setRouteResolver(fn () => (new Route('PUT', 'paymentTermTemplates/{paymentTermTemplate}', []))->bind($request));
+        $rules = ['name' => $request->rules()['name']];
+
+        $this->assertFalse(Validator::make(['name' => 'Termin 30 Hari'], $rules)->fails());
+        $this->assertTrue(Validator::make(['name' => $other->name], $rules)->fails());
     }
 }

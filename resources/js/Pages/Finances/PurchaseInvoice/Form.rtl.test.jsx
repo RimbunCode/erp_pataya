@@ -677,6 +677,14 @@ describe("PurchaseInvoice Form", () => {
       expect(result.items[0].quantity).toBe(5);
       // amount item = basic_amount + tax_amount (bukan net setelah discount).
       expect(result.items[0].amount).toBe(1110);
+      // V-16: diskon, kurs, dan catatan PO terbawa. Nominal diskon dibawa penuh, juga untuk tagihan parsial.
+      expect(result).toMatchObject({
+        discount_on: "net_total",
+        discount_rate: 10,
+        discount_amount: 100,
+        exchange_rate: 15000,
+        external_note: "Catatan PO",
+      });
       expect(result.items[0].purchase_order_item).toEqual(
         expect.objectContaining({ id: 100 }),
       );

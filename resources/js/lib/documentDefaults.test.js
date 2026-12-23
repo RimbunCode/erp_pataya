@@ -95,6 +95,21 @@ describe("document defaults", () => {
     ).not.toHaveProperty("target_warehouse");
   });
 
+  it("menghitung jatuh tempo dari hari ini bila dokumen belum bertanggal (V-29)", () => {
+    const [row] = paymentTemplateToSchedule(
+      {
+        items: [
+          { due_date_based_on: "days_after_invoice_date", credit_period: "30" },
+        ],
+      },
+      undefined,
+    );
+    const expected = new Date();
+    expected.setDate(expected.getDate() + 30);
+
+    expect(row.due_date.toDateString()).toBe(expected.toDateString());
+  });
+
   it("converts a payment term template into schedule rows", () => {
     const date = new Date("2026-01-01T00:00:00.000Z");
     const result = paymentTemplateToSchedule(

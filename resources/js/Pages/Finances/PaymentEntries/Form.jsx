@@ -734,6 +734,7 @@ export default function Form() {
                   data={data}
                   setData={setData}
                   rate={preview.data?.rate ?? null}
+                  revaluationAsOf={preview.data?.revaluation_as_of ?? null}
                   settings={settings}
                 />
               )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import FormInput from "@/Components/FormInput";
@@ -67,10 +67,17 @@ export function RateTrail({ rate, reason }) {
  * @param {object} props.data isian form
  * @param {(key: string|((previous: object) => object), value?: unknown) => void} props.setData
  * @param {object|null} props.rate bagian `rate` dari pratinjau
+ * @param {string|null} [props.revaluationAsOf] revaluasi terposting sesudah tanggal pembayaran
  * @param {{canOverrideRate?: boolean, canManageRates?: boolean}} props.settings
  * @returns {JSX.Element}
  */
-export default function PaymentRateField({ data, setData, rate, settings }) {
+export default function PaymentRateField({
+  data,
+  setData,
+  rate,
+  revaluationAsOf,
+  settings,
+}) {
   const { t } = useLaravelReactI18n();
   const [chosen, setChosen] = useState(null);
   // Draft tersimpan berkurs ketikan tanpa alasan (mis. dibuat selagi sakelar
@@ -83,6 +90,24 @@ export default function PaymentRateField({ data, setData, rate, settings }) {
       (Boolean(settings.canOverrideRate) &&
         data.exchange_rate_source === "manual_input"));
   const differs = !override && rate?.exchange_rate_source === "manual_input";
+
+  // Server hanya menuntut kurs > 0 bila pengguna sendiri memilih override atau
+  // mengetik kurs; alasan saja juga dipakai kurs tersirat alokasi (kurs kosong).
+  useEffect(() => {
+    const flag = chosen === true;
+    if (flag !== Boolean(data.exchange_rate_overridden)) {
+      setData("exchange_rate_overridden", flag);
+    }
+  }, [chosen, data.exchange_rate_overridden]);
+
+  const master = Number(rate?.master_rate ?? 0);
+  const tolerance = Number(settings.rateWarningPercent ?? 2);
+  const typed = Number(data.exchange_rate);
+  const farFromMaster =
+    override &&
+    master > 0 &&
+    typed > 0 &&
+    (Math.abs(typed - master) / master) * 100 > tolerance;
 
   const toggle = (checked) => {
     setChosen(checked);
@@ -109,8 +134,13 @@ export default function PaymentRateField({ data, setData, rate, settings }) {
             className="text-left"
             decimalScale={8}
             maxLength={20}
+            // Minus diteruskan supaya server menolaknya, bukan diam-diam jadi positif.
+            allowNegativeValue
             value={data.exchange_rate ?? undefined}
-            onValueChange={(value) => setData("exchange_rate", value)}
+            onValueChange={(value) => {
+              setChosen(true);
+              setData("exchange_rate", value);
+            }}
           />
         ) : (
           <NumberInput
@@ -124,6 +154,32 @@ export default function PaymentRateField({ data, setData, rate, settings }) {
         )}
       </FormInput>
       <RateTrail rate={rate} />
+      {revaluationAsOf && (
+        <Alert variant="warning" appearance="light" size="sm">
+          <AlertContent>
+            <AlertDescription>
+              <p>
+                {t(`${LABEL}.before_revaluation`, { date: revaluationAsOf })}
+              </p>
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      )}
+      {farFromMaster && (
+        <Alert variant="warning" appearance="light" size="sm">
+          <AlertContent>
+            <AlertDescription>
+              <p>
+                {t(`${LABEL}.far_from_master`, {
+                  typed: trimRate(data.exchange_rate),
+                  master: trimRate(master),
+                  percent: tolerance,
+                })}
+              </p>
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      )}
       {rate?.error && (
         <Alert variant="warning" appearance="light" size="sm">
           <AlertContent>

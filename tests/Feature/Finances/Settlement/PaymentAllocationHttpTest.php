@@ -725,6 +725,51 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->assertSame(15000.0, $payment->fresh()->exchange_rate);
     }
 
+    /** V-21: peringatan, bukan penolakan, bila revaluasi per tanggal sesudah pembayaran sudah diposting. */
+    public function test_preview_reports_a_posted_revaluation_on_or_after_the_payment_date(): void {
+        $this->enableSettlement();
+        $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+        $payload = [...$this->storePayload(100, []), 'currency' => ['code' => 'USD'], 'exchange_rate' => null];
+        $this->http()->postJson('/paymentAllocations/preview', $payload)->assertOk()->assertJsonPath('revaluation_as_of', null);
+
+        // FK ditunda sampai commit; transaksi test selalu di-rollback (disableForeignKeyConstraints tak berlaku dalam transaksi).
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        DB::table('fx_revaluations')->insert([
+            'id'         => (string) Str::ulid(), 'fiscal_period_id' => (string) Str::ulid(), 'journal_id' => (string) Str::ulid(),
+            'as_of_date' => now()->addDays(3)->toDateString(), 'status' => 'posted', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->http()->postJson('/paymentAllocations/preview', $payload)->assertOk()->assertJsonPath('revaluation_as_of', now()->addDays(3)->toDateString());
+    }
+
+    /** T-ALLOC-3/4: pesan alokasi memakai nama isian, bukan `allocations.0.amount`. */
+    public function test_a_negative_allocation_is_refused_with_a_readable_message(): void {
+        $this->enableSettlement();
+        $invoice = $this->bookedSalesInvoice(100, null, null);
+
+        $errors = $this->http()->postJson('/paymentAllocations/preview', $this->storePayload(100, [['id' => $invoice->id, 'amount' => '-5']]))
+            ->assertStatus(422)->json('errors');
+
+        $this->assertStringNotContainsString('allocations.0', $errors['allocations.0.amount'][0]);
+    }
+
+    /** V-30/V-37: kurs ketikan 0, kosong, atau negatif ditolak, bukan diganti master beserta alasannya dibuang. */
+    #[DataProvider('invalidTypedRates')]
+    public function test_a_chosen_override_requires_a_positive_rate(mixed $rate): void {
+        $this->enableSettlement();
+        $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+
+        $payload = [...$this->storePayload(100, []), 'currency' => ['code' => 'USD'], 'exchange_rate' => $rate, 'exchange_rate_override_reason' => 'Kurs bank', 'exchange_rate_overridden' => true];
+
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload)->assertSessionHasErrors('exchange_rate');
+        $this->assertSame(0, PaymentEntry::count());
+    }
+
+    /** @return array<string, array{0: mixed}> */
+    public static function invalidTypedRates(): array {
+        return ['nol' => [0], 'kosong' => [null], 'negatif' => [-1]];
+    }
+
     public function test_the_master_rate_needs_no_permission_and_stores_no_reason(): void {
         $this->enableSettlement();
         $this->makeRate('USD', 'IDR', '15600', now()->toDateString());

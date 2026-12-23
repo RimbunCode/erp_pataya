@@ -50,7 +50,8 @@ return [
         'title'   => 'Buat Tahun Fiskal',
         'year'    => 'Tahun Kalender',
         'submit'  => 'Buat',
-        'success' => 'Tahun fiskal :year (12 periode bulanan) siap.',
+        'success'        => 'Tahun fiskal :year (12 periode bulanan) siap.',
+        'already_exists' => 'Tahun fiskal :year sudah ada lengkap; tidak ada yang dibuat.',
     ],
     'actions' => [
         'close' => 'Soft Close',

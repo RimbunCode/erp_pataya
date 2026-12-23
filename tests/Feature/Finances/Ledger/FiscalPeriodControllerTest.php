@@ -109,8 +109,9 @@ class FiscalPeriodControllerTest extends TestCase {
     }
 
     public function test_generate_creates_calendar_year_and_is_idempotent(): void {
-        $this->actingWith(['select', 'create'])->post(route('fiscalPeriods.generate'), ['year' => 2026])->assertRedirect();
-        $this->actingWith(['select', 'create'])->post(route('fiscalPeriods.generate'), ['year' => 2026])->assertRedirect();
+        $this->actingWith(['select', 'create'])->post(route('fiscalPeriods.generate'), ['year' => 2026])->assertSessionHasNoErrors();
+        // T-MASTER-5: generate ulang tidak mengubah apa pun, jadi dijawab pesan, bukan "berhasil".
+        $this->actingWith(['select', 'create'])->post(route('fiscalPeriods.generate'), ['year' => 2026])->assertSessionHasErrors('year');
 
         $this->assertSame(1, FiscalYear::query()->where('name', '2026')->count());
         $this->assertSame(12, FiscalPeriod::query()->count());

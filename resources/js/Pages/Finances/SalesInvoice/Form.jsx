@@ -47,6 +47,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import {
   EMPTY_TAX_RULE_VERSIONS,
+  effectiveTaxFilter,
   rulesOf,
   showsDppOf,
   taxesOfRow,
@@ -486,6 +487,11 @@ export default function Form() {
                 }}
                 {...attributes}
                 required={attributes.required && isTaxRequired(dataRow.id)}
+                filters={effectiveTaxFilter(
+                  pageProps.taxRuleVersions,
+                  data.date,
+                  taxesOfRow(dataRow),
+                )}
               />
               <InputError message={taxError} className="px-1 text-xs" />
             </div>

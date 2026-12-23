@@ -57,7 +57,8 @@ return [
 
     'errors' => [
         'already_exists'       => 'Kurs untuk pasangan, tipe, dan tanggal ini sudah ada. Ubah nilainya lewat aksi Koreksi pada daftar kurs.',
-        'no_rate'              => 'Kurs :from ke :to bertipe :type untuk tanggal :date tidak ditemukan. Tambahkan kurs di master Kurs.',
+        'required'             => 'Kurs wajib diisi untuk mata uang selain mata uang dasar.',
+        'no_rate'              => 'Kurs :from ke :to bertipe :type untuk tanggal :date tidak ditemukan. Tambahkan kurs bertipe tersebut di master Kurs; kurs bertipe lain (mis. Spot) tidak dipakai sebagai pengganti.',
         'immutable_referenced' => 'Kurs ini sudah dipakai transaksi dan tidak dapat diubah atau dihapus. Buat kurs pada tipe atau tanggal lain.',
         'not_found'            => 'Kurs yang dipilih tidak ditemukan (kemungkinan sudah dihapus). Muat ulang dan coba lagi.',
         'same_currency'        => 'Mata uang asal dan tujuan tidak boleh sama.',

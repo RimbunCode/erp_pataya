@@ -11,6 +11,10 @@ vi.mock("@/Pages/Core/DataTable2", () => ({
   },
 }));
 
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key, currentLocale: () => "id" }),
+}));
+
 window.route = (name, params) =>
   params ? `${name}/${JSON.stringify(params)}` : name;
 
@@ -21,18 +25,19 @@ describe("Finances/PaymentEntries/Index", () => {
     dataTable2Props.mockReset();
   });
 
-  it("templateItem menampilkan code & date (bukan lagi dead code di-comment)", () => {
+  it("templateItem menampilkan code & date terformat, bukan timestamp mentah (T-RESP-2)", () => {
     render(<Index />);
     const { templateItem } = dataTable2Props.mock.calls.at(-1)[0];
     render(
       templateItem({
-        dataRow: { id: 1, code: "PE-0001", date: "2026-09-04" },
+        dataRow: { id: 1, code: "PE-0001", date: "2026-09-04T16:10:23.000000Z" },
         deleteItem: vi.fn(),
       }),
     );
 
     expect(screen.getByText("PE-0001")).toBeInTheDocument();
-    expect(screen.getByText("2026-09-04")).toBeInTheDocument();
+    expect(screen.getByText(/September 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/000000Z/)).not.toBeInTheDocument();
   });
 
   it("templateItem tidak merender tombol hapus manual (hapus lewat ⋯ menu DataTable2)", () => {

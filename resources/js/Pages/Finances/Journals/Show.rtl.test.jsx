@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key) => key;
@@ -70,6 +74,9 @@ window.route = (name, params) =>
   params !== undefined ? `${name}/${params}` : name;
 
 import Show from "./Show";
+import { TooltipProvider } from "@/Components/ui/tooltip";
+
+const render = (ui) => rtlRender(ui, { wrapper: TooltipProvider });
 
 const journal = { id: "j1", code: "JV-0001/26" };
 const totals = { debit: "100.00", credit: "100.00", balanced: true };
@@ -181,9 +188,9 @@ describe("Show (Finances/Journals)", () => {
     );
 
     const date = await screen.findByLabelText("finances.journal.reverse.date");
-    expect(date).toHaveAttribute("min", "2026-11-04");
-    expect(date).toHaveAttribute("max", "2026-11-12");
-    expect(date).toHaveValue("2026-11-12");
+    // DatetimePicker proyek (V-22), bukan input tanggal bawaan browser.
+    expect(date).toHaveAttribute("type", "text");
+    expect(date.value).toContain("2026");
     expect(
       screen.getByLabelText("finances.journal.reverse.reason"),
     ).toBeRequired();

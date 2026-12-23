@@ -33,7 +33,7 @@ function AmountInput({ amount, onAmount, ...props }) {
       className="min-w-32 text-left"
       decimalScale={4}
       minDecimalScale={2}
-      allowNegativeValue={false}
+      allowNegativeValue
       maxLength={20}
       {...props}
       value={

@@ -80,7 +80,8 @@ export function requestLines(lines) {
       amount: toRequestAmount(line.amount),
       payment_amount: toRequestAmount(line.payment_amount),
     }))
-    .filter((line) => Number(line.amount) > 0);
+    // Minus ikut dikirim agar server menolaknya dengan pesan, bukan hilang diam-diam (T-ALLOC-4).
+    .filter((line) => line.amount !== null && Number(line.amount) !== 0);
 }
 
 /**

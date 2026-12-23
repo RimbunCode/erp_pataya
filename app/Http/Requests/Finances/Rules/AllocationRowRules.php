@@ -24,4 +24,16 @@ final class AllocationRowRules {
             'allocations.*.payment_amount' => ['nullable', ...self::AMOUNT],
         ];
     }
+
+    /**
+     * Nama isian untuk pesan validasi (T-ALLOC-3/4), bukan `allocations.0.amount`.
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array {
+        return [
+            'allocations.*.amount'         => __('finances/paymentAllocation.columns.allocated_amount'),
+            'allocations.*.payment_amount' => __('finances/paymentAllocation.columns.payment_amount'),
+        ];
+    }
 }

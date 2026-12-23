@@ -34,6 +34,15 @@ export { fetchExchangeRate } from "./fetchExchangeRate";
 const DEFAULT_CLASSNAME =
   "text-right flex h-8 w-full rounded-md border border-input bg-muted px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
 
+// Hari lokal YYYY-MM-DD; `toISOString()` bisa bergeser sehari karena zona waktu.
+const toDay = (value) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return undefined;
+  const two = (number) => String(number).padStart(2, "0");
+
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+};
+
 const toFloatOrNull = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const parsed = parseFloat(value);
@@ -213,6 +222,7 @@ const countDigits = (str) => {
  * @param {string} [props.suffix] teks di belakang
  * @param {"default"|string} [props.currencyCode] kode currency untuk menarik symbol; `"default"` memakai preference default
  * @param {boolean} [props.enableExchangeRate] aktifkan fetch exchange rate otomatis (tabel kurs perusahaan, cadangan Frankfurter); default `false`
+ * @param {Date|string} [props.exchangeRateDate] tanggal dokumen; kurs diambil ulang saat harinya berubah (kosong = hari ini)
  * @param {(result: { rate: number, base: string, quote: string, date: string|null } | null) => void} [props.onExchangeRate] callback hasil exchange rate; `{ rate: 1 }` bila currency sama dengan default, `null` bila error
  * @param {import('react').Ref<HTMLInputElement>} ref ref yang diteruskan ke elemen `<input>`
  * @returns {import('react').ReactElement}
@@ -247,6 +257,7 @@ export default forwardRef(function NumberInput(
     currencyCode,
     enableExchangeRate = false,
     onExchangeRate,
+    exchangeRateDate,
     ...props
   },
   ref,
@@ -384,6 +395,8 @@ export default forwardRef(function NumberInput(
   // Stable refs: fungsi-fungsi ini hanya dipanggil (tidak dibandingkan),
   // sehingga tidak perlu masuk deps useCallback — cukup dijaga via ref agar
   // selalu fresh tanpa memicu re-creation doFetchExchangeRate.
+  const rateDay = toDay(exchangeRateDate);
+  const requestRef = useRef(0);
   const onExchangeRateRef = useRef(onExchangeRate);
   const tRef = useRef(t);
   useEffect(() => {
@@ -392,11 +405,12 @@ export default forwardRef(function NumberInput(
   });
 
   // Fetch exchange rate when enableExchangeRate is truthy.
-  // Hanya re-create saat currencyCode atau default_currency_id berubah.
+  // Hanya re-create saat currencyCode, default_currency_id, atau hari dokumen berubah.
   const doFetchExchangeRate = useCallback(() => {
     const baseCode = currencyCodePrimitive;
     const quoteCode = preferences?.default_currency_id;
 
+    const request = ++requestRef.current;
     if (!baseCode || !quoteCode) return;
 
     // currencyCode sama dengan default_currency_id -> skip tanpa toast, rate = 1.
@@ -412,8 +426,12 @@ export default forwardRef(function NumberInput(
     }
 
     // Tabel kurs perusahaan lebih dulu; Frankfurter hanya cadangan bila pasangan itu belum ada di tabel.
-    const promise = fetchCompanyRate(baseCode).then(
-      (company) => company ?? fetchExchangeRate(baseCode, { quote: quoteCode }),
+    // Frankfurter tidak punya kurs tanggal depan, jadi tanggal hanya dikirim bila sudah lewat.
+    const past = rateDay && rateDay < toDay(new Date()) ? rateDay : undefined;
+    const promise = fetchCompanyRate(baseCode, rateDay).then(
+      (company) =>
+        company ??
+        fetchExchangeRate(baseCode, { quote: quoteCode, date: past }),
     );
 
     toast.promise(promise, {
@@ -422,11 +440,12 @@ export default forwardRef(function NumberInput(
         quote: quoteCode,
       }),
       success: (data) => {
-        onExchangeRateRef.current?.(data);
+        // Jawaban basi (tanggal sudah diganti lagi) tidak boleh menimpa kurs yang lebih baru.
+        if (request === requestRef.current) onExchangeRateRef.current?.(data);
         return tRef.current("core.toast.exchange_rate.success");
       },
       error: (_err) => {
-        onExchangeRateRef.current?.(null);
+        if (request === requestRef.current) onExchangeRateRef.current?.(null);
         return tRef.current("core.toast.exchange_rate.error");
       },
       description: {
@@ -448,7 +467,7 @@ export default forwardRef(function NumberInput(
         },
       },
     });
-  }, [currencyCodePrimitive, preferences?.default_currency_id]);
+  }, [currencyCodePrimitive, preferences?.default_currency_id, rateDay]);
 
   useEffect(() => {
     if (!enableExchangeRate) return;

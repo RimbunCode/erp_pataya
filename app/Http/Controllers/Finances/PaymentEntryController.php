@@ -16,6 +16,7 @@ use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\FinancePermission;
+use App\Services\Finances\Settlement\PaymentImpliedRateGuard;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
 use Illuminate\Http\Request;
@@ -195,7 +196,7 @@ class PaymentEntryController extends Controller {
     /**
      * Apa yang berlaku bagi pengguna pada form. Hanya untuk tampilan; setiap aksi diperiksa lagi di server.
      *
-     * @return array{allocationEnabled: bool, canAllocate: bool, canPreview: bool, canOverrideRate: bool, canManageRates: bool}
+     * @return array{allocationEnabled: bool, canAllocate: bool, canPreview: bool, canOverrideRate: bool, rateWarningPercent: float, canManageRates: bool}
      */
     private function paymentSettings(?PaymentEntry $paymentEntry): array {
         $access = app(AllocationAccess::class);
@@ -205,7 +206,9 @@ class PaymentEntryController extends Controller {
             'canAllocate'       => $access->canViewAllocations(),
             'canPreview'        => $access->canViewAllocations() && $access->canWorkOnPayments(['create', 'write']),
             'canOverrideRate'   => FinancePermission::allows(PaymentEntry::class, PaymentRateOverride::PERMISSION, $paymentEntry),
-            'canManageRates'    => FinancePermission::onlyCreator(ExchangeRate::class, 'select') !== null,
+            // Ambang peringatan (bukan penolakan) kurs ketikan yang jauh dari master: sama dengan toleransi kurs tersirat.
+            'rateWarningPercent' => (float) app(PaymentImpliedRateGuard::class)->tolerancePercent(),
+            'canManageRates'     => FinancePermission::onlyCreator(ExchangeRate::class, 'select') !== null,
         ];
     }
 
