@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inventory;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class CategoryRequest extends BaseFormRequest {
     /**
@@ -21,7 +22,7 @@ class CategoryRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'            => ['required', 'string', 'min:3', 'max:255'],
+            'name'            => ['required', 'string', 'min:3', 'max:255', Rule::unique('categories', 'name')->where('type', $this->input('type'))->whereNull('deleted_at')->ignore($this->route('category'))],
             'type'            => ['required', 'string', 'min:3', 'max:255'],
             'default_unit.id' => ['nullable', 'string', new ExistsExcludingTrashed('units')],
         ];
