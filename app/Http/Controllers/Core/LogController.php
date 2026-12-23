@@ -40,6 +40,7 @@ class LogController extends Controller {
             }
             abort(404);
         }
+        abort_unless($scope->canSeeAllocationPayment($log->loggable_type, $log->loggable_id), 404);
         $this->model = $log->loggable_type;
         $data        = class_exists($this->model) ? $this->model::find($log->loggable_id) : null;
 

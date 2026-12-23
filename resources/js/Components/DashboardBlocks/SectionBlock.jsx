@@ -100,9 +100,9 @@ export default function SectionBlock({
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium">
-                  Deskripsi{" "}
+                  {t("core.dashboard.description")}{" "}
                   <span className="text-muted-foreground">
-                    (opsional, tampil sbg tooltip)
+                    {t("core.dashboard.description_hint")}
                   </span>
                 </label>
                 <TiptapEditor

@@ -6,6 +6,11 @@ use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
+use App\Models\Core\GlPostingStatus;
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PaymentSchedule;
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +27,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * tidak punya dokumen sehingga tidak disaring.
  */
 class CommandBranchScope {
+    /**
+     * Model anak tanpa kolom cabang dan nama relasi polimorfik ke dokumen induk yang menentukan cabangnya.
+     *
+     * @var array<class-string<EloquentModel>, string>
+     */
+    private const array CHILD_DOCUMENTS = [
+        ApprovalInstance::class  => 'document',
+        GlPostingStatus::class   => 'referenceable',
+        StockLedgerEntry::class  => 'referenceable',
+        PaymentSchedule::class   => 'payment_scheduleable',
+        PaymentAllocation::class => 'allocatable',
+    ];
+
     /** @var list<class-string<EloquentModel>>|null */
     private ?array $guardedModels = null;
 
@@ -60,43 +78,51 @@ class CommandBranchScope {
     /**
      * Saring tabel dengan pasangan kolom polimorfik (jenis, id) menurut aturan DAFTAR, mis. log aktivitas: baris yang
      * menunjuk dokumen ber-cabang hanya lolos bila dokumennya terlihat di daftar pengguna. Baris dengan jenis lain atau
-     * tanpa dokumen tidak disaring. Persetujuan dan langkahnya tidak punya cabang sendiri, jadi dinilai lewat dokumen
-     * yang disetujui.
+     * tanpa dokumen tidak disaring. Data anak tanpa cabang sendiri (`CHILD_DOCUMENTS`) dinilai lewat dokumen
+     * induknya.
      *
      * @param  Builder<EloquentModel>  $builder
      */
     public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
-        $this->constrainGuarded($builder, $typeColumn, $idColumn);
-
-        $instances = ApprovalInstance::withTrashed()->select('id');
-        if (! $this->constrainGuarded($instances, 'document_type', 'document_id')) {
+        if (! $this->constrainGuarded($builder, $typeColumn, $idColumn)) {
             return;
         }
-        $steps = ApprovalInstanceStep::withTrashed()->select('id')->whereIn('approval_instance_id', $instances);
 
-        foreach ([ApprovalInstance::class => $instances, ApprovalInstanceStep::class => $steps] as $class => $visible) {
-            $builder->where(function (Builder $nested) use ($class, $visible, $typeColumn, $idColumn): void {
+        $visible = [];
+        foreach (self::CHILD_DOCUMENTS as $class => $morph) {
+            $visible[$class] = $class::query()->withoutGlobalScopes()->select('id');
+            $this->constrainGuarded($visible[$class], "{$morph}_type", "{$morph}_id");
+        }
+        // Alokasi juga memuat nilai pembayarannya, jadi Payment Entry-nya harus terlihat (sama dengan `FinanceBranchAccess::scopeAllocations`).
+        $payments = $this->isGuarded(PaymentEntry::class) ? $this->listingIdQuery(PaymentEntry::class, true) : null;
+        if ($payments !== null) {
+            $visible[PaymentAllocation::class]->where(fn (Builder $paid) => $paid->whereNull('payment_entry_id')->orWhereIn('payment_entry_id', $payments));
+        }
+        $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
+            ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
+
+        foreach ($visible as $class => $ids) {
+            $builder->where(function (Builder $nested) use ($class, $ids, $typeColumn, $idColumn): void {
                 $nested->whereNull($typeColumn)
                     ->orWhere($typeColumn, '!=', $class)
-                    ->orWhereIn($idColumn, $visible);
+                    ->orWhereIn($idColumn, $ids);
             });
         }
     }
 
     /**
-     * Dokumen yang menentukan cabang sebuah log: untuk persetujuan dan langkahnya, dokumen yang disetujui.
+     * Dokumen yang menentukan cabang sebuah log: untuk data anak (`CHILD_DOCUMENTS`), dokumen induknya.
      *
      * @return array{0: ?string, 1: ?string}
      */
     public function loggedDocument(?string $class, ?string $id): array {
-        $instanceId = match ($class) {
-            ApprovalInstance::class     => $id,
-            ApprovalInstanceStep::class => ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id'),
-            default                     => null,
-        };
-        $instance = $instanceId === null ? null : ApprovalInstance::withTrashed()->find($instanceId, ['id', 'document_type', 'document_id']);
+        if ($class === ApprovalInstanceStep::class) {
+            [$class, $id] = [ApprovalInstance::class, ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id')];
+        }
+        $morph = self::CHILD_DOCUMENTS[$class] ?? null;
+        $row   = $morph === null ? null : $class::query()->withoutGlobalScopes()->whereKey($id)->toBase()->first(["{$morph}_type as type", "{$morph}_id as id"]);
 
-        return $instance === null ? [$class, $id] : [$instance->document_type, $instance->document_id];
+        return $row === null ? [$class, $id] : [$row->type, $row->id];
     }
 
     /**
@@ -128,6 +154,15 @@ class CommandBranchScope {
      */
     public function canSeeDocument(?string $class, ?string $id): bool {
         return $this->canSeeReference('record', $class, $id, true);
+    }
+
+    /**
+     * Log alokasi memuat nilai pembayaran, jadi selain dokumen induknya, Payment Entry-nya juga harus terlihat (sama
+     * dengan penyaringan daftar di `constrainMorphed`). Jenis lain selalu boleh.
+     */
+    public function canSeeAllocationPayment(?string $class, ?string $id): bool {
+        return $class !== PaymentAllocation::class
+            || $this->canSeeDocument(PaymentEntry::class, PaymentAllocation::query()->withoutGlobalScopes()->whereKey($id)->value('payment_entry_id'));
     }
 
     /**

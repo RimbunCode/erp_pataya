@@ -22,6 +22,8 @@ return [
     'min_one_column'          => 'Pilih minimal satu kolom untuk ditampilkan.',
     'sort_required'           => 'Urutkan berdasarkan wajib diisi.',
     'optional'                => '(opsional)',
+    'description'             => 'Deskripsi',
+    'description_hint'        => '(opsional, tampil sebagai tooltip)',
     'loading_model_columns'   => 'Memuat kolom model...',
     'visible_columns'         => 'Kolom ditampilkan',
     'sort_by'                 => 'Urutkan berdasarkan',

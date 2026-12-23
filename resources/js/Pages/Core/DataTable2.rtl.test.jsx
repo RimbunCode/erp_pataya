@@ -30,6 +30,7 @@ vi.mock("laravel-react-i18n", () => ({
 }));
 
 const routerGet = vi.fn();
+const routerReplace = vi.fn();
 const routerDelete = vi.fn();
 const usePageMock = vi.fn();
 vi.mock("@inertiajs/react", () => ({
@@ -37,6 +38,7 @@ vi.mock("@inertiajs/react", () => ({
   router: {
     get: (...a) => routerGet(...a),
     delete: (...a) => routerDelete(...a),
+    replace: (...a) => routerReplace(...a),
   },
   Head: ({ title }) => <title>{title}</title>,
 }));
@@ -1320,6 +1322,11 @@ describe("DataTable2", () => {
       await renderDataTable2(<DataTable2 form={<div>Form Isi</div>} />);
 
       expect(screen.getByText("Form Isi")).toBeInTheDocument();
+      // Halaman yang disimpan Inertia ikut bersih, agar Back tidak membuka dialog lagi.
+      const { props } = routerReplace.mock.calls.at(-1)[0];
+      expect(props({ ziggy: { query: { create: "1", page: "2" } } })).toEqual({
+        ziggy: { query: { page: "2" } },
+      });
     });
 
     it("klik tombol Add membuka FormPageDialog berisi form", async () => {

@@ -9,14 +9,20 @@ use App\Models\Core\ApprovalScheme;
 use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\Core\Todo;
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\SchemaColumnCache;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -160,6 +166,58 @@ class LogBranchScopeTest extends TestCase {
             ->actingAs($this->limited);
         $this->get(route('logs.show', $logs['other'][0]))->assertNotFound();
         $this->get(route('logs.show', $logs['own'][0]))->assertOk();
+    }
+
+    public function test_log_data_anak_mengikuti_cabang_dokumen_induk(): void {
+        $logs = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $order = SalesOrderFactory::new()->create(['branch_id' => $branch->id]);
+            $id    = (string) Str::ulid();
+            DB::table('payment_schedules')->insert(['id' => $id, 'payment_scheduleable_type' => SalesOrder::class, 'payment_scheduleable_id' => $order->id, 'due_date' => '2026-12-31', 'payment_amount' => 1, 'invoice_portion' => 100, 'paid_amount' => 0, 'credited_amount' => 0, 'for_internal' => false]);
+            $logs[$key] = $this->makeLog(PaymentSchedule::class, $id);
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        $this->assertContains((string) $logs['own']->id, $visible);
+        $this->assertNotContains((string) $logs['other']->id, $visible);
+
+        $scope = app(CommandBranchScope::class);
+        $this->assertSame(SalesOrder::class, $scope->loggedDocument(PaymentSchedule::class, (string) $logs['other']->loggable_id)[0]);
+        $this->assertFalse($scope->canSeeDocument(...$scope->loggedDocument(PaymentSchedule::class, (string) $logs['other']->loggable_id)));
+    }
+
+    public function test_log_alokasi_disembunyikan_bila_pembayarannya_di_cabang_lain(): void {
+        if (! Schema::hasColumn('payment_entries', 'branch_id')) {
+            Schema::table('payment_entries', fn ($t) => $t->ulid('branch_id')->nullable());
+        }
+        SchemaColumnCache::forget('payment_entries');
+        PaymentEntry::initPermissions();
+
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $logs  = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $paymentId = (string) Str::ulid();
+            DB::table('payment_entries')->insert(['id' => $paymentId, 'code' => "PE-{$key}", 'date' => '2026-12-01', 'payment_type' => 'receive', 'branch_id' => $branch->id, 'created_by_id' => $this->limited->id]);
+            $id = (string) Str::ulid();
+            DB::table('payment_allocations')->insert([
+                'id'               => $id, 'payment_entry_id' => $paymentId, 'allocatable_type' => SalesOrder::class, 'allocatable_id' => $order->id, 'kind' => 'payment',
+                'allocated_amount' => 1, 'payment_amount' => 1, 'base_at_invoice_rate' => 1, 'base_at_payment_rate' => 1, 'realized_fx' => 0, 'allocated_at' => '2026-12-01',
+            ]);
+            $logs[$key] = $this->makeLog(PaymentAllocation::class, $id);
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        $this->assertContains((string) $logs['own']->id, $visible);
+        $this->assertNotContains((string) $logs['other']->id, $visible);
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->limited);
+        $this->get(route('logs.show', $logs['other']))->assertNotFound();
+        $this->assertTrue(app(CommandBranchScope::class)->canSeeAllocationPayment(PaymentAllocation::class, (string) $logs['own']->loggable_id));
     }
 
     public function test_log_tidak_bisa_diakses_lewat_lookup_generik(): void {

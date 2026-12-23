@@ -346,12 +346,20 @@ export default memo(
     // Tree filter aktif (untuk seed builder). TIDAK ikut ke URL — hanya `fid`.
     const [filterTree, setFilterTree] = useState(null);
     const dialogRef = useRef();
-    // Buang `create` dari URL, agar refresh atau Back tidak membuka dialog tambah lagi.
+    // Buang `create` dari URL dan dari halaman yang disimpan Inertia, agar refresh atau Back tidak membuka dialog lagi.
     useEffect(() => {
       if (!query?.create) return;
       const url = new URL(window.location.href);
       url.searchParams.delete("create");
-      window.history.replaceState(window.history.state, "", url);
+      router.replace({
+        url: url.pathname + url.search,
+        props: (props) => {
+          const { create: _create, ...rest } = props.ziggy.query;
+          return { ...props, ziggy: { ...props.ziggy, query: rest } };
+        },
+        preserveState: true,
+        preserveScroll: true,
+      });
     }, []);
 
     // const [columns] = useState(

@@ -22,6 +22,8 @@ return [
     'min_one_column'          => 'Pick at least one column to show.',
     'sort_required'           => 'Sort by is required.',
     'optional'                => '(optional)',
+    'description'             => 'Description',
+    'description_hint'        => '(optional, shown as a tooltip)',
     'loading_model_columns'   => 'Loading model columns...',
     'visible_columns'         => 'Visible columns',
     'sort_by'                 => 'Sort by',
