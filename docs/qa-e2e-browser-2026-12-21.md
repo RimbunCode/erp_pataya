@@ -323,7 +323,7 @@ Severity dari agent. "Belum diverifikasi" berarti ulangi dulu sebelum diperbaiki
 - Matriks Asset: validasi server menolak dengan benar tetapi memakai nama atribut mentah; tanggal ekstrem dan paralel tidak diuji.
 - `/x/create` dibuka langsung kosong (suppliers, customers, work orders, dan lain-lain), tetapi tombol di halaman daftar membuka dialog yang berfungsi: severity 1.
 - Temuan baru dari agent (belum diulang pengawas): kunci mentah `core.todo.delete*` di dialog hapus ToDo; `user.signature.errors.unreadable_image` di unggah tanda tangan; halaman SO create kosong bila localStorage `formtable-columns_SalesOrderItems` berisi data (penyebab belum dipastikan).
-- APPR3-12 (pembuat tidak bisa membatalkan SO yang menunggu persetujuan) menunggu keputusan pemilik produk: boleh atau tidak.
+- APPR3-12 (pembuat tidak bisa membatalkan SO yang menunggu persetujuan) sudah dijawab spek `cancel-workflow-improvements`: boleh bagi pengguna berizin `cancel` (lihat 9.2, T-APPR3-12).
 - Draf Sales Invoice yang melebihi sisa SO: perilaku saat Submit belum diuji.
 
 ### Bahasa
