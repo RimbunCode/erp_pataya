@@ -834,7 +834,11 @@ describe("useDraftForm: draf rusak dan klik ganda", () => {
   const key = "purchaseOrder_1_create";
   const render = () =>
     renderHook(() =>
-      useDraftForm("purchaseOrder", { items: [], note: "" }, { isCreate: true }),
+      useDraftForm(
+        "purchaseOrder",
+        { items: [], note: "" },
+        { isCreate: true },
+      ),
     );
   const store = (value) =>
     localStorage.setItem(
@@ -870,7 +874,7 @@ describe("useDraftForm: draf rusak dan klik ganda", () => {
 
   it("P-1: submit kedua diabaikan selama request berjalan, boleh lagi sesudah selesai atau galat", () => {
     const calls = [];
-    postSpy.mockImplementation((url, options) => {
+    postSpy.mockImplementation((_url, options) => {
       calls.push(options);
       options.onStart({});
     });

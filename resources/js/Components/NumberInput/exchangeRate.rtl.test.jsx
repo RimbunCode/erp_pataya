@@ -47,7 +47,7 @@ describe("NumberInput kurs dokumen (V-17)", () => {
   });
 
   it("mengirim tanggal dokumen dan mengambil ulang saat harinya berubah", async () => {
-    fetchCompanyRate.mockImplementation((currency, date) =>
+    fetchCompanyRate.mockImplementation((_currency, date) =>
       Promise.resolve({ rate: date === "2026-01-02" ? 16000 : 16500 }),
     );
     const onExchangeRate = vi.fn();

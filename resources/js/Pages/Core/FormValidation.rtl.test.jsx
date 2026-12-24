@@ -104,9 +104,13 @@ describe("validasi field wajib (V-15)", () => {
   it("Simpan menampilkan pesan di dekat field, fokus ke field pertama, dan tidak mengirim", async () => {
     render(<Dialog />);
 
-    await userEvent.click(screen.getByRole("button", { name: "core.form.save" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "core.form.save" }),
+    );
 
-    expect(screen.getByText("core.form.validation.required")).toBeInTheDocument();
+    expect(
+      screen.getByText("core.form.validation.required"),
+    ).toBeInTheDocument();
     expect(screen.getByText("core.form.validation.format")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Kode/ })).toHaveFocus();
     expect(toastError).toHaveBeenCalledWith("core.form.validation.summary");
@@ -182,7 +186,9 @@ describe("validasi field wajib dengan Select asli", () => {
     const user = userEvent.setup({ delay: null });
     render(<SelectDialog />);
     await user.click(screen.getByRole("button", { name: "core.form.save" }));
-    expect(screen.getByText("core.form.validation.required")).toBeInTheDocument();
+    expect(
+      screen.getByText("core.form.validation.required"),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("textbox", { name: /Prioritas/ }));
     await user.click(await screen.findByText("tinggi"));

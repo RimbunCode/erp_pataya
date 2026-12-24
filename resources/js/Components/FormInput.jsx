@@ -66,12 +66,12 @@ function FormInput({
   const errorMessage = validity.message
     ? validity.message
     : error
-    ? error
-    : _name && errors?.[_name]
-      ? form?.fieldNameTrans
-        ? errors[_name].replace(_name, t(`${form.fieldNameTrans}.${_name}`))
-        : errors[_name]
-      : null;
+      ? error
+      : _name && errors?.[_name]
+        ? form?.fieldNameTrans
+          ? errors[_name].replace(_name, t(`${form.fieldNameTrans}.${_name}`))
+          : errors[_name]
+        : null;
   // Auto-inject valueBefore (mode diff log) dari context by field name.
   // `valueBefore` eksplisit pada child selalu menang (lihat injeksi di bawah).
   const diffValue = resolveDiffValue({

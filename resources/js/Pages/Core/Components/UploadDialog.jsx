@@ -7,7 +7,7 @@ import {
 } from "@/Components/ui/dialog";
 import { Laptop2, LibraryIcon } from "lucide-react";
 import React, { useCallback, useId, useRef, useState } from "react";
-import { checkFileType, cn, formatBytes, generateRandom } from "@/lib/utils";
+import { cn, formatBytes, generateRandom } from "@/lib/utils";
 
 import { Button } from "@/Components/ui/button";
 import FileItem from "./FileItem";
@@ -93,20 +93,23 @@ function UploadDialog({
     setFiles((prev) => prev.filter((file) => file.id !== id));
   }, []);
 
-  const onDrop = useCallback((e) => {
-    e.preventDefault();
-    setHover(false);
-    if (e.dataTransfer.items) {
-      [...e.dataTransfer.items].forEach((item) => {
-        if (item.kind != "file") return;
-        const file = item.getAsFile();
-        // if (!typeValidation(file.type)) return;
-        addFiles([file]);
-      });
-    } else {
-      addFiles(e.dataTransfer.files);
-    }
-  }, [addFiles]);
+  const onDrop = useCallback(
+    (e) => {
+      e.preventDefault();
+      setHover(false);
+      if (e.dataTransfer.items) {
+        [...e.dataTransfer.items].forEach((item) => {
+          if (item.kind != "file") return;
+          const file = item.getAsFile();
+          // if (!typeValidation(file.type)) return;
+          addFiles([file]);
+        });
+      } else {
+        addFiles(e.dataTransfer.files);
+      }
+    },
+    [addFiles],
+  );
 
   const onAttach = useCallback(
     (menu, files) => {
@@ -405,7 +408,9 @@ function UploadDialog({
                   uploading && "pointer-events-none opacity-50",
                 )}
               >
-                <label htmlFor={id}>{t("core.form.upload_dialog.browse")}</label>
+                <label htmlFor={id}>
+                  {t("core.form.upload_dialog.browse")}
+                </label>
               </Button>
             )}
 
@@ -415,9 +420,9 @@ function UploadDialog({
               className="hidden"
               multiple
               onChange={(e) => {
-                    addFiles(e.currentTarget.files);
-                    e.currentTarget.value = null;
-                  }}
+                addFiles(e.currentTarget.files);
+                e.currentTarget.value = null;
+              }}
             />
           </>
         )}

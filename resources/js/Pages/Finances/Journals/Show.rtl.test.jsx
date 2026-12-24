@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import {
-  render as rtlRender,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key) => key;

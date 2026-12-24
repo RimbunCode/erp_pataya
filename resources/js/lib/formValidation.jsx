@@ -4,6 +4,7 @@ import { gooeyToast as toast } from "@/lib/gooeyToast";
 
 /**
  * Pengganti gelembung bawaan browser (V-15): form memakai `noValidate`, lalu pesan terlokalkan tampil di bawah field.
+ * @param validity
  */
 const messageKey = (validity) => {
   if (validity.valueMissing) return "required";
@@ -24,6 +25,7 @@ const reveal = (element) => {
 
 /**
  * Untuk wrapper field (FormInput, sel FormTable): sebarkan `fieldProps` ke elemen pembungkus dan tampilkan `message`.
+ * @param name
  */
 export function useFieldValidity(name) {
   const { t } = useLaravelReactI18n();
@@ -64,6 +66,8 @@ export function useFieldValidity(name) {
 }
 
 /**
+ * @param form
+ * @param t
  * @returns {boolean} false bila ada field yang tidak sah; field pertama digulir dan difokuskan.
  */
 export function validateForm(form, t) {
@@ -82,6 +86,8 @@ export function validateForm(form, t) {
 
 /**
  * Elemen field untuk key galat server (`name` atau `items.0.quantity`).
+ * @param container
+ * @param key
  */
 const findField = (container, key) => {
   const [root, index, column] = key.split(".");
@@ -99,6 +105,11 @@ const findField = (container, key) => {
 /**
  * Sesudah galat server: buka tab yang memuat field galat pertama, lalu gulir dan fokus ke sana. Tab yang tidak aktif tidak
  * di-mount, jadi tab dicoba satu per satu; bila tidak ketemu, kembali ke tab semula.
+ * @param root0
+ * @param root0.errors
+ * @param root0.menus
+ * @param root0.selected
+ * @param root0.select
  */
 export function useRevealFirstError({ errors, menus, selected, select }) {
   const containerRef = useRef(null);

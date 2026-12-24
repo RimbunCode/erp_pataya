@@ -17,7 +17,10 @@ import { router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef, useState } from "react";
 
-/** Locale tanggal mengikuti bahasa aplikasi, bukan bahasa browser (T-LANG-11, T-LANG-12, T-SERVICE-8). */
+/**
+ * Locale tanggal mengikuti bahasa aplikasi, bukan bahasa browser (T-LANG-11, T-LANG-12, T-SERVICE-8).
+ * @param lang
+ */
 const dateLocale = (lang) => (lang === "id" ? "id-ID" : "en-GB");
 
 // ─── TicketResponseDiff ──────────────────────────────────────────

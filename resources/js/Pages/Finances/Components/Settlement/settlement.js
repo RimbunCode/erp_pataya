@@ -74,14 +74,16 @@ export function setAllocationLine(lines, document, patch) {
 
 // Baris yang punya jumlah, dalam bentuk yang diterima server.
 export function requestLines(lines) {
-  return (lines ?? [])
-    .map((line) => ({
-      id: line.id,
-      amount: toRequestAmount(line.amount),
-      payment_amount: toRequestAmount(line.payment_amount),
-    }))
-    // Minus ikut dikirim agar server menolaknya dengan pesan, bukan hilang diam-diam (T-ALLOC-4).
-    .filter((line) => line.amount !== null && Number(line.amount) !== 0);
+  return (
+    (lines ?? [])
+      .map((line) => ({
+        id: line.id,
+        amount: toRequestAmount(line.amount),
+        payment_amount: toRequestAmount(line.payment_amount),
+      }))
+      // Minus ikut dikirim agar server menolaknya dengan pesan, bukan hilang diam-diam (T-ALLOC-4).
+      .filter((line) => line.amount !== null && Number(line.amount) !== 0)
+  );
 }
 
 /**

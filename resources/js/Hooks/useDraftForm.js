@@ -16,7 +16,10 @@ const DRAFT_AUTOSAVE_DEBOUNCE_MS = 600;
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Draf di localStorage bisa rusak atau dari versi lama; yang tak terbaca dibuang agar halaman tetap tampil (V-34). */
+/**
+ * Draf di localStorage bisa rusak atau dari versi lama; yang tak terbaca dibuang agar halaman tetap tampil (V-34).
+ * @param key
+ */
 const readDraft = (key) => {
   try {
     const draft = getFromLocalStorage(key);
@@ -28,7 +31,11 @@ const readDraft = (key) => {
   return null;
 };
 
-/** Draf ditimpakan di atas data awal; field yang seharusnya array tidak boleh berubah bentuk (V-34). */
+/**
+ * Draf ditimpakan di atas data awal; field yang seharusnya array tidak boleh berubah bentuk (V-34).
+ * @param initialData
+ * @param draft
+ */
 const mergeDraft = (initialData, draft) => {
   const merged = { ...initialData, ...draft };
   Object.entries(initialData ?? {}).forEach(([field, initial]) => {

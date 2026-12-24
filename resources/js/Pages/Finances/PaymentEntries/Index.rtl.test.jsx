@@ -30,7 +30,11 @@ describe("Finances/PaymentEntries/Index", () => {
     const { templateItem } = dataTable2Props.mock.calls.at(-1)[0];
     render(
       templateItem({
-        dataRow: { id: 1, code: "PE-0001", date: "2026-09-04T16:10:23.000000Z" },
+        dataRow: {
+          id: 1,
+          code: "PE-0001",
+          date: "2026-09-04T16:10:23.000000Z",
+        },
         deleteItem: vi.fn(),
       }),
     );
