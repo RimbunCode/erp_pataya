@@ -40,6 +40,8 @@ class FinancialStatementGoldenTest extends TestCase {
         app(FiscalPeriodService::class)->generateYear(2025);
         Currency::firstOrCreate(['code' => 'IDR'], ['name' => 'Indonesian rupiah']);
         $this->seed(AccountSeeder::class);
+        // Kategori arus kas diatur tiap tes lewat `categorize()`; isian seeder diuji di `FinanceDefaultSeedersTest`.
+        DB::table('accounts')->update(['cash_flow_category' => null]);
         $this->coa = Account::query()->get()->keyBy('account_number')->all();
 
         $this->seedGolden();
@@ -144,7 +146,7 @@ class FinancialStatementGoldenTest extends TestCase {
     }
 
     /**
-     * Kategori arus kas diisi di sini seperti yang dilakukan pengguna (D-20): seeder tidak pernah mengisinya.
+     * Kategori arus kas diisi di sini seperti yang dilakukan pengguna (D-20).
      *
      * @param  array<string, list<string>>  $overrides  kategori => nomor akun
      */
@@ -308,7 +310,7 @@ class FinancialStatementGoldenTest extends TestCase {
         $this->assertSame(['-3800.0000', '-8300.0000'], [$rows['1211'], $rows['1221']]);
         $notices = collect($props['notices'])->keyBy('key');
         $this->assertSame(__('report.finance.notice.statement.cash_flow_no_cash_account'), $notices['cash_flow_no_cash_account']['message']);
-        $this->assertStringContainsString('1211, 1221', $notices['cash_flow_cash_suggested']['message']);
+        $this->assertStringContainsString('1211, 1212, 1221', $notices['cash_flow_cash_suggested']['message']);
         $this->assertStringContainsString(__('report.finance.check.cf_cash_change.no_cash_account'), collect($props['checks'])->firstWhere('key', 'cf_cash_change')['detail']);
         $this->assertSame(0, DB::table('accounts')->whereNotNull('cash_flow_category')->count());
     }
@@ -316,6 +318,7 @@ class FinancialStatementGoldenTest extends TestCase {
     public function test_the_income_statement_matches_the_hand_computed_figures(): void {
         $props = $this->incomeStatement(self::FIRST_QUARTER);
 
+        // Akun bawaan yang tidak bergerak bernilai nol dan tidak dibandingkan satu per satu.
         $this->assertSame([
             '4000' => '44500.0000', '4100' => '44000.0000', '4110' => '50000.0000', '4120' => '-5000.0000', '4130' => '-1000.0000',
             '4300' => '500.0000', '4310' => '500.0000', 'total:revenue' => '44500.0000',
@@ -323,9 +326,9 @@ class FinancialStatementGoldenTest extends TestCase {
             '4200'                => '27900.0000', '4210' => '27900.0000', 'total:cogs' => '27900.0000',
             'result:gross_profit' => '16600.0000',
             '5000'                => '800.0000', '5100' => '200.0000', '5110' => '200.0000', '5200' => '500.0000', '5210' => '500.0000',
-            '5300'                => '100.0000', '5310' => '100.0000', '5320' => '0.0000', 'total:expense' => '800.0000',
+            '5300'                => '100.0000', '5310' => '100.0000', 'total:expense' => '800.0000',
             'result:net_profit'   => '15800.0000',
-        ], $this->amounts($props));
+        ], array_filter($this->amounts($props), static fn (?string $amount): bool => (float) $amount !== 0.0));
         $this->assertSame(
             ['revenue' => '44500.0000', 'cogs' => '27900.0000', 'gross_profit' => '16600.0000', 'expense' => '800.0000', 'net_profit' => '15800.0000'],
             $this->kpi($props['kpi']),
