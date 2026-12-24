@@ -211,6 +211,7 @@ class PostingProfileServiceTest extends TestCase {
             'dokumen lain'                    => [[$rule(['is_stock_item' => false, 'document_type' => 'sales_invoice'])], [$service, $vehicle]],
             'aturan menunjuk akun diterima'   => [[$rule(['is_stock_item' => false], $received->id)], [$service, $vehicle]],
             'retur menunjuk akun diterima'    => [[$general, $rule(['variant' => 'return'], $received->id)], [$service, $vehicle]],
+            'tipe lain di kategori jasa'      => [[$general, $rule(['item_type' => 'vehicle', 'item_category_id' => $category], $received->id)], [$vehicle]],
             'kategori menunjuk akun diterima' => [[$general, $rule(['is_stock_item' => false, 'item_category_id' => $category], $received->id)], [$service]],
         ];
         foreach ($rejected as $case => [$rules, $types]) {

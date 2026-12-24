@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Finances\Seeders;
 
+use App\Enums\AccountRole;
 use App\Enums\FormStatus;
+use App\Enums\PostingDocumentType;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Models\Core\Currency;
 use App\Models\Core\ModelConnection;
@@ -30,10 +32,14 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Posting\AccountRoleResolver;
+use App\Services\Finances\Posting\Contexts\LineAttributes;
+use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\Posting\PostingRoleRequirements;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Purchase\PurchaseReceiptService;
+use Carbon\CarbonImmutable;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Inventory\WarehouseFactory;
@@ -102,6 +108,17 @@ class FinanceDefaultSeedersTest extends TestCase {
             $this->assertEqualsWithDelta(100, $template->items->sum('invoice_portion'), 0.00001, $template->name);
         }
         $this->assertSame([], Account::query()->where('report_type', 'balance_sheet')->where('is_group', false)->whereNull('cash_flow_category')->pluck('account_number')->all());
+    }
+
+    #[Test]
+    public function pembelian_non_stok_tipe_apa_pun_punya_akun_sendiri(): void {
+        $this->seed(self::SEEDERS);
+        $context = new PostingContext(PostingDocumentType::PurchaseInvoice, '', '', CarbonImmutable::now(), null, []);
+
+        foreach (['service' => '5270', 'inventory' => '1110', 'vehicle' => '1110', 'peralatan' => '1110'] as $type => $number) {
+            $account = app(AccountRoleResolver::class)->resolve(AccountRole::Expense, $context, new LineAttributes(itemType: $type, isStockItem: false));
+            $this->assertSame($number, $account->account_number, $type);
+        }
     }
 
     #[Test]

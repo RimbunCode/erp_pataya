@@ -620,10 +620,8 @@ final class PostingProfileService {
         $matcher = new AccountRuleMatcher;
         // Data lama dapat memuat tipe di luar `ITEM_TYPES`; barangnya tetap diposting, jadi ikut diperiksa.
         $types = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->distinct()->pluck('type')->merge(self::ITEM_TYPES)->unique();
-        $lines = $types->map(static fn (string $type): LineAttributes => new LineAttributes(itemType: $type, isStockItem: false))->all();
-        foreach (DB::table('categories')->whereIn('id', $rules->pluck('item_category_id')->filter())->whereNotNull('type')->pluck('type', 'id') as $categoryId => $type) {
-            $lines[] = new LineAttributes(itemType: $type, isStockItem: false, itemCategoryId: (string) $categoryId);
-        }
+        $lines = $types->crossJoin($rules->pluck('item_category_id')->push(null)->unique())
+            ->map(static fn (array $pair): LineAttributes => new LineAttributes(itemType: $pair[0], isStockItem: false, itemCategoryId: $pair[1]));
 
         $uncovered = [];
         foreach ([false, true] as $isReturn) {
