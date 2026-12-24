@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * lebih dari satu akun cocok (ambigu) atau tidak ada, peran dilaporkan dan tidak ditebak. Peran tanpa padanan legacy
  * (akun master atau belum dipakai) dilaporkan terpisah.
  *
+ * Dipakai pada bagan akun buatan sendiri; pemasangan tanpa profil mendapat profil lengkap dari `PostingProfileSeeder`.
+ *
  * Profil dibuat berstatus `draft` untuk ditinjau akuntan sebelum diaktifkan (rollout langkah 2). Idempoten: profil
  * awal dikenali dari `name` + versi 1 tanpa pendahulu; menjalankan ulang tidak menggandakan profil, hanya melengkapi
  * peran yang kini dapat di-resolve pada profil yang masih `draft` tanpa menimpa pemetaan yang sudah ada.

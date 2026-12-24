@@ -86,7 +86,8 @@ else
   # CountrySeeder sengaja TIDAK di sini: butuh API eksternal dan jarang berubah; jalankan manual bila perlu.
   for SEEDER in \
     ErrorLensConfigurationSeeder PermissionSeeder UnitSeeder PreferenceSeeder AdministratorSeeder \
-    ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder AccountSeeder TaxSeeder DeskSeeder \
+    ModuleSettingPermissionSeeder GlPostingStatusPermissionSeeder AccountSeeder TaxSeeder \
+    StandardTaxSeeder PaymentMethodSeeder PaymentTermTemplateSeeder FiscalYearSeeder PostingProfileSeeder DeskSeeder \
     QuotationSectionTemplateSeeder QuotationPrintTemplateSeeder StandardPrintTemplateSeeder; do
     php artisan db:seed --class="$SEEDER" --force
   done

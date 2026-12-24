@@ -20,6 +20,12 @@ class DatabaseSeeder extends Seeder {
         $this->call(GlPostingStatusPermissionSeeder::class);
         $this->call(AccountSeeder::class);
         $this->call(TaxSeeder::class);
+        $this->call(StandardTaxSeeder::class);
+        $this->call(PaymentMethodSeeder::class);
+        $this->call(PaymentTermTemplateSeeder::class);
+        $this->call(FiscalYearSeeder::class);
+        // Butuh akun dari AccountSeeder dan berlaku sejak awal tahun buku dari FiscalYearSeeder.
+        $this->call(PostingProfileSeeder::class);
         $this->call(DeskSeeder::class);
         $this->call(QuotationSectionTemplateSeeder::class);
         $this->call(QuotationPrintTemplateSeeder::class);
