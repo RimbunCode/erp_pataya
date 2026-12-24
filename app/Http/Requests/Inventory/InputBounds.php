@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Models\Inventory\ItemVariant;
 use Closure;
 use Illuminate\Contracts\Validation\Validator;
 
@@ -23,6 +24,31 @@ final class InputBounds {
     public static function assertWholeAsset(Validator $validator, int|string $index, mixed $quantity): void {
         if (is_numeric($quantity) && (float) $quantity < 1) {
             $validator->errors()->add("items.{$index}.quantity", __('validation.min.numeric', ['attribute' => __('validation.attributes.quantity'), 'min' => 1]));
+        }
+    }
+
+    /**
+     * Barang aset pada dokumen pembelian dicatat per unit, jadi kuantitasnya wajib bilangan bulat minimal satu
+     * (keputusan pemilik produk 24 Desember 2026).
+     *
+     * @param  array<int|string, mixed>  $rows
+     */
+    public static function assertWholeFixedAssets(Validator $validator, array $rows, string $prefix = 'items'): void {
+        $fractional = array_filter($rows, static function (mixed $row): bool {
+            $quantity = \is_array($row) ? ($row['quantity'] ?? null) : null;
+
+            return is_numeric($quantity) && ((float) $quantity < 1 || floor((float) $quantity) !== (float) $quantity);
+        });
+        if ($fractional === []) {
+            return;
+        }
+
+        $variantIds = array_filter(array_map(static fn (array $row): mixed => data_get($row, 'item.id'), $fractional), is_string(...));
+        $assetIds   = ItemVariant::query()->whereKey($variantIds)->whereRelation('item', 'is_fixed_asset', true)->pluck('id')->all();
+        foreach ($fractional as $index => $row) {
+            if (\in_array(data_get($row, 'item.id'), $assetIds, true)) {
+                $validator->errors()->add("{$prefix}.{$index}.quantity", __('purchase/bounds.whole_fixed_asset'));
+            }
         }
     }
 

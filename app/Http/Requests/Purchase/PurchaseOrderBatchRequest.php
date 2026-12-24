@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Purchase;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -73,6 +74,7 @@ class PurchaseOrderBatchRequest extends BaseFormRequest {
                     continue;
                 }
 
+                InputBounds::assertWholeFixedAssets($validator, $draft['items'], "drafts.{$draftIndex}.items");
                 foreach (ItemTaxSelection::errorsForRows($draft['items'], $taxes) as $key => $messages) {
                     foreach ($messages as $message) {
                         $validator->errors()->add("drafts.{$draftIndex}.{$key}", $message);

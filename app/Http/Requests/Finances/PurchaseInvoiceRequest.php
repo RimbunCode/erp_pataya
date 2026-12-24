@@ -128,6 +128,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             // baris di luar PO hanya untuk invoice biasa.
             if (! $this->input('return_against.id')) {
                 $this->validateOffPoRows($validator);
+                InputBounds::assertWholeFixedAssets($validator, $rows);
             }
             ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), $this->input('return_against.id'), 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_invoices', [
                 'purchase_order_item.id'   => 'purchase_order_item_id',

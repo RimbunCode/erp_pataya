@@ -41,6 +41,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             }
 
             $this->validateRowTaxCombinations($validator, (array) $this->input('items', []));
+            InputBounds::assertWholeFixedAssets($validator, (array) $this->input('items', []));
         });
     }
 

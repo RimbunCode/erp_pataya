@@ -4,6 +4,7 @@ namespace Tests\Feature\Qa;
 
 use App\Http\Requests\Core\ApprovalDecisionRequest;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Inventory\ItemRequest;
 use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Http\Requests\Inventory\UnitRequest;
@@ -12,6 +13,9 @@ use App\Http\Requests\Purchase\PurchaseReceiptRequest;
 use App\Http\Requests\Purchase\PurchaseRequestRequest;
 use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Http\Requests\Sales\SalesOrderRequest;
+use App\Models\Inventory\ItemVariant;
+use Database\Factories\Inventory\ItemFactory;
+use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -71,6 +75,22 @@ class QaStockInputBoundsTest extends TestCase {
         $this->assertTrue($this->failsOn($class, ['items' => [['quantity' => -1]]], 'items.*.quantity'));
         // Penerimaan boleh 0: barang yang tidak datang pada baris PO.
         $this->assertSame($class !== PurchaseReceiptRequest::class, $this->failsOn($class, ['items' => [['quantity' => 0]]], 'items.*.quantity'));
+    }
+
+    public function test_fixed_asset_items_need_whole_quantities_on_purchase_documents(): void {
+        $asset  = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => true])->id]);
+        $common = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id]);
+        $row    = fn (ItemVariant $variant, mixed $quantity): array => ['item' => ['id' => $variant->id], 'quantity' => $quantity];
+
+        $validator = Validator::make([], []);
+        InputBounds::assertWholeFixedAssets($validator, [$row($asset, 0.5), $row($asset, 2.5), $row($asset, 2), $row($common, 0.5)]);
+        $this->assertSame(['items.0.quantity', 'items.1.quantity'], $validator->errors()->keys());
+
+        $request = PurchaseRequestRequest::create('/', 'POST', ['items' => [$row($asset, 1.5)]]);
+        $request->setContainer(app());
+        $validator = Validator::make($request->all(), []);
+        $request->withValidator($validator);
+        $this->assertSame(['items.0.quantity'], $validator->errors()->keys());
     }
 
     public function test_rejecting_an_approval_requires_a_reason(): void {
