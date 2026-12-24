@@ -95,6 +95,8 @@ class FinanceDefaultSeedersTest extends TestCase {
         $this->assertSame([(string) $year, (string) ($year + 1)], FiscalYear::query()->orderBy('name')->pluck('name')->all());
         $this->assertSame(24, FiscalPeriod::query()->count());
         $this->assertSame(Tax::query()->count(), TaxRuleVersion::query()->where('status', TaxRuleVersion::STATUS_ACTIVE)->count());
+        $luxury = Tax::query()->where('category', Tax::CATEGORY_PPN_LUXURY)->sole();
+        $this->assertSame('2025-01-01', TaxRuleVersion::query()->where('tax_id', $luxury->id)->sole()->effective_from->toDateString());
         $this->assertSame(0, PaymentMethod::query()->whereNull('default_account_id')->count());
         foreach (PaymentTermTemplate::query()->with('items')->get() as $template) {
             $this->assertEqualsWithDelta(100, $template->items->sum('invoice_portion'), 0.00001, $template->name);
@@ -211,7 +213,7 @@ class FinanceDefaultSeedersTest extends TestCase {
             $this->receive([[...$service, 'attributes' => ['purchase_order_item_id' => null, 'replaces_purchase_order_item_id' => $goods['po_item']->id, 'replaced_quantity' => 5]]]);
             $this->fail('Jasa tidak boleh menggantikan barang stok.');
         } catch (ValidationException $e) {
-            $this->assertSame([__('purchase/purchaseReceipt.validation.replaced_other_stock_kind')], $e->errors()['items']);
+            $this->assertSame([__('purchase/purchaseReceipt.validation.replaced_other_stock_kind', ['item' => $service['variant']->code])], $e->errors()['items']);
         }
         $this->assertSame(0.0, (float) $goods['po_item']->fresh()->received_quantity);
     }

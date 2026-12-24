@@ -152,8 +152,9 @@ class PurchaseReceiptRequest extends BaseFormRequest {
 
                 continue;
             }
-            if (! $replaced[$replacesId]->hasSameStockKind($variants->get(strtolower($itemId)))) {
-                $validator->errors()->add("items.{$index}.item.id", __('purchase/purchaseReceipt.validation.replaced_other_stock_kind'));
+            $variant = $variants->get(strtolower($itemId));
+            if (! $replaced[$replacesId]->hasSameStockKind($variant)) {
+                $validator->errors()->add("items.{$index}.item.id", __('purchase/purchaseReceipt.validation.replaced_other_stock_kind', ['item' => $variant?->code ?? $itemId]));
 
                 continue;
             }

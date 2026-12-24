@@ -238,7 +238,7 @@ class PurchaseReceiptService implements SubmitableService {
         // yang salah dan akun "diterima belum ditagih" tidak pernah kembali nol.
         foreach ($replacedByItem->flatten(1) as $row) {
             if ($row->replacesPurchaseOrderItem && ! $row->replacesPurchaseOrderItem->hasSameStockKind($row->item)) {
-                $replacedErrors[] = __('purchase/purchaseReceipt.validation.replaced_other_stock_kind');
+                $replacedErrors[] = __('purchase/purchaseReceipt.validation.replaced_other_stock_kind', ['item' => $row->item?->code ?? $row->item_id]);
             }
         }
 

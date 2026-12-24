@@ -55,7 +55,7 @@ return [
         'replaces_requires_item'                => 'Baris pengganti harus memakai item di luar Purchase Order.',
         'replaced_quantity_required'            => 'Kuantitas pengganti wajib diisi saat menggantikan PO Item.',
         'replaces_other_po'                     => 'PO Item yang digantikan bukan milik Purchase Order yang dipilih.',
-        'replaced_other_stock_kind'             => 'Barang pengganti harus sejenis dengan barang PO: barang stok hanya dapat diganti barang stok; aset dan jasa hanya dengan aset atau jasa.',
+        'replaced_other_stock_kind'             => 'Barang pengganti :item harus sejenis dengan barang PO: barang stok hanya dapat diganti barang stok; aset dan jasa hanya dengan aset atau jasa.',
         'replaced_exceeds_remaining'            => 'Kuantitas pengganti (:quantity) melebihi sisa kuantitas PO Item (:remaining).',
         'replaced_exceeds_remaining_on_approve' => 'PO Item :item hanya tersisa :remaining yang belum diterima; kuantitas pengganti :quantity tidak dapat disetujui.',
         'over_receipt_tolerance_exceeded'       => 'Kuantitas penerimaan melebihi batas yang diizinkan (:limit; sisa sebelum toleransi: :remaining).',
