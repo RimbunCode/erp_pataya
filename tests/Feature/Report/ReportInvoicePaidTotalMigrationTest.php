@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report;
 
+use App\Enums\FormStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\SalesInvoice;
 use Database\Factories\Finances\SalesInvoiceFactory;
@@ -43,6 +44,7 @@ class ReportInvoicePaidTotalMigrationTest extends TestCase {
 
     private function invoiceWithPayments(): SalesInvoice {
         $invoice = SalesInvoiceFactory::new()->create([
+            'status'                 => [FormStatus::UNPAID],
             'date'                   => '2026-10-10 10:00:00',
             'amount'                 => 1000,
             'paid_amount'            => 0,

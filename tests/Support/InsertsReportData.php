@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Enums\FormStatus;
 use App\Models\Core\Branch;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\StockLedgerEntry;
@@ -81,7 +82,7 @@ trait InsertsReportData {
      * @param  list<array<string, mixed>>  $items  kolom item (quantity, basic_amount, dst.)
      */
     protected function reportSalesOrder(array $attributes = [], array $items = []): string {
-        $order = SalesOrderFactory::new()->create($attributes);
+        $order = SalesOrderFactory::new()->create($attributes + ['status' => [FormStatus::SUBMITTED]]);
 
         foreach ($items as $item) {
             $itemId = $item['item_id'] ?? $this->reportItemVariant();
@@ -120,7 +121,7 @@ trait InsertsReportData {
      * @param  list<array<string, mixed>>  $items  kolom item (quantity, rate, tax_rate, dst.)
      */
     protected function reportPurchaseOrder(array $attributes = [], array $items = []): string {
-        $order = PurchaseOrderFactory::new()->create($attributes);
+        $order = PurchaseOrderFactory::new()->create($attributes + ['status' => [FormStatus::SUBMITTED]]);
 
         foreach ($items as $item) {
             $itemId = $item['item_id'] ?? $this->reportItemVariant();
