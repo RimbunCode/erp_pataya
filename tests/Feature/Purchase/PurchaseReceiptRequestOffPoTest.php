@@ -212,6 +212,8 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
     public function row_source_ids_that_are_arrays_are_validation_errors(): void {
         $this->assertErrorOn($this->validate([$this->normalRow(['purchase_order_item_id' => [$this->poItem->id]])]), 'items.0.purchase_order_item_id');
         $this->assertErrorOn($this->validate([$this->offPoRow(['item' => ['id' => [$this->otherVariant->id]]])]), 'items.0.item.id');
+        $this->assertErrorOn($this->validate([$this->offPoRow(['replaces_purchase_order_item_id' => [$this->poItem->id], 'replaced_quantity' => 1])]), 'items.0.replaces_purchase_order_item_id');
+        $this->assertErrorOn($this->validate([$this->normalRow(['unit' => ['id' => [$this->itemUnit->id]]])]), 'items.0.unit.id');
     }
 
     #[Test]

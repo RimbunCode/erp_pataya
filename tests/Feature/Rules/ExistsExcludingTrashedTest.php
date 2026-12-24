@@ -48,4 +48,10 @@ class ExistsExcludingTrashedTest extends TestCase {
     public function test_fails_for_nonexistent_record(): void {
         $this->assertFalse($this->validate('non-existent-id'));
     }
+
+    public function test_fails_for_an_array_holding_an_existing_id(): void {
+        $category = Category::create(['name' => 'Active Category', 'type' => 'inventory']);
+
+        $this->assertFalse($this->validate([$category->id]));
+    }
 }
