@@ -134,7 +134,8 @@ class InitPostingProfileProposalsTest extends TestCase {
     }
 
     public function test_non_stock_and_category_proposals_follow_live_non_stock_variants(): void {
-        $this->assertArrayNotHasKey('purchase_invoice.non_stock', $this->proposals(), 'Tanpa varian non-stok tidak ada usulan non-stok.');
+        $this->assertSame('0 varian barang non-stok', $this->proposals()['purchase_invoice.non_stock']['basis'], 'Aturan non-stok wajib untuk aktivasi, jadi selalu diusulkan.');
+        $this->assertCount(3, $this->proposals());
 
         $services = Category::create(['name' => 'Jasa Angkut', 'type' => 'service']);
         $office   = Category::create(['name' => 'ATK', 'type' => 'inventory']);

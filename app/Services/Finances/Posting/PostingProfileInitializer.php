@@ -180,7 +180,7 @@ final class PostingProfileInitializer {
      * pada design.md dan lolos validasi `PostingProfileService` bila akuntan memilih salah satu kandidat.
      *
      * Usulan: (1) Sales Invoice retur (`revenue`), (2) Purchase Invoice retur (`expense`), (3) Purchase Invoice
-     * barang non-stok (`expense`, `is_stock_item=false`) bila ada varian barang non-stok, dan (4) satu usulan per
+     * barang non-stok (`expense`, `is_stock_item=false`), dan (4) satu usulan per
      * kategori yang memiliki varian barang non-stok (`is_stock_item=false` + kategori).
      *
      * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>}|null  $report  hasil `analyze()` (dihitung sendiri bila null), dipakai untuk kolom akun default peran
@@ -204,11 +204,8 @@ final class PostingProfileInitializer {
             $this->returnProposal('purchase_invoice', AccountRole::Expense, ['income', 'expense'], 'pembelian', ['penjualan', 'sales'], $report),
         ];
 
-        $nonStockCount = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->count();
-        if ($nonStockCount === 0) {
-            return $proposals;
-        }
-
+        // Selalu diusulkan: aktivasi menolak profil tanpa aturan ini, walau barang non-stok belum ada.
+        $nonStockCount     = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->count();
         $expenseCandidates = $this->accountLabels(Account::query()->where('root_type', 'expense'))->all();
         $default           = $this->defaultAccount(AccountRole::Expense, $report);
 
@@ -221,7 +218,7 @@ final class PostingProfileInitializer {
             'basis'           => "{$nonStockCount} varian barang non-stok",
             'default_account' => $default,
             'candidates'      => $expenseCandidates,
-            'note'            => 'Tanpa aturan ini baris barang non-stok memakai akun default peran expense (dipetakan ke akun Stok Diterima Belum Ditagih demi parity). Kandidat: akun berakar beban.',
+            'note'            => 'Wajib: tanpa aturan ini profil tidak dapat diaktifkan, karena faktur jasa dan aset akan mengendap di akun Stok Diterima Belum Ditagih. Kandidat: akun berakar beban; untuk aset tetap, buat aturan per tipe barang ke akun Aset Tetap.',
         ];
 
         foreach ($this->nonStockCategories() as $category) {

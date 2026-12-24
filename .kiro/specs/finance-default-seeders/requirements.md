@@ -51,6 +51,7 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 4. THE aturan bawaan SHALL: pembelian jasa ke 5270 Beban Jasa Pihak Ketiga; pembelian barang non-stok (inventory atau vehicle) ke 1110 Aset Tetap; penjualan jasa ke 4140 Pendapatan Jasa; retur penjualan ke 4120 Retur Penjualan.
 5. WHEN profil diaktifkan seeder, THE cutover pemisahan pajak (`tax_split_from`) yang masih kosong SHALL diisi: sejak awal profil bila belum ada transaksi, atau sejak hari itu bila sudah ada. Tanpa pemisahan, PPN ikut tertanam di akun 2214 dan akun itu tidak kembali nol.
 6. THE seeder SHALL tidak mengubah sakelar jurnal pelunasan, penegakan periode, dan pemisahan diskon.
+7. WHEN profil buatan sendiri diaktifkan, THE sistem SHALL menolaknya bila faktur atau retur pembelian barang non-stok masih memakai akun `stock_received_but_not_billed`, dengan pesan yang menyebut tipe barangnya. Penerimaan barang non-stok tidak mengkredit akun itu (Requirement 1), jadi tagihannya akan mengendap di sana (keputusan pemilik produk 24 Desember 2026). `finance:init-posting-profile --report` SHALL selalu mengusulkan aturan ini.
 
 ## Requirement 6: Menjalankan
 
@@ -62,6 +63,7 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 - Aturan aset tetap memakai satu akun 1110. Kategori aset yang memakai akun aset tetap lain perlu aturan per kategori barang di profil posting.
 - Barang non-stok yang diterima sebelum perubahan ini dan baru ditagih sesudahnya: nilai kartu stok lamanya tetap kosong, karena faktur mencatatnya ke aset atau beban.
 - Pajak lama yang belum diklasifikasi tidak dikenali seeder, jadi pajak bernama mirip bisa muncul dua kali; hapus salah satunya.
+- Profil yang sudah aktif tanpa aturan non-stok tidak diblokir; tagihan jasa dan aset di profil itu tetap masuk 2214 sampai versi baru dengan aturannya diaktifkan.
 - Profil yang sudah aktif, jurnal lama, dan stok barang non-stok yang terlanjur tercatat tidak dikoreksi.
 
 ## Uji

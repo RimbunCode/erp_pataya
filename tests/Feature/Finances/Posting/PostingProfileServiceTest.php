@@ -189,6 +189,49 @@ class PostingProfileServiceTest extends TestCase {
         $this->assertTrue($this->service->activate($draft($received))->isActive());
     }
 
+    public function test_activation_requires_non_stock_purchases_to_avoid_the_stock_received_account(): void {
+        $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
+        $rule     = fn (array $conditions, ?string $accountId = null): array => ['role' => 'expense', 'account_id' => $accountId ?? $this->expense->id, 'document_type' => 'purchase_invoice', ...$conditions];
+        $draft    = fn (array $rules): PostingProfile => $this->service->createDraft('Profil', '2026-01-01', null, [
+            AccountRole::StockReceivedButNotBilled->value => $received->id,
+            AccountRole::Expense->value                   => $received->id,
+        ], $rules);
+        $category = $this->category();
+        DB::table('categories')->where('id', $category)->update(['type' => 'service']);
+        $general = $rule(['is_stock_item' => false]);
+        $service = __('inventory/category.types.service');
+        $vehicle = __('inventory/category.types.vehicle');
+
+        $rejected = [
+            'tanpa aturan'                    => [[], [$service, $vehicle]],
+            'hanya jasa'                      => [[$rule(['item_type' => 'service'])], [$vehicle]],
+            'hanya kategori'                  => [[$rule(['item_category_id' => $category])], [$service, $vehicle]],
+            'hanya barang stok'               => [[$rule(['is_stock_item' => true])], [$service, $vehicle]],
+            'dokumen lain'                    => [[$rule(['is_stock_item' => false, 'document_type' => 'sales_invoice'])], [$service, $vehicle]],
+            'aturan menunjuk akun diterima'   => [[$rule(['is_stock_item' => false], $received->id)], [$service, $vehicle]],
+            'retur menunjuk akun diterima'    => [[$general, $rule(['variant' => 'return'], $received->id)], [$service, $vehicle]],
+            'kategori menunjuk akun diterima' => [[$general, $rule(['is_stock_item' => false, 'item_category_id' => $category], $received->id)], [$service]],
+        ];
+        foreach ($rejected as $case => [$rules, $types]) {
+            $profile = $draft($rules);
+            try {
+                $this->service->activate($profile);
+                $this->fail("Aktivasi seharusnya ditolak: {$case}.");
+            } catch (InvalidPostingProfileException $e) {
+                foreach ($types as $type) {
+                    $this->assertStringContainsString($type, $e->getMessage(), $case);
+                }
+            }
+            $this->assertTrue($profile->fresh()->isDraft(), $case);
+        }
+
+        foreach ([[$general], array_map(fn (string $type): array => $rule(['item_type' => $type, 'is_stock_item' => false]), PostingProfileService::ITEM_TYPES)] as $rules) {
+            $active = $this->service->activate($draft($rules));
+            $this->assertTrue($active->isActive());
+            $this->service->retire($active);
+        }
+    }
+
     public function test_only_draft_profiles_can_be_activated_edited_or_deleted(): void {
         $active = $this->service->activate($this->draft());
 
@@ -216,7 +259,7 @@ class PostingProfileServiceTest extends TestCase {
 
         $this->service->updateDraft(
             $profile,
-            ['name' => 'Diubah', 'effective_to' => '2026-12-31'],
+            ['name'    => 'Diubah', 'effective_to' => '2026-12-31'],
             ['payable' => $this->expense->id],
             [['role' => 'revenue', 'account_id' => $this->revenueReturn->id, 'variant' => 'return']],
         );
@@ -434,10 +477,10 @@ class PostingProfileServiceTest extends TestCase {
 
         $cases = [
             ['priority' => -1],
-            ['priority' => 4294967296],
-            ['role' => str_repeat('x', 65)],
-            ['item_type' => str_repeat('x', 65)],
-            ['item_type' => 'barang-aneh'],
+            ['priority'         => 4294967296],
+            ['role'             => str_repeat('x', 65)],
+            ['item_type'        => str_repeat('x', 65)],
+            ['item_type'        => 'barang-aneh'],
             ['item_category_id' => $deletedCategory],
         ];
         foreach ($cases as $invalid) {
@@ -674,7 +717,7 @@ class PostingProfileServiceTest extends TestCase {
 
         foreach ([
             ['document_type' => 'kwitansi'],
-            ['variant' => 'refund'],
+            ['variant'          => 'refund'],
             ['item_category_id' => (string) Str::ulid()],
         ] as $invalid) {
             try {

@@ -1113,3 +1113,4 @@ Pemilik produk tidak punya akuntan dan meminta pengaturan mengikuti praktik umum
 2. Kategori arus kas akun bawaan diisi seeder selama belum ada akun yang berkategori. Mengubah D-20.
 3. Pemisahan PPN dari beban dan pendapatan menyala bersama profil bawaan: sejak awal profil, atau sejak hari pemasangan bila sudah ada transaksi.
 4. Barang non-stok (aset tetap dan jasa) tidak lagi masuk stok dan akun Persediaan saat diterima; biayanya dicatat faktur ke aset tetap atau beban. Alasan: aset dan jasa bukan barang dagangan, dan sebelumnya nilainya tercatat di Persediaan.
+5. Aktivasi Posting Profile ditolak bila faktur pembelian barang non-stok masih memakai akun barang diterima belum ditagih. Alasan: akibat butir 4, tidak ada penerimaan yang menutupnya, sehingga tagihan mengendap di 2214. Mengubah Requirement 2.4 `finance-p2-posting-engine`; profil yang sudah aktif tidak diperiksa ulang.

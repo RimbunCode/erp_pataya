@@ -12,6 +12,8 @@ use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PostingProfileAccount;
 use App\Models\Finances\PostingProfileRule;
+use App\Services\Finances\Posting\Contexts\LineAttributes;
+use App\Services\Finances\Posting\Contexts\PostingContext;
 use App\Services\Finances\Posting\DiscountSplit\DiscountSplitMappingValidator;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -264,6 +266,7 @@ final class PostingProfileService {
 
             $this->revalidate($locked);
             $this->assertExpenseClearsStockReceived($locked);
+            $this->assertNonStockExpenseAvoidsStockReceived($locked);
 
             $from = $locked->effective_from->toDateString();
             $to   = $locked->effective_to?->toDateString();
@@ -599,6 +602,41 @@ final class PostingProfileService {
         $label = static fn (PostingProfileAccount $row): string => trim("{$row->account?->account_number} - {$row->account?->account_name}", ' -');
 
         throw InvalidPostingProfileException::expenseNotStockReceived($label($received), $label($expense));
+    }
+
+    /**
+     * Jasa dan aset tetap tidak pernah mengkredit akun "barang diterima belum ditagih" saat diterima, jadi fakturnya tidak
+     * boleh mendebit akun itu. Tiap jenis barang non-stok (juga kategori yang disebut aturan) dicocokkan dengan aturan
+     * seperti saat posting, untuk faktur dan retur. Keputusan pemilik produk 24 Desember 2026.
+     */
+    private function assertNonStockExpenseAvoidsStockReceived(PostingProfile $profile): void {
+        $accounts = $profile->accounts()->pluck('account_id', 'role');
+        $received = $accounts->get(AccountRole::StockReceivedButNotBilled->value);
+        if ($received === null) {
+            return;
+        }
+
+        $rules   = $profile->rules()->where('role', AccountRole::Expense->value)->get();
+        $matcher = new AccountRuleMatcher;
+        $lines   = array_map(static fn (string $type): LineAttributes => new LineAttributes(itemType: $type, isStockItem: false), self::ITEM_TYPES);
+        foreach (DB::table('categories')->whereIn('id', $rules->pluck('item_category_id')->filter())->whereNotNull('type')->pluck('type', 'id') as $categoryId => $type) {
+            $lines[] = new LineAttributes(itemType: $type, isStockItem: false, itemCategoryId: (string) $categoryId);
+        }
+
+        $uncovered = [];
+        foreach ([false, true] as $isReturn) {
+            $context = new PostingContext(PostingDocumentType::PurchaseInvoice, '', '', CarbonImmutable::now(), null, [], ['is_return' => $isReturn]);
+            foreach ($lines as $line) {
+                $accountId = $matcher->match($rules, AccountRole::Expense, $context, $line)?->account_id ?? $accounts->get(AccountRole::Expense->value);
+                if ($accountId === $received) {
+                    $uncovered[] = __("inventory/category.types.{$line->itemType}");
+                }
+            }
+        }
+
+        if ($uncovered !== []) {
+            throw InvalidPostingProfileException::nonStockUsesStockReceived(implode(', ', array_unique($uncovered)));
+        }
     }
 
     private function roleValue(AccountRole|string $role): string {
