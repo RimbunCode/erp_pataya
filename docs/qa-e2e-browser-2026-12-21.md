@@ -498,7 +498,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | Regresi: kunci terjemahan di server | 14 kunci pesan server tidak diterjemahkan karena folder ditulis dengan titik. Pesan validasi dan galat (mis. filter kosong, data tidak boleh dihapus) terdampak; flash `success` hapus massal dan surel memang tidak ditampilkan antarmuka. Semua diganti dan dijaga `LangKeysTest`. | T |
 | Regresi: pilih baris Negara dan Mata Uang | Mencentang satu baris membuat semua baris tampak tercentang, dan hapus massal gagal tanpa pesan, karena kunci tabelnya `code`, bukan `id`. `DataTable2` kini menerima `primaryKey`. | B, T |
 | Review: tombol Back | Setelah `/…/create` membuka dialog, Back tidak membuka dialog itu lagi. | B, T |
-| T-LANG-15 (sebagian) | Teks Indonesia yang tertulis langsung di komponen dashboard, laporan, dan editor dipindah ke berkas bahasa. Judul widget yang tersimpan di database: lihat 9.3. | T |
+| T-LANG-15 (sebagian) | Teks Indonesia yang tertulis langsung di komponen dashboard, laporan, dan editor dipindah ke berkas bahasa. Label bawaan yang tersimpan di database: lihat 9.3. | T |
 | T-RBAC-1, T-RBAC-2 | Daftar peran tampil di form pengguna, dan perubahan peran tersimpan. | B |
 | T-RBAC-3 | Pengguna Google tanpa kata sandi bisa mengisinya di profil. | T |
 | T-RESP-1/2/3/5, T-WIDE-1 | Daftar punya kartu di 375 px, tanggal kartu terformat, tabel bisa digeser, dan tombol aksi tetap di layar pada 375, 768, dan 1024. | B |
@@ -528,15 +528,28 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | T-FIN-15 | Pukul 05.00 UTC adalah pukul 12.00 WIB; tanggal jurnal stok benar. |
 | Baris berstatus "Dibantah" atau catatan positif di bagian 4 | Tidak memerlukan perubahan. |
 
-### 9.3 Menunggu keputusan pemilik produk
+### 9.3 Diputuskan pemilik produk 24 Desember 2026 dan dikerjakan
 
-| ID | Pertanyaan | Rekomendasi |
+| ID | Keputusan | Hasil |
 |---|---|---|
-| V-01 | Akun beban bawaan pada Posting Profile bisa berisi akun selain 2214, sehingga faktur dari PO tidak menutup 2214. Tolak aktivasi profil seperti itu? | Tolak, sesudah dipastikan akuntan. |
-| T-INV-6 | Kuantitas minimal 1, sehingga 0,5 kg tidak bisa dicatat. | Ganti menjadi lebih dari 0. |
-| T-APPR3-8 | Alasan penolakan wajib diisi? | Ya. |
-| T-SERVICE-13 | Laporan menghitung dokumen draf dan batal? | Tidak dihitung; perlu migrasi baru untuk empat view. |
-| T-CLOSE-6 | Profil posting baru baru berlaku besok. | Tetap, dan tampilkan keterangannya di form. |
-| T-LANG-13, T-LANG-15 | Nama widget, menu, dan seri tersimpan di database dalam satu bahasa. | Terjemahkan label bawaan saat ditampilkan. |
-| T-LANG-14 | Format angka mengikuti perusahaan, bukan bahasa pengguna. | Tetap. |
-| T-AUTH-9 | Tamu harus memilih bahasa lebih dulu. | Pakai bahasa browser, dengan tombol ganti bahasa. |
+| V-01 | Tolak aktivasi profil yang akun beban bawaannya bukan 2214. | `PostingProfileService::assertExpenseClearsStockReceived`; pembandingnya akun peran barang diterima pada profil itu. Profil yang sudah aktif tidak diperiksa ulang. |
+| T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. |
+| T-APPR3-8 | Alasan penolakan wajib. | `ApprovalDecisionRequest`; kolom Catatan ditandai wajib saat memilih Tolak. |
+| T-SERVICE-13 | Draf dan batal tidak dihitung. | Migrasi `2026_12_24_100001` untuk empat view laporan. |
+| T-CLOSE-6 | Aturan tetap, tampilkan keterangan. | Dialog Buat Versi Baru menampilkan tanggal paling cepat. |
+| T-LANG-13, T-LANG-15 | Terjemahkan label bawaan saat ditampilkan. | `defaultLabel` dan `core/default_label.php`; label ubahan pengguna tidak disentuh. |
+| T-LANG-14 | Format angka mengikuti bahasa pengguna. | `LocaleNumberFormat`; jumlah desimal tetap dari perusahaan. |
+| T-AUTH-9 | Pakai bahasa browser. | `LanguageMiddleware`; tombol ganti bahasa ada di halaman tamu. |
+
+
+Hasil pada 9.3 diperiksa ulang di browser pada 24 Desember 2026 (tamu, admin, bahasa Indonesia dan Inggris).
+
+### 9.4 Temuan tambahan saat pemeriksaan ulang 24 Desember 2026, sudah diperbaiki
+
+| ID | Temuan | Perbaikan |
+|---|---|---|
+| T-REV-1 | Kolom status pembayaran, pengiriman, progres, durasi, dan jenis transaksi pada laporan tabel menampilkan nilai cadangan di semua baris ("Belum ada invoice", "Belum dikirim"). Akibat perbaikan T-SERVICE-11: `forceAppend` melewati kolom sumber di `dependsOn`. | `DataTableColumnSelector` mengambil kolom fisik di `dependsOn`. |
+| T-REV-2 | Daftar cepat dashboard dengan model Log tidak menyaring log dokumen cabang lain. | `DashboardController::quickList` memakai `CommandBranchScope::constrainMorphed`, sama dengan `/logs`. |
+| T-REV-3 | Kartu "Bulan Ini", "Aktivitas Hari Ini", dan daftar "PO Sudah Lewat Tanggal Dibutuhkan" memakai tanggal saat instalasi. | Periode `relative` di `FilterEvaluator` dan penanda `@today` di `quickList`; widget lama diperbaiki migrasi `2026_12_24_100002`. |
+| T-REV-4 | Daftar "Log Terbaru" memakai kolom `event` yang tidak ada, sehingga kosong. | Kolom diganti Aksi, Pengguna, Dibuat Pada (seeder dan migrasi yang sama). |
+| T-REV-5 | Tombol "Search ..." dan label tombol notifikasi tidak diterjemahkan. | `core.common.search` dan `core.common.notifications`. |
