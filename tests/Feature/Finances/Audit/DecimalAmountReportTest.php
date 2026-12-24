@@ -28,6 +28,8 @@ class DecimalAmountReportTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        // Baris dikelompokkan menurut waktu transaksi: tanpa ini, pergantian detik di tengah tes memecah grupnya.
+        $this->freezeSecond();
         $this->allowLegacyLedgerRows();
 
         $this->setUpFinanceFixtures([StockEntry::class]);
