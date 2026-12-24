@@ -72,7 +72,7 @@ class DashboardController extends Controller {
         // route hanya utk menampung backslash namespace PHP.
         $config = $request->validate([
             'model'          => ['required', 'string'],
-            'filters'        => ['nullable', 'array'],
+            'filters'        => ['nullable', 'array', 'max:50'],
             'filters.*'      => ['array', 'size:3'],
             'columns'        => ['nullable', 'array'],
             'columns.*'      => ['string'],

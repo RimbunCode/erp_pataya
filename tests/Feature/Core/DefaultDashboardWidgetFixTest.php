@@ -26,15 +26,19 @@ class DefaultDashboardWidgetFixTest extends TestCase {
         $this->assertSame('this_month', $this->relative($seeded));
         $this->assertSame('today', $this->relative($today));
         $this->assertNull($this->relative($edited));
-        $this->assertFalse((bool) DB::table('number_cards')->where('id', $seeded)->value('show_percentage_stats'));
+        // Persentase yang tampil tetap ada (pembanding harian), kini dengan interval sehingga form bisa disimpan.
+        $stats = DB::table('number_cards')->where('id', $edited)->first(['show_percentage_stats', 'stats_time_interval']);
+        $this->assertSame([true, 'daily'], [(bool) $stats->show_percentage_stats, $stats->stats_time_interval]);
     }
 
     #[Test]
     public function daftar_cepat_bawaan_diperbaiki_dan_kolom_pilihan_pengguna_tetap(): void {
-        $filter  = ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => 'required_date', 'o' => '<', 'v' => '2026-02-10']]]];
+        $filter  = ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => 'required_date', 'o' => '<', 'v' => now()->toDateString()]]]];
+        $fixed   = ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => 'required_date', 'o' => '<', 'v' => '2026-02-10']]]];
         $log     = $this->quickList(['label' => 'Log Terbaru', 'model_class' => 'App\Models\Core\Log', 'columns' => ['event', 'created_at']]);
         $custom  = $this->quickList(['label' => 'Log Terbaru', 'model_class' => 'App\Models\Core\Log', 'columns' => ['type']]);
         $overdue = $this->quickList(['label' => 'PO Sudah Lewat Tanggal Dibutuhkan', 'columns' => ['code'], 'filters' => $filter]);
+        $edited  = $this->quickList(['label' => 'PO Sudah Lewat Tanggal Dibutuhkan', 'columns' => ['code'], 'filters' => $fixed]);
 
         (require database_path('migrations/2026_12_24_100002_fix_default_dashboard_widgets.php'))->up();
 
@@ -43,6 +47,7 @@ class DefaultDashboardWidgetFixTest extends TestCase {
         $this->assertSame(['type'], $config($custom)['columns']);
         $period = $config($overdue)['filters']['root']['c']['f0'];
         $this->assertSame(['in_period', 'before', 'today'], [$period['o'], $period['v']['operator'], $period['v']['relative']]);
+        $this->assertSame('2026-02-10', $config($edited)['filters']['root']['c']['f0']['v'], 'tanggal pilihan pengguna tetap');
     }
 
     /** @param  array<string, mixed>  $config */
