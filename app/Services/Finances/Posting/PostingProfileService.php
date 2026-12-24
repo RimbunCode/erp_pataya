@@ -606,8 +606,8 @@ final class PostingProfileService {
 
     /**
      * Jasa dan aset tetap tidak pernah mengkredit akun "barang diterima belum ditagih" saat diterima, jadi fakturnya tidak
-     * boleh mendebit akun itu. Tiap jenis barang non-stok (juga kategori yang disebut aturan) dicocokkan dengan aturan
-     * seperti saat posting, untuk faktur dan retur. Keputusan pemilik produk 24 Desember 2026.
+     * boleh mendebit akun itu. Tiap jenis barang non-stok (juga tipe pada data barang dan kategori yang disebut aturan)
+     * dicocokkan dengan aturan seperti saat posting, untuk faktur dan retur. Keputusan pemilik produk 24 Desember 2026.
      */
     private function assertNonStockExpenseAvoidsStockReceived(PostingProfile $profile): void {
         $accounts = $profile->accounts()->pluck('account_id', 'role');
@@ -618,7 +618,9 @@ final class PostingProfileService {
 
         $rules   = $profile->rules()->where('role', AccountRole::Expense->value)->get();
         $matcher = new AccountRuleMatcher;
-        $lines   = array_map(static fn (string $type): LineAttributes => new LineAttributes(itemType: $type, isStockItem: false), self::ITEM_TYPES);
+        // Data lama dapat memuat tipe di luar `ITEM_TYPES`; barangnya tetap diposting, jadi ikut diperiksa.
+        $types = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->distinct()->pluck('type')->merge(self::ITEM_TYPES)->unique();
+        $lines = $types->map(static fn (string $type): LineAttributes => new LineAttributes(itemType: $type, isStockItem: false))->all();
         foreach (DB::table('categories')->whereIn('id', $rules->pluck('item_category_id')->filter())->whereNotNull('type')->pluck('type', 'id') as $categoryId => $type) {
             $lines[] = new LineAttributes(itemType: $type, isStockItem: false, itemCategoryId: (string) $categoryId);
         }
@@ -629,7 +631,7 @@ final class PostingProfileService {
             foreach ($lines as $line) {
                 $accountId = $matcher->match($rules, AccountRole::Expense, $context, $line)?->account_id ?? $accounts->get(AccountRole::Expense->value);
                 if ($accountId === $received) {
-                    $uncovered[] = __("inventory/category.types.{$line->itemType}");
+                    $uncovered[] = \in_array($line->itemType, self::ITEM_TYPES, true) ? __("inventory/category.types.{$line->itemType}") : $line->itemType;
                 }
             }
         }

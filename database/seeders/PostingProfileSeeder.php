@@ -64,10 +64,9 @@ class PostingProfileSeeder extends Seeder {
 
     /** Aturan per barang: [nomor akun, jenis akar, atribut aturan] */
     private const array RULES = [
-        // Pembelian jasa langsung menjadi beban; barang non-stok selain jasa adalah aset tetap.
-        ['5270', 'expense', ['role' => 'expense', 'document_type' => 'purchase_invoice', 'item_type' => 'service']],
-        ['1110', 'asset', ['role' => 'expense', 'document_type' => 'purchase_invoice', 'item_type' => 'inventory', 'is_stock_item' => false]],
-        ['1110', 'asset', ['role' => 'expense', 'document_type' => 'purchase_invoice', 'item_type' => 'vehicle', 'is_stock_item' => false]],
+        // Pembelian jasa langsung menjadi beban (prioritas 1: jasa juga non-stok); barang non-stok lain adalah aset tetap.
+        ['5270', 'expense', ['role' => 'expense', 'document_type' => 'purchase_invoice', 'item_type' => 'service', 'priority' => 1]],
+        ['1110', 'asset', ['role' => 'expense', 'document_type' => 'purchase_invoice', 'is_stock_item' => false]],
         ['4140', 'income', ['role' => 'revenue', 'document_type' => 'sales_invoice', 'variant' => 'normal', 'item_type' => 'service']],
         ['4120', 'income', ['role' => 'revenue', 'document_type' => 'sales_invoice', 'variant' => 'return']],
     ];

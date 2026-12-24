@@ -48,10 +48,10 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 1. THE `PostingProfileSeeder` SHALL hanya berjalan bila belum ada profil posting berstatus apa pun.
 2. THE peran yang punya tepat satu calon di bagan akun perusahaan SHALL memakai calon itu; peran lain memakai nomor akun bawaan. Bila satu akun saja tidak ditemukan, profil SHALL tetap draft.
 3. THE peran `expense` SHALL sama dengan `stock_received_but_not_billed` (2214), seperti "Stock Received But Not Billed" di ERPNext dan akun GR/IR di SAP.
-4. THE aturan bawaan SHALL: pembelian jasa ke 5270 Beban Jasa Pihak Ketiga; pembelian barang non-stok (inventory atau vehicle) ke 1110 Aset Tetap; penjualan jasa ke 4140 Pendapatan Jasa; retur penjualan ke 4120 Retur Penjualan.
+4. THE aturan bawaan SHALL: pembelian jasa ke 5270 Beban Jasa Pihak Ketiga; pembelian barang non-stok lain, apa pun tipenya, ke 1110 Aset Tetap; penjualan jasa ke 4140 Pendapatan Jasa; retur penjualan ke 4120 Retur Penjualan.
 5. WHEN profil diaktifkan seeder, THE cutover pemisahan pajak (`tax_split_from`) yang masih kosong SHALL diisi: sejak awal profil bila belum ada transaksi, atau sejak hari itu bila sudah ada. Tanpa pemisahan, PPN ikut tertanam di akun 2214 dan akun itu tidak kembali nol.
 6. THE seeder SHALL tidak mengubah sakelar jurnal pelunasan, penegakan periode, dan pemisahan diskon.
-7. WHEN profil buatan sendiri diaktifkan, THE sistem SHALL menolaknya bila faktur atau retur pembelian barang non-stok masih memakai akun `stock_received_but_not_billed`, dengan pesan yang menyebut tipe barangnya. Penerimaan barang non-stok tidak mengkredit akun itu (Requirement 1), jadi tagihannya akan mengendap di sana (keputusan pemilik produk 24 Desember 2026). `finance:init-posting-profile --report` SHALL selalu mengusulkan aturan ini.
+7. WHEN profil buatan sendiri diaktifkan, THE sistem SHALL menolaknya bila faktur atau retur pembelian barang non-stok masih memakai akun `stock_received_but_not_billed`, dengan pesan yang menyebut tipe barangnya. Tipe yang diperiksa: tipe baku dan tipe lain yang ada pada data barang non-stok. Penerimaan barang non-stok tidak mengkredit akun itu (Requirement 1), jadi tagihannya akan mengendap di sana (keputusan pemilik produk 24 Desember 2026). `finance:init-posting-profile --report` SHALL selalu mengusulkan aturan ini.
 
 ## Requirement 6: Menjalankan
 

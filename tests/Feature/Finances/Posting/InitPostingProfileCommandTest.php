@@ -167,10 +167,18 @@ class InitPostingProfileCommandTest extends TestCase {
         $this->assertStringContainsString('discount', $output);
     }
 
+    /** Perintah hanya memetakan akun default; aturan barang non-stok dilengkapi operator sebelum aktivasi. */
+    private function activateWithNonStockRule(PostingProfile $profile): PostingProfile {
+        $service = app(PostingProfileService::class);
+        $service->addRule($profile, ['role' => 'expense', 'account_id' => $this->makeAccount('1110', 'Aset Tetap', 'asset')->id, 'is_stock_item' => false]);
+
+        return $service->activate($profile);
+    }
+
     public function test_does_not_touch_a_profile_that_is_no_longer_draft(): void {
         $this->runCommand(['--effective-from' => '2026-01-01']);
         $profile = PostingProfile::query()->firstOrFail();
-        app(PostingProfileService::class)->activate($profile);
+        $this->activateWithNonStockRule($profile);
         $count = $profile->accounts()->count();
 
         $this->makeAccount('4130', 'Potongan Penjualan', 'income', 'credit', 'discount');
@@ -241,7 +249,7 @@ class InitPostingProfileCommandTest extends TestCase {
         $output = $this->makeAccount('2310', 'PPN Keluaran', 'liability', 'credit', 'tax');
         $this->runCommand();
         $service = app(PostingProfileService::class);
-        $active  = $service->activate(PostingProfile::query()->firstOrFail());
+        $active  = $this->activateWithNonStockRule(PostingProfile::query()->firstOrFail());
         $this->assertSame(PostingProfile::STATUS_ACTIVE, $active->status);
 
         $draft = $service->createNewVersion($active, now()->addYear());
@@ -277,7 +285,7 @@ class InitPostingProfileCommandTest extends TestCase {
 
         $this->assertContains('tax_output', app(PostingProfileInitializer::class)->analyze()['tax']['unmapped_roles'], 'Profil masih draft: resolver belum memakainya.');
 
-        app(PostingProfileService::class)->activate($profile);
+        $this->activateWithNonStockRule($profile);
         $unmapped = app(PostingProfileInitializer::class)->analyze()['tax']['unmapped_roles'];
 
         $this->assertNotContains('tax_output', $unmapped);

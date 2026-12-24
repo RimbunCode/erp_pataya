@@ -10,6 +10,7 @@ use App\Models\Finances\Account;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PostingProfileRule;
 use App\Models\Inventory\Category;
+use App\Models\Inventory\ItemVariant;
 use App\Services\Finances\Posting\PostingProfileService;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\Eloquent\Model;
@@ -225,11 +226,22 @@ class PostingProfileServiceTest extends TestCase {
             $this->assertTrue($profile->fresh()->isDraft(), $case);
         }
 
-        foreach ([[$general], array_map(fn (string $type): array => $rule(['item_type' => $type, 'is_stock_item' => false]), PostingProfileService::ITEM_TYPES)] as $rules) {
+        $perType = array_map(fn (string $type): array => $rule(['item_type' => $type, 'is_stock_item' => false]), PostingProfileService::ITEM_TYPES);
+        foreach ([[$general], $perType] as $rules) {
             $active = $this->service->activate($draft($rules));
             $this->assertTrue($active->isActive());
             $this->service->retire($active);
         }
+
+        // Barang lama bertipe di luar daftar baku tidak tertangkap aturan per tipe.
+        ItemVariant::factory()->create(['is_stock_item' => false, 'type' => 'peralatan']);
+        try {
+            $this->service->activate($draft($perType));
+            $this->fail('Aktivasi seharusnya ditolak: barang bertipe lain.');
+        } catch (InvalidPostingProfileException $e) {
+            $this->assertStringContainsString('peralatan', $e->getMessage());
+        }
+        $this->assertTrue($this->service->activate($draft([$general]))->isActive());
     }
 
     public function test_only_draft_profiles_can_be_activated_edited_or_deleted(): void {
