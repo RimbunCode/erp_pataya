@@ -533,7 +533,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | ID | Keputusan | Hasil |
 |---|---|---|
 | V-01 | Tolak aktivasi profil yang akun beban bawaannya bukan 2214. | `PostingProfileService::assertExpenseClearsStockReceived`; pembandingnya akun peran barang diterima pada profil itu. Profil yang sudah aktif tidak diperiksa ulang. |
-| T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. Barang aset di PO, PI, dan PR wajib bilangan bulat, karena aset dicatat per unit (keputusan lanjutan 24 Desember 2026); retur faktur dikecualikan supaya faktur lama tetap bisa diretur. |
+| T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. Barang aset di PO, PI, dan PR wajib bilangan bulat, karena aset dicatat per unit (keputusan lanjutan 24 Desember 2026); retur faktur dikecualikan supaya faktur lama tetap bisa diretur. Pada PI, barangnya dibaca dari baris PO atau baris penerimaan bila ada, sama dengan saat disimpan. |
 | T-APPR3-8 | Alasan penolakan wajib. | `ApprovalDecisionRequest`; kolom Catatan ditandai wajib saat memilih Tolak. |
 | T-SERVICE-13 | Draf dan batal tidak dihitung. | Migrasi `2026_12_24_100001` untuk empat view laporan. |
 | T-CLOSE-6 | Aturan tetap, tampilkan keterangan. | Dialog Buat Versi Baru menampilkan tanggal paling cepat. |
@@ -551,8 +551,8 @@ Hasil pada 9.3 diperiksa ulang di browser pada 24 Desember 2026 (tamu, admin, ba
 |---|---|---|
 | T-REV-1 | Kolom status pembayaran, pengiriman, progres, durasi, dan jenis transaksi pada laporan tabel menampilkan nilai cadangan di semua baris ("Belum ada invoice", "Belum dikirim"). Akibat perbaikan T-SERVICE-11: `forceAppend` melewati kolom sumber di `dependsOn`. | `DataTableColumnSelector` mengambil kolom fisik di `dependsOn`. |
 | T-REV-2 | Daftar cepat, kartu angka, dan grafik dashboard dengan model Log ikut membaca log dokumen cabang lain. | `DashboardController::quickList` dan `WidgetSourceAccess::constrainToViewer` memakai `CommandBranchScope::constrainMorphed`, sama dengan `/logs`; cache angka dipisah per pengguna dan cabang. |
-| T-REV-3 | Kartu "Bulan Ini", "Aktivitas Hari Ini", dan daftar "PO Sudah Lewat Tanggal Dibutuhkan" memakai tanggal saat instalasi. | Periode `relative` di `FilterEvaluator` yang juga diterima `quickList`; widget lama diperbaiki migrasi `2026_12_24_100002`. |
+| T-REV-3 | Kartu "Bulan Ini", "Aktivitas Hari Ini", dan daftar "PO Sudah Lewat Tanggal Dibutuhkan" memakai tanggal saat instalasi. | Periode `relative` di `FilterEvaluator` yang juga diterima `quickList`; widget lama diperbaiki migrasi `2026_12_24_100002`, kecuali yang tanggalnya sudah diganti pengguna. |
 | T-REV-4 | Daftar "Log Terbaru" memakai kolom `event` yang tidak ada, sehingga kosong. | Kolom diganti Aksi, Pengguna, Dibuat Pada (seeder dan migrasi yang sama). |
 | T-REV-5 | Tombol "Search ..." dan label tombol notifikasi tidak diterjemahkan. | `core.common.search` dan `core.common.notifications`. |
-| T-REV-6 | Kartu bawaan tidak bisa disimpan dari formnya: statistik persentase menyala tanpa interval pembanding. | Statistik persentase dimatikan kecuali pada "Aktivitas Hari Ini", sesuai spek (seeder dan migrasi `2026_12_24_100002`). |
+| T-REV-6 | Kartu bawaan tidak bisa disimpan dari formnya: statistik persentase menyala tanpa interval pembanding. | Pada instalasi baru, statistik persentase dimatikan kecuali pada "Aktivitas Hari Ini" (seeder), dan kartu baru dari form juga mulai dengan statistik mati. Kartu yang sudah tersimpan tidak kehilangan persentasenya: migrasi `2026_12_24_100002` mengisi interval `daily`, yaitu pembanding yang selama ini dipakai. |
 | T-REV-7 | Form dengan editor teks kaya (mis. kartu angka) langsung berstatus "Belum Disimpan" saat dibuka. | `TiptapEditor`: `setEditable` tidak lagi mengirim perubahan saat dimuat. |
