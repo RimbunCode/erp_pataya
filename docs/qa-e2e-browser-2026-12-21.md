@@ -549,7 +549,7 @@ Hasil pada 9.3 diperiksa ulang di browser pada 24 Desember 2026 (tamu, admin, ba
 | ID | Temuan | Perbaikan |
 |---|---|---|
 | T-REV-1 | Kolom status pembayaran, pengiriman, progres, durasi, dan jenis transaksi pada laporan tabel menampilkan nilai cadangan di semua baris ("Belum ada invoice", "Belum dikirim"). Akibat perbaikan T-SERVICE-11: `forceAppend` melewati kolom sumber di `dependsOn`. | `DataTableColumnSelector` mengambil kolom fisik di `dependsOn`. |
-| T-REV-2 | Daftar cepat dashboard dengan model Log tidak menyaring log dokumen cabang lain. | `DashboardController::quickList` memakai `CommandBranchScope::constrainMorphed`, sama dengan `/logs`. |
+| T-REV-2 | Daftar cepat, kartu angka, dan grafik dashboard dengan model Log ikut membaca log dokumen cabang lain. | `DashboardController::quickList` dan `WidgetSourceAccess::constrainToViewer` memakai `CommandBranchScope::constrainMorphed`, sama dengan `/logs`; cache angka dipisah per pengguna dan cabang. |
 | T-REV-3 | Kartu "Bulan Ini", "Aktivitas Hari Ini", dan daftar "PO Sudah Lewat Tanggal Dibutuhkan" memakai tanggal saat instalasi. | Periode `relative` di `FilterEvaluator` dan penanda `@today` di `quickList`; widget lama diperbaiki migrasi `2026_12_24_100002`. |
 | T-REV-4 | Daftar "Log Terbaru" memakai kolom `event` yang tidak ada, sehingga kosong. | Kolom diganti Aksi, Pengguna, Dibuat Pada (seeder dan migrasi yang sama). |
 | T-REV-5 | Tombol "Search ..." dan label tombol notifikasi tidak diterjemahkan. | `core.common.search` dan `core.common.notifications`. |

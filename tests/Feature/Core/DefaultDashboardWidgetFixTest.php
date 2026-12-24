@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Core;
 
+use App\Models\Core\Dashboard;
+use App\Models\DashboardWidget;
+use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,6 +26,28 @@ class DefaultDashboardWidgetFixTest extends TestCase {
         $this->assertSame('this_month', $this->relative($seeded));
         $this->assertSame('today', $this->relative($today));
         $this->assertNull($this->relative($edited));
+    }
+
+    #[Test]
+    public function daftar_cepat_bawaan_diperbaiki_dan_kolom_pilihan_pengguna_tetap(): void {
+        $filter  = ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => 'required_date', 'o' => '<', 'v' => '2026-02-10']]]];
+        $log     = $this->quickList(['label' => 'Log Terbaru', 'model_class' => 'App\Models\Core\Log', 'columns' => ['event', 'created_at']]);
+        $custom  = $this->quickList(['label' => 'Log Terbaru', 'model_class' => 'App\Models\Core\Log', 'columns' => ['type']]);
+        $overdue = $this->quickList(['label' => 'PO Sudah Lewat Tanggal Dibutuhkan', 'columns' => ['code'], 'filters' => $filter]);
+
+        (require database_path('migrations/2026_12_24_100002_fix_default_dashboard_widgets.php'))->up();
+
+        $config = fn (string $id): array => json_decode((string) DB::table('dashboard_widgets')->where('id', $id)->value('config'), true);
+        $this->assertSame(['action', 'user', 'created_at'], $config($log)['columns']);
+        $this->assertSame(['type'], $config($custom)['columns']);
+        $this->assertSame('@today', $config($overdue)['filters']['root']['c']['f0']['v']);
+    }
+
+    /** @param  array<string, mixed>  $config */
+    private function quickList(array $config): string {
+        $dashboard = Dashboard::query()->value('id') ?? Dashboard::create(['title' => 'Uji', 'created_by_id' => User::factory()->create()->id])->id;
+
+        return (string) DashboardWidget::create(['dashboard_id' => $dashboard, 'type' => 'quick_list', 'config' => $config, 'order' => 0, 'width' => 6, 'is_visible' => true])->id;
     }
 
     /** @param  array<string, string>  $period */

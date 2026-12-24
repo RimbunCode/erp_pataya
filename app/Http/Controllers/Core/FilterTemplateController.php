@@ -135,7 +135,7 @@ class FilterTemplateController extends Controller {
         $columns = $model::getColumns(1);
 
         $query = $model::query();
-        WidgetSourceAccess::constrainToCreator($query, WidgetSourceAccess::creatorScope($request, $model));
+        WidgetSourceAccess::constrainToViewer($query, WidgetSourceAccess::creatorScope($request, $model));
         // Filter yang menjangkau model lain lewat relasi: model itu wajib boleh dibaca penuh (aturan yang sama dengan
         // Number Card dan Chart); bila tidak, preview ditolak.
         ['tree' => $tree, 'denied' => $denied] = FilterAccess::sanitize($model, $request->input('filter') ?? ['root' => ['k' => 'and', 'c' => []]], $request);

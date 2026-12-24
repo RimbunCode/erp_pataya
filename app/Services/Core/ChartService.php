@@ -94,7 +94,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $columns, $sqlColumn, $meta, $canSelectRelated, $creatorId) {
             $query = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             (new FilterEvaluator($columns))->apply($query, $filters);
 
             $grammar  = $query->getQuery()->getGrammar();
@@ -225,7 +225,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year, $creatorId) {
             $query = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
@@ -269,7 +269,7 @@ class ChartService {
             };
             $locale = $config['locale'] ?? app()->getLocale();
             $query  = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $grammar     = $query->getQuery()->getGrammar();
             $timeBasedOn = $grammar->wrap($chart->based_on);
 

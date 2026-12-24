@@ -92,7 +92,7 @@ class NumberCardService {
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($card, $modelClass, $filters, $creatorId) {
             $table = (new $modelClass)->getTable();
             $query = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
 
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
