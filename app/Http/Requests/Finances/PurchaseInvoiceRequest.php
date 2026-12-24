@@ -84,7 +84,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'items.*.description'              => ['nullable', 'string'],
             'items.*.referenceable_type'       => ['nullable', 'string', Rule::in(self::REFERENCEABLE_TYPES)],
             'items.*.referenceable_id'         => ['nullable', 'string'],
-            'items.*.quantity'                 => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'                 => ['required', 'numeric', 'gt:0'],
             'items.*.unit.id'                  => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                   => ['nullable'],
             'items.*.tax.id'                   => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],

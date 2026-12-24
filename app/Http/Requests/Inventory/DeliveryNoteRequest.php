@@ -61,7 +61,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string'],
-            'items.*.quantity'               => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
+            'items.*.quantity'               => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.return_against_item.id' => ['nullable', new ExistsExcludingTrashed('delivery_note_items')],
@@ -220,6 +220,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * @param  bool  $mustBeRentable  alur sewa (SO rental atau retur); SO penjualan biasa tidak wajib
      */
     private function validateAssetRow(Validator $validator, int|string $index, array $row, bool $hasSource, string $assetId, bool $isReturn, array $nonRentable, bool $mustBeRentable): void {
+        InputBounds::assertWholeAsset($validator, $index, $row['quantity'] ?? null);
         foreach (['unit.id' => $row['unit']['id'] ?? null, 'source_warehouse.id' => $row['source_warehouse']['id'] ?? null] as $field => $value) {
             if (filled($value)) {
                 $validator->errors()->add("items.{$index}.{$field}", __('inventory/deliveryNote.asset_row_no_unit_warehouse'));

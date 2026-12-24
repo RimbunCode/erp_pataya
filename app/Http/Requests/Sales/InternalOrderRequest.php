@@ -68,7 +68,7 @@ class InternalOrderRequest extends BaseFormRequest {
                     }
                 },
             ],
-            'items.*.quantity'            => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
+            'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
             'items.*.source_warehouse.id' => ['nullable', 'exists:warehouses,id'],

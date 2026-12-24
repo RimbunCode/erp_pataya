@@ -168,7 +168,8 @@ export default function DraftStep({
       (allocation) => allocation.draft_id === draftId,
     );
     if (rows.length === 1) {
-      setSplitQuantityValue(Math.max(1, Math.floor(rows[0].quantity / 2)));
+      const half = rows[0].quantity / 2;
+      setSplitQuantityValue(half >= 1 ? Math.floor(half) : half);
       setPending({ type: "splitDraftQuantity", allocationId });
       return;
     }
@@ -400,7 +401,8 @@ export default function DraftStep({
               {t(`${translationPrefix}split_quantity`)}
               <Input
                 type="number"
-                min="1"
+                min="0"
+                step="any"
                 aria-label={t(`${translationPrefix}split_quantity`)}
                 value={splitQuantityValue}
                 onChange={(event) =>

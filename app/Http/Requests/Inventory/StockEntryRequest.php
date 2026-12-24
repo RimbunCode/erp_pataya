@@ -32,7 +32,7 @@ class StockEntryRequest extends BaseFormRequest {
             'items.*.id'                  => ['required'],
             'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'              => ['nullable'],
-            'items.*.quantity'            => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
+            'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
             'items.*.source_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_issue,item_consumption', new ExistsExcludingTrashed('warehouses')],

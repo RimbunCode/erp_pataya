@@ -63,7 +63,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.asset.id'            => ['required_without:items.*.item.id', 'nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'             => ['nullable'],
             'items.*.description'         => ['nullable', 'string'],
-            'items.*.quantity'            => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
+            'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
             'items.*.tax.id'              => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -122,6 +122,7 @@ class SalesOrderRequest extends BaseFormRequest {
             }
 
             if ($hasAsset) {
+                InputBounds::assertWholeAsset($validator, $index, $row['quantity'] ?? null);
                 foreach (['unit.id' => $row['unit']['id'] ?? null, 'source_warehouse.id' => $row['source_warehouse']['id'] ?? null] as $field => $value) {
                     if (filled($value)) {
                         $validator->errors()->add("items.{$index}.{$field}", __('sales/salesOrder.asset_row_no_unit_warehouse'));

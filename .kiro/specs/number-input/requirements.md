@@ -9,7 +9,7 @@ Fitur ini menyediakan:
 1. Fungsi formatting angka **standalone** (`formatNumber`) yang murni/sinkron dan dapat dipakai di luar konteks input (mis. tabel, label, print template).
 2. Komponen input React (`NumberInput`, `forwardRef`) dengan perilaku format-on-blur dan dukungan konfigurasi currency.
 
-Keputusan arsitektur inti: format angka (separator & jumlah desimal) memiliki **satu sumber app-wide** yaitu preference **`default_number_format`**. Kolom `Currency.number_format` hanya dipakai untuk men-_set_ `default_number_format` saat user menyimpan preference default currency. Prop `currencyCode` pada komponen hanya menarik **symbol** untuk dijadikan prefix.
+Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu preference **`default_number_format`**; pemisahnya disesuaikan server menurut bahasa pengguna (keputusan pemilik produk 24 Desember 2026). Kolom `Currency.number_format` hanya dipakai untuk men-_set_ `default_number_format` saat user menyimpan preference default currency. Prop `currencyCode` pada komponen hanya menarik **symbol** untuk dijadikan prefix.
 
 ## Glossary
 
@@ -35,7 +35,7 @@ Keputusan arsitektur inti: format angka (separator & jumlah desimal) memiliki **
 2. WHEN user menyimpan preference melalui `CompanyController::update` dan request memuat `default_currency_id`, THE backend SHALL men-set `default_number_format` = `Currency::find(default_currency_id)->number_format`.
 3. IF currency yang dirujuk tidak ditemukan atau `number_format`-nya null, THEN THE backend SHALL menggunakan fallback `#,###.##`.
 4. THE operasi penyimpanan `default_number_format` SHALL berada dalam transaksi database yang sama dengan penyimpanan preference lain.
-5. THE preference `default_number_format` SHALL ter-broadcast ke frontend melalui `usePage().props.preferences` tanpa perubahan tambahan pada pipeline shared preferences.
+5. THE preference `default_number_format` SHALL ter-broadcast ke frontend melalui `usePage().props.preferences`. Pemisah ribuan dan desimalnya SHALL mengikuti bahasa pengguna (`id`: `#.###,##`; `en`: `#,###.##`), sedangkan jumlah desimal tetap dari pola perusahaan (`LocaleNumberFormat`, `HandleInertiaRequests`). Nilai yang tersimpan tidak berubah. (keputusan pemilik produk 24 Desember 2026, QA T-LANG-14; menggantikan aturan semula bahwa pemisah mengikuti perusahaan.)
 
 ### Requirement 2: Fungsi `parseNumberFormat` (pure)
 

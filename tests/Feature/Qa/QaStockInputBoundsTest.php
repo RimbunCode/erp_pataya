@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Qa;
 
+use App\Http\Requests\Core\ApprovalDecisionRequest;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
 use App\Http\Requests\Inventory\ItemRequest;
 use App\Http\Requests\Inventory\StockEntryRequest;
@@ -62,6 +63,22 @@ class QaStockInputBoundsTest extends TestCase {
     public function test_extreme_quantities_are_validation_errors(string $class): void {
         $this->assertTrue($this->failsOn($class, ['items' => [['quantity' => '1e300']]], 'items.*.quantity'));
         $this->assertFalse($this->failsOn($class, ['items' => [['quantity' => 1000]]], 'items.*.quantity'));
+    }
+
+    #[DataProvider('quantityRequests')]
+    public function test_fractional_quantities_are_accepted(string $class): void {
+        $this->assertFalse($this->failsOn($class, ['items' => [['quantity' => 0.5]]], 'items.*.quantity'));
+        $this->assertTrue($this->failsOn($class, ['items' => [['quantity' => -1]]], 'items.*.quantity'));
+        // Penerimaan boleh 0: barang yang tidak datang pada baris PO.
+        $this->assertSame($class !== PurchaseReceiptRequest::class, $this->failsOn($class, ['items' => [['quantity' => 0]]], 'items.*.quantity'));
+    }
+
+    public function test_rejecting_an_approval_requires_a_reason(): void {
+        $rules = (new ApprovalDecisionRequest)->rules();
+        $this->assertTrue(Validator::make(['decision' => 'reject'], $rules)->errors()->has('notes'));
+        $this->assertTrue(Validator::make(['decision' => 'reject', 'notes' => null], $rules)->errors()->has('notes'));
+        $this->assertTrue(Validator::make(['decision' => 'reject', 'notes' => 'Harga salah'], $rules)->passes());
+        $this->assertTrue(Validator::make(['decision' => 'approve', 'notes' => null], $rules)->passes());
     }
 
     public function test_extreme_prices_and_document_totals_are_validation_errors(): void {

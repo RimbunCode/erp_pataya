@@ -38,7 +38,7 @@ class PurchaseRequestRequest extends BaseFormRequest {
             'items.*.referenceable_type' => ['nullable', 'string'],
             'items.*.referenceable_id'   => ['nullable', 'string'],
             'items.*.required_date'      => ['required', 'date', ...InputBounds::DATE, ...$afterDate],
-            'items.*.quantity'           => ['required', 'numeric', 'min:1', InputBounds::QUANTITY],
+            'items.*.quantity'           => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'            => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'             => ['nullable'],
 

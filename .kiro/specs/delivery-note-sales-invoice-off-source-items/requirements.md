@@ -23,7 +23,7 @@ Diturunkan dari [design.md](design.md) (`design-first`). Menyatukan section Asse
 
 1. THE payload DN dan SI SHALL memakai satu `items[]`; key `asset_items` SHALL tidak dipakai.
 2. Setiap baris SHALL memiliki setidaknya satu dari baris SO, `item.id`, atau `asset.id`; bila lebih dari satu, prioritas SHALL baris SO > item > asset.
-3. Baris `item.id` SHALL memiliki `unit`, `quantity` min 1, dan (di DN) `source_warehouse`; baris `asset.id` SHALL memiliki `quantity` min 1, tanpa unit dan gudang, dan tidak wajib rentable.
+3. Baris `item.id` SHALL memiliki `unit`, `quantity` lebih dari 0 (boleh pecahan; keputusan pemilik produk 24 Desember 2026, QA T-INV-6), dan (di DN) `source_warehouse`; baris `asset.id` SHALL memiliki `quantity` min 1, tanpa unit dan gudang, dan tidak wajib rentable.
 4. Baris bebas SI SHALL memiliki `price` dan `tax`.
 5. Header DN SHALL tetap wajib menunjuk SO atau Internal Order.
 6. Retur baris `asset.id` bebas SHALL ditolak.

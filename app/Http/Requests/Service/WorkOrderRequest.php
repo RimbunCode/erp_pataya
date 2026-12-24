@@ -41,7 +41,7 @@ class WorkOrderRequest extends BaseFormRequest {
             'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), 'distinct'],
             'items.*.item.*'      => ['nullable'],
             'items.*.description' => ['nullable', 'string'],
-            'items.*.quantity'    => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'    => ['required', 'numeric', 'gt:0'],
             'items.*.unit.id'     => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'      => ['nullable'],
             'external_note'       => ['nullable', 'string'],

@@ -142,7 +142,7 @@ export default function AllocationStep({
         allocation.supplier_id != null &&
         allocation.unit?.id &&
         Number.isFinite(allocation.quantity) &&
-        allocation.quantity >= 1,
+        allocation.quantity > 0,
     );
 
   const requestChange = (operation) => {

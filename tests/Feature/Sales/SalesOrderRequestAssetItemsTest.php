@@ -222,6 +222,12 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
     }
 
     #[Test]
+    public function items_may_be_fractional_but_assets_need_at_least_one_unit(): void {
+        $this->assertFalse($this->validate(['items' => [[...$this->regularRow(), 'quantity' => 0.5]]])->fails());
+        $this->assertTrue($this->validate(['items' => [[...$this->assetRow(), 'quantity' => 0.5]]])->errors()->has('items.0.quantity'));
+    }
+
+    #[Test]
     public function rejects_a_row_with_both_item_and_asset(): void {
         $row          = $this->regularRow();
         $row['asset'] = ['id' => $this->asset->id];

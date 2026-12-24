@@ -71,7 +71,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string'],
-            'items.*.quantity'               => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'               => ['required', 'numeric', 'gt:0'],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.tax.id'                 => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -385,6 +385,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
      * @param  array<string,mixed>  $row
      */
     private function validateAssetRow(Validator $validator, int|string $index, array $row, bool $hasSource, string $assetId, bool $isReturn): void {
+        InputBounds::assertWholeAsset($validator, $index, $row['quantity'] ?? null);
         if (filled($row['unit']['id'] ?? null)) {
             $validator->errors()->add("items.{$index}.unit.id", __('finances/salesInvoice.asset_row_no_unit'));
         }

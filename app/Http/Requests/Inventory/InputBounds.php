@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inventory;
 
 use Closure;
+use Illuminate\Contracts\Validation\Validator;
 
 /**
  * Batas nilai input dokumen inventory, purchase, dan sales agar nilai ekstrem menjadi pesan validasi, bukan galat SQL 500
@@ -17,6 +18,13 @@ final class InputBounds {
 
     public const string QUANTITY = 'max:1000000000';
     public const string MONEY    = 'max:1000000000000';
+
+    /** Barang boleh pecahan (T-INV-6), tetapi baris aset tetap minimal satu unit. */
+    public static function assertWholeAsset(Validator $validator, int|string $index, mixed $quantity): void {
+        if (is_numeric($quantity) && (float) $quantity < 1) {
+            $validator->errors()->add("items.{$index}.quantity", __('validation.min.numeric', ['attribute' => __('validation.attributes.quantity'), 'min' => 1]));
+        }
+    }
 
     /** Aturan untuk `items`: jumlah kuantitas x harga (x kurs) semua baris. */
     public static function total(string $priceKey, mixed $exchangeRate = null): Closure {
