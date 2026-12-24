@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase {
+    use RefreshDatabase;
+
     /**
      * A basic test example.
      */
@@ -22,8 +24,9 @@ class ExampleTest extends TestCase {
     }
 
     public function test_login_page_is_accessible(): void {
-        $response = $this->get(route('login'));
+        // Tamu tanpa cookie bahasa langsung melihat halaman login dalam bahasa browser (T-AUTH-9).
+        $response = $this->withoutVite()->get(route('login'));
 
-        $response->assertRedirect();
+        $response->assertOk();
     }
 }
