@@ -334,6 +334,14 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
         $this->assertErrorOn($this->validate([$this->row(['purchase_order_item' => ['id' => $this->poItem->id], 'item' => ['id' => $common->id]], ['quantity' => 1.5])]), 'items.0.quantity');
     }
 
+    #[Test]
+    public function row_source_ids_that_are_arrays_are_validation_errors(): void {
+        $ids = ['purchase_order_item' => $this->poItem->id, 'purchase_receipt_item' => $this->makeReceiptRow($this->po)->id, 'item' => $this->otherVariant->id];
+        foreach ($ids as $source => $id) {
+            $this->assertErrorOn($this->validate([$this->row([$source => ['id' => [$id]]])]), "items.0.{$source}.id");
+        }
+    }
+
     // --- baris receipt ------------------------------------------------------
 
     #[Test]
