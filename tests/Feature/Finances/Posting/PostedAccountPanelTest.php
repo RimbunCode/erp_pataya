@@ -60,10 +60,11 @@ class PostedAccountPanelTest extends TestCase {
             'receivable'                    => $this->receivable->id,
             'revenue'                       => $this->revenue->id,
             'payable'                       => $this->payable->id,
-            'expense'                       => $this->expense->id,
+            'expense'                       => $this->srnb->id,
             'stock_received_but_not_billed' => $this->srnb->id,
         ], [
             ['role' => 'revenue', 'account_id' => $this->revenueNonStock->id, 'is_stock_item' => false],
+            ['role' => 'expense', 'account_id' => $this->expense->id, 'document_type' => 'purchase_invoice'],
         ]));
 
         $this->purchaseOrder = BaseModel::withoutEvents(fn () => PurchaseOrder::create([

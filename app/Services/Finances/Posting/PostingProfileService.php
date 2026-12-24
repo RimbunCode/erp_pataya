@@ -263,6 +263,7 @@ final class PostingProfileService {
             }
 
             $this->revalidate($locked);
+            $this->assertExpenseClearsStockReceived($locked);
 
             $from = $locked->effective_from->toDateString();
             $to   = $locked->effective_to?->toDateString();
@@ -580,6 +581,24 @@ final class PostingProfileService {
             }
             $this->assertAccountUsable($rule->account_id, $rule->role, rule: true);
         }
+    }
+
+    /**
+     * Akun beban bawaan harus sama dengan akun "barang diterima belum ditagih" profil ini (2214 pada bagan bawaan):
+     * Purchase Invoice dari PO mendebit peran `expense` untuk menutup saldo yang dikredit Purchase Receipt. Akun beban
+     * barang non-stok diatur lewat aturan bersyarat. Keputusan pemilik produk 24 Desember 2026 (QA V-01).
+     */
+    private function assertExpenseClearsStockReceived(PostingProfile $profile): void {
+        $accounts = $profile->accounts()->with('account')->get()->keyBy('role');
+        $expense  = $accounts->get(AccountRole::Expense->value);
+        $received = $accounts->get(AccountRole::StockReceivedButNotBilled->value);
+        if ($expense === null || $received === null || $expense->account_id === $received->account_id) {
+            return;
+        }
+
+        $label = static fn (PostingProfileAccount $row): string => trim("{$row->account?->account_number} - {$row->account?->account_name}", ' -');
+
+        throw InvalidPostingProfileException::expenseNotStockReceived($label($received), $label($expense));
     }
 
     private function roleValue(AccountRole|string $role): string {

@@ -285,6 +285,10 @@ describe("PostingProfiles Form", () => {
         "finances.postingProfile.new_version.effective_from",
       ),
     ).toHaveValue("2026-07-01");
+    // Alasan tanggal dibatasi harus terbaca di dialog (T-CLOSE-6).
+    expect(
+      within(dialog).getByText(/new_version\.from_hint/),
+    ).toBeInTheDocument();
 
     await user.click(
       within(dialog).getByRole("button", {

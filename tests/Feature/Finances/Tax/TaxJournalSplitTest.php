@@ -94,7 +94,7 @@ class TaxJournalSplitTest extends TestCase {
             'receivable'                    => $this->receivable->id,
             'revenue'                       => $this->revenue->id,
             'payable'                       => $this->payable->id,
-            'expense'                       => $this->expense->id,
+            'expense'                       => $this->srnb->id,
             'stock_received_but_not_billed' => $this->srnb->id,
             'discount'                      => $this->discountSales->id,
         ];
@@ -104,7 +104,10 @@ class TaxJournalSplitTest extends TestCase {
         }
 
         $profiles = app(PostingProfileService::class);
-        $profiles->activate($profiles->createDraft('Profil tes pajak', '2020-01-01', null, $roles, [['role' => 'discount', 'account_id' => $this->discountPurchase->id, 'document_type' => 'purchase_invoice']]));
+        $profiles->activate($profiles->createDraft('Profil tes pajak', '2020-01-01', null, $roles, [
+            ['role' => 'discount', 'account_id' => $this->discountPurchase->id, 'document_type' => 'purchase_invoice'],
+            ['role' => 'expense', 'account_id' => $this->expense->id, 'document_type' => 'purchase_invoice'],
+        ]));
     }
 
     private function setCutover(?string $date, ?string $purchaseDate = null): void {

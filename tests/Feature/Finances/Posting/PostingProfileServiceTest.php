@@ -168,6 +168,27 @@ class PostingProfileServiceTest extends TestCase {
         $this->service->activate($draft);
     }
 
+    public function test_activation_requires_the_default_expense_account_to_clear_stock_received(): void {
+        $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
+        $draft    = fn (Account $expense): PostingProfile => $this->service->createDraft('Profil', '2026-01-01', null, [
+            AccountRole::StockReceivedButNotBilled->value => $received->id,
+            AccountRole::Expense->value                   => $expense->id,
+        ], [['role' => 'expense', 'account_id' => $this->expense->id, 'document_type' => 'purchase_invoice', 'is_stock_item' => false]]);
+
+        $wrong = $draft($this->expense);
+        try {
+            $this->service->activate($wrong);
+            $this->fail('Aktivasi seharusnya ditolak.');
+        } catch (InvalidPostingProfileException $e) {
+            $this->assertStringContainsString('2214', $e->getMessage());
+            $this->assertStringContainsString('5210', $e->getMessage());
+        }
+        $this->assertTrue($wrong->fresh()->isDraft());
+
+        // Akun beban barang non-stok lewat aturan bersyarat tetap boleh.
+        $this->assertTrue($this->service->activate($draft($received))->isActive());
+    }
+
     public function test_only_draft_profiles_can_be_activated_edited_or_deleted(): void {
         $active = $this->service->activate($this->draft());
 
@@ -195,7 +216,7 @@ class PostingProfileServiceTest extends TestCase {
 
         $this->service->updateDraft(
             $profile,
-            ['name' => 'Diubah', 'effective_to' => '2026-12-31'],
+            ['name'    => 'Diubah', 'effective_to' => '2026-12-31'],
             ['payable' => $this->expense->id],
             [['role' => 'revenue', 'account_id' => $this->revenueReturn->id, 'variant' => 'return']],
         );
@@ -413,10 +434,10 @@ class PostingProfileServiceTest extends TestCase {
 
         $cases = [
             ['priority' => -1],
-            ['priority' => 4294967296],
-            ['role' => str_repeat('x', 65)],
-            ['item_type' => str_repeat('x', 65)],
-            ['item_type' => 'barang-aneh'],
+            ['priority'         => 4294967296],
+            ['role'             => str_repeat('x', 65)],
+            ['item_type'        => str_repeat('x', 65)],
+            ['item_type'        => 'barang-aneh'],
             ['item_category_id' => $deletedCategory],
         ];
         foreach ($cases as $invalid) {
@@ -653,7 +674,7 @@ class PostingProfileServiceTest extends TestCase {
 
         foreach ([
             ['document_type' => 'kwitansi'],
-            ['variant' => 'refund'],
+            ['variant'          => 'refund'],
             ['item_category_id' => (string) Str::ulid()],
         ] as $invalid) {
             try {

@@ -19,6 +19,7 @@ import InputError from "@/Components/InputError";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 import Link from "@/Components/Link";
+import { formatIsoDate } from "@/lib/utils";
 import AccountLinkModel from "@/Pages/Finances/Accounts/AccountLinkModel";
 import RulesEditor from "./RulesEditor";
 import { rowFromRule, toPayload, validateRows } from "./ruleEditor";
@@ -93,7 +94,7 @@ function ConfirmDialog({ action, name, onClose, onConfirm }) {
  * @returns {import("react").JSX.Element}
  */
 function NewVersionDialog({ open, profileId, defaultFrom, onClose }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const route = window.route;
   const form = useForm({
     effective_from: defaultFrom ?? "",
@@ -129,11 +130,21 @@ function NewVersionDialog({ open, profileId, defaultFrom, onClose }) {
             <Input
               id="new-version-from"
               type="date"
+              min={defaultFrom}
+              aria-describedby="new-version-from-hint"
               value={form.data.effective_from}
               onChange={(event) =>
                 form.setData("effective_from", event.target.value)
               }
             />
+            <p
+              id="new-version-from-hint"
+              className="text-sm text-muted-foreground"
+            >
+              {t("finances.postingProfile.new_version.from_hint", {
+                date: formatIsoDate(defaultFrom, currentLocale?.()),
+              })}
+            </p>
             <InputError message={form.errors.effective_from} />
           </div>
           <div className="grid gap-2">

@@ -84,11 +84,12 @@ class InvoicePostedAccountWritebackTest extends TestCase {
             'receivable'                    => $this->receivable->id,
             'revenue'                       => $this->revenue->id,
             'payable'                       => $this->payable->id,
-            'expense'                       => $this->expense->id,
+            'expense'                       => $this->srnb->id,
             'stock_received_but_not_billed' => $this->srnb->id,
             'discount'                      => $this->discountSales->id,
         ], [
             ['role' => 'revenue', 'account_id' => $this->revenueNonStock->id, 'is_stock_item' => false],
+            ['role' => 'expense', 'account_id' => $this->expense->id, 'is_stock_item' => true],
             ['role' => 'expense', 'account_id' => $this->expenseNonStock->id, 'is_stock_item' => false],
             ['role' => 'discount', 'account_id' => $this->discountPurchase->id, 'document_type' => 'purchase_invoice'],
         ]));

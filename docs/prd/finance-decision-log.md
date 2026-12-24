@@ -1094,3 +1094,13 @@ Diputuskan pemilik produk: `AccountSeeder` menyediakan akun 2240 Uang Muka Pelan
 3. Kurs transaksi diambil dari tabel kurs perusahaan, dan dapat juga diambil dari Frankfurter. **Dikerjakan 23 Desember 2026:** form valas mengambil kurs dari tabel kurs perusahaan (`exchangeRates.lookup`); Frankfurter hanya cadangan bila tabel tidak punya kurs untuk tanggal itu.
 4. Pengguna yang diundang mengisi kata sandi lewat undangan; pengguna Google dapat mengisinya di halaman profil. **Dikerjakan 23 Desember 2026:** `PUT /password` tidak meminta kata sandi lama bila akun belum punya kata sandi (hanya akun sendiri; akun undangan yang belum aktif tetap ditolak, SEC-12).
 
+## 24 Desember 2026: keputusan atas sisa temuan uji e2e browser (pemilik produk, jawaban langsung di chat)
+
+1. Aktivasi Posting Profile ditolak bila akun beban bawaan berbeda dari akun barang diterima belum ditagih (2214 pada bagan bawaan). Alasan: faktur dari Purchase Order harus menutup akun itu (QA V-01). Mengubah Requirement 2.4 `finance-p2-posting-engine`.
+2. Versi baru Posting Profile tetap berlaku paling cepat sehari sesudah awal atau akhir profil lama; form menampilkan keterangannya (QA T-CLOSE-6).
+3. Laporan Penjualan, Pembelian, Faktur Penjualan, dan Faktur Pembelian tidak menghitung dokumen draf dan batal (QA T-SERVICE-13). Mengubah Requirement 10 sampai 13 `modul-laporan`.
+4. Kuantitas barang boleh pecahan, lebih dari 0; baris aset tetap minimal 1 (QA T-INV-6).
+5. Alasan wajib diisi saat menolak persetujuan (QA T-APPR3-8).
+6. Pemisah angka mengikuti bahasa pengguna; jumlah desimal tetap dari pola perusahaan (QA T-LANG-14).
+7. Label bawaan (menu, desk, widget, seri, template) diterjemahkan saat ditampilkan; label ubahan pengguna tampil apa adanya (QA T-LANG-13, T-LANG-15).
+8. Tamu melihat halaman login dalam bahasa browsernya, dengan tombol ganti bahasa (QA T-AUTH-9).

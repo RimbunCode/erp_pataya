@@ -58,6 +58,7 @@ return [
         'unknown_role'                     => 'Peran ":role" tidak ada dalam katalog peran akun.',
         'discount_split_unmapped'          => 'Profil tidak dapat diaktifkan: tanggal cutover diskon terpisah :document (:from) sudah terisi, tetapi profil ini tidak memetakan peran ":role" untuk dokumen itu. Petakan akun peran ini (akun default atau aturan akun bersyarat), atau kosongkan tanggal cutover di Finance Settings lebih dulu.',
         'discount_split_unmapped_purchase' => 'Profil tidak dapat diaktifkan: tanggal cutover diskon terpisah :document (:from) sudah terisi, tetapi profil ini tidak memetakan peran ":role" lewat aturan akun bersyarat dengan jenis dokumen Purchase Invoice (varian normal dan retur). Akun default profil dan aturan tanpa jenis dokumen tidak dihitung karena dipakai bersama Sales Invoice. Buat aturan tersebut, atau kosongkan tanggal cutover di Finance Settings lebih dulu.',
+        'expense_not_stock_received'       => 'Profil tidak dapat diaktifkan: akun beban bawaan (:actual) harus sama dengan akun barang diterima belum ditagih (:expected), agar faktur dari Purchase Order menutup akun itu. Untuk barang non-stok, buat aturan akun bersyarat.',
         'copy_draft'                       => 'Profil draft tidak dapat disalin; ubah draft tersebut langsung atau aktifkan lebih dulu.',
     ],
 
@@ -126,6 +127,7 @@ return [
         'title'          => 'Buat Versi Baru',
         'description'    => 'Menyalin akun default dan aturan menjadi draft versi baru. Tanggal berlaku harus bersambung dengan profil sebelumnya.',
         'effective_from' => 'Berlaku Dari',
+        'from_hint'      => 'Paling cepat :date. Transaksi sebelum tanggal berlaku tetap memakai profil lama.',
         'effective_to'   => 'Berlaku Sampai (opsional)',
         'name'           => 'Nama (opsional)',
         'confirm'        => 'Buat Versi',

@@ -58,6 +58,11 @@ class InvalidPostingProfileException extends RuntimeException {
         return new self(__("finances/postingProfile.errors.{$key}", ['role' => $role, 'document' => $documentLabel, 'from' => $from]));
     }
 
+    /** Faktur dari Purchase Order hanya menutup akun barang diterima bila akun beban bawaannya sama (QA V-01). */
+    public static function expenseNotStockReceived(string $expected, string $actual): self {
+        return new self(__('finances/postingProfile.errors.expense_not_stock_received', ['expected' => $expected, 'actual' => $actual]));
+    }
+
     public static function roleTooLong(int $max): self {
         return new self(__('finances/postingProfile.errors.field_too_long', ['field' => 'role', 'max' => $max]));
     }
