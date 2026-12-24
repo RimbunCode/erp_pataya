@@ -26,6 +26,7 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Receipt hanya 
 3. Item Y SHALL tidak sama dengan item PO Item mana pun pada PO tersebut.
 4. `target_warehouse` SHALL wajib untuk baris di luar PO.
 5. `replaced_quantity` (dijumlah lintas baris per X) SHALL tidak melebihi sisa X (`quantity − received_quantity`), divalidasi saat simpan dan ulang di bawah lock saat approve.
+6. Kuantitas barang aset (`is_fixed_asset`) SHALL bilangan bulat; 0 tetap boleh untuk barang yang tidak datang, dan retur dikecualikan (keputusan pemilik produk 24 Desember 2026: aset dicatat per unit, sama dengan Purchase Request, PO, dan PI).
 
 ### Requirement 3: Approve baris substitusi
 

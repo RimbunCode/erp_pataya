@@ -533,7 +533,7 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 | ID | Keputusan | Hasil |
 |---|---|---|
 | V-01 | Tolak aktivasi profil yang akun beban bawaannya bukan 2214. | `PostingProfileService::assertExpenseClearsStockReceived`; pembandingnya akun peran barang diterima pada profil itu. Profil yang sudah aktif tidak diperiksa ulang. |
-| T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. Barang aset di PO, PI, dan PR wajib bilangan bulat, karena aset dicatat per unit (keputusan lanjutan 24 Desember 2026); retur faktur dikecualikan supaya faktur lama tetap bisa diretur. Pada PI, barangnya dibaca dari baris PO atau baris penerimaan bila ada, sama dengan saat disimpan. |
+| T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. Barang aset di Purchase Request, PO, Purchase Receipt, dan PI wajib bilangan bulat, karena aset dicatat per unit (keputusan pemilik produk 24 Desember 2026; Purchase Receipt ditambahkan pada hari yang sama). Retur faktur dan retur penerimaan dikecualikan supaya dokumen lama tetap bisa diretur, dan kuantitas 0 pada Purchase Receipt tetap boleh untuk barang yang tidak datang. Pada PI dan Purchase Receipt, barangnya dibaca dari baris PO atau baris penerimaan bila ada, sama dengan saat disimpan. |
 | T-APPR3-8 | Alasan penolakan wajib. | `ApprovalDecisionRequest`; kolom Catatan ditandai wajib saat memilih Tolak. |
 | T-SERVICE-13 | Draf dan batal tidak dihitung. | Migrasi `2026_12_24_100001` untuk empat view laporan. |
 | T-CLOSE-6 | Aturan tetap, tampilkan keterangan. | Dialog Buat Versi Baru menampilkan tanggal paling cepat. |

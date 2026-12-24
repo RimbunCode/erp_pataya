@@ -47,8 +47,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             'items'                                   => ['required', 'array', 'min:1'],
             'items.*.id'                              => ['required', 'string'],
             'items.*.return_against_item_id'          => ['nullable', new ExistsExcludingTrashed('purchase_receipt_items')],
-            'items.*.purchase_order_item_id'          => ['nullable', 'required_without:items.*.item.id', new ExistsExcludingTrashed('purchase_order_items')],
-            'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('item_variants')],
+            'items.*.purchase_order_item_id'          => ['nullable', 'required_without:items.*.item.id', 'bail', 'string', new ExistsExcludingTrashed('purchase_order_items')],
+            'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', 'bail', 'string', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'                          => ['nullable'],
             'items.*.replaces_purchase_order_item_id' => ['nullable', new ExistsExcludingTrashed('purchase_order_items')],
             'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
@@ -85,7 +85,23 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
 
             $this->validateOffPoRows($validator);
+            $this->validateFixedAssetQuantities($validator);
         });
+    }
+
+    /**
+     * Barang aset wajib berkuantitas bilangan bulat (keputusan pemilik produk 24 Desember 2026). Kuantitas 0 tetap boleh:
+     * barang pada baris PO yang tidak datang. Barangnya dibaca dari baris PO bila ada, sama dengan saat disimpan.
+     */
+    private function validateFixedAssetQuantities(Validator $validator): void {
+        $rows    = array_filter((array) $this->input('items', []), static fn (mixed $row): bool => (float) data_get($row, 'quantity') !== 0.0);
+        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+
+        InputBounds::assertWholeFixedAssets($validator, array_map(static function (array $row) use ($poItems): array {
+            $poItemId = strtolower((string) ($row['purchase_order_item_id'] ?? ''));
+
+            return ['quantity' => $row['quantity'], 'item' => ['id' => $poItemId !== '' ? $poItems->get($poItemId)?->item_id : data_get($row, 'item.id')]];
+        }, $rows));
     }
 
     /**
