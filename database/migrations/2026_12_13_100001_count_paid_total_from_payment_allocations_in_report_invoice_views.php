@@ -30,8 +30,8 @@ use Illuminate\Support\Facades\DB;
  * subquery berkorelasi per baris), dengan `allocatable_type` dibandingkan persis sehingga indeks
  * `payment_allocations_allocatable_status_index` terpakai. Uji naik/turun dan EXPLAIN di MySQL 8 sebelum deploy.
  *
- * Definisi lain sama dengan `2026_12_09_100001`; `down()` memulihkan definisi itu. SUMBER DEFINISI TERBARU kedua view ada
- * di sini.
+ * Definisi lain sama dengan `2026_12_09_100001`; `down()` memulihkan definisi itu. Definisi view
+ * terbaru ada di `2026_12_24_100001` (menyaring draf dan batal).
  */
 return new class extends Migration
 {
