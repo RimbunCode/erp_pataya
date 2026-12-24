@@ -83,8 +83,8 @@ class QaStockInputBoundsTest extends TestCase {
         $row    = fn (ItemVariant $variant, mixed $quantity): array => ['item' => ['id' => $variant->id], 'quantity' => $quantity];
 
         $validator = Validator::make([], []);
-        InputBounds::assertWholeFixedAssets($validator, [$row($asset, 0.5), $row($asset, 2.5), $row($asset, 2), $row($common, 0.5)]);
-        $this->assertSame(['items.0.quantity', 'items.1.quantity'], $validator->errors()->keys());
+        InputBounds::assertWholeFixedAssets($validator, [$row($asset, 0.5), $row($asset, '2.5'), $row($asset, '2'), $row($common, 0.5), ['item' => ['id' => strtoupper($asset->id)], 'quantity' => 1.5]]);
+        $this->assertSame(['items.0.quantity', 'items.1.quantity', 'items.4.quantity'], $validator->errors()->keys());
 
         $request = PurchaseRequestRequest::create('/', 'POST', ['items' => [$row($asset, 1.5)]]);
         $request->setContainer(app());

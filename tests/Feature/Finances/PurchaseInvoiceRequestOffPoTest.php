@@ -312,6 +312,28 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
         $this->assertErrorOn($this->validate([$this->row(['item' => ['id' => (string) Str::ulid()]])]), 'items.0.item.id');
     }
 
+    #[Test]
+    public function fixed_asset_rows_need_whole_quantities_for_every_row_source(): void {
+        $receiptRow = $this->makeReceiptRow($this->po);
+        $rows       = fn (float $quantity): array => [
+            $this->row(['purchase_order_item' => ['id' => $this->poItem->id]], ['quantity' => $quantity]),
+            $this->row(['purchase_receipt_item' => ['id' => $receiptRow->id]], ['quantity' => $quantity]),
+            $this->row(['item' => ['id' => $this->otherVariant->id]], ['quantity' => $quantity]),
+        ];
+
+        $this->assertValid($this->validate($rows(1.5)));
+
+        DB::table('items')->where('id', $this->poVariant->item_id)->update(['is_fixed_asset' => true]);
+        $validator = $this->validate($rows(1.5));
+        $this->assertTrue($validator->fails());
+        $this->assertSame(['items.0.quantity', 'items.1.quantity', 'items.2.quantity'], $validator->errors()->keys());
+        $this->assertValid($this->validate($rows(2)));
+
+        // Barang yang disebut klien tidak mengalahkan barang pada baris PO.
+        $common = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create()->id]);
+        $this->assertErrorOn($this->validate([$this->row(['purchase_order_item' => ['id' => $this->poItem->id], 'item' => ['id' => $common->id]], ['quantity' => 1.5])]), 'items.0.quantity');
+    }
+
     // --- baris receipt ------------------------------------------------------
 
     #[Test]
@@ -387,6 +409,13 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
         );
 
         $this->assertValid($validator);
+
+        // Faktur lama barang aset berkuantitas pecahan tetap bisa diretur.
+        DB::table('items')->where('id', $this->poVariant->item_id)->update(['is_fixed_asset' => true]);
+        $this->assertValid($this->validate(
+            [$this->row(['item' => ['id' => $this->poVariant->id], 'return_against_item_id' => $source->id], ['quantity' => 1.5])],
+            ['return_against' => ['id' => $original->id]],
+        ));
     }
 
     // --- pajak majemuk per item (spek finance-multi-tax-per-item, Requirement 2, 8) --------------------

@@ -69,18 +69,22 @@ class PurchaseOrderBatchRequest extends BaseFormRequest {
                 ->all();
             $taxes = $ids === [] ? [] : Tax::query()->whereIn('id', $ids)->get()->keyBy('id')->all();
 
+            $rows = [];
             foreach ($drafts as $draftIndex => $draft) {
                 if (! is_array($draft) || ! is_array($draft['items'] ?? null)) {
                     continue;
                 }
 
-                InputBounds::assertWholeFixedAssets($validator, $draft['items'], "drafts.{$draftIndex}.items");
+                foreach ($draft['items'] as $rowIndex => $row) {
+                    $rows["{$draftIndex}.items.{$rowIndex}"] = $row;
+                }
                 foreach (ItemTaxSelection::errorsForRows($draft['items'], $taxes) as $key => $messages) {
                     foreach ($messages as $message) {
                         $validator->errors()->add("drafts.{$draftIndex}.{$key}", $message);
                     }
                 }
             }
+            InputBounds::assertWholeFixedAssets($validator, $rows, 'drafts');
         });
     }
 

@@ -43,10 +43,11 @@ final class InputBounds {
             return;
         }
 
-        $variantIds = array_filter(array_map(static fn (array $row): mixed => data_get($row, 'item.id'), $fractional), is_string(...));
-        $assetIds   = ItemVariant::query()->whereKey($variantIds)->whereRelation('item', 'is_fixed_asset', true)->pluck('id')->all();
-        foreach ($fractional as $index => $row) {
-            if (\in_array(data_get($row, 'item.id'), $assetIds, true)) {
+        // Huruf kecil: MySQL mencocokkan ULID tanpa membedakan huruf, pembandingan di bawah membedakannya.
+        $variantIds = array_map(strtolower(...), array_filter(array_map(static fn (array $row): mixed => data_get($row, 'item.id'), $fractional), is_string(...)));
+        $assetIds   = ItemVariant::query()->whereKey(array_values($variantIds))->whereRelation('item', 'is_fixed_asset', true)->pluck('id')->all();
+        foreach ($variantIds as $index => $variantId) {
+            if (\in_array($variantId, $assetIds, true)) {
                 $validator->errors()->add("{$prefix}.{$index}.quantity", __('purchase/bounds.whole_fixed_asset'));
             }
         }
