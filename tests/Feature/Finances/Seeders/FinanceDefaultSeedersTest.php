@@ -47,6 +47,7 @@ use Database\Seeders\TaxSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
@@ -200,6 +201,60 @@ class FinanceDefaultSeedersTest extends TestCase {
         $this->assertSame([], $this->balances());
     }
 
+    #[Test]
+    public function barang_pengganti_beda_jenis_ditolak_saat_persetujuan(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+        $this->seed(self::SEEDERS);
+        [$goods, $service] = $this->purchaseLines();
+
+        try {
+            $this->receive([[...$service, 'attributes' => ['purchase_order_item_id' => null, 'replaces_purchase_order_item_id' => $goods['po_item']->id, 'replaced_quantity' => 5]]]);
+            $this->fail('Jasa tidak boleh menggantikan barang stok.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('purchase/purchaseReceipt.validation.replaced_other_stock_kind')], $e->errors()['items']);
+        }
+        $this->assertSame(0.0, (float) $goods['po_item']->fresh()->received_quantity);
+    }
+
+    #[Test]
+    public function retur_aset_tidak_membuat_aset_baru(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+        $this->seed(self::SEEDERS);
+        $asset = $this->purchaseLines()[2];
+
+        $receipt = $this->receive([$asset]);
+        Event::assertDispatchedTimes(FixedAssetItemApproved::class, 1);
+        $this->receive([[...$asset, 'quantity' => 1]], $receipt, $receipt->items()->sole()->id);
+        Event::assertDispatchedTimes(FixedAssetItemApproved::class, 1);
+    }
+
+    #[Test]
+    public function penerimaan_lama_yang_sudah_masuk_stok_tetap_membalik_stoknya_saat_batal(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+        $this->seed(self::SEEDERS);
+        $service = $this->purchaseLines()[1];
+        // Sebelum 24 Desember 2026 barang non-stok ikut masuk stok.
+        $service['variant']->update(['is_stock_item' => true]);
+        $receipt = $this->receive([$service]);
+        $service['variant']->update(['is_stock_item' => false]);
+        $this->assertEqualsWithDelta(5, (float) Stock::query()->sole()->quantity, 0.0001);
+
+        app(PurchaseReceiptService::class)->cancel($receipt->fresh());
+
+        $this->assertEqualsWithDelta(0, (float) Stock::query()->sole()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(0, (float) $service['po_item']->fresh()->received_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function tahun_buku_bukan_kalender_tidak_ditambahi(): void {
+        $year = (int) now()->year;
+        app(FiscalPeriodService::class)->createYear('Buku', now()->setDate($year - 2, 7, 1)->startOfDay(), now()->setDate($year - 1, 6, 30)->startOfDay());
+
+        $this->seed(FiscalYearSeeder::class);
+
+        $this->assertSame(['Buku'], FiscalYear::query()->pluck('name')->all());
+    }
+
     /** @return list<array{variant: ItemVariant, unit: ItemUnit, po_item: PurchaseOrderItem, quantity: float, rate: float}> */
     private function purchaseLines(): array {
         $this->warehouse = WarehouseFactory::new()->create();
@@ -239,6 +294,7 @@ class FinanceDefaultSeedersTest extends TestCase {
                 'purchase_receipt_id'    => $receipt->id, 'purchase_order_item_id' => $line['po_item']->id, 'item_id' => $line['variant']->id,
                 'item_unit_id'           => $line['unit']->id, 'quantity' => $line['quantity'], 'target_warehouse_id' => $this->warehouse->id,
                 'return_against_item_id' => $againstItemId,
+                ...($line['attributes'] ?? []),
             ]);
         }
         app(PurchaseReceiptService::class)->onApproved($receipt);

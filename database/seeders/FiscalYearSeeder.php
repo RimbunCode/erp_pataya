@@ -13,6 +13,12 @@ use Illuminate\Database\Seeder;
  */
 class FiscalYearSeeder extends Seeder {
     public function run(): void {
+        $custom = FiscalYear::query()->get(['start_date', 'end_date'])
+            ->contains(fn (FiscalYear $year): bool => $year->start_date->format('m-d') !== '01-01' || $year->end_date->format('m-d') !== '12-31');
+        if ($custom) {
+            return;
+        }
+
         $periods = app(FiscalPeriodService::class);
         $year    = (int) substr($periods->businessDay(CarbonImmutable::now()), 0, 4);
 

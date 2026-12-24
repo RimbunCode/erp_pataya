@@ -26,7 +26,7 @@ class PaymentMethodSeeder extends Seeder {
             PaymentMethod::query()->create([
                 'name'               => $method['name'],
                 'description'        => $method['description'],
-                'default_account_id' => Account::query()->where('account_number', $method['account'])->where('is_group', false)->value('id'),
+                'default_account_id' => Account::query()->where('account_number', $method['account'])->whereIn('account_type', ['cash', 'bank'])->where('is_group', false)->value('id'),
             ]);
         }
     }

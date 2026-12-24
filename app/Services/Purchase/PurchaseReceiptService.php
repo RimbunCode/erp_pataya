@@ -184,7 +184,7 @@ class PurchaseReceiptService implements SubmitableService {
                 'item.item',
                 'item.defaultUom',
                 'purchaseOrderItem',
-                'replacesPurchaseOrderItem',
+                'replacesPurchaseOrderItem.item',
                 'targetWarehouse',
                 'returnAgainstItem',
             ])->get();
@@ -231,6 +231,14 @@ class PurchaseReceiptService implements SubmitableService {
                     'remaining' => $remaining,
                     'quantity'  => $requested,
                 ]);
+            }
+        }
+
+        // Faktur mengikuti barang PO dan penerimaan mengikuti barang pengganti: bila jenisnya berbeda, biaya tercatat di akun
+        // yang salah dan akun "diterima belum ditagih" tidak pernah kembali nol.
+        foreach ($replacedByItem->flatten(1) as $row) {
+            if ($row->replacesPurchaseOrderItem && ! $row->replacesPurchaseOrderItem->hasSameStockKind($row->item)) {
+                $replacedErrors[] = __('purchase/purchaseReceipt.validation.replaced_other_stock_kind');
             }
         }
 
@@ -635,8 +643,8 @@ class PurchaseReceiptService implements SubmitableService {
 
         DB::commit();
 
-        // Dispatch FixedAssetItemApproved for each fixed-asset item
-        foreach ($items as $item) {
+        // Dispatch FixedAssetItemApproved for each fixed-asset item (retur tidak membuat aset baru)
+        foreach ($returnAgainst ? [] : $items as $item) {
             $variant = $item->item;
             if (! $variant || ! $variant->item || ! $variant->item->is_fixed_asset) {
                 continue;

@@ -8,6 +8,7 @@ use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Rules\ExistsExcludingTrashed;
@@ -115,7 +116,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         $items           = (array) $this->input('items', []);
 
         $replacedIds = collect($items)->pluck('replaces_purchase_order_item_id')->filter()->unique()->all();
-        $replaced    = PurchaseOrderItem::whereIn('id', $replacedIds)->get()->keyBy('id');
+        $replaced    = PurchaseOrderItem::with('item')->whereIn('id', $replacedIds)->get()->keyBy('id');
+        $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
         $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent;
         $calculator  = app(ToleranceCalculator::class);
@@ -147,6 +149,11 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
             if (($replaced[$replacesId]->purchase_order_id ?? null) !== $purchaseOrderId) {
                 $validator->errors()->add("items.{$index}.replaces_purchase_order_item_id", __('purchase/purchaseReceipt.validation.replaces_other_po'));
+
+                continue;
+            }
+            if (! $replaced[$replacesId]->hasSameStockKind($variants->get(strtolower($itemId)))) {
+                $validator->errors()->add("items.{$index}.item.id", __('purchase/purchaseReceipt.validation.replaced_other_stock_kind'));
 
                 continue;
             }

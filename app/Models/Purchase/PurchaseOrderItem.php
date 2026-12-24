@@ -242,6 +242,11 @@ class PurchaseOrderItem extends Model {
         return $this->belongsTo(Warehouse::class, 'target_warehouse_id');
     }
 
+    /** Barang pengganti harus sejenis: sama-sama barang stok, atau sama-sama non-stok (aset tetap, jasa). */
+    public function hasSameStockKind(?ItemVariant $replacement): bool {
+        return (bool) $this->item?->is_stock_item === (bool) $replacement?->is_stock_item;
+    }
+
     public function item() {
         return $this->belongsTo(ItemVariant::class, 'item_id');
     }

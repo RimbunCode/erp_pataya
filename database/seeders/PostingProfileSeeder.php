@@ -15,6 +15,7 @@ use App\Services\Finances\Posting\PostingProfileInitializer;
 use App\Services\Finances\Posting\PostingProfileService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Profil posting siap pakai: akun mana yang dipakai tiap jenis jurnal otomatis, mengikuti praktik umum ERP (keputusan pemilik
@@ -72,6 +73,11 @@ class PostingProfileSeeder extends Seeder {
     ];
 
     public function run(): void {
+        // Satu transaksi: profil yang gagal di tengah jalan tidak boleh tertinggal dan membuat deploy berikutnya melewatinya.
+        DB::transaction(fn () => $this->createProfile());
+    }
+
+    private function createProfile(): void {
         if (PostingProfile::query()->exists()) {
             return;
         }

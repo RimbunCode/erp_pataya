@@ -198,6 +198,16 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
     }
 
     #[Test]
+    public function rejects_substitution_between_stock_and_non_stock_items(): void {
+        $this->otherVariant->update(['is_stock_item' => false]);
+
+        $this->assertErrorOn($this->validate([$this->offPoRow([
+            'replaces_purchase_order_item_id' => $this->poItem->id,
+            'replaced_quantity'               => 5,
+        ])]), 'items.0.item.id');
+    }
+
+    #[Test]
     public function fixed_asset_rows_need_whole_quantities_but_may_be_zero(): void {
         $rows = fn (float $quantity): array => [$this->normalRow(['quantity' => $quantity]), $this->offPoRow(['quantity' => $quantity])];
         $this->assertSame([], $this->validate($rows(1.5))->errors()->keys());

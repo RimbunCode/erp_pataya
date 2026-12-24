@@ -611,8 +611,8 @@ class PurchaseInvoiceService implements SubmitableService {
 
             DB::commit();
 
-            // Dispatch FixedAssetItemApproved for each fixed-asset item
-            foreach ($items as $item) {
+            // Dispatch FixedAssetItemApproved for each fixed-asset item (retur tidak membuat aset baru)
+            foreach ($returnAgainst ? [] : $items as $item) {
                 $variant = $item->item;
                 if (! $variant || ! $variant->item || ! $variant->item->is_fixed_asset) {
                     continue;

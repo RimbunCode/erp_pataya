@@ -13,7 +13,8 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 1. WHEN Purchase Receipt disetujui, THE baris non-stok SHALL hanya memperbarui pemenuhan PO (`received_quantity`, porsi yang digantikan, dan alokasi faktur yang datang lebih dulu), tanpa `stocks`, kartu stok, layer FIFO, dan jurnal Persediaan.
 2. WHEN Purchase Invoice disetujui, THE baris non-stok SHALL tidak menghasilkan jurnal `stock`; biayanya didebit jurnal `expense` menurut aturan akun.
 3. THE retur dan pembatalan Purchase Receipt SHALL membalik pemenuhan itu tanpa menyentuh stok. Dokumen lama yang terlanjur masuk stok (punya kartu stok) SHALL tetap membalik stoknya.
-4. THE pembuatan aset otomatis (`FixedAssetItemApproved`) SHALL tidak berubah.
+4. THE pembuatan aset otomatis (`FixedAssetItemApproved`) SHALL tidak berubah untuk penerimaan dan faktur biasa; dokumen retur SHALL tidak membuat aset baru.
+5. THE barang pengganti di luar PO SHALL sejenis dengan barang PO yang digantikan: sama-sama barang stok, atau sama-sama non-stok. Ditolak di form dan saat persetujuan, karena faktur mengikuti barang PO sedangkan penerimaan mengikuti barang pengganti. Barang beda jenis dapat dicatat sebagai baris tambahan tanpa mengganti PO Item.
 
 ## Requirement 2: Bagan akun
 
@@ -27,7 +28,7 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 
 | Pajak | Tarif | Sifat | Dasar |
 |---|---|---|---|
-| PPN 12% (Barang Mewah) | 12%, DPP penuh | penambah | PMK 131/2024, PMK 11/2025 |
+| PPN 12% (Barang Mewah) | 12%, DPP penuh, berlaku sejak 1 Januari 2025 | penambah | PMK 131/2024, PMK 11/2025 |
 | PPN 0% (Ekspor) | 0% | penambah | UU PPN Pasal 7 |
 | Tanpa PPN | 0% | penambah | setiap baris faktur wajib punya pajak |
 | PPh 23 2% (Jasa dan Sewa) | 2% | dipotong | UU PPh Pasal 23 |
@@ -40,7 +41,7 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 ## Requirement 4: Metode pembayaran, termin, dan tahun buku
 
 1. THE `PaymentMethodSeeder` (tunai, kas kecil, transfer, QRIS, kartu, cek/giro) dan `PaymentTermTemplateSeeder` (tunai, net 7/14/30/45/60, DP 50%, DP 30%, cicilan 3 kali) SHALL hanya berjalan bila tabelnya kosong, termasuk baris yang dihapus lunak.
-2. THE `FiscalYearSeeder` SHALL membuat tahun buku Januari sampai Desember untuk tahun ini dan tahun depan, kecuali rentangnya sudah tercakup tahun buku lain.
+2. THE `FiscalYearSeeder` SHALL membuat tahun buku Januari sampai Desember untuk tahun ini dan tahun depan, kecuali rentangnya sudah tercakup tahun buku lain, dan tidak membuat apa pun bila perusahaan punya tahun buku yang bukan Januari sampai Desember.
 
 ## Requirement 5: Profil posting
 
@@ -59,6 +60,8 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 
 - Pajak yang dipotong pelanggan selalu masuk satu akun, 1272 PPh Dibayar di Muka. PPh 4(2) yang dipotong pelanggan bersifat final, jadi seharusnya menjadi beban; pindahkan dengan jurnal umum ke 5410 bila terjadi.
 - Aturan aset tetap memakai satu akun 1110. Kategori aset yang memakai akun aset tetap lain perlu aturan per kategori barang di profil posting.
+- Barang non-stok yang diterima sebelum perubahan ini dan baru ditagih sesudahnya: nilai kartu stok lamanya tetap kosong, karena faktur mencatatnya ke aset atau beban.
+- Pajak lama yang belum diklasifikasi tidak dikenali seeder, jadi pajak bernama mirip bisa muncul dua kali; hapus salah satunya.
 - Profil yang sudah aktif, jurnal lama, dan stok barang non-stok yang terlanjur tercatat tidak dikoreksi.
 
 ## Uji

@@ -55,6 +55,7 @@ return [
         'replaces_requires_item'                => 'A replacing row must use an item outside the Purchase Order.',
         'replaced_quantity_required'            => 'Replaced quantity is required when replacing a PO Item.',
         'replaces_other_po'                     => 'The replaced PO Item does not belong to the selected Purchase Order.',
+        'replaced_other_stock_kind'             => 'The replacement must be the same kind as the PO item: stock items can only be replaced by stock items; assets and services only by assets or services.',
         'replaced_exceeds_remaining'            => 'Replaced quantity (:quantity) exceeds the remaining quantity of the PO Item (:remaining).',
         'replaced_exceeds_remaining_on_approve' => 'The PO Item :item has only :remaining left to receive; replaced quantity :quantity cannot be approved.',
         'over_receipt_tolerance_exceeded'       => 'The requested receipt exceeds the allowed remaining quantity (:limit; remaining before tolerance: :remaining).',

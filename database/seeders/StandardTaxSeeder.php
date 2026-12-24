@@ -31,7 +31,7 @@ class StandardTaxSeeder extends Seeder {
         $additive    = Tax::BEHAVIOR_ADDITIVE;
         $withholding = Tax::BEHAVIOR_WITHHOLDING;
 
-        $this->createWhenMissing(Tax::CATEGORY_PPN_LUXURY, $additive, ['PPN 12% (Barang Mewah)' => 12]);
+        $this->createWhenMissing(Tax::CATEGORY_PPN_LUXURY, $additive, ['PPN 12% (Barang Mewah)' => 12], from: '2025-01-01');
         $this->createWhenMissing(Tax::CATEGORY_PPN_STANDARD, $additive, ['PPN 0% (Ekspor)' => 0], onlyZeroRate: true);
         // Setiap baris faktur wajib punya pajak, jadi barang yang tidak kena PPN memakai pajak 0% ini.
         $this->createWhenMissing(Tax::CATEGORY_OTHER, $additive, [self::NO_TAX => 0]);
@@ -43,7 +43,7 @@ class StandardTaxSeeder extends Seeder {
     }
 
     /** @param  array<string, int>  $taxes  nama => tarif */
-    private function createWhenMissing(string $category, string $behavior, array $taxes, bool $onlyZeroRate = false): void {
+    private function createWhenMissing(string $category, string $behavior, array $taxes, bool $onlyZeroRate = false, string $from = '1970-01-01'): void {
         $exists = Tax::query()->withTrashed()
             ->where('category', $category)
             ->when($onlyZeroRate, fn ($query) => $query->where('rate', 0))
@@ -53,10 +53,10 @@ class StandardTaxSeeder extends Seeder {
         }
 
         $versions = app(TaxRuleVersionService::class);
-        DB::transaction(function () use ($category, $behavior, $taxes, $versions): void {
+        DB::transaction(function () use ($category, $behavior, $taxes, $versions, $from): void {
             foreach ($taxes as $name => $rate) {
                 $tax = Tax::query()->create(['name' => $name, 'rate' => $rate, 'category' => $category, 'behavior' => $behavior]);
-                $versions->activate($versions->createDraft($tax, ['effective_from' => '1970-01-01', 'rate' => $rate]));
+                $versions->activate($versions->createDraft($tax, ['effective_from' => $from, 'rate' => $rate]));
             }
         });
     }

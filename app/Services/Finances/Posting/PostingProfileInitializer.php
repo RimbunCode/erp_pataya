@@ -131,9 +131,9 @@ final class PostingProfileInitializer {
 
     /**
      * Peran penutupan periode (Finance Fase 6, Requirement 4.10 dan 6.9) yang belum dipetakan pada profil `active`
-     * yang berlaku hari ini, read-only: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`. Tidak
-     * pernah dipetakan otomatis. `retained_earnings` dipilih operator atau akuntan sebelum tutup tahun (D-24, 4
-     * Desember 2026), dan akun "Laba" pada seeder adalah akun GRUP sehingga tidak dapat diposting: `equity_candidates`
+     * yang berlaku hari ini, read-only: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`.
+     * Perintah ini tidak memetakannya; profil bawaan dari `PostingProfileSeeder` sudah (D-24, diubah 24 Desember 2026).
+     * Akun "Laba" (3200) adalah akun GRUP sehingga tidak dapat diposting: `equity_candidates`
      * hanya memuat akun ekuitas aktif non-grup tanpa tipe khusus (mis. bukan akun pembukaan stok) sebagai bahan
      * pilihan, bukan usulan.
      *
