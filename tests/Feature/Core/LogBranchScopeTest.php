@@ -10,6 +10,7 @@ use App\Models\Core\Branch;
 use App\Models\Core\Chart;
 use App\Models\Core\Log;
 use App\Models\Core\NumberCard;
+use App\Models\Core\SavedFilter;
 use App\Models\Core\Todo;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
@@ -253,18 +254,19 @@ class LogBranchScopeTest extends TestCase {
     }
 
     public function test_kartu_dan_grafik_dasbor_tidak_menghitung_log_dokumen_cabang_lain(): void {
-        $own   = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
-        $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
-        $card  = NumberCard::create(['label' => 'Log', 'model_class' => Log::class, 'function' => 'count', 'is_shared_all' => true]);
-        $chart = Chart::create(['chart_name' => 'Log', 'model_class' => Log::class, 'chart_source_type' => 'group_by', 'group_by_based_on' => 'action', 'group_by_type' => 'count', 'is_shared_all' => true]);
+        $own     = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $other   = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $card    = NumberCard::create(['label' => 'Log', 'model_class' => Log::class, 'function' => 'count', 'is_shared_all' => true]);
+        $chart   = Chart::create(['chart_name' => 'Log', 'model_class' => Log::class, 'chart_source_type' => 'group_by', 'group_by_based_on' => 'action', 'group_by_type' => 'count', 'is_shared_all' => true]);
+        $heatmap = Chart::create(['chart_name' => 'Log harian', 'model_class' => Log::class, 'chart_source_type' => 'count', 'timeseries' => true, 'based_on' => 'created_at', 'visual_type' => 'heatmap', 'is_shared_all' => true]);
 
         $permissions = [];
-        foreach ([Log::class, NumberCard::class, Chart::class] as $model) {
+        foreach ([Log::class, NumberCard::class, Chart::class, SavedFilter::class] as $model) {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
         }
         $session = ['permissions' => $permissions, 'permissions_version' => '0|0|0|0'];
         $admin   = User::factory()->create();
-        $admin->branches()->attach([$this->mainBranch->id]);
+        $admin->branches()->attach([$this->mainBranch->id, $this->branchA->id]);
         $admin->forceFill(['default_branch_id' => $this->mainBranch->id])->save();
 
         // Log otomatis dari penyiapan data dibuang supaya hitungannya pasti.
@@ -272,12 +274,14 @@ class LogBranchScopeTest extends TestCase {
         $this->makeLog(SalesOrder::class, (string) $own->id);
         $this->makeLog(SalesOrder::class, (string) $other->id);
 
-        // Cabang utama dulu: hasil cache-nya tidak boleh terbawa ke pengguna cabang A.
-        foreach ([[$admin, $this->mainBranch, 2.0], [$this->limited, $this->branchA, 1.0]] as [$user, $branch, $expected]) {
+        // Cabang utama dulu: hasil cache-nya tidak boleh terbawa ke cabang A, baik admin yang sama maupun pengguna lain.
+        foreach ([[$admin, $this->mainBranch, 2.0], [$admin, $this->branchA, 1.0], [$this->limited, $this->branchA, 1.0]] as [$user, $branch, $expected]) {
             BranchScopeCache::forget();
             $this->withSession([...$session, 'currentBranch' => $branch->id])->actingAs($user);
             $this->assertSame($expected, (float) $this->postJson(route('numberCards.getValue', $card))->assertOk()->json('value'));
             $this->assertSame([$expected], array_map('floatval', $this->postJson(route('charts.getData', $chart))->assertOk()->json('datasets.0.values')));
+            $this->assertSame($expected, (float) array_sum($this->postJson(route('charts.getData', $heatmap))->assertOk()->json()));
+            $this->assertCount((int) $expected, $this->postJson(route('filterTemplates.preview'), ['model' => Log::class])->assertOk()->json('data'));
         }
     }
 

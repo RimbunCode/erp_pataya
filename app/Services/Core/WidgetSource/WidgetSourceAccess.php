@@ -148,7 +148,7 @@ final class WidgetSourceAccess {
 
     /**
      * Penanda konteks pemirsa untuk kunci cache hasil. Kosong bila hasilnya sama untuk semua pengguna yang boleh
-     * membaca; selain itu hasil bergantung cabang aktif (model ber-cabang) atau pengguna (model terbatas, filter yang
+     * membaca; selain itu hasil bergantung cabang aktif (model ber-cabang) atau pengguna (model terbatas, log, filter yang
      * menjangkau model lain, atau data dibatasi pada buatan pengguna).
      *
      * @param  class-string<Model>  $class
@@ -161,15 +161,13 @@ final class WidgetSourceAccess {
 
         $branch = $request->hasSession() ? (string) $request->session()->get('currentBranch') : '';
 
-        if (self::isRestricted($class) || $relationalFilters || self::creatorScope($request, $class) !== null) {
+        // Log disaring menurut cabang aktif bagi semua pengguna, termasuk pengguna cabang utama yang sedang di cabang lain.
+        if (self::isRestricted($class) || $relationalFilters || \is_a($class, Log::class, true) || self::creatorScope($request, $class) !== null) {
             return 'u' . $user->getKey() . '@' . $branch;
         }
 
         if (\method_exists($class, 'getBranchColumn') && ! BranchAccess::isMainBranchUser($user)) {
             return 'b' . $branch;
-        }
-        if (\is_a($class, Log::class, true) && ! BranchAccess::isMainBranchUser($user)) {
-            return 'u' . $user->getKey() . '@' . $branch;
         }
 
         return '';
