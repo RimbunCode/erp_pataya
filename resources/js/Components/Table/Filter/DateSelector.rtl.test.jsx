@@ -366,46 +366,49 @@ describe("DateSelector — banyak nilai 'Pada' (revisi 16)", () => {
       endDate: "2025-01-31",
     };
 
-    it("menampilkan nama periode, kalender memakai bulan berjalan, dan emisi tanggal yang sama diabaikan", async () => {
-      const user = userEvent.setup({ delay: null });
-      const onValueChange = vi.fn();
-      render(
-        <DateSelector
-          type="date"
-          value={month}
-          onValueChange={onValueChange}
-        />,
-      );
-      const input = screen.getByRole("textbox");
-      expect(input).toHaveValue("core.datatable.search.period.this_month");
+    it.each(["date", "datetime"])(
+      "%s: menampilkan nama periode, kalender memakai bulan berjalan, dan emisi tanggal yang sama diabaikan",
+      async (type) => {
+        const user = userEvent.setup({ delay: null });
+        const onValueChange = vi.fn();
+        render(
+          <DateSelector
+            type={type}
+            value={month}
+            onValueChange={onValueChange}
+          />,
+        );
+        const input = screen.getByRole("textbox");
+        expect(input).toHaveValue("core.datatable.search.period.this_month");
 
-      await user.click(input);
-      const { startDate, endDate } = reuiProps.current.value;
-      const now = new Date();
-      expect([startDate.getMonth(), startDate.getDate()]).toEqual([
-        now.getMonth(),
-        1,
-      ]);
+        await user.click(input);
+        const { startDate, endDate } = reuiProps.current.value;
+        const now = new Date();
+        expect([startDate.getMonth(), startDate.getDate()]).toEqual([
+          now.getMonth(),
+          1,
+        ]);
 
-      const emitted = {
-        period: "day",
-        operator: "between",
-        startDate,
-        endDate,
-      };
-      act(() => reuiProps.current.onChange(emitted));
-      expect(onValueChange).not.toHaveBeenCalled();
-      expect(input).toHaveValue("core.datatable.search.period.this_month");
+        const emitted = {
+          period: "day",
+          operator: "between",
+          startDate,
+          endDate,
+        };
+        act(() => reuiProps.current.onChange(emitted));
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(input).toHaveValue("core.datatable.search.period.this_month");
 
-      act(() =>
-        reuiProps.current.onChange({
-          ...emitted,
-          startDate: new Date(2025, 0, 5),
-        }),
-      );
-      expect(onValueChange).toHaveBeenCalledTimes(1);
-      expect(onValueChange.mock.calls[0][0]).not.toHaveProperty("relative");
-    });
+        act(() =>
+          reuiProps.current.onChange({
+            ...emitted,
+            startDate: new Date(2025, 0, 5),
+          }),
+        );
+        expect(onValueChange).toHaveBeenCalledTimes(1);
+        expect(onValueChange.mock.calls[0][0]).not.toHaveProperty("relative");
+      },
+    );
 
     it("'Hari Ini' tampil tanpa tanggal saat instalasi", () => {
       render(
