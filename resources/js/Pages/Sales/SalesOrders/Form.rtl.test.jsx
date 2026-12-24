@@ -205,11 +205,8 @@ vi.mock("@/Pages/Inventory/Warehouses/WarehouseLinkModel", () => ({
     <button
       type="button"
       onClick={() =>
-        onValueChange({
-          id: 20,
-          name: "Gudang A",
-          item: { is_stock_item: true },
-        })
+        // Gudang asli tidak punya relasi `item`.
+        onValueChange({ id: 20, name: "Gudang A" })
       }
     >
       warehouse:{value?.name ?? "none"}
@@ -1069,14 +1066,12 @@ describe("Sales Order Form.jsx", () => {
   });
 
   // --------------------------------------------------------------------
-  // Warehouse header cascade: mengganti source_warehouse header menerapkan
-  // nilai yang sama ke semua baris item, gated oleh `is_stock_item` MILIK
-  // WAREHOUSE YANG DIPILIH (val.item.is_stock_item) -- BUKAN is_stock_item
-  // milik masing-masing baris item seperti yang mungkin diduga dari nama
-  // variabelnya. Lihat Form.jsx baris ~628-633.
+  // Warehouse header cascade (S-7): gudang diteruskan ke baris barang stok
+  // (`row.item.is_stock_item`, sama dengan syarat aktif sel gudang); baris jasa
+  // dikosongkan.
   // --------------------------------------------------------------------
   describe("source_warehouse header cascade ke items", () => {
-    it("mengganti warehouse header menerapkan warehouse ke semua baris ketika val.item.is_stock_item true", async () => {
+    it("mengganti warehouse header menerapkan warehouse ke semua baris hanya pada baris barang stok", async () => {
       const user = userEvent.setup({ delay: null });
       const { stateRef } = renderForm({
         data: {
@@ -1096,15 +1091,10 @@ describe("Sales Order Form.jsx", () => {
       expect(stateRef.data.source_warehouse).toEqual(
         expect.objectContaining({ id: 20, name: "Gudang A" }),
       );
-      // Stub WarehouseLinkModel mengirim val.item.is_stock_item=true -> SEMUA
-      // baris (termasuk yang item-nya sendiri is_stock_item=false) ikut
-      // menerima source_warehouse yang sama.
       expect(stateRef.data.items[0].source_warehouse).toEqual(
         expect.objectContaining({ id: 20 }),
       );
-      expect(stateRef.data.items[1].source_warehouse).toEqual(
-        expect.objectContaining({ id: 20 }),
-      );
+      expect(stateRef.data.items[1].source_warehouse).toBeNull();
     });
   });
 

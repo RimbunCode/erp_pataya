@@ -2,11 +2,13 @@
 
 namespace App\Services\Report;
 
+use App\Enums\AssetServiceType;
 use App\Models\Asset\Asset;
 use App\Models\Inventory\Category;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\Supplier;
+use App\Models\Report\TeamActivityRow;
 use App\Models\Sales\Customer;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
@@ -95,7 +97,7 @@ final class ReportFilterOptions {
             ->distinct()
             ->orderBy('type')
             ->pluck('type')
-            ->map(fn (string $type) => ['value' => $type, 'label' => $type])
+            ->map(fn (string $type) => ['value' => $type, 'label' => AssetServiceType::tryFrom($type)?->label() ?? $type])
             ->values()
             ->all();
     }
@@ -127,7 +129,7 @@ final class ReportFilterOptions {
             ->distinct()
             ->orderBy('status')
             ->pluck('status')
-            ->map(fn (string $status) => ['value' => $status, 'label' => $status])
+            ->map(fn (string $status) => ['value' => $status, 'label' => TeamActivityRow::statusLabel($status)])
             ->values()
             ->all();
     }

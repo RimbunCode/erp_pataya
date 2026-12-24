@@ -16,6 +16,7 @@ return [
     'status'                           => 'Status',
     'source'                           => 'Source Warehouse',
     'asset_row_no_unit_warehouse'      => 'An Asset line cannot have a Unit or Source Warehouse.',
+    'sold_asset_cannot_be_returned'    => 'A sold asset cannot be returned through a Delivery Note. Cancel the sales Delivery Note instead.',
     'free_asset_cannot_be_returned'    => 'An Asset outside the Sales Order cannot be returned.',
     'over_delivery_tolerance_exceeded' => 'The requested delivery exceeds the allowed remaining quantity (:limit; remaining before tolerance: :remaining).',
     'return_origin_not_returnable'     => 'The returned Delivery Note must already be delivered, must not be canceled, and must not itself be a return.',

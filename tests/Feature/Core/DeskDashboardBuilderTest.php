@@ -624,6 +624,21 @@ class DeskDashboardBuilderTest extends TestCase {
         $this->assertNotContains('Beta', $labels);
     }
 
+    public function test_quick_list_relative_period_follows_the_current_date(): void {
+        MenuItem::factory()->create(['label' => 'Lama', 'created_at' => '2026-03-01 08:00:00']);
+        MenuItem::factory()->create(['label' => 'Baru', 'created_at' => '2026-03-20 08:00:00']);
+        $labels = fn (): array => array_column($this->actingWithSelectPermission(MenuItem::class)->post($this->quickListUrl(), [
+            'model' => MenuItem::class, 'columns' => ['label'], 'filters' => [['created_at', 'in_period', ['period' => 'day', 'operator' => 'before', 'relative' => 'today', 'startDate' => '2026-01-01']]], 'limit' => 20,
+        ])->assertOk()->json('data'), 'label');
+
+        $this->travelTo('2026-03-10 09:00:00');
+        $this->assertContains('Lama', $labels());
+        $this->assertNotContains('Baru', $labels());
+
+        $this->travelTo('2026-03-21 09:00:00');
+        $this->assertContains('Baru', $labels());
+    }
+
     /**
      * Operator di luar whitelist (`FILTER_OPERATORS`) diabaikan diam-diam —
      * TIDAK diteruskan mentah ke query builder (cegah operator injection).

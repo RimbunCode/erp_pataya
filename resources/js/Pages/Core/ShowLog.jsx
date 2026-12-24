@@ -38,7 +38,7 @@ export default function ShowLog({ title, formPathname }) {
           <FormComponent />
         </Suspense>
       ) : (
-        <div>Form tidak ditemukan</div>
+        <div>{t("core.form.form_not_found")}</div>
       )}
     </FormPageDiff>
   );

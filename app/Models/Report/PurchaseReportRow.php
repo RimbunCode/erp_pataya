@@ -23,6 +23,18 @@ class PurchaseReportRow extends Model {
     public $translateKey                    = 'report_rows.purchase';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'code' => [
             'show'   => true,
             'order'  => 0,

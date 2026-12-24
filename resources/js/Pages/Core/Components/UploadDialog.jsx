@@ -7,7 +7,7 @@ import {
 } from "@/Components/ui/dialog";
 import { Laptop2, LibraryIcon } from "lucide-react";
 import React, { useCallback, useId, useRef, useState } from "react";
-import { checkFileType, cn, formatBytes, generateRandom } from "@/lib/utils";
+import { cn, formatBytes, generateRandom } from "@/lib/utils";
 
 import { Button } from "@/Components/ui/button";
 import FileItem from "./FileItem";
@@ -16,7 +16,7 @@ import Library from "@/Pages/Core/Components/Library/Library";
 import { Progress } from "@/Components/ui/progress";
 import { Transition } from "@headlessui/react";
 import axios from "axios";
-import { router } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useIsMobile } from "@/Hooks/use-mobile";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -41,23 +41,43 @@ function UploadDialog({
   const libraryRef = useRef();
   const id = useId();
 
-  const addFile = useCallback(
-    (file) => {
-      if (imageOnly && checkFileType("image/*", file.type)) {
-        return;
-      }
-      setFiles((prev) => {
-        return [
-          ...prev,
-          {
-            id: generateRandom(8),
-            file: file,
-          },
-        ];
-      });
+  // Batas dari server (min upload_max_filesize, post_max_size, aturan 10 MB); berkas yang lebih besar ditolak di sini (V-32).
+  const maxBytes = usePage().props.uploadMaxBytes ?? 10 * 1024 * 1024;
+  const maxSize = formatBytes(maxBytes);
+  const addFiles = useCallback(
+    (list) => {
+      const incoming = Array.from(list);
+      incoming
+        .filter((file) => file.size > maxBytes)
+        .forEach((file) =>
+          toast.error(
+            t("core.form.upload_dialog.too_large", {
+              name: file.name,
+              max: maxSize,
+            }),
+          ),
+        );
+      setFiles((prev) => [
+        ...prev,
+        ...incoming
+          .filter((file) => file.size <= maxBytes)
+          .map((file) => ({ id: generateRandom(8), file })),
+      ]);
     },
-    [imageOnly],
+    [maxBytes, maxSize, t],
   );
+  // Berkas yang ditolak server (`files.N`) dikeluarkan dari daftar (T-SETTINGS-27).
+  const dropRejected = useCallback((sent, errors) => {
+    const rejected = new Set(
+      Object.keys(errors ?? {})
+        .map((key) => key.match(/^files\.(\d+)$/)?.[1])
+        .filter(Boolean)
+        .map((index) => sent[index]?.id),
+    );
+    if (rejected.size) {
+      setFiles((prev) => prev.filter((file) => !rejected.has(file.id)));
+    }
+  }, []);
   const updateFile = useCallback((id, payload) => {
     setFiles((prev) => {
       const updatedFiles = prev.map((f) => {
@@ -73,23 +93,23 @@ function UploadDialog({
     setFiles((prev) => prev.filter((file) => file.id !== id));
   }, []);
 
-  const onDrop = useCallback((e) => {
-    e.preventDefault();
-    setHover(false);
-    if (e.dataTransfer.items) {
-      [...e.dataTransfer.items].forEach((item) => {
-        if (item.kind != "file") return;
-        const file = item.getAsFile();
-        // if (!typeValidation(file.type)) return;
-        addFile(file);
-      });
-    } else {
-      [...e.dataTransfer.files].forEach((file) => {
-        // if (!typeValidation(file.type)) return;
-        addFile(file);
-      });
-    }
-  }, []);
+  const onDrop = useCallback(
+    (e) => {
+      e.preventDefault();
+      setHover(false);
+      if (e.dataTransfer.items) {
+        [...e.dataTransfer.items].forEach((item) => {
+          if (item.kind != "file") return;
+          const file = item.getAsFile();
+          // if (!typeValidation(file.type)) return;
+          addFiles([file]);
+        });
+      } else {
+        addFiles(e.dataTransfer.files);
+      }
+    },
+    [addFiles],
+  );
 
   const onAttach = useCallback(
     (menu, files) => {
@@ -129,10 +149,13 @@ function UploadDialog({
             setUploading(false);
           })
           .catch((error) => {
-            const reason = Object.values(
-              error?.response?.data?.errors ?? {},
-            )[0]?.[0];
+            const errors = error?.response?.data?.errors;
+            const reason =
+              error?.response?.status === 413
+                ? t("core.form.upload_dialog.too_large_request")
+                : Object.values(errors ?? {})[0]?.[0];
             toast.error(reason ?? t("core.form.upload_failed"));
+            dropRejected(files, errors);
             setProgress(false);
             setUploading(false);
           });
@@ -162,8 +185,11 @@ function UploadDialog({
         showProgress: true,
         onError: (errors) => {
           toast.error(Object.values(errors)[0] ?? t("core.form.upload_failed"));
+          dropRejected(files, errors);
           setProgress(false);
         },
+        // Respons non-Inertia (mis. 413) tidak memanggil onError/onSuccess.
+        onFinish: () => setProgress(false),
         ...optionsProp,
         onProgress: (e) => {
           setProgress(e);
@@ -201,7 +227,7 @@ function UploadDialog({
             {files.length > 0 && (
               <div className="flex flex-col w-full min-h-64 gap-y-2">
                 <p className="mb-1 alert warning border">
-                  Maximum File Size: 10 MB
+                  {t("core.form.upload_dialog.max_size", { max: maxSize })}
                 </p>
                 {files.map((file) => (
                   <FileItem
@@ -254,15 +280,19 @@ function UploadDialog({
                       <>
                         {!isMobile ? (
                           <>
-                            <span className="font-semibold">Drag & Drop</span>{" "}
-                            files here or upload from
+                            <span className="font-semibold">
+                              {t("core.form.upload_dialog.drag_drop")}
+                            </span>{" "}
+                            {t("core.form.upload_dialog.drag_hint")}
                           </>
                         ) : (
-                          "Upload file from"
+                          t("core.form.upload_dialog.mobile_hint")
                         )}
                       </>
                     ) : (
-                      <span className="font-semibold">Drop files here!</span>
+                      <span className="font-semibold">
+                        {t("core.form.upload_dialog.drop_here")}
+                      </span>
                     )}
                   </p>
                   <div
@@ -278,7 +308,7 @@ function UploadDialog({
                         asChild
                       >
                         <label htmlFor={id}>
-                          <Laptop2 /> My Device
+                          <Laptop2 /> {t("core.form.upload_dialog.my_device")}
                         </label>
                       </Button>
                       <Button
@@ -286,11 +316,11 @@ function UploadDialog({
                         variant="outline"
                         onClick={() => setMenu("library")}
                       >
-                        <LibraryIcon /> Library
+                        <LibraryIcon /> {t("core.form.upload_dialog.library")}
                       </Button>
                     </div>
                     <p className="mt-2 text-sm font-bold text-center text-muted-foreground">
-                      Maximum file size: 10MB
+                      {t("core.form.upload_dialog.max_size", { max: maxSize })}
                     </p>
                   </div>
                 </div>
@@ -301,18 +331,7 @@ function UploadDialog({
                   className="hidden"
                   multiple
                   onChange={(e) => {
-                    const files = e.currentTarget.files;
-                    setFiles((prev) => {
-                      return [
-                        ...prev,
-                        ...Array.from(files).map((file) => {
-                          return {
-                            id: generateRandom(8),
-                            file: file,
-                          };
-                        }),
-                      ];
-                    });
+                    addFiles(e.currentTarget.files);
                     e.currentTarget.value = null;
                   }}
                 />
@@ -340,7 +359,7 @@ function UploadDialog({
   return (
     <DialogContent className="max-w-xl overflow-hidden!">
       <DialogHeader className="pb-2 border-b">
-        <DialogTitle>Upload</DialogTitle>
+        <DialogTitle>{t("core.form.upload_dialog.title")}</DialogTitle>
         <DialogDescription className="sr-only"></DialogDescription>
       </DialogHeader>
       {/* Saat upload berlangsung, kunci konten agar tak ada klik tak sengaja. */}
@@ -389,7 +408,9 @@ function UploadDialog({
                   uploading && "pointer-events-none opacity-50",
                 )}
               >
-                <label htmlFor={id}>Browse</label>
+                <label htmlFor={id}>
+                  {t("core.form.upload_dialog.browse")}
+                </label>
               </Button>
             )}
 
@@ -399,18 +420,7 @@ function UploadDialog({
               className="hidden"
               multiple
               onChange={(e) => {
-                const files = e.currentTarget.files;
-                setFiles((prev) => {
-                  return [
-                    ...prev,
-                    ...Array.from(files).map((file) => {
-                      return {
-                        id: generateRandom(8),
-                        file: file,
-                      };
-                    }),
-                  ];
-                });
+                addFiles(e.currentTarget.files);
                 e.currentTarget.value = null;
               }}
             />
@@ -431,7 +441,7 @@ function UploadDialog({
             ? t("core.form.saving")
             : uploading
               ? t("core.form.uploading")
-              : "Attach"}
+              : t("core.form.upload_dialog.attach")}
         </Button>
       </DialogFooter>
     </DialogContent>

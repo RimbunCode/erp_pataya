@@ -397,6 +397,29 @@ export function parseLocalDate(v) {
 }
 
 /**
+ * Periode relatif ("Hari Ini"/"Bulan Ini", dihitung ulang server saat dievaluasi)
+ * -> tanggal yg berlaku sekarang, utk ditampilkan di kalender. Nilai lain apa adanya.
+ * @param {object|null|undefined} v
+ * @param {Date} [now]
+ * @returns {object|null|undefined}
+ */
+export function resolveRelativePeriod(v, now = new Date()) {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  if (v?.relative === "today") {
+    return { ...v, startDate: new Date(year, month, now.getDate()) };
+  }
+  if (v?.relative === "this_month") {
+    return {
+      ...v,
+      startDate: new Date(year, month, 1),
+      endDate: new Date(year, month + 1, 0),
+    };
+  }
+  return v;
+}
+
+/**
  * Date/string tanggal -> string LOKAL utk disimpan di leaf. Kolom `date`
  * (bukan datetime) SELALU membuang jam -- tanpa ini tombol "Hari ini" widget
  * (yg membawa jam sekarang) menghasilkan filter presisi-menit utk kolom date.

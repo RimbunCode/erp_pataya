@@ -13,7 +13,7 @@ import {
   taxPatch,
   taxRowError,
 } from "@/lib/documentDefaults";
-import { taxesOfRow } from "@/lib/taxRules";
+import { effectiveTaxFilter, taxesOfRow } from "@/lib/taxRules";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useMemo } from "react";
 
@@ -30,6 +30,8 @@ const DEFAULT_VALUE_ROW = { quantity: 1, price: 0 };
  * @param root0.resolveForNewLine
  * @param root0.markFieldEdited
  * @param root0.isFieldEdited
+ * @param root0.taxRuleVersions versi aturan pajak dari server
+ * @param root0.date tanggal penawaran
  * @param root0.errors galat validasi form (untuk pesan per baris)
  */
 export function buildQuotationItemColumns(
@@ -42,6 +44,8 @@ export function buildQuotationItemColumns(
     markFieldEdited,
     isFieldEdited,
     errors,
+    taxRuleVersions,
+    date,
   } = {},
 ) {
   const isSparePart = type === "spare_part";
@@ -184,6 +188,11 @@ export function buildQuotationItemColumns(
               disabled={!dataRow?.item}
               placeholder={t("crm.quotation.columns.tax.placeholder")}
               value={taxesOfRow(dataRow)}
+              filters={effectiveTaxFilter(
+                taxRuleVersions,
+                date,
+                taxesOfRow(dataRow),
+              )}
               onValueChange={(taxes) => {
                 markFieldEdited?.(dataRow?.id, "tax");
                 setData(taxPatch(taxes ?? []));
@@ -253,6 +262,8 @@ export default function QuotationItems({
   value,
   onValueChange,
   readOnly,
+  taxRuleVersions,
+  date,
   type = "spare_part",
   defaults = EMPTY_DEFAULTS,
   isCreate = false,
@@ -270,8 +281,12 @@ export default function QuotationItems({
         markFieldEdited,
         isFieldEdited,
         errors,
+        taxRuleVersions,
+        date,
       }),
     [
+      taxRuleVersions,
+      date,
       defaults,
       errors,
       isCreate,

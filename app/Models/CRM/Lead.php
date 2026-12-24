@@ -42,6 +42,8 @@ class Lead extends Model {
         'status' => [
             'show'  => true,
             'order' => 4,
+            // Label `status.*` umum tidak punya status lead (S-2: "status.converted").
+            'valueTrans' => 'crm.lead.columns.status.options',
         ],
         'leadSource' => [
             'show'      => true,

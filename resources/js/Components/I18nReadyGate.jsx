@@ -50,16 +50,30 @@ export default function I18nReadyGate({
   files,
   timeoutMs = I18N_READY_TIMEOUT_MS,
 }) {
-  const { loading } = useLaravelReactI18n();
+  const { loading, currentLocale } = useLaravelReactI18n();
+  const [localeLoaded, setLocaleLoaded] = useState(false);
   const [ready, setReady] = useState(
     () => !loading || areI18nFilesEager(files),
   );
 
+  // Provider memuat bahasa aktif dan bahasa cadangan terpisah, dan yang selesai lebih dulu sudah menurunkan `loading`.
+  // Tanpa menunggu berkas bahasa aktif, halaman bisa dirender dalam bahasa cadangan dan tidak dirender ulang.
   useEffect(() => {
-    if (!loading) {
+    const isActive = new RegExp(`/(php_)?${currentLocale()}\\.json$`);
+    const loads = Object.entries(files || {})
+      .filter(
+        ([path, load]) => isActive.test(path) && typeof load === "function",
+      )
+      .map(([, load]) => load());
+
+    Promise.allSettled(loads).then(() => setLocaleLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!loading && localeLoaded) {
       setReady(true);
     }
-  }, [loading]);
+  }, [loading, localeLoaded]);
 
   useEffect(() => {
     const timer = setTimeout(() => setReady(true), timeoutMs);

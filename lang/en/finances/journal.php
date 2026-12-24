@@ -92,6 +92,7 @@ return [
         'description'        => 'A reversing journal swaps the debit and credit of every line of :code. The original journal is marked as reversed.',
         'date'               => 'Reversal Date',
         'reason'             => 'Reason',
+        'window_empty'       => 'This journal is dated in the future. It can only be reversed on or after :date.',
         'reason_placeholder' => 'Why is this journal reversed?',
         'submit'             => 'Reverse Journal',
         'cancel'             => 'Cancel',

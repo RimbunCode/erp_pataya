@@ -2,8 +2,15 @@
 
 namespace App\Services\Core;
 
+use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
+use App\Models\Core\GlPostingStatus;
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PaymentSchedule;
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +27,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * tidak punya dokumen sehingga tidak disaring.
  */
 class CommandBranchScope {
+    /**
+     * Model anak tanpa kolom cabang dan nama relasi polimorfik ke dokumen induk yang menentukan cabangnya.
+     *
+     * @var array<class-string<EloquentModel>, string>
+     */
+    private const array CHILD_DOCUMENTS = [
+        ApprovalInstance::class  => 'document',
+        GlPostingStatus::class   => 'referenceable',
+        StockLedgerEntry::class  => 'referenceable',
+        PaymentSchedule::class   => 'payment_scheduleable',
+        PaymentAllocation::class => 'allocatable',
+    ];
+
     /** @var list<class-string<EloquentModel>>|null */
     private ?array $guardedModels = null;
 
@@ -58,23 +78,74 @@ class CommandBranchScope {
     /**
      * Saring tabel dengan pasangan kolom polimorfik (jenis, id) menurut aturan DAFTAR, mis. log aktivitas: baris yang
      * menunjuk dokumen ber-cabang hanya lolos bila dokumennya terlihat di daftar pengguna. Baris dengan jenis lain atau
-     * tanpa dokumen tidak disaring.
+     * tanpa dokumen tidak disaring. Data anak tanpa cabang sendiri (`CHILD_DOCUMENTS`) dinilai lewat dokumen
+     * induknya.
      *
      * @param  Builder<EloquentModel>  $builder
      */
     public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
+        if (! $this->constrainGuarded($builder, $typeColumn, $idColumn)) {
+            return;
+        }
+
+        $visible = [];
+        foreach (self::CHILD_DOCUMENTS as $class => $morph) {
+            $visible[$class] = $class::query()->withoutGlobalScopes()->select('id');
+            $this->constrainGuarded($visible[$class], "{$morph}_type", "{$morph}_id");
+        }
+        // Alokasi juga memuat nilai pembayarannya, jadi Payment Entry-nya harus terlihat (sama dengan `FinanceBranchAccess::scopeAllocations`).
+        $payments = $this->isGuarded(PaymentEntry::class) ? $this->listingIdQuery(PaymentEntry::class, true) : null;
+        if ($payments !== null) {
+            $visible[PaymentAllocation::class]->where(fn (Builder $paid) => $paid->whereNull('payment_entry_id')->orWhereIn('payment_entry_id', $payments));
+        }
+        $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
+            ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
+
+        foreach ($visible as $class => $ids) {
+            $builder->where(function (Builder $nested) use ($class, $ids, $typeColumn, $idColumn): void {
+                $nested->whereNull($typeColumn)
+                    ->orWhere($typeColumn, '!=', $class)
+                    ->orWhereIn($idColumn, $ids);
+            });
+        }
+    }
+
+    /**
+     * Dokumen yang menentukan cabang sebuah log: untuk data anak (`CHILD_DOCUMENTS`), dokumen induknya.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public function loggedDocument(?string $class, ?string $id): array {
+        if ($class === ApprovalInstanceStep::class) {
+            [$class, $id] = [ApprovalInstance::class, ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id')];
+        }
+        $morph = self::CHILD_DOCUMENTS[$class] ?? null;
+        $row   = $morph === null ? null : $class::query()->withoutGlobalScopes()->whereKey($id)->toBase()->first(["{$morph}_type as type", "{$morph}_id as id"]);
+
+        return $row === null ? [$class, $id] : [$row->type, $row->id];
+    }
+
+    /**
+     * @param  Builder<covariant EloquentModel>  $builder
+     * @return bool apakah ada syarat yang ditambahkan (pengguna cabang utama melihat semua)
+     */
+    private function constrainGuarded(Builder $builder, string $typeColumn, string $idColumn): bool {
+        $constrained = false;
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class, true);
             if ($idQuery === null) {
                 continue;
             }
 
+            $constrained = true;
             $builder->where(function (Builder $nested) use ($class, $idQuery, $typeColumn, $idColumn): void {
                 $nested->whereNull($typeColumn)
                     ->orWhere($typeColumn, '!=', $class)
                     ->orWhereIn($idColumn, $idQuery);
             });
         }
+
+        return $constrained;
     }
 
     /**
@@ -83,6 +154,15 @@ class CommandBranchScope {
      */
     public function canSeeDocument(?string $class, ?string $id): bool {
         return $this->canSeeReference('record', $class, $id, true);
+    }
+
+    /**
+     * Log alokasi memuat nilai pembayaran, jadi selain dokumen induknya, Payment Entry-nya juga harus terlihat (sama
+     * dengan penyaringan daftar di `constrainMorphed`). Jenis lain selalu boleh.
+     */
+    public function canSeeAllocationPayment(?string $class, ?string $id): bool {
+        return $class !== PaymentAllocation::class
+            || $this->canSeeDocument(PaymentEntry::class, PaymentAllocation::query()->withoutGlobalScopes()->whereKey($id)->value('payment_entry_id'));
     }
 
     /**

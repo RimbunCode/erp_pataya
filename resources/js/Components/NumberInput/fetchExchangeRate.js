@@ -66,3 +66,39 @@ export async function fetchExchangeRate(base, options = {}) {
     date: first.date,
   };
 }
+
+/**
+ * Kurs Transaction dari tabel kurs perusahaan (sumber utama, V-17). Mengembalikan `null` bila tidak ada kurs untuk
+ * pasangan itu atau permintaan gagal, supaya pemanggil jatuh ke Frankfurter.
+ * @param {string} currency - kode mata uang dokumen (mis. "USD")
+ * @param {string} [date] - YYYY-MM-DD; kosong = hari ini
+ * @returns {Promise<{ rate: number, base: string, quote: string, date: string|null }|null>}
+ */
+export async function fetchCompanyRate(currency, date) {
+  try {
+    const query = new URLSearchParams({ currency });
+    if (date) query.set("date", date);
+    const res = await fetch(
+      `${window.route("exchangeRates.lookup")}?${query}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+      },
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.rate == null) return null;
+
+    return {
+      rate: Number(data.rate),
+      base: currency,
+      quote: data.base,
+      date: data.date ?? null,
+    };
+  } catch {
+    return null;
+  }
+}

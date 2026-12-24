@@ -365,6 +365,57 @@ describe("Table2", () => {
     expect(window.route).not.toHaveBeenCalled();
   });
 
+  it("kolom numeric memakai pemisah ribuan dan desimal apa adanya", () => {
+    render(
+      <Table2
+        columns={{
+          qty: { name: "qty", title: "Qty", type: "numeric" },
+          rate: { name: "rate", title: "Rate", type: "numeric" },
+        }}
+        data={[{ id: 1, qty: 105000, rate: "18418.1234" }]}
+        persistColumns={false}
+        isDynamicData
+      />,
+    );
+
+    expect(screen.getByText("105,000")).toBeInTheDocument();
+    expect(screen.getByText("18,418.1234")).toBeInTheDocument();
+  });
+
+  // V-12: modul tanpa halaman rincian (Payment Schedule, dll) -- Ziggy melempar untuk route tak dikenal.
+  it("route tak dikenal pada kolom isLink dan relasi: sel tanpa tautan, tidak melempar", () => {
+    window.route = vi.fn(() => {
+      throw new Error("Ziggy error: route is not in the route list.");
+    });
+    const unknownRoute = {
+      code: {
+        name: "code",
+        title: "Code",
+        type: "string",
+        isLink: true,
+        route: "paymentSchedules.show",
+      },
+      owner: {
+        name: "owner",
+        title: "Owner",
+        type: "relation",
+        route: "approvalSteps.show",
+      },
+    };
+    render(
+      <Table2
+        columns={unknownRoute}
+        data={[{ id: 1, code: "PS-1", owner: { id: 2, name: "Relasi X" } }]}
+        persistColumns={false}
+        isDynamicData
+      />,
+    );
+
+    expect(window.route).toHaveBeenCalled();
+    expect(screen.getByText("PS-1")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("kolom isLink dengan route tetap dirender sebagai Link", () => {
     window.route = vi.fn(() => "/purchase-requests/1");
     const isLinkColumns = {

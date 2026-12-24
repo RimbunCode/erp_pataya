@@ -127,6 +127,24 @@ describe("validate", () => {
 });
 
 describe("convertTemplateLink", () => {
+  it("tanggal JSON ditampilkan tanpa jam", () => {
+    expect(
+      convertTemplateLink({
+        templateLink: ":as_of_date",
+        as_of_date: "2026-12-31T00:00:00.000000Z",
+      }),
+    ).toBe("2026-12-31");
+  });
+
+  it("waktu selain tengah malam tidak dipotong menjadi tanggal", () => {
+    expect(
+      convertTemplateLink({
+        templateLink: ":acted_at",
+        acted_at: "2026-12-31T17:30:00.000000Z",
+      }),
+    ).toBe("2026-12-31T17:30:00.000000Z");
+  });
+
   it("return string kosong jika value falsy", () => {
     expect(convertTemplateLink(null)).toBe("");
     expect(convertTemplateLink(undefined)).toBe("");

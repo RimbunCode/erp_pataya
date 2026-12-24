@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  formatIsoDate,
   isMetaAppendColumn,
   formatBytes,
   isImageUrl,
@@ -108,6 +109,15 @@ describe("isNullOrWhitespace", () => {
 });
 
 describe("getValueObject", () => {
+  it("nama relasi camelCase membaca kunci snake_case dari JSON", () => {
+    expect(
+      getValueObject(
+        { approval_instance: { document: "SO-1" } },
+        "approvalInstance.document",
+      ),
+    ).toBe("SO-1");
+  });
+
   it("resolve nested path dot-notation", () => {
     expect(getValueObject({ a: { b: { c: 42 } } }, "a.b.c")).toBe(42);
   });
@@ -343,5 +353,14 @@ describe("checkPermission pengguna dua peran (izin paling longgar menang)", () =
       allowed: false,
       onlyCreator: false,
     });
+  });
+});
+
+describe("formatIsoDate", () => {
+  it("memformat tanggal ISO sesuai bahasa dan membiarkan nilai lain", () => {
+    expect(formatIsoDate("2026-12-04", "id")).toBe("4 Des 2026");
+    expect(formatIsoDate("2026-12-04", "en")).toBe("Dec 4, 2026");
+    expect(formatIsoDate("2026-12-04 10:00", "id")).toBe("2026-12-04 10:00");
+    expect(formatIsoDate(null, "id")).toBeNull();
   });
 });

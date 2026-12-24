@@ -24,13 +24,16 @@ trait EnablesEnginePosting {
         }
 
         $profiles = app(PostingProfileService::class);
+        $accounts = array_map(fn (Account|string $account): string => $account instanceof Account ? (string) $account->id : $account, $roleAccounts);
+        $rules    = [];
+        // Aktivasi menuntut akun beban bawaan = akun barang diterima; akun beban lain dipasang lewat aturan bersyarat.
+        $received = $accounts['stock_received_but_not_billed'] ?? null;
+        if ($received !== null && isset($accounts['expense']) && $accounts['expense'] !== $received) {
+            $rules[]             = ['role' => 'expense', 'account_id' => $accounts['expense'], 'document_type' => 'purchase_invoice'];
+            $accounts['expense'] = $received;
+        }
 
-        return $profiles->activate($profiles->createDraft(
-            'Profil uji',
-            '2020-01-01',
-            null,
-            array_map(fn (Account|string $account): string => $account instanceof Account ? (string) $account->id : $account, $roleAccounts),
-        ));
+        return $profiles->activate($profiles->createDraft('Profil uji', '2020-01-01', null, $accounts, $rules));
     }
 
     /**

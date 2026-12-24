@@ -19,6 +19,7 @@ import { Cell } from "@/Components/Table/Table2";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { resolveIcon } from "@/lib/deskIcons";
 import axios from "axios";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { richTextValue } from "@/lib/richText";
 import { useQuery } from "@tanstack/react-query";
@@ -208,7 +209,7 @@ export default function QuickListBlock({
             };
           })
           .catch(() => {
-            toast.error("Gagal memuat data Quick List.");
+            toast.error(t("core.toast.quick_list_failed"));
 
             return { items: [], pageMeta: { total: 0, lastPage: 1 } };
           })
@@ -244,13 +245,15 @@ export default function QuickListBlock({
             {resolveIcon(config.icon)}
           </span>
         )}
-        <span className="font-medium">{config.label || "Quick List"}</span>
+        <span className="font-medium">
+          {defaultLabel(t, config.label) || "Quick List"}
+        </span>
         <BlockDescriptionTooltip description={config.description} />
       </div>
 
       {!modelClass ? (
         <div className="text-sm text-muted-foreground">
-          Belum ada Model dipilih.
+          {t("core.dashboard.quick_list_no_model")}
         </div>
       ) : (
         <>
@@ -288,7 +291,7 @@ export default function QuickListBlock({
                     <td colSpan={visibleColumns.length || 1} className="py-6">
                       <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                         <LoadingIcon className="size-4" />
-                        <span>Memuat data...</span>
+                        <span>{t("core.dashboard.loading_data")}</span>
                       </div>
                     </td>
                   </tr>
@@ -298,7 +301,7 @@ export default function QuickListBlock({
                       colSpan={visibleColumns.length || 1}
                       className="py-6 text-center text-sm text-muted-foreground"
                     >
-                      Tidak ada data.
+                      {t("core.dashboard.no_data")}
                     </td>
                   </tr>
                 ) : (
@@ -363,8 +366,8 @@ export default function QuickListBlock({
           isNew={block.isNew}
           onCancelNew={onDelete}
           validate={(draft) => {
-            if (!draft.label?.trim()) return "Label wajib diisi.";
-            if (!draft.model_class) return "Model wajib dipilih.";
+            if (!draft.label?.trim()) return t("core.dashboard.label_required");
+            if (!draft.model_class) return t("core.dashboard.model_required");
             // Feedback user: kolom & urutan tidak lagi boleh kosong diam-diam
             // (dulu fallback runtime otomatis mengisi bila kosong) — sekarang
             // kolom default (show:true) & sort_by default (created_at)
@@ -372,8 +375,8 @@ export default function QuickListBlock({
             // di QuickListForm), tapi tetap WAJIB tervalidasi supaya model
             // tanpa kolom show:true/created_at memaksa user memilih manual.
             if (!draft.columns?.length)
-              return "Pilih minimal satu kolom untuk ditampilkan.";
-            if (!draft.sort_by) return "Urutkan berdasarkan wajib diisi.";
+              return t("core.dashboard.min_one_column");
+            if (!draft.sort_by) return t("core.dashboard.sort_required");
 
             return null;
           }}
@@ -456,7 +459,10 @@ function QuickListForm({ draft, patchDraft }) {
       </div>
       <div className="flex flex-col gap-1.5">
         <label className="text-sm font-medium">
-          Icon <span className="text-muted-foreground">(opsional)</span>
+          Icon{" "}
+          <span className="text-muted-foreground">
+            {t("core.dashboard.optional")}
+          </span>
         </label>
         <IconPicker
           value={draft.icon}
@@ -465,9 +471,9 @@ function QuickListForm({ draft, patchDraft }) {
       </div>
       <div className="flex flex-col gap-1.5">
         <label className="text-sm font-medium">
-          Deskripsi{" "}
+          {t("core.dashboard.description")}{" "}
           <span className="text-muted-foreground">
-            (opsional, tampil sbg tooltip)
+            {t("core.dashboard.description_hint")}
           </span>
         </label>
         <TiptapEditor
@@ -512,13 +518,15 @@ function QuickListForm({ draft, patchDraft }) {
       {draft.model_class && isLoadingColumns && (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <LoadingIcon className="size-3" />
-          <span>Memuat kolom model...</span>
+          <span>{t("core.dashboard.loading_model_columns")}</span>
         </div>
       )}
 
       {draft.model_class && !isLoadingColumns && columns.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium">Kolom ditampilkan</label>
+          <label className="text-sm font-medium">
+            {t("core.dashboard.visible_columns")}
+          </label>
           <ColumnOrderPicker
             columns={columns}
             value={draft.columns}
@@ -540,28 +548,34 @@ function QuickListForm({ draft, patchDraft }) {
       )}
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium">Urutkan berdasarkan</label>
+        <label className="text-sm font-medium">
+          {t("core.dashboard.sort_by")}
+        </label>
         <Select
           value={draft.sort_by}
           onValueChange={(val) => patchDraft({ sort_by: val })}
           options={columnOptions}
-          placeholder="Urutkan berdasarkan"
+          placeholder={t("core.dashboard.sort_by")}
           disabled={!draft.model_class}
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium">Arah urutan</label>
+        <label className="text-sm font-medium">
+          {t("core.dashboard.sort_direction")}
+        </label>
         <Select
           value={draft.sort_direction ?? "desc"}
           onValueChange={(val) => patchDraft({ sort_direction: val })}
           options={[
-            { value: "asc", label: "Naik" },
-            { value: "desc", label: "Turun" },
+            { value: "asc", label: t("core.dashboard.sort_asc") },
+            { value: "desc", label: t("core.dashboard.sort_desc") },
           ]}
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium">Jumlah per halaman</label>
+        <label className="text-sm font-medium">
+          {t("core.dashboard.per_page")}
+        </label>
         <Input
           type="number"
           min={1}

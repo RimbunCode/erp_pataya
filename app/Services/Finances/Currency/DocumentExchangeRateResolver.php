@@ -41,7 +41,7 @@ final class DocumentExchangeRateResolver {
             // Mata uang dasar belum diatur: perilaku lama (kurs ketikan wajib, tanpa jejak), tidak ada dasar konversi.
             $typed = $this->typed($typedRate);
             if ($typed === null) {
-                throw ValidationException::withMessages(['exchange_rate' => 'Exchange rate is required for non-default currency.']);
+                throw ValidationException::withMessages(['exchange_rate' => __('finances/exchangeRate.errors.required')]);
             }
 
             return ['exchange_rate' => $typed, 'exchange_rate_id' => null, 'exchange_rate_type' => null, 'exchange_rate_date' => null, 'exchange_rate_source' => null];

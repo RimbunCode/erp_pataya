@@ -11,6 +11,8 @@ return [
     'convert_to_customer' => 'Convert to Customer',
     'converted_to'        => 'Converted to customer:',
     'columns'             => [
+        'converted_at'            => 'Converted At',
+        'converted_customer_id'   => 'Converted Customer',
         'company_name'            => 'Company Name',
         'contact_name'            => 'Contact Name',
         'email'                   => 'Email',

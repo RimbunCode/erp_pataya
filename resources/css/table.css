@@ -1,6 +1,9 @@
 @reference "./app.css";
 table.resizeable-table {
   @apply w-full h-full max-w-full grid overflow-auto grid-rows-none  border-collapse;
+  /* Thumb scrollbar global (--input) nyaris tak terlihat, jadi kolom di luar
+     layar terkesan hilang (T-RESP-3). */
+  scrollbar-color: var(--muted-foreground) transparent;
 
   thead,
   tbody,

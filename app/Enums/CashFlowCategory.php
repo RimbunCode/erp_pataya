@@ -5,8 +5,8 @@ namespace App\Enums;
 use App\Services\Report\Finance\StatementSection;
 
 /**
- * Kategori arus kas akun neraca (Finance Fase 5, Task 6.1, Requirement 6.1; D-20). Nilainya selalu diisi pengguna;
- * akun tanpa nilai dianggap belum berkategori.
+ * Kategori arus kas akun neraca (Finance Fase 5, Task 6.1, Requirement 6.1; D-20). Nilainya diisi pengguna, dengan isian
+ * awal akun bawaan dari `AccountSeeder`; akun tanpa nilai dianggap belum berkategori.
  *
  * - Operating: perubahan saldonya masuk perubahan modal kerja pada aktivitas operasi.
  * - Investing / Financing: perubahan saldonya masuk aktivitas investasi / pendanaan.
@@ -23,7 +23,7 @@ enum CashFlowCategory: string {
     case NonCashAdjustment = 'non_cash_adjustment';
     case None              = 'none';
 
-    /** `account_type` yang disarankan (tidak pernah diisi otomatis) berkategori `Cash`. */
+    /** `account_type` yang disarankan berkategori `Cash`. */
     public const SUGGESTED_CASH_ACCOUNT_TYPES = ['cash', 'bank'];
 
     /** @return list<string> */

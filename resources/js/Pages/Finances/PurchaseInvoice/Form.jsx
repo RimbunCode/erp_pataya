@@ -37,6 +37,7 @@ import { usePage } from "@inertiajs/react";
 import { Input } from "@/Components/ui/input";
 import {
   EMPTY_TAX_RULE_VERSIONS,
+  effectiveTaxFilter,
   rulesOf,
   showsDppOf,
   taxesOfRow,
@@ -477,6 +478,11 @@ export default function Form() {
                 }}
                 {...attributes}
                 required={attributes.required && isTaxRequired(dataRow.id)}
+                filters={effectiveTaxFilter(
+                  pageProps.taxRuleVersions,
+                  data.date,
+                  taxesOfRow(dataRow),
+                )}
               />
               <InputError message={taxError} className="px-1 text-xs" />
             </div>
@@ -614,6 +620,11 @@ export default function Form() {
                 ]}
                 fields={[
                   "amount",
+                  "discount_on",
+                  "discount_rate",
+                  "discount_amount",
+                  "exchange_rate",
+                  "external_note",
                   "items.rate",
                   "items.basic_amount",
                   "items.tax_rate",

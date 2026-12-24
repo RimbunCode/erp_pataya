@@ -8,12 +8,14 @@ import {
 } from "@/Components/ui/dialog";
 
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
+import DatetimePicker from "@/Components/DatetimePicker";
 import InputError from "@/Components/InputError";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 import { useForm } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+
+import { formatIsoDate } from "@/lib/utils";
 
 /**
  * Dialog Balik (reverse) jurnal (Requirement 11.2): meminta tanggal dan alasan,
@@ -33,9 +35,16 @@ export default function ReverseJournalDialog({
   journal,
   reversal = {},
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const route = window.route;
   const form = useForm({ date: reversal.default_date ?? "", reason: "" });
+
+  // Jurnal bertanggal masa depan (mis. revaluasi): tanggal terawal lebih besar dari terlambat yang diizinkan, jadi belum
+  // bisa dibalik sampai tanggal jurnalnya tiba (V-22).
+  const windowEmpty =
+    !!reversal.min_date &&
+    !!reversal.max_date &&
+    reversal.min_date > reversal.max_date;
 
   const submit = (event) => {
     event.preventDefault();
@@ -62,15 +71,23 @@ export default function ReverseJournalDialog({
             <Label htmlFor="journal-reverse-date">
               {t("finances.journal.reverse.date")}
             </Label>
-            <Input
+            <DatetimePicker
               id="journal-reverse-date"
               type="date"
               min={reversal.min_date}
               max={reversal.max_date}
+              disabled={windowEmpty}
               value={form.data.date}
-              onChange={(event) => form.setData("date", event.target.value)}
+              onValueChange={(value) => form.setData("date", value ?? "")}
             />
             <InputError message={form.errors.date} />
+            {windowEmpty && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("finances.journal.reverse.window_empty", {
+                  date: formatIsoDate(reversal.min_date, currentLocale?.()),
+                })}
+              </p>
+            )}
           </div>
 
           <div className="grid gap-2">
@@ -99,7 +116,9 @@ export default function ReverseJournalDialog({
             </Button>
             <Button
               type="submit"
-              disabled={form.processing || form.data.reason.trim() === ""}
+              disabled={
+                form.processing || windowEmpty || form.data.reason.trim() === ""
+              }
             >
               {t("finances.journal.reverse.submit")}
             </Button>

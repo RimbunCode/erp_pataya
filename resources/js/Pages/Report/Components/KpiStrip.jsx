@@ -1,15 +1,21 @@
 import { usePage } from "@inertiajs/react";
 
+import { formatNumber as formatCount } from "@/Components/NumberInput/formatNumber";
+import { parseNumberFormat } from "@/Components/NumberInput/parseNumberFormat";
 import { formatNumber } from "@/lib/numberFormat";
 
 import { formatAmount } from "./formatAmount";
 
 // `amount` = uang laporan keuangan dari string desimal server (tanpa lewat Number).
 function formatValue(item, numberFormat) {
+  // Jumlah (bukan uang): pemisah ikut format perusahaan, tanpa desimal paksaan.
   if (item.type === "number") {
-    return new Intl.NumberFormat(undefined, {
-      maximumFractionDigits: 2,
-    }).format(item.value);
+    const { groupSeparator, decimalSeparator } =
+      parseNumberFormat(numberFormat);
+    return formatCount(Math.round(Number(item.value) * 100) / 100, {
+      groupSeparator,
+      decimalSeparator,
+    });
   }
   if (item.type === "amount") {
     return formatAmount(item.value, numberFormat);

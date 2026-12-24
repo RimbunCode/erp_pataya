@@ -48,10 +48,12 @@ import LoadingIcon from "../LoadingIcon";
 import NoDataImg from "./NoDataImg";
 import { TZDate } from "@date-fns/tz";
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { parseNumberFormat } from "@/Components/NumberInput/parseNumberFormat";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
 import { format } from "date-fns";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import useDynamicRefs from "@/Hooks/useDynamicRefs";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import SemanticTemplate from "@/Components/SemanticTemplate/SemanticTemplate";
 import TemplateChips from "@/Components/SemanticTemplate/tags/TemplateChips";
@@ -69,7 +71,14 @@ const MIN_COLUMN_WIDTH = 120;
 // di-wrap -- format angka/tanggal jadi ganjil kalau kepotong ke baris baru
 // di tengah token, jadi tetap sebaris + potong (`!important`, lihat komentar
 // table.css: selector gabungan lebih spesifik drpd utility polos).
-const NOWRAP_CELL_TYPES = ["number", "currency", "date", "time", "datetime"];
+const NOWRAP_CELL_TYPES = [
+  "numeric",
+  "number",
+  "currency",
+  "date",
+  "time",
+  "datetime",
+];
 /**
  * Kolom `relations` ditampilkan sebagai chip hanya bila developer opt-in lewat
  * `max` (angka, termasuk 0 = semua) atau `template`.
@@ -325,9 +334,22 @@ export const Cell = memo(
             ? t(`${valueTrans}.${value?.toString()}`)
             : parse
               ? (parse[value?.toString()] ?? "")
-              : value
+              : colProps.defaultLabel
+                ? defaultLabel(t, value)
+                : value
           : "";
         break;
+      case "numeric": {
+        // Kuantitas, kurs, tarif: pemisah mengikuti pengaturan perusahaan, desimal apa adanya (10 tetap 10, kurs tidak dibulatkan).
+        const { groupSeparator, decimalSeparator } = parseNumberFormat(
+          colProps?.numberFormat ??
+            preferences?.default_number_format ??
+            "#,###.##",
+        );
+        const plain = formatNumber(value, { groupSeparator, decimalSeparator });
+        valueCell = plain === "" ? value : plain;
+        break;
+      }
       case "number":
       case "currency": {
         if (value == null || value === "") {

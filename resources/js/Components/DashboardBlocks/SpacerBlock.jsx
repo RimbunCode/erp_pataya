@@ -12,6 +12,7 @@ import {
 import BlockEditDialog from "@/Components/DashboardBlocks/BlockEditDialog";
 import Select from "@/Components/Select";
 import { cn } from "@/lib/utils";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: ukuran Spacer/Divider bertingkat (xs..xl, default md) —
 // BUKAN px bebas (lebih gampang dipilih, konsisten "spacing scale" ala
@@ -31,10 +32,10 @@ const SIZE_OPTIONS = [
 // direpresentasikan sbg solid dgn border-width lebih besar (lihat
 // LINE_WIDTH_PX di render, dipetakan dari value yg sama ini).
 const LINE_STYLE_OPTIONS = [
-  { value: "solid", label: "Solid (garis lurus)" },
-  { value: "dashed", label: "Putus-putus" },
-  { value: "dotted", label: "Titik-titik" },
-  { value: "thick", label: "Tebal" },
+  { value: "solid", labelKey: "core.dashboard.line_solid" },
+  { value: "dashed", labelKey: "core.dashboard.line_dashed" },
+  { value: "dotted", labelKey: "core.dashboard.line_dotted" },
+  { value: "thick", labelKey: "core.dashboard.line_thick" },
 ];
 
 const LINE_WIDTH_PX = { thick: 4 };
@@ -43,9 +44,21 @@ const LINE_WIDTH_PX = { thick: 4 };
 // spacer polos tidak punya elemen visual untuk diposisikan. Toggle
 // icon-only (bukan Select) dengan tooltip label, pola sama LinkPicker.
 const POSITION_OPTIONS = [
-  { value: "top", label: "Atas", icon: AlignVerticalJustifyStart },
-  { value: "center", label: "Tengah", icon: AlignVerticalJustifyCenter },
-  { value: "bottom", label: "Bawah", icon: AlignVerticalJustifyEnd },
+  {
+    value: "top",
+    labelKey: "core.dashboard.position_top",
+    icon: AlignVerticalJustifyStart,
+  },
+  {
+    value: "center",
+    labelKey: "core.dashboard.position_center",
+    icon: AlignVerticalJustifyCenter,
+  },
+  {
+    value: "bottom",
+    labelKey: "core.dashboard.position_bottom",
+    icon: AlignVerticalJustifyEnd,
+  },
 ];
 
 function defaultSpacerConfig(config) {
@@ -58,6 +71,7 @@ function defaultSpacerConfig(config) {
 }
 
 function PositionToggle({ value, onChange }) {
+  const { t } = useLaravelReactI18n();
   return (
     <div className="flex gap-1">
       {POSITION_OPTIONS.map((opt) => (
@@ -66,7 +80,7 @@ function PositionToggle({ value, onChange }) {
             <button
               type="button"
               onClick={() => onChange(opt.value)}
-              aria-label={opt.label}
+              aria-label={t(opt.labelKey)}
               className={cn(
                 "inline-flex size-8 items-center justify-center rounded-md border",
                 value === opt.value
@@ -77,7 +91,7 @@ function PositionToggle({ value, onChange }) {
               <opt.icon className="size-4" />
             </button>
           </TooltipTrigger>
-          <TooltipContent>{opt.label}</TooltipContent>
+          <TooltipContent>{t(opt.labelKey)}</TooltipContent>
         </Tooltip>
       ))}
     </div>
@@ -97,6 +111,7 @@ export default function SpacerBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   const { variant, size, lineStyle, position } = defaultSpacerConfig(
     block.config,
   );
@@ -152,18 +167,28 @@ export default function SpacerBlock({
           renderForm={(draft, patchDraft) => (
             <>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">Tipe</label>
+                <label className="text-sm font-medium">
+                  {t("core.dashboard.spacer_type")}
+                </label>
                 <Select
                   value={draft.variant ?? "spacer"}
                   onValueChange={(val) => patchDraft({ variant: val })}
                   options={[
-                    { value: "spacer", label: "Spacer (jarak kosong)" },
-                    { value: "divider", label: "Divider (garis pembatas)" },
+                    {
+                      value: "spacer",
+                      label: t("core.dashboard.spacer_blank"),
+                    },
+                    {
+                      value: "divider",
+                      label: t("core.dashboard.spacer_divider"),
+                    },
                   ]}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">Ukuran</label>
+                <label className="text-sm font-medium">
+                  {t("core.dashboard.spacer_size")}
+                </label>
                 <Select
                   value={draft.size ?? "md"}
                   onValueChange={(val) => patchDraft({ size: val })}
@@ -173,15 +198,22 @@ export default function SpacerBlock({
               {draft.variant === "divider" && (
                 <>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-medium">Style Garis</label>
+                    <label className="text-sm font-medium">
+                      {t("core.dashboard.line_style")}
+                    </label>
                     <Select
                       value={draft.lineStyle ?? "solid"}
                       onValueChange={(val) => patchDraft({ lineStyle: val })}
-                      options={LINE_STYLE_OPTIONS}
+                      options={LINE_STYLE_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: t(opt.labelKey),
+                      }))}
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-medium">Posisi</label>
+                    <label className="text-sm font-medium">
+                      {t("core.dashboard.position")}
+                    </label>
                     <PositionToggle
                       value={draft.position ?? "center"}
                       onChange={(val) => patchDraft({ position: val })}

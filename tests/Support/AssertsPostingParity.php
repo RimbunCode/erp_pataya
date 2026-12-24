@@ -46,7 +46,13 @@ trait AssertsPostingParity {
     protected function activateParityProfile(array $roleAccounts): PostingProfile {
         $profiles = app(PostingProfileService::class);
 
-        return $profiles->activate($profiles->createDraft('Profil parity', '2020-01-01', null, array_map(fn (Account $account): string => (string) $account->id, $roleAccounts)));
+        $accounts = array_map(fn (Account $account): string => (string) $account->id, $roleAccounts);
+        // Aktivasi menuntut barang non-stok tidak memakai akun barang diterima.
+        $rules = isset($accounts['expense'], $accounts['stock_received_but_not_billed'])
+            ? [['role' => 'expense', 'account_id' => $this->makeAccount('1110', 'Aset Tetap', 'asset')->id, 'is_stock_item' => false]]
+            : [];
+
+        return $profiles->activate($profiles->createDraft('Profil parity', '2020-01-01', null, $accounts, $rules));
     }
 
     /**

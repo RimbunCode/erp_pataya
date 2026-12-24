@@ -7,6 +7,16 @@ use App\Models\Finances\Account;
 use Illuminate\Database\Seeder;
 
 class AccountSeeder extends Seeder {
+    /** Kategori arus kas akun neraca bawaan (metode tidak langsung; praktik umum, pemilik produk 24 Desember 2026). */
+    private const array CASH_FLOW_CATEGORIES = [
+        'cash'                => ['1211', '1212', '1221'],
+        'operating'           => ['1231', '1241', '1251.1', '1260', '1271', '1272', '1280', '1290', '2211', '2212', '2214', '2221', '2230', '2240', '2250', '2310', '2320', '2330', '2350'],
+        'non_cash_adjustment' => ['1120'],
+        // Surplus revaluasi selalu berpasangan dengan nilai aset tetap, jadi keduanya saling meniadakan di investasi.
+        'investing' => ['1110', '1130', '3300'],
+        'financing' => ['2111', '3110', '3120', '3210', '3220'],
+    ];
+
     /**
      * Seeder "buat bila belum ada": akun yang sudah ada (termasuk yang dihapus lunak) tidak pernah diubah, sehingga nama,
      * tipe, induk, dan saldo normal hasil penyesuaian admin tetap. Akun yang sudah ada tetap dipakai sebagai induk untuk
@@ -84,6 +94,11 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '1120',
                                 'account_type'   => 'accumulated_depreciation',
                             ],
+                            [
+                                'account_name'   => 'Aset Dalam Penyelesaian',
+                                'account_number' => '1130',
+                                'account_type'   => 'capital_work_in_progress',
+                            ],
                         ],
                     ],
                     [
@@ -101,6 +116,11 @@ class AccountSeeder extends Seeder {
                                         'account_number' => '1211',
                                         'account_type'   => 'cash',
                                         'currency_code'  => 'IDR',
+                                    ],
+                                    [
+                                        'account_name'   => 'Kas Kecil',
+                                        'account_number' => '1212',
+                                        'account_type'   => 'cash',
                                     ],
                                 ],
                             ],
@@ -159,6 +179,38 @@ class AccountSeeder extends Seeder {
                                     ],
                                 ],
                             ],
+                            [
+                                'account_name'   => 'Uang Muka Pemasok',
+                                'account_number' => '1260',
+                                'account_type'   => 'current_asset',
+                            ],
+                            [
+                                'account_name'   => 'Pajak Dibayar di Muka',
+                                'account_number' => '1270',
+                                'is_group'       => true,
+                                'children'       => [
+                                    [
+                                        'account_name'   => 'PPN Masukan',
+                                        'account_number' => '1271',
+                                        'account_type'   => 'tax',
+                                    ],
+                                    [
+                                        'account_name'   => 'PPh Dibayar di Muka',
+                                        'account_number' => '1272',
+                                        'account_type'   => 'tax',
+                                    ],
+                                ],
+                            ],
+                            [
+                                'account_name'   => 'Biaya Dibayar di Muka',
+                                'account_number' => '1280',
+                                'account_type'   => 'current_asset',
+                            ],
+                            [
+                                'account_name'   => 'Akun Penampung Sementara',
+                                'account_number' => '1290',
+                                'account_type'   => 'temporary',
+                            ],
                         ],
                     ],
                 ],
@@ -180,6 +232,13 @@ class AccountSeeder extends Seeder {
                                 'account_name'   => 'Hutang pada Bank',
                                 'is_group'       => true,
                                 'account_number' => '2110',
+                                'children'       => [
+                                    [
+                                        'account_name'   => 'Hutang Bank',
+                                        'account_number' => '2111',
+                                        'account_type'   => 'liability',
+                                    ],
+                                ],
                             ],
                         ],
                     ],
@@ -231,6 +290,11 @@ class AccountSeeder extends Seeder {
                                 'account_name'   => 'Uang Muka Pelanggan',
                                 'account_number' => '2240',
                             ],
+                            [
+                                'account_name'   => 'Hutang Gaji',
+                                'account_number' => '2250',
+                                'account_type'   => 'current_liability',
+                            ],
                         ],
                     ],
                     [
@@ -239,8 +303,23 @@ class AccountSeeder extends Seeder {
                         'is_group'       => true,
                         'children'       => [
                             [
-                                'account_name'   => 'VAT',
+                                'account_name'   => 'PPN Keluaran',
                                 'account_number' => '2310',
+                                'account_type'   => 'tax',
+                            ],
+                            [
+                                'account_name'   => 'Hutang PPh 21',
+                                'account_number' => '2320',
+                                'account_type'   => 'tax',
+                            ],
+                            [
+                                'account_name'   => 'Hutang PPh Potong/Pungut',
+                                'account_number' => '2330',
+                                'account_type'   => 'tax',
+                            ],
+                            [
+                                'account_name'   => 'Hutang PPh Badan',
+                                'account_number' => '2350',
                                 'account_type'   => 'tax',
                             ],
                         ],
@@ -265,12 +344,28 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '3110',
                                 'account_type'   => 'stock',
                             ],
+                            [
+                                'account_name'   => 'Modal Disetor',
+                                'account_number' => '3120',
+                                'account_type'   => 'equity',
+                            ],
                         ],
                     ],
                     [
                         'account_name'   => 'Laba',
                         'account_number' => '3200',
                         'is_group'       => true,
+                        'children'       => [
+                            [
+                                'account_name'   => 'Laba Ditahan',
+                                'account_number' => '3210',
+                            ],
+                            [
+                                'account_name'   => 'Dividen dan Prive',
+                                'account_number' => '3220',
+                                'account_type'   => 'equity',
+                            ],
+                        ],
                     ],
                     [
                         'account_name'   => 'Surplus Revaluasi Aset',
@@ -306,6 +401,16 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '4130',
                                 'account_type'   => 'discount',
                             ],
+                            [
+                                'account_name'   => 'Pendapatan Jasa',
+                                'account_number' => '4140',
+                                'account_type'   => 'direct_income',
+                            ],
+                            [
+                                'account_name'   => 'Pendapatan Sewa',
+                                'account_number' => '4150',
+                                'account_type'   => 'direct_income',
+                            ],
                         ],
                     ],
                     [
@@ -332,6 +437,21 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '4310',
                                 'account_type'   => 'income_account',
                             ],
+                            [
+                                'account_name'   => 'Untung Selisih Kurs',
+                                'account_number' => '4320',
+                                'account_type'   => 'indirect_income',
+                            ],
+                            [
+                                'account_name'   => 'Untung Selisih Kurs Belum Terealisasi',
+                                'account_number' => '4330',
+                                'account_type'   => 'indirect_income',
+                            ],
+                            [
+                                'account_name'   => 'Pendapatan Bunga',
+                                'account_number' => '4340',
+                                'account_type'   => 'indirect_income',
+                            ],
                         ],
                     ],
                 ],
@@ -354,6 +474,16 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '5110',
                                 'account_type'   => 'stock_adjustment',
                             ],
+                            [
+                                'account_name'   => 'Beban Pemasaran dan Iklan',
+                                'account_number' => '5120',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Pengiriman',
+                                'account_number' => '5130',
+                                'account_type'   => 'indirect_expense',
+                            ],
                         ],
                     ],
                     [
@@ -365,6 +495,41 @@ class AccountSeeder extends Seeder {
                                 'account_name'   => 'Beban Penyusutan',
                                 'account_number' => '5210',
                                 'account_type'   => 'depreciation',
+                            ],
+                            [
+                                'account_name'   => 'Beban Gaji dan Tunjangan',
+                                'account_number' => '5220',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Sewa',
+                                'account_number' => '5230',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Listrik, Air, dan Telekomunikasi',
+                                'account_number' => '5240',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Umum dan Administrasi',
+                                'account_number' => '5250',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Perawatan dan Perbaikan',
+                                'account_number' => '5260',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Jasa Pihak Ketiga',
+                                'account_number' => '5270',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Perjalanan Dinas',
+                                'account_number' => '5280',
+                                'account_type'   => 'indirect_expense',
                             ],
                         ],
                     ],
@@ -383,12 +548,63 @@ class AccountSeeder extends Seeder {
                                 'account_number' => '5320',
                                 'account_type'   => 'expense_account',
                             ],
+                            [
+                                'account_name'   => 'Rugi Selisih Kurs Belum Terealisasi',
+                                'account_number' => '5330',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Selisih Pembayaran',
+                                'account_number' => '5340',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Bunga',
+                                'account_number' => '5350',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Beban Administrasi Bank',
+                                'account_number' => '5360',
+                                'account_type'   => 'indirect_expense',
+                            ],
+                            [
+                                'account_name'   => 'Pembulatan',
+                                'account_number' => '5370',
+                                'account_type'   => 'round_off',
+                            ],
+                        ],
+                    ],
+                    [
+                        'account_name'   => 'Beban Pajak',
+                        'account_number' => '5400',
+                        'is_group'       => true,
+                        'children'       => [
+                            [
+                                'account_name'   => 'Beban Pajak Penghasilan',
+                                'account_number' => '5410',
+                                'account_type'   => 'indirect_expense',
+                            ],
                         ],
                     ],
                 ],
             ],
         ];
         $this->createAccounts($accounts);
+        $this->fillCashFlowCategories();
+    }
 
+    /** Hanya selama belum ada satu akun pun berkategori: sesudah itu pilihan pengguna tidak pernah diubah atau dilengkapi. */
+    private function fillCashFlowCategories(): void {
+        if (Account::withTrashed()->whereNotNull('cash_flow_category')->exists()) {
+            return;
+        }
+        foreach (self::CASH_FLOW_CATEGORIES as $category => $numbers) {
+            Account::query()
+                ->whereIn('account_number', $numbers)
+                ->where('report_type', 'balance_sheet')
+                ->where('is_group', false)
+                ->update(['cash_flow_category' => $category]);
+        }
     }
 }

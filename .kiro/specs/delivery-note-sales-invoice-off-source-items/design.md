@@ -39,7 +39,7 @@ Satu spec untuk DN dan SI; urutan pengerjaan DN dulu, lalu SI.
 `DeliveryNoteRequest` (satu `items[]`):
 - Tiap baris tepat satu sumber: `referenceable_id` (+ `referenceable_type` SalesOrderItem/InternalOrderItem), `item.id` (ItemVariant), atau `asset.id`; prioritas baris SO > item > asset.
 - Baris SO: aturan sekarang (`source_warehouse`, `unit`, `quantity`, batas consumed item, rentable bila asset dari SO).
-- Baris `item.id`: `source_warehouse.id`, `unit.id`, `quantity` min 1 wajib; tanpa batas atas dari SO.
+- Baris `item.id`: `source_warehouse.id`, `unit.id`, `quantity` lebih dari 0 wajib (boleh pecahan; keputusan pemilik produk 24 Desember 2026, QA T-INV-6: kuantitas seperti 0,5 kg harus bisa dicatat); tanpa batas atas dari SO.
 - Baris `asset.id`: `quantity` min 1; `unit` dan `source_warehouse` tidak boleh ada; tidak wajib rentable.
 - Retur (`return_against`): baris `asset.id` bebas ditolak.
 - Header SO/IO tetap wajib.

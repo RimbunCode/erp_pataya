@@ -1,5 +1,6 @@
 import { usePage } from "@inertiajs/react";
 import axios from "axios";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useState } from "react";
 
 import ConsistencyWarning from "./ConsistencyWarning";
@@ -17,6 +18,7 @@ export default function ReportLayout({
   filters = null,
   chart = null,
 }) {
+  const { t } = useLaravelReactI18n();
   const page = usePage();
   const { report, canRecount = false } = page.props;
   const [recounted, setRecounted] = useState(null);
@@ -66,13 +68,13 @@ export default function ReportLayout({
           href={exportUrl("pdf")}
           className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
         >
-          Unduh PDF
+          {t("report.page.download_pdf")}
         </a>
         <a
           href={exportUrl("csv")}
           className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
         >
-          Unduh CSV
+          {t("report.page.download_csv")}
         </a>
       </div>
       <KpiStrip items={kpiItems} />

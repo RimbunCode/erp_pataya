@@ -66,7 +66,33 @@ class AssetController extends Controller {
 
                 return $asset;
             },
+            'depreciationSchedules' => fn () => $this->depreciationSchedules($asset),
         ]);
+    }
+
+    /**
+     * Jadwal penyusutan baca-saja untuk rincian aset (tanpa detail galat posting).
+     *
+     * @return list<array{id: string, schedule_date: string, depreciation_amount: float, accumulated: float, status: ?string}>
+     */
+    private function depreciationSchedules(Asset $asset): array {
+        return $asset->depreciationSchedules()
+            ->with('glPostingStatus:id,referenceable_type,referenceable_id,status')
+            ->orderBy('schedule_date')
+            ->get()
+            ->map(function ($schedule) {
+                $status = $schedule->glPostingStatus?->status;
+
+                return [
+                    'id'                  => $schedule->id,
+                    'schedule_date'       => $schedule->schedule_date->toDateString(),
+                    'depreciation_amount' => (float) $schedule->depreciation_amount,
+                    // Tersimpan oleh generator jadwal; sudah termasuk akumulasi awal.
+                    'accumulated' => (float) $schedule->accumulated_depreciation_amount,
+                    'status'      => $status instanceof \BackedEnum ? $status->value : $status,
+                ];
+            })
+            ->all();
     }
 
     public function update(AssetRequest $request, Asset $asset) {

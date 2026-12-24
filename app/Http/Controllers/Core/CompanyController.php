@@ -8,6 +8,7 @@ use App\Models\Core\CoreSetting;
 use App\Models\Core\Country;
 use App\Models\Core\Currency;
 use App\Models\Core\File;
+use App\Rules\PhoneNumber;
 use App\Services\Core\Setting\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,6 +64,9 @@ class CompanyController extends Controller {
     }
 
     public function update(Request $request, SettingsService $settings): RedirectResponse {
+        // Format telepon diperiksa di sini; aturan lain ada di `CoreSetting::rules()` (T-SETTINGS-1).
+        $request->validate(['phone' => ['nullable', 'string', new PhoneNumber]]);
+
         DB::transaction(function () use ($request, $settings): void {
             // Logo hanya lewat endpoint unggah/hapus; id berkas sembarang tidak boleh
             // masuk dari update umum karena logo disajikan publik oleh /company-logo.

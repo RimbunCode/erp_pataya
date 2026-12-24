@@ -18,25 +18,25 @@ class SignatureProcessingException extends \RuntimeException {
     }
 
     public static function unreadableImage(): self {
-        $key = 'user.signature.errors.unreadable_image';
+        $key = 'user/signature.errors.unreadable_image';
 
         return new self(__($key), $key);
     }
 
     public static function unsupportedFormat(): self {
-        $key = 'user.signature.errors.unsupported_format';
+        $key = 'user/signature.errors.unsupported_format';
 
         return new self(__($key), $key);
     }
 
     public static function noSignatureDetected(): self {
-        $key = 'user.signature.errors.no_signature_detected';
+        $key = 'user/signature.errors.no_signature_detected';
 
         return new self(__($key), $key);
     }
 
     public static function imageTooDark(): self {
-        $key = 'user.signature.errors.image_too_dark';
+        $key = 'user/signature.errors.image_too_dark';
 
         return new self(__($key), $key);
     }

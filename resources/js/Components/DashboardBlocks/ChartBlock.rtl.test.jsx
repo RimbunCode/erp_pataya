@@ -71,6 +71,8 @@ window.route = (name, id) => (id !== undefined ? `${name}/${id}` : name);
 
 import ChartBlock from "./ChartBlock";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const noop = () => {};
 
 describe("ChartBlock", () => {

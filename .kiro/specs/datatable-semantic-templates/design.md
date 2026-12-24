@@ -318,7 +318,7 @@ export default memo(function SemanticTemplate({ template, row, column, context =
 - **LinkModel** (`LinkModel.jsx:870`, `GroupedOptions.jsx:139`, `SourceSection.jsx:211`): `dangerouslySetInnerHTML={{ __html: convertTemplateLink(opt, search) }}` → `<SemanticTemplate template={opt.templateLink} row={opt} context="option" search={search} />`.
 - **Filter klien LinkModel** (`LinkModel.jsx:563`): `convertTemplateLink(opt, "", true)` → `templateToText(opt.templateLink, opt)` (teks terlihat, tanpa `<title>`).
 - **Teks input terpilih**: tetap `convertTemplateLink(value)` (Req 14.2).
-- **`DataTable2.jsx`**: `mobileItem(row)` → `templateItem?.(...) ?? (mobileTemplate ? <SemanticTemplate template={mobileTemplate} row={row} context="mobile" /> : null)`.
+- **`DataTable2.jsx`**: `mobileItem(row)` → `templateItem?.(...) ?? (mobileTemplate ? <SemanticTemplate template={mobileTemplate} row={row} context="mobile" /> : null)`. Diubah 23 Desember 2026 (temuan QA T-RESP-1): tanpa keduanya, kartu dibuat dari kolom yang tampil (kolom tautan sebagai judul), bukan `null`, agar daftar mobile tidak kosong.
 - **`operators.js`**: kolom dengan `searchVia === "dependsOn"` → `{ matches, "!matches" } + UNIVERSAL`; `searchVia === "expression" | "single"` → operator `number`; `relations` + `matches`/`!matches` (input teks). Kolom `attribute` tanpa `searchVia` tetap `{}`.
 
 ## Data Models

@@ -100,7 +100,7 @@ class AccountSeederClassificationAuditTest extends TestCase {
         $parents = $this->accounts->pluck('parent_id')->filter()->unique()->all();
         $empty   = $this->accounts->filter(fn (object $account) => (bool) $account->is_group && ! \in_array($account->id, $parents, true));
 
-        $this->assertEqualsCanonicalizing(['2110', '3200'], $empty->keys()->map(fn ($number) => (string) $number)->all(), 'Grup tanpa akun daun.');
+        $this->assertSame([], $empty->keys()->all(), 'Grup tanpa akun daun.');
         $this->assertSame(['equity', 'stock'], [$this->accounts['3110']->root_type, $this->accounts['3110']->account_type]);
         $this->assertSame('payable', $this->accounts['2230']->account_type, 'Hutang Pajak bertipe utang usaha.');
         $this->assertSame(['asset', 'debit'], [$this->accounts['1120']->root_type, $this->accounts['1120']->balance_type]);

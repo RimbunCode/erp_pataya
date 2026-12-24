@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 import ColorInput from "./ColorInput";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 describe("ColorInput", () => {
   it("render tanpa crash: textbox menampilkan value dan placeholder diteruskan", () => {
     render(

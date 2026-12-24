@@ -1474,11 +1474,12 @@ class ModelController extends Controller {
      * sasaran; hanya kolom yang aman dikirim. Model sensitif (buku besar, jurnal, saldo akun, baris laporan, alokasi
      * pembayaran, kurs, konfigurasi posting, versi aturan pajak, catatan parity) memilih ikut serta lewat
      * `lookupRequiresSelectPermission()` agar lookup tanpa izin ditolak 403. Model anak tanpa entri izin sendiri
-     * mengikuti izin model induk lewat `lookupPermissionModel()` (lihat `LookupGuard::allows`).
+     * mengikuti izin model induk lewat `lookupPermissionModel()` (lihat `LookupGuard::allows`). Pengguna, Pemasok, dan Cabang
+     * juga dijaga (keputusan pemilik produk 21 Desember 2026, lihat `LookupGuard::PICKER_CONSUMERS`).
      */
     private function enforceSelectForGuardedLookup(Request $request, string $model): void {
         $this->rejectLogModel($model);
-        if (! \class_exists($model) || ! \method_exists($model, 'lookupRequiresSelectPermission') || ! $model::lookupRequiresSelectPermission()) {
+        if (! LookupGuard::isPicker($model) && (! \class_exists($model) || ! \method_exists($model, 'lookupRequiresSelectPermission') || ! $model::lookupRequiresSelectPermission())) {
             return;
         }
 
@@ -1489,7 +1490,7 @@ class ModelController extends Controller {
      * `model.datatable` mengirim semua kolom tampil tanpa penyaringan kolom lookup, jadi SEMUA model (data keuangan,
      * sumber laporan, maupun model non-keuangan) wajib izin `select` penuh: macro `dataTable` di sini tidak menerapkan
      * batas `only_creator`. Keputusan pemilik produk 11 Desember 2026 (butir E(2)): hanya endpoint ini yang diketatkan;
-     * `model` dan `model.selectData` tetap opt-in (Q-P2-17). Frontend tidak memakai endpoint ini.
+     * `model` dan `model.selectData` tetap opt-in (Q-P2-17, kecuali Pengguna, Pemasok, dan Cabang). Frontend tidak memakai endpoint ini.
      */
     private function enforceSelectForDataTable(Request $request, string $model): void {
         $permissionModel = \method_exists($model, 'lookupPermissionModel') ? $model::lookupPermissionModel() : $model;

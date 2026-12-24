@@ -7,6 +7,7 @@ use App\Models\Model;
 use App\Services\Core\Setting\SettingsService;
 use App\Traits\DataTable;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -72,9 +73,11 @@ class FormatingSeries extends Model {
 
     protected array $configColumns = [
         'name' => [
-            'isLink' => true,
-            'show'   => true,
-            'order'  => 0,
+            // Nama bawaan diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'isLink'       => true,
+            'show'         => true,
+            'order'        => 0,
         ],
         'format' => [
             'show'  => true,
@@ -228,7 +231,7 @@ class FormatingSeries extends Model {
 
         // Counter dibaca-diubah-ditulis: tanpa kunci baris, dua proses
         // bersamaan membaca angka yang sama dan menghasilkan kode ganda.
-        return DB::transaction(function () use ($model, $data, $isDraft): string {
+        return static::withCurrentRead(fn (): string => DB::transaction(function () use ($model, $data, $isDraft): string {
             $ref           = FormatingSeries::where('model', $model)->lockForUpdate()->first();
             $codeRelations = [];
             $keyFormat     = $ref->getKeyLogs($codeRelations);
@@ -335,6 +338,27 @@ class FormatingSeries extends Model {
             $ref->save();
 
             return $result;
-        });
+        }));
+    }
+
+    /**
+     * MariaDB 11.6+ menyalakan `innodb_snapshot_isolation`: locking read atas baris yang di-commit proses lain sesudah
+     * snapshot transaksi pemanggil gagal dengan galat 1020, dan retry di sini tidak menolong karena snapshot-nya milik
+     * transaksi luar. Counter seri harus dibaca versi terbaru, jadi mode itu dimatikan selama baca-tulis counter saja
+     * (QA V-27). Database tanpa variabel itu tidak tersentuh.
+     */
+    private static function withCurrentRead(Closure $callback): mixed {
+        $connection = DB::connection();
+        if (! \in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)
+            || ($connection->selectOne("SHOW SESSION VARIABLES LIKE 'innodb_snapshot_isolation'", [], false)?->Value ?? null) !== 'ON') {
+            return $callback();
+        }
+
+        $connection->statement('SET SESSION innodb_snapshot_isolation = OFF');
+        try {
+            return $callback();
+        } finally {
+            $connection->statement('SET SESSION innodb_snapshot_isolation = ON');
+        }
     }
 }

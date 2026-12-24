@@ -44,6 +44,8 @@ vi.mock("@dnd-kit/core", async () => {
 
 import DashboardCanvas from "./DashboardCanvas";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const makeBlock = (overrides = {}) => ({
   ref: "b",
   type: "text",

@@ -127,7 +127,7 @@ class EmailTemplateController extends Controller {
     public function testSend(EmailTemplate $emailTemplate) {
         if (! $emailTemplate->model) {
             return back()->with('alert', [
-                'message' => __('core.emailTemplate.testSend.noModel'),
+                'message' => __('core/emailTemplate.testSend.noModel'),
             ]);
         }
 
@@ -136,7 +136,7 @@ class EmailTemplateController extends Controller {
 
         if (! $doc) {
             return back()->with('alert', [
-                'message' => __('core.emailTemplate.testSend.noExampleData'),
+                'message' => __('core/emailTemplate.testSend.noExampleData'),
             ]);
         }
 
@@ -149,10 +149,10 @@ class EmailTemplateController extends Controller {
             );
         } catch (Throwable $e) {
             return back()->with('alert', [
-                'message' => __('core.emailTemplate.testSend.failed'),
+                'message' => __('core/emailTemplate.testSend.failed'),
             ]);
         }
 
-        return back()->with('success', __('core.emailTemplate.testSend.success'));
+        return back()->with('success', __('core/emailTemplate.testSend.success'));
     }
 }

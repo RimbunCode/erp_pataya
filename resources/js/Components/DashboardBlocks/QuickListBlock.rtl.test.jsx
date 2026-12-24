@@ -29,9 +29,7 @@ vi.mock("@/Hooks/usePermission", () => ({
   default: () => ({ can: usePermissionCanMock }),
 }));
 
-vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: (key) => key }),
-}));
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();

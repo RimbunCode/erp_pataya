@@ -2,7 +2,12 @@ import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 import React, { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { calculateArray, generateRandom } from "@/lib/utils";
-import { EMPTY_TAX_RULE_VERSIONS, rulesOf, taxesOfRow } from "@/lib/taxRules";
+import {
+  EMPTY_TAX_RULE_VERSIONS,
+  effectiveTaxFilter,
+  rulesOf,
+  taxesOfRow,
+} from "@/lib/taxRules";
 import {
   allocationLine,
   previewInvoiceLine,
@@ -664,6 +669,11 @@ export default memo(function Form() {
               readOnly={
                 attributes.readOnly || (dataRow.readOnly && !dataRow.isCustom)
               }
+              filters={effectiveTaxFilter(
+                pageProps.taxRuleVersions,
+                data.date,
+                taxesOfRow(dataRow),
+              )}
             />
             <InputError message={taxError} className="px-1 text-xs" />
           </div>
@@ -864,6 +874,7 @@ export default memo(function Form() {
                   className="text-left"
                   currencyCode={data.currency}
                   enableExchangeRate
+                  exchangeRateDate={data.date}
                   onExchangeRate={(result) => {
                     if (result) {
                       setData("exchange_rate", result.rate);
@@ -964,7 +975,7 @@ export default memo(function Form() {
                   const newItems = prev.items.map((item) => {
                     return {
                       ...item,
-                      source_warehouse: val?.item?.is_stock_item ? val : null,
+                      source_warehouse: item.item?.is_stock_item ? val : null,
                     };
                   });
                   return {

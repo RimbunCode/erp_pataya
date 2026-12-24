@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class Asset extends Model {
@@ -318,6 +319,26 @@ class Asset extends Model {
         return false;
     }
 
+    /**
+     * Ditolak sebelum status berubah bila akun kategori untuk cabang aset belum lengkap; listener posting tetap
+     * melempar bila konfigurasi berubah sesudahnya.
+     *
+     * @throws ValidationException
+     */
+    public function assertCategoryAccounts(string ...$columns): void {
+        $branch = $this->branch();
+        $row    = $this->assetCategory?->accounts()->where('branch_id', $branch?->id)->first();
+
+        foreach ($columns as $column) {
+            if (! $row?->getAttribute($column)) {
+                throw ValidationException::withMessages(['asset' => __('asset/asset.category_account_missing', [
+                    'category' => $this->assetCategory?->category_name ?? '-',
+                    'branch'   => $branch?->name ?? '-',
+                ])]);
+            }
+        }
+    }
+
     // ─── Status operasional — di luar Submitable ───────────────────────────
 
     public function scrap(): void {
@@ -335,6 +356,7 @@ class Asset extends Model {
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id');
         }
 
         DB::transaction(function () use ($disposalDay) {
@@ -409,6 +431,9 @@ class Asset extends Model {
     }
 
     public function removeRentedQuantity(float $quantity): void {
+        if ($quantity > (float) $this->rental_quantity + 0.000001) {
+            throw new LogicException(__('asset/asset.return_exceeds_rented_quantity'));
+        }
         $this->rental_quantity = max(0, (float) $this->rental_quantity - $quantity);
         $this->recomputeQuantityStatus(FormStatus::IN_RENT, FormStatus::PARTIALLY_RENTED, $this->rental_quantity);
         $this->save();

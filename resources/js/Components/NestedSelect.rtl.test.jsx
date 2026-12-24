@@ -120,7 +120,7 @@ describe("NestedSelect", () => {
 
     await user.click(screen.getByRole("button"));
     const chevronButton = await screen.findByLabelText(
-      "Lihat kolom di dalam Lazy Node",
+      'TR:core.form.view_columns_in:{"label":"Lazy Node"}',
     );
     await user.click(chevronButton);
 

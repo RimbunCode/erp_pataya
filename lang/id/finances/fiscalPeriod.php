@@ -47,10 +47,11 @@ return [
     ],
     'period_close_link' => 'Buka halaman Tutup Periode',
     'generate'          => [
-        'title'   => 'Buat Tahun Fiskal',
-        'year'    => 'Tahun Kalender',
-        'submit'  => 'Buat',
-        'success' => 'Tahun fiskal :year (12 periode bulanan) siap.',
+        'title'          => 'Buat Tahun Fiskal',
+        'year'           => 'Tahun Kalender',
+        'submit'         => 'Buat',
+        'success'        => 'Tahun fiskal :year (12 periode bulanan) siap.',
+        'already_exists' => 'Tahun fiskal :year sudah ada lengkap; tidak ada yang dibuat.',
     ],
     'actions' => [
         'close' => 'Soft Close',

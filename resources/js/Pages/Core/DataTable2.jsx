@@ -94,7 +94,7 @@ import {
   sameGroups,
   sameRootLevel,
 } from "@/Components/Table/Group/groupLevels";
-import Table2, { createHeaders } from "@/Components/Table/Table2";
+import Table2, { Cell, createHeaders } from "@/Components/Table/Table2";
 import axios from "axios";
 import { compareLabels } from "@/lib/compareLabels";
 import { createFilterGroup, createFilterItem } from "@/Hooks/useNestedFilters";
@@ -247,6 +247,7 @@ export function classifyOptionsChange(
  * (aksi hapus bawaan selalu ditambahkan di akhir kecuali `hideDeleteAction`)
  * @property {boolean} selectable default true; false = tanpa checkbox & bulk bar
  * @property {boolean} hideDeleteAction default false; true = tanpa aksi hapus bawaan
+ * @property {string} primaryKey kolom kunci baris, default `id` (negara dan mata uang memakai `code`)
  * @property {TemplateItemCallback} templateItem akan ditampilkan saat mode mobile
  * @property {string} title
  * @property {AddButtonProps} addButton
@@ -264,6 +265,7 @@ export default memo(
       rowActions = EMPTY_ROW_ACTIONS,
       selectable = true,
       hideDeleteAction = false,
+      primaryKey = "id",
       templateItem,
       usePasswordConfirmationForDelete,
       forceCanCreate,
@@ -346,6 +348,21 @@ export default memo(
     // Tree filter aktif (untuk seed builder). TIDAK ikut ke URL — hanya `fid`.
     const [filterTree, setFilterTree] = useState(null);
     const dialogRef = useRef();
+    // Buang `create` dari URL dan dari halaman yang disimpan Inertia, agar refresh atau Back tidak membuka dialog lagi.
+    useEffect(() => {
+      if (!query?.create) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("create");
+      router.replace({
+        url: url.pathname + url.search,
+        props: (props) => {
+          const { create: _create, ...rest } = props.ziggy.query;
+          return { ...props, ziggy: { ...props.ziggy, query: rest } };
+        },
+        preserveState: true,
+        preserveScroll: true,
+      });
+    }, []);
 
     // const [columns] = useState(
     //   _columns.findIndex((x) => x.name === "created_at") > -1
@@ -858,7 +875,10 @@ export default memo(
     // Seleksi dikosongkan saat halaman/filter/sort/group berubah (`options`)
     // atau data server dimuat ulang (`treeVersion`, mis. setelah hapus).
     const selectionResetKey = `${treeVersion}|${JSON.stringify(options)}`;
-    const selection = useRowSelection({ resetKey: selectionResetKey });
+    const selection = useRowSelection({
+      resetKey: selectionResetKey,
+      primaryKey,
+    });
     // Mode pilih mobile: aktif via long-press kartu / item "Pilih" di menu header;
     // berakhir saat seleksi turun dari >0 ke 0 (masuk via menu tanpa centang
     // tetap aktif) atau saat "Batal pilih".
@@ -897,7 +917,7 @@ export default memo(
           label: t("core.datatable.delete"),
           bulkDestroy,
           onSingle: (row) =>
-            deleteItem(`${plural}.destroy`, row.id, {
+            deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
             }),
           onBulk: (rows) =>
@@ -914,6 +934,7 @@ export default memo(
         bulkDestroy,
         deleteItem,
         plural,
+        primaryKey,
         usePasswordConfirmationForDelete,
       ],
     );
@@ -986,7 +1007,7 @@ export default memo(
     const submitBulkDelete = (password) => {
       router.delete(window.route(`${plural}.destroyMany`), {
         data: {
-          ids: bulkDeleteState.rows.map((row) => row.id),
+          ids: bulkDeleteState.rows.map((row) => row[primaryKey]),
           ...(usePasswordConfirmationForDelete ? { password } : {}),
         },
         preserveScroll: true,
@@ -1018,7 +1039,8 @@ export default memo(
         : null;
     // Kartu mobile satu baris data: `templateItem` halaman didahulukan; tanpa
     // itu, kartu dirender dari `mobileTemplate()` model (page prop). Tanpa
-    // keduanya: tidak ada kartu (perilaku lama).
+    // keduanya: kartu dari kolom yang tampil, supaya daftar tidak kosong
+    // (T-RESP-1).
     const mobileItem = (row) => {
       if (templateItem) {
         return templateItem({
@@ -1027,7 +1049,7 @@ export default memo(
           // (memicu setState store DeleteDialog selama render).
           // @deprecated: hapus kini lewat menu ⋯ kartu / bulk bar.
           deleteItem: () =>
-            deleteItem(`${plural}.destroy`, row.id, {
+            deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
             }),
         });
@@ -1038,7 +1060,39 @@ export default memo(
           row={row}
           context="mobile"
         />
-      ) : null;
+      ) : (
+        columnsCard(row)
+      );
+    };
+    // Hanya kolom yang tampil: backend hanya men-select itu. Kolom tautan jadi judul.
+    const columnsCard = (row) => {
+      const visible = createHeaders({ ...mapColumns }).filter(
+        (col) =>
+          col.show &&
+          !["mixed", "json", "relations", "image"].includes(col.type),
+      );
+      visible.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
+      if (visible.length === 0) return null;
+      const heading = visible.find((col) => col.isLink) ?? visible[0];
+      return (
+        <div className="flex flex-col gap-y-1 p-4 border-b border-muted-foreground/25 text-sm">
+          <div className="font-medium break-words">
+            <Cell {...heading} row={row} />
+          </div>
+          <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
+            {visible
+              .filter((col) => col !== heading)
+              .map((col) => (
+                <React.Fragment key={col.name}>
+                  <dt className="text-muted-foreground">{col.title}</dt>
+                  <dd className="min-w-0 break-words">
+                    <Cell {...col} row={row} />
+                  </dd>
+                </React.Fragment>
+              ))}
+          </dl>
+        </div>
+      );
     };
     // Kartu mobile + shell (checkbox mode pilih, long-press, menu ⋯). Tanpa
     // `selectable`: shell tetap dipasang demi menu ⋯, tapi long-press no-op.
@@ -1047,7 +1101,7 @@ export default memo(
       if (!item) return null;
       return (
         <MobileRowShell
-          key={row.id}
+          key={row[primaryKey]}
           selectionMode={selectable && selectionMode && isRowSelectable(row)}
           checked={selection.isSelected(row)}
           onToggle={(checked) => selection.toggle(row, checked)}
@@ -1523,6 +1577,8 @@ export default memo(
         {form && canCreate && (
           <FormPageDialog
             ref={dialogRef}
+            // `/x/create` dialihkan ke daftar dengan `?create=1`.
+            defaultOpen={Boolean(query?.create)}
             title={t(`${translateKey}.new`)}
             className={classNameDialog}
             defaultValue={defaultValueForm}

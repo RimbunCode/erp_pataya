@@ -2,6 +2,7 @@ import axios from "axios";
 import { useState } from "react";
 
 import { Button } from "@/Components/ui/button";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Banner peringatan saat KPI laporan tidak cocok dengan isi tabel.
 // Tombol "Laporkan masalah ini" tampil untuk semua pengguna yang melihat banner.
@@ -14,6 +15,7 @@ export default function ConsistencyWarning({
   canRecount = false,
   onRecount = null,
 }) {
+  const { t } = useLaravelReactI18n();
   const [submitting, setSubmitting] = useState(false);
   const [ticketCode, setTicketCode] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -57,13 +59,15 @@ export default function ConsistencyWarning({
       className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
     >
       <p>
-        Angka KPI ({kpiRows} baris) tidak cocok dengan isi tabel ({tableRows}{" "}
-        baris). Angka yang ditampilkan mungkin tidak akurat.
+        {t("report.widget.mismatch", {
+          kpi_rows: kpiRows,
+          table_rows: tableRows,
+        })}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {ticketCode ? (
           <span>
-            Ticket {ticketCode} berhasil dibuat dan diteruskan ke tim IT.
+            {t("report.finance.page.report_issue_done", { ticket: ticketCode })}
           </span>
         ) : (
           <Button
@@ -73,7 +77,7 @@ export default function ConsistencyWarning({
             disabled={submitting}
             onClick={reportIssue}
           >
-            Laporkan masalah ini
+            {t("report.finance.page.report_issue")}
           </Button>
         )}
         {canRecount && onRecount && (
@@ -84,11 +88,11 @@ export default function ConsistencyWarning({
             disabled={recounting}
             onClick={recount}
           >
-            Hitung ulang akurat
+            {t("report.widget.recount_accurate")}
           </Button>
         )}
-        {failed && <span>Gagal membuat Ticket. Coba lagi.</span>}
-        {recountFailed && <span>Gagal menghitung ulang. Coba lagi.</span>}
+        {failed && <span>{t("report.finance.page.report_issue_failed")}</span>}
+        {recountFailed && <span>{t("report.widget.recount_failed")}</span>}
       </div>
     </div>
   );

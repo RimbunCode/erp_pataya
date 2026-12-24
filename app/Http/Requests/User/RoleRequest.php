@@ -24,7 +24,7 @@ class RoleRequest extends BaseFormRequest {
             'name'                  => ['required', 'string', 'min:3', 'max:255'],
             'description'           => ['nullable', 'string'],
             'is_disabled'           => ['nullable', 'boolean'],
-            'rules'                 => ['nullable', 'array', 'min:1'],
+            'rules'                 => ['nullable', 'array'],
             'rules.*.id'            => ['required', 'string'],
             'rules.*.permission_id' => ['required', 'string', new ExistsExcludingTrashed('permissions')],
             'rules.*.level'         => ['required', 'integer'],

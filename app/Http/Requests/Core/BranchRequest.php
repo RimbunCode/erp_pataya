@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Core\Branch;
 use App\Models\Sales\Customer;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -50,8 +51,12 @@ class BranchRequest extends BaseFormRequest {
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array {
+        // Kode unik hanya antar cabang perusahaan; alamat pelanggan boleh berkode sama. Update selalu cabang perusahaan
+        // (`BranchController::update` menolak yang lain), jadi kepemilikan dari payload hanya dibaca saat membuat.
+        $isOwnedByCustomer = $this->isMethod('POST') && filled($this->input('branchable_id'));
+
         return [
-            'code'                  => ['required', 'string', 'max:255'],
+            'code'                  => ['required', 'string', 'max:255', ...($isOwnedByCustomer ? [] : [Rule::unique(Branch::class, 'code')->whereNull('branchable_id')->withoutTrashed()->ignore($this->route('branch'))])],
             'name'                  => ['required', 'string', 'max:255'],
             'branchable_type'       => ['nullable', 'string', 'max:255'],
             'branchable_id'         => ['nullable', 'string', 'max:255'],

@@ -186,7 +186,7 @@ class ApprovalSchemeController extends Controller {
             ->keyBy('id');
         foreach ($data['steps'] as $index => $step) {
             $step = $this->fillStepRelation($step, $index);
-            if (Ulid::isValid($step['id'])) {
+            if (Ulid::isValid((string) ($step['id'] ?? ''))) {
                 $existingSteps->get($step['id'])?->update($step);
 
                 continue;

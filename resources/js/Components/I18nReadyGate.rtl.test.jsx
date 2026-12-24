@@ -103,6 +103,36 @@ describe("I18nReadyGate", () => {
     expect(seen).not.toContain("table.col");
   });
 
+  it("bahasa cadangan selesai lebih dulu: tetap menunggu bahasa aktif", async () => {
+    const active = deferred();
+    const fallback = deferred();
+    const seen = [];
+    const files = {
+      "/lang/php_xg.json": () => active.promise,
+      "/lang/php_xh.json": () => fallback.promise,
+    };
+    render(
+      <LaravelReactI18nProvider locale="xg" fallbackLocale="xh" files={files}>
+        <I18nReadyGate files={files}>
+          <Probe seen={seen} />
+        </I18nReadyGate>
+      </LaravelReactI18nProvider>,
+    );
+
+    await act(async () => {
+      fallback.resolve({ default: { "table.col": "Column" } });
+      await fallback.promise;
+    });
+    expect(screen.queryByTestId("label")).toBeNull();
+
+    await act(async () => {
+      active.resolve({ default: { "table.col": "Kolom" } });
+      await active.promise;
+    });
+    expect(screen.getByTestId("label").textContent).toBe("Kolom");
+    expect(seen).not.toContain("Column");
+  });
+
   it("tetap merender setelah batas waktu kalau berkas lang tidak pernah selesai", async () => {
     vi.useFakeTimers();
     const seen = [];

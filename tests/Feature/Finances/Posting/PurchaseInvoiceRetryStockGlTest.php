@@ -71,7 +71,7 @@ class PurchaseInvoiceRetryStockGlTest extends TestCase {
             'expense'                       => $this->srnb->id,
             'stock'                         => $this->stockAccount->id,
             'stock_received_but_not_billed' => $this->srnb->id,
-        ]));
+        ], [['role' => 'expense', 'account_id' => $this->makeAccount('1110', 'Aset Tetap', 'asset')->id, 'is_stock_item' => false]]));
 
         $this->warehouse = WarehouseFactory::new()->create();
         $item            = ItemFactory::new()->create(['is_fixed_asset' => false]);

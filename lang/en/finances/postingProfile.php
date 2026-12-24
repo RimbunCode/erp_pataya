@@ -58,6 +58,8 @@ return [
         'unknown_role'                     => 'Role ":role" is not in the account role catalog.',
         'discount_split_unmapped'          => 'The profile cannot be activated: the separate-discount cutover date for :document (:from) is set, but this profile does not map the ":role" role for that document. Map this role (default account or conditional account rule), or clear the cutover date in Finance Settings first.',
         'discount_split_unmapped_purchase' => 'The profile cannot be activated: the separate-discount cutover date for :document (:from) is set, but this profile does not map the ":role" role through a conditional account rule with the Purchase Invoice document type (normal and return variants). The profile default account and rules without a document type do not count because they are shared with Sales Invoice. Create that rule, or clear the cutover date in Finance Settings first.',
+        'expense_not_stock_received'       => 'The profile cannot be activated: the default expense account (:actual) must be the same as the stock received but not billed account (:expected), so that invoices from Purchase Orders clear that account. For non-stock items, create a conditional account rule.',
+        'non_stock_uses_stock_received'    => 'The profile cannot be activated: purchase invoices for services or fixed assets (item types: :types) still go to the stock received but not billed account and would stay there. Add an account rule for the Document Expense role with document type Purchase Invoice and Stock Item = No, pointing to an expense or fixed asset account. Rules for returns or categories must not point to that account either.',
         'copy_draft'                       => 'A draft profile cannot be copied; edit the draft directly or activate it first.',
     ],
 
@@ -126,6 +128,7 @@ return [
         'title'          => 'Create New Version',
         'description'    => 'Copies the default accounts and rules into a new draft version. The effective date must continue from the previous profile.',
         'effective_from' => 'Effective From',
+        'from_hint'      => 'No earlier than :date. Transactions before the effective date keep using the previous profile.',
         'effective_to'   => 'Effective To (optional)',
         'name'           => 'Name (optional)',
         'confirm'        => 'Create Version',

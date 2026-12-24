@@ -27,5 +27,6 @@ return [
         'role'          => 'Peran',
         'role_approver' => 'Disetujui oleh',
         'role_creator'  => 'Dibuat oleh',
+        'badge'         => 'TTD',
     ],
 ];

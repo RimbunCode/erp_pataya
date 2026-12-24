@@ -29,7 +29,7 @@ export default function Form() {
   // ditimpa saat draft localStorage di-restore — beda dari `useEffect`
   // ad-hoc yang saya coba duluan, kalah lawan restore draft).
   const { data, setData } = useFormPage(
-    { source_type: "document_type" },
+    { source_type: "document_type", show_percentage_stats: false },
     { trackDefaultValue: false },
   );
 
@@ -70,7 +70,7 @@ export default function Form() {
     () => [
       {
         name: "assignable",
-        title: "Role / User",
+        titleTrans: "core.common.role_or_user",
         required: true,
         cell({ data: rowData, setData: setRowData, attributes }) {
           return (
@@ -191,7 +191,7 @@ export default function Form() {
           )}
 
           {sourceType === "custom" && (
-            <FormInput name="method" label="Custom Source">
+            <FormInput name="method" label={t("core.common.custom_source")}>
               <Input
                 value={data?.method}
                 onValueChange={(val) => setData("method", val)}
@@ -231,7 +231,7 @@ export default function Form() {
             description={t(
               "settings.number_card.descriptions.show_percentage_stats",
             )}
-            checked={data?.show_percentage_stats ?? true}
+            checked={data?.show_percentage_stats ?? false}
             onCheckedChange={(val) => setData("show_percentage_stats", val)}
           />
           {data?.show_percentage_stats && (

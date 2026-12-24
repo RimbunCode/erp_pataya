@@ -19,6 +19,7 @@ describe("Settings Countries Index", () => {
     render(<Index />);
     expect(typeof capturedProps.templateItem).toBe("function");
     expect(capturedProps.classNameDialog).toBe("max-w-4xl!");
+    expect(capturedProps.primaryKey).toBe("code");
     expect(capturedProps.form).toBeTruthy();
   });
 

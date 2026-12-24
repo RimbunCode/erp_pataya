@@ -62,7 +62,7 @@ class Log extends Model {
 
             $userLabel = $this->user
                 ? '<a href="' . route('users.show', $this->user->id) . '" rel="noopener noreferrer" target="_blank">' . e($this->user->name) . '</a>'
-                : __('core.form.system');
+                : __('core/form.system');
 
             return str_replace(':user', $userLabel, $content);
         });
@@ -126,9 +126,9 @@ class Log extends Model {
             'dependsOn' => ['loggable_type'],
         ],
         'type' => [
-            'show'  => true,
-            'order' => 5,
-
+            'valueTrans' => 'core.log.type.options',
+            'show'       => true,
+            'order'      => 5,
         ],
 
         'user' => [
@@ -155,7 +155,10 @@ class Log extends Model {
         return $this->belongsTo(User::class);
     }
 
+    /** `morphWith` memuat relasi yang dirujuk `templateLink` dokumen; tanpanya label tampil sebagai token mentah. */
     public function loggable() {
-        return $this->morphTo('loggable', 'loggable_type', 'loggable_id');
+        return $this->morphTo('loggable', 'loggable_type', 'loggable_id')->morphWith([
+            ApprovalInstanceStep::class => ['approvalInstance.document'],
+        ]);
     }
 }

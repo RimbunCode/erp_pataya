@@ -178,7 +178,7 @@ class ApprovalNotificationTest extends TestCase {
     private function decideViaHttp(User $approver, ApprovalInstanceStep $step, string $decision) {
         return $this->actingAs($approver)
             ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-            ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision]);
+            ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision, 'notes' => 'Alasan uji']);
     }
 
     public function test_final_approval_notifies_creator(): void {

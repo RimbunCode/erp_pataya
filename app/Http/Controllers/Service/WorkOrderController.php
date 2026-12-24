@@ -30,9 +30,8 @@ class WorkOrderController extends Controller {
      * Show the form for creating a new resource.
      */
     public function create() {
-        $this->setBreadcrumbs();
-
-        return Inertia::render('Services/WorkOrders/Show');
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('workOrders.index', ['create' => 1]);
     }
 
     /**

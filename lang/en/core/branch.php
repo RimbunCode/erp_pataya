@@ -18,7 +18,7 @@ return [
     'main_cannot_be_disabled'  => 'The main branch cannot be disabled.',
     'main_cannot_change_owner' => 'The main branch cannot be turned into a customer or supplier address.',
     'columns'                  => [
-        'title'                       => 'Code',
+        'title'                       => 'Name',
         'code'                        => 'Code',
         'name'                        => 'Name',
         'email'                       => 'Email',

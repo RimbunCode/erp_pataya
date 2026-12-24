@@ -3,6 +3,7 @@
 namespace App\Models\Finances;
 
 use App\Exceptions\Finances\ImmutableLedgerException;
+use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\Branch;
 use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
@@ -206,8 +207,12 @@ class Journal extends Model {
         return $this->hasMany(GeneralLedger::class, 'journal_id')->orderBy('line_no');
     }
 
+    /** `morphWith` memuat relasi yang dirujuk `templateLink` dokumen sumber; tanpanya label tampil sebagai token mentah. */
     public function source() {
-        return $this->morphTo('source');
+        return $this->morphTo('source')->morphWith([
+            AssetDepreciationSchedule::class => ['asset'],
+            SalesInvoiceItem::class          => ['item', 'asset'],
+        ]);
     }
 
     public function fiscalPeriod() {

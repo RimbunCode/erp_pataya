@@ -27,5 +27,6 @@ return [
         'role'          => 'Role',
         'role_approver' => 'Approved by',
         'role_creator'  => 'Created by',
+        'badge'         => 'SIG',
     ],
 ];

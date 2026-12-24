@@ -21,6 +21,7 @@ import LoadingIcon from "@/Components/LoadingIcon";
 import axios from "axios";
 import { formatNumber } from "@/lib/numberFormat";
 import { resolveIcon } from "@/lib/deskIcons";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import { useQuery } from "@tanstack/react-query";
@@ -33,7 +34,7 @@ import useInViewport from "@/Hooks/useInViewport";
 // chart_source_type: time-series [{period,total|average}], group_by
 // {labels,datasets}, heatmap {timestampSecond: count}.
 function ChartDisplay({ chart, filters = {} }) {
-  const { currentLocale } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const { preferences } = usePage().props;
   const [activePeriod, setActivePeriod] = React.useState(null);
   // Opsi C optimasi dashboard: tunda POST getData sampai Chart ini
@@ -90,14 +91,15 @@ function ChartDisplay({ chart, filters = {} }) {
 
   const chartData = isGroupBy ? groupByRows : seriesData;
 
+  const chartName = defaultLabel(t, chart.chart_name);
   const chartConfig = React.useMemo(
     () => ({
       [metricKey]: {
-        label: chart.chart_name,
+        label: chartName,
         color: chart?.color || palette[4],
       },
     }),
-    [metricKey, chart.chart_name, chart?.color, palette],
+    [metricKey, chartName, chart?.color, palette],
   );
 
   const activeIndex = React.useMemo(
@@ -302,18 +304,18 @@ function ChartDisplay({ chart, filters = {} }) {
             {resolveIcon(chart.icon)}
           </span>
         )}
-        <h3 className="text-2xl font-semibold">{chart.chart_name}</h3>
+        <h3 className="text-2xl font-semibold">{chartName}</h3>
         <BlockDescriptionTooltip description={chart.description} />
       </div>
 
       {loading ? (
         <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
           <LoadingIcon className="size-4" />
-          <span>Memuat data...</span>
+          <span>{t("core.dashboard.loading_data")}</span>
         </div>
       ) : error ? (
         <div className="flex h-40 items-center justify-center text-sm text-destructive">
-          Gagal memuat data.
+          {t("core.dashboard.load_failed")}
         </div>
       ) : isHeatmap ? (
         <HeatmapCalendar

@@ -1,0 +1,31 @@
+<?php
+
+// Rekonsiliasi qty pada rincian Sales Order dan Purchase Order.
+return [
+    'over'                => ':count Over',
+    'under'               => ':count Under',
+    'match'               => 'Match',
+    'item'                => 'Item',
+    'status'              => 'Status',
+    'duration_days'       => 'Duration (days)',
+    'running'             => 'Running',
+    'completed'           => 'Completed',
+    'partially_completed' => 'Partially completed',
+    'qty_so'              => 'SO Qty',
+    'qty_po'              => 'PO Qty',
+    'delivered'           => 'Delivered',
+    'delta_deliver'       => 'Δ Deliver',
+    'received'            => 'Received',
+    'delta_receive'       => 'Δ Receive',
+    'billed'              => 'Billed',
+    'delta_bill'          => 'Δ Bill',
+    'sync_items'          => 'Sync Items',
+    'mark_done'           => 'Mark Done',
+    'processing'          => 'Processing...',
+    'cancel'              => 'Cancel',
+    'sync_so_description' => 'SO items will be reconciled with the Invoice and Delivery Note data. Items with a different rate, tax or warehouse are split automatically. This cannot be undone.',
+    'sync_po_description' => 'PO items will be reconciled with the Invoice and Receipt data. Items with a different rate, tax or warehouse are split automatically. This cannot be undone.',
+    'done_so_description' => 'Checks that delivered and billed quantities match for every item, then completes the Sales Order.',
+    'done_po_description' => 'Checks that received and billed quantities match for every item, then completes the Purchase Order.',
+    'mismatch'            => 'Quantities do not match for some items:',
+];

@@ -10,10 +10,12 @@ import {
 
 import { formatNumber } from "@/lib/numberFormat";
 import { usePage } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Grafik garis satu seri per tanggal (Req 1.2). Rentang tanpa data menampilkan
 // keterangan, bukan grafik kosong yang membingungkan.
 export default function ReportLineChart({ title, series = [], valueLabel }) {
+  const { t } = useLaravelReactI18n();
   const { preferences } = usePage().props;
   const numberFormat = preferences?.default_number_format;
 
@@ -22,7 +24,7 @@ export default function ReportLineChart({ title, series = [], valueLabel }) {
       <div className="text-sm font-medium">{title}</div>
       {series.length === 0 ? (
         <div className="py-12 text-center text-sm text-muted-foreground">
-          Tidak ada data pada rentang ini.
+          {t("report.widget.chart_empty")}
         </div>
       ) : (
         <div className="h-64 w-full">

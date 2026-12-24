@@ -11,6 +11,8 @@ return [
     'convert_to_customer' => 'Konversi ke Customer',
     'converted_to'        => 'Dikonversi menjadi customer:',
     'columns'             => [
+        'converted_at'            => 'Dikonversi Pada',
+        'converted_customer_id'   => 'Customer Hasil Konversi',
         'company_name'            => 'Nama Perusahaan',
         'contact_name'            => 'Nama Kontak',
         'email'                   => 'Email',

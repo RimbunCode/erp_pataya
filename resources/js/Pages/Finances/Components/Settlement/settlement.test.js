@@ -121,3 +121,15 @@ describe("trimRate", () => {
     expect(trimRate(null)).toBe("");
   });
 });
+
+describe("requestLines minus (T-ALLOC-4)", () => {
+  it("ikut mengirim nilai minus agar server menolaknya dengan pesan, nol dan kosong tetap dibuang", () => {
+    expect(
+      requestLines([
+        { id: "a", amount: "-5" },
+        { id: "b", amount: "0" },
+        { id: "c", amount: null },
+      ]),
+    ).toEqual([{ id: "a", amount: "-5", payment_amount: null }]);
+  });
+});

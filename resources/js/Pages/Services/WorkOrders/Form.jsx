@@ -233,10 +233,7 @@ export default function Form() {
             <DatetimePicker
               type="datetime"
               value={data.date}
-              onValueChange={(val) => {
-                console.log(val);
-                setData("date", val);
-              }}
+              onValueChange={(val) => setData("date", val)}
             />
           </FormInput>
           <FormCheckbox
@@ -305,6 +302,7 @@ export default function Form() {
             label={t("service.workOrder.columns.item_service")}
             required
             name="item_service"
+            description={t("service.workOrder.columns.item_service.hint")}
           >
             <ItemVariantLinkModel
               placeholder={t(

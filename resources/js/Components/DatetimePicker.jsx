@@ -726,20 +726,22 @@ export default memo(
       ],
     );
 
+    // Ref agar re-render sesudah popover tertutup tidak membatalkan commit yang tertunda (T-ASSET-8): identitas
+    // `commitInputValue` berubah tiap render bila `onValueChange` ditulis inline.
+    const commitRef = useRef(commitInputValue);
+    commitRef.current = commitInputValue;
+    const searchRef = useRef(search);
+    searchRef.current = search;
     useEffect(() => {
-      if (prevOpenRef.current && !open) {
-        const rawValue = inputRef.current?.value ?? search;
-        const timeoutId = setTimeout(() => {
-          commitInputValue(rawValue);
-        }, 0);
-
-        prevOpenRef.current = open;
-
-        return () => clearTimeout(timeoutId);
-      }
-
+      const wasOpen = prevOpenRef.current;
       prevOpenRef.current = open;
-    }, [commitInputValue, open, search]);
+      if (!wasOpen || open) return;
+
+      const rawValue = searchRef.current;
+      const timeoutId = setTimeout(() => commitRef.current(rawValue), 0);
+
+      return () => clearTimeout(timeoutId);
+    }, [open]);
 
     const onInputKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {

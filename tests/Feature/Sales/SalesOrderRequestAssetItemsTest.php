@@ -107,7 +107,8 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
         $request->setContainer(app());
         $rules = $request->rules();
 
-        $this->assertSame(['required', 'array', 'min:1'], $rules['items']);
+        // Aturan keempat: batas total nilai dokumen (QA V-27).
+        $this->assertSame(['required', 'array', 'min:1'], \array_slice($rules['items'], 0, 3));
         $this->assertArrayNotHasKey('asset_items', $rules);
         $this->assertContains('required_without:items.*.asset.id', $rules['items.*.item.id']);
         $this->assertContains('required_without:items.*.item.id', $rules['items.*.asset.id']);
@@ -218,6 +219,12 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
             ['items.0.unit.id', 'items.0.source_warehouse.id'],
             array_keys($validator->errors()->toArray()),
         );
+    }
+
+    #[Test]
+    public function items_may_be_fractional_but_assets_need_at_least_one_unit(): void {
+        $this->assertFalse($this->validate(['items' => [[...$this->regularRow(), 'quantity' => 0.5]]])->fails());
+        $this->assertTrue($this->validate(['items' => [[...$this->assetRow(), 'quantity' => 0.5]]])->errors()->has('items.0.quantity'));
     }
 
     #[Test]

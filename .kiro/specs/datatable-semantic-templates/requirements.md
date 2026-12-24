@@ -209,7 +209,7 @@ Yang **tidak** diatur di sini: konfigurasi oleh pengguna akhir lewat UI (hanya d
 2. WHEN halaman tidak memberi prop `templateItem`, THE `DataTable2` mode mobile SHALL merender kartu dari `mobileTemplate()` model.
 3. WHEN halaman memberi prop `templateItem`, THE prop itu SHALL didahulukan (perilaku existing tidak berubah).
 4. THE `dependsOn` untuk `mobileTemplate()` SHALL diekstrak otomatis (Requirement 2) dan ikut di-SELECT pada mode mobile.
-5. WHEN model tidak punya `mobileTemplate()` dan halaman tidak memberi `templateItem`, THE perilaku mobile SHALL sama seperti sekarang.
+5. WHEN model tidak punya `mobileTemplate()` dan halaman tidak memberi `templateItem`, THE `DataTable2` mode mobile SHALL merender kartu dari kolom yang tampil (kolom tautan sebagai judul). Diubah 23 Desember 2026 (temuan QA T-RESP-1: daftar Purchase Order kosong di 375 px); perilaku lama tidak merender apa pun.
 
 ### Requirement 13: Cache `model:cache`
 

@@ -7,6 +7,12 @@ use Illuminate\Foundation\Http\FormRequest;
 
 abstract class BaseFormRequest extends FormRequest {
     /**
+     * Set false pada Request untuk model global yang tidak punya kolom branch
+     * (mis. Country, Currency), agar `branch` dan `branch_id` tidak disisipkan.
+     */
+    protected bool $tagsBranch = true;
+
+    /**
      * Get validated data from the request.
      *
      * @param  array<string>|int|string|null  $key
@@ -22,7 +28,7 @@ abstract class BaseFormRequest extends FormRequest {
         // sudah divalidasi+dicek akses (App\Rules\UserHasBranchAccess) itu yang
         // dipakai — jangan ditimpa diam-diam oleh branch session, karena itu
         // bikin pilihan Branch di form jadi percuma (selalu balik ke branch aktif).
-        if (! array_key_exists('branch', $data) && ! array_key_exists('branch_id', $data)) {
+        if ($this->tagsBranch && ! array_key_exists('branch', $data) && ! array_key_exists('branch_id', $data)) {
             $branch = $this->resolveCurrentBranch();
 
             if ($branch) {

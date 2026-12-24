@@ -54,7 +54,7 @@ class RoleController extends Controller {
             'is_disabled' => $data['is_disabled'] ?? false,
         ]);
 
-        $this->updatePermissions($role, $data['rules']);
+        $this->updatePermissions($role, $data['rules'] ?? []);
 
         DB::commit();
 
@@ -172,7 +172,11 @@ class RoleController extends Controller {
             'is_disabled' => $data['is_disabled'] ?? false,
         ]);
 
-        $this->updatePermissions($role, $data['rules']);
+        // Izin hanya disinkronkan bila `rules` benar-benar dikirim: tanpa kunci itu izin lama tetap, `[]` mengosongkan.
+        // Dibaca dari input karena `validated()` membuang array kosong yang punya rule anak.
+        if (\is_array($request->input('rules'))) {
+            $this->updatePermissions($role, $data['rules'] ?? []);
+        }
 
         DB::commit();
 

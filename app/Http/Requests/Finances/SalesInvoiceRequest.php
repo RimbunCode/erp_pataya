@@ -10,6 +10,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
@@ -53,7 +54,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                           => ['required', 'date'],
+            'date'                           => ['required', 'date', ...InputBounds::DATE],
             'sales_order.id'                 => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'sales_order.*'                  => ['nullable'],
             'return_against.id'              => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],
@@ -70,7 +71,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string'],
-            'items.*.quantity'               => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'               => ['required', 'numeric', 'gt:0'],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.tax.id'                 => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -384,6 +385,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
      * @param  array<string,mixed>  $row
      */
     private function validateAssetRow(Validator $validator, int|string $index, array $row, bool $hasSource, string $assetId, bool $isReturn): void {
+        InputBounds::assertWholeAsset($validator, $index, $row['quantity'] ?? null);
         if (filled($row['unit']['id'] ?? null)) {
             $validator->errors()->add("items.{$index}.unit.id", __('finances/salesInvoice.asset_row_no_unit'));
         }

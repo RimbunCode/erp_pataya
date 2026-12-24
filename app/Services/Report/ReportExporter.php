@@ -3,6 +3,7 @@
 namespace App\Services\Report;
 
 use App\Models\Model;
+use App\Services\Core\LocaleNumberFormat;
 use App\Services\Report\Export\ExportText;
 use App\Services\Report\Export\ExportValue;
 use App\Services\Report\Export\TemporaryExportFile;
@@ -167,7 +168,7 @@ final class ReportExporter {
     }
 
     private function number(float $value): string {
-        return number_format($value, 2, ',', '.');
+        return LocaleNumberFormat::format($value, 2);
     }
 
     /**

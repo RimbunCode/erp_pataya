@@ -585,7 +585,8 @@ const TiptapEditor = forwardRef(function TiptapEditor(
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    editor.setEditable(!isReadOnly);
+    // `false`: tanpa event update, supaya form tidak dianggap berubah saat dimuat.
+    editor.setEditable(!isReadOnly, false);
   }, [isReadOnly, editor]);
 
   const handleImageUpload = async (file) => {

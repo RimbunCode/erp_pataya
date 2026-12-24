@@ -10,6 +10,7 @@ return [
     'legacy_sso_expired'       => 'Tautan masuk dari aplikasi sebelumnya sudah kedaluwarsa. Silakan coba lagi.',
     'invitation_invalid'       => 'Tautan undangan tidak valid atau sudah kedaluwarsa. Minta admin mengirim ulang undangan.',
     'invitation_required'      => 'Akun belum terdaftar. Akun hanya dibuat lewat undangan admin.',
+    'reset_link_sent'          => 'Bila email tersebut terdaftar, tautan atur ulang kata sandi sudah kami kirim.',
     'your_password'            => 'Kata Sandi Anda',
     'login'                    => [
         'title'           => 'Selamat Datang Kembali',

@@ -377,6 +377,20 @@ class FilterEvaluatorTest extends TestCase {
         $this->assertEqualsCanonicalizing(['r1'], $this->applyAnd(['p' => ['k' => 'started_at', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'is', 'startDate' => '2026-04-15T00:00:00']]])->pluck('id')->all());
     }
 
+    public function test_period_relative_follows_the_current_date_not_the_stored_one(): void {
+        $this->seedRecords();
+        $stored = ['startDate' => '2026-01-01', 'endDate' => '2026-01-31'];
+
+        // started_at: r1=2026-04-15, r2=2026-07-01, r4=2026-04-30 23:00.
+        $this->travelTo('2026-04-15 08:00:00');
+        $this->assertEqualsCanonicalizing(['r1'], $this->applyAnd(['p' => ['k' => 'started_at', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'is', 'relative' => 'today', ...$stored]]])->pluck('id')->all());
+        $month = ['p' => ['k' => 'started_at', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'between', 'relative' => 'this_month', ...$stored]]];
+        $this->assertEqualsCanonicalizing(['r1', 'r4'], $this->applyAnd($month)->pluck('id')->all());
+
+        $this->travelTo('2026-07-20 08:00:00');
+        $this->assertEqualsCanonicalizing(['r2'], $this->applyAnd($month)->pluck('id')->all());
+    }
+
     // ---- in_period / !in_period dgn `v` DAFTAR: OR periode "Pada" (revisi 16) ----
 
     /** @return array<string,mixed> */

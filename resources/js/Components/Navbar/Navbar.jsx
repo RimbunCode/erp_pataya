@@ -162,7 +162,9 @@ export default memo(function Navbar({
             "relative h-9 w-fit px-2! md:px-4!  justify-start rounded-[0.5rem] lg:bg-muted/50 text-sm font-normal text-muted-foreground shadow-none lg:w-56 xl:w-64",
           )}
         >
-          <span className="hidden lg:inline-flex">Search ...</span>
+          <span className="hidden lg:inline-flex">
+            {t("core.common.search")}
+          </span>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"

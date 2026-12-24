@@ -7,6 +7,10 @@ return [
     'name'  => 'ToDo',
     'edit'  => 'Edit ToDo',
 
+    'delete'             => 'Hapus ToDo',
+    'delete.description' => 'Apakah Anda yakin ingin menghapus ToDo ini?',
+    'delete.confirm'     => 'Hapus',
+
     'columns' => [
         'code'               => 'Kode',
         'description'        => 'Deskripsi',

@@ -461,7 +461,8 @@ class PaymentEntryHttpTest extends TestCase {
         $response = $this->http()->put('/paymentEntries/' . $payment->id, $data);
 
         $this->assertSame($own->id, $payment->fresh()->paymentable_id, 'Invoice pada draft tidak boleh berpindah.');
-        $response->assertSessionHasErrors(['partyable' => $this->ownerMessage()]);
+        // Aturan id menolak array lebih dulu; pemeriksaan pemilik di service diuji di bawah sebagai lapisan kedua.
+        $response->assertSessionHasErrors('paymentable.id');
 
         try {
             app(PaymentEntryService::class)->update($payment, $data);

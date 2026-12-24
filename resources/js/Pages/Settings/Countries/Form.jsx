@@ -25,7 +25,7 @@ export default memo(function Form() {
       {
         name: "tz",
         titleTrans: "core.country.columns.timezones",
-        required: true,
+        // Tidak wajib: server dan data awal negara mengizinkan zona waktu kosong.
         show: true,
         cell({ data: tz, setData, attributes }) {
           return (

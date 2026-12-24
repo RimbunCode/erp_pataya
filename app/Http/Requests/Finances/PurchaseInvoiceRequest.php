@@ -8,6 +8,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -68,7 +69,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                             => ['required', 'date'],
+            'date'                             => ['required', 'date', ...InputBounds::DATE],
             'purchase_order.id'                => ['nullable', new ExistsExcludingTrashed('purchase_orders')],
             'purchase_order.*'                 => ['nullable'],
             'return_against.id'                => ['nullable', 'bail', new ExistsExcludingTrashed('purchase_invoices'), new AccessibleFinanceDocument(PurchaseInvoice::class)],
@@ -83,7 +84,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'items.*.description'              => ['nullable', 'string'],
             'items.*.referenceable_type'       => ['nullable', 'string', Rule::in(self::REFERENCEABLE_TYPES)],
             'items.*.referenceable_id'         => ['nullable', 'string'],
-            'items.*.quantity'                 => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'                 => ['required', 'numeric', 'gt:0'],
             'items.*.unit.id'                  => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                   => ['nullable'],
             'items.*.tax.id'                   => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -127,6 +128,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             // baris di luar PO hanya untuk invoice biasa.
             if (! $this->input('return_against.id')) {
                 $this->validateOffPoRows($validator);
+                InputBounds::assertWholeFixedAssets($validator, $this->rowsWithSourceItem($rows));
             }
             ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), $this->input('return_against.id'), 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_invoices', [
                 'purchase_order_item.id'   => 'purchase_order_item_id',
@@ -140,6 +142,31 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 $this->validateBillingTolerance($validator, (array) $this->input('items', []));
             }
         });
+    }
+
+    /**
+     * Barang tiap baris menurut sumbernya, dengan urutan yang sama seperti `PurchaseInvoiceService::fillItemRelations`:
+     * baris PO, baris receipt, lalu `item.id`. Baris dari PO atau receipt tidak membawa `item.id`.
+     *
+     * @param  array<int|string, mixed>  $rows
+     * @return array<int|string, mixed>
+     */
+    private function rowsWithSourceItem(array $rows): array {
+        $poItems      = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+        $receiptItems = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+
+        return array_map(static function (mixed $row) use ($poItems, $receiptItems): array {
+            $row       = (array) $row;
+            $poId      = strtolower((string) data_get($row, 'purchase_order_item.id'));
+            $receiptId = strtolower((string) data_get($row, 'purchase_receipt_item.id'));
+            $itemId    = match (true) {
+                $poId !== ''      => $poItems->get($poId)?->item_id,
+                $receiptId !== '' => $receiptItems->get($receiptId)?->item_id,
+                default           => data_get($row, 'item.id'),
+            };
+
+            return ['quantity' => $row['quantity'] ?? null, 'item' => ['id' => $itemId]];
+        }, $rows);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Rules\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -29,7 +30,7 @@ class SetupUserRequest extends BaseFormRequest {
             'username'         => ['required', 'string', 'regex:/^[\w\-\.]*$/'],
             'gender'           => ['nullable', 'string', 'in:male,female'],
             'birthdate'        => ['nullable', 'date'],
-            'phone'            => ['nullable', 'string'],
+            'phone'            => ['nullable', 'string', 'max:255', new PhoneNumber],
             'current_password' => ['nullable', 'current_password'],
             'password'         => ['nullable', Rule::requiredIf($this->current_password || ! $hasPassword), 'confirmed', Password::min(8)],
         ];

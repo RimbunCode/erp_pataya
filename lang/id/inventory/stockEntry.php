@@ -60,4 +60,5 @@ return [
         'item_issue'       => 'Pengeluaran Item',
         'item_consumption' => 'Konsumsi Item',
     ],
+    'insufficient_stock' => 'Item :item di :warehouse hanya tersisa :ready :stock_unit, sedangkan dibutuhkan :needed :stock_unit (:quantity :order_unit).',
 ];

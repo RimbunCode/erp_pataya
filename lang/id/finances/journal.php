@@ -92,6 +92,7 @@ return [
         'description'        => 'Jurnal pembalik menukar debit dan kredit setiap baris :code. Jurnal asal ditandai sudah dibalik.',
         'date'               => 'Tanggal Pembalikan',
         'reason'             => 'Alasan',
+        'window_empty'       => 'Jurnal ini bertanggal masa depan. Pembalikan baru bisa dilakukan pada atau sesudah :date.',
         'reason_placeholder' => 'Mengapa jurnal ini dibalik?',
         'submit'             => 'Balik Jurnal',
         'cancel'             => 'Batal',

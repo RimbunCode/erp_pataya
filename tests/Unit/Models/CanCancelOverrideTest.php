@@ -3,9 +3,12 @@
 namespace Tests\Unit\Models;
 
 use App\Enums\FormStatus;
+use App\Models\Asset\AssetService;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseOrder;
+use App\Models\Purchase\PurchaseRequest;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -110,5 +113,13 @@ class CanCancelOverrideTest extends TestCase {
     public function test_work_order_can_cancel_when_in_progress(): void {
         $model = $this->makeWithStatus(WorkOrder::class, FormStatus::IN_PROGRESS);
         $this->assertTrue($model->canCancel());
+    }
+
+    /** T-INV-8: `completed` Stock Entry berarti sudah diajukan, jadi tetap bisa dibatalkan. */
+    public function test_completed_blocks_cancel_except_for_stock_entry(): void {
+        $this->assertFalse($this->makeWithStatus(PurchaseRequest::class, FormStatus::COMPLETED)->canCancel);
+        $this->assertFalse($this->makeWithStatus(AssetService::class, FormStatus::COMPLETED)->canCancel);
+        $this->assertTrue($this->makeWithStatus(PurchaseRequest::class, FormStatus::TO_ORDER)->canCancel);
+        $this->assertTrue($this->makeWithStatus(StockEntry::class, FormStatus::COMPLETED)->canCancel);
     }
 }

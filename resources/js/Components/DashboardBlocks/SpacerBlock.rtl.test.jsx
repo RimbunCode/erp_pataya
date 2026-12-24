@@ -2,9 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render as rtlRender, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: (key) => `TR:${key}` }),
-}));
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
 
 import SpacerBlock from "./SpacerBlock";
 import { TooltipProvider } from "@/Components/ui/tooltip";

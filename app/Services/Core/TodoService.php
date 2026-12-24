@@ -63,7 +63,7 @@ class TodoService {
 
         if ($blankAssignee && ! $currentlyOwnedByEditor && ! ($data['confirm_reassign'] ?? false)) {
             throw ValidationException::withMessages([
-                'allocated_to' => [__('core.todo.confirm.reassign_to_self')],
+                'allocated_to' => [__('core/todo.confirm.reassign_to_self')],
             ]);
         }
 

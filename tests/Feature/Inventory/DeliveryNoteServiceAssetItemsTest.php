@@ -7,8 +7,10 @@ use App\Events\Asset\AssetRentalDeliveryApproved;
 use App\Events\Asset\AssetSoldViaDelivery;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
+use App\Http\Requests\Inventory\DeliveryNoteRequest;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Asset\AssetMovement;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\DeliveryNote;
@@ -29,6 +31,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
@@ -50,7 +53,7 @@ class DeliveryNoteServiceAssetItemsTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
 
-        foreach ([User::class, FormatingSeries::class, DeliveryNote::class, Asset::class, SalesOrder::class, StockLedgerEntry::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, DeliveryNote::class, Asset::class, AssetMovement::class, SalesOrder::class, StockLedgerEntry::class] as $model) {
             $model::initPermissions();
         }
 
@@ -451,5 +454,141 @@ class DeliveryNoteServiceAssetItemsTest extends TestCase {
 
         $this->assertEqualsWithDelta(1.0, (float) $soAsset->fresh()->delivered_quantity, 0.0001);
         Event::assertDispatchedTimes(AssetSoldViaDelivery::class, 2);
+    }
+
+    // --- retur sewa aset (QA V-36) -----------------------------------------
+
+    /** Asset rentable selalu satu unit. @return array{0: Asset, 1: SalesOrderItem, 2: Item} */
+    private function rentedAssetSource(): array {
+        $this->salesOrder->forceFill(['is_rent' => true])->save();
+        $item  = Item::factory()->create(['is_fixed_asset' => true, 'is_stock_item' => false]);
+        $asset = $this->makeAsset($item);
+
+        return [$asset, $this->makeSalesOrderItem($item, $asset), $item];
+    }
+
+    /** @param  list<array<string, mixed>>  $rows */
+    private function approveNote(array $rows, ?DeliveryNote $returnAgainst = null): DeliveryNote {
+        $service = app(DeliveryNoteService::class);
+        $note    = $service->create($this->payload([
+            'items' => $rows,
+            ...($returnAgainst ? ['return_against' => ['id' => $returnAgainst->id]] : []),
+        ]));
+        $service->onApproved($note->fresh());
+
+        return $note;
+    }
+
+    /** @return array<string, mixed> */
+    private function returnRow(DeliveryNote $origin, SalesOrderItem $soItem, Item $item): array {
+        return $this->row($soItem, $item, ['return_against_item' => ['id' => $origin->items()->first()->id]]);
+    }
+
+    private function assertReturnRejected(DeliveryNote $origin, array $rows): void {
+        try {
+            $this->approveNote($rows, $origin);
+            $this->fail('Retur seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items', $exception->errors());
+        }
+    }
+
+    #[Test]
+    public function a_rental_delivery_note_cannot_be_returned_again_while_the_asset_is_rented_anew(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class]);
+        [$asset, $soItem, $item] = $this->rentedAssetSource();
+        $a                       = $this->approveNote([$this->row($soItem, $item)]);
+        $this->approveNote([$this->returnRow($a, $soItem, $item)], $a);
+        $this->approveNote([$this->row($soItem, $item)]);
+
+        $this->assertReturnRejected($a, [$this->returnRow($a, $soItem, $item)]);
+
+        $this->assertEqualsWithDelta(1.0, (float) $asset->fresh()->rental_quantity, 0.0001);
+        $this->assertEqualsWithDelta(1.0, (float) $a->items()->first()->returned_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function two_return_drafts_of_one_rental_can_only_be_approved_once(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class]);
+        [, $soItem, $item] = $this->rentedAssetSource();
+        $a                 = $this->approveNote([$this->row($soItem, $item)]);
+        $service           = app(DeliveryNoteService::class);
+        $draft             = fn () => $service->create($this->payload([
+            'return_against' => ['id' => $a->id],
+            'items'          => [$this->returnRow($a, $soItem, $item)],
+        ]));
+        [$first, $second] = [$draft(), $draft()];
+
+        $service->onApproved($first->fresh());
+
+        $this->expectException(ValidationException::class);
+        $service->onApproved($second->fresh());
+    }
+
+    #[Test]
+    public function the_request_rejects_a_rental_return_beyond_the_origin_line(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class]);
+        [, $soItem, $item] = $this->rentedAssetSource();
+        $a                 = $this->approveNote([$this->row($soItem, $item)]);
+        $a->forceFill(['status' => [FormStatus::DELIVERED]])->save();
+        $return = $this->returnRow($a, $soItem, $item);
+
+        $this->assertSame([], $this->requestErrors($a, [$return]));
+        // Dua baris aset yang sama dijumlah.
+        $this->assertNotSame([], $this->requestErrors($a, [$return, $this->returnRow($a, $soItem, $item)]));
+        $this->assertNotSame([], $this->requestErrors($a, [$this->row($soItem, $item)]), 'retur sewa wajib menunjuk baris asal');
+
+        $this->approveNote([$return], $a);
+        $this->approveNote([$this->row($soItem, $item)]);
+        $this->assertNotSame([], $this->requestErrors($a, [$this->returnRow($a, $soItem, $item)]));
+    }
+
+    #[Test]
+    public function the_request_rejects_returning_a_sold_asset_with_a_clear_message(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class, AssetSoldViaDelivery::class]);
+        $item   = Item::factory()->create(['is_fixed_asset' => true, 'is_stock_item' => false]);
+        $asset  = $this->makeAsset($item);
+        $soItem = $this->makeSalesOrderItem($item, $asset);
+        $a      = $this->approveNote([$this->row($soItem, $item)]);
+        $a->forceFill(['status' => [FormStatus::DELIVERED]])->save();
+
+        $this->assertSame(['items.0.asset.id'], array_keys($this->requestErrors($a, [$this->returnRow($a, $soItem, $item, 1)])));
+    }
+
+    /**
+     * Hanya aturan `withValidator` DeliveryNoteRequest untuk baris retur.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<string, list<string>>
+     */
+    private function requestErrors(DeliveryNote $origin, array $rows): array {
+        $data    = ['return_against' => ['id' => $origin->id], 'referenceable_id' => $this->salesOrder->id, 'referenceable_type' => SalesOrder::class, 'items' => $rows];
+        $request = DeliveryNoteRequest::create('/', 'POST', $data);
+        $request->setContainer(app());
+        $validator = Validator::make($data, []);
+        $request->withValidator($validator);
+        $validator->passes();
+
+        return $validator->errors()->toArray();
+    }
+
+    /** Retur sewa tidak bisa dibatalkan (keputusan 13 Desember 2026), jadi `returned_quantity` tidak perlu dibalik. */
+    #[Test]
+    public function an_approved_rental_return_cannot_be_canceled_so_it_cannot_be_returned_twice(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class]);
+        [$asset, $soItem, $item] = $this->rentedAssetSource();
+        $a                       = $this->approveNote([$this->row($soItem, $item)]);
+        $return                  = $this->approveNote([$this->returnRow($a, $soItem, $item)], $a);
+        $return->forceFill(['status' => [FormStatus::RETURNED]])->saveQuietly();
+
+        try {
+            app(DeliveryNoteService::class)->cancel($return->fresh());
+            $this->fail('Pembatalan retur sewa seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        $this->assertEqualsWithDelta(1.0, (float) $a->items()->first()->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $asset->fresh()->rental_quantity, 0.0001);
     }
 }

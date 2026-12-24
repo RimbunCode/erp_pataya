@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
  * diturunkan dari delivered_quantity dibanding quantity; status pembayaran
  * diturunkan dari outstanding_amount invoice terkait. Keduanya dikembalikan sebagai
  * kode, diterjemahkan di model.
+ *
+ * CATATAN: definisi view terbaru ada di `2026_12_24_100001` (menyaring draf dan batal).
  */
 return new class extends Migration
 {

@@ -47,10 +47,11 @@ return [
     ],
     'period_close_link' => 'Open the Period Close page',
     'generate'          => [
-        'title'   => 'Generate Fiscal Year',
-        'year'    => 'Calendar Year',
-        'submit'  => 'Generate',
-        'success' => 'Fiscal year :year (12 monthly periods) is ready.',
+        'title'          => 'Generate Fiscal Year',
+        'year'           => 'Calendar Year',
+        'submit'         => 'Generate',
+        'success'        => 'Fiscal year :year (12 monthly periods) is ready.',
+        'already_exists' => 'Fiscal year :year already exists in full; nothing was created.',
     ],
     'actions' => [
         'close' => 'Soft Close',

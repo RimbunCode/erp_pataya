@@ -602,7 +602,7 @@ class DataTableScope implements Scope {
             }
             Inertia::share([
                 ...$data,
-                'defaultSort' => '-created_at',
+                'defaultSort' => $fallbackSort,
                 // fid yang otomatis diterapkan tanpa ?fid= eksplisit (shared filter
                 // default dari Filter Templates) — null bila request punya fid
                 // sendiri atau tidak ada default utk model ini.

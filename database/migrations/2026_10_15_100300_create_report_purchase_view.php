@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Satu baris per Purchase Order. Nilai pembelian adalah DPP (basic_amount dikurangi
  * discount_amount), pajak adalah jumlah tax_amount baris item.
+ *
+ * CATATAN: definisi view terbaru ada di `2026_12_24_100001` (menyaring draf dan batal).
  */
 return new class extends Migration
 {

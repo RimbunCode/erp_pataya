@@ -6,27 +6,32 @@ use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
 class LanguageMiddleware {
+    /** Bahasa yang tersedia; yang pertama dipakai bila bahasa browser tidak cocok. */
+    public const array LOCALES = ['en', 'id'];
+
     /**
-     * Handle an incoming request.
+     * Bahasa dari cookie `lang`. Tanpa cookie (atau isinya tidak dikenal) dipakai bahasa browser, jadi tamu langsung
+     * melihat halaman login dan menggantinya lewat tombol bahasa (keputusan pemilik produk 24 Desember 2026, T-AUTH-9).
      *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response {
-        if ($request->hasCookie('lang')) {
-            App::setLocale($request->cookie('lang'));
-            Carbon::setLocale($request->cookie('lang'));
-
-            return $next($request)->withCookie(
-                cookie('lang', $request->cookie(key: 'lang'), 60 * 24 * 30),
-            );
+        $locale = $request->cookie('lang');
+        if (! \in_array($locale, self::LOCALES, true)) {
+            $locale = $request->getPreferredLanguage(self::LOCALES);
+            // Kode lain dalam permintaan ini membaca bahasa langsung dari cookie.
+            $request->cookies->set('lang', $locale);
         }
-        Session::put('url.intended', URL::full());
 
-        return redirect()->route('lang.index');
+        App::setLocale($locale);
+        Carbon::setLocale($locale);
+
+        $response = $next($request);
+        $response->headers->setCookie(cookie('lang', $locale, 60 * 24 * 30));
+
+        return $response;
     }
 }

@@ -28,6 +28,21 @@ class StockBalanceRow extends Model {
     public $translateKey                    = 'report_rows.stock_balance';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'item_code' => [
             'show'  => true,
             'order' => 0,

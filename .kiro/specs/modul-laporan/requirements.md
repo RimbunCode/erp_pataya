@@ -223,6 +223,9 @@ supaya bisa saya lampirkan ke email atau olah lebih lanjut.
 6. WHEN CSV dibuat THEN sistem SHALL menyertakan baris KPI di bagian atas berkas
    sebelum baris header tabel.
 
+Pemisah angka pada PDF mengikuti bahasa pengguna; CSV tetap memakai titik desimal
+tanpa pemisah ribuan (keputusan pemilik produk 24 Desember 2026, QA T-LANG-14).
+
 ---
 
 ## Requirement 8: Laporan Stok Persediaan
@@ -283,6 +286,9 @@ penjualan dalam satu periode beserta status pengiriman dan penagihannya.
 ### Acceptance Criteria
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Sales Order.
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
+   (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    pelanggan, dan item.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor SO, pelanggan,
@@ -307,6 +313,9 @@ lunas.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Sales
    Invoice.
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
+   (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    pelanggan, dan status pembayaran.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor invoice,
@@ -334,6 +343,9 @@ pembelian dalam satu periode.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Purchase
    Order.
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
+   (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    supplier, dan item.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor PO, supplier,
@@ -357,6 +369,9 @@ dibayar.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Purchase
    Invoice.
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
+   (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    supplier, dan status pembayaran.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor invoice

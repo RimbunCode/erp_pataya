@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useFormPageMeta } from "@/Pages/Core/FormPage";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import useCanUpdate from "@/Hooks/useCanUpdate";
+import { useFieldValidity } from "@/lib/formValidation";
 
 /**
  * Tentukan nilai `valueBefore` yang diinjeksikan otomatis ke child input
@@ -61,13 +62,16 @@ function FormInput({
   const _required = required || firstChild?.props?.required;
   const _name = name || firstChild?.props?.name;
   const canUpdate = useCanUpdate(_name);
-  const errorMessage = error
-    ? error
-    : _name && errors?.[_name]
-      ? form?.fieldNameTrans
-        ? errors[_name].replace(_name, t(`${form.fieldNameTrans}.${_name}`))
-        : errors[_name]
-      : null;
+  const validity = useFieldValidity(_name);
+  const errorMessage = validity.message
+    ? validity.message
+    : error
+      ? error
+      : _name && errors?.[_name]
+        ? form?.fieldNameTrans
+          ? errors[_name].replace(_name, t(`${form.fieldNameTrans}.${_name}`))
+          : errors[_name]
+        : null;
   // Auto-inject valueBefore (mode diff log) dari context by field name.
   // `valueBefore` eksplisit pada child selalu menang (lihat injeksi di bawah).
   const diffValue = resolveDiffValue({
@@ -80,6 +84,7 @@ function FormInput({
     <div
       className={cn("grid grid-cols-1 content-start", className)}
       role={!ignoreDisabled ? "forminput" : ""}
+      {...validity.fieldProps}
     >
       <Label htmlFor={id} className="truncate mb-2 h-auto">
         {label} {_required && <span className="text-red-500">*</span>}

@@ -10,6 +10,9 @@ return [
     'cancel'             => 'Cancel',
 
     'sell_not_implemented'                   => 'Sell Asset is not yet available, will be implemented in Phase 4.',
+    'category_account_missing'               => 'Asset accounts for category :category in branch :branch are not fully set. Fill them in on the Asset Category page.',
+    'available_before_purchase'              => 'The available for use date cannot be before the purchase date.',
+    'insurance_ends_before_start'            => 'The insurance end date cannot be before the start date.',
     'cannot_cancel'                          => 'Asset cannot be cancelled.',
     'cannot_submit_incomplete'               => 'Asset cannot be submitted because :fields has not been filled in. Please complete the data first.',
     'cannot_complete_after_submit'           => 'Asset data cannot be completed after the asset has been submitted.',
@@ -42,6 +45,7 @@ return [
     'cannot_transition_status'               => 'Asset cannot transition to :to from its current status.',
     'total_number_of_depreciations_required' => 'Total number of depreciations is required to generate the depreciation schedule.',
     'insufficient_available_quantity'        => 'The requested quantity exceeds the available quantity of this asset.',
+    'return_exceeds_rented_quantity'         => 'Return quantity exceeds the quantity currently rented out.',
     'asset_not_rentable'                     => 'This asset is not rentable/transactable.',
     'item_mismatch'                          => 'The selected asset does not belong to this item.',
     'quantity_mismatch'                      => 'The total quantity of selected assets does not match the line quantity.',
@@ -50,6 +54,21 @@ return [
     'asset_lines_moved'                      => 'Asset lines (asset_lines) must be sent through asset_items, not items.',
     'location'                               => [
         'cannot_delete_has_assets' => 'This location cannot be deleted because it still contains assets or has sub-locations with assets.',
+    ],
+
+    'confirm' => [
+        'scrap'              => 'The asset will be scrapped, unposted depreciation schedules are removed, and the remaining book value is journaled. This cannot be undone.',
+        'set_in_maintenance' => 'The asset status changes to In Maintenance.',
+        'yes'                => 'Yes, continue',
+    ],
+
+    'schedule' => [
+        'title'       => 'Depreciation Schedule',
+        'date'        => 'Date',
+        'amount'      => 'Depreciation',
+        'accumulated' => 'Accumulated',
+        'status'      => 'Status',
+        'not_posted'  => 'Not posted',
     ],
 
     'actions' => [

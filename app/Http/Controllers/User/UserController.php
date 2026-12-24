@@ -20,6 +20,7 @@ use App\Services\Core\PermissionChecker;
 use App\Services\User\Signature\SignatureImageService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -163,8 +164,13 @@ class UserController extends Controller {
         $this->setBreadcrumbs();
         // dd(json_decode(stripslashes($_COOKIE['datatable_columns'])));
         User::dataTable($request);
+        $permissionChecker = PermissionChecker::forUser($request);
 
-        return Inertia::render('Users/ManageUsers/Index');
+        // Dialog "Tambah Pengguna" ada di halaman daftar: `WhenVisible` memuat pilihan peran dan cabang dari sini.
+        return Inertia::render('Users/ManageUsers/Index', [
+            ...($permissionChecker->canAction(User::class, 'manage_roles') ? ['roles' => Inertia::optional($this->roleOptions(...))] : []),
+            ...($permissionChecker->canAction(User::class, 'manage_branches') ? ['branches' => Inertia::optional($this->branchOptions(...))] : []),
+        ]);
     }
 
     public function image(Request $request, User $user) {
@@ -200,7 +206,7 @@ class UserController extends Controller {
 
         if ($bytes === false) {
             throw ValidationException::withMessages([
-                'signature' => __('user.signature.errors.unreadable_image'),
+                'signature' => __('user/signature.errors.unreadable_image'),
             ]);
         }
 
@@ -323,9 +329,8 @@ class UserController extends Controller {
      * Show the form for creating a new resource.
      */
     public function create() {
-        $this->setBreadcrumbs();
-
-        return Inertia::render('Users/ManageUsers/Show');
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('users.index', ['create' => 1]);
     }
 
     /**
@@ -376,6 +381,8 @@ class UserController extends Controller {
         $canManageBranches = $permissionChecker->canAction(User::class, 'manage_branches');
 
         return Inertia::render('Users/ManageUsers/Show', [
+            // Hanya untuk profil sendiri: form kata sandi tidak meminta kata sandi lama bila belum ada.
+            ...($user->is($request->user()) ? ['hasPassword' => $user->password !== null] : []),
             'user' => function () use ($user, $canManageRoles, $canManageBranches) {
                 if ($canManageRoles) {
                     $user->roles = $user->roles()->pluck('id');
@@ -386,13 +393,17 @@ class UserController extends Controller {
 
                 return $user;
             },
-            ...($canManageRoles ? [
-                'roles' => Inertia::defer(Role::with(['rules', 'rules.permission'])->get(...)),
-            ] : []),
-            ...($canManageBranches ? [
-                'branches' => Inertia::defer(Branch::whereNull('branchable_type')->whereNull('branchable_id')->get(...)),
-            ] : []),
+            ...($canManageRoles ? ['roles' => Inertia::defer($this->roleOptions(...))] : []),
+            ...($canManageBranches ? ['branches' => Inertia::defer($this->branchOptions(...))] : []),
         ]);
+    }
+
+    private function roleOptions(): Collection {
+        return Role::with(['rules', 'rules.permission'])->get();
+    }
+
+    private function branchOptions(): Collection {
+        return Branch::whereNull('branchable_type')->whereNull('branchable_id')->get();
     }
 
     /**
@@ -406,10 +417,12 @@ class UserController extends Controller {
         if ($user->id != $request->user()->id && ! $user->isAwaitingActivation()) {
             $data['status'] = \in_array($user->status, [FormStatus::ACTIVE, FormStatus::INACTIVE]) ? $user->status : FormStatus::ACTIVE;
         }
-        if ($permissionChecker->canAction(User::class, 'manage_roles')) {
+        // Hanya disinkronkan bila benar-benar dikirim: tanpa kunci itu peran/cabang lama tetap, `[]` mengosongkan
+        // (dibaca dari input karena `validated()` membuang array kosong yang punya rule anak).
+        if (\is_array($request->input('roles')) && $permissionChecker->canAction(User::class, 'manage_roles')) {
             $user->roles()->sync($data['roles'] ?? []);
         }
-        if ($permissionChecker->canAction(User::class, 'manage_branches')) {
+        if (\is_array($request->input('branches')) && $permissionChecker->canAction(User::class, 'manage_branches')) {
             $user->branches()->sync($data['branches'] ?? []);
         }
         $user->fillForUpdate($data);
@@ -424,7 +437,7 @@ class UserController extends Controller {
     public function resendInvitation(User $user) {
         if (! $user->isAwaitingActivation()) {
             throw ValidationException::withMessages([
-                'invitation' => __('user.user.invitation.not_pending'),
+                'invitation' => __('user/user.invitation.not_pending'),
             ]);
         }
 

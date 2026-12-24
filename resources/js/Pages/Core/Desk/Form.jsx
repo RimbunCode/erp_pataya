@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
 import { memo, useMemo } from "react";
 import { usePage } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Preview live persis visual DeskCardVisual (DeskList.jsx) — biar user lihat
 // bentuk icon Desk-nya di grid /desks SEBELUM disimpan, tanpa perlu bolak-
@@ -48,6 +49,7 @@ export function NestedDeskAssignableFormTable({
   disabled,
   className,
 }) {
+  const { t } = useLaravelReactI18n();
   const nestedColumns = useMemo(
     () => [
       {
@@ -71,7 +73,7 @@ export function NestedDeskAssignableFormTable({
   return (
     <FormTable
       name="DeskAssignables"
-      label="Bagikan ke Role/User"
+      label={t("core.dashboard.share_role_user")}
       className={cn("mt-2", className)}
       columns={nestedColumns}
       value={value}
@@ -82,17 +84,25 @@ export function NestedDeskAssignableFormTable({
 }
 
 export default memo(function Form() {
+  const { t } = useLaravelReactI18n();
   const { data, setData, disabled } = useFormPage();
   const { canShare = false, hasWritePermission = false } = usePage().props;
   const isSystemDesk = data.type === "system";
   const isShared = data.is_personal_only === false;
 
   return (
-    <FormPageContent title="Detail Desk" value="desk_detail">
+    <FormPageContent
+      title={t("core.dashboard.desk_detail")}
+      value="desk_detail"
+    >
       <div className="grid pt-2 gap-4 lg:grid-cols-[1fr_auto]">
         <div>
           <div className="grid gap-x-4 gap-y-4 md:grid-cols-2">
-            <FormInput label="Nama" required name="name">
+            <FormInput
+              label={t("core.dashboard.desk_name")}
+              required
+              name="name"
+            >
               <Input
                 value={data.name ?? ""}
                 onChange={(e) => setData("name", e.target.value)}
@@ -105,13 +115,19 @@ export default memo(function Form() {
                 disabled={disabled}
               />
             </FormInput>
-            <FormInput label="Warna Latar" name="background_color">
+            <FormInput
+              label={t("core.dashboard.background_color")}
+              name="background_color"
+            >
               <ColorInput
                 value={data.background_color ?? ""}
                 onValueChange={(val) => setData("background_color", val)}
               />
             </FormInput>
-            <FormInput label="Warna Teks/Icon" name="foreground_color">
+            <FormInput
+              label={t("core.dashboard.text_icon_color")}
+              name="foreground_color"
+            >
               <ColorInput
                 value={data.foreground_color ?? ""}
                 onValueChange={(val) => setData("foreground_color", val)}
@@ -126,8 +142,8 @@ export default memo(function Form() {
                 Desk disembunyikan krn user tanpa Permission Write). */}
             <div className="flex flex-col gap-4">
               <FormCheckbox
-                label="Jadikan Default"
-                description="Berlaku personal untuk akun Anda sendiri — tidak mengubah desk default user lain."
+                label={t("core.dashboard.set_default")}
+                description={t("core.dashboard.set_default_help")}
                 checked={data.is_default ?? data.isDefault ?? false}
                 onCheckedChange={(val) => setData("is_default", val)}
                 readOnly={disabled}
@@ -136,8 +152,8 @@ export default memo(function Form() {
                   tipe Desk, tapi HANYA utk pemegang Permission Write. */}
               {hasWritePermission && (
                 <FormCheckbox
-                  label="Nonaktifkan Desk"
-                  description="Menyembunyikan Desk ini dari grid /desks tanpa menghapus data atau pengaturannya — bisa diaktifkan lagi kapan saja."
+                  label={t("core.dashboard.disable_desk")}
+                  description={t("core.dashboard.disable_desk_help")}
                   checked={data.is_disabled ?? false}
                   onCheckedChange={(val) => setData("is_disabled", val)}
                   readOnly={disabled}
@@ -150,16 +166,16 @@ export default memo(function Form() {
             {!isSystemDesk && canShare && (
               <div className="flex flex-col gap-4">
                 <FormCheckbox
-                  label="Bagikan ke Role/User"
-                  description="Jika nonaktif, Desk ini bersifat pribadi — hanya Anda (pembuat) yang bisa melihatnya."
+                  label={t("core.dashboard.share_role_user")}
+                  description={t("core.dashboard.share_help")}
                   checked={isShared}
                   onCheckedChange={(val) => setData("is_personal_only", !val)}
                   readOnly={disabled}
                 />
                 {isShared && (
                   <FormCheckbox
-                    label="Bagikan ke semua User/Role"
-                    description="Desk ini terlihat oleh SEMUA User/Role — daftar Role/User spesifik di bawah jadi tidak berlaku."
+                    label={t("core.dashboard.share_all")}
+                    description={t("core.dashboard.share_all_help")}
                     checked={data.is_shared_all ?? false}
                     onCheckedChange={(val) => setData("is_shared_all", val)}
                     readOnly={disabled}

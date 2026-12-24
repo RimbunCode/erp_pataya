@@ -7,7 +7,7 @@ import AppLayout from "@/Layouts/AppLayout";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import InputError from "@/Components/InputError";
-import { cn } from "@/lib/utils";
+import { cn, formatIsoDate } from "@/lib/utils";
 import { formatAmount } from "@/Pages/Report/Components/formatAmount";
 import YearEndDialog from "./YearEndDialog";
 
@@ -50,7 +50,7 @@ export default function Index({
   canReopen = false,
   maxReasonLength = 1000,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const route = window.route;
   const { errors = {}, preferences } = usePage().props;
   const numberFormat = preferences?.default_number_format;
@@ -183,7 +183,9 @@ export default function Index({
                     <dt className="text-muted-foreground">
                       {t("finances.yearEndClosing.preview.closing_date")}
                     </dt>
-                    <dd>{preview.closing_date}</dd>
+                    <dd>
+                      {formatIsoDate(preview.closing_date, currentLocale?.())}
+                    </dd>
                   </div>
                   {preview.detail_visible && (
                     <>
@@ -430,7 +432,9 @@ export default function Index({
                           data-testid="history-row"
                         >
                           <td className="px-3 py-2">{row.name}</td>
-                          <td className="px-3 py-2">{row.closed_at}</td>
+                          <td className="px-3 py-2">
+                            {formatIsoDate(row.closed_at, currentLocale?.())}
+                          </td>
                           <td className="px-3 py-2">{row.closed_by}</td>
                           <td className="px-3 py-2">{row.journal}</td>
                         </tr>

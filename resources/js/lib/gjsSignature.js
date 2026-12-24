@@ -39,20 +39,22 @@ function normalizeRole(role) {
 /**
  * Placeholder kanvas, menampilkan label perannya.
  * @param {string|undefined} role
+ * @param {(key: string, fallback: string) => string} tr
  * @returns {string}
  */
-function buildPlaceholderHtml(role) {
-  const label =
-    SIGNATURE_ROLES.find((item) => item.value === normalizeRole(role))?.name ??
-    "";
+function buildPlaceholderHtml(role, tr) {
+  const item = SIGNATURE_ROLES.find(
+    (option) => option.value === normalizeRole(role),
+  );
+  const label = tr(`user.signature.block.role_${item.value}`, item.name);
 
   return `<div class="gjs-signature-placeholder">
-  <span>Tanda Tangan</span>
+  <span>${tr("user.signature.block.label", "Tanda Tangan")}</span>
   <small>${label}</small>
 </div>`;
 }
 
-const EDITOR_ONLY_STYLES = `
+const editorOnlyStyles = (badge) => `
   .gjs-signature-wrapper {
     position: relative;
     border: 2px dashed #0ea5e9;
@@ -61,7 +63,7 @@ const EDITOR_ONLY_STYLES = `
     min-height: 64px;
   }
   .gjs-signature-wrapper::before {
-    content: "TTD";
+    content: "${badge}";
     position: absolute;
     top: -1px;
     left: 8px;
@@ -137,9 +139,11 @@ export function parseSignatureExpression(expression) {
 /**
  * Daftarkan tipe komponen dan blok tanda tangan pada editor.
  * @param {object} editor Instance GrapesJS.
+ * @param {{t?: (key: string) => string}} [options] Tanpa `t`, teks Indonesia dipakai.
  * @returns {void}
  */
-export default function gjsSignature(editor) {
+export default function gjsSignature(editor, { t } = {}) {
+  const tr = (key, fallback) => (t ? t(key) : fallback);
   const injectEditorStyles = () => {
     const frame = editor.Canvas.getFrameEl();
     if (!frame) return;
@@ -153,7 +157,9 @@ export default function gjsSignature(editor) {
       styleEl.id = "gjs-signature-editor-styles";
       doc.head.appendChild(styleEl);
     }
-    styleEl.innerHTML = EDITOR_ONLY_STYLES;
+    styleEl.innerHTML = editorOnlyStyles(
+      tr("user.signature.block.badge", "TTD"),
+    );
   };
 
   editor.on("load", injectEditorStyles);
@@ -183,21 +189,24 @@ export default function gjsSignature(editor) {
           {
             type: "select",
             name: "role",
-            label: "Peran",
+            label: tr("user.signature.block.role", "Peran"),
             default: DEFAULT_ROLE,
-            options: SIGNATURE_ROLES,
+            options: SIGNATURE_ROLES.map(({ value, name }) => ({
+              value,
+              name: tr(`user.signature.block.role_${value}`, name),
+            })),
           },
           {
             type: "checkbox",
             name: "showName",
-            label: "Tampilkan nama",
+            label: tr("user.signature.block.show_name", "Tampilkan nama"),
             valueTrue: "true",
             valueFalse: "false",
           },
           {
             type: "checkbox",
             name: "showDate",
-            label: "Tampilkan tanggal",
+            label: tr("user.signature.block.show_date", "Tampilkan tanggal"),
             valueTrue: "true",
             valueFalse: "false",
           },
@@ -227,7 +236,7 @@ export default function gjsSignature(editor) {
       init() {
         const attributes = this.getAttributes() ?? {};
         const role = attributes.role ?? attributes["data-role"];
-        this.set("content", buildPlaceholderHtml(role));
+        this.set("content", buildPlaceholderHtml(role, tr));
       },
 
       /**
@@ -272,13 +281,14 @@ export default function gjsSignature(editor) {
         const attributes = this.model.getAttributes() ?? {};
         this.el.innerHTML = buildPlaceholderHtml(
           attributes.role ?? attributes["data-role"],
+          tr,
         );
       },
     },
   });
 
   editor.Blocks.add("approvalSignature", {
-    label: "Tanda Tangan",
+    label: tr("user.signature.block.label", "Tanda Tangan"),
     category: "Approval",
     media: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 17c3-1 4-8 7-8s3 6 6 6 2-4 5-4"></path>

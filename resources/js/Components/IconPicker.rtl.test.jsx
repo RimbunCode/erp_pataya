@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 import IconPicker from "./IconPicker";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 // IconPicker merender ~1930 icon lucide-react via Popover + react-window
 // Grid (virtualized). Ini dites via render sungguhan (bukan source-assertion)
 // -- Grid react-window v2 terbukti jalan normal di jsdom (tak butuh mock

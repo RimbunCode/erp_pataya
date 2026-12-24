@@ -8,6 +8,7 @@ use App\Models\User\User;
 use App\Rules\AllowedDefaultBranch;
 use App\Rules\AssignableUserBranch;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\PhoneNumber;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class UserRequest extends BaseFormRequest {
             return [
                 'name'              => ['required', 'string', 'min:3', 'max:255'],
                 'email'             => ['required', 'string', 'email:rfc', Rule::unique('users', 'email')->where(fn ($query) => $query->whereNull('deleted_at'))],
-                'roles'             => ['nullable', 'array', 'min:1'],
+                'roles'             => ['nullable', 'array'],
                 'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
                 'branches'          => ['nullable', 'array', 'min:1'],
                 'branches.*'        => ['required', 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch(null)],
@@ -39,15 +40,16 @@ class UserRequest extends BaseFormRequest {
         }
 
         return [
-            'name'              => ['required', 'string', 'min:3', 'max:255'],
-            'email'             => ['required', 'string', 'email:rfc'],
-            'username'          => ['nullable', Rule::requiredIf(fn () => $this->id == $this->user()->id), 'string', 'regex:/^[\w\-\.]*$/'],
-            'gender'            => ['nullable', 'string', 'in:male,female'],
-            'birthdate'         => ['nullable', 'date'],
-            'phone'             => ['nullable', 'string'],
-            'roles'             => ['nullable', 'array', 'min:1'],
+            'name'      => ['required', 'string', 'min:3', 'max:255'],
+            'email'     => ['required', 'string', 'email:rfc'],
+            'username'  => ['nullable', Rule::requiredIf(fn () => $this->id == $this->user()->id), 'string', 'regex:/^[\w\-\.]*$/'],
+            'gender'    => ['nullable', 'string', 'in:male,female'],
+            'birthdate' => ['nullable', 'date'],
+            // Nomor lama yang tidak diubah tidak diperiksa lagi: isian ini terkunci bagi admin, jadi akan memblokir simpan.
+            'phone'             => ['nullable', 'string', ...($this->input('phone') === $this->editedUser()?->phone ? [] : [new PhoneNumber])],
+            'roles'             => ['nullable', 'array'],
             'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
-            'branches'          => ['nullable', 'array', 'min:1'],
+            'branches'          => ['nullable', 'array'],
             'branches.*'        => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch($this->editedUser())],
             'default_branch_id' => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', ...$this->defaultBranchRules()],
         ];
@@ -76,7 +78,7 @@ class UserRequest extends BaseFormRequest {
 
         $submitted = $this->input('branches');
         $saved     = PermissionChecker::forUser($this)->canAction(User::class, 'manage_branches')
-            ? (\is_array($submitted) ? $submitted : [])
+            ? (\is_array($submitted) ? $submitted : null)
             : null;
 
         return [new ExistsExcludingTrashed('branches'), new AllowedDefaultBranch($target, $saved)];

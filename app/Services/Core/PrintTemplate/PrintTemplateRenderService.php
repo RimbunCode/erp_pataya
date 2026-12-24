@@ -316,7 +316,7 @@ class PrintTemplateRenderService {
             $parts[] = sprintf(
                 '<img src="%s" alt="%s" style="max-height:58px;display:block;margin:0 auto;" />',
                 e($signature['image']),
-                e(__('user.signature.preview_alt')),
+                e(__('user/signature.preview_alt')),
             );
         } elseif ($signature['name'] !== null) {
             // Fallback FR9: nama DAN tanggal dalam bentuk teks, bukan slot

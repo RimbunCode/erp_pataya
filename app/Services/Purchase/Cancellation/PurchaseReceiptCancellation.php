@@ -139,7 +139,7 @@ final class PurchaseReceiptCancellation {
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBePosted($periods->bookingDate($receipt->date ?? now()), Auth::user());
 
-        $items         = $receipt->items()->orderBy('id')->get();
+        $items         = $receipt->items()->with('item.defaultUom')->orderBy('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
 
@@ -170,9 +170,17 @@ final class PurchaseReceiptCancellation {
      */
     private function reverseReceipt(PurchaseReceipt $receipt, Collection $items, ?PurchaseOrder $purchaseOrder, Collection $stocks): void {
         // Pemeriksaan dulu di memori: tiap layer receipt masih utuh di queue dan stok tidak menjadi minus.
+        // Baris non-stok (aset tetap, jasa) tidak punya efek stok, kecuali penerimaan lama yang terlanjur dicatat di kartu stok.
+        $ledgerItemIds = $receipt->stockLedgerItemIds();
+        $isNonStock    = fn (PurchaseReceiptItem $item): bool => $item->item?->is_stock_item === false && ! \in_array($item->item_id, $ledgerItemIds, true);
+
         $state  = [];
         $errors = [];
         foreach ($items as $item) {
+            if ($isNonStock($item)) {
+                continue;
+            }
+
             $stock = $stocks->get("{$item->item_id}-{$item->target_warehouse_id}");
             if (! $stock) {
                 $errors[] = __('purchase/purchaseReceipt.validation.cancel_stock_used');
@@ -220,13 +228,13 @@ final class PurchaseReceiptCancellation {
         }
 
         foreach ($items as $item) {
-            $stock    = $stocks->get("{$item->item_id}-{$item->target_warehouse_id}")->refresh();
-            $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+            $stock    = $isNonStock($item) ? null : $stocks->get("{$item->item_id}-{$item->target_warehouse_id}")->refresh();
+            $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1);
 
             if ($item->purchase_order_item_id) {
                 $poItem = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
                 $poItem?->update(['received_quantity' => max(0.0, round((float) $poItem->received_quantity - $quantity, 6))]);
-                if ($restoreIncomings && $poItem) {
+                if ($restoreIncomings && $poItem && $stock) {
                     // Persis yang dilepas saat approve (null = dokumen lama), dibatasi sisa pesanan sesudah pembatalan.
                     $released = $item->incoming_released === null ? $quantity : (float) $item->incoming_released;
                     $this->restoreIncoming($poItem, $released, $purchaseOrder, $stock);

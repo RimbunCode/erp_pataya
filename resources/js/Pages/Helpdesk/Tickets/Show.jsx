@@ -17,9 +17,16 @@ import { router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef, useState } from "react";
 
+/**
+ * Locale tanggal mengikuti bahasa aplikasi, bukan bahasa browser (T-LANG-11, T-LANG-12, T-SERVICE-8).
+ * @param lang
+ */
+const dateLocale = (lang) => (lang === "id" ? "id-ID" : "en-GB");
+
 // ─── TicketResponseDiff ──────────────────────────────────────────
 function TicketResponseDiff({ current, previous }) {
   const { t } = useLaravelReactI18n();
+  const { lang } = usePage().props;
 
   const fields = [
     {
@@ -55,12 +62,14 @@ function TicketResponseDiff({ current, previous }) {
     {
       key: "start_date",
       label: t("helpdesk.ticket.columns.start_date"),
-      format: (v) => (v ? new Date(v).toLocaleDateString() : "-"),
+      format: (v) =>
+        v ? new Date(v).toLocaleDateString(dateLocale(lang)) : "-",
     },
     {
       key: "due_date",
       label: t("helpdesk.ticket.columns.due_date"),
-      format: (v) => (v ? new Date(v).toLocaleDateString() : "-"),
+      format: (v) =>
+        v ? new Date(v).toLocaleDateString(dateLocale(lang)) : "-",
     },
   ];
 
@@ -115,6 +124,7 @@ function TicketResponseDiff({ current, previous }) {
 // ─── TicketResponseList ───────────────────────────────────────────
 function TicketResponseList({ responses }) {
   const { t } = useLaravelReactI18n();
+  const { lang } = usePage().props;
 
   if (!responses?.length) {
     return (
@@ -136,7 +146,7 @@ function TicketResponseList({ responses }) {
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">{res.user?.name}</span>
                 <span className="text-muted-foreground text-xs">
-                  {new Date(res.created_at).toLocaleString()}
+                  {new Date(res.created_at).toLocaleString(dateLocale(lang))}
                 </span>
               </div>
               <div className="flex items-center gap-2">

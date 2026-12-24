@@ -3,16 +3,29 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalInstanceStep;
+use App\Models\Core\ApprovalScheme;
 use App\Models\Core\Branch;
+use App\Models\Core\Chart;
 use App\Models\Core\Log;
+use App\Models\Core\NumberCard;
+use App\Models\Core\SavedFilter;
 use App\Models\Core\Todo;
+use App\Models\Finances\PaymentAllocation;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Sales\SalesOrder;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\SchemaColumnCache;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -132,6 +145,84 @@ class LogBranchScopeTest extends TestCase {
         $this->get(route('logs.show', $logA))->assertOk();
     }
 
+    public function test_log_persetujuan_mengikuti_cabang_dokumen_yang_disetujui(): void {
+        $logs = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $order    = SalesOrderFactory::new()->create(['branch_id' => $branch->id]);
+            $instance = ApprovalInstance::forceCreate(['document_type' => SalesOrder::class, 'document_id' => $order->id, 'approval_scheme_id' => ApprovalScheme::forceCreate([
+                'name' => "Skema {$key}", 'permission_id' => Permission::where('model', SalesOrder::class)->value('id'), 'name_model' => 'Sales Order', 'model' => SalesOrder::class,
+            ])->id]);
+            $step       = ApprovalInstanceStep::forceCreate(['approval_instance_id' => $instance->id, 'sequence' => 1, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $this->limited->id]);
+            $logs[$key] = [$this->makeLog(ApprovalInstanceStep::class, (string) $step->id), $this->makeLog(ApprovalInstance::class, (string) $instance->id)];
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        foreach ([0, 1] as $i) {
+            $this->assertContains((string) $logs['own'][$i]->id, $visible);
+            $this->assertNotContains((string) $logs['other'][$i]->id, $visible);
+        }
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->limited);
+        $this->get(route('logs.show', $logs['other'][0]))->assertNotFound();
+        $this->get(route('logs.show', $logs['own'][0]))->assertOk();
+    }
+
+    public function test_log_data_anak_mengikuti_cabang_dokumen_induk(): void {
+        $logs = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $order = SalesOrderFactory::new()->create(['branch_id' => $branch->id]);
+            $id    = (string) Str::ulid();
+            DB::table('payment_schedules')->insert(['id' => $id, 'payment_scheduleable_type' => SalesOrder::class, 'payment_scheduleable_id' => $order->id, 'due_date' => '2026-12-31', 'payment_amount' => 1, 'invoice_portion' => 100, 'paid_amount' => 0, 'credited_amount' => 0, 'for_internal' => false]);
+            $logs[$key] = $this->makeLog(PaymentSchedule::class, $id);
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        $this->assertContains((string) $logs['own']->id, $visible);
+        $this->assertNotContains((string) $logs['other']->id, $visible);
+
+        $scope = app(CommandBranchScope::class);
+        $this->assertSame(SalesOrder::class, $scope->loggedDocument(PaymentSchedule::class, (string) $logs['other']->loggable_id)[0]);
+        $this->assertFalse($scope->canSeeDocument(...$scope->loggedDocument(PaymentSchedule::class, (string) $logs['other']->loggable_id)));
+    }
+
+    public function test_log_alokasi_disembunyikan_bila_pembayarannya_di_cabang_lain(): void {
+        if (! Schema::hasColumn('payment_entries', 'branch_id')) {
+            Schema::table('payment_entries', fn ($t) => $t->ulid('branch_id')->nullable());
+        }
+        SchemaColumnCache::forget('payment_entries');
+        PaymentEntry::initPermissions();
+
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $logs  = [];
+        foreach (['own' => $this->branchA, 'other' => $this->branchB] as $key => $branch) {
+            $paymentId = (string) Str::ulid();
+            DB::table('payment_entries')->insert(['id' => $paymentId, 'code' => "PE-{$key}", 'date' => '2026-12-01', 'payment_type' => 'receive', 'branch_id' => $branch->id, 'created_by_id' => $this->limited->id]);
+            $id = (string) Str::ulid();
+            DB::table('payment_allocations')->insert([
+                'id'               => $id, 'payment_entry_id' => $paymentId, 'allocatable_type' => SalesOrder::class, 'allocatable_id' => $order->id, 'kind' => 'payment',
+                'allocated_amount' => 1, 'payment_amount' => 1, 'base_at_invoice_rate' => 1, 'base_at_payment_rate' => 1, 'realized_fx' => 0, 'allocated_at' => '2026-12-01',
+            ]);
+            $logs[$key] = $this->makeLog(PaymentAllocation::class, $id);
+        }
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+        $this->assertContains((string) $logs['own']->id, $visible);
+        $this->assertNotContains((string) $logs['other']->id, $visible);
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->limited);
+        $this->get(route('logs.show', $logs['other']))->assertNotFound();
+        $this->assertTrue(app(CommandBranchScope::class)->canSeeAllocationPayment(PaymentAllocation::class, (string) $logs['own']->loggable_id));
+    }
+
     public function test_log_tidak_bisa_diakses_lewat_lookup_generik(): void {
         $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
         $this->makeLog(SalesOrder::class, (string) $other->id);
@@ -143,6 +234,55 @@ class LogBranchScopeTest extends TestCase {
         $this->postJson('/model/datatable', ['model' => Log::class])->assertNotFound();
         $this->postJson('/model', ['model' => Log::class])->assertNotFound();
         $this->postJson('/model/select-data', ['model' => Log::class])->assertNotFound();
+    }
+
+    public function test_daftar_cepat_dasbor_menyaring_log_dokumen_cabang_lain(): void {
+        $own    = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $other  = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $ownLog = $this->makeLog(SalesOrder::class, (string) $own->id);
+        $othLog = $this->makeLog(SalesOrder::class, (string) $other->id);
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->actingAs($this->limited);
+
+        $ids = $this->postJson('/dashboard/quick-list', ['model' => Log::class, 'columns' => ['action'], 'limit' => 20])
+            ->assertOk()->json('data.*.id');
+
+        $this->assertContains((string) $ownLog->id, $ids);
+        $this->assertNotContains((string) $othLog->id, $ids);
+    }
+
+    public function test_kartu_dan_grafik_dasbor_tidak_menghitung_log_dokumen_cabang_lain(): void {
+        $own     = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $other   = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $card    = NumberCard::create(['label' => 'Log', 'model_class' => Log::class, 'function' => 'count', 'is_shared_all' => true]);
+        $chart   = Chart::create(['chart_name' => 'Log', 'model_class' => Log::class, 'chart_source_type' => 'group_by', 'group_by_based_on' => 'action', 'group_by_type' => 'count', 'is_shared_all' => true]);
+        $heatmap = Chart::create(['chart_name' => 'Log harian', 'model_class' => Log::class, 'chart_source_type' => 'count', 'timeseries' => true, 'based_on' => 'created_at', 'visual_type' => 'heatmap', 'is_shared_all' => true]);
+
+        $permissions = [];
+        foreach ([Log::class, NumberCard::class, Chart::class, SavedFilter::class] as $model) {
+            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
+        }
+        $session = ['permissions' => $permissions, 'permissions_version' => '0|0|0|0'];
+        $admin   = User::factory()->create();
+        $admin->branches()->attach([$this->mainBranch->id, $this->branchA->id]);
+        $admin->forceFill(['default_branch_id' => $this->mainBranch->id])->save();
+
+        // Log otomatis dari penyiapan data dibuang supaya hitungannya pasti.
+        Log::query()->toBase()->delete();
+        $this->makeLog(SalesOrder::class, (string) $own->id);
+        $this->makeLog(SalesOrder::class, (string) $other->id);
+
+        // Cabang utama dulu: hasil cache-nya tidak boleh terbawa ke cabang A, baik admin yang sama maupun pengguna lain.
+        foreach ([[$admin, $this->mainBranch, 2.0], [$admin, $this->branchA, 1.0], [$this->limited, $this->branchA, 1.0]] as [$user, $branch, $expected]) {
+            BranchScopeCache::forget();
+            $this->withSession([...$session, 'currentBranch' => $branch->id])->actingAs($user);
+            $this->assertSame($expected, (float) $this->postJson(route('numberCards.getValue', $card))->assertOk()->json('value'));
+            $this->assertSame([$expected], array_map('floatval', $this->postJson(route('charts.getData', $chart))->assertOk()->json('datasets.0.values')));
+            $this->assertSame($expected, (float) array_sum($this->postJson(route('charts.getData', $heatmap))->assertOk()->json()));
+            $this->assertCount((int) $expected, $this->postJson(route('filterTemplates.preview'), ['model' => Log::class])->assertOk()->json('data'));
+        }
     }
 
     public function test_rincian_log_dokumen_cabang_lain_yang_boleh_dipakai_meminta_konfirmasi_pindah_cabang(): void {

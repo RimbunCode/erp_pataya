@@ -10,7 +10,11 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleTheme;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
 use App\Http\Middleware\ResolveActiveDesk;
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -52,6 +56,8 @@ return Application::configure(dirname(__DIR__))
 
         $middleware->web(append: [
             HandleTheme::class,
+            PreserveFlashOnBackgroundRequests::class,
+            SecurityHeaders::class,
             AddLinkHeadersForPreloadedAssets::class,
             HandleInertiaRequests::class,
         ]);
@@ -113,6 +119,14 @@ return Application::configure(dirname(__DIR__))
 
             return $e;
         });
+        // Dua simpan bersamaan (deadlock, lock timeout, atau galat 1020 MariaDB) sudah dibatalkan utuh oleh database: jawab 409
+        // dengan ajakan mencoba lagi, bukan 500 berisi pesan SQL (QA V-27).
+        // `render`, bukan `map`: exception aslinya tetap tercatat di log.
+        $exceptions->render(fn (QueryException $e, Request $request): ?Response => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)
+            ? ($request->expectsJson() || $request->hasHeader('X-Inertia')
+                ? response()->json(['message' => __('core/errors.http.409')], 409)
+                : response(__('core/errors.http.409'), 409))
+            : null);
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (
                 config('app.debug')

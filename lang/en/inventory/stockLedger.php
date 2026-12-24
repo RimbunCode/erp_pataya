@@ -18,6 +18,7 @@ return [
         'view_reference' => 'View Source Document',
     ],
     'columns' => [
+        'transaction_date'           => 'Transaction Date',
         'code'                       => 'Code',
         'name'                       => 'Name',
         'group'                      => 'Group',

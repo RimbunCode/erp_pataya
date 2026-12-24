@@ -7,7 +7,7 @@ return [
         'date'  => 'Tanggal',
         'total' => 'Total',
     ],
-    'title'                                            => 'Sales Invoices',
+    'title'                                            => 'Sales Invoice',
     'add'                                              => 'Sales Invoice Baru',
     'customer'                                         => 'Pelanggan',
     'branch'                                           => 'Cabang Pelanggan',

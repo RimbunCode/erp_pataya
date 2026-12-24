@@ -6,6 +6,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Baris Laporan Anggota Tim: pembacaan read-only atas view report_team_activities, satu baris
@@ -23,6 +24,18 @@ class TeamActivityRow extends Model {
     public $translateKey                    = 'report_rows.team_activity';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'transaction_date' => [
             'type'  => 'datetime',
             'show'  => true,
@@ -34,9 +47,12 @@ class TeamActivityRow extends Model {
             'groupable' => true,
         ],
         'pic_label' => [
-            'show'      => true,
-            'order'     => 1,
-            'dependsOn' => ['pic_name'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 1,
+            'dependsOn'   => ['pic_name'],
         ],
         // Bukan isLink: tautan DataTable memakai id baris (id aktivitas), sedangkan dokumen
         // AssetService butuh id pekerjaan. Lihat catatan gap di gap-app-lama.md.
@@ -80,6 +96,15 @@ class TeamActivityRow extends Model {
      */
     public function getPicLabelAttribute(): string {
         return $this->pic_name ?? __('report.team.no_pic');
+    }
+
+    /** Status disimpan sebagai nilai `FormStatus`; yang tampil labelnya (filter SQL tetap memakai nilai mentah). */
+    public function getActivityStatusAttribute(?string $value): ?string {
+        return $value === null ? null : self::statusLabel($value);
+    }
+
+    public static function statusLabel(string $status): string {
+        return Lang::has("status.{$status}") ? __("status.{$status}") : $status;
     }
 
     public static function initPermissions() {

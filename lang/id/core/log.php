@@ -10,6 +10,7 @@ return [
         'activity_text'       => 'Aktivitas',
         'loggable_type_label' => 'Modul',
         'loggable'            => 'Dokumen',
+        'type'                => 'Jenis',
         'user'                => 'Pengguna',
         'created_at'          => 'Waktu',
     ],
@@ -28,6 +29,13 @@ return [
             'reopened'  => 'Dibuka Kembali',
             'activated' => 'Diaktifkan',
             'retired'   => 'Dipensiunkan',
+        ],
+    ],
+
+    'type' => [
+        'options' => [
+            'comment' => 'Komentar',
+            'log'     => 'Catatan sistem',
         ],
     ],
 ];

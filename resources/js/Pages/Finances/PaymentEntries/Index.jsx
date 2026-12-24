@@ -1,9 +1,17 @@
+import { format } from "date-fns";
+import { useLaravelReactI18n } from "laravel-react-i18n";
+import { getLocaleDate } from "@/lib/utils";
 import DataTable2 from "@/Pages/Core/DataTable2";
 import Form from "./Form";
 import Link from "@/Components/Link";
 
 export default function Index() {
   const route = window.route;
+  const { currentLocale } = useLaravelReactI18n();
+  const formatDate = (value) =>
+    format(new Date(value), "PPP", {
+      locale: getLocaleDate(currentLocale?.()),
+    });
   return (
     <>
       <DataTable2
@@ -19,7 +27,7 @@ export default function Index() {
               <p className="text-base font-medium text-left">{dataRow.code}</p>
               {dataRow.date && (
                 <p className="text-sm text-left text-muted-foreground">
-                  {dataRow.date}
+                  {formatDate(dataRow.date)}
                 </p>
               )}
             </Link>

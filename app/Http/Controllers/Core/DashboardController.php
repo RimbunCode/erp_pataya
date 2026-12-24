@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Core;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Core\Dashboard;
+use App\Models\Core\Log;
 use App\Models\Model;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\WidgetSource\FilterAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 
@@ -68,7 +72,7 @@ class DashboardController extends Controller {
         // route hanya utk menampung backslash namespace PHP.
         $config = $request->validate([
             'model'          => ['required', 'string'],
-            'filters'        => ['nullable', 'array'],
+            'filters'        => ['nullable', 'array', 'max:50'],
             'filters.*'      => ['array', 'size:3'],
             'columns'        => ['nullable', 'array'],
             'columns.*'      => ['string'],
@@ -146,12 +150,23 @@ class DashboardController extends Controller {
         }
 
         $query = $modelClass::query();
+        // Log tidak punya kolom cabang; batas cabangnya dihitung dari dokumen yang dicatat, sama dengan `/logs`.
+        if (is_a($modelClass, Log::class, true)) {
+            app(CommandBranchScope::class)->constrainMorphed($query, 'loggable_type', 'loggable_id');
+        }
         if ($relationColumns->isNotEmpty()) {
             $query->with($relationColumns->pluck('nameOfFunction')->all());
         }
 
         foreach ($config['filters'] ?? [] as [$field, $operator, $value]) {
             if (! \in_array($field, $allowedColumns, true)) {
+                continue;
+            }
+            // Periode tanggal (termasuk yang relatif) memakai evaluator yang sama dengan kartu angka.
+            if (\in_array($operator, ['in_period', '!in_period'], true)) {
+                $tree = FilterAccess::sanitize($modelClass, ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => $field, 'o' => $operator, 'v' => $value]]]], $request)['tree'];
+                (new FilterEvaluator($columnMeta->all()))->apply($query, $tree);
+
                 continue;
             }
             $method = self::FILTER_OPERATORS[$operator] ?? null;

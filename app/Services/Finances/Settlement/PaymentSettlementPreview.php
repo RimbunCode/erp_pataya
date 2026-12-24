@@ -4,6 +4,7 @@ namespace App\Services\Finances\Settlement;
 
 use App\Enums\FormStatus;
 use App\Exceptions\Finances\InvalidAllocationException;
+use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
@@ -11,6 +12,7 @@ use App\Services\Finances\Accounting\PaymentEntryPostingContextFactory;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Currency\FxEngine;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use Brick\Math\BigDecimal;
 use Illuminate\Validation\ValidationException;
@@ -43,7 +45,8 @@ final class PaymentSettlementPreview {
      *     rows: list<array<string, ?string>>,
      *     summary: ?array<string, string>,
      *     implied_rate: array{deviates: bool, tolerance: ?string},
-     *     errors: array<string, string>
+     *     errors: array<string, string>,
+     *     revaluation_as_of: ?string
      * }
      */
     public function preview(array $input): array {
@@ -52,6 +55,8 @@ final class PaymentSettlementPreview {
         $rate     = $this->rate($currency, $date, $input['exchange_rate'] ?? null);
         $enabled  = app(PaymentSettlementSwitch::class)->isEnabled();
         $result   = ['enabled' => $enabled, 'rate' => $rate, 'rows' => [], 'summary' => null, 'errors' => [], 'implied_rate' => ['deviates' => false, 'tolerance' => null]];
+        // Hanya peringatan (V-21): pembayaran valas bertanggal pada atau sebelum revaluasi terposting tetap boleh disimpan.
+        $result['revaluation_as_of'] = $currency === (string) $this->fx->baseCurrency() ? null : $this->revaluationOnOrAfter($date);
         if ($rate['error'] !== null) {
             $result['errors']['exchange_rate'] = $rate['error'];
         }
@@ -106,6 +111,18 @@ final class PaymentSettlementPreview {
         $result['summary']      = $this->summary($rows, $paid, (string) $rate['exchange_rate']);
 
         return $result;
+    }
+
+    /** Tanggal revaluasi terposting terbaru yang tidak lebih lama dari hari pembayaran, atau null. */
+    private function revaluationOnOrAfter(mixed $date): ?string {
+        $day    = app(FiscalPeriodService::class)->documentDay($date);
+        $latest = FxRevaluation::query()
+            ->where('status', FxRevaluation::STATUS_POSTED)
+            ->whereDate('as_of_date', '>=', $day)
+            ->orderByDesc('as_of_date')
+            ->first();
+
+        return $latest?->as_of_date->toDateString();
     }
 
     /**

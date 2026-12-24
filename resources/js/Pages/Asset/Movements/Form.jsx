@@ -50,6 +50,7 @@ export default function Form() {
       },
       {
         name: "source_location",
+        minWidth: 240,
         titleTrans: "asset.movement.columns.source_location_id",
         required: needsSource,
         cell({ data: value, setData, attributes }) {
@@ -64,6 +65,7 @@ export default function Form() {
       },
       {
         name: "target_location",
+        minWidth: 240,
         titleTrans: "asset.movement.columns.target_location_id",
         required: needsTarget,
         cell({ data: value, setData, attributes }) {

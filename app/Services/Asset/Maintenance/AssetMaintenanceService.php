@@ -21,8 +21,25 @@ class AssetMaintenanceService implements CrudService {
         );
     }
 
+    /**
+     * Bila key `tasks` dikirim (form rincian), tabel tugas disinkronkan: baris berid milik maintenance ini diperbarui,
+     * sisanya dibuat baru, dan tugas yang tidak dikirim lagi dihapus.
+     */
     public function update(Model $model, array $data): Model {
-        $model->update(Arr::only($data, ['maintenance_team_id']));
+        DB::transaction(function () use ($model, $data) {
+            $model->update(Arr::only($data, ['maintenance_team_id']));
+
+            if (! \array_key_exists('tasks', $data)) {
+                return;
+            }
+
+            $existing = $model->tasks()->get()->keyBy('id');
+            foreach ($data['tasks'] ?? [] as $taskData) {
+                $task = $existing->pull($taskData['id'] ?? '');
+                $task ? $this->updateTask($task, $taskData) : $this->createTask($model, $taskData);
+            }
+            $existing->each(fn (AssetMaintenanceTask $task) => $this->deleteTask($task));
+        });
 
         return $model;
     }

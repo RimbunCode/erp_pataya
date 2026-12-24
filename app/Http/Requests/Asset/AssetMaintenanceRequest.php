@@ -5,11 +5,33 @@ namespace App\Http\Requests\Asset;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssetMaintenanceRequest extends FormRequest {
+    /**
+     * Form mengirim relasi sebagai objek LinkModel (`asset`, `maintenance_team`, `tasks.*.assign_to`); ambil id-nya.
+     */
+    protected function prepareForValidation(): void {
+        if ($this->filled('asset.id')) {
+            $this->merge(['asset_id' => $this->input('asset.id')]);
+        }
+        // Key `maintenance_team` yang dikirim kosong berarti tim dikosongkan.
+        if ($this->has('maintenance_team')) {
+            $this->merge(['maintenance_team_id' => $this->input('maintenance_team.id')]);
+        }
+        if (\is_array($tasks = $this->input('tasks'))) {
+            $this->merge(['tasks' => array_map(
+                fn ($task) => \is_array($task) && \array_key_exists('assign_to', $task)
+                    ? [...$task, 'assign_to_id' => $task['assign_to']['id'] ?? null]
+                    : $task,
+                $tasks,
+            )]);
+        }
+    }
+
     public function rules(): array {
         return [
             'asset_id'                     => ['required', 'string', 'exists:assets,id'],
             'maintenance_team_id'          => ['nullable', 'string', 'exists:asset_maintenance_teams,id'],
             'tasks'                        => ['nullable', 'array'],
+            'tasks.*.id'                   => ['nullable', 'string'],
             'tasks.*.task_name'            => ['required_with:tasks', 'string'],
             'tasks.*.maintenance_type'     => ['required_with:tasks', 'string'],
             'tasks.*.periodicity'          => ['required_with:tasks', 'integer', 'min:1'],

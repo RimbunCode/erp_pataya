@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 
 import DashboardBlock from "./DashboardBlock";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 // DashboardBlock murni router `switch(block.type)` -- tanggung jawabnya cuma
 // pilih komponen DashboardBlocks/* yang benar & teruskan props apa adanya.
 // Masing-masing komponen DashboardBlocks/* (ChartBlock, SectionBlock, dst)

@@ -126,6 +126,8 @@ return [
             'manage'               => 'Add the exchange rate',
             'ask_admin'            => 'Ask a user who manages exchange rates to add it.',
             'differs'              => 'This rate differs from the master rate on the payment date.',
+            'before_revaluation'   => 'A currency revaluation as of :date is already posted. A payment dated on or before that day leaves the account balance off until the revaluation is reversed.',
+            'far_from_master'      => 'The typed rate :typed differs from the master rate :master by more than :percent percent. Check the digits and the decimal separator.',
             'use_master'           => 'Use master rate',
             'override'             => 'Use a different exchange rate',
             'override_not_allowed' => 'You are not allowed to override the exchange rate.',

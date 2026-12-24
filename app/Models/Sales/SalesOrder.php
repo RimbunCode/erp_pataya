@@ -143,6 +143,7 @@ class SalesOrder extends Model {
             'order' => 2,
         ],
         'is_rent' => [
+            'linkable'  => true,
             'show'      => true,
             'order'     => 3,
             'groupable' => true,
@@ -186,6 +187,12 @@ class SalesOrder extends Model {
         'customer_branch_name' => [
             'ignore' => true,
         ],
+        // Dibaca form faktur saat dokumen ini dipilih (V-16); tanpa `linkable` lookup membuangnya.
+        'discount_on'                   => ['linkable' => true],
+        'discount_rate'                 => ['type' => 'numeric', 'linkable' => true],
+        'discount_amount'               => ['type' => 'numeric', 'linkable' => true],
+        'exchange_rate'                 => ['type' => 'numeric', 'linkable' => true],
+        'external_note'                 => ['linkable' => true],
         'discount_amount_base_currency' => [
             'hidden' => true,
         ],

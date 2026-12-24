@@ -116,6 +116,7 @@ class QuotationApprovalFlowTest extends QuotationTestCase {
         $this->actingAs($approver)
             ->post(route('approvalInstances.decision', $approval->steps()->firstOrFail()), [
                 'decision' => 'reject',
+                'notes'    => 'Alasan uji',
             ])
             ->assertRedirect();
 

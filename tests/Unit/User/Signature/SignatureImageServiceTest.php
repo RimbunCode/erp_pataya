@@ -201,7 +201,7 @@ class SignatureImageServiceTest extends TestCase {
         $bytes = $this->encode($image, 'png');
 
         $this->expectException(SignatureProcessingException::class);
-        $this->expectExceptionMessage(__('user.signature.errors.no_signature_detected'));
+        $this->expectExceptionMessage(__('user/signature.errors.no_signature_detected'));
 
         $service->process($bytes);
     }
@@ -216,7 +216,7 @@ class SignatureImageServiceTest extends TestCase {
         $bytes = $this->encode($image, 'png');
 
         $this->expectException(SignatureProcessingException::class);
-        $this->expectExceptionMessage(__('user.signature.errors.image_too_dark'));
+        $this->expectExceptionMessage(__('user/signature.errors.image_too_dark'));
 
         $service->process($bytes);
     }
@@ -270,7 +270,7 @@ class SignatureImageServiceTest extends TestCase {
         $service = new SignatureImageService;
 
         $this->expectException(SignatureProcessingException::class);
-        $this->expectExceptionMessage(__('user.signature.errors.unreadable_image'));
+        $this->expectExceptionMessage(__('user/signature.errors.unreadable_image'));
 
         $service->process('this is definitely not an image');
     }

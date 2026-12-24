@@ -6,7 +6,7 @@ return [
         'code'   => 'No Permintaan',
         'status' => 'Status',
     ],
-    'title'              => 'Purchase Requests',
+    'title'              => 'Purchase Request',
     'add'                => 'Tambah Purchase Request',
     'new'                => 'Purchase Request Baru',
     'delete'             => 'Hapus Purchase Request',

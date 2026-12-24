@@ -10,6 +10,9 @@ return [
     'cancel'             => 'Batal',
 
     'sell_not_implemented'                   => 'Jual Aset belum tersedia, akan diimplementasikan pada Fase 4.',
+    'category_account_missing'               => 'Akun aset untuk kategori :category di cabang :branch belum diatur lengkap. Isi di halaman Kategori Aset.',
+    'available_before_purchase'              => 'Tanggal tersedia digunakan tidak boleh sebelum tanggal pembelian.',
+    'insurance_ends_before_start'            => 'Tanggal berakhir asuransi tidak boleh sebelum tanggal mulai.',
     'cannot_cancel'                          => 'Aset tidak dapat dibatalkan.',
     'cannot_submit_incomplete'               => 'Aset tidak dapat diajukan karena :fields belum diisi. Lengkapi data terlebih dahulu.',
     'cannot_complete_after_submit'           => 'Data aset tidak dapat dilengkapi setelah aset diajukan.',
@@ -42,6 +45,7 @@ return [
     'cannot_transition_status'               => 'Aset tidak dapat bertransisi ke status :to dari status saat ini.',
     'total_number_of_depreciations_required' => 'Total jumlah penyusutan wajib diisi untuk menghitung jadwal penyusutan.',
     'insufficient_available_quantity'        => 'Kuantitas yang diminta melebihi kuantitas tersedia aset ini.',
+    'return_exceeds_rented_quantity'         => 'Jumlah retur melebihi jumlah aset yang sedang disewa.',
     'asset_not_rentable'                     => 'Aset ini tidak dapat disewakan/ditransaksikan.',
     'item_mismatch'                          => 'Aset yang dipilih tidak sesuai dengan item baris ini.',
     'quantity_mismatch'                      => 'Total kuantitas aset yang dipilih tidak sesuai dengan kuantitas baris.',
@@ -50,6 +54,21 @@ return [
     'asset_lines_moved'                      => 'Daftar aset (asset_lines) harus dikirim lewat asset_items, bukan items.',
     'location'                               => [
         'cannot_delete_has_assets' => 'Lokasi tidak dapat dihapus karena masih memiliki aset di dalamnya atau di sub-lokasinya.',
+    ],
+
+    'confirm' => [
+        'scrap'              => 'Aset akan dihapuskan (scrap), jadwal penyusutan yang belum terposting dihapus, dan sisa nilai buku dijurnal. Tindakan ini tidak bisa dibatalkan.',
+        'set_in_maintenance' => 'Status aset berubah menjadi Dalam Perawatan.',
+        'yes'                => 'Ya, lanjutkan',
+    ],
+
+    'schedule' => [
+        'title'       => 'Jadwal Penyusutan',
+        'date'        => 'Tanggal',
+        'amount'      => 'Nilai Penyusutan',
+        'accumulated' => 'Akumulasi',
+        'status'      => 'Status',
+        'not_posted'  => 'Belum diposting',
     ],
 
     'actions' => [

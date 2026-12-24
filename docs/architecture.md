@@ -172,7 +172,7 @@ Middleware didaftarkan di `bootstrap/app.php`:
 | `AddLinkHeadersForPreloadedAssets` | — | Preload assets untuk performa |
 | `HandleInertiaRequests` | — | Share data global ke semua Inertia pages |
 | `AppMiddleware` | `app` | Resolve permissions user ke session, share ke frontend |
-| `LanguageMiddleware` | `lang` | Set locale dari cookie `lang` |
+| `LanguageMiddleware` | `lang` | Set locale dari cookie `lang`; tanpa cookie yang sah memakai bahasa browser (`Accept-Language`), lihat `docs/auth.md` |
 | `EnsureUserIsOnboarded` | `onboarded` | Pastikan user sudah setup profil awal |
 
 Route group utama menggunakan middleware: `['auth', 'lang', 'onboarded', 'app']`

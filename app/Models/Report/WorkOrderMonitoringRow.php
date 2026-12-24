@@ -2,6 +2,7 @@
 
 namespace App\Models\Report;
 
+use App\Enums\AssetServiceType;
 use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
@@ -24,6 +25,18 @@ class WorkOrderMonitoringRow extends Model {
     public $translateKey                    = 'report_rows.work_order';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
         'code' => [
             'show'   => true,
             'order'  => 0,
@@ -38,9 +51,12 @@ class WorkOrderMonitoringRow extends Model {
             'order' => 2,
         ],
         'progress_label' => [
-            'show'      => true,
-            'order'     => 3,
-            'dependsOn' => ['progress_status'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 3,
+            'dependsOn'   => ['progress_status'],
         ],
         'transaction_date' => [
             'type'  => 'datetime',
@@ -58,10 +74,13 @@ class WorkOrderMonitoringRow extends Model {
             'order' => 6,
         ],
         'duration_days' => [
-            'type'      => 'numeric',
-            'show'      => true,
-            'order'     => 7,
-            'dependsOn' => ['start_date', 'completion_date'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'type'        => 'numeric',
+            'show'        => true,
+            'order'       => 7,
+            'dependsOn'   => ['start_date', 'completion_date'],
         ],
         'asset_id' => [
             'ignore' => true,
@@ -84,6 +103,11 @@ class WorkOrderMonitoringRow extends Model {
      */
     public function getNameClass() {
         return 'assetService';
+    }
+
+    /** Jenis servis tersimpan sebagai nilai enum; yang tampil labelnya (filter SQL tetap memakai nilai mentah). */
+    public function getServiceTypeAttribute(?string $value): ?string {
+        return $value === null ? null : (AssetServiceType::tryFrom($value)?->label() ?? $value);
     }
 
     /** Lama pengerjaan dalam hari; yang belum selesai dihitung sampai saat ini (Req 14.5). */

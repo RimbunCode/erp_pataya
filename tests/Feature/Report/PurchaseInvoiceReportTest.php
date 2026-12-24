@@ -71,7 +71,7 @@ class PurchaseInvoiceReportTest extends TestCase {
             'tax_invoice_dpp_amount'  => $dpp,
             'tax_invoice_ppn_amount'  => $ppn,
             'exchange_rate'           => 1,
-            'status'                  => '["draft"]',
+            'status'                  => '["unpaid"]',
             'submitted_format'        => 'PI',
             'created_by_id'           => $this->user->id,
             'created_at'              => now(),

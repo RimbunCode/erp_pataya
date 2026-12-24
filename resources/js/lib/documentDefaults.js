@@ -202,16 +202,18 @@ export function applyResolvedToNewLine(
 
 export function paymentTemplateToSchedule(template, date) {
   return (template?.items ?? []).map((item) => {
-    const dueDate = new Date(date);
+    // Form baru belum punya `date`; `new Date(undefined)` menghasilkan Invalid Date.
+    const dueDate = new Date(date ?? Date.now());
+    const period = Number(item?.credit_period ?? 0);
     switch (item?.due_date_based_on) {
       case "days_after_invoice_date":
-        dueDate.setDate(dueDate.getDate() + (item?.credit_period ?? 0));
+        dueDate.setDate(dueDate.getDate() + period);
         break;
       case "weeks_after_invoice_week":
-        dueDate.setDate(dueDate.getDate() + (item?.credit_period ?? 0) * 7);
+        dueDate.setDate(dueDate.getDate() + period * 7);
         break;
       case "months_after_invoice_month":
-        dueDate.setMonth(dueDate.getMonth() + (item?.credit_period ?? 0));
+        dueDate.setMonth(dueDate.getMonth() + period);
         break;
     }
 

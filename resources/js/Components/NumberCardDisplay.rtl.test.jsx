@@ -165,15 +165,21 @@ describe("NumberCardDisplay — state loading & error", () => {
 
     await renderSettled({ numberCard: baseNumberCard });
 
-    expect(screen.getByText("Memuat data...")).toBeInTheDocument();
-    expect(screen.queryByText("Gagal memuat data.")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("TR:core.dashboard.loading_data"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("TR:core.dashboard.load_failed"),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       resolveFetch({ data: { value: 42, percentage: null } });
     });
 
     await waitFor(() =>
-      expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("TR:core.dashboard.loading_data"),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -182,9 +188,13 @@ describe("NumberCardDisplay — state loading & error", () => {
     await renderSettled({ numberCard: baseNumberCard });
 
     await waitFor(() =>
-      expect(screen.getByText("Gagal memuat data.")).toBeInTheDocument(),
+      expect(
+        screen.getByText("TR:core.dashboard.load_failed"),
+      ).toBeInTheDocument(),
     );
-    expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("TR:core.dashboard.loading_data"),
+    ).not.toBeInTheDocument();
   });
 
   it("tidak melempar error saat unmount sebelum fetch selesai (TanStack Query auto-abaikan hasil basi)", async () => {
@@ -259,7 +269,9 @@ describe("NumberCardDisplay — badge tren (percentage)", () => {
     await renderSettled({ numberCard: baseNumberCard });
 
     await waitFor(() =>
-      expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("TR:core.dashboard.loading_data"),
+      ).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
     expect(screen.queryByText(/stats_time_intervals/)).not.toBeInTheDocument();
@@ -348,7 +360,9 @@ describe("NumberCardDisplay — header (icon, label, deskripsi)", () => {
     const { container } = await renderSettled({ numberCard: baseNumberCard });
 
     await waitFor(() =>
-      expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("TR:core.dashboard.loading_data"),
+      ).not.toBeInTheDocument(),
     );
     expect(container.querySelector("svg")).not.toBeInTheDocument();
   });
@@ -385,7 +399,9 @@ describe("NumberCardDisplay — warna kustom (background_color, color)", () => {
     });
 
     await waitFor(() =>
-      expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("TR:core.dashboard.loading_data"),
+      ).not.toBeInTheDocument(),
     );
     const valueSpan = container.querySelector(".text-2xl");
     expect(valueSpan.style.color).toBe("rgb(255, 0, 0)");

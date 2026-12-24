@@ -217,4 +217,22 @@ class PurchaseInvoiceServiceFixedAssetDispatchTest extends TestCase {
 
         Event::assertNotDispatched(FixedAssetItemApproved::class);
     }
+
+    #[Test]
+    public function return_invoice_does_not_create_another_asset(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+
+        $poItem  = $this->makePoItem(ItemFactory::new()->create(['is_fixed_asset' => true]), 2, WarehouseFactory::new()->create()->id);
+        $row     = ['purchase_order_item_id' => $poItem->id, 'item_id' => $poItem->item_id, 'rate' => 1000];
+        $invoice = $this->makeInvoice($poItem->purchase_order_id);
+        $origin  = PurchaseInvoiceItem::create([...$row, 'purchase_invoice_id' => $invoice->id, 'quantity' => 2]);
+        $this->service->onApproved($invoice);
+
+        $return = $this->makeInvoice($poItem->purchase_order_id);
+        $this->withoutModelEvents(fn () => $return->update(['return_against_id' => $invoice->id]));
+        PurchaseInvoiceItem::create([...$row, 'purchase_invoice_id' => $return->id, 'quantity' => 1, 'return_against_item_id' => $origin->id]);
+        $this->service->onApproved($return->refresh());
+
+        Event::assertDispatchedTimes(FixedAssetItemApproved::class, 1);
+    }
 }

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Deferred, router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
+import { formatIsoDate } from "@/lib/utils";
+
 import Link from "@/Components/Link";
 import {
   AlertDialog,
@@ -57,7 +59,7 @@ function RecordLink({ record }) {
 }
 
 function Rows({ panel, onReverse }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   const amount = useAmountFormat();
 
   return (
@@ -98,10 +100,11 @@ function Rows({ panel, onReverse }) {
                 <RecordLink record={row.target} />
               </td>
               <td className="px-3 py-2">
-                {row.allocated_at}
+                {formatIsoDate(row.allocated_at, currentLocale?.())}
                 {row.reversed_at && (
                   <p className="text-xs text-muted-foreground">
-                    {t(`${COLUMNS}.reversed_at`)}: {row.reversed_at}
+                    {t(`${COLUMNS}.reversed_at`)}:{" "}
+                    {formatIsoDate(row.reversed_at, currentLocale?.())}
                   </p>
                 )}
               </td>
@@ -154,7 +157,7 @@ function Rows({ panel, onReverse }) {
 }
 
 function Journals({ journals }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
   if (!journals?.length) return null;
 
   return (
@@ -170,7 +173,7 @@ function Journals({ journals }) {
               {journal.code ?? journal.id}
             </Link>{" "}
             <span className="text-muted-foreground">
-              {journal.transaction_date}
+              {formatIsoDate(journal.transaction_date, currentLocale?.())}
               {journal.status &&
                 ` · ${t(`finances.journal.columns.status.options.${journal.status}`)}`}
             </span>

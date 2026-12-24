@@ -16,9 +16,10 @@ const CACHE_EXPIRY_DAYS = 7;
  * hanya menarik symbol untuk dijadikan prefix.
  * @param {string|undefined|null} code `"default"` | `<currency code>` | null
  * @param {string} [defaultCode] dipakai saat `code === "default"`
+ * @param {string} [errorMessage] pesan toast saat fetch gagal (terjemahkan di pemanggil)
  * @returns {Promise<{ symbol: string|null }|null>}
  */
-export async function getCurrencyConfig(code, defaultCode) {
+export async function getCurrencyConfig(code, defaultCode, errorMessage) {
   const raw = code === "default" ? defaultCode : code;
   // Normalisasi uppercase agar cocok dengan currencies.code di DB (e.g. "IDR").
   const resolvedCode = raw ? raw.toUpperCase() : null;
@@ -39,6 +40,7 @@ export async function getCurrencyConfig(code, defaultCode) {
       "App\\Models\\Core\\Currency",
       { code: resolvedCode },
       { limit: 1 },
+      errorMessage,
     );
   } catch {
     return null;

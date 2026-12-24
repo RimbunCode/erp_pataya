@@ -143,7 +143,7 @@ class JournalVoucherFlowTest extends TestCase {
             ->firstOrFail();
 
         $this->actingAs($approver)
-            ->post(route('approvalInstances.decision', $approval->steps()->firstOrFail()), ['decision' => $decision])
+            ->post(route('approvalInstances.decision', $approval->steps()->firstOrFail()), ['decision' => $decision, 'notes' => 'Alasan uji'])
             ->assertRedirect();
     }
 

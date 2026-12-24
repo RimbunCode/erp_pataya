@@ -21,8 +21,12 @@ class FormatingSeriesRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'format' => [
+                'bail',
                 'required',
                 'string',
+                // Tanpa karakter kontrol dan `< > " ' \`: kode dokumen dipakai di URL, cetakan, dan nama berkas.
+                'max:100',
+                'not_regex:/[<>"\'\\\\\x00-\x1F]/',
                 'regex:/^(?:(?=.*@\[(mm|mmm|mmmm)\])(?=.*@\[(yy|yyyy)\])|(?=.*@\[(yy|yyyy)\])|(?!.*@\[(?:mm|mmm|mmmm|yy|yyyy)\]))(?=.*@\[(i+)\]).*$/',
             ],
         ];

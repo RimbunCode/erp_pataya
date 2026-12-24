@@ -6,6 +6,7 @@ use App\Exceptions\Finances\ClosedPeriodException;
 use App\Exceptions\Finances\InvalidJournalException;
 use App\Exceptions\Finances\UnbalancedJournalException;
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\Account;
 use App\Models\Finances\FinanceSetting;
 use App\Rules\ExistsExcludingTrashed;
@@ -68,6 +69,11 @@ class JournalVoucherRequest extends BaseFormRequest {
             return;
         }
 
+        // Tanggal yang tidak ada di kalender (31-02) jangan digeser Carbon ke bulan berikutnya: biarkan aturan `date` menolaknya (V-26).
+        if (date_parse($date)['warning_count'] > 0) {
+            return;
+        }
+
         try {
             $normalized = CarbonImmutable::parse($date)->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i:s');
         } catch (\Throwable) {
@@ -81,7 +87,7 @@ class JournalVoucherRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                => ['required', 'date'],
+            'date'                => ['required', 'date', ...InputBounds::DATE],
             'description'         => ['nullable', 'string', 'max:1000'],
             'items'               => ['required', 'array', 'min:2'],
             'items.*.id'          => ['nullable', 'string'],

@@ -31,6 +31,26 @@ export function toDay(date) {
 }
 
 /**
+ * Filter lookup pajak pada form dokumen (V-35): hanya pajak yang punya versi aturan `active` pada tanggal dokumen,
+ * sama dengan yang diterima server saat simpan. Tanpa prop `taxRuleVersions` (mis. form di dialog) tidak menyaring.
+ * @param {Array<object>|undefined} versions `taxRuleVersions` dari server
+ * @param {string|Date|null|undefined} date tanggal dokumen
+ * @param {Array<{id: string}>} [selected] pajak yang sudah dipilih di baris: tetap lolos, karena LinkModel membuang
+ *   pilihan yang tidak cocok filter secara diam-diam; server yang menolaknya dengan pesan di sel.
+ * @returns {{id?: {in: string[]}}}
+ */
+export function effectiveTaxFilter(versions, date, selected = []) {
+  if (!Array.isArray(versions)) return {};
+  const effective = versions
+    .map((version) => version.tax_id)
+    .filter((taxId) => resolveTaxRule(versions, taxId, date));
+  const ids = [...new Set([...effective, ...selected.map((tax) => tax.id)])];
+
+  // "-" bukan ULID: daftar kosong harus berarti tidak ada pilihan, bukan tanpa filter.
+  return { id: { in: ids.length ? ids : ["-"] } };
+}
+
+/**
  * Versi aturan untuk sebuah pajak: versi yang tersimpan pada baris (`versionId`, dokumen yang sudah disimpan) bila
  * cocok dengan pajaknya; selain itu versi `active` yang berlaku pada tanggal dokumen (sama dengan resolver server).
  * @param {Array<object>} versions `taxRuleVersions` dari server

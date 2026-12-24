@@ -155,6 +155,73 @@ describe("FormPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("Batal pada dokumen completed yang boleh dibatalkan membuka konfirmasi (T-INV-8)", async () => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: ["completed"],
+          submitted_at: "2026-12-21",
+          canCancel: true,
+          created_by_id: 1,
+        },
+        permissions: {
+          PurchaseOrder: {
+            0: { r1: { only_creator: false, permissions: { cancel: true } } },
+          },
+        },
+      }),
+    });
+
+    render(
+      <FormPage name="purchaseOrder" submitable>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "core.form.cancel" }),
+    );
+
+    expect(
+      await screen.findByText("core.form.confirmation_cancel.title"),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["rejected", true],
+    ["submitted", false],
+  ])("dokumen %s: alasan penolakan tampil = %s", (status, shown) => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: [status],
+          approvalable: {
+            steps: [
+              { status: "approved", notes: "OK, lanjut" },
+              { status: "rejected", notes: "Harga salah" },
+            ],
+          },
+        },
+      }),
+    });
+
+    render(
+      <FormPage name="purchaseOrder">
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    expect(screen.queryByText(/Harga salah/) !== null).toBe(shown);
+    expect(screen.queryByText(/OK, lanjut/)).toBeNull();
+  });
+
   it("mode edit: title fallback ke defaultData.code ketika tidak ada templateLink", () => {
     usePageMock.mockReturnValue({
       props: basePageProps({

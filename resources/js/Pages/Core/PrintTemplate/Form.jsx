@@ -63,6 +63,7 @@ const units = {
 };
 
 export default function Form() {
+  const { t } = useLaravelReactI18n();
   const defaultValue = useCallback(async () => {
     const defaultPaper = "A4";
     const defaultUnit = "cm";
@@ -76,6 +77,7 @@ export default function Form() {
       {
         limit: 1,
       },
+      t("core.errors.fetch_failed"),
     );
     return {
       letter_head: letterHead,
@@ -92,7 +94,6 @@ export default function Form() {
 
   const { data, setData } = useFormPage(defaultValue);
   const [fonts, setFonts] = useState([...DEFAULT_PRINT_FONTS]);
-  const { t } = useLaravelReactI18n();
 
   const fontOptions = useMemo(() => {
     const options = [data?.font_family, ...fonts].filter(

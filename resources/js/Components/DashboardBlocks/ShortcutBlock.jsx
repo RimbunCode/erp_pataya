@@ -6,6 +6,8 @@ import LinkPicker from "@/Components/LinkPicker";
 import { cn } from "@/lib/utils";
 import { usePage } from "@inertiajs/react";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
+import { defaultLabel } from "@/lib/defaultLabel";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function resolveShortcutHref(config, allMenuItems) {
   if (config?.link_type === "url") {
@@ -31,6 +33,7 @@ export default function ShortcutBlock({
   editOpen,
   onEditOpenChange,
 }) {
+  const { t } = useLaravelReactI18n();
   const { allMenuItems = [] } = usePage().props;
   const config = block.config ?? {};
   const { className: colorClassName, style: colorStyle } = getDeskColorStyle({
@@ -64,7 +67,7 @@ export default function ShortcutBlock({
           {resolveIcon(config.icon)}
         </span>
         <span className="text-sm font-medium">
-          {config.label ?? "Shortcut"}
+          {defaultLabel(t, config.label) ?? "Shortcut"}
         </span>
       </Wrapper>
       {canEdit && (
@@ -77,7 +80,7 @@ export default function ShortcutBlock({
           isNew={block.isNew}
           onCancelNew={onDelete}
           validate={(draft) =>
-            !draft.label?.trim() ? "Label wajib diisi." : null
+            !draft.label?.trim() ? t("core.dashboard.label_required") : null
           }
           onSave={(draft) =>
             onUpdate({ ...block, config: draft, isNew: false })
@@ -108,7 +111,9 @@ export default function ShortcutBlock({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium">Warna Latar</label>
+                  <label className="text-sm font-medium">
+                    {t("core.dashboard.background_color")}
+                  </label>
                   <ColorInput
                     value={draft.background_color ?? ""}
                     onValueChange={(val) =>
@@ -117,7 +122,9 @@ export default function ShortcutBlock({
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium">Warna Icon</label>
+                  <label className="text-sm font-medium">
+                    {t("core.dashboard.icon_color")}
+                  </label>
                   <ColorInput
                     value={draft.foreground_color ?? ""}
                     onValueChange={(val) =>

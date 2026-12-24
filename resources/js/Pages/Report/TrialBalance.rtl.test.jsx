@@ -94,10 +94,9 @@ describe("Report/TrialBalance", () => {
     expect(screen.getByText("1251.1 - Peralatan")).toBeInTheDocument();
     expect(screen.getByText("Mutasi Debit")).toBeInTheDocument();
     expect(screen.getAllByText("1.500,00").length).toBeGreaterThan(2);
-    expect(screen.getByRole("link", { name: "Unduh CSV" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("reports.export"),
-    );
+    expect(
+      screen.getByRole("link", { name: "report.page.download_csv" }),
+    ).toHaveAttribute("href", expect.stringContaining("reports.export"));
   });
 
   it("akun tanpa anak menaut ke Buku Besar dengan rentang yang sama", () => {

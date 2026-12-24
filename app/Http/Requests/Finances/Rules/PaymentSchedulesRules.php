@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finances\Rules;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,7 @@ class PaymentSchedulesRules {
             'payment_schedules.*.id'                => ['required', 'string'],
             'payment_schedules.*.payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
             'payment_schedules.*.payment_method.*'  => ['nullable'],
-            'payment_schedules.*.due_date'          => ['required', 'date'],
+            'payment_schedules.*.due_date'          => ['required', 'date', ...InputBounds::DATE],
             'payment_schedules.*.discount_type'     => [
                 'nullable',
                 'in:percentage,amount',

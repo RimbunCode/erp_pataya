@@ -10,6 +10,7 @@ use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Dispatcher 3 jalur TERPISAH TOTAL (mirror ERPNext `dashboard_chart.py::get()`):
@@ -93,7 +94,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $columns, $sqlColumn, $meta, $canSelectRelated, $creatorId) {
             $query = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             (new FilterEvaluator($columns))->apply($query, $filters);
 
             $grammar  = $query->getQuery()->getGrammar();
@@ -141,6 +142,14 @@ class ChartService {
     }
 
     /**
+     * Kunci gaya frontend (`helpdesk.ticket.status...`) menunjuk berkas di subfolder `lang/`, yang di PHP ditulis
+     * `helpdesk/ticket...`; tanpa ini labelnya tampil sebagai kunci mentah (T-LANG-1).
+     */
+    private function translateValue(string $key): string {
+        return __(Lang::has($key) ? $key : preg_replace('/\./', '/', $key, 1));
+    }
+
+    /**
      * Requirement 5.3: label relasi HANYA di-resolve kalau user punya
      * Select ke model relasinya — kalau tidak, nilai mentah (FK id) apa
      * adanya, TIDAK ada lookup ke model relasi sama sekali.
@@ -163,7 +172,7 @@ class ChartService {
                 $decoded = json_decode((string) $k, true);
                 $value   = is_array($decoded) ? ($decoded[0] ?? null) : $k;
 
-                return $value !== null ? __("{$columnMeta['valueTrans']}.{$value}") : $k;
+                return $value !== null ? $this->translateValue("{$columnMeta['valueTrans']}.{$value}") : $k;
             }, $rawKeys);
         }
 
@@ -216,7 +225,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year, $creatorId) {
             $query = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
@@ -260,7 +269,7 @@ class ChartService {
             };
             $locale = $config['locale'] ?? app()->getLocale();
             $query  = $modelClass::query();
-            WidgetSourceAccess::constrainToCreator($query, $creatorId);
+            WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $grammar     = $query->getQuery()->getGrammar();
             $timeBasedOn = $grammar->wrap($chart->based_on);
 

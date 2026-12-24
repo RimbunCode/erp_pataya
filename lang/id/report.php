@@ -16,7 +16,13 @@ return [
         'message' => 'Ticket :ticket: KPI laporan :report tidak cocok dengan isi tabel.',
     ],
 
+    'page' => [
+        'download_pdf' => 'Unduh PDF',
+        'download_csv' => 'Unduh CSV',
+    ],
+
     'filter' => [
+        'all'              => 'Semua',
         'receivable_party' => 'Pelanggan',
         'payable_party'    => 'Pemasok',
         'item'             => 'Item',
@@ -57,7 +63,7 @@ return [
         'party_search_placeholder' => 'Ketik nama untuk mencari',
         'party_search_loading'     => 'Mencari…',
         'party_search_error'       => 'Pencarian gagal. Coba ketik lagi.',
-        'party_search_empty'       => 'Pihak tidak ditemukan.',
+        'party_search_empty'       => 'Tidak ada pihak yang cocok. Daftar hanya memuat pihak yang sudah punya transaksi di buku besar pada cabang ini.',
         'party_search_more'        => 'Hanya sebagian pihak yang ditampilkan. Ketik nama untuk mempersempit.',
     ],
 
@@ -225,7 +231,7 @@ return [
             'invalid_buckets' => 'Batas umur harus :count bilangan bulat yang naik, dari 1 sampai :max hari.',
         ],
         'party_statement' => [
-            'choose_party' => 'Pilih pihak lebih dulu.',
+            'choose_party' => 'Pilih pihak lebih dulu. Daftar hanya memuat pihak yang sudah punya transaksi di buku besar.',
             'kpi'          => [
                 'total_line' => 'Jumlah Baris',
                 'opening'    => 'Saldo Awal',
@@ -715,5 +721,11 @@ return [
             'total_item'  => 'Total Item Dipegang',
             'total_value' => 'Total Nilai Persediaan',
         ],
+    ],
+    'widget' => [
+        'mismatch'         => 'Angka KPI (:kpi_rows baris) tidak cocok dengan isi tabel (:table_rows baris). Angka yang ditampilkan mungkin tidak akurat.',
+        'recount_accurate' => 'Hitung ulang akurat',
+        'recount_failed'   => 'Gagal menghitung ulang. Coba lagi.',
+        'chart_empty'      => 'Tidak ada data pada rentang ini.',
     ],
 ];

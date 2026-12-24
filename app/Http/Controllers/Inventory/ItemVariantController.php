@@ -111,9 +111,8 @@ class ItemVariantController extends Controller {
     }
 
     public function create() {
-        $this->setBreadcrumbs();
-
-        return Inertia::render('Inventory/Items/ShowVariant');
+        // Varian dibuat dari halaman Item, sama seperti index().
+        return redirect()->route('items.index');
     }
 
     public function image(Request $request, ItemVariant $itemVariant) {

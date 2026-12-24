@@ -20,6 +20,47 @@ class ItemRequest extends BaseFormRequest {
     }
 
     /**
+     * `{Item Code}` atau `{Atribut}` yang diketik sebagai teks diubah ke bentuk mention `@[..](..)`, satu-satunya yang
+     * diganti saat membuat SKU (V-25).
+     */
+    protected function prepareForValidation(): void {
+        $format = $this->input('format_variant');
+        if (! \is_string($format)) {
+            return;
+        }
+
+        $ids = ['Item Code' => 'item'];
+        foreach ((array) $this->input('attributes') as $row) {
+            if (\is_string($row['attribute']['name'] ?? null) && \is_string($row['attribute']['id'] ?? null)) {
+                $ids[$row['attribute']['name']] = $row['attribute']['id'];
+            }
+        }
+
+        $this->merge(['format_variant' => preg_replace_callback(
+            '/(?<!@\[)\{([^}]+)\}/',
+            static fn (array $found): string => isset($ids[$found[1]]) ? "@[{$found[1]}]({$ids[$found[1]]})" : $found[0],
+            $format,
+        )]);
+    }
+
+    /** Apakah dua kombinasi nilai atribut menghasilkan SKU yang sama. */
+    private function producesDuplicateSku(): bool {
+        $codes = [(string) $this->input('format_variant')];
+        foreach ((array) $this->input('attributes') as $row) {
+            $token = "@[{$row['attribute']['name']}]({$row['attribute']['id']})";
+            $next  = [];
+            foreach ($codes as $code) {
+                foreach (array_filter((array) $row['values'], 'is_scalar') as $value) {
+                    $next[] = str_replace($token, (string) $value, $code);
+                }
+            }
+            $codes = $next;
+        }
+
+        return \count($codes) !== \count(array_unique(array_map('mb_strtolower', $codes)));
+    }
+
+    /**
      * Aturan kombinasi pajak (duplikat, lebih dari satu PPN standar, maksimal 5) pada pajak default penjualan dan
      * pembelian (spek finance-multi-tax-per-item, Requirement 15.2); galat pada `default_sales_taxes` /
      * `default_purchase_taxes`.
@@ -28,6 +69,10 @@ class ItemRequest extends BaseFormRequest {
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+
+            if (filled($this->input('attributes')) && $this->producesDuplicateSku()) {
+                $validator->errors()->add('format_variant', __('validation.distinct', ['attribute' => __('inventory/item.columns.format_variant')]));
             }
 
             foreach (['default_sales_taxes', 'default_purchase_taxes'] as $field) {
@@ -68,7 +113,7 @@ class ItemRequest extends BaseFormRequest {
             'is_fixed_asset'                => ['nullable', 'boolean'],
             'uoms'                          => ['required', 'array', 'min:1'],
             'uoms.*.id'                     => ['required', 'string', new ExistsExcludingTrashed('units')],
-            'uoms.*.conversion_factor'      => ['nullable', 'numeric'],
+            'uoms.*.conversion_factor'      => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'uoms.*.isCustom'               => ['nullable', 'boolean'],
             'uoms.*.readOnly'               => ['nullable', 'boolean'],
             'uoms.*.isManual'               => ['nullable', 'boolean'],

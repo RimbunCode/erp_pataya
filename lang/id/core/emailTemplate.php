@@ -11,7 +11,12 @@ return [
     'cancel'             => 'Batal',
     'emailTemplate'      => 'Template Email',
     'columns'            => [
+        'body_html'         => 'Isi (HTML)',
+        'body_json'         => 'Isi (JSON)',
+        'recipient_path'    => 'Alamat Penerima',
         'name'              => 'Nama',
+        'name_model'        => 'Nama Model',
+        'title'             => 'Judul',
         'model'             => 'Model',
         'model.placeholder' => 'Pilih model',
         'is_default'        => 'Default',

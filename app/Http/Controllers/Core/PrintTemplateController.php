@@ -44,9 +44,8 @@ class PrintTemplateController extends Controller {
      * Store a newly created resource in storage.
      */
     public function create() {
-        $this->setBreadcrumbs();
-
-        return Inertia::render('Core/PrintTemplate/Show');
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('printTemplates.index', ['create' => 1]);
     }
 
     public function store(PrintTemplateRequest $request) {

@@ -3,6 +3,7 @@
 namespace App\Services\Core;
 
 use App\Models\Core\Chart;
+use App\Models\Core\Log;
 use App\Models\Core\NumberCard;
 use App\Services\Core\WidgetSource\FilterAccess;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
@@ -104,7 +105,8 @@ class DashboardCacheWarmerService {
         if ($class === null) {
             return $filters;
         }
-        if (WidgetSourceAccess::isRestricted($class)) {
+        // Hasil log selalu per pengguna dan cabang, jadi tidak ada kunci bersama yang bisa dipanaskan.
+        if (WidgetSourceAccess::isRestricted($class) || is_a($class, Log::class, true)) {
             return null;
         }
 

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 const routerGet = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   router: { get: (...args) => routerGet(...args) },
+  usePage: () => ({ props: { lang: "en" } }),
 }));
 
 const axiosGet = vi.fn();

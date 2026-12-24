@@ -42,6 +42,7 @@ use App\Http\Controllers\CRM\OpportunityController;
 use App\Http\Controllers\CRM\QuotationController;
 use App\Http\Controllers\Finances\AccountController;
 use App\Http\Controllers\Finances\ExchangeRateController;
+use App\Http\Controllers\Finances\ExchangeRateLookupController;
 use App\Http\Controllers\Finances\FiscalPeriodController;
 use App\Http\Controllers\Finances\FxRevaluationController;
 use App\Http\Controllers\Finances\GeneralLedgerController;
@@ -535,6 +536,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
         Route::get('/{journal}', 'show')->name('show');
         Route::post('/{journal}/reverse', 'reverse')->name('reverse');
     });
+    Route::get('exchangeRates/lookup', ExchangeRateLookupController::class)->name('exchangeRates.lookup');
     // Kurs (Finance Fase 4, Requirement 1.5): daftar, tambah/koreksi manual, dan impor CSV; hapus hanya kurs yang belum dirujuk. Izin: select, write, import, delete.
     Route::controller(ExchangeRateController::class)->prefix('exchangeRates')->name('exchangeRates.')->group(function () {
         Route::get('/', 'index')->name('index');

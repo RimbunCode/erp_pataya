@@ -5,6 +5,7 @@ namespace Tests\Feature\Asset;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Services\Asset\AssetValueAdjustmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +45,11 @@ class AssetValueAdjustmentSubmitTest extends TestCase {
             'current_asset_value'   => 5000,
             'new_asset_value'       => 6000,
             'difference_account_id' => $accountId,
+        ]);
+        AssetCategoryAccount::factory()->create([
+            'asset_category_id'      => $asset->asset_category_id,
+            'branch_id'              => $asset->branch()->id,
+            'fixed_asset_account_id' => $this->makeAccountId('asset', 'fixed_asset'),
         ]);
 
         (new AssetValueAdjustmentService)->onApproved($adjustment);

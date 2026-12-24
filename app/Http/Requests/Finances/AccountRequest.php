@@ -28,7 +28,7 @@ class AccountRequest extends BaseFormRequest {
         // dd($this->all());
         return [
             'account_name'      => ['required', 'string', 'max:255'],
-            'account_number'    => ['required', 'string', 'max:255', Rule::unique('accounts', 'account_number')->whereNull('deleted_at')->ignore($this->id)],
+            'account_number'    => ['required', 'string', 'max:255', 'regex:/^\d+(\.\d+)*$/', Rule::unique('accounts', 'account_number')->whereNull('deleted_at')->ignore($this->id)],
             'parent_account.id' => ['required', new ExistsExcludingTrashed('accounts')],
             'is_group'          => ['nullable', 'boolean'],
             'balance_type'      => ['nullable', 'string', 'in:debit,credit'],

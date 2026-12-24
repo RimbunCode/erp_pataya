@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\LanguageMiddleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class LanguageController extends Controller {
@@ -30,7 +32,7 @@ class LanguageController extends Controller {
     }
 
     public function set(Request $request) {
-        $locale   = $request->code;
+        $locale   = $request->validate(['code' => ['required', Rule::in(LanguageMiddleware::LOCALES)]])['code'];
         $previous = url()->previous();
         $fallback = parse_url($previous, PHP_URL_HOST) === $request->getHost()
             ? $previous

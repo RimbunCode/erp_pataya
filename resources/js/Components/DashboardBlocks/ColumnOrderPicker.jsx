@@ -68,6 +68,7 @@ export function columnLabel(column, t) {
 }
 
 function SelectedColumnRow({ column, label, onRemove }) {
+  const { t } = useLaravelReactI18n();
   const {
     attributes,
     listeners,
@@ -93,7 +94,7 @@ function SelectedColumnRow({ column, label, onRemove }) {
         className="inline-flex size-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground hover:bg-accent active:cursor-grabbing"
         {...attributes}
         {...listeners}
-        aria-label="Ubah urutan kolom"
+        aria-label={t("core.dashboard.reorder_column")}
       >
         <GripVerticalIcon className="size-3.5" />
       </button>
@@ -102,7 +103,7 @@ function SelectedColumnRow({ column, label, onRemove }) {
         type="button"
         onClick={onRemove}
         className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        aria-label="Hapus kolom"
+        aria-label={t("core.dashboard.remove_column")}
       >
         <XIcon className="size-3.5" />
       </button>
@@ -145,7 +146,7 @@ export default function ColumnOrderPicker({ columns, value, onChange }) {
     <div className="flex flex-col gap-2">
       {selected.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          Belum ada kolom dipilih — pilih minimal satu kolom untuk ditampilkan.
+          {t("core.dashboard.no_columns_selected")}
         </p>
       ) : (
         <DndContext

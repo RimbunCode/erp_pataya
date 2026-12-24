@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finances;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class PaymentTermTemplateRequest extends BaseFormRequest {
@@ -22,7 +23,7 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'        => ['required', 'string', 'min:3', 'max:255'],
+            'name'        => ['required', 'string', 'min:3', 'max:255', Rule::unique('payment_term_templates', 'name')->whereNull('deleted_at')->ignore($this->route('paymentTermTemplate'))],
             'description' => ['nullable', 'string'],
             'items'       => ['required', 'array', 'min:1'],
             'items.*.id'  => ['required', 'string'],
@@ -37,7 +38,7 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
             // validasi. Kolom DB-nya string biasa (tanpa enum), jadi konsistensi
             // nilai murni dijaga di sini.
             'items.*.due_date_based_on' => ['required', 'string', 'in:days_after_invoice_date,weeks_after_invoice_week,months_after_invoice_month'],
-            'items.*.credit_period'     => ['required', 'numeric', 'min:0'],
+            'items.*.credit_period'     => ['required', 'numeric', 'min:0', 'max:3650'],
             'items.*.invoice_portion'   => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.discount_type'     => ['nullable', 'string'],
             'items.*.discount'          => ['nullable', 'numeric', 'required_with:items.*.discount_type'],

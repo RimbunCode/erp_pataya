@@ -49,6 +49,7 @@ import {
   PopoverTrigger,
 } from "@/Components/ui/popover";
 import { cn } from "@/lib/utils";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: grid dipikirkan dalam satuan "slot" 3-kolom (12/3 = 4
 // slot per baris) — resize (drag maupun shrink/expand tombol) SELALU
@@ -248,6 +249,7 @@ function BlockTypeOptions({ depth, onSelect }) {
  * @param root0.side
  */
 function InsertBlockButton({ onInsert, depth, side = "right" }) {
+  const { t } = useLaravelReactI18n();
   const [open, setOpen] = useState(false);
 
   return (
@@ -257,8 +259,8 @@ function InsertBlockButton({ onInsert, depth, side = "right" }) {
           type="button"
           aria-label={
             side === "left"
-              ? "Sisipkan block sebelum"
-              : "Sisipkan block sesudah"
+              ? t("core.dashboard.insert_before")
+              : t("core.dashboard.insert_after")
           }
           className={cn(
             "absolute top-1/2 z-10 hidden size-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow group-hover/block:flex",
@@ -283,6 +285,7 @@ function InsertBlockButton({ onInsert, depth, side = "right" }) {
 }
 
 function EmptyStateInsertButton({ onInsert, depth }) {
+  const { t } = useLaravelReactI18n();
   const [open, setOpen] = useState(false);
 
   return (
@@ -293,7 +296,7 @@ function EmptyStateInsertButton({ onInsert, depth }) {
           className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"
         >
           <PlusIcon className="size-4" />
-          Tambah block pertama
+          {t("core.dashboard.add_first_block")}
         </button>
       </PopoverTrigger>
       <PopoverContent className="p-0">
@@ -360,6 +363,7 @@ function BlockActionsMenu({
   onEject,
   hideResize,
 }) {
+  const { t } = useLaravelReactI18n();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -406,7 +410,7 @@ function BlockActionsMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onEject}>
               <LogOutIcon className="size-3.5" />
-              Keluarkan dari Section
+              {t("core.dashboard.eject_from_section")}
             </DropdownMenuItem>
           </>
         )}
@@ -586,6 +590,7 @@ export default function DashboardCanvas({
   dndContextId,
   onEjectBlock,
 }) {
+  const { t } = useLaravelReactI18n();
   const [isDragActive, setIsDragActive] = useState(false);
   // Tipe block yang SEDANG diseret — dipakai drop-zone utk memutuskan
   // apakah dirinya relevan (feedback user: drop-zone Link Card ikut
@@ -627,7 +632,7 @@ export default function DashboardCanvas({
       const hasChildren = (target.children ?? []).length > 0;
       if (
         hasChildren &&
-        !window.confirm("Hapus block ini beserta seluruh isinya?")
+        !window.confirm(t("core.dashboard.delete_block_confirm"))
       ) {
         return;
       }

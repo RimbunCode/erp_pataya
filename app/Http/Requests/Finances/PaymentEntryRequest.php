@@ -6,11 +6,13 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AllocationRowRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Finances\Accounting\InternalTransferAccounts;
+use App\Services\Finances\Currency\FxEngine;
 use App\Services\Finances\Ledger\Branch\DocumentBranchReader;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
@@ -51,6 +53,13 @@ class PaymentEntryRequest extends BaseFormRequest {
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function attributes(): array {
+        return [...parent::attributes(), ...AllocationRowRules::attributes()];
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -65,7 +74,7 @@ class PaymentEntryRequest extends BaseFormRequest {
         $documentRequired = $settlement ? [] : ['required_unless:payment_type,internal_transfer'];
 
         return [
-            'date'              => ['required', 'date'],
+            'date'              => ['required', 'date', ...InputBounds::DATE],
             'paid_amount'       => ['required', 'numeric', 'gt:0', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
             'payment_type'      => ['required', 'string', 'in:receive,pay,internal_transfer'],
             'payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
@@ -75,7 +84,7 @@ class PaymentEntryRequest extends BaseFormRequest {
             'partyable.*'       => ['nullable'],
             'currency.code'     => ['nullable', 'exists:currencies,code'],
             'currency.*'        => ['nullable'],
-            'exchange_rate'     => ExchangeRateInputRules::make(allowZero: true),
+            'exchange_rate'     => $this->typesOwnRate() ? ['required', ...ExchangeRateInputRules::make()] : ExchangeRateInputRules::make(allowZero: true),
             'paymentable'       => ['nullable', ...$documentRequired, 'array', $noTransferValue],
             'paymentable.id'    => ['nullable', ...$documentRequired, $this->party_type == 'supplier' ? new ExistsExcludingTrashed('purchase_invoices') : new ExistsExcludingTrashed('sales_invoices')],
             'notes'             => ['nullable', 'string'],
@@ -98,6 +107,31 @@ class PaymentEntryRequest extends BaseFormRequest {
             ),
             'exchange_rate_override_reason' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array {
+        $positive = __('finances/exchangeRate.errors.rate_not_positive');
+
+        return [
+            ...parent::messages(),
+            'exchange_rate.required' => $positive,
+            'exchange_rate.gt'       => $positive,
+            'exchange_rate.min'      => $positive,
+            'exchange_rate.regex'    => __('finances/exchangeRate.errors.rate_invalid_format'),
+        ];
+    }
+
+    /**
+     * Pengguna memilih override kurs (flag dari form; tidak disimpan) pada mata uang asing: kurs wajib lebih besar dari 0,
+     * bukan diam-diam diganti kurs master beserta alasannya dibuang (V-30, V-37).
+     */
+    private function typesOwnRate(): bool {
+        $currency = $this->input('currency.code');
+
+        return $this->boolean('exchange_rate_overridden') && \is_string($currency) && $currency !== app(FxEngine::class)->baseCurrency();
     }
 
     /**

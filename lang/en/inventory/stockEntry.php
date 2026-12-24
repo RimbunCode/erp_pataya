@@ -61,4 +61,5 @@ return [
         'item_issue'       => 'Item Issue',
         'item_consumption' => 'Item Consumption',
     ],
+    'insufficient_stock' => 'Item :item in :warehouse has only :ready :stock_unit in stock, but :needed :stock_unit is needed (:quantity :order_unit).',
 ];

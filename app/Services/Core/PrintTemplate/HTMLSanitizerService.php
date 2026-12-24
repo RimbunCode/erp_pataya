@@ -90,6 +90,24 @@ class HTMLSanitizerService {
     }
 
     /**
+     * JSON editor (TipTap) disimpan dan dimuat ulang apa adanya: kosongkan `href`/`src` berskema yang bisa menjalankan skrip.
+     *
+     * @param  array<mixed>  $document
+     * @return array<mixed>
+     */
+    public function sanitizeEditorJson(array $document): array {
+        array_walk_recursive($document, static function (mixed &$value, int|string $key): void {
+            // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
+            if (\in_array($key, ['href', 'src'], true) && \is_string($value)
+                && preg_match('/^(javascript|vbscript|data:text)/i', (string) preg_replace('/[\x00-\x20]+/', '', $value))) {
+                $value = '';
+            }
+        });
+
+        return $document;
+    }
+
+    /**
      * Sanitize HTML content
      *
      * Removes dangerous tags and attributes while preserving safe content.

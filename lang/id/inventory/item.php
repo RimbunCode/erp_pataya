@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title'              => 'Barang (Items)',
+    'title'              => 'Barang',
     'add'                => 'Tambah Barang',
     'items'              => 'Barang',
     'new'                => 'Barang Baru',

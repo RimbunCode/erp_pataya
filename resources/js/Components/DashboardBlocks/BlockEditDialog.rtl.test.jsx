@@ -14,6 +14,8 @@ import userEvent from "@testing-library/user-event";
 // isNew+onCancelNew, termasuk penutupan internal Radix via Escape).
 import BlockEditDialog from "./BlockEditDialog";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 // renderForm stub generik: 1 input teks terhubung ke draft.label. Cukup utk
 // membuktikan draft/patchDraft yang dikirim BlockEditDialog ke renderForm
 // benar-benar dipakai (bukan menguji form spesifik block manapun).

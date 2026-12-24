@@ -50,7 +50,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'reference_to.*'                 => ['nullable'],
             'referenceable_id'               => ['required', 'string'],
             'referenceable_type'             => ['required', Rule::in([SalesOrder::class, InternalOrder::class])],
-            'delivery_date'                  => ['required', 'date'],
+            'delivery_date'                  => ['required', 'date', ...InputBounds::DATE],
             'items.*'                        => ['required', 'array', 'min:1'],
             'items.*.id'                     => ['required', 'string'],
             'items.*.source_warehouse.id'    => ['nullable', new ExistsExcludingTrashed('warehouses')],
@@ -61,7 +61,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string'],
-            'items.*.quantity'               => ['required', 'numeric', 'min:1'],
+            'items.*.quantity'               => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.return_against_item.id' => ['nullable', new ExistsExcludingTrashed('delivery_note_items')],
@@ -95,7 +95,10 @@ class DeliveryNoteRequest extends BaseFormRequest {
                     }
                 }
 
-                if ($isAsset) {
+                if ($isAsset && $isReturn && $hasSource && ! isset($rentRows[$index])) {
+                    // Retur hanya mengembalikan aset sewa; penjualan aset dibalik dengan membatalkan Delivery Note-nya.
+                    $validator->errors()->add("items.{$index}.asset.id", __('inventory/deliveryNote.sold_asset_cannot_be_returned'));
+                } elseif ($isAsset) {
                     $this->validateAssetRow($validator, $index, $row, $hasSource, $assetId, $isReturn, $rentables, $isReturn || isset($rentRows[$index]));
                 } else {
                     $this->validateItemRow($validator, $index, $row);
@@ -110,19 +113,20 @@ class DeliveryNoteRequest extends BaseFormRequest {
             OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
             $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
-            $this->validateReturnRows($validator, $rows, $assetIds);
+            $this->validateReturnRows($validator, $rows, $assetIds, $rentRows);
         });
     }
 
     /**
      * Retur: tiap baris barang menunjuk baris Delivery Note asal (barang dan satuan sama) dan jumlahnya tidak melebihi sisa
-     * yang dapat diretur. Pemeriksaan diulang saat approve di bawah kunci (`DeliveryNoteService::onApproved`). Baris asset
-     * (retur sewa) tidak melacak `returned_quantity` sehingga dilewati.
+     * yang dapat diretur. Baris sewa aset ikut aturan yang sama per baris asal (V-36); baris asset lain dilewati.
+     * Pemeriksaan diulang saat approve di bawah kunci (`DeliveryNoteService::onApproved`).
      *
      * @param  array<int|string, array<string,mixed>>  $rows
      * @param  array<int|string, ?string>  $assetIds
+     * @param  array<int|string, true>  $rentRows
      */
-    private function validateReturnRows(Validator $validator, array $rows, array $assetIds): void {
+    private function validateReturnRows(Validator $validator, array $rows, array $assetIds, array $rentRows): void {
         $returnAgainstId = $this->input('return_against.id');
         if (blank($returnAgainstId)) {
             return;
@@ -139,15 +143,20 @@ class DeliveryNoteRequest extends BaseFormRequest {
         $itemRows = [];
         foreach ($rows as $index => $row) {
             $isAsset = filled($assetIds[$index] ?? null) || (blank($row['referenceable_id'] ?? null) && blank($row['item']['id'] ?? null));
-            if ($isAsset) {
+            if ($isAsset && ! isset($rentRows[$index])) {
                 continue;
+            }
+            if ($isAsset) {
+                // Aset asal dicocokkan lewat `asset_id` (dari baris SO, bukan kiriman klien).
+                $row['asset_id'] = $assetIds[$index] ?? null;
+                unset($row['item'], $row['unit']);
             }
 
             $row['return_against_item_id'] = $row['return_against_item']['id'] ?? null;
             $itemRows[$index]              = $row;
         }
 
-        ReturnAgainstItemRules::validate($validator, $itemRows, (string) $returnAgainstId, 'delivery_note_items', 'delivery_note_id', '', ['unit.id' => 'item_unit_id']);
+        ReturnAgainstItemRules::validate($validator, $itemRows, (string) $returnAgainstId, 'delivery_note_items', 'delivery_note_id', '', ['unit.id' => 'item_unit_id', 'asset_id' => 'asset_id']);
     }
 
     /**
@@ -211,6 +220,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * @param  bool  $mustBeRentable  alur sewa (SO rental atau retur); SO penjualan biasa tidak wajib
      */
     private function validateAssetRow(Validator $validator, int|string $index, array $row, bool $hasSource, string $assetId, bool $isReturn, array $nonRentable, bool $mustBeRentable): void {
+        InputBounds::assertWholeAsset($validator, $index, $row['quantity'] ?? null);
         foreach (['unit.id' => $row['unit']['id'] ?? null, 'source_warehouse.id' => $row['source_warehouse']['id'] ?? null] as $field => $value) {
             if (filled($value)) {
                 $validator->errors()->add("items.{$index}.{$field}", __('inventory/deliveryNote.asset_row_no_unit_warehouse'));

@@ -5,6 +5,16 @@ import {
   DropdownMenuTrigger,
 } from "@/Components/ui/dropdown-menu";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/Components/ui/alert-dialog";
 import { Button } from "@/Components/ui/button";
 import Form from "./Form";
 import { FormPage } from "@/Pages/Core/FormPage";
@@ -19,10 +29,13 @@ const STATUS_ACTIONS = {
   out_of_order: ["reactivate", "scrap"],
 };
 
+const CONFIRMED_ACTIONS = ["scrap", "setInMaintenance"];
+
 export default function Show({ asset, defaultData }) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
   const [loading, setLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
 
   const statuses = asset?.status ?? [];
   const availableActions = statuses.flatMap(
@@ -41,47 +54,76 @@ export default function Show({ asset, defaultData }) {
     );
   };
 
-  return (
-    <FormPage
-      isCreate={!asset}
-      ignoreDraft={defaultData}
-      name="asset"
-      disabled={asset?.submitted_at}
-      submitable
-      defaultValues={defaultData}
-      controls={() => {
-        if (!asset?.submitted_at || uniqueActions.length === 0) {
-          return null;
-        }
+  const pendingKey = pendingAction && toSnakeCase(pendingAction);
 
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                className="p-2! size-fit h-8"
-                variant="secondary"
-                disabled={loading}
-              >
-                {t("core.form.actions")}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {uniqueActions.map((action) => (
-                <DropdownMenuItem
-                  key={action}
-                  onSelect={() => handleAction(action)}
+  return (
+    <>
+      <FormPage
+        isCreate={!asset}
+        ignoreDraft={defaultData}
+        name="asset"
+        disabled={asset?.submitted_at}
+        submitable
+        defaultValues={defaultData}
+        controls={() => {
+          if (!asset?.submitted_at || uniqueActions.length === 0) {
+            return null;
+          }
+
+          return (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  className="p-2! size-fit h-8"
+                  variant="secondary"
+                  disabled={loading}
                 >
-                  {t(`asset.asset.actions.${toSnakeCase(action)}`)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      }}
-    >
-      <Form />
-    </FormPage>
+                  {t("core.form.actions")}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {uniqueActions.map((action) => (
+                  <DropdownMenuItem
+                    key={action}
+                    onSelect={() =>
+                      CONFIRMED_ACTIONS.includes(action)
+                        ? setPendingAction(action)
+                        : handleAction(action)
+                    }
+                  >
+                    {t(`asset.asset.actions.${toSnakeCase(action)}`)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+        }}
+      >
+        <Form />
+      </FormPage>
+      <AlertDialog
+        open={!!pendingAction}
+        onOpenChange={(open) => !open && setPendingAction(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingKey && t(`asset.asset.actions.${pendingKey}`)}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingKey && t(`asset.asset.confirm.${pendingKey}`)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("asset.asset.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleAction(pendingAction)}>
+              {t("asset.asset.confirm.yes")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

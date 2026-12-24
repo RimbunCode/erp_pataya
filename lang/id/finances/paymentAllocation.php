@@ -126,6 +126,8 @@ return [
             'manage'               => 'Tambahkan kurs',
             'ask_admin'            => 'Minta pengguna yang mengelola kurs untuk menambahkannya.',
             'differs'              => 'Kurs ini berbeda dari kurs master pada tanggal pembayaran.',
+            'before_revaluation'   => 'Revaluasi kurs per :date sudah diposting. Pembayaran bertanggal pada atau sebelum hari itu membuat saldo akun tidak pas sampai revaluasinya dibalik.',
+            'far_from_master'      => 'Kurs ketikan :typed berbeda lebih dari :percent persen dari kurs master :master. Periksa angka dan pemisah desimalnya.',
             'use_master'           => 'Pakai kurs master',
             'override'             => 'Pakai kurs lain',
             'override_not_allowed' => 'Anda tidak berizin mengganti kurs.',

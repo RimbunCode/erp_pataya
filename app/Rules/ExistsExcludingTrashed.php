@@ -17,8 +17,16 @@ class ExistsExcludingTrashed implements ValidationRule {
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void {
+        // Array dan objek: query builder diam-diam memakai elemen pertamanya, lalu kode berikutnya gagal dengan galat 500.
+        if (! \is_scalar($value)) {
+            $fail('validation.exists')->translate();
+
+            return;
+        }
+
+        // Dibandingkan sebagai teks: MySQL menganggap angka 1 sama dengan ULID berawalan `01`.
         $exists = DB::table($this->table)
-            ->where($this->column, $value)
+            ->where($this->column, (string) $value)
             ->whereNull('deleted_at')
             ->exists();
 

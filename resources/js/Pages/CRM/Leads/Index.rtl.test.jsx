@@ -10,6 +10,10 @@ vi.mock("@/Pages/Core/DataTable2", () => ({
   },
 }));
 
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key }),
+}));
+
 import Index from "./Index";
 import Form from "./Form";
 
@@ -43,7 +47,7 @@ describe("CRM/Leads Index", () => {
 
     expect(screen.getByText("PT ZZ")).toBeInTheDocument();
     expect(screen.getByText("Budi")).toBeInTheDocument();
-    expect(screen.getByText("new")).toBeInTheDocument();
+    expect(screen.getByText("status.new")).toBeInTheDocument();
 
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);

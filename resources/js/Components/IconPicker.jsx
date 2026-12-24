@@ -11,6 +11,7 @@ import { HelpCircle } from "lucide-react";
 import { Input } from "@/Components/ui/input";
 import { cn } from "@/lib/utils";
 import * as lucideIcons from "lucide-react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const ICON_NAMES = Object.keys(lucideIcons)
   .filter((name) => name.endsWith("Icon") && name !== "LucideIcon")
@@ -66,7 +67,7 @@ const IconGridBoundary = class extends Component {
     if (this.state.hasError) {
       return (
         <p className="w-full py-6 text-center text-sm text-muted-foreground">
-          Gagal menampilkan grid icon. Tutup dan buka lagi picker ini.
+          {this.props.errorText}
         </p>
       );
     }
@@ -76,6 +77,7 @@ const IconGridBoundary = class extends Component {
 IconGridBoundary.displayName = "IconGridBoundary";
 
 function IconGrid({ search, value, onSelect }) {
+  const { t } = useLaravelReactI18n();
   const filteredNames = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return ICON_NAMES;
@@ -87,13 +89,16 @@ function IconGrid({ search, value, onSelect }) {
   if (filteredNames.length === 0) {
     return (
       <p className="w-full py-6 text-center text-sm text-muted-foreground">
-        Icon tidak ditemukan.
+        {t("core.form.icon_not_found")}
       </p>
     );
   }
 
   return (
-    <IconGridBoundary resetKey={search}>
+    <IconGridBoundary
+      resetKey={search}
+      errorText={t("core.form.icon_grid_error")}
+    >
       <Grid
         key={search}
         cellComponent={IconCell}
@@ -129,6 +134,7 @@ export default function IconPicker({
   variant = "input",
   ...inputProps
 }) {
+  const { t } = useLaravelReactI18n();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const SelectedIcon = value ? lucideIcons[value] : null;
@@ -149,7 +155,7 @@ export default function IconPicker({
             size="icon"
             disabled={disabled}
             className="size-8 shrink-0"
-            title={value || "Pilih icon"}
+            title={value || t("core.form.choose_icon")}
           >
             {SelectedIcon ? (
               <SelectedIcon className="size-4.5" />
@@ -161,7 +167,7 @@ export default function IconPicker({
         <PopoverContent className="w-auto p-2" align="start">
           <div className="flex flex-col gap-2">
             <Input
-              placeholder="Cari icon ..."
+              placeholder={t("core.form.search_icon")}
               type="search"
               autoFocus
               value={search}

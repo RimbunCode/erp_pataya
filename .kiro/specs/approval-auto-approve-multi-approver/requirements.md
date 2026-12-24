@@ -75,7 +75,7 @@ Pada step `is_advanced`:
 | Aksi | Perilaku |
 | --- | --- |
 | Salah satu approver **approve** | Step → `APPROVED` (acted_by = aktor); approver anak lain yang masih `pending` → `SKIPPED`; advancement ke step berikutnya (existing) |
-| Salah satu approver **reject** | Step → `REJECTED` (acted_by = aktor); approver anak lain `pending` → `SKIPPED`; sisa step → `SKIPPED`; instance → `REJECTED` |
+| Salah satu approver **reject** (alasan wajib diisi; keputusan pemilik produk 24 Desember 2026, QA T-APPR3-8) | Step → `REJECTED` (acted_by = aktor); approver anak lain `pending` → `SKIPPED`; sisa step → `SKIPPED`; instance → `REJECTED` |
 
 **Acceptance:**
 - Setelah satu approver memutuskan, approver lain di step yang sama tidak bisa lagi memutuskan (step bukan lagi `pending`).

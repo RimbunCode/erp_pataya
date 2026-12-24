@@ -47,8 +47,8 @@ class SignatureUploadRequest extends BaseFormRequest {
      */
     public function messages(): array {
         return [
-            'signature.mimetypes' => __('user.signature.errors.unsupported_format'),
-            'signature.image'     => __('user.signature.errors.unreadable_image'),
+            'signature.mimetypes' => __('user/signature.errors.unsupported_format'),
+            'signature.image'     => __('user/signature.errors.unreadable_image'),
         ];
     }
 }

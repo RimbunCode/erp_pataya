@@ -33,5 +33,17 @@ class FormatVariantValidation implements ValidationRule {
                 return;
             }
         }
+
+        // Token `{...}` yang bukan Item Code atau nama atribut tidak diganti saat membuat SKU,
+        // sehingga semua varian berkode sama (V-25).
+        if (preg_match_all('/\{([^}]+)\}/', $value, $found)) {
+            foreach ($found[1] as $token) {
+                if ($token !== 'Item Code' && ! \array_key_exists($token, $this->attributes)) {
+                    $fail(':attribute contains unknown placeholder {' . $token . '}');
+
+                    return;
+                }
+            }
+        }
     }
 }

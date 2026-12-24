@@ -310,7 +310,15 @@ class StockEntryService implements SubmitableService {
                 if ($readyNow < $quantity) {
                     $stockUnitName = $stock->unit?->name;
                     $orderUnitName = $item->unit?->name;
-                    $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$readyNow} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                    $errorItems[]  = __('inventory/stockEntry.insufficient_stock', [
+                        'item'       => $itemLabel,
+                        'warehouse'  => $item->sourceWarehouse->name,
+                        'ready'      => $readyNow,
+                        'needed'     => $quantity,
+                        'stock_unit' => $stockUnitName,
+                        'quantity'   => $item->quantity,
+                        'order_unit' => $orderUnitName,
+                    ]);
 
                     continue;
                 }

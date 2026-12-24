@@ -587,7 +587,7 @@ abstract class Controller {
             $data['from_name'] ?? null,
         );
 
-        return back()->with('success', __('core.emailTemplate.send.queued'));
+        return back()->with('success', __('core/emailTemplate.send.queued'));
     }
 
     public function createPrintTemplate() {
@@ -707,7 +707,7 @@ abstract class Controller {
             ? collect($e->errors())->flatten()->first()
             : $e->getMessage();
 
-        return (string) (filled($message) ? $message : __('core.datatable.delete_not_allowed'));
+        return (string) (filled($message) ? $message : __('core/datatable.delete_not_allowed'));
     }
 
     public function destroy(mixed $id) {
@@ -752,6 +752,6 @@ abstract class Controller {
         });
 
         return redirect()->route($this->indexRouteName())
-            ->with('success', __('core.datatable.deleted_count', ['count' => $deletedCount]));
+            ->with('success', __('core/datatable.deleted_count', ['count' => $deletedCount]));
     }
 }

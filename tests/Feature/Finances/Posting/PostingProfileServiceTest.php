@@ -10,6 +10,7 @@ use App\Models\Finances\Account;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PostingProfileRule;
 use App\Models\Inventory\Category;
+use App\Models\Inventory\ItemVariant;
 use App\Services\Finances\Posting\PostingProfileService;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\Eloquent\Model;
@@ -166,6 +167,82 @@ class PostingProfileServiceTest extends TestCase {
 
         $this->expectException(InvalidPostingProfileException::class);
         $this->service->activate($draft);
+    }
+
+    public function test_activation_requires_the_default_expense_account_to_clear_stock_received(): void {
+        $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
+        $draft    = fn (Account $expense): PostingProfile => $this->service->createDraft('Profil', '2026-01-01', null, [
+            AccountRole::StockReceivedButNotBilled->value => $received->id,
+            AccountRole::Expense->value                   => $expense->id,
+        ], [['role' => 'expense', 'account_id' => $this->expense->id, 'document_type' => 'purchase_invoice', 'is_stock_item' => false]]);
+
+        $wrong = $draft($this->expense);
+        try {
+            $this->service->activate($wrong);
+            $this->fail('Aktivasi seharusnya ditolak.');
+        } catch (InvalidPostingProfileException $e) {
+            $this->assertStringContainsString('2214', $e->getMessage());
+            $this->assertStringContainsString('5210', $e->getMessage());
+        }
+        $this->assertTrue($wrong->fresh()->isDraft());
+
+        // Akun beban barang non-stok lewat aturan bersyarat tetap boleh.
+        $this->assertTrue($this->service->activate($draft($received))->isActive());
+    }
+
+    public function test_activation_requires_non_stock_purchases_to_avoid_the_stock_received_account(): void {
+        $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
+        $rule     = fn (array $conditions, ?string $accountId = null): array => ['role' => 'expense', 'account_id' => $accountId ?? $this->expense->id, 'document_type' => 'purchase_invoice', ...$conditions];
+        $draft    = fn (array $rules): PostingProfile => $this->service->createDraft('Profil', '2026-01-01', null, [
+            AccountRole::StockReceivedButNotBilled->value => $received->id,
+            AccountRole::Expense->value                   => $received->id,
+        ], $rules);
+        $category = $this->category();
+        DB::table('categories')->where('id', $category)->update(['type' => 'service']);
+        $general = $rule(['is_stock_item' => false]);
+        $service = __('inventory/category.types.service');
+        $vehicle = __('inventory/category.types.vehicle');
+
+        $rejected = [
+            'tanpa aturan'                    => [[], [$service, $vehicle]],
+            'hanya jasa'                      => [[$rule(['item_type' => 'service'])], [$vehicle]],
+            'hanya kategori'                  => [[$rule(['item_category_id' => $category])], [$service, $vehicle]],
+            'hanya barang stok'               => [[$rule(['is_stock_item' => true])], [$service, $vehicle]],
+            'dokumen lain'                    => [[$rule(['is_stock_item' => false, 'document_type' => 'sales_invoice'])], [$service, $vehicle]],
+            'aturan menunjuk akun diterima'   => [[$rule(['is_stock_item' => false], $received->id)], [$service, $vehicle]],
+            'retur menunjuk akun diterima'    => [[$general, $rule(['variant' => 'return'], $received->id)], [$service, $vehicle]],
+            'tipe lain di kategori jasa'      => [[$general, $rule(['item_type' => 'vehicle', 'item_category_id' => $category], $received->id)], [$vehicle]],
+            'kategori menunjuk akun diterima' => [[$general, $rule(['is_stock_item' => false, 'item_category_id' => $category], $received->id)], [$service]],
+        ];
+        foreach ($rejected as $case => [$rules, $types]) {
+            $profile = $draft($rules);
+            try {
+                $this->service->activate($profile);
+                $this->fail("Aktivasi seharusnya ditolak: {$case}.");
+            } catch (InvalidPostingProfileException $e) {
+                foreach ($types as $type) {
+                    $this->assertStringContainsString($type, $e->getMessage(), $case);
+                }
+            }
+            $this->assertTrue($profile->fresh()->isDraft(), $case);
+        }
+
+        $perType = array_map(fn (string $type): array => $rule(['item_type' => $type, 'is_stock_item' => false]), PostingProfileService::ITEM_TYPES);
+        foreach ([[$general], $perType] as $rules) {
+            $active = $this->service->activate($draft($rules));
+            $this->assertTrue($active->isActive());
+            $this->service->retire($active);
+        }
+
+        // Barang lama bertipe di luar daftar baku tidak tertangkap aturan per tipe.
+        ItemVariant::factory()->create(['is_stock_item' => false, 'type' => 'peralatan']);
+        try {
+            $this->service->activate($draft($perType));
+            $this->fail('Aktivasi seharusnya ditolak: barang bertipe lain.');
+        } catch (InvalidPostingProfileException $e) {
+            $this->assertStringContainsString('peralatan', $e->getMessage());
+        }
+        $this->assertTrue($this->service->activate($draft([$general]))->isActive());
     }
 
     public function test_only_draft_profiles_can_be_activated_edited_or_deleted(): void {

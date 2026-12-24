@@ -16,6 +16,7 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -98,7 +99,12 @@ class FiscalPeriodController extends Controller {
     }
 
     public function generate(FiscalYearGenerateRequest $request, FiscalPeriodService $periods): RedirectResponse {
-        $year = $periods->generateYear((int) $request->validated('year'));
+        $before = FiscalPeriod::query()->count();
+        $year   = $periods->generateYear((int) $request->validated('year'));
+        // `generateYear()` idempoten; tanpa periode baru tidak ada yang berubah, jadi jangan dilaporkan berhasil (T-MASTER-5).
+        if (FiscalPeriod::query()->count() === $before) {
+            throw ValidationException::withMessages(['year' => __('finances/fiscalPeriod.generate.already_exists', ['year' => $year->name])]);
+        }
 
         return back()->with('success', __('finances/fiscalPeriod.generate.success', ['year' => $year->name]));
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allocateDiscount } from "./discountAllocation";
 import {
   dppSourceOf,
+  effectiveTaxFilter,
   resolveTaxRule,
   rulesOf,
   showsDppOf,
@@ -255,5 +256,38 @@ describe("pajak majemuk per baris (rulesOf, showsDppOf, dppSourceOf)", () => {
     // Hanya pajak potong: pajak pertama.
     expect(sourceOf([pph])).toBe("tax-pph");
     expect(dppSourceOf([])).toBeNull();
+  });
+});
+
+describe("effectiveTaxFilter (V-35)", () => {
+  const versions = [
+    { tax_id: "a", status: "active", effective_from: "2026-01-01" },
+    { tax_id: "b", status: "draft", effective_from: "2026-01-01" },
+    {
+      tax_id: "c",
+      status: "active",
+      effective_from: "2025-01-01",
+      effective_to: "2025-12-31",
+    },
+  ];
+
+  it("hanya pajak dengan versi aktif pada tanggal dokumen", () => {
+    expect(effectiveTaxFilter(versions, "2026-06-01")).toEqual({
+      id: { in: ["a"] },
+    });
+    expect(effectiveTaxFilter(versions, "2025-06-01")).toEqual({
+      id: { in: ["c"] },
+    });
+  });
+
+  it("pajak yang sudah dipilih tidak dibuang diam-diam", () => {
+    expect(effectiveTaxFilter(versions, "2026-06-01", [{ id: "c" }])).toEqual({
+      id: { in: ["a", "c"] },
+    });
+  });
+
+  it("tanpa versi berlaku tidak menawarkan apa pun, tanpa prop tidak menyaring", () => {
+    expect(effectiveTaxFilter([], "2026-06-01")).toEqual({ id: { in: ["-"] } });
+    expect(effectiveTaxFilter(undefined, "2026-06-01")).toEqual({});
   });
 });

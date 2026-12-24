@@ -28,8 +28,8 @@ class SupplierController extends Controller {
      * Show the form for creating a new resource.
      */
     public function create() {
-        // $this->setBreadcrumbs("__(purchase.supplier.new)");
-        // return Inertia::render('Purchase/Suppliers/Show');
+        // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
+        return redirect()->route('suppliers.index', ['create' => 1]);
     }
 
     public function store(SupplierRequest $request) {

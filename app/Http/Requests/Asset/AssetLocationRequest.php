@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Models\Asset\AssetLocation;
 use App\Rules\UserHasBranchAccess;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AssetLocationRequest extends FormRequest {
     /**
@@ -23,7 +25,7 @@ class AssetLocationRequest extends FormRequest {
 
     public function rules(): array {
         return [
-            'location_name' => ['required', 'string', 'max:255'],
+            'location_name' => ['required', 'string', 'max:255', Rule::unique(AssetLocation::class, 'location_name')->ignore($this->route('assetLocation'))],
             'parent_id'     => ['nullable', 'string', 'exists:asset_locations,id'],
             'is_group'      => ['boolean'],
             'branch_id'     => ['required', 'string', 'exists:branches,id', new UserHasBranchAccess],

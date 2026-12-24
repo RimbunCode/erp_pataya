@@ -509,6 +509,7 @@ class ApprovalAutoApproveTest extends TestCase {
             ])
             ->postJson(route('approvalInstances.decision', $step->id), [
                 'decision' => 'reject',
+                'notes'    => 'Alasan uji',
             ]);
 
         $step->refresh();
@@ -563,7 +564,7 @@ class ApprovalAutoApproveTest extends TestCase {
         try {
             $this->actingAs($approverA)
                 ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-                ->postJson(route('approvalInstances.decision', $step->id), ['decision' => 'reject'])
+                ->postJson(route('approvalInstances.decision', $step->id), ['decision' => 'reject', 'notes' => 'Alasan uji'])
                 ->assertStatus(422);
         } finally {
             ApprovalTestDocumentService::$failOnRejected = false;
@@ -582,7 +583,7 @@ class ApprovalAutoApproveTest extends TestCase {
         // Setelah kendala hilang, reject ulang berhasil.
         $this->actingAs($approverA)
             ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-            ->postJson(route('approvalInstances.decision', $step->id), ['decision' => 'reject']);
+            ->postJson(route('approvalInstances.decision', $step->id), ['decision' => 'reject', 'notes' => 'Alasan uji']);
 
         $this->assertSame(FormStatus::REJECTED->value, $step->fresh()->status->value);
         $this->assertSame(FormStatus::REJECTED->value, $instance->fresh()->status->value);
@@ -694,7 +695,7 @@ class ApprovalAutoApproveTest extends TestCase {
         $steps    = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->orderBy('sequence')->get();
         $decide   = fn (User $u, ApprovalInstanceStep $s, string $d = 'approve') => $this->actingAs($u)
             ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-            ->postJson(route('approvalInstances.decision', $s->id), ['decision' => $d])
+            ->postJson(route('approvalInstances.decision', $s->id), ['decision' => $d, 'notes' => 'Alasan uji'])
             ->getStatusCode();
 
         $this->assertSame(403, $decide($outsider, $steps[0]), 'bukan kandidat');
@@ -819,7 +820,7 @@ class ApprovalAutoApproveTest extends TestCase {
 
             $this->actingAs($user)
                 ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-                ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision])
+                ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision, 'notes' => 'Alasan uji'])
                 ->assertRedirect();
         }
     }
@@ -833,7 +834,7 @@ class ApprovalAutoApproveTest extends TestCase {
     private function decideWithStaleStep(User $user, ApprovalInstanceStep $staleStep, string $decision): mixed {
         $this->actingAs($user);
 
-        $request = ApprovalDecisionRequest::createFrom(Request::create('/', 'POST', ['decision' => $decision]));
+        $request = ApprovalDecisionRequest::createFrom(Request::create('/', 'POST', ['decision' => $decision, 'notes' => 'Alasan uji']));
         $request->setContainer($this->app)->setRedirector($this->app->make(Redirector::class));
         $request->setUserResolver(fn () => $user);
         $request->validateResolved();

@@ -14,8 +14,10 @@ import FormInput from "@/Components/FormInput";
 import Select from "@/Components/Select";
 import { cn } from "@/lib/utils";
 import { useEditor } from "@grapesjs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function StylePropertyField({ prop, hideLabel = false }) {
+  const { t } = useLaravelReactI18n();
   const editor = useEditor();
   const handleChange = (value) => {
     prop.upValue(value);
@@ -220,7 +222,7 @@ export default function StylePropertyField({ prop, hideLabel = false }) {
 
             {layers.length === 0 ? (
               <div className="rounded-md border border-dashed border-border/70 bg-background/60 p-2 text-[11px] text-muted-foreground">
-                Belum ada layer. Klik Add untuk menambah layer baru.
+                {t("core.printTemplate.editor.no_layer")}
               </div>
             ) : (
               <div className="space-y-2">

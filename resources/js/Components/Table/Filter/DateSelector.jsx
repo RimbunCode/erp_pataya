@@ -27,11 +27,13 @@ import {
   hasPeriodSelection,
   parseLocalDate,
   parsePeriodToken,
+  resolveRelativePeriod,
   toLocalDateValue,
 } from "./periodParsing";
 import {
   MAX_DATE_VALUES,
   cleanPeriodValue,
+  dateSignature,
   mergeDatePeriods,
   parseDatePeriod,
   parseMultiValueText,
@@ -178,6 +180,12 @@ export default memo(
             .join(" | ");
         }
         if (!v || !v.period || !v.operator) return "";
+        if (v.relative) {
+          const name = t(`core.datatable.search.period.${v.relative}`);
+          return v.operator === "is" || v.operator === "between"
+            ? name
+            : `${i18nLabels.operators[v.operator] ?? ""} ${name}`.trim();
+        }
         if (v.operator === "between") {
           // Range belum lengkap (end belum dipilih) → tampilkan start - start
           // sebagai preview. Range hari → tanpa jam (batas = seluruh hari).
@@ -190,7 +198,7 @@ export default memo(
         const period = formatPeriod(v, false);
         return period ? `${label} ${period}`.trim() : "";
       },
-      [formatPeriod, i18nLabels],
+      [formatPeriod, i18nLabels, t],
     );
 
     // -- Parsing input -----------------------------------------------------
@@ -278,7 +286,8 @@ export default memo(
     // `is` tunggal = satu pilihan); Kondisi lain -> nilai tunggal seperti semula.
     const reuiValue = useMemo(() => {
       if (!localValue) return undefined;
-      const picked = asSelections(localValue);
+      const current = resolveRelativePeriod(localValue);
+      const picked = asSelections(current);
       if (picked) {
         return {
           period: picked.at(-1)?.period ?? "day",
@@ -290,9 +299,9 @@ export default memo(
         };
       }
       return {
-        ...localValue,
-        startDate: toDate(localValue.startDate),
-        endDate: toDate(localValue.endDate),
+        ...current,
+        startDate: toDate(current.startDate),
+        endDate: toDate(current.endDate),
       };
     }, [localValue]);
 
@@ -312,6 +321,17 @@ export default memo(
       [isDatetime],
     );
 
+    // Panel kalender mengirim ulang tanggal yg sama (mis. saat dibuka): periode
+    // relatif dipertahankan sampai tanggal atau kondisinya benar-benar diubah.
+    const keepsRelative = useCallback(
+      (next) =>
+        Boolean(localValue?.relative) &&
+        !Array.isArray(next) &&
+        dateSignature(normalizePeriod(next)) ===
+          dateSignature(normalizePeriod(resolveRelativePeriod(localValue))),
+      [localValue, normalizePeriod],
+    );
+
     // Satu pilihan -> objek tunggal; >= 2 -> daftar (Revisi 16).
     const emitPeriods = useCallback(
       (periods) => {
@@ -319,13 +339,14 @@ export default memo(
           periods.length === 1
             ? normalizePeriod(periods[0])
             : periods.map(normalizePeriod);
+        if (keepsRelative(payload)) return;
         setLocalValue(payload);
         const serialized = JSON.stringify(payload);
         if (serialized === lastEmitted.current) return;
         lastEmitted.current = serialized;
         onValueChange?.(payload);
       },
-      [normalizePeriod, onValueChange],
+      [keepsRelative, normalizePeriod, onValueChange],
     );
 
     const emit = useCallback(
@@ -359,6 +380,7 @@ export default memo(
         };
         if (next.startDate) payload.startDate = toISO(toDate(next.startDate));
         if (next.endDate) payload.endDate = toISO(toDate(next.endDate));
+        if (keepsRelative(payload)) return;
 
         setLocalValue(payload);
 
@@ -367,7 +389,7 @@ export default memo(
         lastEmitted.current = serialized;
         onValueChange?.(payload);
       },
-      [onValueChange, emitPeriods],
+      [onValueChange, emitPeriods, keepsRelative],
     );
 
     // -- Input ringkasan ----------------------------------------------------
@@ -402,6 +424,10 @@ export default memo(
     };
 
     const commitDraft = (raw) => {
+      if (localValue?.relative && raw.trim() === summary) {
+        setEditing(false);
+        return;
+      }
       if (/[|;]/.test(raw)) {
         const periods = parseList(raw);
         if (periods) emitPeriods(periods);

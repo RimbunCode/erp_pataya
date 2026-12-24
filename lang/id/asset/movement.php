@@ -26,10 +26,20 @@ return [
     ],
 
     'columns' => [
-        'code'             => 'Kode',
-        'purpose'          => 'Tujuan',
-        'transaction_date' => 'Tanggal Transaksi',
-        'branch_id'        => 'Cabang',
-        'status'           => 'Status',
+
+        'canCancel' => 'Dapat Dibatalkan',
+
+        'reference_id' => 'Dokumen Referensi',
+
+        'reference_type'     => 'Jenis Referensi',
+        'to_custodian_id'    => 'Penanggung Jawab Tujuan',
+        'code'               => 'Kode',
+        'purpose'            => 'Tujuan',
+        'transaction_date'   => 'Tanggal Transaksi',
+        'branch_id'          => 'Cabang',
+        'status'             => 'Status',
+        'asset_id'           => 'Aset',
+        'source_location_id' => 'Lokasi Sumber',
+        'target_location_id' => 'Lokasi Tujuan',
     ],
 ];

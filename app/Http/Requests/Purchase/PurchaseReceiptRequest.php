@@ -6,7 +6,9 @@ use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Rules\ExistsExcludingTrashed;
@@ -39,7 +41,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'return_against.id'                       => ['nullable', new ExistsExcludingTrashed('purchase_receipts')],
-            'date'                                    => ['required', 'date'],
+            'date'                                    => ['required', 'date', ...InputBounds::DATE],
             'purchase_order.id'                       => ['required', new ExistsExcludingTrashed('purchase_orders')],
             'supplier.id'                             => ['required', new ExistsExcludingTrashed('suppliers')],
             'external_note'                           => ['nullable', 'string'],
@@ -50,8 +52,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('item_variants')],
             'items.*.item.*'                          => ['nullable'],
             'items.*.replaces_purchase_order_item_id' => ['nullable', new ExistsExcludingTrashed('purchase_order_items')],
-            'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0'],
-            'items.*.quantity'                        => ['required', 'numeric', 'min:0'],
+            'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
+            'items.*.quantity'                        => ['required', 'numeric', 'min:0', InputBounds::QUANTITY],
             'items.*.unit.id'                         => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                          => ['nullable'],
             'items.*.target_warehouse.id'             => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('warehouses')],
@@ -84,7 +86,23 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
 
             $this->validateOffPoRows($validator);
+            $this->validateFixedAssetQuantities($validator);
         });
+    }
+
+    /**
+     * Barang aset wajib berkuantitas bilangan bulat (keputusan pemilik produk 24 Desember 2026). Kuantitas 0 tetap boleh:
+     * barang pada baris PO yang tidak datang. Barangnya dibaca dari baris PO bila ada, sama dengan saat disimpan.
+     */
+    private function validateFixedAssetQuantities(Validator $validator): void {
+        $rows    = array_filter((array) $this->input('items', []), static fn (mixed $row): bool => (float) data_get($row, 'quantity') !== 0.0);
+        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+
+        InputBounds::assertWholeFixedAssets($validator, array_map(static function (array $row) use ($poItems): array {
+            $poItemId = strtolower((string) ($row['purchase_order_item_id'] ?? ''));
+
+            return ['quantity' => $row['quantity'], 'item' => ['id' => $poItemId !== '' ? $poItems->get($poItemId)?->item_id : data_get($row, 'item.id')]];
+        }, $rows));
     }
 
     /**
@@ -98,7 +116,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         $items           = (array) $this->input('items', []);
 
         $replacedIds = collect($items)->pluck('replaces_purchase_order_item_id')->filter()->unique()->all();
-        $replaced    = PurchaseOrderItem::whereIn('id', $replacedIds)->get()->keyBy('id');
+        $replaced    = PurchaseOrderItem::with('item')->whereIn('id', $replacedIds)->get()->keyBy('id');
+        $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
         $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent;
         $calculator  = app(ToleranceCalculator::class);
@@ -130,6 +149,12 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
             if (($replaced[$replacesId]->purchase_order_id ?? null) !== $purchaseOrderId) {
                 $validator->errors()->add("items.{$index}.replaces_purchase_order_item_id", __('purchase/purchaseReceipt.validation.replaces_other_po'));
+
+                continue;
+            }
+            $variant = $variants->get(strtolower($itemId));
+            if (! $replaced[$replacesId]->hasSameStockKind($variant)) {
+                $validator->errors()->add("items.{$index}.item.id", __('purchase/purchaseReceipt.validation.replaced_other_stock_kind', ['item' => $variant?->code ?? $itemId]));
 
                 continue;
             }

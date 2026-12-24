@@ -221,12 +221,15 @@ class AccountCashFlowCategoryTest extends TestCase {
         $this->assertNull($this->category($this->bank));
     }
 
-    public function test_running_the_account_seeder_again_never_sets_or_changes_a_category(): void {
+    public function test_the_account_seeder_only_fills_categories_while_none_is_set(): void {
         Currency::firstOrCreate(['code' => 'IDR'], ['name' => 'Indonesian rupiah']);
         DB::table('accounts')->delete();
         $this->seed(AccountSeeder::class);
-        $this->assertSame(0, DB::table('accounts')->whereNotNull('cash_flow_category')->count());
+        $this->assertSame('cash', DB::table('accounts')->where('account_number', '1221')->value('cash_flow_category'));
+        $this->assertSame(0, DB::table('accounts')->where('report_type', 'balance_sheet')->where('is_group', false)->whereNull('cash_flow_category')->count());
 
+        // Sesudah ada satu kategori, pilihan pengguna (termasuk yang sengaja dikosongkan) tidak diubah.
+        DB::table('accounts')->update(['cash_flow_category' => null]);
         DB::table('accounts')->where('account_number', '1221')->update(['cash_flow_category' => 'operating']);
         $this->seed(AccountSeeder::class);
 

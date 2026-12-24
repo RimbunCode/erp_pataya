@@ -81,6 +81,7 @@ class DiscountSplitCutoverTest extends TestCase {
             'discount'                      => $this->discountSales->id,
         ], [
             ['role' => 'discount', 'account_id' => $this->discountPurchase->id, 'document_type' => 'purchase_invoice'],
+            ['role' => 'expense', 'account_id' => $this->makeAccount('1110', 'Aset Tetap', 'asset')->id, 'is_stock_item' => false],
         ]));
 
         $this->purchaseOrder = BaseModel::withoutEvents(fn () => PurchaseOrder::create([
@@ -242,7 +243,7 @@ class DiscountSplitCutoverTest extends TestCase {
     public function test_purchase_invoice_non_stock_line_splits_with_a_credit_discount_from_the_cutover(): void {
         $net = $this->approvePurchaseInvoice(stockItem: false);
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [1965.0, 0.0]],
+            ['1110' => [1965.0, 0.0], '2000' => [0.0, 1965.0]],
             $this->linesOf($this->journalSignature($net), 'expense'),
         );
 
@@ -250,7 +251,7 @@ class DiscountSplitCutoverTest extends TestCase {
 
         $split = $this->approvePurchaseInvoice(stockItem: false);
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [2165.0, 0.0], '5900' => [0.0, 200.0]],
+            ['1110' => [2165.0, 0.0], '2000' => [0.0, 1965.0], '5900' => [0.0, 200.0]],
             $this->linesOf($this->journalSignature($split), 'expense'),
         );
     }
@@ -291,10 +292,10 @@ class DiscountSplitCutoverTest extends TestCase {
         }
         app(PurchaseInvoiceService::class)->onApproved($invoice);
 
-        // Beban = bersih baris stok (1.965) + kotor baris non-stok (2.165); diskon hanya milik baris non-stok (200);
+        // Debit = bersih baris stok di akun barang diterima (1.965) dan kotor baris non-stok di akun aset (2.165); diskon hanya milik baris non-stok (200);
         // utang = total bersih kedua baris (3.930).
         $this->assertSame(
-            ['2000' => [0.0, 3930.0], '2100' => [4130.0, 0.0], '5900' => [0.0, 200.0]],
+            ['1110' => [2165.0, 0.0], '2000' => [0.0, 3930.0], '2100' => [1965.0, 0.0], '5900' => [0.0, 200.0]],
             $this->linesOf($this->journalSignature($invoice->fresh()), 'expense'),
         );
     }
@@ -323,14 +324,14 @@ class DiscountSplitCutoverTest extends TestCase {
         // dijurnal sebelum cutover: bersih. (Dahulu jurnal bertanggal saat approve sehingga dokumen yang sama split.)
         $net = $this->approvePurchaseInvoice(stockItem: false, date: now()->subDays(10));
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [1965.0, 0.0]],
+            ['1110' => [1965.0, 0.0], '2000' => [0.0, 1965.0]],
             $this->linesOf($this->journalSignature($net), 'expense'),
         );
 
         // Dokumen bertanggal tepat pada cutover: split.
         $split = $this->approvePurchaseInvoice(stockItem: false, date: now());
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [2165.0, 0.0], '5900' => [0.0, 200.0]],
+            ['1110' => [2165.0, 0.0], '2000' => [0.0, 1965.0], '5900' => [0.0, 200.0]],
             $this->linesOf($this->journalSignature($split), 'expense'),
         );
 
@@ -338,12 +339,12 @@ class DiscountSplitCutoverTest extends TestCase {
         // 10 hari lagi (sesudah cutover) split.
         $this->setCutover(PostingDocumentType::PurchaseInvoice, $today->addDay()->toDateString());
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [1965.0, 0.0]],
+            ['1110' => [1965.0, 0.0], '2000' => [0.0, 1965.0]],
             $this->linesOf($this->journalSignature($this->approvePurchaseInvoice(stockItem: false, date: now())), 'expense'),
         );
         $future = $this->approvePurchaseInvoice(stockItem: false, date: now()->addDays(10));
         $this->assertSame(
-            ['2000' => [0.0, 1965.0], '2100' => [2165.0, 0.0], '5900' => [0.0, 200.0]],
+            ['1110' => [2165.0, 0.0], '2000' => [0.0, 1965.0], '5900' => [0.0, 200.0]],
             $this->linesOf($this->journalSignature($future), 'expense'),
         );
     }

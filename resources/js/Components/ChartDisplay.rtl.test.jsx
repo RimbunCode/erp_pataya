@@ -80,7 +80,9 @@ describe("ChartDisplay", () => {
         }),
       ),
     );
-    expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("TR:core.dashboard.loading_data"),
+    ).not.toBeInTheDocument();
   });
 
   it("menampilkan pesan error saat fetch gagal", async () => {
@@ -88,7 +90,9 @@ describe("ChartDisplay", () => {
     await renderSettled({ chart: baseChart });
 
     await waitFor(() =>
-      expect(screen.getByText("Gagal memuat data.")).toBeInTheDocument(),
+      expect(
+        screen.getByText("TR:core.dashboard.load_failed"),
+      ).toBeInTheDocument(),
     );
   });
 
@@ -97,9 +101,13 @@ describe("ChartDisplay", () => {
     await renderSettled({ chart: baseChart });
 
     await waitFor(() =>
-      expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("TR:core.dashboard.loading_data"),
+      ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText("Gagal memuat data.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("TR:core.dashboard.load_failed"),
+    ).not.toBeInTheDocument();
   });
 
   it("chart_name dirender di header", async () => {

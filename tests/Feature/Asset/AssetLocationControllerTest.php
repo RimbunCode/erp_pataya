@@ -127,4 +127,29 @@ class AssetLocationControllerTest extends TestCase {
             'location_name' => 'Baru',
         ]);
     }
+
+    /** V-10: nama ganda menjadi pesan validasi (bukan 500), termasuk terhadap baris terhapus lunak. */
+    public function test_duplicate_location_name_is_rejected_including_trashed_rows(): void {
+        $user     = User::factory()->create();
+        $location = AssetLocation::factory()->create(['location_name' => 'Gudang Ganda']);
+        $other    = AssetLocation::factory()->create(['location_name' => 'Gudang Lain']);
+        $user->branches()->attach($location->branch_id);
+        $payload = ['location_name' => 'Gudang Ganda', 'branch_id' => $location->branch_id];
+
+        $this->actingAs($user)->withSession($this->permissions())
+            ->postJson(route('assetLocations.store'), $payload)
+            ->assertJsonValidationErrors(['location_name']);
+        $this->actingAs($user)->withSession($this->permissions())
+            ->putJson(route('assetLocations.update', $other), $payload)
+            ->assertJsonValidationErrors(['location_name']);
+        // Menyimpan ulang dirinya sendiri tetap boleh.
+        $this->actingAs($user)->withSession($this->permissions())
+            ->putJson(route('assetLocations.update', $location), $payload)
+            ->assertRedirect();
+
+        AssetLocation::whereKey($location->id)->update(['deleted_at' => now()]);
+        $this->actingAs($user)->withSession($this->permissions())
+            ->postJson(route('assetLocations.store'), $payload)
+            ->assertJsonValidationErrors(['location_name']);
+    }
 }

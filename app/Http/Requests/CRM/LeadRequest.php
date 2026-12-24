@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\CRM;
 
+use App\Rules\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -23,7 +24,7 @@ class LeadRequest extends FormRequest {
             'company_name'                => ['required', 'string', 'min:3', 'max:255'],
             'contact_name'                => ['nullable', 'string', 'max:255'],
             'email'                       => ['nullable', 'string', 'max:255', 'email:rfc'],
-            'phone'                       => ['nullable', 'string', 'max:255'],
+            'phone'                       => ['nullable', 'string', 'max:255', new PhoneNumber],
             'lead_source.code'            => ['nullable', 'string', 'exists:lead_sources,code'],
             'status'                      => ['required', 'string', 'in:new,contacted,qualified,unqualified,converted'],
             'notes'                       => ['nullable', 'string'],

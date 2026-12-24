@@ -5,6 +5,7 @@ import BranchLinkModel from "@/Pages/Settings/Branches/BranchLinkModel";
 import AssetLocationLinkModel from "@/Pages/Asset/Locations/AssetLocationLinkModel";
 import CustomerLinkModel from "@/Pages/Sales/Customers/CustomerLinkModel";
 import DatetimePicker from "@/Components/DatetimePicker";
+import DepreciationScheduleTable from "./DepreciationScheduleTable";
 import { FormCheckbox } from "@/Components/ui/checkbox";
 import FormInput from "@/Components/FormInput";
 import ItemLinkModel from "@/Pages/Inventory/Items/ItemLinkModel";
@@ -468,6 +469,7 @@ export default function Form() {
               </FormInput>
             </>
           )}
+          <DepreciationScheduleTable />
         </div>
       </FormPageContent>
 

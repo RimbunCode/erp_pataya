@@ -30,7 +30,7 @@ class LoginRequestTest extends TestCase {
             'password'        => 'whatever-password',
         ]);
 
-        $response->assertSessionHasErrors('status');
+        $response->assertSessionHasErrors('email');
         $this->assertGuest();
     }
 
@@ -40,7 +40,7 @@ class LoginRequestTest extends TestCase {
             'password'        => 'whatever-password',
         ]);
 
-        $response->assertSessionHasErrors('status');
+        $response->assertSessionHasErrors('email');
         $this->assertGuest();
     }
 

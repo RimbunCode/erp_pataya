@@ -133,6 +133,19 @@ class PurchaseOrderBatchValidationTest extends TestCase {
             ->assertJsonMissingValidationErrors(['drafts.0.items.0.taxes']);
     }
 
+    public function test_fixed_asset_items_need_whole_quantities_in_batch_and_single_orders(): void {
+        $payload = $this->payload(['items' => [['quantity' => 1.5]]]);
+        $this->postJson('/_tests/po-batch-validation', $payload)->assertOk();
+
+        Item::query()->toBase()->update(['is_fixed_asset' => true]);
+        $this->postJson('/_tests/po-batch-validation', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('drafts.1.items.0.quantity')
+            ->assertJsonMissingValidationErrors(['drafts.0.items.0.quantity']);
+        $this->postJson('/_tests/po-single-validation', $payload['drafts'][1])->assertJsonValidationErrors('items.0.quantity');
+        $this->postJson('/_tests/po-single-validation', $payload['drafts'][0])->assertJsonMissingValidationErrors('items.0.quantity');
+    }
+
     public function test_a_malformed_tax_id_is_a_validation_error_not_a_server_error(): void {
         $payload = $this->payload(['items' => [['tax' => null, 'taxes' => [['id' => ['not', 'a', 'string']]]]]]);
 

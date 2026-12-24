@@ -35,7 +35,7 @@ class UnitRequest extends BaseFormRequest {
             'conversion_factor' => [
                 $this->customable == true ? 'nullable' : 'required',
                 'numeric',
-                'min:0',
+                'gt:0',
             ],
         ];
     }

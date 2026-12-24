@@ -4,6 +4,7 @@ return [
     'title'              => 'Gudang',
     'add'                => 'Tambah Gudang',
     'new'                => 'Gudang Baru',
+    'detail'             => 'Detail',
     'delete'             => 'Hapus Gudang',
     'delete.description' => 'Apakah Anda yakin ingin menghapus gudang ini?',
     'delete.confirm'     => 'Hapus',

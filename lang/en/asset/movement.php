@@ -26,10 +26,20 @@ return [
     ],
 
     'columns' => [
-        'code'             => 'Code',
-        'purpose'          => 'Purpose',
-        'transaction_date' => 'Transaction Date',
-        'branch_id'        => 'Branch',
-        'status'           => 'Status',
+
+        'canCancel' => 'Can Cancel',
+
+        'reference_id' => 'Reference Document',
+
+        'reference_type'     => 'Reference Type',
+        'to_custodian_id'    => 'Target Custodian',
+        'code'               => 'Code',
+        'purpose'            => 'Purpose',
+        'transaction_date'   => 'Transaction Date',
+        'branch_id'          => 'Branch',
+        'status'             => 'Status',
+        'asset_id'           => 'Asset',
+        'source_location_id' => 'Source Location',
+        'target_location_id' => 'Target Location',
     ],
 ];

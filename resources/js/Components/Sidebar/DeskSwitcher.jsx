@@ -11,6 +11,8 @@ import { Fragment, memo, useMemo } from "react";
 import { resolveIcon } from "@/lib/deskIcons";
 import { router } from "@inertiajs/react";
 import { usePage } from "@inertiajs/react";
+import { defaultLabel } from "@/lib/defaultLabel";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: desk System dulu baru Custom (dgn divider di antaranya),
 // tiap grup diurutkan alfabetis by nama.
@@ -23,6 +25,7 @@ function sortDesks(deskList) {
 
 export default memo(function DeskSwitcher() {
   const route = window.route;
+  const { t } = useLaravelReactI18n();
   const { activeDesk, deskList } = usePage().props;
   const sortedDeskList = useMemo(() => sortDesks(deskList), [deskList]);
 
@@ -60,7 +63,9 @@ export default memo(function DeskSwitcher() {
           className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-zinc-300 px-1.5 text-sm font-medium text-primary outline-none transition-colors hover:bg-accent [&>svg]:size-4 dark:border-zinc-700"
         >
           {resolveIcon(activeDesk.icon)}
-          <span className="truncate max-w-32">{activeDesk.name}</span>
+          <span className="truncate max-w-32">
+            {defaultLabel(t, activeDesk.name)}
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
@@ -83,7 +88,7 @@ export default memo(function DeskSwitcher() {
               onSelect={() => switchDesk(desk.id)}
             >
               {resolveIcon(desk.icon)}
-              {desk.name}
+              {defaultLabel(t, desk.name)}
             </DropdownMenuItem>
           </Fragment>
         ))}

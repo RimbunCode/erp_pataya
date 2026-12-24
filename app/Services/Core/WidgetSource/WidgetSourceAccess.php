@@ -3,8 +3,10 @@
 namespace App\Services\Core\WidgetSource;
 
 use App\Enums\Permission;
+use App\Models\Core\Log;
 use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\CommandBranchScope;
 use App\Services\Core\Lookup\FinancialData;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
@@ -131,16 +133,22 @@ final class WidgetSourceAccess {
         return self::canRead($request, $class) && self::creatorScope($request, $class) === null;
     }
 
-    /** Batasi query pada data buatan `$creatorId` (hasil `creatorScope`); null berarti tanpa batas. */
-    public static function constrainToCreator(Builder $query, ?string $creatorId): void {
+    /**
+     * Batasi query pada data yang boleh dihitung bagi pemirsa: data buatan `$creatorId` (hasil `creatorScope`; null
+     * berarti tanpa batas), dan log hanya untuk dokumen yang terlihat di cabang pemirsa (sama dengan `/logs`).
+     */
+    public static function constrainToViewer(Builder $query, ?string $creatorId): void {
         if ($creatorId !== null) {
             $query->where($query->getModel()->getTable() . '.created_by_id', $creatorId);
+        }
+        if ($query->getModel() instanceof Log) {
+            app(CommandBranchScope::class)->constrainMorphed($query, 'loggable_type', 'loggable_id');
         }
     }
 
     /**
      * Penanda konteks pemirsa untuk kunci cache hasil. Kosong bila hasilnya sama untuk semua pengguna yang boleh
-     * membaca; selain itu hasil bergantung cabang aktif (model ber-cabang) atau pengguna (model terbatas, filter yang
+     * membaca; selain itu hasil bergantung cabang aktif (model ber-cabang) atau pengguna (model terbatas, log, filter yang
      * menjangkau model lain, atau data dibatasi pada buatan pengguna).
      *
      * @param  class-string<Model>  $class
@@ -153,7 +161,8 @@ final class WidgetSourceAccess {
 
         $branch = $request->hasSession() ? (string) $request->session()->get('currentBranch') : '';
 
-        if (self::isRestricted($class) || $relationalFilters || self::creatorScope($request, $class) !== null) {
+        // Log disaring menurut cabang aktif bagi semua pengguna, termasuk pengguna cabang utama yang sedang di cabang lain.
+        if (self::isRestricted($class) || $relationalFilters || \is_a($class, Log::class, true) || self::creatorScope($request, $class) !== null) {
             return 'u' . $user->getKey() . '@' . $branch;
         }
 

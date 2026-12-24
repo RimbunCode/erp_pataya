@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature\Asset;
+
+use App\Enums\FormStatus;
+use App\Http\Middleware\AppMiddleware;
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
+use App\Models\User\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** T-ASSET-18/19: bentuk kiriman form Maintenance dari UI benar-benar tersimpan. */
+class AssetMaintenanceFormTest extends TestCase {
+    use RefreshDatabase;
+
+    private User $user;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
+        AssetService::initPermissions();
+        $this->user = User::factory()->create();
+    }
+
+    private function send(string $method, string $uri, array $data = []) {
+        $all = ['select' => true, 'read' => true, 'write' => true, 'create' => true];
+
+        return $this->actingAs($this->user)
+            ->withSession(['permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => $all]]]]])
+            ->json($method, $uri, $data);
+    }
+
+    public function test_ui_payload_creates_updates_and_removes_tasks(): void {
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $team  = AssetMaintenanceTeam::factory()->create();
+        $task  = ['id' => 'abc12', 'task_name' => 'Ganti oli', 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30', 'description' => 'Oli mesin', 'assign_to' => ['id' => $this->user->id]];
+
+        $this->send('POST', route('assetMaintenances.store'), [
+            'asset'            => ['id' => $asset->id],
+            'maintenance_team' => ['id' => $team->id],
+            'tasks'            => [$task],
+        ])->assertRedirect();
+
+        $maintenance = AssetMaintenance::where('asset_id', $asset->id)->firstOrFail();
+        $this->assertSame($team->id, $maintenance->maintenance_team_id);
+        $saved = $maintenance->tasks()->firstOrFail();
+        $this->assertSame($this->user->id, $saved->assign_to_id);
+        $this->assertSame('Oli mesin', $saved->description);
+
+        // Kirim balik persis yang dikembalikan halaman rincian, dengan satu nama diubah.
+        $shown = $this->actingAs($this->user)
+            ->withSession(['permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]]])
+            ->get(route('assetMaintenances.show', $maintenance), ['X-Inertia' => 'true'])
+            ->json('props.assetMaintenance');
+        $this->assertSame($team->id, $shown['maintenance_team']['id']);
+        $shown['tasks'][0]['task_name'] = 'Ganti filter';
+
+        $this->send('PUT', route('assetMaintenances.update', $maintenance), $shown)->assertRedirect();
+        $this->assertSame('Ganti filter', $saved->fresh()->task_name);
+        $this->assertSame($this->user->id, $saved->fresh()->assign_to_id);
+        $this->assertSame(1, $maintenance->tasks()->count());
+
+        $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])->assertRedirect();
+        $this->assertSame(0, $maintenance->tasks()->count());
+    }
+}

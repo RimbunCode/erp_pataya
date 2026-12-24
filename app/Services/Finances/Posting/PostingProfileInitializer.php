@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * lebih dari satu akun cocok (ambigu) atau tidak ada, peran dilaporkan dan tidak ditebak. Peran tanpa padanan legacy
  * (akun master atau belum dipakai) dilaporkan terpisah.
  *
+ * Dipakai pada bagan akun buatan sendiri; pemasangan tanpa profil mendapat profil lengkap dari `PostingProfileSeeder`.
+ *
  * Profil dibuat berstatus `draft` untuk ditinjau akuntan sebelum diaktifkan (rollout langkah 2). Idempoten: profil
  * awal dikenali dari `name` + versi 1 tanpa pendahulu; menjalankan ulang tidak menggandakan profil, hanya melengkapi
  * peran yang kini dapat di-resolve pada profil yang masih `draft` tanpa menimpa pemetaan yang sudah ada.
@@ -129,9 +131,9 @@ final class PostingProfileInitializer {
 
     /**
      * Peran penutupan periode (Finance Fase 6, Requirement 4.10 dan 6.9) yang belum dipetakan pada profil `active`
-     * yang berlaku hari ini, read-only: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`. Tidak
-     * pernah dipetakan otomatis. `retained_earnings` dipilih operator atau akuntan sebelum tutup tahun (D-24, 4
-     * Desember 2026), dan akun "Laba" pada seeder adalah akun GRUP sehingga tidak dapat diposting: `equity_candidates`
+     * yang berlaku hari ini, read-only: `unrealized_fx_gain`, `unrealized_fx_loss`, `retained_earnings`.
+     * Perintah ini tidak memetakannya; profil bawaan dari `PostingProfileSeeder` sudah (D-24, diubah 24 Desember 2026).
+     * Akun "Laba" (3200) adalah akun GRUP sehingga tidak dapat diposting: `equity_candidates`
      * hanya memuat akun ekuitas aktif non-grup tanpa tipe khusus (mis. bukan akun pembukaan stok) sebagai bahan
      * pilihan, bukan usulan.
      *
@@ -178,7 +180,7 @@ final class PostingProfileInitializer {
      * pada design.md dan lolos validasi `PostingProfileService` bila akuntan memilih salah satu kandidat.
      *
      * Usulan: (1) Sales Invoice retur (`revenue`), (2) Purchase Invoice retur (`expense`), (3) Purchase Invoice
-     * barang non-stok (`expense`, `is_stock_item=false`) bila ada varian barang non-stok, dan (4) satu usulan per
+     * barang non-stok (`expense`, `is_stock_item=false`), dan (4) satu usulan per
      * kategori yang memiliki varian barang non-stok (`is_stock_item=false` + kategori).
      *
      * @param  array{resolved: array<string, array{id: string, label: string}>, ambiguous: array<string, list<string>>}|null  $report  hasil `analyze()` (dihitung sendiri bila null), dipakai untuk kolom akun default peran
@@ -202,11 +204,8 @@ final class PostingProfileInitializer {
             $this->returnProposal('purchase_invoice', AccountRole::Expense, ['income', 'expense'], 'pembelian', ['penjualan', 'sales'], $report),
         ];
 
-        $nonStockCount = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->count();
-        if ($nonStockCount === 0) {
-            return $proposals;
-        }
-
+        // Selalu diusulkan: aktivasi menolak profil tanpa aturan ini, walau barang non-stok belum ada.
+        $nonStockCount     = DB::table('item_variants')->whereNull('deleted_at')->where('is_stock_item', false)->count();
         $expenseCandidates = $this->accountLabels(Account::query()->where('root_type', 'expense'))->all();
         $default           = $this->defaultAccount(AccountRole::Expense, $report);
 
@@ -219,7 +218,7 @@ final class PostingProfileInitializer {
             'basis'           => "{$nonStockCount} varian barang non-stok",
             'default_account' => $default,
             'candidates'      => $expenseCandidates,
-            'note'            => 'Tanpa aturan ini baris barang non-stok memakai akun default peran expense (dipetakan ke akun Stok Diterima Belum Ditagih demi parity). Kandidat: akun berakar beban.',
+            'note'            => 'Wajib: tanpa aturan ini profil tidak dapat diaktifkan, karena faktur jasa dan aset akan mengendap di akun Stok Diterima Belum Ditagih. Kandidat: akun berakar beban; untuk aset tetap, buat aturan per tipe barang ke akun Aset Tetap.',
         ];
 
         foreach ($this->nonStockCategories() as $category) {

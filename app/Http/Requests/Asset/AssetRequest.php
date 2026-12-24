@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Finances\Ledger\FiscalPeriodService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -51,8 +54,8 @@ class AssetRequest extends FormRequest {
             'ownership_id'                     => ['nullable', 'string'],
             'ownership_customer_branch_id'     => ['nullable', 'string'],
             'custodian_id'                     => ['nullable', 'string', 'exists:users,id'],
-            'purchase_date'                    => ['nullable', 'date'],
-            'available_for_use_date'           => ['nullable', 'date'],
+            'purchase_date'                    => ['nullable', 'date', ...InputBounds::DATE],
+            'available_for_use_date'           => ['nullable', 'date', ...InputBounds::DATE],
             'net_purchase_amount'              => ['numeric', 'min:0'],
             'gross_purchase_amount'            => ['numeric', 'min:0'],
             'additional_asset_cost'            => ['numeric', 'min:0'],
@@ -61,7 +64,7 @@ class AssetRequest extends FormRequest {
             'depreciation_method'              => ['nullable', 'string'],
             'frequency_of_depreciation'        => ['nullable', 'integer', 'min:0'],
             'total_number_of_depreciations'    => ['nullable', 'integer', 'min:0'],
-            'next_depreciation_date'           => ['nullable', 'date'],
+            'next_depreciation_date'           => ['nullable', 'date', ...InputBounds::DATE],
             'expected_value_after_useful_life' => ['nullable', 'numeric', 'min:0'],
             'salvage_value_percentage'         => ['nullable', 'numeric', 'min:0'],
             'rate_of_depreciation'             => ['nullable', 'numeric', 'min:0'],
@@ -70,8 +73,8 @@ class AssetRequest extends FormRequest {
             'insurance_policy_number'          => ['nullable', 'string'],
             'insurance_insurer'                => ['nullable', 'string'],
             'insurance_insured_value'          => ['nullable', 'numeric', 'min:0'],
-            'insurance_start_date'             => ['nullable', 'date'],
-            'insurance_end_date'               => ['nullable', 'date'],
+            'insurance_start_date'             => ['nullable', 'date', ...InputBounds::DATE],
+            'insurance_end_date'               => ['nullable', 'date', ...InputBounds::DATE],
             'insurance_comprehensive'          => ['nullable', 'boolean'],
         ];
     }
@@ -82,11 +85,34 @@ class AssetRequest extends FormRequest {
                 return;
             }
 
+            $this->validateDateOrder($validator);
             $this->validateOwnershipExclusivity($validator);
             $this->validateRentableQuantity($validator);
             $this->validateItemIsFixedAsset($validator);
             $this->validatePurchaseLinkConsistency($validator);
         });
+    }
+
+    /**
+     * Dibandingkan per hari bisnis: tanggal beli bisa disalin dari waktu dokumen penerimaan, jadi jamnya diabaikan.
+     * Field yang tidak dikirim memakai nilai tersimpan.
+     */
+    private function validateDateOrder(Validator $validator): void {
+        $periods = app(FiscalPeriodService::class);
+        $day     = function (string $field) use ($periods): ?string {
+            $value = $this->has($field) ? $this->input($field) : $this->route('asset')?->getAttribute($field);
+
+            return $value ? $periods->businessDay(Carbon::parse($value)) : null;
+        };
+
+        foreach ([
+            ['purchase_date', 'available_for_use_date', 'available_before_purchase'],
+            ['insurance_start_date', 'insurance_end_date', 'insurance_ends_before_start'],
+        ] as [$from, $to, $message]) {
+            if ($day($from) && $day($to) && $day($to) < $day($from)) {
+                $validator->errors()->add($to, __("asset/asset.{$message}"));
+            }
+        }
     }
 
     private function validateItemIsFixedAsset(Validator $validator): void {

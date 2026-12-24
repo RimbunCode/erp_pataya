@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report;
 
+use App\Enums\FormStatus;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\Account;
@@ -56,6 +57,7 @@ class SalesInvoiceReportTest extends TestCase {
     private function reportSalesInvoice(float $amount, float $paid, float $dpp = 0, float $ppn = 0, string $date = '2026-10-10 10:00:00'): SalesInvoice {
         // Kolom DPP dan PPN NOT NULL di skema tes, jadi invoice tanpa data pajak diisi 0.
         return SalesInvoiceFactory::new()->create([
+            'status'                 => [FormStatus::UNPAID],
             'date'                   => $date,
             'amount'                 => $amount,
             'paid_amount'            => $paid,

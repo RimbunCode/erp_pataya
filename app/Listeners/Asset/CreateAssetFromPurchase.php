@@ -68,7 +68,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'asset_category_id' => $item->asset_category_id,
             'asset_location_id' => null,
             'item_id'           => $item->id,
-            'asset_quantity'    => (int) $receiptItem->quantity,
+            'asset_quantity'    => max(1, (int) $receiptItem->quantity),
             // Asset ala jalur otomatis merepresentasikan batch yang belum
             // dipisah (bisa di-split manual belakangan via AssetService::split()) --
             // selalu boleh multi-quantity, spec asset-category-simplification
@@ -94,7 +94,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'asset_category_id'        => $item->asset_category_id,
             'asset_location_id'        => null,
             'item_id'                  => $item->id,
-            'asset_quantity'           => (int) $invoiceItem->quantity,
+            'asset_quantity'           => max(1, (int) $invoiceItem->quantity),
             'allow_bulk_quantity'      => true,
             'purchase_date'            => $invoice?->posting_date,
             'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoice),

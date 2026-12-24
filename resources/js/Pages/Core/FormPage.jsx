@@ -64,6 +64,7 @@ import { ButtonGroup } from "@/Components/ui/button-group";
 import Comments from "./Components/Comments";
 import EmailSendDialog from "./Components/EmailSendDialog";
 import FormInput from "@/Components/FormInput";
+import { useRevealFirstError, validateForm } from "@/lib/formValidation";
 import Link from "@/Components/Link";
 import LinkModel from "@/Components/LinkModel";
 import LoadingIcon from "@/Components/LoadingIcon";
@@ -164,6 +165,13 @@ const FormPageContent = forwardRef(function FormPageContent(
   const [id] = useState(generateRandom(8));
   const [openCollapsible, setOpenCollapsible] = useState(defaultOpen);
   const childrenArray = useMemo(() => Children.toArray(children), [children]);
+  const serverErrors = useFormPageMeta()?.errors;
+  // Field galat bisa berada di bagian yang tertutup; buka agar pesannya terlihat (V-15).
+  useEffect(() => {
+    if (serverErrors && Object.keys(serverErrors).length > 0) {
+      setOpenCollapsible(true);
+    }
+  }, [serverErrors]);
 
   useEffect(() => {
     if (showAt && !value) {
@@ -346,6 +354,20 @@ const FormChildren = memo(function FormChildren({
     return ids;
   }, [_menus]);
 
+  const rejectionNotes = inArray(defaultData?.status, "rejected")
+    ? (defaultData?.approvalable?.steps ?? [])
+        .filter((step) => inArray(step.status, "rejected"))
+        .map((step) => step.notes)
+        .filter(Boolean)
+    : [];
+
+  const containerRef = useRevealFirstError({
+    errors,
+    menus,
+    selected: menuSelected,
+    select: setMenuSelected,
+  });
+
   return (
     <Tabs
       value={menuSelected ?? menus?.[0]?.value ?? ""}
@@ -354,6 +376,7 @@ const FormChildren = memo(function FormChildren({
       asChild
     >
       <div
+        ref={containerRef}
         className={cn(
           "flex flex-col order-1 max-w-full  border rounded-xl lg:col-start-1 border-muted-foreground/25",
           "[&_:not(div[role=content])+div[role=content]]:border-t-0 [&_div[role=content]:first-child]:border-t-0! [&_div[role=content]]:border-t [&_div[role=content]]:border-muted-foreground/25",
@@ -413,6 +436,17 @@ const FormChildren = memo(function FormChildren({
             </TabsTrigger>
           )}
         </TabsList>
+        {rejectionNotes.length > 0 && (
+          <p
+            role="note"
+            className="px-4 py-3 text-sm border-b text-destructive bg-destructive/10"
+          >
+            <span className="font-medium">
+              {t("core.form.rejection_reason")}:
+            </span>{" "}
+            {rejectionNotes.join("; ")}
+          </p>
+        )}
         <FormPageProvider
           disabled={disabled}
           errors={errors}
@@ -829,6 +863,7 @@ const FormPage = memo(
       return () => beforeSubmitHandlers.current.delete(handler);
     }, []);
     const [waitingBeforeSubmit, setWaitingBeforeSubmit] = useState(false);
+    const submitLock = useRef(false);
     const layoutRef = useRef(null); // wrapper AppLayout
     const lastPositionRef = useRef(0);
     const showHeaderRef = useRef(true);
@@ -916,12 +951,16 @@ const FormPage = memo(
         hideDeskSwitcher={hideDeskSwitcher}
       >
         <form
+          noValidate
           onKeyDown={onKeyDown}
           ref={formRef}
           onSubmit={async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (disabled || waitingBeforeSubmit) return;
+            // Ref (bukan state) agar klik ganda dalam satu render tidak lolos dan membuat dua dokumen (P-1).
+            if (disabled || waitingBeforeSubmit || submitLock.current) return;
+            if (!validateForm(e.currentTarget, t)) return;
+            submitLock.current = true;
             setWaitingBeforeSubmit(true);
             try {
               await Promise.all(
@@ -929,10 +968,13 @@ const FormPage = memo(
               );
             } catch {
               setWaitingBeforeSubmit(false);
+              submitLock.current = false;
               return;
             }
             setWaitingBeforeSubmit(false);
             e.action = "update";
+            // Kunci ini hanya menutup jeda `beforeSubmit`; selama request berjalan `useDraftForm` yang mengunci.
+            submitLock.current = false;
             onSubmit?.(e);
           }}
         >
@@ -940,12 +982,16 @@ const FormPage = memo(
             data-header
             className={cn(
               // showHeader ? "top-0" : "-top-16",
-              " transition-[top] duration-300 ease-in-out sticky z-10 flex items-center justify-between pt-4 pb-2 border-b gap-x-4 bg-background border-muted-foreground/25",
+              " transition-[top] duration-300 ease-in-out sticky z-10 flex flex-wrap items-center justify-between pt-4 pb-2 border-b gap-x-4 gap-y-2 bg-background border-muted-foreground/25",
             )}
           >
             <Head title={title} />
-            <div className="flex items-center gap-x-2">
-              {title && <h1 className="text-xl font-bold">{title}</h1>}
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              {title && (
+                <h1 className="text-xl font-bold min-w-0 break-words">
+                  {title}
+                </h1>
+              )}
               {badge}
               {defaultData?.status &&
                 (Array.isArray(defaultData?.appendStatus) ? (
@@ -961,7 +1007,7 @@ const FormPage = memo(
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-x-2 ">
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto max-w-full">
               {typeof controls === "function" ? controls({ form }) : controls}
               {printable && !inArray(defaultData?.status, "draft") && (
                 <Deferred
@@ -1359,7 +1405,7 @@ const FormPage = memo(
         )}
         {submitable &&
           defaultData?.submitted_at &&
-          !inArray(defaultData?.status, ["canceled", "completed"]) && (
+          !inArray(defaultData?.status, "canceled") && (
             <AlertDialog
               open={showAlertBeforeCancel}
               onOpenChange={setShowAlertBeforeCancel}
@@ -1784,6 +1830,7 @@ const FormPageDialog = memo(
       ignoreDraft = false,
       sidebarContent,
       open: openProps,
+      defaultOpen = false,
       onOpenChange,
       onSuccess,
       postOption = {},
@@ -1792,7 +1839,7 @@ const FormPageDialog = memo(
   ) {
     const { t } = useLaravelReactI18n();
     const route = window.route;
-    const [internalOpen, setInternalOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(defaultOpen);
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const isControlled = openProps !== undefined;
     const open = isControlled ? openProps : internalOpen;
@@ -1945,6 +1992,7 @@ const FormPageDialog = memo(
       e.stopPropagation();
       if (disabled) return;
       if (!name) return;
+      if (!validateForm(e.currentTarget, t)) return;
       const pluralized = routeName ?? `${pluralize.plural(name ?? "")}.store`;
       // File sudah ter-upload sebagai draft (punya id). Submit cukup kirim
       // filesId[] → File::uploadFile cabang filesId → Fileable dibuat &
@@ -1998,6 +2046,7 @@ const FormPageDialog = memo(
         >
           <TooltipProvider>
             <form
+              noValidate
               ref={formRef}
               onKeyDown={onKeyDown}
               onSubmit={_onSubmit}

@@ -73,7 +73,11 @@ describe("useCurrency", () => {
 
     await waitFor(() => expect(result.current.symbol).toBe("$"));
     expect(result.current.loading).toBe(false);
-    expect(getCurrencyConfig).toHaveBeenCalledWith("usd", "idr");
+    expect(getCurrencyConfig).toHaveBeenCalledWith(
+      "usd",
+      "idr",
+      expect.any(String),
+    );
   });
 
   it("getCurrencyConfig gagal -> symbol null, tidak throw", async () => {

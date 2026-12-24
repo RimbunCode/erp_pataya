@@ -50,6 +50,8 @@ vi.mock("@/Components/LinkPicker", () => ({
 
 import ShortcutBlock from "./ShortcutBlock";
 
+vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
+
 const noop = () => {};
 
 function renderBlock(props = {}) {

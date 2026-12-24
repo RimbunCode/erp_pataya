@@ -83,7 +83,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 
 #### Acceptance Criteria
 
-1. THE `Asset` SHALL memiliki field `purchase_date`, `available_for_use_date`, dan `disposal_date` (nullable, read-only, terisi otomatis saat aset di-scrap/dijual).
+1. THE `Asset` SHALL memiliki field `purchase_date`, `available_for_use_date`, dan `disposal_date` (nullable, read-only, terisi otomatis saat aset di-scrap/dijual). Tanggal input form Asset dibatasi 1970-01-02 sampai 2037-12-31; `available_for_use_date` tidak boleh sebelum `purchase_date`, dan akhir asuransi tidak boleh sebelum awalnya (dibandingkan per hari; 23 Desember 2026, temuan QA).
 2. THE `Asset` SHALL memiliki field `purchase_receipt_id` dan `purchase_invoice_id` (FK nullable) yang disiapkan untuk integrasi Fase 2.
 3. THE `Asset` SHALL memiliki field `net_purchase_amount`, `gross_purchase_amount`, `additional_asset_cost` (default `0`), dan `total_asset_cost` (read-only, computed sebagai penjumlahan `gross_purchase_amount` dan `additional_asset_cost`).
 
@@ -165,7 +165,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 #### Acceptance Criteria
 
 1. THE system SHALL menyediakan `resources/js/Pages/Asset/Categories/{Index,Form}.jsx` dan `resources/js/Pages/Asset/Locations/{Index,Form}.jsx`, mengikuti pola struktur dan komponen (`DataTable2`, `FormPageContent`, `useFormPage`, `FormInput`) yang sama dengan `resources/js/Pages/Inventory/Categories/` dan `resources/js/Pages/Inventory/Warehouses/`.
-2. THE `Asset/Categories/Form.jsx` SHALL menyediakan input untuk `category_name`, `is_rentable`, `non_depreciable_category`, dan `enable_cwip_accounting` (Requirement 1). Input untuk `accounts` (child table `AssetCategoryAccount`) dan `finance_books`/default depresiasi SHALL ditunda ke Fase 3 (Depreciation), TANPA membuat placeholder kosong yang membingungkan pengguna pada fase ini.
+2. THE `Asset/Categories/Form.jsx` SHALL menyediakan input untuk `category_name`, `non_depreciable_category`, dan tabel akun per cabang (`accounts`: cabang, akun aset tetap, akumulasi penyusutan, beban penyusutan, CWIP, laba/rugi pelepasan) (diperbarui 23 Desember 2026, temuan QA V-08; penundaan sebelumnya dicabut). Server SHALL menolak cabang ganda per kategori, cabang di luar akses pengguna, dan akun yang tidak ada, nonaktif, atau grup; penyimpanan berjalan dalam satu transaksi. Pengguna berbatas cabang hanya melihat dan menghapus baris cabang yang ia punya; permintaan tanpa key `accounts` tidak mengubah baris akun.
 3. THE `Asset/Locations/Form.jsx` SHALL menyediakan input untuk `location_name`, `parent_id` (pemilihan lokasi induk untuk hierarki pohon), `is_group`, dan `branch_id`, mengikuti pola `LinkModel` yang sama dengan `WarehouseLinkModel.jsx` untuk field relasi.
 4. THE system SHALL menyediakan `resources/js/Pages/Asset/Categories/AssetCategoryLinkModel.jsx` dan `resources/js/Pages/Asset/Locations/AssetLocationLinkModel.jsx`, mengikuti pola `WarehouseLinkModel.jsx`, agar `AssetCategory`/`AssetLocation` dapat dipilih sebagai relasi dari form Asset (Requirement 13) dan form lain di fase mendatang.
 

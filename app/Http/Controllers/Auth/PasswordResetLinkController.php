@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,29 +22,19 @@ class PasswordResetLinkController extends Controller {
 
     /**
      * Handle an incoming password reset link request.
-     *
-     * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse {
         $request->validate([
             'email' => 'required|email',
         ]);
 
-        // We will send the password reset link to this user. Once we have attempted
-        // to send the link, we will examine the response then see the message we
-        // need to show to the user. Finally, we'll send out a proper response.
+        // Jawaban selalu sama (terkirim, email tak dikenal, atau kena pembatas) agar tidak membocorkan akun terdaftar (V-14).
         // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12).
-        $status = Password::sendResetLink([
+        Password::sendResetLink([
             ...$request->only('email'),
             'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
         ]);
 
-        if ($status == Password::RESET_LINK_SENT) {
-            return back()->with('status', __($status));
-        }
-
-        throw ValidationException::withMessages([
-            'email' => [trans($status)],
-        ]);
+        return back()->with('status', __('auth.reset_link_sent'));
     }
 }

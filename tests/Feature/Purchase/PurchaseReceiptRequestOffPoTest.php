@@ -198,6 +198,35 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
     }
 
     #[Test]
+    public function rejects_substitution_between_stock_and_non_stock_items(): void {
+        $this->otherVariant->update(['is_stock_item' => false]);
+
+        $this->assertErrorOn($this->validate([$this->offPoRow([
+            'replaces_purchase_order_item_id' => $this->poItem->id,
+            'replaced_quantity'               => 5,
+        ])]), 'items.0.item.id');
+    }
+
+    #[Test]
+    public function fixed_asset_rows_need_whole_quantities_but_may_be_zero(): void {
+        $rows = fn (float $quantity): array => [$this->normalRow(['quantity' => $quantity]), $this->offPoRow(['quantity' => $quantity])];
+        $this->assertSame([], $this->validate($rows(1.5))->errors()->keys());
+
+        DB::table('items')->update(['is_fixed_asset' => true]);
+        $this->assertSame(['items.0.quantity', 'items.1.quantity'], $this->validate($rows(1.5))->errors()->keys());
+        $this->assertSame([], $this->validate($rows(2))->errors()->keys());
+        $this->assertSame([], $this->validate($rows(0))->errors()->keys());
+    }
+
+    #[Test]
+    public function row_source_ids_that_are_arrays_are_validation_errors(): void {
+        $this->assertErrorOn($this->validate([$this->normalRow(['purchase_order_item_id' => [$this->poItem->id]])]), 'items.0.purchase_order_item_id');
+        $this->assertErrorOn($this->validate([$this->offPoRow(['item' => ['id' => [$this->otherVariant->id]]])]), 'items.0.item.id');
+        $this->assertErrorOn($this->validate([$this->offPoRow(['replaces_purchase_order_item_id' => [$this->poItem->id], 'replaced_quantity' => 1])]), 'items.0.replaces_purchase_order_item_id');
+        $this->assertErrorOn($this->validate([$this->normalRow(['unit' => ['id' => [$this->itemUnit->id]]])]), 'items.0.unit.id');
+    }
+
+    #[Test]
     public function rejects_row_without_po_item_and_without_item(): void {
         $validator = $this->validate([$this->row(['target_warehouse' => ['id' => $this->warehouse->id]])]);
 

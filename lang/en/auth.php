@@ -22,6 +22,7 @@ return [
     'legacy_sso_expired'       => 'The sign-in link from the previous application has expired. Please try again.',
     'invitation_invalid'       => 'This invitation link is invalid or has expired. Ask your administrator to resend the invitation.',
     'invitation_required'      => 'This account is not registered. Accounts are created by administrator invitation only.',
+    'reset_link_sent'          => 'If that email address is registered, we have sent a password reset link to it.',
     'your_password'            => 'Your Password',
     'login'                    => [
         'title'           => 'Welcome Back',

@@ -28,6 +28,21 @@ class StockMutationRow extends Model {
     public $translateKey                    = 'report_rows.stock_mutation';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'id' => [
+            'ignore' => true,
+        ],
+        'files' => [
+            'ignore' => true,
+        ],
+        'logs' => [
+            'ignore' => true,
+        ],
+        'tags' => [
+            'ignore' => true,
+        ],
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'transaction_date' => [
             'type'  => 'datetime',
             'show'  => true,
@@ -46,9 +61,12 @@ class StockMutationRow extends Model {
             'order' => 3,
         ],
         'transaction_type' => [
-            'show'      => true,
-            'order'     => 4,
-            'dependsOn' => ['referenceable_type'],
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 4,
+            'dependsOn'   => ['referenceable_type'],
         ],
         'quantity_change' => [
             'type'  => 'numeric',

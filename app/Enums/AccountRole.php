@@ -37,13 +37,13 @@ enum AccountRole: string {
     case CustomerAdvance            = 'customer_advance';
     case SupplierAdvance            = 'supplier_advance';
     case PaymentDifference          = 'payment_difference';
-    // Finance Fase 6 (Requirement 4.10, 6.9): revaluasi unrealized FX dan penutupan tahun. Tanpa padanan legacy dan tidak
-    // pernah dipetakan otomatis; `retained_earnings` dipilih akuntan di pemetaan (D-24, 4 Desember 2026).
+    // Finance Fase 6 (Requirement 4.10, 6.9): revaluasi unrealized FX dan penutupan tahun. Tanpa padanan legacy;
+    // dipetakan `PostingProfileSeeder` pada profil bawaan (D-24, diubah 24 Desember 2026).
     case UnrealizedFxGain = 'unrealized_fx_gain';
     case UnrealizedFxLoss = 'unrealized_fx_loss';
     case RetainedEarnings = 'retained_earnings';
     // Finance Fase 6, Task 13 (Requirement 12): akun penampung (suspense) yang diperiksa `SuspenseBalanceCheck` saat tutup
-    // bulan. Tanpa padanan legacy, tidak dipakai aturan posting mana pun, dan tidak pernah dipetakan otomatis.
+    // bulan. Tanpa padanan legacy dan tidak dipakai aturan posting mana pun.
     case Suspense = 'suspense';
 
     /**

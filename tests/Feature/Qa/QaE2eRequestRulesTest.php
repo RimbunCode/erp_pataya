@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature\Qa;
+
+use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
+use App\Http\Requests\Core\BranchRequest;
+use App\Http\Requests\Core\CountryRequest;
+use App\Http\Requests\Finances\JournalVoucherRequest;
+use App\Http\Requests\Inventory\StockEntryRequest;
+use App\Models\Core\Branch;
+use App\Rules\FormatVariantValidation;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Validator;
+use Tests\TestCase;
+
+/**
+ * Perbaikan temuan uji e2e 21 Desember 2026 (V-04, V-09, V-11).
+ */
+class QaE2eRequestRulesTest extends TestCase {
+    use RefreshDatabase;
+
+    public function test_country_request_does_not_inject_branch_columns(): void {
+        $request = CountryRequest::create('/countries', 'POST', ['code' => 'ZZ', 'name' => 'Zeta']);
+        $request->setContainer(app())->setRedirector(app('redirect'));
+        $request->validateResolved();
+
+        $data = $request->validated();
+
+        $this->assertArrayNotHasKey('branch', $data);
+        $this->assertArrayNotHasKey('branch_id', $data);
+    }
+
+    public function test_stock_entry_transfer_requires_both_warehouses(): void {
+        $rules  = (new StockEntryRequest)->rules();
+        $errors = Validator::make([
+            'date'  => '2026-12-21',
+            'type'  => 'item_transfer',
+            'items' => [['id' => 'x', 'item' => ['id' => 'a'], 'quantity' => 1, 'unit' => ['id' => 'u']]],
+        ], $rules)->errors();
+
+        $this->assertTrue($errors->has('items.0.source_warehouse.id'));
+        $this->assertTrue($errors->has('items.0.target_warehouse.id'));
+    }
+
+    public function test_branch_code_must_be_unique_for_company_branches(): void {
+        Branch::forceCreate(['code' => 'DUP', 'name' => 'Satu', 'is_disabled' => false]);
+
+        $request = new BranchRequest;
+        $errors  = Validator::make(['code' => 'DUP'], ['code' => $request->rules()['code']])->errors();
+
+        $this->assertTrue($errors->has('code'));
+    }
+
+    public function test_account_number_rejects_non_numeric_formats(): void {
+        $rule = ['account_number' => ['required', 'string', 'regex:/^\d+(\.\d+)*$/']];
+
+        foreach (['-1', "' OR 1=1 --", 'abc'] as $bad) {
+            $this->assertTrue(Validator::make(['account_number' => $bad], $rule)->fails(), $bad);
+        }
+        foreach (['1251.1', '1231', '12.5'] as $ok) {
+            $this->assertFalse(Validator::make(['account_number' => $ok], $rule)->fails(), $ok);
+        }
+    }
+
+    public function test_variant_format_rejects_unknown_placeholder(): void {
+        $attrs = [['attribute' => ['id' => 'a1', 'name' => 'Warna']]];
+        $rule  = new FormatVariantValidation($attrs);
+
+        $this->assertTrue(Validator::make(['f' => '{Item Code}-{Warna}-{Atribut}'], ['f' => [$rule]])->fails());
+        $this->assertFalse(Validator::make(['f' => '{Item Code}-{Warna}'], ['f' => [new FormatVariantValidation($attrs)]])->fails());
+    }
+
+    public function test_journal_voucher_rejects_nonexistent_calendar_date(): void {
+        $request = new JournalVoucherRequest;
+        $rule    = ['date' => $request->rules()['date']];
+
+        $this->assertTrue(Validator::make(['date' => '31-02-2026'], $rule)->fails());
+        $this->assertFalse(Validator::make(['date' => '2026-02-28'], $rule)->fails());
+    }
+
+    public function test_background_json_request_keeps_flash_for_next_navigation(): void {
+        $session = app('session')->driver('array');
+        $session->start();
+        $session->put('_flash', ['old' => ['errors'], 'new' => []]);
+
+        $request = Request::create('/notifications', 'GET', server: ['HTTP_ACCEPT' => 'application/json']);
+        $request->setLaravelSession($session);
+
+        (new PreserveFlashOnBackgroundRequests)->handle($request, fn () => new Response);
+        $session->ageFlashData();
+
+        $this->assertContains('errors', $session->get('_flash.old'));
+    }
+}

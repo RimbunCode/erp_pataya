@@ -4,6 +4,7 @@ import { Input } from "@/Components/ui/input";
 import { cn } from "@/lib/utils";
 import { usePage } from "@inertiajs/react";
 import { useMemo } from "react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Requirement 2.9-2.11: dua sumber link — menu_item (dari MenuItem existing,
 // tervalidasi sejak seeding) atau url (bebas, validasi skema HANYA sebagai
@@ -11,6 +12,7 @@ import { useMemo } from "react";
 const URL_PATTERN = "^(https?://|/).*";
 
 export default function LinkPicker({ value, onValueChange, disabled }) {
+  const { t } = useLaravelReactI18n();
   const { allMenuItems = [] } = usePage().props;
   const linkType = value?.link_type ?? "menu_item";
   const linkTo = value?.link_to ?? "";
@@ -60,7 +62,7 @@ export default function LinkPicker({ value, onValueChange, disabled }) {
           }
           options={menuItemOptions}
           disabled={disabled}
-          placeholder="Pilih menu..."
+          placeholder={t("core.form.choose_menu")}
         />
       ) : (
         <Input
@@ -69,7 +71,7 @@ export default function LinkPicker({ value, onValueChange, disabled }) {
             onValueChange({ link_type: "url", link_to: e.target.value })
           }
           pattern={URL_PATTERN}
-          placeholder="https://... atau /path"
+          placeholder={t("core.form.url_or_path")}
           disabled={disabled}
         />
       )}
