@@ -532,10 +532,10 @@ Kolom Bukti: **B** = diuji ulang sesudah perbaikan di browser, permintaan HTTP, 
 
 | ID | Keputusan | Hasil |
 |---|---|---|
-| V-01 | Tolak aktivasi profil yang akun beban bawaannya bukan 2214. | `PostingProfileService::assertExpenseClearsStockReceived`; pembandingnya akun peran barang diterima pada profil itu. Profil yang sudah aktif tidak diperiksa ulang. |
+| V-01 | Tolak aktivasi profil yang akun beban bawaannya bukan 2214. | `PostingProfileService::assertExpenseClearsStockReceived`; pembandingnya akun peran barang diterima pada profil itu. Profil yang sudah aktif tidak diperiksa ulang. Pemasangan tanpa profil mendapat profil yang benar dari `PostingProfileSeeder` (spec `finance-default-seeders`). |
 | T-INV-6 | Kuantitas lebih dari 0. | Sembilan form dokumen menerima pecahan; baris aset tetap minimal 1. Barang aset di Purchase Request, PO, Purchase Receipt, dan PI wajib bilangan bulat, karena aset dicatat per unit (keputusan pemilik produk 24 Desember 2026; Purchase Receipt ditambahkan pada hari yang sama). Retur faktur dan retur penerimaan dikecualikan supaya dokumen lama tetap bisa diretur, dan kuantitas 0 pada Purchase Receipt tetap boleh untuk barang yang tidak datang. Pada PI dan Purchase Receipt, barangnya dibaca dari baris PO atau baris penerimaan bila ada, sama dengan saat disimpan. |
 | T-APPR3-8 | Alasan penolakan wajib. | `ApprovalDecisionRequest`; kolom Catatan ditandai wajib saat memilih Tolak. |
-| T-SERVICE-13 | Draf dan batal tidak dihitung. | Migrasi `2026_12_24_100001` untuk empat view laporan. |
+| T-SERVICE-13 | Draf, menunggu persetujuan, ditolak, dan batal tidak dihitung. | Migrasi `2026_12_24_100001` untuk empat view laporan. |
 | T-CLOSE-6 | Aturan tetap, tampilkan keterangan. | Dialog Buat Versi Baru menampilkan tanggal paling cepat. |
 | T-LANG-13, T-LANG-15 | Terjemahkan label bawaan saat ditampilkan. | `defaultLabel` dan `core/default_label.php`; label ubahan pengguna tidak disentuh. |
 | T-LANG-14 | Format angka mengikuti bahasa pengguna. | `LocaleNumberFormat`; jumlah desimal tetap dari perusahaan. |
@@ -557,3 +557,4 @@ Hasil pada 9.3 diperiksa ulang di browser pada 24 Desember 2026 (tamu, admin, ba
 | T-REV-6 | Kartu bawaan tidak bisa disimpan dari formnya: statistik persentase menyala tanpa interval pembanding. | Pada instalasi baru, statistik persentase dimatikan kecuali pada "Aktivitas Hari Ini" (seeder), dan kartu baru dari form juga mulai dengan statistik mati. Kartu yang sudah tersimpan tidak kehilangan persentasenya: migrasi `2026_12_24_100002` mengisi interval `daily`, yaitu pembanding yang selama ini dipakai. |
 | T-REV-7 | Form dengan editor teks kaya (mis. kartu angka) langsung berstatus "Belum Disimpan" saat dibuka. | `TiptapEditor`: `setEditable` tidak lagi mengirim perubahan saat dimuat. |
 | T-REV-8 | ID yang dikirim sebagai array atau angka bisa lolos validasi (di MySQL angka 1 dianggap sama dengan ULID berawalan `01`), lalu penyimpanan bisa gagal dengan galat 500. | Aturan bersama `ExistsExcludingTrashed` menolak nilai array dan membandingkan ID sebagai teks; berlaku untuk semua form yang memakainya. |
+| T-REV-9 | Aset tetap dan jasa yang dibeli ikut masuk stok dan akun Persediaan saat Purchase Receipt disetujui, padahal bukan barang stok. | Baris non-stok hanya memenuhi PO; faktur mencatatnya ke aset tetap atau beban. Tes `FinanceDefaultSeedersTest`. |

@@ -203,7 +203,7 @@ _Diputuskan 2026-11-21 (pemilik produk, D-13): "jika dibatalkan maka dihapus", b
 4. THE enum `AccountRole` SHALL menandai peran peka-barang (`isLineSensitive()`), minimal: `revenue`, `expense`, `cost_of_goods_sold`, `stock`, `stock_adjustment`, `expense_included_in_valuation`. Peran peka-barang SHALL dievaluasi per baris `lines`, lalu baris dengan akun sama digabung menjadi satu baris jurnal; peran tingkat dokumen (`receivable`, `payable`, `tax_*`, `cash_or_bank`) dievaluasi sekali.
 5. THE penyimpanan aturan SHALL menolak akun `is_group`/`is_disabled`, dan menolak kondisi barang pada peran yang bukan peka-barang.
 6. THE versi baru profil SHALL menyalin aturannya; aturan mengikuti *effective dating* profil.
-7. THE `finance:init-posting-profile` SHALL hanya membangkitkan akun default (jaminan parity) dan tidak membuat aturan bersyarat; usulan aturan awal (mis. barang non-stok → akun beban tertentu; retur → akun Retur Penjualan/Retur Pembelian) dilaporkan untuk disusun bersama akuntan.
+7. THE `finance:init-posting-profile` SHALL hanya membangkitkan akun default (jaminan parity) dan tidak membuat aturan bersyarat; usulan aturan awal (mis. barang non-stok → akun beban tertentu; retur → akun Retur Penjualan/Retur Pembelian) dilaporkan sebagai usulan. Pemasangan tanpa profil mendapat profil dan aturan bawaan dari `PostingProfileSeeder` (keputusan pemilik produk 24 Desember 2026, spec `finance-default-seeders`).
 8. THE kolom `accounts.is_contra` (non-standar) SHALL tidak dipakai engine, resolver, maupun pemilihan akun, dan SHALL dihapus (Requirement 13.8). Retur memakai akun lewat aturan `variant=return`, bukan flag akun.
 9. THE UI aturan akun bersyarat pada form Posting Profile (Task 12.2) SHALL TIDAK menambah matriks kombinasi peran x jenis dokumen (Q-P2-38, 27 November 2026, disetujui pemilik produk); tombol hapus untuk aturan peran kustom SHALL tersedia di UI Posting Profile (Q-P2-39, 27 November 2026, disetujui pemilik produk; dikerjakan di PR terpisah).
 
@@ -247,7 +247,7 @@ _Diputuskan 2026-11-21 (pemilik produk, D-13): "jika dibatalkan maka dihapus", b
 | D-13 | **Diputuskan 2026-11-21 (pemilik produk):** pembatalan menghapus jurnal (opsi A, soft-delete); reversal tidak dipakai, semua jenis dokumen | Requirement 10 (hanya guard F-16 dan status `skipped` yang tersisa) |
 | Q-P2-2 | Apakah COA saat ini sudah memisah akun PPN Masukan/Keluaran (seeder hanya memiliki `account_type = tax`)? Menentukan peta peran `tax_*` di profil default | Requirement 1, Fase 3 |
 | Q-P2-3 | Apakah F-10 (Payment kumulatif) diperbaiki saat migrasi Payment atau sebagai hotfix terpisah? | Requirement 7 |
-| Q-P2-4 | Daftar awal aturan akun bersyarat (barang non-stok, retur, kategori) disusun bersama akuntan saat `init-posting-profile` | Requirement 12.7 |
+| Q-P2-4 | Daftar awal aturan akun bersyarat (barang non-stok, retur, kategori). **Diputuskan 24 Desember 2026 (pemilik produk):** aturan bawaan dibuat `PostingProfileSeeder` mengikuti praktik umum ERP, spec `finance-default-seeders` | Requirement 12.7 |
 
 ## Pertanyaan yang Sudah Diputuskan
 
