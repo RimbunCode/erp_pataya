@@ -91,9 +91,11 @@ class PrintTemplate extends Model {
             'dependsOn' => ['model'],
         ],
         'name' => [
-            'show'   => true,
-            'order'  => 0,
-            'isLink' => true,
+            // Nama bawaan diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'show'         => true,
+            'order'        => 0,
+            'isLink'       => true,
         ],
         'name_model' => [
             'show'  => true,

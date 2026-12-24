@@ -9,4 +9,6 @@ return [
     'custom_source' => 'Sumber Kustom',
     'show_password' => 'Tampilkan kata sandi',
     'hide_password' => 'Sembunyikan kata sandi',
+    'search'        => 'Cari ...',
+    'notifications' => 'Notifikasi',
 ];

@@ -21,6 +21,7 @@ import LoadingIcon from "@/Components/LoadingIcon";
 import axios from "axios";
 import { formatNumber } from "@/lib/numberFormat";
 import { resolveIcon } from "@/lib/deskIcons";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import { useQuery } from "@tanstack/react-query";
@@ -90,14 +91,15 @@ function ChartDisplay({ chart, filters = {} }) {
 
   const chartData = isGroupBy ? groupByRows : seriesData;
 
+  const chartName = defaultLabel(t, chart.chart_name);
   const chartConfig = React.useMemo(
     () => ({
       [metricKey]: {
-        label: chart.chart_name,
+        label: chartName,
         color: chart?.color || palette[4],
       },
     }),
-    [metricKey, chart.chart_name, chart?.color, palette],
+    [metricKey, chartName, chart?.color, palette],
   );
 
   const activeIndex = React.useMemo(
@@ -302,7 +304,7 @@ function ChartDisplay({ chart, filters = {} }) {
             {resolveIcon(chart.icon)}
           </span>
         )}
-        <h3 className="text-2xl font-semibold">{chart.chart_name}</h3>
+        <h3 className="text-2xl font-semibold">{chartName}</h3>
         <BlockDescriptionTooltip description={chart.description} />
       </div>
 

@@ -19,6 +19,7 @@ import { Cell } from "@/Components/Table/Table2";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { resolveIcon } from "@/lib/deskIcons";
 import axios from "axios";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { richTextValue } from "@/lib/richText";
 import { useQuery } from "@tanstack/react-query";
@@ -244,7 +245,9 @@ export default function QuickListBlock({
             {resolveIcon(config.icon)}
           </span>
         )}
-        <span className="font-medium">{config.label || "Quick List"}</span>
+        <span className="font-medium">
+          {defaultLabel(t, config.label) || "Quick List"}
+        </span>
         <BlockDescriptionTooltip description={config.description} />
       </div>
 

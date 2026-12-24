@@ -25,6 +25,7 @@ import { richTextValue } from "@/lib/richText";
 import { resolveIcon } from "@/lib/deskIcons";
 import { resolveShortcutHref } from "@/Components/DashboardBlocks/ShortcutBlock";
 import { usePage } from "@inertiajs/react";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 let localItemRefCounter = 0;
@@ -74,7 +75,7 @@ function LinkCardItemRow({ item, canEdit, onUpdate, onDelete, allMenuItems }) {
           href && "cursor-pointer hover:underline",
         )}
       >
-        {config.label || "Item"}
+        {defaultLabel(t, config.label) || "Item"}
         <SquareArrowOutUpRightIcon className="size-3" />
       </Tag>
     );
@@ -106,7 +107,7 @@ function LinkCardItemRow({ item, canEdit, onUpdate, onDelete, allMenuItems }) {
           </svg>
         </button>
         <span className="truncate">
-          {config.label || t("core.dashboard.new_item")}
+          {defaultLabel(t, config.label) || t("core.dashboard.new_item")}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1">
@@ -232,7 +233,9 @@ export default function LinkCardBlock({
             {resolveIcon(config.icon)}
           </span>
         )}
-        <span className="font-medium">{config.label || "Link Card"}</span>
+        <span className="font-medium">
+          {defaultLabel(t, config.label) || "Link Card"}
+        </span>
         <BlockDescriptionTooltip description={config.description} />
       </div>
 

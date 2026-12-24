@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Core\Changelog;
 use App\Models\Core\Country;
 use App\Models\User\User;
+use App\Services\Core\LocaleNumberFormat;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -59,7 +60,8 @@ class HandleInertiaRequests extends Middleware {
             'auth' => [
                 'user' => $sharedUser,
             ],
-            'lang' => $request->cookie('lang') ?? 'en',
+            // Closure: dibaca saat halaman dirender, sesudah `LanguageMiddleware` menetapkan bahasa tamu.
+            'lang' => fn () => $request->cookie('lang') ?? 'en',
             // Batas unggah efektif: PHP (upload_max_filesize, post_max_size) dan aturan 10 MB di `File::uploadFile`.
             'uploadMaxBytes' => min(UploadedFile::getMaxFilesize(), 10240 * 1024),
             // Cabang yang tampil saat halaman dimuat: klien mengirimnya kembali (`X-Branch-Id`) pada permintaan ubah data.
@@ -75,12 +77,27 @@ class HandleInertiaRequests extends Middleware {
                 \ARRAY_FILTER_USE_KEY,
             ),
             ...($isDebug ? ['debug' => $isDebug] : []),
-            'preferences'             => fn () => $this->resolveSharedPreferences($request),
+            'preferences'             => fn () => $this->localizedPreferences($request),
             'unread_changelogs_count' => fn () => $user
                 ? Changelog::whereDoesntHave('reads', fn ($q) => $q->where('user_id', $user->id))->count()
                 : 0,
             'unread_notifications_count' => fn () => $user ? $user->unreadNotifications()->count() : 0,
         ];
+    }
+
+    /**
+     * Preferensi bersama dengan pemisah angka menurut bahasa pengguna (T-LANG-14). Bahasa dibaca per permintaan, di luar
+     * cache session.
+     *
+     * @return array<string, mixed>
+     */
+    private function localizedPreferences(Request $request): array {
+        $preferences = $this->resolveSharedPreferences($request);
+        if (\is_string($preferences['default_number_format'] ?? null)) {
+            $preferences['default_number_format'] = LocaleNumberFormat::pattern($preferences['default_number_format'], $request->cookie('lang') ?? 'en');
+        }
+
+        return $preferences;
     }
 
     /**

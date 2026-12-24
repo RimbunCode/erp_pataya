@@ -7,6 +7,7 @@ import { richTextValue } from "@/lib/richText";
 import DashboardCanvas from "@/Components/DashboardCanvas";
 import GroupDropZone from "@/Components/GroupDropZone";
 import TiptapEditor from "@/Components/TiptapEditor";
+import { defaultLabelHtml } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Requirement 1.7-1.11, 2.1-2.1d, 3.7, 3.12: container universal — label
@@ -51,7 +52,9 @@ export default function SectionBlock({
         )}
         <div
           className="tiptap text-lg font-semibold"
-          dangerouslySetInnerHTML={{ __html: config.label?.html || "Section" }}
+          dangerouslySetInnerHTML={{
+            __html: defaultLabelHtml(t, config.label?.html) || "Section",
+          }}
         />
         <BlockDescriptionTooltip description={config.description} />
       </div>

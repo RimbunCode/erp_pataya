@@ -6,6 +6,7 @@ import LinkPicker from "@/Components/LinkPicker";
 import { cn } from "@/lib/utils";
 import { usePage } from "@inertiajs/react";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function resolveShortcutHref(config, allMenuItems) {
@@ -66,7 +67,7 @@ export default function ShortcutBlock({
           {resolveIcon(config.icon)}
         </span>
         <span className="text-sm font-medium">
-          {config.label ?? "Shortcut"}
+          {defaultLabel(t, config.label) ?? "Shortcut"}
         </span>
       </Wrapper>
       {canEdit && (

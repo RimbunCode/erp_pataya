@@ -9,4 +9,6 @@ return [
     'custom_source' => 'Custom Source',
     'show_password' => 'Show password',
     'hide_password' => 'Hide password',
+    'search'        => 'Search ...',
+    'notifications' => 'Notifications',
 ];

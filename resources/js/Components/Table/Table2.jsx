@@ -53,6 +53,7 @@ import { convertTemplateLink } from "@/lib/linkModelUtils";
 import { format } from "date-fns";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import useDynamicRefs from "@/Hooks/useDynamicRefs";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import SemanticTemplate from "@/Components/SemanticTemplate/SemanticTemplate";
 import TemplateChips from "@/Components/SemanticTemplate/tags/TemplateChips";
@@ -333,7 +334,9 @@ export const Cell = memo(
             ? t(`${valueTrans}.${value?.toString()}`)
             : parse
               ? (parse[value?.toString()] ?? "")
-              : value
+              : colProps.defaultLabel
+                ? defaultLabel(t, value)
+                : value
           : "";
         break;
       case "numeric": {

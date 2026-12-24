@@ -7,6 +7,7 @@ import { Head, router } from "@inertiajs/react";
 import { PencilIcon } from "lucide-react";
 import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // desk-dashboard-builder: halaman "dashboard" (route existing, dulu union
@@ -142,7 +143,7 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
         ) : undefined
       }
     >
-      <Head title={dashboard?.title ?? "Dashboard"} />
+      <Head title={defaultLabel(t, dashboard?.title) ?? "Dashboard"} />
       <div className="p-4">
         <DashboardCanvas
           widgets={widgets}

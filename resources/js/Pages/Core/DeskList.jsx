@@ -34,6 +34,7 @@ import DeskForm from "@/Pages/Core/Desk/Form";
 import { cn } from "@/lib/utils";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
 import useDeleteModal from "@/Hooks/useDeleteModal";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const VISIBLE_CONTAINER = "visible";
@@ -167,7 +168,9 @@ function DeskCardVisual({
       </span>
 
       <div className="flex flex-col items-center gap-1">
-        <span className="text-sm font-medium">{desk.name}</span>
+        <span className="text-sm font-medium">
+          {defaultLabel(t, desk.name)}
+        </span>
         {desk.isDefault && (
           <Badge variant="secondary" className="text-[10px]">
             Default

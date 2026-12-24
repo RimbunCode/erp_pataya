@@ -52,7 +52,7 @@ Laravel Sanctum tersedia untuk API authentication jika diperlukan integrasi exte
 | Item | Storage | Keterangan |
 |---|---|---|
 | Auth session | Database (`sessions` table) | Sesi login user |
-| `lang` | Cookie | Locale aktif (`en` / `id`) |
+| `lang` | Cookie | Locale aktif (`en` / `id`). Tanpa cookie, bahasa browser dipakai dan disimpan; halaman tamu punya tombol ganti bahasa (24 Desember 2026) |
 | `theme` | Cookie (tidak dienkripsi) | Tema UI (`light` / `dark`) |
 | `permissions` | Session | Permission matrix user (di-cache) |
 | `permissions_version` | Session | Hash untuk deteksi perubahan permission |

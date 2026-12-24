@@ -8,6 +8,7 @@ import { Separator } from "./ui/separator";
 import axios from "axios";
 import { formatNumber } from "@/lib/numberFormat";
 import { resolveIcon } from "@/lib/deskIcons";
+import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import { useQuery } from "@tanstack/react-query";
@@ -88,7 +89,7 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
             </span>
           )}
           <h3 className="text-muted-foreground text-sm font-medium">
-            {numberCard.label}
+            {defaultLabel(t, numberCard.label)}
           </h3>
           <BlockDescriptionTooltip description={numberCard.description} />
         </div>

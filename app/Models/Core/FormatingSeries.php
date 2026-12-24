@@ -73,9 +73,11 @@ class FormatingSeries extends Model {
 
     protected array $configColumns = [
         'name' => [
-            'isLink' => true,
-            'show'   => true,
-            'order'  => 0,
+            // Nama bawaan diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'isLink'       => true,
+            'show'         => true,
+            'order'        => 0,
         ],
         'format' => [
             'show'  => true,
