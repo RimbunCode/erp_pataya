@@ -147,7 +147,7 @@ class DeskDashboardBuilderTest extends TestCase {
         $payload = [
             'widgets' => [
                 ['ref' => 'sec1', 'type' => 'section', 'config' => ['label' => ['json' => [], 'html' => 'Judul'], 'description' => null], 'width' => 12],
-                ['ref' => 'lc1', 'type' => 'link_card', 'parent_ref' => 'sec1', 'config' => ['label' => 'Laporan'], 'width' => 6],
+                ['ref'  => 'lc1', 'type' => 'link_card', 'parent_ref' => 'sec1', 'config' => ['label' => 'Laporan'], 'width' => 6],
                 ['type' => 'link_card_item', 'parent_ref' => 'lc1', 'config' => ['label' => 'Item A', 'link_type' => 'url', 'link_to' => '/foo'], 'width' => 4],
                 ['type' => 'link_card_item', 'parent_ref' => 'lc1', 'config' => ['label' => 'Item B', 'link_type' => 'url', 'link_to' => '/bar'], 'width' => 4],
             ],
@@ -624,11 +624,11 @@ class DeskDashboardBuilderTest extends TestCase {
         $this->assertNotContains('Beta', $labels);
     }
 
-    public function test_quick_list_today_marker_follows_the_current_date(): void {
+    public function test_quick_list_relative_period_follows_the_current_date(): void {
         MenuItem::factory()->create(['label' => 'Lama', 'created_at' => '2026-03-01 08:00:00']);
         MenuItem::factory()->create(['label' => 'Baru', 'created_at' => '2026-03-20 08:00:00']);
         $labels = fn (): array => array_column($this->actingWithSelectPermission(MenuItem::class)->post($this->quickListUrl(), [
-            'model' => MenuItem::class, 'columns' => ['label'], 'filters' => [['created_at', '<', '@today']], 'limit' => 20,
+            'model' => MenuItem::class, 'columns' => ['label'], 'filters' => [['created_at', 'in_period', ['period' => 'day', 'operator' => 'before', 'relative' => 'today', 'startDate' => '2026-01-01']]], 'limit' => 20,
         ])->assertOk()->json('data'), 'label');
 
         $this->travelTo('2026-03-10 09:00:00');

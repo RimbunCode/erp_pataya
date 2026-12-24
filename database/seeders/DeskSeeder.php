@@ -559,6 +559,14 @@ class DeskSeeder extends Seeder {
         ]];
     }
 
+    /** Kondisi "field sebelum hari ini". */
+    private function beforeTodayCondition(string $field): array {
+        $condition                  = $this->todayCondition($field);
+        $condition['v']['operator'] = 'before';
+
+        return $condition;
+    }
+
     /** Kondisi "field jatuh hari ini". */
     private function todayCondition(string $field): array {
         return ['k' => $field, 'o' => 'in_period', 'v' => [
@@ -587,10 +595,12 @@ class DeskSeeder extends Seeder {
         }
 
         $numberCard = NumberCard::create($attrs + [
-            'source_type'   => $attrs['source_type'] ?? 'document_type',
-            'function'      => $function,
-            'is_shared_all' => true,
-            'created_by_id' => $this->adminUserId(),
+            'source_type' => $attrs['source_type'] ?? 'document_type',
+            'function'    => $function,
+            // Bawaan kolom ini true, padahal statistik persentase wajib punya interval (form kartu menolaknya).
+            'show_percentage_stats' => false,
+            'is_shared_all'         => true,
+            'created_by_id'         => $this->adminUserId(),
         ]);
 
         return DashboardWidget::create([
@@ -796,7 +806,7 @@ class DeskSeeder extends Seeder {
             'PO Sudah Lewat Tanggal Dibutuhkan',
             PurchaseOrder::class,
             ['code', 'supplier', 'required_date'],
-            $this->filterTree([['required_date', '<', '@today']]),
+            ['root' => ['k' => 'and', 'c' => ['f0' => $this->beforeTodayCondition('required_date')]]],
             'required_date',
             'asc',
         ), null, 7, 6);

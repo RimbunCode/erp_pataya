@@ -9,11 +9,14 @@ use Illuminate\Support\Facades\DB;
  *    bulan/hari instalasi; kini tanggalnya relatif;
  *  - "PO Sudah Lewat Tanggal Dibutuhkan" membandingkan dengan tanggal instalasi;
  *  - "Log Terbaru" memakai kolom `event` yang tidak ada di model Log.
+ *  - statistik persentase menyala tanpa interval, sehingga kartu bawaan tidak bisa disimpan dari formnya.
  * Widget yang filternya sudah diubah pengguna tidak disentuh.
  */
 return new class extends Migration
 {
     public function up(): void {
+        DB::table('number_cards')->whereNull('stats_time_interval')->update(['show_percentage_stats' => false]);
+
         foreach (DB::table('number_cards')->where('label', 'like', '% Bulan Ini')->orWhere('label', 'Aktivitas Hari Ini')->get(['id', 'label', 'filters']) as $card) {
             $filters  = json_decode((string) $card->filters, true);
             $relative = $card->label === 'Aktivitas Hari Ini' ? 'today' : 'this_month';
@@ -31,7 +34,7 @@ return new class extends Migration
             if (($config['model_class'] ?? null) === 'App\Models\Core\Log' && ($config['columns'] ?? null) === ['event', 'created_at']) {
                 $config['columns'] = ['action', 'user', 'created_at'];
             } elseif (($config['label'] ?? null) === 'PO Sudah Lewat Tanggal Dibutuhkan' && ($filter['k'] ?? null) === 'required_date' && ($filter['o'] ?? null) === '<') {
-                $config['filters']['root']['c']['f0']['v'] = '@today';
+                $config['filters']['root']['c']['f0'] = ['k' => 'required_date', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'before', 'relative' => 'today', 'startDate' => now()->toDateString()]];
             } else {
                 continue;
             }

@@ -26,6 +26,7 @@ class DefaultDashboardWidgetFixTest extends TestCase {
         $this->assertSame('this_month', $this->relative($seeded));
         $this->assertSame('today', $this->relative($today));
         $this->assertNull($this->relative($edited));
+        $this->assertFalse((bool) DB::table('number_cards')->where('id', $seeded)->value('show_percentage_stats'));
     }
 
     #[Test]
@@ -40,7 +41,8 @@ class DefaultDashboardWidgetFixTest extends TestCase {
         $config = fn (string $id): array => json_decode((string) DB::table('dashboard_widgets')->where('id', $id)->value('config'), true);
         $this->assertSame(['action', 'user', 'created_at'], $config($log)['columns']);
         $this->assertSame(['type'], $config($custom)['columns']);
-        $this->assertSame('@today', $config($overdue)['filters']['root']['c']['f0']['v']);
+        $period = $config($overdue)['filters']['root']['c']['f0'];
+        $this->assertSame(['in_period', 'before', 'today'], [$period['o'], $period['v']['operator'], $period['v']['relative']]);
     }
 
     /** @param  array<string, mixed>  $config */

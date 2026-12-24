@@ -8,9 +8,11 @@ use App\Models\Core\Dashboard;
 use App\Models\Core\Log;
 use App\Models\Model;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\WidgetSource\FilterAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 
@@ -160,12 +162,17 @@ class DashboardController extends Controller {
             if (! \in_array($field, $allowedColumns, true)) {
                 continue;
             }
+            // Periode tanggal (termasuk yang relatif) memakai evaluator yang sama dengan kartu angka.
+            if (\in_array($operator, ['in_period', '!in_period'], true)) {
+                $tree = FilterAccess::sanitize($modelClass, ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => $field, 'o' => $operator, 'v' => $value]]]], $request)['tree'];
+                (new FilterEvaluator($columnMeta->all()))->apply($query, $tree);
+
+                continue;
+            }
             $method = self::FILTER_OPERATORS[$operator] ?? null;
             if ($method === null) {
                 continue;
             }
-            // Penanda tanggal berjalan pada widget bawaan (mis. "PO Sudah Lewat Tanggal Dibutuhkan").
-            $value = $value === '@today' ? now()->toDateString() : $value;
             if ($method === 'where' && in_array($operator, ['=', '!=', '>', '>=', '<', '<='], true)) {
                 $query->where($field, $operator, $value);
             } elseif ($method === 'where' && $operator === 'like') {
