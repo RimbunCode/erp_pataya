@@ -8,10 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Laporan Penjualan, Pembelian, Faktur Penjualan, dan Faktur Pembelian tidak lagi menghitung dokumen draf dan batal
- * (QA T-SERVICE-13, disetujui pemilik produk 24 Desember 2026). Faktur draf atau batal juga tidak mengisi kolom faktur
- * pada Laporan Penjualan. Dokumen berstatus lain (mis. menunggu persetujuan, ditolak) tetap tampil, begitu pula dokumen
- * lama tanpa status.
+ * Laporan Penjualan, Pembelian, Faktur Penjualan, dan Faktur Pembelian hanya menghitung dokumen yang berlaku: draf, menunggu
+ * persetujuan, ditolak, dan batal tidak dihitung (QA T-SERVICE-13, disetujui pemilik produk 24 Desember 2026). Faktur
+ * berstatus itu juga tidak mengisi kolom faktur pada Laporan Penjualan. Dokumen lama tanpa status tetap tampil.
  *
  * Definisi lain sama dengan `2026_10_15_100200`, `2026_10_15_100300`, dan `2026_12_13_100001` (aturan `paid_total` dan
  * `last_payment_date` dijelaskan di sana); `down()` memulihkannya. SUMBER DEFINISI TERBARU keempat view ada di sini.
@@ -23,6 +22,7 @@ return new class extends Migration
         '2026_10_15_100300_create_report_purchase_view.php',
         '2026_12_13_100001_count_paid_total_from_payment_allocations_in_report_invoice_views.php',
     ];
+    private const array NOT_IN_EFFECT = ['draft', 'need_approval', 'rejected', 'canceled'];
 
     public function up(): void {
         // Kolom `status` biasanya baru dibuat saat izin model diinisialisasi (trait DataTable), sesudah migrasi; pada database
@@ -50,13 +50,13 @@ return new class extends Migration
         }
     }
 
-    /** Bukan draf dan bukan batal; status kosong (dokumen lama) dianggap berlaku. */
+    /** Sudah berlaku (bukan `NOT_IN_EFFECT`); status kosong (dokumen lama) dianggap berlaku. */
     private function countable(string $alias): string {
         $has = fn (string $status): string => DB::getDriverName() === 'sqlite'
             ? "EXISTS (SELECT 1 FROM json_each({$alias}.status) WHERE json_each.value = '{$status}')"
             : "JSON_CONTAINS({$alias}.status, '\"{$status}\"')";
 
-        return "({$alias}.status IS NULL OR NOT (" . $has('draft') . ' OR ' . $has('canceled') . '))';
+        return "({$alias}.status IS NULL OR NOT (" . implode(' OR ', array_map($has, self::NOT_IN_EFFECT)) . '))';
     }
 
     private function salesView(): string {

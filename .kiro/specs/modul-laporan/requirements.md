@@ -286,7 +286,7 @@ penjualan dalam satu periode beserta status pengiriman dan penagihannya.
 ### Acceptance Criteria
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Sales Order.
-   Dokumen berstatus draf atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
    KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
    (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
@@ -313,7 +313,7 @@ lunas.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Sales
    Invoice.
-   Dokumen berstatus draf atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
    KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
    (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
@@ -343,7 +343,7 @@ pembelian dalam satu periode.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Purchase
    Order.
-   Dokumen berstatus draf atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
    KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
    (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
@@ -369,7 +369,7 @@ dibayar.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per Purchase
    Invoice.
-   Dokumen berstatus draf atau batal SHALL tidak ditampilkan dan tidak dihitung pada
+   Dokumen berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung pada
    KPI dan grafik; status lain dan dokumen lama tanpa status tetap dihitung
    (keputusan pemilik produk 24 Desember 2026, QA T-SERVICE-13).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,

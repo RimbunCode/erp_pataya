@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\InsertsReportData;
 use Tests\TestCase;
 
-/** Laporan tidak menghitung dokumen draf dan batal; dokumen lama tanpa status tetap dihitung (QA T-SERVICE-13). */
+/** Laporan tidak menghitung dokumen draf, menunggu persetujuan, ditolak, dan batal; dokumen lama tanpa status tetap dihitung (QA T-SERVICE-13). */
 class ReportExcludesDraftAndCanceledTest extends TestCase {
     use InsertsReportData;
     use RefreshDatabase;
@@ -29,8 +29,8 @@ class ReportExcludesDraftAndCanceledTest extends TestCase {
 
     #[Test]
     #[DataProvider('views')]
-    public function draf_dan_batal_tidak_masuk_laporan(string $view, string $table): void {
-        foreach (['DRAF' => ['draft'], 'BATAL' => ['canceled'], 'AKTIF' => ['to_deliver', 'to_bill'], 'LAMA' => null] as $code => $status) {
+    public function dokumen_yang_belum_berlaku_tidak_masuk_laporan(string $view, string $table): void {
+        foreach (['DRAF' => ['draft'], 'BATAL' => ['canceled'], 'TOLAK' => ['rejected'], 'TUNGGU' => ['need_approval'], 'AKTIF' => ['to_deliver', 'to_bill'], 'LAMA' => null] as $code => $status) {
             $this->document($table, $code, $status);
         }
 
@@ -39,7 +39,7 @@ class ReportExcludesDraftAndCanceledTest extends TestCase {
 
         $migration = require database_path('migrations/' . self::MIGRATION);
         $migration->down();
-        $this->assertSame(['AKTIF', 'BATAL', 'DRAF', 'LAMA'], $codes());
+        $this->assertSame(['AKTIF', 'BATAL', 'DRAF', 'LAMA', 'TOLAK', 'TUNGGU'], $codes());
         $migration->up();
         $this->assertSame(['AKTIF', 'LAMA'], $codes());
     }
