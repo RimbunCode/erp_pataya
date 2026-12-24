@@ -21,7 +21,13 @@ class ApprovalDecisionRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'decision' => ['required', 'string', 'in:approve,reject'],
-            'notes'    => ['nullable', 'string'],
+            // Alasan penolakan wajib (keputusan pemilik produk 24 Desember 2026, T-APPR3-8).
+            'notes' => ['nullable', 'required_if:decision,reject', 'string'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array {
+        return ['notes.required_if' => __('core/form.approvalDecision.notes_required')];
     }
 }

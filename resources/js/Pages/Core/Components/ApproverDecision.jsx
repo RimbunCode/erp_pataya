@@ -108,6 +108,7 @@ function ApproverDecision({ name, approval }) {
           <FormInput
             name="notes"
             readOnly={processing}
+            required={data.decision === "reject"}
             label={t("core.form.approvalDecision.notes")}
           >
             <Textarea
