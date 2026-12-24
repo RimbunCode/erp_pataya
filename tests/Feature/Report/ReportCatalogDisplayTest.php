@@ -12,6 +12,8 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Report\LedgerLineRow;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Core\DataTableColumnSelector;
+use App\Services\Core\FilterColumnResolver;
 use App\Services\Report\ReportCatalog;
 use App\Services\Report\ReportDefinition;
 use Database\Factories\Asset\AssetServiceFactory;
@@ -54,6 +56,28 @@ class ReportCatalogDisplayTest extends TestCase {
         foreach (['id', 'en'] as $locale) {
             $this->assertTrue(Lang::has($key, $locale, false), "{$context}: kunci {$key} tidak ada di lang/{$locale}");
         }
+    }
+
+    /** Tanpa kolom sumbernya, label status jatuh ke nilai cadangan ("Belum ada invoice", "Belum dikirim") di semua baris. */
+    #[Test]
+    public function kolom_sumber_label_ikut_diambil_dari_database(): void {
+        $checked = 0;
+        foreach ($this->tableReports() as $definition) {
+            $model   = new $definition->rowModel;
+            $columns = $definition->rowModel::getColumns(1);
+            foreach ($columns as $column) {
+                if (! ($column['forceAppend'] ?? false)) {
+                    continue;
+                }
+                $select = (new DataTableColumnSelector(new FilterColumnResolver($columns)))
+                    ->resolveForSafe($columns, $model, [$column['name'] => true], [], null)['select'];
+                foreach ($column['dependsOn'] as $source) {
+                    $this->assertContains("{$model->getTable()}.{$source}", $select, "{$definition->key}: {$column['name']} butuh {$source}");
+                    $checked++;
+                }
+            }
+        }
+        $this->assertGreaterThanOrEqual(8, $checked);
     }
 
     #[Test]

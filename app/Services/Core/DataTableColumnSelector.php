@@ -26,7 +26,8 @@ use Illuminate\Support\Str;
  *  - SELECT = PK + kolom DB visible (cek via Schema, apa pun type render) + FK relasi
  *    visible + dependsOn append visible + extraKeys.
  *  - with   = relasi VISIBLE saja (relasi yang hanya difilter/disort tidak ikut).
- *  - Kolom `forceAppend` (virtual dari global scope join) di-skip — disediakan scope.
+ *  - Kolom `forceAppend` (virtual dari global scope join) di-skip — disediakan scope; hanya kolom fisik di
+ *    `dependsOn`-nya yang ikut di-SELECT.
  *  - Kolom non-DB yang bukan relasi & bukan forceAppend (append accessor / type
  *    di-override) WAJIB punya `dependsOn`; bila tidak → throw (non-produksi) atau
  *    log + fallbackAll (produksi).
@@ -223,8 +224,13 @@ class DataTableColumnSelector {
                 continue;
             }
 
-            // Virtual scope join — disediakan scope, jangan select & jangan throw.
+            // Virtual scope join — disediakan scope, jangan select & jangan throw. Accessor ber-forceAppend (mis. label
+            // status laporan) tetap membutuhkan kolom fisik di `dependsOn`-nya.
             if (($col['forceAppend'] ?? false) === true) {
+                foreach (array_intersect($col['dependsOn'] ?? [], $dbColumns) as $dependency) {
+                    $select[] = "{$table}.{$dependency}";
+                }
+
                 continue;
             }
 
