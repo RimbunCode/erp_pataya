@@ -562,15 +562,15 @@ class FilterEvaluator {
     private function isTypeCompatible(string $leftType, string $rightType): bool {
         $categorize = function (string $type): string {
             return match ($type) {
-                'number', 'currency'         => 'numeric',
-                'string'                     => 'string',
-                'date', 'datetime'           => 'date',
-                'time'                       => 'time',
-                'boolean'                    => 'boolean',
-                'relation', 'relations'      => 'relation',
+                'number', 'currency' => 'numeric',
+                'string' => 'string',
+                'date', 'datetime' => 'date',
+                'time'    => 'time',
+                'boolean' => 'boolean',
+                'relation', 'relations' => 'relation',
                 'formStatus', 'formStatuses' => 'status',
-                'enum'                       => 'enum',
-                default                      => $type,
+                'enum'  => 'enum',
+                default => $type,
             };
         };
 
@@ -988,6 +988,8 @@ class FilterEvaluator {
      *     startDate?, endDate?: ISO string (period=day),
      *     year?, month?, quarter?, halfYear?: int (period non-day, *index 0-based*),
      *     rangeStart?, rangeEnd?: { year:int, value:int } (operator range non-day)
+     *     relative?: "today"|"this_month" (period=day): tanggal dihitung ulang saat dievaluasi, `startDate`/`endDate`
+     *     tersimpan hanya untuk tampilan editor.
      *   }
      *
      * @param  array<string,mixed>  $value
@@ -996,6 +998,12 @@ class FilterEvaluator {
         if (! is_array($value) || empty($value['period']) || empty($value['operator'])) {
             return;
         }
+
+        $value = match ($value['relative'] ?? null) {
+            'today'      => ['startDate' => now()->toDateString()] + $value,
+            'this_month' => ['startDate' => now()->startOfMonth()->toDateString(), 'endDate' => now()->endOfMonth()->toDateString()] + $value,
+            default      => $value,
+        };
 
         $period   = (string) $value['period'];
         $operator = (string) $value['operator'];
@@ -1270,9 +1278,9 @@ class FilterEvaluator {
     private function normalizeScalar(string $type, mixed $value): mixed {
         if ($type === 'boolean') {
             return match ($value) {
-                'true', true, 1, '1'   => true,
+                'true', true, 1, '1' => true,
                 'false', false, 0, '0' => false,
-                default                => (bool) $value,
+                default => (bool) $value,
             };
         }
 

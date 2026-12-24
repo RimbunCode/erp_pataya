@@ -233,6 +233,23 @@ class LogBranchScopeTest extends TestCase {
         $this->postJson('/model/select-data', ['model' => Log::class])->assertNotFound();
     }
 
+    public function test_daftar_cepat_dasbor_menyaring_log_dokumen_cabang_lain(): void {
+        $own    = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $other  = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $ownLog = $this->makeLog(SalesOrder::class, (string) $own->id);
+        $othLog = $this->makeLog(SalesOrder::class, (string) $other->id);
+
+        $logPermission = [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $this->withSession(['permissions' => $logPermission, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->actingAs($this->limited);
+
+        $ids = $this->postJson('/dashboard/quick-list', ['model' => Log::class, 'columns' => ['action'], 'limit' => 20])
+            ->assertOk()->json('data.*.id');
+
+        $this->assertContains((string) $ownLog->id, $ids);
+        $this->assertNotContains((string) $othLog->id, $ids);
+    }
+
     public function test_rincian_log_dokumen_cabang_lain_yang_boleh_dipakai_meminta_konfirmasi_pindah_cabang(): void {
         $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
         $logB  = $this->makeLog(SalesOrder::class, (string) $other->id);

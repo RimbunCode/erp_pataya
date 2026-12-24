@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Core;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Core\Dashboard;
+use App\Models\Core\Log;
 use App\Models\Model;
+use App\Services\Core\CommandBranchScope;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
@@ -146,6 +148,10 @@ class DashboardController extends Controller {
         }
 
         $query = $modelClass::query();
+        // Log tidak punya kolom cabang; batas cabangnya dihitung dari dokumen yang dicatat, sama dengan `/logs`.
+        if (is_a($modelClass, Log::class, true)) {
+            app(CommandBranchScope::class)->constrainMorphed($query, 'loggable_type', 'loggable_id');
+        }
         if ($relationColumns->isNotEmpty()) {
             $query->with($relationColumns->pluck('nameOfFunction')->all());
         }
@@ -158,6 +164,8 @@ class DashboardController extends Controller {
             if ($method === null) {
                 continue;
             }
+            // Penanda tanggal berjalan pada widget bawaan (mis. "PO Sudah Lewat Tanggal Dibutuhkan").
+            $value = $value === '@today' ? now()->toDateString() : $value;
             if ($method === 'where' && in_array($operator, ['=', '!=', '>', '>=', '<', '<='], true)) {
                 $query->where($field, $operator, $value);
             } elseif ($method === 'where' && $operator === 'like') {

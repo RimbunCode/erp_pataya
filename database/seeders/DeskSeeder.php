@@ -553,6 +553,7 @@ class DeskSeeder extends Seeder {
         return ['k' => $field, 'o' => 'in_period', 'v' => [
             'period'    => 'day',
             'operator'  => 'between',
+            'relative'  => 'this_month',
             'startDate' => now()->startOfMonth()->toDateString(),
             'endDate'   => now()->endOfMonth()->toDateString(),
         ]];
@@ -563,6 +564,7 @@ class DeskSeeder extends Seeder {
         return ['k' => $field, 'o' => 'in_period', 'v' => [
             'period'    => 'day',
             'operator'  => 'is',
+            'relative'  => 'today',
             'startDate' => now()->toDateString(),
         ]];
     }
@@ -794,7 +796,7 @@ class DeskSeeder extends Seeder {
             'PO Sudah Lewat Tanggal Dibutuhkan',
             PurchaseOrder::class,
             ['code', 'supplier', 'required_date'],
-            $this->filterTree([['required_date', '<', now()->toDateString()]]),
+            $this->filterTree([['required_date', '<', '@today']]),
             'required_date',
             'asc',
         ), null, 7, 6);
@@ -1116,7 +1118,7 @@ class DeskSeeder extends Seeder {
         $this->widget($dashboard, 'quick_list', $this->quickListConfig(
             'Log Terbaru',
             Log::class,
-            ['event', 'created_at'],
+            ['action', 'user', 'created_at'],
             null,
             'created_at',
         ), null, 5, 12);
