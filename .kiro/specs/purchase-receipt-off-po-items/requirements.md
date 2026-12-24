@@ -59,6 +59,7 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Receipt hanya 
 ### Requirement 8: Aset tetap
 
 1. `FixedAssetItemApproved` dan `CreateAssetFromPurchase` SHALL tidak crash untuk baris tanpa `purchase_order_item`.
+2. Baris barang non-stok (aset tetap, jasa) SHALL tidak menulis stok, kartu stok, dan jurnal Persediaan; pemenuhan PO, porsi pengganti, dan alokasi faktur bebas tetap dicatat (keputusan pemilik produk 24 Desember 2026, spec `finance-default-seeders`).
 
 ### Requirement 9: Form
 

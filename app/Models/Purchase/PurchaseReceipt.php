@@ -2,6 +2,7 @@
 
 namespace App\Models\Purchase;
 
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Services\Purchase\PurchaseReceiptService;
 use App\Traits\DataTable;
@@ -154,6 +155,20 @@ class PurchaseReceipt extends Model {
                 'item'     => $item->item?->item_name ?? $item->item_name,
                 'quantity' => $item->quantity,
             ])
+            ->all();
+    }
+
+    /**
+     * Id barang yang punya kartu stok dari dokumen ini.
+     *
+     * @return list<string>
+     */
+    public function stockLedgerItemIds(): array {
+        return StockLedgerEntry::query()
+            ->where('referenceable_type', self::class)
+            ->where('referenceable_id', $this->getKey())
+            ->distinct()
+            ->pluck('item_id')
             ->all();
     }
 

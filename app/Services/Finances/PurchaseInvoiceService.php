@@ -784,6 +784,11 @@ class PurchaseInvoiceService implements SubmitableService {
      * Return total nilai untuk GL Stock/SRNB.
      */
     private function updatePendingSLEs($poItem, PurchaseOrder $purchaseOrder, float $qty, float $rate, PurchaseInvoice $purchaseInvoice): float {
+        // Barang non-stok (aset tetap, jasa) tidak punya nilai persediaan: biayanya didebit jurnal `expense` lewat aturan akun.
+        if ($poItem->item?->is_stock_item === false) {
+            return 0.0;
+        }
+
         // Cari receipt IDs yang terkait dengan PO ini
         $receiptIds = ModelConnection::where('model_type', PurchaseOrder::class)
             ->where('model_id', $purchaseOrder->id)
@@ -1037,6 +1042,10 @@ class PurchaseInvoiceService implements SubmitableService {
      * `$withOverBill` true (baris receipt eksplisit): sisa qty jadi SLE pending baru.
      */
     private function valueReceiptRow(PurchaseReceiptItem $row, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, bool $withOverBill, float $invoiceFactor = 1): float {
+        if ($row->item?->is_stock_item === false) {
+            return 0.0;
+        }
+
         $pendingSLEs = StockLedgerEntry::where('is_valuated', false)
             ->where('referenceable_type', PurchaseReceipt::class)
             ->where('referenceable_id', $row->purchase_receipt_id)
