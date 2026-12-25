@@ -20,6 +20,7 @@ use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Asset\AssetValueAdjustmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -72,6 +73,25 @@ class AssetDocumentCancelRouteTest extends TestCase {
 
         $this->assertSame([FormStatus::CANCELED], $service->fresh()->status);
         $this->assertContains(FormStatus::ACTIVE, $asset->fresh()->status);
+    }
+
+    /** approve() mengunci instance lalu aset; urutan terbalik di cancel() membuat keduanya saling menunggu (deadlock). */
+    public function test_cancel_reads_the_approval_instance_before_the_asset(): void {
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $service = AssetService::factory()->create([
+            'type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $this->branch->id, 'status' => [FormStatus::NEED_APPROVAL],
+        ]);
+        $tables = [];
+        DB::listen(function ($query) use (&$tables): void {
+            if (\preg_match('/from "(approval_instances|assets)"/', $query->sql, $match)) {
+                $tables[] = $match[1];
+            }
+        });
+
+        (new AssetServiceService)->cancel($service->fresh());
+
+        $this->assertSame(['approval_instances', 'assets'], \array_slice($tables, 0, 2));
+        $this->assertSame([FormStatus::CANCELED], $service->fresh()->status);
     }
 
     /** @return array<string, array{0: string, 1: float}> */

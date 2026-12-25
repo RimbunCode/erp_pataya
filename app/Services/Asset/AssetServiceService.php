@@ -10,6 +10,7 @@ use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
@@ -191,6 +192,8 @@ class AssetServiceService implements SubmitableService {
         // Servis yang belum disetujui belum pernah mengubah status Asset, jadi tidak ada yang di-rollback.
         // Aset dikunci supaya dua pembatalan bersamaan pada aset yang sama tidak saling menganggap yang lain masih
         // terbuka. Status servis dibaca ulang sesudahnya: persetujuan bisa selesai sejak `$model` dimuat.
+        // Instance persetujuan dikunci lebih dulu, urutan yang sama dengan approve(), supaya keduanya tidak saling menunggu.
+        ApprovalInstance::lockForDocument($model);
         $asset   = $this->assetOf($model)->lockForUpdate()->first();
         $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($model->getKey());
         if (\in_array(FormStatus::CANCELED, $current->status ?? [], true)) {

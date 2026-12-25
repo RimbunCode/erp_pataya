@@ -160,6 +160,7 @@ describe("Select", () => {
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("option")).not.toBeInTheDocument();
       expect(screen.getByText("Judul")).toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveValue("Beta");
 
       await user.keyboard("{Escape}");
       expect(screen.queryByText("Judul")).not.toBeInTheDocument();
