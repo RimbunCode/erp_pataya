@@ -14,6 +14,7 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -122,7 +123,7 @@ class AssetServiceService implements SubmitableService {
     public function submit(Model $model): mixed {
         /** @var AssetService $model */
         if ($model->type === AssetServiceType::REPAIR) {
-            $this->validateAssetNotTerminal($model->asset);
+            $this->validateAssetNotTerminal($this->assetOf($model)->first());
 
             DB::beginTransaction();
 
@@ -143,6 +144,8 @@ class AssetServiceService implements SubmitableService {
 
         // type=maintenance_task: bypass checkApproval() sepenuhnya (Requirement 4.6)
         return DB::transaction(function () use ($model) {
+            // Aset dikunci sebelum dokumen, urutan yang sama dengan cancel(), agar keduanya tidak saling menunggu.
+            $this->assetOf($model)->lockForUpdate()->first();
             $model->update([
                 'code'   => FormatingSeries::generate(AssetService::class, $model),
                 'status' => [FormStatus::NEED_CONFIRMATION],
@@ -182,11 +185,11 @@ class AssetServiceService implements SubmitableService {
         // cancel dokumen ini tetap sukses walau tidak ada yang perlu
         // di-rollback.
         // Servis yang belum disetujui belum pernah mengubah status Asset, jadi tidak ada yang di-rollback.
-        // Aset dibaca tanpa scope cabang (cabangnya ikut lokasi, bukan kolom sendiri) dan dikunci supaya dua pembatalan
-        // bersamaan pada aset yang sama tidak saling menganggap yang lain masih terbuka.
-        $assetId = $model->type === AssetServiceType::REPAIR ? $model->asset_id : $model->assetMaintenanceTask?->assetMaintenance?->asset_id;
-        $asset   = $this->holdsAsset($model) ? Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId) : null;
-        if ($asset) {
+        // Aset dikunci supaya dua pembatalan bersamaan pada aset yang sama tidak saling menganggap yang lain masih
+        // terbuka. Status servis dibaca ulang sesudahnya: persetujuan bisa selesai sejak `$model` dimuat.
+        $asset   = $this->assetOf($model)->lockForUpdate()->first();
+        $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($model->getKey());
+        if ($asset && $this->holdsAsset($current)) {
             try {
                 $asset->reactivate();
                 $this->restoreStatusFromOpenServices($asset, $model);
@@ -198,6 +201,17 @@ class AssetServiceService implements SubmitableService {
         $model->update(['status' => [FormStatus::CANCELED]]);
 
         return $model;
+    }
+
+    /**
+     * Aset milik servis, tanpa scope cabang: cabang aset ikut lokasinya, bukan kolom sendiri.
+     *
+     * @return Builder<Asset>
+     */
+    private function assetOf(AssetService $service): Builder {
+        return Asset::withoutGlobalScope('branch')->whereKey(
+            $service->type === AssetServiceType::REPAIR ? $service->asset_id : $service->assetMaintenanceTask?->assetMaintenance?->asset_id,
+        );
     }
 
     /**
@@ -235,7 +249,7 @@ class AssetServiceService implements SubmitableService {
 
     public function onApproved(Model $model): mixed {
         /** @var AssetService $model */
-        $asset = $model->resolvedAsset();
+        $asset = $this->assetOf($model)->firstOrFail();
 
         if ($model->type === AssetServiceType::REPAIR) {
             $asset->setOutOfOrder();

@@ -123,10 +123,12 @@ class AssetDocumentCancelRouteTest extends TestCase {
         $service = new AssetServiceService;
         $service->generateForTask($this->maintenanceTask($asset));
         $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $branch->id]);
-        $service->submit($repair);
-        $this->assertContains(FormStatus::OUT_OF_ORDER, $asset->fresh()->status);
 
+        // Mengajukan maupun membatalkan sebagai pengguna cabang (temuan QA W11A-14).
         $this->actingAs($user)->withSession(['currentBranch' => $branch->id]);
+        $service->submit($repair);
+        $this->assertContains(FormStatus::OUT_OF_ORDER, Asset::withoutGlobalScope('branch')->find($asset->id)->status);
+
         $service->cancel($repair);
 
         $this->assertContains(FormStatus::IN_MAINTENANCE, Asset::withoutGlobalScope('branch')->find($asset->id)->status);
@@ -140,6 +142,19 @@ class AssetDocumentCancelRouteTest extends TestCase {
 
         $this->assertSame([FormStatus::CANCELED], $repair->fresh()->status);
         $this->assertSame([FormStatus::ISSUED], $asset->fresh()->status);
+    }
+
+    /** Persetujuan yang selesai sesudah permintaan batal memuat dokumennya tetap diperhitungkan. */
+    public function test_cancel_uses_the_current_status_instead_of_the_loaded_copy(): void {
+        $asset  = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_APPROVAL]]);
+        $stale  = AssetService::find($repair->id);
+        (new AssetServiceService)->onApproved($repair);
+
+        (new AssetServiceService)->cancel($stale);
+
+        $this->assertSame([FormStatus::CANCELED], $repair->fresh()->status);
+        $this->assertContains(FormStatus::ACTIVE, $asset->fresh()->status);
     }
 
     public function test_maintenance_with_two_tasks_is_saved(): void {
