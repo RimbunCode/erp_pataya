@@ -11,6 +11,7 @@ return [
     'confirm'            => 'Confirm',
 
     'checklist_not_complete'               => 'Semua item checklist aktivitas harus ditandai selesai sebelum menyelesaikan servis ini.',
+    'asset_not_in_branch'                  => 'Aset tidak ditemukan di cabang dokumen ini.',
     'asset_status_terminal'                => 'Aset berstatus terminal dan tidak dapat diperbaiki.',
     'activity_requires_approval'           => 'Activity log hanya dapat diisi setelah servis ini disubmit dan disetujui.',
     'not_currently_rented'                 => 'Aset ini sedang tidak disewakan, sehingga tidak bisa ditagih ke penyewa.',

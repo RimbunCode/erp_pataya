@@ -14,10 +14,12 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
+use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use Symfony\Component\Uid\Ulid;
 
@@ -123,7 +125,9 @@ class AssetServiceService implements SubmitableService {
     public function submit(Model $model): mixed {
         /** @var AssetService $model */
         if ($model->type === AssetServiceType::REPAIR) {
-            $this->validateAssetNotTerminal($this->assetOf($model)->first());
+            $asset = $this->assetOf($model)->first();
+            $this->assertAssetInDocumentBranch($model, $asset);
+            $this->validateAssetNotTerminal($asset);
 
             DB::beginTransaction();
 
@@ -189,6 +193,10 @@ class AssetServiceService implements SubmitableService {
         // terbuka. Status servis dibaca ulang sesudahnya: persetujuan bisa selesai sejak `$model` dimuat.
         $asset   = $this->assetOf($model)->lockForUpdate()->first();
         $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($model->getKey());
+        if (\in_array(FormStatus::CANCELED, $current->status ?? [], true)) {
+            return $model->refresh();
+        }
+        abort_unless($current->canCancel(), 422, __('core/errors.cancel_not_allowed'));
         if ($asset && $this->holdsAsset($current)) {
             try {
                 $asset->reactivate();
@@ -249,7 +257,7 @@ class AssetServiceService implements SubmitableService {
 
     public function onApproved(Model $model): mixed {
         /** @var AssetService $model */
-        $asset = $this->assetOf($model)->firstOrFail();
+        $asset = $this->assetOf($model)->lockForUpdate()->firstOrFail();
 
         if ($model->type === AssetServiceType::REPAIR) {
             $asset->setOutOfOrder();
@@ -427,6 +435,22 @@ class AssetServiceService implements SubmitableService {
         $this->submit($newService);
 
         return $newService->fresh();
+    }
+
+    /**
+     * Mengajukan perbaikan mengubah status aset, jadi asetnya harus berada di cabang dokumen (Aturan Cabang butir 3).
+     * Pengguna cabang utama dikecualikan.
+     */
+    private function assertAssetInDocumentBranch(AssetService $service, ?Asset $asset): void {
+        $user = Auth::user();
+        if (! $user || BranchAccess::isMainBranchUser($user)) {
+            return;
+        }
+
+        $branchId = $asset?->branch()?->id;
+        if ($branchId === null || $branchId !== $service->branch_id) {
+            throw ValidationException::withMessages(['asset.id' => __('asset/service.asset_not_in_branch')]);
+        }
     }
 
     private function validateAssetNotTerminal(?Asset $asset): void {

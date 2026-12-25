@@ -11,6 +11,7 @@ return [
     'confirm'            => 'Confirm',
 
     'checklist_not_complete'               => 'All activity checklist items must be marked done before completing this service.',
+    'asset_not_in_branch'                  => 'The asset was not found in this document\'s branch.',
     'asset_status_terminal'                => 'Asset is in a terminal status and cannot be repaired.',
     'activity_requires_approval'           => 'Activity log can only be edited after this service is submitted and approved.',
     'not_currently_rented'                 => 'This asset is not currently rented out, so it cannot be billed to a renter.',

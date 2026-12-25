@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Asset\Maintenance\AssetMaintenance;
@@ -20,7 +21,9 @@ use App\Services\Asset\AssetServiceService;
 use App\Services\Asset\AssetValueAdjustmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /** Tombol Cancel pada Asset Service dan Asset Value Adjustment (temuan QA AST-8 dan W11A-3), serta tugas perawatan. */
@@ -119,7 +122,7 @@ class AssetDocumentCancelRouteTest extends TestCase {
         if (! Schema::hasColumn('assets', 'branch_id')) {
             Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
         }
-        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branch->id])->id]);
         $service = new AssetServiceService;
         $service->generateForTask($this->maintenanceTask($asset));
         $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $branch->id]);
@@ -132,6 +135,45 @@ class AssetDocumentCancelRouteTest extends TestCase {
         $service->cancel($repair);
 
         $this->assertContains(FormStatus::IN_MAINTENANCE, Asset::withoutGlobalScope('branch')->find($asset->id)->status);
+    }
+
+    public function test_branch_user_cannot_submit_a_repair_for_an_asset_in_another_branch(): void {
+        $branch = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $user   = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        $asset  = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => AssetLocation::factory()->create(['branch_id' => $this->branch->id])->id]);
+        $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $branch->id]);
+
+        $this->actingAs($user)->withSession(['currentBranch' => $branch->id]);
+        try {
+            (new AssetServiceService)->submit($repair);
+            $this->fail('Perbaikan aset cabang lain harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('asset.id', $e->errors());
+        }
+
+        $this->assertSame([FormStatus::ACTIVE], Asset::withoutGlobalScope('branch')->find($asset->id)->status);
+
+        // Pengguna cabang utama boleh.
+        $this->actingAs($this->user)->withSession(['currentBranch' => $this->branch->id]);
+        (new AssetServiceService)->submit($repair);
+        $this->assertContains(FormStatus::OUT_OF_ORDER, Asset::withoutGlobalScope('branch')->find($asset->id)->status);
+    }
+
+    /** Servis yang selesai sesudah permintaan batal memuat dokumennya tidak boleh menjadi batal. */
+    public function test_cancel_rejects_a_service_completed_in_the_meantime(): void {
+        $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => Asset::factory()->create()->id, 'status' => [FormStatus::IN_PROGRESS]]);
+        $stale  = AssetService::find($repair->id);
+        $repair->update(['status' => [FormStatus::COMPLETED]]);
+
+        try {
+            (new AssetServiceService)->cancel($stale);
+            $this->fail('Servis yang sudah selesai tidak boleh dibatalkan.');
+        } catch (HttpException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+        }
+
+        $this->assertSame([FormStatus::COMPLETED], $repair->fresh()->status);
     }
 
     public function test_canceling_an_unapproved_repair_leaves_the_asset_status_alone(): void {
