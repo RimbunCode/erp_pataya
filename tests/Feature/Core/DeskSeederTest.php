@@ -4,6 +4,7 @@ namespace Tests\Feature\Core;
 
 use App\Enums\DeskType;
 use App\Models\Core\Desk;
+use App\Models\Core\DeskMenuItem;
 use App\Models\Core\MenuItem;
 use App\Models\Finances\JournalVoucher;
 use Database\Seeders\DeskSeeder;
@@ -176,5 +177,65 @@ class DeskSeederTest extends TestCase {
         }
 
         $this->assertNull($menu->parent_id);
+    }
+
+    /** @return array<string, list<string>> route laporan => domain desk, yang pertama desk default */
+    private function reportDesks(): array {
+        $finances = \array_fill_keys(['trialBalance', 'generalLedger', 'incomeStatement', 'balanceSheet', 'cashFlow', 'taxSummary'], ['finances', 'core']);
+
+        return $finances + [
+            'stockBalance'      => ['inventory', 'core'],
+            'stockMutation'     => ['inventory', 'core'],
+            'sales'             => ['sales', 'core'],
+            'purchase'          => ['purchase', 'core'],
+            'salesInvoice'      => ['finances', 'sales', 'core'],
+            'receivableAging'   => ['finances', 'sales', 'core'],
+            'customerStatement' => ['finances', 'sales', 'core'],
+            'purchaseInvoice'   => ['finances', 'purchase', 'core'],
+            'payableAging'      => ['finances', 'purchase', 'core'],
+            'supplierStatement' => ['finances', 'purchase', 'core'],
+            'workOrder'         => ['service', 'asset', 'core'],
+            'sparepartUsage'    => ['service', 'asset', 'core'],
+            'teamActivity'      => ['service', 'asset', 'core'],
+        ];
+    }
+
+    private function assertReportsOnTheirDesks(): void {
+        $this->assertSame(\count($this->reportDesks()), MenuItem::where('route_name', 'like', 'reports.%')->count());
+        foreach ($this->reportDesks() as $report => $domains) {
+            $menu = MenuItem::where('route_name', "reports.{$report}")->firstOrFail();
+            $this->assertEqualsCanonicalizing($domains, $menu->desks()->pluck('domain')->map(fn ($domain) => $domain->value)->all(), $report);
+            $this->assertSame($domains[0], $menu->primaryDesk->domain->value, $report);
+        }
+    }
+
+    /** Permintaan pemilik produk 25 Desember 2026: laporan tampil di desk ranahnya, dan desk itu menjadi desk default. */
+    public function test_reports_are_on_their_domain_desk_which_is_also_the_default(): void {
+        (new DeskSeeder)->run();
+
+        $this->assertReportsOnTheirDesks();
+    }
+
+    public function test_migration_adds_reports_to_domain_desks_without_overwriting_admin_changes(): void {
+        (new DeskSeeder)->run();
+        $core    = Desk::where('domain', 'core')->firstOrFail();
+        $reports = MenuItem::where('route_name', 'like', 'reports.%')->get();
+        foreach ($reports as $menu) {
+            $menu->desks()->sync([$core->id => ['order' => 1]]);
+        }
+        MenuItem::whereKey($reports->modelKeys())->update(['primary_desk_id' => $core->id]);
+        $migration = require database_path('migrations/2026_12_25_100000_add_reports_to_domain_desks.php');
+
+        $migration->up();
+        $this->assertReportsOnTheirDesks();
+
+        $sales = Desk::where('domain', 'sales')->firstOrFail();
+        $menu  = MenuItem::where('route_name', 'reports.taxSummary')->firstOrFail();
+        $menu->update(['primary_desk_id' => $sales->id]);
+        $pivots = DeskMenuItem::count();
+        $migration->up();
+
+        $this->assertSame($sales->id, $menu->fresh()->primary_desk_id);
+        $this->assertSame($pivots, DeskMenuItem::count());
     }
 }

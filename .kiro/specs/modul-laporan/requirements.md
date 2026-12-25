@@ -474,3 +474,24 @@ navigasi, sama seperti modul lain.
    `DeskSeeder` yang sudah ada.
 4. IF pengguna tidak berizin mengakses satu pun laporan THEN sistem SHALL TIDAK
    menampilkan grup menu Laporan sama sekali.
+5. WHEN menu laporan dirender THEN sistem SHALL menampilkan setiap laporan di desk
+   Core dan di desk yang sesuai ranahnya, dengan desk ranah itu sebagai desk
+   default (`primary_desk_id`). Desk default dipakai bila desk yang sedang aktif
+   tidak memuat laporan tersebut; pengguna yang sedang di desk Core tetap di Core.
+
+   | Laporan | Desk default | Tampil juga di |
+   |---|---|---|
+   | Stock Balance, Stock Mutation | Inventory | Core |
+   | Sales Report | Sales | Core |
+   | Purchase Report | Purchase | Core |
+   | Sales Invoice Report, Receivable Aging, Customer Statement | Finances | Sales, Core |
+   | Purchase Invoice Report, Payable Aging, Supplier Statement | Finances | Purchase, Core |
+   | Work Order Monitoring, Sparepart Usage, Team Member | Service | Asset, Core |
+   | Trial Balance, General Ledger, Income Statement, Balance Sheet, Cash Flow, Tax Summary | Finances | Core |
+
+   Kriteria ini diminta pemilik produk pada 25 Desember 2026, supaya laporan
+   ditemukan di desk tempat pengguna bekerja; sebelumnya semua laporan hanya ada
+   di desk Core. Pembagian per laporan ditentukan implementer menurut desk yang
+   memuat menu dokumen sumbernya. Database yang sudah berisi menu diperbarui oleh
+   migration `2026_12_25_100000_add_reports_to_domain_desks`, karena `DeskSeeder`
+   tidak mengubah menu yang sudah ada.
