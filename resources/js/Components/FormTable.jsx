@@ -830,21 +830,30 @@ export default memo(
     useEffect(() => {
       dataRef.current = _data;
     }, [_data]);
-    const flushParentUpdate = useCallback(() => {
-      pendingAnimationFrameRef.current = null;
-      if (!onValueChange) {
+    // `sync`: tanpa transition. Baris yang dihapus, disisipkan, atau digandakan harus sampai ke induk dalam render yang
+    // sama; bila menyusul, induk yang masih memegang daftar lama saling menimpa dengan tabel (React #185).
+    const flushParentUpdate = useCallback(
+      (sync = false) => {
+        pendingAnimationFrameRef.current = null;
+        if (!onValueChange) {
+          pendingParentUpdateRef.current = null;
+          return;
+        }
+        const pendingUpdate = pendingParentUpdateRef.current;
+        if (!pendingUpdate) {
+          return;
+        }
         pendingParentUpdateRef.current = null;
-        return;
-      }
-      const pendingUpdate = pendingParentUpdateRef.current;
-      if (!pendingUpdate) {
-        return;
-      }
-      pendingParentUpdateRef.current = null;
-      startTransition(() => {
-        onValueChange(pendingUpdate.data, pendingUpdate.key);
-      });
-    }, [onValueChange]);
+        if (sync === true) {
+          onValueChange(pendingUpdate.data, pendingUpdate.key);
+          return;
+        }
+        startTransition(() => {
+          onValueChange(pendingUpdate.data, pendingUpdate.key);
+        });
+      },
+      [onValueChange],
+    );
     const scheduleParentUpdate = useCallback(
       (data, key, immediate = false) => {
         pendingParentUpdateRef.current = { data, key };
@@ -853,7 +862,7 @@ export default memo(
             cancelAnimationFrame(pendingAnimationFrameRef.current);
             pendingAnimationFrameRef.current = null;
           }
-          flushParentUpdate();
+          flushParentUpdate(true);
           return;
         }
         if (pendingAnimationFrameRef.current != null) {
@@ -1152,14 +1161,10 @@ export default memo(
           if (submitable) setCurrentData(newData[index]);
           return newData;
         };
-        _setData((prevData) => {
-          const result = update(prevData);
-          if (result === prevData) {
-            return prevData;
-          }
-          updateParent(result, result[index]?.[keyItem], { immediate: true });
-          return result;
-        });
+        const result = update(dataRef.current);
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, result[index]?.[keyItem], { immediate: true });
       },
       [
         _setData,
@@ -1192,16 +1197,10 @@ export default memo(
           if (submitable) setCurrentData(newData[index + 1]);
           return newData;
         };
-        _setData((prevData) => {
-          const result = update(prevData);
-          if (result === prevData) {
-            return prevData;
-          }
-          updateParent(result, result[index + 1]?.[keyItem], {
-            immediate: true,
-          });
-          return result;
-        });
+        const result = update(dataRef.current);
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, result[index + 1]?.[keyItem], { immediate: true });
       },
       [
         _setData,
@@ -1217,20 +1216,15 @@ export default memo(
     );
     const deleteRow = useCallback(
       (index) => {
-        _setData((prev) => {
-          const newData = [...prev];
-          if (
-            index === newData.length - 1 &&
-            !(effectiveReadOnly || disabled)
-          ) {
-            return prev;
-          }
-          newData.splice(index, 1);
-          if (submitable) setCurrentData(newData[currentIndex]);
-
-          updateParent(newData, undefined, { immediate: true });
-          return newData;
-        });
+        const newData = [...dataRef.current];
+        if (index === newData.length - 1 && !(effectiveReadOnly || disabled)) {
+          return;
+        }
+        newData.splice(index, 1);
+        if (submitable) setCurrentData(newData[currentIndex]);
+        dataRef.current = newData;
+        _setData(newData);
+        updateParent(newData, undefined, { immediate: true });
       },
       [currentIndex, disabled, effectiveReadOnly, submitable, updateParent],
     );
@@ -1300,18 +1294,18 @@ export default memo(
           return;
         }
 
-        _setData((items) => {
-          const newItems = items.map((x) => x[keyItem]);
+        const items = dataRef.current;
+        const newItems = items.map((x) => x[keyItem]);
 
-          let newIndex = newItems.indexOf(over.id);
-          const oldIndex = newItems.indexOf(active.id);
-          if (oldIndex >= newItems.length - 1) return items;
-          if (newIndex >= newItems.length - 1) newIndex--;
-          const result = arrayMove(items, oldIndex, newIndex);
+        let newIndex = newItems.indexOf(over.id);
+        const oldIndex = newItems.indexOf(active.id);
+        if (oldIndex >= newItems.length - 1) return;
+        if (newIndex >= newItems.length - 1) newIndex--;
+        const result = arrayMove(items, oldIndex, newIndex);
 
-          updateParent(result, undefined, { immediate: true });
-          return result;
-        });
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, undefined, { immediate: true });
       },
       [_setData, fixedRows, keyItem, updateParent],
     );
