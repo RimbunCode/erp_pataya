@@ -262,10 +262,14 @@ const Select = memo(
     }, [remote, open, highlightedValue, options]);
 
     const onInputKeyDown = (e) => {
-      // Mode remote: Escape menutup daftar (isian yang kotor dikembalikan oleh efek penutupan); saat sudah tertutup
-      // tidak membukanya lagi.
-      if (remote && e.key == "Escape") {
+      // Escape membatalkan ketikan dan menutup daftar; saat sudah tertutup tidak membukanya lagi. Pada mode remote
+      // isian yang kotor dikembalikan oleh efek penutupan.
+      if (e.key == "Escape") {
         if (open) {
+          if (!remote) {
+            setIsDirty(false);
+            setSearch(option?.label ?? "");
+          }
           setOpen(false);
         }
         return;

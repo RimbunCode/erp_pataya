@@ -125,6 +125,23 @@ describe("Select", () => {
       expect(onValueChange).toHaveBeenLastCalledWith("a");
     });
 
+    it("Escape membatalkan ketikan dan menutup daftar tanpa mengubah pilihan", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select options={options} value="b" onValueChange={onValueChange} />,
+      );
+
+      const input = screen.getByRole("textbox");
+      await user.click(input);
+      await user.type(input, "xyz");
+      await user.keyboard("{Escape}");
+
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(input).toHaveValue("Beta");
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
     it("dilewati dengan Tab tanpa dibuka tidak mengganti pilihan", async () => {
       const user = userEvent.setup({ delay: null });
       const onValueChange = vi.fn();
