@@ -7,6 +7,7 @@ vi.mock("laravel-react-i18n", () => ({
 }));
 
 import Select from "./Select";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { TooltipProvider } from "./ui/tooltip";
 
 // Select membungkus dirinya dengan <Tooltip> internal (untuk menampilkan
@@ -140,6 +141,28 @@ describe("Select", () => {
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
       expect(input).toHaveValue("Beta");
       expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it("di dalam dialog, Escape pertama menutup daftar dan yang kedua menutup dialog", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(
+        <Dialog defaultOpen>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Judul</DialogTitle>
+            <Select options={options} value="b" />
+          </DialogContent>
+        </Dialog>,
+      );
+
+      await user.click(screen.getByRole("textbox"));
+      expect(screen.getAllByRole("option")).toHaveLength(options.length);
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("option")).not.toBeInTheDocument();
+      expect(screen.getByText("Judul")).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByText("Judul")).not.toBeInTheDocument();
     });
 
     it("dilewati dengan Tab tanpa dibuka tidak mengganti pilihan", async () => {

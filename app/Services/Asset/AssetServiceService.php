@@ -256,29 +256,32 @@ class AssetServiceService implements SubmitableService {
     }
 
     public function onApproved(Model $model): mixed {
-        /** @var AssetService $model */
-        $asset = $this->assetOf($model)->lockForUpdate()->firstOrFail();
+        // Satu transaksi supaya kunci aset bertahan sampai status aset dan dokumen tersimpan.
+        return DB::transaction(function () use ($model) {
+            /** @var AssetService $model */
+            $asset = $this->assetOf($model)->lockForUpdate()->firstOrFail();
 
-        if ($model->type === AssetServiceType::REPAIR) {
-            $asset->setOutOfOrder();
-        } elseif (! \in_array(FormStatus::IN_MAINTENANCE, $asset->status ?? [], true)) {
-            // Satu aset boleh punya beberapa tugas perawatan berjalan; tugas berikutnya tidak mengubah status lagi.
-            $asset->setInMaintenance();
-        }
+            if ($model->type === AssetServiceType::REPAIR) {
+                $asset->setOutOfOrder();
+            } elseif (! \in_array(FormStatus::IN_MAINTENANCE, $asset->status ?? [], true)) {
+                // Satu aset boleh punya beberapa tugas perawatan berjalan; tugas berikutnya tidak mengubah status lagi.
+                $asset->setInMaintenance();
+            }
 
-        // Repair: checkApproval() (lewat ApprovalService::check(), saat tidak ada
-        // ApprovalScheme aktif) memanggil onApproved() LANGSUNG tanpa pernah
-        // meng-update status $model sendiri -- beda dari cabang maintenance_task
-        // di submit() yang sudah eksplisit set status NEED_CONFIRMATION sebelum
-        // onApproved() dipanggil. Tanpa baris ini, dokumen AssetService type
-        // repair tetap "draft" walau submit()-nya sukses. NEED_CONFIRMATION
-        // (Requirement 1 AC2, bukan APPROVED lagi) supaya konsisten dengan
-        // status yang sudah di-set cabang maintenance_task -- onApproved()
-        // dipanggil kedua cabang, jadi baris ini idempoten untuk
-        // maintenance_task (status sudah NEED_CONFIRMATION).
-        $model->update(['status' => [FormStatus::NEED_CONFIRMATION]]);
+            // Repair: checkApproval() (lewat ApprovalService::check(), saat tidak ada
+            // ApprovalScheme aktif) memanggil onApproved() LANGSUNG tanpa pernah
+            // meng-update status $model sendiri -- beda dari cabang maintenance_task
+            // di submit() yang sudah eksplisit set status NEED_CONFIRMATION sebelum
+            // onApproved() dipanggil. Tanpa baris ini, dokumen AssetService type
+            // repair tetap "draft" walau submit()-nya sukses. NEED_CONFIRMATION
+            // (Requirement 1 AC2, bukan APPROVED lagi) supaya konsisten dengan
+            // status yang sudah di-set cabang maintenance_task -- onApproved()
+            // dipanggil kedua cabang, jadi baris ini idempoten untuk
+            // maintenance_task (status sudah NEED_CONFIRMATION).
+            $model->update(['status' => [FormStatus::NEED_CONFIRMATION]]);
 
-        return $model;
+            return $model;
+        });
     }
 
     public function onRejected(Model $model): mixed {
