@@ -153,7 +153,7 @@ Dikerjakan di branch `test/e2e-browser-modules`, dengan test otomatis untuk tiap
 | W12C-4 | Kalender `DatetimePicker` tertutup saat Tab atau Shift+Tab | Tanggal yang diketik sama persis dengan database |
 | W12C-10 | Kotak margin dan padding di Print Template menjadi dua baris, jadi angkanya terlihat | Klik lalu ketik 125 tersimpan 125px pada keempat sisi |
 
-Perbaikan ini direview tiga kali oleh Claude Opus (kode dan keamanan). Temuannya dikerjakan, kecuali tiga hal yang menunggu keputusan (nomor 33 sampai 35 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
+Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tiga putaran sampai commit `39c3f39f`. Dua commit sesudahnya belum direview: `6c4ae0c3` (batas cabang aset dan pembatalan) dan `f46e9666` (Escape pada `Select`). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
@@ -344,7 +344,7 @@ Heuristik H4, severity 2: tampilan, format angka dan tanggal, serta validasinya 
 
 `<button>` di dalam komponen dasar `resources/js/Components` (tabel form, pemilih ikon, editor teks, dan sejenisnya) sengaja dibiarkan karena itulah komponen standarnya.
 
-Semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Yang belum dijalankan: Generate periode fiskal (sengaja, karena tidak bisa dibatalkan), penyimpanan PO dari beberapa PR, dan pemilih gambar di Print Template (tidak terjangkau dari panel).
+Hampir semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Yang belum dijalankan: buka-tutup baris di Neraca, Laba Rugi, dan Arus Kas (tombolnya sama dengan Neraca Saldo yang lulus), "filter sumber" di rincian Buku Besar (tidak ada data bersumber), daftar tahun di Tutup Tahun (hanya dibuka), Generate periode fiskal (sengaja, karena tidak bisa dibatalkan), penyimpanan PO dari beberapa PR, dan pemilih gambar di Print Template (tidak terjangkau dari panel).
 
 Perubahan yang perlu diketahui:
 
@@ -407,6 +407,7 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 | 33 | Menyelesaikan satu servis langsung mengaktifkan aset walau servis lain pada aset itu masih berjalan; menambah tugas perawatan saat aset sedang diperbaiki menjawab 500 (di luar Requirement 6.2 spec `asset-maintenance-repair`) | W11A-17 | Pakai aturan yang sama dengan pembatalan: aset aktif sesudah servis terakhir selesai |
 | 34 | Enter di `DatetimePicker` di dalam form | review 25 Desember | Kirim form, seperti isian tanggal bawaan. Berlaku untuk semua form |
 | 35 | Batas tahun fiskal ditolak server, bukan browser | review 25 Desember | Terima |
+| 36 | Pengguna cabang hanya bisa mengajukan perbaikan untuk aset yang lokasinya di cabang dokumen; aset tanpa lokasi ikut ditolak. Sudah dipasang sebagai pilihan yang aman, spec belum mengaturnya | W11A-14 (✓) | Pertahankan |
 
 FIN-19 (severity 1) juga menunggu keputusan.
 
@@ -483,6 +484,7 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 |---|---|
 | Uji beban dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini |
 | Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Lihat bagian 2.3 |
+| Mengajukan perbaikan untuk aset tanpa lokasi sebagai pengguna cabang | Tidak ada datanya; penolakannya sama dengan aset cabang lain, yang sudah diuji |
 | Sisip dan geser baris di PO dan PI, serta dialog Import Items berbahasa Indonesia, sesudah perbaikan | Hanya SO yang diuji lengkap; komponennya sama |
 | Sel baris baru pada tabel yang terus bertambah saat Tab | Tidak pernah habis (W10B-1). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
 

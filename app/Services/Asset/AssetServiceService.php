@@ -438,8 +438,8 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Mengajukan perbaikan mengubah status aset, jadi asetnya harus berada di cabang dokumen (Aturan Cabang butir 3).
-     * Pengguna cabang utama dikecualikan.
+     * Mengajukan perbaikan mengubah status aset, jadi asetnya harus berada di cabang dokumen (Requirement 6b,
+     * menunggu konfirmasi pemilik produk). Pengguna cabang utama dikecualikan.
      */
     private function assertAssetInDocumentBranch(AssetService $service, ?Asset $asset): void {
         $user = Auth::user();
