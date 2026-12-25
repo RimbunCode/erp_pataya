@@ -298,6 +298,7 @@ function Form() {
                         "required_quantity",
                         "unit",
                       ],
+                      fields: ["description"],
                     },
                   },
                 },

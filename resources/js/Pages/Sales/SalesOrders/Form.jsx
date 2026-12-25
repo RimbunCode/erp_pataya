@@ -932,6 +932,7 @@ export default memo(function Form() {
                         "remaining_quantity",
                         "unit",
                       ],
+                      fields: ["description", "item.is_stock_item"],
                     },
                   },
                 },

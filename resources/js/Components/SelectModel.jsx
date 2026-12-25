@@ -26,8 +26,10 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
  * @typedef {object} SelectModelConfig
  * @property {string[]} [columns]              Kolom default visible model induk.
  * @property {LinkModelFilterTree} [filters]   Filter default model induk (NON-EDITABLE, lihat typedef di bawah).
- * @property {{[modelClass: string]: { filters?: LinkModelFilterTree, columns?: string[] }}} [selects]
- *           Konfigurasi ekstraksi relasi (plural `selects`; singular `select` TIDAK didukung).
+ * @property {{[relation: string]: { filters?: LinkModelFilterTree, columns?: string[], fields?: string[] }}} [selects]
+ *           Konfigurasi ekstraksi relasi (plural `selects`; singular `select` TIDAK didukung). `columns` tampil di
+ *           tabel; `fields` diminta ke server tanpa ditampilkan (mis. uraian baris yang dibaca `onSelected`). Backend
+ *           hanya mengirim kolom yang aman (`linkable`/templateLink/`forceSelect`), selain itu dibuang.
  * @property {{[target: string]: string}} [columnAlias]  Alias kolom hasil (target → source) sebelum onSelected.
  */
 
@@ -183,7 +185,7 @@ export default memo(
               <DialogDescription className="sr-only" />
             </DialogHeader>
 
-            <div className="flex flex-col px-6 overflow-y-auto max-h-screen">
+            <div className="flex flex-col px-6 overflow-y-auto max-h-[70svh]">
               {(showModelSelector || showViewSelector) && (
                 <div className="grid grid-cols-2 px-1 pb-4 my-2 border-b gap-x-3 border-muted-foreground/30">
                   {showModelSelector && (

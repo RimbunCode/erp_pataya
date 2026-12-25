@@ -50,8 +50,8 @@ Rewrite ini menyatukan dua endpoint menjadi satu, menstandarkan prop `from`, men
 #### Acceptance Criteria
 
 1. THE endpoint SHALL tersedia sebagai `POST /model/select-data` dengan name route `model.selectData`, middleware `auth`.
-2. THE endpoint SHALL menerima body: `model` (string class Eloquent, wajib), `select` (string|null nama relasi), `columns` (array|null nama kolom), `baseFilters` (object|null **tree LinkModel** dari `from`, NON-EDITABLE — R8), `filters` (object|null **`{root:{k,o,v,c}}` builder native** — R8), `fid` (string|null id SavedFilter, HANYA saat saved filter — R8), `sort` (string|null, default `"-created_at"`), `page` (int|null, default 1), `show` (int|null, default preference `num_per_page`), `with` (array|null relasi eager-load).
-3. WHEN `select` null/absen, THE endpoint SHALL mengembalikan kolom & data dari model induk (`model`), meng-eager-load relasi yang diminta via `with`.
+2. THE endpoint SHALL menerima body: `model` (string class Eloquent, wajib), `select` (string|null nama relasi), `columns` (array|null nama kolom yang tampil di tabel), `fields` (array|null nama kolom yang diminta tanpa ditampilkan; kolom relasi memakai notasi titik, mis. `items.quantity`; 25 Desember 2026), `baseFilters` (object|null **tree LinkModel** dari `from`, NON-EDITABLE — R8), `filters` (object|null **`{root:{k,o,v,c}}` builder native** — R8), `fid` (string|null id SavedFilter, HANYA saat saved filter — R8), `sort` (string|null, default `"-created_at"`), `page` (int|null, default 1), `show` (int|null, default preference `num_per_page`), `with` (array|null relasi eager-load).
+3. WHEN `select` null/absen, THE endpoint SHALL mengembalikan kolom & data dari model induk (`model`), meng-eager-load relasi yang diminta via `with` beserta relasi yang tersirat dari `fields` (mis. `items.item`). Kolom relasi itu tetap dibatasi aturan kolom aman (`linkmodel-column-security`).
 4. WHEN `select` adalah nama relasi valid, THE endpoint SHALL me-resolve model terkait (`get_class($relation->getRelated())`) dan mengembalikan kolom & data terpaginasi dari model terkait, dengan relasi balik parent ter-load (Requirement 9).
 5. THE response SHALL `{ model, route, translateKey, columns, parentColumn, data }` di mana `data` = hasil `paginate(show)` (`{ data, current_page, last_page, per_page, total }`).
 6. THE `translateKey` SHALL dari `$translateKey` model efektif (model relasi jika `select` di-set), fallback `null`.
@@ -75,7 +75,8 @@ Rewrite ini menyatukan dua endpoint menjadi satu, menstandarkan prop `from`, men
      selects?: {                    // konfigurasi ekstraksi relasi
        [relationName]: {
          filters?: FilterTree,      // filter default relasi
-         columns?: string[],        // kolom default relasi
+         columns?: string[],        // kolom default relasi (tampil di tabel)
+         fields?: string[],         // kolom relasi yang dibaca onSelected tetapi tidak tampil
        }
      },
      columnAlias?: { [target]: string },  // alias kolom hasil sebelum onSelected
@@ -195,7 +196,7 @@ Rewrite ini menyatukan dua endpoint menjadi satu, menstandarkan prop `from`, men
 
 1. WHEN `select` di-set, THE endpoint SHALL membaca `<relatedModel>::$parentRelation` (mis. `workOrder`) untuk mengetahui relasi balik ke induk.
 2. THE endpoint SHALL meng-eager-load relasi parent di data items (`with: [$parentRelation]`).
-3. THE endpoint SHALL "un-ignore" kolom parent secara kondisional di `columns` (set `show=true`) walau di `configColumns` item model relasi parent ber-`ignore: true`, dan mengembalikan nama kolomnya di `parentColumn`.
+3. THE endpoint SHALL "un-ignore" kolom parent secara kondisional di `columns` (set `show=true`) walau di `configColumns` item model relasi parent ber-`ignore: true`, dan mengembalikan nama kolomnya di `parentColumn`. `columns` SHALL tetap berupa array JSON (daftar), bukan objek (temuan QA W5B-15, 25 Desember 2026).
 4. WHEN model relasi tidak punya `$parentRelation`, THE per-item mode SHALL tetap berjalan tanpa kolom parent (degradasi anggun); `parentColumn` = `null`.
 5. THE component SHALL menampilkan kolom `parentColumn` di tabel saat per-item mode.
 

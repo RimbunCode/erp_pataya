@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -1135,6 +1136,30 @@ class ModelController extends Controller {
         return $payload;
     }
 
+    /**
+     * Path relasi (nama method) yang diminta lewat `with` atau tersirat dari kolom bertitik (`items.item.is_stock_item`
+     * menyiratkan `items.item`). Hanya relasi yang dideklarasikan model. Relasi balik ke dokumen induk dikecualikan:
+     * ia diteruskan tanpa saringan kolom, jadi tidak boleh dimuat utuh.
+     *
+     * @param  class-string  $target
+     * @param  list<string>  $requested
+     * @return list<string>
+     */
+    private function requestedRelationPaths(string $target, Request $request, array $requested, ?string $parentRel): array {
+        $candidates = (array) $request->input('with', []);
+        foreach ($requested as $column) {
+            if (\str_contains($column, '.')) {
+                $candidates[] = $column;
+                $candidates[] = Str::beforeLast($column, '.');
+            }
+        }
+
+        return \array_values(\array_filter(
+            LookupRelations::sanitize($target, $candidates),
+            fn (string $path) => $parentRel === null || Str::before($path, '.') !== $parentRel,
+        ));
+    }
+
     public function selectData(Request $request) {
         LookupGuard::activate($request);
         $parent = $this->modelFromRequest(\is_string($request->model) ? \str_replace('/', '\\', $request->model) : null);
@@ -1165,11 +1190,12 @@ class ModelController extends Controller {
         // kolom relasi parent agar (a) tampil di metadata, dan (b) terlihat sbg
         // relasi visible oleh adaptive-select macro (collectRelation → eager-load
         // parent + SELECT FK). Tanpa ini, parentColumn ada tapi data parent null.
-        if ($parentColumn && ! isset($columns[$parentColumn])) {
+        if ($parentColumn && ! \in_array($parentColumn, \array_column($columns, 'name'), true)) {
             // nameOfFunction = relasi balik di model TARGET (child) menuju parent
             // (mis. WorkOrderItem::workOrder) — bukan $select (relasi parent→child).
             // adaptive-select memanggil $target->{$parentRel}() untuk ambil FK.
-            $columns[$parentColumn] = [
+            // Ditambah sebagai entri daftar: kunci teks membuat JSON `columns` menjadi objek dan dialog SelectModel galat.
+            $columns[] = [
                 'name'           => $parentColumn,
                 'type'           => 'relation',
                 'typeRelation'   => 'basic',
@@ -1271,6 +1297,11 @@ class ModelController extends Controller {
         // menambah select-nya sendiri di atasnya tanpa konflik.
         $perm      = PermissionChecker::forUser($request);
         $requested = $parentColumn ? [...$showedColumns, $parentColumn] : $showedColumns;
+        // `fields`: kolom yang dibutuhkan pemanggil tetapi tidak ditampilkan di tabel (mis. uraian baris). Aturan
+        // kolom aman sama dengan `columns`; kolom relasi memakai notasi titik (mis. `items.quantity`).
+        $requested     = [...$requested, ...\array_values(\array_filter((array) $request->input('fields', []), 'is_string'))];
+        $relationPaths = $this->requestedRelationPaths($target, $request, $requested, $parentRel ?? null);
+        $withPaths     = \array_map(fn (string $path) => \implode('.', \array_map(Str::snake(...), \explode('.', $path))), $relationPaths);
         // Jalur grup (linkmodel-grouping-search): level kandidat dari request/
         // default model. Kolom level masuk `requested` (diminta eksplisit) --
         // kolom skalar tetap wajib linkable/templateLink/forceSelect, relasi lolos
@@ -1282,7 +1313,7 @@ class ModelController extends Controller {
             $requested = [...$requested, ...\array_column($groupLevels, 'column')];
         }
         $includeAllLinkable = $request->boolean('includeAllLinkable');
-        $safe               = $this->safeLookupColumns($target, $requested, $perm, [], $includeAllLinkable);
+        $safe               = $this->safeLookupColumns($target, $requested, $perm, \array_values(\array_unique(\array_map(fn (string $path) => Str::before($path, '.'), $withPaths))), $includeAllLinkable);
         $relModels          = $this->relatedModelMap($target);
         if ($groupActive) {
             $groupLevels = LinkModelGroupGate::apply($request, $groupLevels, $safe);
@@ -1292,10 +1323,12 @@ class ModelController extends Controller {
             $relModels[$parentColumn] = $parent;
         }
 
-        if ($includeAllLinkable) {
+        // Kolom skalar yang diminta eksplisit ikut di-SELECT dengan alasan yang sama.
+        $selectNames = $includeAllLinkable ? \array_keys($safe) : \array_values(\array_intersect(\array_keys($safe), $requested));
+        if ($selectNames !== []) {
             $targetTable = (new $target)->getTable();
             $extraSelect = [];
-            foreach (\array_keys($safe) as $name) {
+            foreach ($selectNames as $name) {
                 // Relasi bukan kolom DB (ditangani `with`), ATRIBUT selalu-aman
                 // (ALWAYS_ALLOWED_ATTRIBUTES) adalah computed/appended attribute
                 // Eloquent (bukan kolom tabel) — keduanya bukan kandidat addSelect.
@@ -1335,6 +1368,7 @@ class ModelController extends Controller {
             $perm,
             $reqFields,
             $passthrough,
+            $withPaths,
         );
         $labelFilter = $this->groupLabelFilter($request, $groupLevels, $relModels, $perm);
 
@@ -1359,6 +1393,11 @@ class ModelController extends Controller {
 
         $paginated = $result['data'];
         $groupMeta = $result['groupMeta'] ?? null;
+        if ($relationPaths !== [] && $groupMeta === null && $paginated instanceof LengthAwarePaginator) {
+            // Macro hanya memuat kolom relasi yang tampil di tabel; relasi yang diminta dimuat ulang di sini, lalu
+            // kolomnya disaring `filterRow`.
+            $paginated->getCollection()->load($relationPaths);
+        }
         if (\is_object($paginated) && \method_exists($paginated, 'through')) {
             $paginated->through($groupMeta !== null
                 ? fn (array $descriptor) => $this->filterGroupDescriptor($descriptor, $labelFilter)
