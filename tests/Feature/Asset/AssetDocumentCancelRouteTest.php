@@ -19,6 +19,7 @@ use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Asset\AssetValueAdjustmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -107,6 +108,38 @@ class AssetDocumentCancelRouteTest extends TestCase {
 
         $service->cancel($second);
         $this->assertContains(FormStatus::ACTIVE, $asset->fresh()->status);
+    }
+
+    /** Servis perawatan tidak bercabang; pengguna cabang biasa tetap harus melihatnya saat status aset ditentukan. */
+    public function test_branch_user_canceling_a_repair_keeps_the_asset_in_maintenance(): void {
+        $branch = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $user   = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        // Kolom ini ada di MySQL (ditambah migrasi transaksi) tetapi tidak di SQLite; isinya selalu kosong.
+        if (! Schema::hasColumn('assets', 'branch_id')) {
+            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
+        }
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $service = new AssetServiceService;
+        $service->generateForTask($this->maintenanceTask($asset));
+        $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $branch->id]);
+        $service->submit($repair);
+        $this->assertContains(FormStatus::OUT_OF_ORDER, $asset->fresh()->status);
+
+        $this->actingAs($user)->withSession(['currentBranch' => $branch->id]);
+        $service->cancel($repair);
+
+        $this->assertContains(FormStatus::IN_MAINTENANCE, Asset::withoutGlobalScope('branch')->find($asset->id)->status);
+    }
+
+    public function test_canceling_an_unapproved_repair_leaves_the_asset_status_alone(): void {
+        $asset  = Asset::factory()->create(['status' => [FormStatus::ISSUED]]);
+        $repair = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_APPROVAL]]);
+
+        (new AssetServiceService)->cancel($repair);
+
+        $this->assertSame([FormStatus::CANCELED], $repair->fresh()->status);
+        $this->assertSame([FormStatus::ISSUED], $asset->fresh()->status);
     }
 
     public function test_maintenance_with_two_tasks_is_saved(): void {

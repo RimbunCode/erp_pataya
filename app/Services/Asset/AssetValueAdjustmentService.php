@@ -116,7 +116,7 @@ class AssetValueAdjustmentService implements SubmitableService {
             }
 
             if ($current->glPostingStatus()->where('status', FormStatus::POSTED->value)->exists()) {
-                $asset = Asset::query()->lockForUpdate()->findOrFail($current->asset_id);
+                $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($current->asset_id);
                 $asset->update(['gross_purchase_amount' => (float) $asset->gross_purchase_amount - (float) $current->difference_amount]);
             }
             $model->update(['status' => [FormStatus::CANCELED]]);

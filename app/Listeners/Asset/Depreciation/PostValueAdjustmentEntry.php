@@ -62,6 +62,8 @@ class PostValueAdjustmentEntry implements ShouldQueue {
             // `gross_purchase_amount` bersifat non-idempoten, diterapkan hanya saat jurnal baru ditulis; `already_posted`
             // (retry) tidak menerapkannya ulang (Q-P2-12b).
             if ($outcome->isPosted()) {
+                // Kunci dan baca ulang: pembatalan penyesuaian lain pada aset yang sama menulis kolom yang sama.
+                $asset = $asset->newQueryWithoutScope('branch')->lockForUpdate()->findOrFail($asset->getKey());
                 $asset->update([
                     'gross_purchase_amount' => (float) $asset->gross_purchase_amount + (float) $adjustment->difference_amount,
                 ]);

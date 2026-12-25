@@ -181,7 +181,11 @@ class AssetServiceService implements SubmitableService {
         // direaktivasi manual atau di-scrap sejak approval); tangkap supaya
         // cancel dokumen ini tetap sukses walau tidak ada yang perlu
         // di-rollback.
-        $asset = $model->resolvedAsset();
+        // Servis yang belum disetujui belum pernah mengubah status Asset, jadi tidak ada yang di-rollback.
+        // Aset dibaca tanpa scope cabang (cabangnya ikut lokasi, bukan kolom sendiri) dan dikunci supaya dua pembatalan
+        // bersamaan pada aset yang sama tidak saling menganggap yang lain masih terbuka.
+        $assetId = $model->type === AssetServiceType::REPAIR ? $model->asset_id : $model->assetMaintenanceTask?->assetMaintenance?->asset_id;
+        $asset   = $this->holdsAsset($model) ? Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId) : null;
         if ($asset) {
             try {
                 $asset->reactivate();
@@ -200,14 +204,15 @@ class AssetServiceService implements SubmitableService {
      * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya dibatalkan.
      */
     private function restoreStatusFromOpenServices(Asset $asset, AssetService $except): void {
-        $closed = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::CANCELED, FormStatus::COMPLETED];
-        $types  = AssetService::query()
+        // Tanpa scope cabang: servis perawatan tidak bercabang, dan status aset tidak bergantung pada cabang pengguna.
+        $types = AssetService::withoutGlobalScope('branch')
             ->whereKeyNot($except->getKey())
             ->where(fn ($query) => $query
                 ->where('asset_id', $asset->id)
                 ->orWhereHas('assetMaintenanceTask.assetMaintenance', fn ($maintenance) => $maintenance->where('asset_id', $asset->id)))
+            ->lockForUpdate()
             ->get()
-            ->reject(fn (AssetService $service) => array_any((array) $service->status, fn ($status) => \in_array($status, $closed, true)))
+            ->filter(fn (AssetService $service) => $this->holdsAsset($service))
             ->pluck('type');
 
         if ($types->contains(AssetServiceType::REPAIR)) {
@@ -215,6 +220,13 @@ class AssetServiceService implements SubmitableService {
         } elseif ($types->isNotEmpty()) {
             $asset->setInMaintenance();
         }
+    }
+
+    /** Servis yang berjalan: sudah mengubah status Asset lewat `onApproved()` dan belum selesai atau dibatalkan. */
+    private function holdsAsset(AssetService $service): bool {
+        $idle = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::CANCELED, FormStatus::COMPLETED];
+
+        return ! array_any((array) $service->status, fn ($status) => \in_array($status, $idle, true));
     }
 
     public function amend(Model $model): mixed {
