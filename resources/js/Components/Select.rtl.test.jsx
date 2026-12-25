@@ -92,6 +92,37 @@ describe("Select", () => {
     expect(screen.getByRole("textbox")).toHaveValue("TR:status.draft");
   });
 
+  describe("panah pada isian yang sudah berisi pilihan", () => {
+    it("menampilkan semua opsi dan memindah sorotan dari pilihan sekarang", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select options={options} value="b" onValueChange={onValueChange} />,
+      );
+
+      screen.getByRole("textbox").focus();
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getAllByRole("option")).toHaveLength(options.length);
+
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(onValueChange).toHaveBeenLastCalledWith("c");
+    });
+
+    it("dibuka lalu Tab tidak mengganti pilihan", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select options={options} value="b" onValueChange={onValueChange} />,
+      );
+
+      await user.click(screen.getByRole("textbox"));
+      await user.tab();
+
+      expect(onValueChange).not.toHaveBeenCalledWith("a");
+      expect(screen.getByRole("textbox")).toHaveValue("Beta");
+    });
+  });
+
   describe("Tab -- autocomplete label yg di-highlight keyboard, TIDAK langsung pilih", () => {
     it("sedang dirty (lagi ngetik) -> Tab CUMA nulis label lengkap ke input, TIDAK langsung pilih; fokus tetap di input; blur baru commit", async () => {
       const user = userEvent.setup({ delay: null });

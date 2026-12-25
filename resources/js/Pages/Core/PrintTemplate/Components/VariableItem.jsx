@@ -41,6 +41,7 @@ import {
   buildTokenComponent,
   buildSubGridComponent,
 } from "../utils/variableInsertUtils";
+import { Button } from "@/Components/ui/button";
 
 // Re-export untuk backward compatibility - consumer eksternal yang mengimport dari VariableItem.jsx
 export { buildVariableDragPayload } from "../utils/variableInsertUtils";
@@ -518,10 +519,13 @@ function VariableItem({ path = "", titleTransLookup = {}, ...variable }) {
             >
               {/* Sembunyikan chevron untuk tipe "relations" (many) - Requirement 13.1 */}
               {!isRelationsMany && (
-                <button
+                <Button
+                  variant={null}
+                  size={null}
                   type="button"
                   onClick={toggleOpenState}
                   className={cn(
+                    "justify-center gap-0 font-normal",
                     "flex h-10 w-9 items-center justify-center rounded-l-md border-r border-border/60",
                     "text-muted-foreground transition-colors hover:text-foreground",
                   )}
@@ -532,16 +536,19 @@ function VariableItem({ path = "", titleTransLookup = {}, ...variable }) {
                       isOpen && "rotate-90",
                     )}
                   />
-                </button>
+                </Button>
               )}
 
-              <button
+              <Button
+                variant={null}
+                size={null}
                 type="button"
                 draggable={canDrag}
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
                 onClick={handleItemClick}
                 className={cn(
+                  "items-stretch gap-0 font-normal whitespace-normal",
                   "flex min-w-0 flex-1 flex-col justify-center px-2 py-1 text-left",
                   isRelationsMany && "rounded-l-md",
                 )}
@@ -558,7 +565,7 @@ function VariableItem({ path = "", titleTransLookup = {}, ...variable }) {
                     <code>{handlebarToken}</code>
                   </span>
                 )}
-              </button>
+              </Button>
             </div>
           </TooltipTrigger>
           {/* Requirement 1.7: Tooltip dengan info token untuk relasi */}

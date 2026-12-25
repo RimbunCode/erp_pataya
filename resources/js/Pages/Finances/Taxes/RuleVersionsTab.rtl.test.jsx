@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render as rtlRender, screen, within } from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key, params) =>
@@ -26,6 +27,9 @@ vi.mock("@/Pages/Core/FormPage", () => ({
 }));
 
 import RuleVersionsTab, { initialVersionValues } from "./RuleVersionsTab";
+
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const DEFAULTS = {
   dpp_numerator: 11,
@@ -158,17 +162,17 @@ describe("Finances Taxes RuleVersionsTab", () => {
 
     expect(
       within(dialog).getByLabelText("finances.taxRuleVersion.columns.rate"),
-    ).toHaveValue(11);
+    ).toHaveValue("11");
     expect(
       within(dialog).getByLabelText(
         "finances.taxRuleVersion.columns.dpp_numerator",
       ),
-    ).toHaveValue(11);
+    ).toHaveValue("11");
     expect(
       within(dialog).getByLabelText(
         "finances.taxRuleVersion.columns.dpp_denominator",
       ),
-    ).toHaveValue(12);
+    ).toHaveValue("12");
     expect(
       within(dialog).getByLabelText(
         "finances.taxRuleVersion.columns.effective_from",
@@ -179,7 +183,7 @@ describe("Finances Taxes RuleVersionsTab", () => {
       within(dialog).getByLabelText(
         "finances.taxRuleVersion.columns.effective_from",
       ),
-      "2026-07-01",
+      "2026-07-01{Enter}",
     );
     await user.click(
       within(dialog).getByText("finances.taxRuleVersion.tab.form.save"),
@@ -241,7 +245,7 @@ describe("Finances Taxes RuleVersionsTab", () => {
       within(dialog).getByLabelText(
         "finances.taxRuleVersion.columns.effective_from",
       ),
-    ).toHaveValue("2026-07-01");
+    ).toHaveValue("July 1st, 2026");
     await user.click(
       within(dialog).getByText("finances.taxRuleVersion.tab.form.save"),
     );
@@ -352,5 +356,23 @@ describe("Finances Taxes RuleVersionsTab", () => {
         notes: "",
       });
     });
+  });
+});
+
+describe("RuleVersionsTab — tarif berdesimal", () => {
+  it("tidak memotong desimal tarif saat diketik, ditinggalkan, dan dikirim", async () => {
+    const user = userEvent.setup({ delay: null });
+    setProps({ ruleVersions: [version({ rate: "11.0000" })] });
+    renderTab();
+    await user.click(screen.getByText("finances.taxRuleVersion.tab.add"));
+    const rate = screen.getByLabelText("finances.taxRuleVersion.columns.rate");
+
+    await user.clear(rate);
+    await user.type(rate, "1.2345");
+    await user.tab();
+
+    expect(rate).toHaveValue("1.2345");
+    await user.click(screen.getByText("finances.taxRuleVersion.tab.form.save"));
+    expect(routerMock.post.mock.calls.at(-1)[1].rate).toBe("1.2345");
   });
 });

@@ -39,12 +39,15 @@ function CustomModeToggle({ isCustomMode, onModeChange }) {
   return (
     <>
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <button
+        <Button
+          variant={null}
+          size={null}
           type="button"
           role="switch"
           aria-checked={isCustomMode}
           onClick={handleToggleClick}
           className={cn(
+            "justify-start gap-0 font-normal whitespace-normal",
             "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
             isCustomMode ? "bg-primary" : "bg-input",
           )}
@@ -55,7 +58,7 @@ function CustomModeToggle({ isCustomMode, onModeChange }) {
               isCustomMode ? "translate-x-4" : "translate-x-0",
             )}
           />
-        </button>
+        </Button>
         <span className="text-sm font-medium">
           {t("core.printTemplate.editor.custom_mode", {}, "Custom Mode")}
         </span>

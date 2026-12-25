@@ -5,11 +5,9 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import AppLayout from "@/Layouts/AppLayout";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
-
-const SELECT_CLASS =
-  "h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs";
+import DatetimePicker from "@/Components/DatetimePicker";
+import Select from "@/Components/Select";
 
 const STATUS_VARIANT = {
   match: "default",
@@ -113,59 +111,63 @@ export default function Index({
             <Label htmlFor="filter-document-type">
               {t("finances.postingParityLog.filters.document_type")}
             </Label>
-            <select
+            <Select
               id="filter-document-type"
-              className={SELECT_CLASS}
+              className="w-48"
+              placeholder={t("finances.postingParityLog.filters.all")}
               value={filterForm.data.document_type}
-              onChange={(event) =>
-                filterForm.setData("document_type", event.target.value)
+              onValueChange={(value) =>
+                filterForm.setData("document_type", value ?? "")
               }
-            >
-              <option value="">
-                {t("finances.postingParityLog.filters.all")}
-              </option>
-              {documentTypes.map((type) => (
-                <option key={type} value={type}>
-                  {docLabel(type)}
-                </option>
-              ))}
-            </select>
+              options={[
+                {
+                  value: "",
+                  label: t("finances.postingParityLog.filters.all"),
+                },
+                ...documentTypes.map((type) => ({
+                  value: type,
+                  label: docLabel(type),
+                })),
+              ]}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="filter-status">
               {t("finances.postingParityLog.filters.status")}
             </Label>
-            <select
+            <Select
               id="filter-status"
-              className={SELECT_CLASS}
+              className="w-48"
+              placeholder={t("finances.postingParityLog.filters.all")}
               value={filterForm.data.status}
-              onChange={(event) =>
-                filterForm.setData("status", event.target.value)
+              onValueChange={(value) =>
+                filterForm.setData("status", value ?? "")
               }
-            >
-              <option value="">
-                {t("finances.postingParityLog.filters.all")}
-              </option>
-              {statuses.map((status) => (
-                <option key={status} value={status}>
-                  {t(
+              options={[
+                {
+                  value: "",
+                  label: t("finances.postingParityLog.filters.all"),
+                },
+                ...statuses.map((status) => ({
+                  value: status,
+                  label: t(
                     `finances.postingParityLog.columns.status.options.${status}`,
-                  )}
-                </option>
-              ))}
-            </select>
+                  ),
+                })),
+              ]}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="filter-date-from">
               {t("finances.postingParityLog.filters.date_from")}
             </Label>
-            <Input
+            <DatetimePicker
               id="filter-date-from"
               type="date"
-              className="w-40"
+              className="w-48"
               value={filterForm.data.date_from}
-              onChange={(event) =>
-                filterForm.setData("date_from", event.target.value)
+              onValueChange={(value) =>
+                filterForm.setData("date_from", value ?? "")
               }
             />
           </div>
@@ -173,13 +175,13 @@ export default function Index({
             <Label htmlFor="filter-date-to">
               {t("finances.postingParityLog.filters.date_to")}
             </Label>
-            <Input
+            <DatetimePicker
               id="filter-date-to"
               type="date"
-              className="w-40"
+              className="w-48"
               value={filterForm.data.date_to}
-              onChange={(event) =>
-                filterForm.setData("date_to", event.target.value)
+              onValueChange={(value) =>
+                filterForm.setData("date_to", value ?? "")
               }
             />
           </div>

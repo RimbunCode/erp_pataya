@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render as rtlRender,
+  screen,
+  within,
+} from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key, vars) =>
@@ -134,6 +140,9 @@ window.route = (name, params) =>
   params !== undefined ? `${name}/${params}` : name;
 
 import Form from "./Form";
+
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const roles = [
   {
@@ -284,7 +293,7 @@ describe("PostingProfiles Form", () => {
       within(dialog).getByLabelText(
         "finances.postingProfile.new_version.effective_from",
       ),
-    ).toHaveValue("2026-07-01");
+    ).toHaveValue("July 1st, 2026");
     // Alasan tanggal dibatasi harus terbaca di dialog (T-CLOSE-6).
     expect(
       within(dialog).getByText(/new_version\.from_hint/),
@@ -502,7 +511,7 @@ describe("PostingProfiles Form", () => {
     ).toHaveValue("Versi 2");
     expect(
       screen.getByLabelText("finances.postingProfile.columns.effective_from"),
-    ).toHaveValue("2026-07-01");
+    ).toHaveValue("July 1st, 2026");
     expect(
       screen.getByLabelText("finances.postingProfile.columns.notes"),
     ).toHaveValue("catatan v2");
@@ -595,7 +604,9 @@ describe("PostingProfiles Form", () => {
           "account-picker",
         ),
       );
-      const priority = within(row).getByRole("spinbutton");
+      const priority = within(row).getByRole("textbox", {
+        name: "finances.postingProfile.columns.priority",
+      });
       await user.clear(priority);
       await user.type(priority, "7");
       await save(user);
@@ -707,7 +718,9 @@ describe("PostingProfiles Form", () => {
       const user = userEvent.setup();
       render(<Form {...baseProps} profile={profile({ rules: [rule()] })} />);
 
-      const priority = within(editorRows()[0]).getByRole("spinbutton");
+      const priority = within(editorRows()[0]).getByRole("textbox", {
+        name: "finances.postingProfile.columns.priority",
+      });
       fireEvent.change(priority, { target: { value: "-3" } });
       await save(user);
 

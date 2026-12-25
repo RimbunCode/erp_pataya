@@ -233,6 +233,10 @@ const Select = memo(
 
     useEffect(() => {
       onOpenChange?.(open);
+      // Sorotan mulai dari pilihan sekarang, jadi panah atau Tab tidak melompat ke opsi pertama.
+      if (open && !remote && !isDirty && option) {
+        setHighlightedValue(`${option.value}`);
+      }
     }, [open]);
 
     // Id daftar dan opsi yang disorot dibaca dari DOM cmdk (id-nya dibuat cmdk), untuk `aria-controls` dan
@@ -276,6 +280,12 @@ const Select = memo(
         return;
       }
       if (readOnly || disabled) return;
+      // Panah hanya membuka daftar dan memindah sorotan; menandainya sebagai ketikan membuat daftar tersaring
+      // menurut label yang sedang terpilih.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!open) setOpen(true);
+        return;
+      }
       // if (option) {
       //   setOption(null);
       // }

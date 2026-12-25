@@ -3,7 +3,6 @@ import { Plus, Trash2 } from "lucide-react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
 import {
   Select,
   SelectContent,
@@ -15,6 +14,7 @@ import InputError from "@/Components/InputError";
 import AccountLinkModel from "@/Pages/Finances/Accounts/AccountLinkModel";
 import CategoryLinkModel from "@/Pages/Inventory/Categories/CategoryLinkModel";
 import { clearedItemConditions, emptyRow } from "./ruleEditor";
+import NumberInput from "@/Components/NumberInput";
 
 // Radix Select tidak menerima nilai string kosong pada item; "semua" (kondisi null) memakai sentinel ini.
 const ANY = "__any__";
@@ -354,18 +354,23 @@ export default function RulesEditor({
                         </div>
                       </td>
                       <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          step={1}
+                        <NumberInput
+                          allowNegativeValue
+                          allowDecimals={false}
+                          groupSeparator=""
+                          placeholder=""
                           className="w-24"
                           aria-label={t(
                             "finances.postingProfile.columns.priority",
                           )}
-                          value={row.priority}
-                          onChange={(event) =>
-                            update(row.key, { priority: event.target.value })
+                          value={
+                            row.priority === "" ? null : Number(row.priority)
                           }
+                          onValueChange={(_, { value }) => {
+                            if (value !== String(row.priority)) {
+                              update(row.key, { priority: value });
+                            }
+                          }}
                         />
                       </td>
                       <td className="px-3 py-2">

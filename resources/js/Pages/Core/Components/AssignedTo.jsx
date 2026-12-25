@@ -127,15 +127,17 @@ function AssignedTo() {
                   "text-base",
                 )}
               >
-                <button
+                <Button
+                  variant={null}
+                  size={null}
                   type="button"
-                  className="flex items-center flex-1 overflow-hidden gap-x-2 text-left"
+                  className="justify-start gap-0 font-normal whitespace-normal rounded-none text-base flex items-center flex-1 overflow-hidden gap-x-2 text-left"
                   onClick={() => handleRowClick(item)}
                 >
                   <p className="text-sm truncate flex-1">{name}</p>
                   {type && <BadgeTodoType type={type} className="text-xs" />}
                   <BadgeStatus status={status ?? "open"} className="text-xs" />
-                </button>
+                </Button>
                 {canRemove && (
                   <Button
                     variant="ghost"

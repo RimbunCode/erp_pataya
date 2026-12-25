@@ -31,6 +31,7 @@
   - [NumberInput](#numberinput) — input angka & mata uang (format-on-blur)
   - [BadgeStatus](#badgestatus) — badge status dokumen
   - [DatetimePicker](#datetimepicker) — date/time/range picker
+  - [MonthPicker dan TimePicker](#monthpicker-dan-timepicker) — pilih bulan / jam
   - [Select, MultiSelect, NestedSelect, SelectModel](#select-multiselect-nestedselect-selectmodel)
   - [ItemBarcode](#itembarcode) — input scan barcode
 - [Penggunaan LinkModel](#penggunaan-linkmodel)
@@ -501,6 +502,15 @@ formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/
 <DatetimePicker type="datetime" value={data.date} onValueChange={(v) => setData("date", v)} />
 <DatetimePicker type="daterange" value={data.rent_date} onValueChange={(r) => setData("rent_date", r)} />
 ```
+
+### MonthPicker dan TimePicker
+**File:** `resources/js/Components/MonthPicker.jsx` dan `resources/js/Components/TimePicker.jsx`. Pengganti `<input type="month">` dan `<input type="time">`; panelnya memakai `DateSelector` dan `DaySelectorTimePicker` dari `ui/date-selector.jsx`. Nilai berupa string: `YYYY-MM` untuk bulan, `HH:mm` (24 jam) untuk jam, dan `""` bila kosong. `onValueChange` hanya dipanggil bila nilainya berubah.
+```jsx
+<MonthPicker value={month} onValueChange={setMonth} />
+<TimePicker value={time} onValueChange={setTime} />
+```
+
+> **Isian HTML bawaan tidak dipakai di halaman** (keputusan pemilik produk, 25 Desember 2026). Pakai `Select`/`MultiSelect`, `NumberInput`, `DatetimePicker`, `MonthPicker`, `TimePicker`, dan `Button`; jangan `<select>`, `<button>`, atau `Input` dengan `type="date|month|time|number"`.
 
 ### Select, MultiSelect, NestedSelect, SelectModel
 - **`Select.jsx`** — single select + search. Props: `value`, `onValueChange`, `options: {value,label}[]`.

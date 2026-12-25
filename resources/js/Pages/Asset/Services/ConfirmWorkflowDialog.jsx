@@ -15,6 +15,7 @@ import {
 import React, { useState } from "react";
 
 import { ActivityFormDialog } from "./ServiceActivityLog";
+import { Button } from "@/Components/ui/button";
 import Link from "@/Components/Link";
 import StockAvailabilityCard from "./StockAvailabilityCard";
 import { cn } from "@/lib/utils";
@@ -156,14 +157,16 @@ export default function ConfirmWorkflowDialog({
               })}
             />
 
-            <button
+            <Button
+              variant={null}
+              size={null}
               type="button"
-              className="flex items-center gap-x-1.5 self-start mt-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+              className="justify-start gap-x-1.5 font-normal whitespace-normal flex items-center self-start mt-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
               onClick={() => setStockOpen(true)}
             >
               <PackageSearch className="size-3.5" />
               {t("asset.service.confirmWorkflow.view_stock")}
-            </button>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

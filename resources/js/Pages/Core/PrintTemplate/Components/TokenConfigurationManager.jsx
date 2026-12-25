@@ -547,14 +547,16 @@ function SortableColumnItem({ column, onRemove }) {
       style={style}
       className="grid col-span-full grid-cols-subgrid items-center border-muted-foreground/25 bg-background [&>div]:text-sm lg:[&>div]:text-base"
     >
-      <button
+      <Button
+        variant={null}
+        size={null}
         type="button"
-        className="cursor-move"
+        className="justify-center gap-0 font-normal [&_svg]:size-5 cursor-move"
         {...listeners}
         {...attributes}
       >
         <GripVerticalIcon className="size-5 text-muted-foreground/50 transition-[color,opacity] group-hover:text-foreground" />
-      </button>
+      </Button>
 
       <div>
         {column.title ||

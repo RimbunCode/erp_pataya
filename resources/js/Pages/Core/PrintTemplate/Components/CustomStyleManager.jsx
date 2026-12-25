@@ -560,14 +560,16 @@ function CustomStyleManager({ sectors }) {
                     className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground"
                   >
                     {cls}
-                    <button
+                    <Button
+                      variant={null}
+                      size={null}
                       type="button"
                       onClick={() => handleRemoveClass(cls)}
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive"
+                      className="justify-center gap-0 font-normal [&_svg]:size-3 inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive"
                       aria-label={`Remove class ${cls}`}
                     >
                       <X className="h-3 w-3" />
-                    </button>
+                    </Button>
                   </span>
                 ))}
               </div>

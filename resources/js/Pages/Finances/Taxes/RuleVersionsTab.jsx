@@ -17,6 +17,15 @@ import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 import { FormPageContent } from "@/Pages/Core/FormPage";
+import DatetimePicker from "@/Components/DatetimePicker";
+import NumberInput from "@/Components/NumberInput";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const STATUS_VARIANT = {
   active: "default",
@@ -90,8 +99,11 @@ function VersionDialog({ taxId, version, initial, onClose }) {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState({});
   const [processing, setProcessing] = useState(false);
-  const set = (name) => (event) =>
-    setValues((previous) => ({ ...previous, [name]: event.target.value }));
+  const setValue = (name, value) =>
+    setValues((previous) => ({ ...previous, [name]: value }));
+  const set = (name) => (event) => setValue(name, event.target.value);
+  // NumberInput menerima angka; string "12," atau "" di state tidak boleh menimpa ketikan.
+  const toNumber = (value) => (value === "" ? null : Number(value));
 
   const submit = () => {
     const options = {
@@ -137,11 +149,11 @@ function VersionDialog({ taxId, version, initial, onClose }) {
             label={t("finances.taxRuleVersion.columns.effective_from")}
             error={errors.effective_from}
           >
-            <Input
+            <DatetimePicker
               id="rule-version-from"
               type="date"
               value={values.effective_from}
-              onChange={set("effective_from")}
+              onValueChange={(value) => setValue("effective_from", value ?? "")}
             />
           </Field>
           <Field
@@ -149,11 +161,11 @@ function VersionDialog({ taxId, version, initial, onClose }) {
             label={t("finances.taxRuleVersion.columns.effective_to")}
             error={errors.effective_to}
           >
-            <Input
+            <DatetimePicker
               id="rule-version-to"
               type="date"
               value={values.effective_to}
-              onChange={set("effective_to")}
+              onValueChange={(value) => setValue("effective_to", value ?? "")}
             />
           </Field>
           <Field
@@ -161,14 +173,15 @@ function VersionDialog({ taxId, version, initial, onClose }) {
             label={t("finances.taxRuleVersion.columns.rate")}
             error={errors.rate}
           >
-            <Input
+            <NumberInput
               id="rule-version-rate"
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              value={values.rate}
-              onChange={set("rate")}
+              // Tanpa min/max: NumberInput mengubah diam-diam ke batas; server yang menolak dan menampilkan galat.
+              allowNegativeValue
+              decimalScale={10}
+              minDecimalScale={0}
+              placeholder=""
+              value={toNumber(values.rate)}
+              onValueChange={(_, { value }) => setValue("rate", value)}
             />
           </Field>
           <Field
@@ -176,34 +189,36 @@ function VersionDialog({ taxId, version, initial, onClose }) {
             label={t("finances.taxRuleVersion.columns.rounding_mode")}
             error={errors.rounding_mode}
           >
-            <select
-              id="rule-version-rounding"
-              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+            <Select
               value={values.rounding_mode}
-              onChange={set("rounding_mode")}
+              onValueChange={(value) => setValue("rounding_mode", value)}
             >
-              {ROUNDING_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(
-                    `finances.taxRuleVersion.columns.rounding_mode.options.${mode}`,
-                  )}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="rule-version-rounding">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROUNDING_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {t(
+                      `finances.taxRuleVersion.columns.rounding_mode.options.${mode}`,
+                    )}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field
             id="rule-version-numerator"
             label={t("finances.taxRuleVersion.columns.dpp_numerator")}
             error={errors.dpp_numerator}
           >
-            <Input
+            <NumberInput
               id="rule-version-numerator"
-              type="number"
-              min="1"
-              max="65535"
-              step="1"
-              value={values.dpp_numerator}
-              onChange={set("dpp_numerator")}
+              allowDecimals={false}
+              groupSeparator=""
+              placeholder=""
+              value={toNumber(values.dpp_numerator)}
+              onValueChange={(_, { value }) => setValue("dpp_numerator", value)}
             />
           </Field>
           <Field
@@ -211,14 +226,15 @@ function VersionDialog({ taxId, version, initial, onClose }) {
             label={t("finances.taxRuleVersion.columns.dpp_denominator")}
             error={errors.dpp_denominator}
           >
-            <Input
+            <NumberInput
               id="rule-version-denominator"
-              type="number"
-              min="1"
-              max="65535"
-              step="1"
-              value={values.dpp_denominator}
-              onChange={set("dpp_denominator")}
+              allowDecimals={false}
+              groupSeparator=""
+              placeholder=""
+              value={toNumber(values.dpp_denominator)}
+              onValueChange={(_, { value }) =>
+                setValue("dpp_denominator", value)
+              }
             />
           </Field>
           <Field
