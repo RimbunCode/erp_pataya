@@ -250,6 +250,15 @@ class ResolveActiveDeskTest extends TestCase {
                 ->assertOk()
                 ->assertCookie('active_desk', $desks[$expected]->id);
         }
+
+        // Desk bawaan pengguna yang memuat laporan didahulukan dari desk default laporan.
+        $user->update(['default_desk_id' => $desks['core']->id]);
+        $this->actingAs($user->fresh())
+            ->withCookie('lang', 'en')
+            ->withCookie('active_desk', '')
+            ->get(route('reports.sales'))
+            ->assertOk()
+            ->assertCookie('active_desk', $desks['core']->id);
     }
 
     public function test_menu_item_with_unresolvable_route_name_is_skipped_without_failing(): void {
