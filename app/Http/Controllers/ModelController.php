@@ -24,11 +24,13 @@ use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupJoinGate;
 use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\SchemaColumnCache;
 use App\Services\Report\ReportAccess;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\JoinClause;
@@ -294,9 +296,8 @@ class ModelController extends Controller {
     /**
      * Saring satu row hasil toArray() ke kolom aman; relasi yang ikut di-load
      * dibatasi rekursif memakai kolom aman model relasinya. Kolom relasi dibatasi
-     * sesuai `$fields` dot-notation (mis. "items.price"). Relasi pada `$passthrough`
-     * (mis. parentColumn per-item) diteruskan apa adanya — kolom dokumen induk yang
-     * sengaja di-surface, bukan lookup bebas.
+     * sesuai `$fields` dot-notation (mis. "items.price"), termasuk relasi balik ke dokumen
+     * induk pada tampilan per item (parentColumn).
      *
      * `$withRelationPaths` (path relasi mentah dari request `with`, dot-notation
      * snake per segmen) diturunkan rekursif spt `$fields` — relasi BERTINGKAT (mis.
@@ -309,20 +310,12 @@ class ModelController extends Controller {
      * @param  array<string,string>  $relatedModels  nameRelasi → FQCN model relasi
      * @param  array<string,string>  $morphTypes  nameRelasi morph → nama kolom tipe morph di row ini (morphTypeMap)
      * @param  list<string>  $fields  kolom diminta (dot-notation utk relasi)
-     * @param  array<string,bool>  $passthrough  nama relasi yang TIDAK dibatasi kolom-anaknya
      * @param  list<string>  $withRelationPaths  path relasi mentah diminta `with` (dot-notation)
      */
-    private function filterRowColumns(array $row, array $safe, array $relatedModels, array $morphTypes, PermissionChecker $perm, array $fields = [], array $passthrough = [], array $withRelationPaths = []): array {
+    private function filterRowColumns(array $row, array $safe, array $relatedModels, array $morphTypes, PermissionChecker $perm, array $fields = [], array $withRelationPaths = []): array {
         $out = [];
         foreach ($row as $key => $value) {
             if (! isset($safe[$key])) {
-                continue;
-            }
-
-            // Relasi passthrough (parentColumn): teruskan apa adanya.
-            if (isset($passthrough[$key])) {
-                $out[$key] = $value;
-
                 continue;
             }
 
@@ -1341,7 +1334,8 @@ class ModelController extends Controller {
                 // (mis. Country PK-nya 'code') bikin 'id' jadi entri PHANTOM di
                 // $safe yang TIDAK ada di $columnsByName sama sekali. addSelect()
                 // cuma boleh pakai kolom yang BENAR ada di metadata skema.
-                if (! isset($columnsByName[$name])) {
+                // Accessor di templateLink (mis. `title` Warehouse) ada di metadata tetapi bukan kolom tabel.
+                if (! isset($columnsByName[$name]) || ! SchemaColumnCache::hasColumn($targetTable, $name)) {
                     continue;
                 }
                 $colType = $columnsByName[$name]['type'] ?? null;
@@ -1358,16 +1352,14 @@ class ModelController extends Controller {
         // Batasi kolom tiap row paginate ke kolom aman (templateLink + columns∩linkable
         // − visibleFor gagal). `columns` (showedColumns) berperan sbg kolom diminta;
         // parentColumn (relasi balik per-item) selalu diizinkan agar tetap tampil.
-        $passthrough = $parentColumn ? [$parentColumn => true] : [];
-        $reqFields   = \array_values($requested);
-        $filterRow   = fn ($row) => $this->filterRowColumns(
+        $reqFields = \array_values($requested);
+        $filterRow = fn ($row) => $this->filterRowColumns(
             \is_array($row) ? $row : $row->toArray(),
             $safe,
             $relModels,
             $this->morphTypeMap($target),
             $perm,
             $reqFields,
-            $passthrough,
             $withPaths,
         );
         $labelFilter = $this->groupLabelFilter($request, $groupLevels, $relModels, $perm);
@@ -1395,8 +1387,14 @@ class ModelController extends Controller {
         $groupMeta = $result['groupMeta'] ?? null;
         if ($relationPaths !== [] && $groupMeta === null && $paginated instanceof LengthAwarePaginator) {
             // Macro hanya memuat kolom relasi yang tampil di tabel; relasi yang diminta dimuat ulang di sini, lalu
-            // kolomnya disaring `filterRow`.
-            $paginated->getCollection()->load($relationPaths);
+            // kolomnya disaring `filterRow`. Master yang sudah dihapus (barang, satuan) tetap ikut seperti di macro,
+            // tetapi baris anak yang dihapus tidak.
+            $paginated->getCollection()->load(\array_fill_keys($relationPaths, function ($relation): void {
+                if ($relation instanceof BelongsTo && ! $relation instanceof MorphTo
+                    && \in_array(SoftDeletes::class, class_uses_recursive($relation->getRelated()), true)) {
+                    $relation->withTrashed();
+                }
+            }));
         }
         if (\is_object($paginated) && \method_exists($paginated, 'through')) {
             $paginated->through($groupMeta !== null

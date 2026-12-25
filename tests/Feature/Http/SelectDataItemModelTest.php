@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Models\Core\Branch;
+use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\User\User;
@@ -142,7 +143,34 @@ class SelectDataItemModelTest extends TestCase {
         ])->assertOk()->json('data.data.0');
 
         $this->assertSame($plain, $row);
+        // Dokumen induk pada tampilan per item juga dibatasi ke kolom aman.
+        $this->assertSame('PR-1', $row['purchase_request']['code']);
+        foreach (['created_by', 'created_by_id', 'items', 'branch_id'] as $column) {
+            $this->assertArrayNotHasKey($column, $row['purchase_request']);
+        }
         $this->assertDatabaseHas('purchase_request_items', ['id' => $this->itemRowId, 'deleted_at' => null]);
+    }
+
+    /** Accessor yang ada di templateLink (`title`) bukan kolom tabel dan tidak boleh ikut di-SELECT. */
+    public function test_requesting_an_accessor_column_does_not_fail(): void {
+        Warehouse::initPermissions();
+
+        foreach ([['columns' => ['title', 'name']], ['fields' => ['title']], ['includeAllLinkable' => true]] as $extra) {
+            $this->postJson(route('model.selectData'), ['model' => Warehouse::class, ...$extra])->assertOk();
+        }
+    }
+
+    /** Barang yang sudah dihapus dari master tetap terbawa oleh baris dokumen lama, tetapi baris yang dihapus tidak. */
+    public function test_deleted_master_stays_on_the_row_but_deleted_rows_do_not(): void {
+        $unitId = $this->insertRow('item_units', ['unit_id' => $this->insertRow('units', []), 'deleted_at' => now()]);
+        DB::table('purchase_request_items')->where('id', $this->itemRowId)->update(['item_unit_id' => $unitId]);
+        $this->insertRow('purchase_request_items', ['purchase_request_id' => $this->requestId, 'quantity' => 9, 'deleted_at' => now()]);
+
+        $items = $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'with' => ['items'], 'fields' => ['items.unit', 'items.quantity']])
+            ->assertOk()->json('data.data.0.items');
+
+        $this->assertCount(1, $items);
+        $this->assertSame($unitId, $items[0]['unit']['id']);
     }
 
     public function test_every_listing_model_without_the_datatable_trait_can_be_selected(): void {
