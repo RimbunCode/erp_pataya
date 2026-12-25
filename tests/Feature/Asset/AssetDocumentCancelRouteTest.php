@@ -83,7 +83,7 @@ class AssetDocumentCancelRouteTest extends TestCase {
         ]);
         $tables = [];
         DB::listen(function ($query) use (&$tables): void {
-            if (\preg_match('/from "(approval_instances|assets)"/', $query->sql, $match)) {
+            if (\preg_match('/from ["`](approval_instances|assets)["`]/', $query->sql, $match)) {
                 $tables[] = $match[1];
             }
         });

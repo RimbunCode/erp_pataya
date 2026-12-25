@@ -7,7 +7,8 @@ use Illuminate\Support\Str;
 /**
  * Menu laporan yang sudah tersimpan hanya terpasang di desk Core, dan DeskSeeder tidak mengubah menu yang sudah ada.
  * Setiap laporan dipasang juga ke desk sesuai ranahnya, dan desk pertama menjadi desk default. Desk default yang sudah
- * diganti (bukan Core lagi), menu yang dihapus, dan desk yang dihapus tidak disentuh. Database baru diisi DeskSeeder.
+ * diganti (bukan Core lagi), menu yang dihapus atau dilepas admin dari Core, dan desk yang dihapus tidak disentuh.
+ * Database baru diisi DeskSeeder.
  */
 return new class extends Migration
 {
@@ -42,7 +43,7 @@ return new class extends Migration
         foreach (self::REPORTS as $route => $domains) {
             $order++;
             $menu = DB::table('menu_items')->where('route_name', $route)->whereNull('deleted_at')->first(['id', 'primary_desk_id']);
-            if ($menu === null) {
+            if ($menu === null || ! DB::table('desk_menu_item')->where('menu_item_id', $menu->id)->where('desk_id', $core)->exists()) {
                 continue;
             }
 

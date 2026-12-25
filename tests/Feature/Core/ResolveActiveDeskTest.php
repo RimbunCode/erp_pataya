@@ -5,14 +5,17 @@ namespace Tests\Feature\Core;
 use App\Enums\DeskType;
 use App\Enums\Permission as PermissionEnum;
 use App\Models\Core\Desk;
+use App\Models\Core\File;
 use App\Models\Core\MenuItem;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseRequest;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
+use Database\Seeders\DeskSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -228,6 +231,25 @@ class ResolveActiveDeskTest extends TestCase {
         $response->assertOk();
         $response->assertCookie('active_desk', $purchaseDesk->id);
         $response->assertInertia(fn ($page) => $page->where('activeDesk.id', $purchaseDesk->id));
+    }
+
+    /** spec modul-laporan 17.5: laporan membuka desk ranahnya, kecuali desk yang sedang aktif memuatnya juga. */
+    public function test_report_opens_its_default_desk_unless_the_active_desk_has_it(): void {
+        (new DeskSeeder)->run();
+        $user = User::factory()->create();
+        $this->grantSelectPermission($user, SalesOrder::class);
+        $this->grantSelectPermission($user, File::class);
+        $this->grantSelectPermission($user, User::class);
+        $desks = Desk::where('type', DeskType::System)->get()->keyBy(fn (Desk $desk) => $desk->domain->value);
+
+        foreach ([[null, 'sales'], ['user', 'sales'], ['core', 'core']] as [$active, $expected]) {
+            $this->actingAs($user)
+                ->withCookie('lang', 'en')
+                ->withCookie('active_desk', $active ? $desks[$active]->id : '')
+                ->get(route('reports.sales'))
+                ->assertOk()
+                ->assertCookie('active_desk', $desks[$expected]->id);
+        }
     }
 
     public function test_menu_item_with_unresolvable_route_name_is_skipped_without_failing(): void {

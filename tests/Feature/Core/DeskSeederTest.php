@@ -238,4 +238,26 @@ class DeskSeederTest extends TestCase {
         $this->assertSame($sales->id, $menu->fresh()->primary_desk_id);
         $this->assertSame($pivots, DeskMenuItem::count());
     }
+
+    public function test_migration_leaves_deleted_or_detached_reports_and_deleted_desks_alone(): void {
+        (new DeskSeeder)->run();
+        $core     = Desk::where('domain', 'core')->firstOrFail();
+        $detached = MenuItem::where('route_name', 'reports.taxSummary')->firstOrFail();
+        $deleted  = MenuItem::where('route_name', 'reports.cashFlow')->firstOrFail();
+        $stock    = MenuItem::where('route_name', 'reports.stockBalance')->firstOrFail();
+        $detached->desks()->detach();
+        $deleted->desks()->sync([$core->id => ['order' => 1]]);
+        $stock->desks()->sync([$core->id => ['order' => 1]]);
+        MenuItem::whereKey([$detached->id, $deleted->id, $stock->id])->update(['primary_desk_id' => $core->id]);
+        $deleted->delete();
+        Desk::where('domain', 'inventory')->firstOrFail()->delete();
+
+        (require database_path('migrations/2026_12_25_100000_add_reports_to_domain_desks.php'))->up();
+
+        $this->assertSame(0, DeskMenuItem::where('menu_item_id', $detached->id)->count());
+        foreach ([$deleted, $stock] as $menu) {
+            $this->assertSame([$core->id], DeskMenuItem::where('menu_item_id', $menu->id)->pluck('desk_id')->all());
+        }
+        $this->assertSame(3, MenuItem::withTrashed()->whereKey([$detached->id, $deleted->id, $stock->id])->where('primary_desk_id', $core->id)->count());
+    }
 }
