@@ -20,6 +20,9 @@ import { XIcon } from "lucide-react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef } from "react";
 
+// cmdk mengabaikan nilai kosong, jadi opsi seperti "Semua" (`""`) butuh awalan agar bisa disorot.
+const itemValue = (value) => `option:${value}`;
+
 const Select = memo(
   forwardRef(function Select(
     {
@@ -158,7 +161,7 @@ const Select = memo(
     // -- gotcha yg sama ditemukan & difix di MultiSelect.jsx).
     const [highlightedValue, setHighlightedValue] = useState();
     const visibleValues = useMemo(
-      () => (options ?? []).map((opt) => `${opt.value}`),
+      () => (options ?? []).map((opt) => itemValue(opt.value)),
       [options],
     );
     useEffect(() => {
@@ -235,7 +238,7 @@ const Select = memo(
       onOpenChange?.(open);
       // Sorotan mulai dari pilihan sekarang, jadi panah atau Tab tidak melompat ke opsi pertama.
       if (open && !remote && !isDirty && option) {
-        setHighlightedValue(`${option.value}`);
+        setHighlightedValue(itemValue(option.value));
       }
     }, [open]);
 
@@ -334,7 +337,9 @@ const Select = memo(
                 // commit teks yg baru ditulis.
                 // Daftar tertutup: Tab hanya memindah fokus, tidak menulis opsi yang tersorot.
                 if (e.key !== "Tab" || !open) return;
-                const opt = getOption(highlightedValue);
+                const opt = options.find(
+                  (x) => itemValue(x.value) === highlightedValue,
+                );
                 if (!opt) return;
                 if (isDirty) e.preventDefault();
                 setSearch(opt.label);
@@ -477,7 +482,7 @@ const Select = memo(
                         return (
                           <CommandItem
                             key={option.value}
-                            value={`${option.value}`}
+                            value={itemValue(option.value)}
                             onSelect={() => {
                               setOption(option);
                               setOpen(false);
