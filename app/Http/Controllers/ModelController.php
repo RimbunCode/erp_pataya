@@ -1131,8 +1131,8 @@ class ModelController extends Controller {
 
     /**
      * Path relasi (nama method) yang diminta lewat `with` atau tersirat dari kolom bertitik (`items.item.is_stock_item`
-     * menyiratkan `items.item`). Hanya relasi yang dideklarasikan model. Relasi balik ke dokumen induk dikecualikan:
-     * ia diteruskan tanpa saringan kolom, jadi tidak boleh dimuat utuh.
+     * menyiratkan `items.item`). Hanya relasi yang dideklarasikan model. Relasi balik ke dokumen induk dikecualikan
+     * karena sudah dimuat sendiri; kolomnya disaring aturan kolom aman yang sama.
      *
      * @param  class-string  $target
      * @param  list<string>  $requested
@@ -1265,7 +1265,9 @@ class ModelController extends Controller {
         if ($search = \trim((string) $request->search)) {
             $flatAttributes = \array_values(\array_filter(
                 $this->templateLinkColumns($target),
-                fn ($name) => ! \in_array($columnsByName[$name]['type'] ?? null, ['relation', 'relations'], true),
+                // Accessor (mis. `title` Warehouse) ada di metadata tetapi bukan kolom tabel.
+                fn ($name) => ! \in_array($columnsByName[$name]['type'] ?? null, ['relation', 'relations'], true)
+                    && SchemaColumnCache::hasColumn((new $target)->getTable(), $name),
             ));
             $words = \array_values(\array_filter(\explode(' ', $search), fn ($w) => \trim($w) !== ''));
             if ($flatAttributes !== [] && $words !== []) {

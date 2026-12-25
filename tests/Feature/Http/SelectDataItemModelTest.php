@@ -151,11 +151,11 @@ class SelectDataItemModelTest extends TestCase {
         $this->assertDatabaseHas('purchase_request_items', ['id' => $this->itemRowId, 'deleted_at' => null]);
     }
 
-    /** Accessor yang ada di templateLink (`title`) bukan kolom tabel dan tidak boleh ikut di-SELECT. */
+    /** Accessor yang ada di templateLink (`title`) bukan kolom tabel dan tidak boleh ikut di-SELECT atau dicari. */
     public function test_requesting_an_accessor_column_does_not_fail(): void {
         Warehouse::initPermissions();
 
-        foreach ([['columns' => ['title', 'name']], ['fields' => ['title']], ['includeAllLinkable' => true]] as $extra) {
+        foreach ([['columns' => ['title', 'name']], ['fields' => ['title']], ['includeAllLinkable' => true], ['search' => 'gudang']] as $extra) {
             $this->postJson(route('model.selectData'), ['model' => Warehouse::class, ...$extra])->assertOk();
         }
     }

@@ -196,7 +196,7 @@ Rewrite ini menyatukan dua endpoint menjadi satu, menstandarkan prop `from`, men
 
 1. WHEN `select` di-set, THE endpoint SHALL membaca `<relatedModel>::$parentRelation` (mis. `workOrder`) untuk mengetahui relasi balik ke induk.
 2. THE endpoint SHALL meng-eager-load relasi parent di data items (`with: [$parentRelation]`).
-3. THE endpoint SHALL "un-ignore" kolom parent secara kondisional di `columns` (set `show=true`) walau di `configColumns` item model relasi parent ber-`ignore: true`, dan mengembalikan nama kolomnya di `parentColumn`. `columns` SHALL tetap berupa array JSON (daftar), bukan objek (temuan QA W5B-15, 25 Desember 2026).
+3. THE endpoint SHALL "un-ignore" kolom parent secara kondisional di `columns` (set `show=true`) walau di `configColumns` item model relasi parent ber-`ignore: true`, dan mengembalikan nama kolomnya di `parentColumn`. `columns` SHALL tetap berupa array JSON (daftar), bukan objek (temuan QA W5B-15, 25 Desember 2026). Kolom dokumen induk yang ikut dikirim SHALL dibatasi aturan kolom aman (`linkmodel-column-security`), sama seperti relasi lain; tidak ada relasi yang diteruskan utuh.
 4. WHEN model relasi tidak punya `$parentRelation`, THE per-item mode SHALL tetap berjalan tanpa kolom parent (degradasi anggun); `parentColumn` = `null`.
 5. THE component SHALL menampilkan kolom `parentColumn` di tabel saat per-item mode.
 
