@@ -6,9 +6,10 @@ Kode: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Tidak ada kode
 
 Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih, bayar) berjalan dan jurnalnya seimbang. Masalah besar muncul begitu pengguna keluar dari alur lurus: membatalkan, meretur, mengirim ulang, memakai satuan selain satuan dasar, atau membuka dokumen dari dua tab.
 
-- 578 catatan temuan: **47 severity 4**, **147 severity 3**, 266 severity 2, 118 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 19 akar di bagian 3.
-- Severity 4 semuanya sudah diperiksa pihak kedua (pengawas atau pemeriksa independen). Dari 147 severity 3, 32 baru dilihat agent penemunya. Severity 2 dan 1 kebanyakan juga begitu. Kolom "Cek" pada lampiran menandainya.
-- Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1). Kombinasi antar-field tidak terbatas jumlahnya dan tidak bisa dihabiskan.
+- 597 catatan temuan: **48 severity 4**, **158 severity 3**, 272 severity 2, 119 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 20 akar di bagian 3.
+- Severity 4 semuanya sudah diperiksa pihak kedua (pengawas atau pemeriksa independen). Dari 158 severity 3, 37 baru dilihat agent penemunya. Severity 2 dan 1 kebanyakan juga begitu. Kolom "Cek" pada lampiran menandainya.
+- Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1).
+- Kombinasi antar-field diuji berpasangan pada 27 modul: 597 kasus menutup semua 9.542 pasangan nilai yang dipilih (bagian 2.2). Kombinasi tiga field atau lebih tidak dihabiskan.
 - Yang tetap tidak bisa diuji beserta penghalangnya ada di bagian 9.
 
 | Modul | Sev 4 | Sev 3 | Sev 2 | Sev 1 | Total |
@@ -33,8 +34,9 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 | PDF, CSV, pengaturan, Firefox | 2 | 9 | 16 | 16 | 43 |
 | Sisa uji layar dan laporan | 1 | 7 | 10 | 7 | 25 |
 | Setelan, inti, dan layar (akhir) | 0 | 9 | 19 | 10 | 38 |
+| Kombinasi field dan urutan Tab | 1 | 11 | 6 | 1 | 19 |
 | UI/UX lintas halaman | 0 | 1 | 16 | 6 | 23 |
-| **Jumlah** | **47** | **147** | **266** | **118** | **578** |
+| **Jumlah** | **48** | **158** | **272** | **119** | **597** |
 
 Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = berat; 2 = sedang; 1 = kecil. Halaman putih dinilai 4 bila dipicu tindakan dasar atau menutup alur sepenuhnya, dan 3 bila bisa dihindari dengan jalan lain.
 
@@ -48,7 +50,7 @@ Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = 
 | Lingkungan `main` | Database `erp`, port 8101, sakelar finance sesuai hasil seed |
 | Lingkungan `iso` | Database `erp_test`, port 8102, `tax_engine_calc_enabled` dan `payment_allocation_enabled` dinyalakan; dipakai untuk tutup buku, approval, dan pengaturan |
 | Server | Build produksi, `APP_DEBUG=false`, queue worker hidup, scheduler mati, surel dan broadcast ke log |
-| Penguji | 24 lane agent Sonnet dalam sembilan gelombang, paling banyak empat bersamaan karena mesin hanya 2 core. Tiap lane menjadi orchestrator untuk satu area dan boleh men-spawn sub-agent sendiri untuk fungsi, UI/UX, kode, dan keamanan. Bersama pemeriksa, seluruhnya 97 agent: 27 lane dan 70 anak |
+| Penguji | 26 lane agent Sonnet dalam sepuluh gelombang, paling banyak empat bersamaan karena mesin hanya 2 core. Tiap lane menjadi orchestrator untuk satu area dan boleh men-spawn sub-agent sendiri untuk fungsi, UI/UX, kode, dan keamanan. Bersama pemeriksa, seluruhnya 107 agent: 29 lane dan 78 anak |
 | Model | `claude-sonnet-5-6`. Pengecualian: satu anak (review keamanan endpoint generik) berjalan penuh di `claude-sonnet-5`, dan tiga agent lane keamanan serta izin berganti ke model itu di tengah jalan |
 | Pemeriksa | Tiga lane terpisah mengulang 164 temuan, terutama yang berat, dengan data baru. Pengawas memeriksa sendiri sebagian besar temuan severity 4 lewat browser, database, atau kode |
 | Bukti | Browser T3 (Chromium), Firefox 162, `curl` dengan sesi login, kueri database, log Laravel, isi PDF dan CSV |
@@ -74,19 +76,39 @@ Setiap field pada 54 modul yang punya form buat diisi satu per satu dengan kelas
 - Setelan modul, perusahaan, dan kunci pajak diuji terpisah dengan kelas yang sama.
 - Tidak masuk matriks: reset sandi (diuji tersendiri), widget dashboard (matriks ringkas), dan tugas perawatan (`tasks`, kiriman sah pun 500).
 
+### 2.2 Kombinasi antar-field
+
+Mencoba semua kombinasi tidak mungkin: Purchase Invoice dari penerimaan saja punya 1.119.744 kombinasi untuk 16 pilihan. Karena itu dipakai metode berpasangan (pairwise): setiap pasangan nilai dari dua field mana pun muncul bersama paling sedikit sekali. Hasilnya dibandingkan dengan hitungan terpisah untuk subtotal, diskon, pajak, kurs, stok, dan jurnal, lalu dicek ke database.
+
+| Kelompok | Modul | Kasus | Pasangan nilai |
+|---|---|---|---|
+| Dokumen penjualan | 5 | 144 | 2.461 |
+| Dokumen pembelian | 5 | 119 | 2.417 |
+| Pembayaran dan jurnal | 2 | 36 | 791 |
+| Stok | 2 | 39 | 566 |
+| Aset dan servis | 5 | 92 | 1.734 |
+| Data master dan akses | 8 | 167 | 1.573 |
+| **Jumlah** | **27** | **597** | **9.542** |
+
+- Contoh pilihan yang dipasangkan: jenis barang, satuan, qty, harga, jumlah baris, jenis dan besar diskon, pajak, mata uang, kurs, termin, gudang, biaya tambahan, dan catatan.
+- Pasangan yang mustahil menurut aturan aplikasi dikecualikan, misalnya rupiah dengan kurs manual.
+- Dikirim lewat HTTP, bukan diketik di form.
+- Kasus yang gagal kebanyakan mengulang akar lama. Akar baru: W10A-1 sampai W10A-11.
+- Faktur di atas sekitar Rp90 triliun tersimpan sebagai draf, tetapi pengajuannya selalu gagal (PUR-27).
+
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
-| H1 | Status sistem terlihat | 100 |
+| H1 | Status sistem terlihat | 108 |
 | H2 | Sesuai dunia nyata | 61 |
-| H3 | Kendali dan kebebasan pengguna | 39 |
-| H4 | Konsistensi dan standar | 77 |
-| H5 | Pencegahan kesalahan | 153 |
+| H3 | Kendali dan kebebasan pengguna | 43 |
+| H4 | Konsistensi dan standar | 79 |
+| H5 | Pencegahan kesalahan | 160 |
 | H6 | Mengenali, bukan mengingat | 19 |
-| H7 | Fleksibel dan efisien | 18 |
+| H7 | Fleksibel dan efisien | 21 |
 | H8 | Estetis dan ringkas | 23 |
-| H9 | Bantu pulih dari kesalahan | 126 |
+| H9 | Bantu pulih dari kesalahan | 128 |
 | H10 | Bantuan dan dokumentasi | 3 |
-| DATA | Data dan perhitungan | 283 |
+| DATA | Data dan perhitungan | 296 |
 | KEAMANAN | Keamanan | 59 |
 
 Satu temuan bisa memuat lebih dari satu kode.
@@ -190,6 +212,10 @@ W5B-30, W5B-32.
 
 W5D-4. Rincian disamarkan.
 
+### T. Transfer ke gudang yang sama menambah stok
+
+W10A-1, STK-5. Heuristik H5, Data. Stock Entry transfer 5 pcs dengan gudang sumber sama dengan gudang tujuan menaikkan stok 5 pcs, dan bisa diulang tanpa batas. Kartu stok mencatat -5 dan +5, jadi kartu dan stok tidak lagi sama. Form sudah menyaring pilihan ini, tetapi server tidak (`StockEntryRequest.php:38-41`). Penyebab: stok sumber dan tujuan dimuat sebagai dua objek untuk baris yang sama, lalu yang kedua menimpa yang pertama. Saran: tolak di server bila keduanya sama.
+
 ## 4. Temuan severity 3 yang perlu didahulukan
 
 | Tema | ID | Isi |
@@ -220,6 +246,13 @@ W5D-4. Rincian disamarkan.
 | Status aset | W5B-33, W5C-A14 | Aset yang disewa atau diservis bisa dijual |
 | Keamanan | W5C-A10 | Rincian disamarkan |
 | Tersimpan tanpa diminta | W9B-6, W9C-9 | Tombol × pada tag atau lampiran ikut menyimpan isian yang belum disimpan, karena tombolnya bertipe submit. Melanjutkan draf lama menimpa data server yang lebih baru |
+| Isian tidak tersimpan tanpa pesan | W10A-5, W10A-6 | External Note di Internal Order (kolomnya tidak ada) serta uraian baris Stock Entry dan Internal Order hilang |
+| Stok "akan datang" menumpuk | W10A-2 | Barang diterima di gudang selain gudang PO: angka "incoming" di gudang PO tidak pernah turun |
+| Pengajuan PR sangat lambat | W10A-3 | PR tanpa dokumen sumber memproses seluruh tabel `model_connections` selama 70 sampai 90 detik. PR lain saat itu gagal 409 atau 500 |
+| Batas panjang dan angka | W10A-4, W10A-7 | Nama master 255 karakter menjawab 500 karena indeks pencarian. Sen pada jurnal mulai sekitar Rp1 triliun terpotong tanpa pesan |
+| Tab mengubah isian | W10B-2, W10B-9 | Melewati Type dan Priority tiket dengan Tab mengganti nilai bawaannya dan ikut tersimpan. Pada dialog New ToDo, fokus terkurung di Reminder |
+| Dialog lebih tinggi dari layar | W10B-7 | Tombol Select pada Import Items tidak terjangkau di layar setinggi 800 px |
+| Cookie menumpuk | W10B-3 | Tiap daftar menyimpan cookie susunan kolom, sampai 15 KB. Bisa melewati batas header server; dampaknya di staging masih dugaan |
 | Penomoran dokumen | W9A-3 | Seri bawaan bisa dihapus. Sesudahnya dokumen jenis itu tidak bisa dibuat atau diajukan, dan serinya tidak bisa dibuat ulang dari aplikasi |
 | Pencarian cepat | W9B-5 | Ctrl+K tidak menemukan kode atau nomor yang diketik persis bila hasilnya banyak |
 | Pengaturan keuangan tertimpa | W5C-1 | Menyimpan halaman lama mematikan penegakan periode tanpa pemberitahuan |
@@ -247,7 +280,8 @@ Komponen proyek juga punya cacat yang berdampak ke semua form: W5A-1 (`NumberInp
 - Kunci terjemahan Inggris dan Indonesia lengkap: 0 kunci berbeda. Namun beberapa halaman masih menampilkan kunci mentah atau teks campur (UIX-11, UIX-12, GAPB-1, GAPC-R7, FIN-14, SAL-5, GAPC-A9).
 - 208 URL disapu pada lebar 375, 768, 1024, dan 1440 dalam dua bahasa untuk mencari halaman yang melebar. Hampir semua lulus; pengecualian ada di UIX-20, FIN-16, AST-38, GAPC-A13, dan STK-74.
 - Sapuan kedua mengukur arah vertikal pada semua daftar, laporan, form, dan 37 dialog di lima ukuran. Lima laporan gagal: Penjualan, Pembelian, Invoice Penjualan, Invoice Pembelian, dan Work Order. Tabelnya terjepit sampai 0 px dan tidak bisa digulir (W9C-1). Pada 1280x800, 0 dari 101 baris laporan Penjualan terlihat.
-- Keyboard saja: Customer, PO, dan Stock Entry bisa disimpan, tetapi fokus macet di beberapa tempat (W5D-47, W9C-4, W9C-6). Sebagian kolom difokuskan lewat skrip, jadi belum terbukti semua kolom bisa dicapai dengan Tab.
+- Keyboard saja: Customer, PO, dan Stock Entry bisa disimpan. Semua form buat dan 49 dialog lalu dilewati dengan tombol Tab sungguhan. Hampir semua kolom tercapai, tetapi fokus macet atau nilai berubah di beberapa tempat (W5D-46, W5D-47, W9C-4, W9C-6, W10B-2, W10B-9), dan Tab terus menambah baris kosong di beberapa tabel (W10B-1).
+- Rincian approval, template surel, template filter, dan kartu stok lulus tata letaknya di lima ukuran layar.
 - Aksesibilitas: banyak tombol ikon tanpa nama dan input tanpa label (UIX-13, STK-75, REP-6), dan kontras teks abu-abu di bawah 4,5:1 (UIX-10).
 - PDF: karakter Ω, huruf Asia Timur, dan emoji hilang atau menjadi "?" (W5D-2, W5D-18). `wkhtmltopdf` yang sudah terpasang pun tidak pernah terpakai karena argumen ukuran salah tulis (V-03), jadi semua PDF dibuat `dompdf`.
 - Firefox 162: alur utama berjalan sama dengan Chromium, kecuali W5D-43 dan W5D-44 yang juga muncul di Chromium.
@@ -285,6 +319,8 @@ Komponen proyek juga punya cacat yang berdampak ke semua form: W5A-1 (`NumberInp
 | 26 | Aset sama dua kali dalam satu Movement; asal sama dengan tujuan | W5C-A6 | Tolak |
 | 27 | Cara pembuatan PDF lampiran | W5D-4 | Rincian disamarkan |
 | 28 | Cabang pada ToDo | W9B-A1 | Rincian disamarkan |
+| 29 | Penyesuaian nilai aset tidak mengubah jadwal penyusutan yang tersisa | W10A-8 | Hitung ulang sisa jadwal dari nilai buku baru |
+| 30 | Nilai barang yang diterima melebihi faktur; dokumen spec `purchase-dual-flow` bertentangan (`tasks.md` butir 11: nilai 0; `requirements.md` FR2 dan `design.md`: harga PO) | catatan `w10a` | Pakai harga PO, lalu samakan ketiga dokumen |
 
 FIN-19 (severity 1) juga menunggu keputusan.
 
@@ -297,6 +333,8 @@ FIN-19 (severity 1) juga menunggu keputusan.
 - Penjualan aset dengan akumulasi penyusutan: laba dan rugi cocok dengan hitungan manual, di atas dan di bawah nilai buku, garis lurus dan saldo menurun.
 - Setelan modul berpengaruh benar pada dokumen baru: masa berlaku quotation, gudang, termin, pajak, jatuh tempo tiket, dan toleransi.
 - Tautan reset sandi: ditolak bila kedaluwarsa atau dipakai dua kali.
+- Kombinasi berpasangan tanpa selisih: Journal Voucher, Work Order, penyesuaian nilai aset, Item, Supplier, Account, Tax, User, Role, dan Warehouse.
+- Menggeser kolom daftar dan baris barang dengan mouse, serta mengubah Chart di dashboard.
 - Klik ganda sungguhan pada Simpan dan Submit hanya mengirim satu permintaan.
 - Penolakan 404 untuk baca, ubah, cetak, dan PDF lintas cabang pada 12 jenis dokumen, kecuali yang disebut di temuan.
 - Trial Balance, Neraca, Laba Rugi, dan Arus Kas cocok dengan buku besar.
@@ -308,14 +346,14 @@ FIN-19 (severity 1) juga menunggu keputusan.
 |---|---|---|
 | Buku besar | Lulus | Lulus |
 | Saldo akun | Lulus | Lulus |
-| Sub-ledger | **Melanggar**: 2 saldo per pihak dan 3 selisih pembayaran | Lulus |
+| Sub-ledger | **Melanggar**: 4 saldo per pihak dan 3 selisih pembayaran | Lulus |
 
 Sebab pelanggaran di `main` sudah ditelusuri:
 
-- Dua selisih saldo per pihak sama persis dengan pembayaran USD yang masuk sebagai rupiah (akar L): pelanggan Rp355.177,80 dan pemasok Rp1.820.366,22.
+- Empat selisih saldo per pihak cocok, sampai pembulatan sen, dengan pembayaran USD yang masuk sebagai rupiah (akar L): dua pelanggan (Rp355.177,80 dan Rp411.297.178,45) dan dua pemasok (Rp1.820.366,22 dan Rp390.620.622,26). Angka ini per 31 Desember 2026, karena satu pembayaran uji bertanggal hari itu.
 - Tiga selisih pembayaran berasal dari faktur hasil amend yang membawa `paid_amount` lama (akar A): SalesInvoice-0021/26-1, SalesInvoice-0022/26-1, dan PurchaseINV-0005/26-1.
 
-Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `iso` adalah aset yang dijual dua kali (akar R); 36 sisanya di `iso` adalah tutup tahun yang dijalankan dan dibalik. "Akun hilang" hanya baris tanpa akun lawan, bukan data rusak.
+Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `iso` adalah aset yang dijual dua kali (akar R); satu lagi di `main` adalah penerimaan stok yang nilai barang dan biaya tambahannya kebetulan sama, jadi bukan dobel; 36 sisanya di `iso` adalah tutup tahun yang dijalankan dan dibalik. "Akun hilang" hanya baris tanpa akun lawan, bukan data rusak.
 
 ### Klaim agent yang dibatalkan atau diturunkan
 
@@ -336,9 +374,9 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 
 | Hal | Penghalang |
 |---|---|
-| Memilih sebagian, mengimpor dua kali, dan sumber batal pada Import Items | Tidak ada baris yang bisa masuk (W5B-15, W5B-16). Aturan server diuji lewat HTTP |
+| Memilih sebagian, mengimpor dua kali, dan sumber batal pada Import Items | Tidak ada jalur yang memasukkan baris dengan benar (W5B-15, W5B-16, W10B-7, W10B-8); semua pasangan dokumen dicoba di layar. Server membuang `items` dari jawabannya di `ModelController.php` (sekitar baris 1172 dan 1285). Aturan server diuji lewat HTTP |
 | Menyimpan SO 25 baris sesudah menghapus baris | Halaman putih (W7-2) |
-| Batal Asset Service di periode soft closed | Tombol batalnya selalu 500 (AST-8) |
+| Batal Asset Service di periode soft closed | Batal servis selalu 500 di periode apa pun (AST-8): `Controller.php:619` memanggil `$this->service`, yang tidak pernah diisi `AssetServiceController` |
 | Matriks per field tugas perawatan | Kiriman yang sah pun menjawab 500 (GAPC-A10, AST-13) |
 | Mode antrean posting GL | Aplikasi tidak menyediakan layar atau rute untuk menyalakannya |
 | NPWP pada Faktur Pajak masukan, cetak barcode, ganti nama filter | Fiturnya tidak ada |
@@ -358,9 +396,8 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 | Hal | Alasan |
 |---|---|
 | Uji beban dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini |
-| Urutan Tab penuh di setiap form dan dialog | Diuji pada tiga form dan 37 dialog secara terbatas |
-| Rincian approval, template surel, dan kartu stok di semua ukuran | Tidak ada data contoh saat sapuan kedua; sebagian sudah dilihat di sapuan lain |
-| Menggeser kolom tabel dan Chart yang diubah di dashboard | Otomasi tidak bisa menggeser kolom; Chart tidak dilihat ulang |
+| Kombinasi tiga field atau lebih | Jumlahnya jutaan per form; yang dijamin hanya setiap pasangan nilai |
+| Sisa urutan Tab | Baris barang pada dialog DN, PI, SI, dan PR (terkunci sebelum memilih dokumen acuan), ujung dialog Payment Entry, isi surel pada Email Template, dan 100 lebih kotak centang peran di Add User. Pada sebagian dialog, arah maju hanya dicoba 4 sampai 6 kali Tab |
 
 PHPUnit dan suite Vitest tidak dijalankan karena tidak ada kode yang berubah.
 
@@ -368,7 +405,7 @@ PHPUnit dan suite Vitest tidak dijalankan karena tidak ada kode yang berubah.
 
 1. Celah keamanan: J, K, S, GAPA-401, AUTH-3.
 2. Penjaga status, rujukan, dan kunci dokumen: A, B, H, P. Satu penjaga bersama menutup temuan paling banyak.
-3. Kebenaran stok dan uang: C, D, E, F, G, I, L, M, Q, R.
+3. Kebenaran stok dan uang: C, D, E, F, G, I, L, M, Q, R, T.
 4. Komponen isian: W5A-1, W5A-2, V-02, W5D-46, W7-3, W7-4. Satu perbaikan berlaku untuk semua form.
 5. Kerusakan data master dan aset: N, V-01.
 6. Halaman putih dan alur buntu: O, UIX-1, AST-30, W5B-15, W5C-A15.
@@ -940,6 +977,29 @@ Kolom "Cek":
 | W9C-7 | 2 | H4 | Format tanggal ISO dan teks Inggris tertinggal di UI | A |
 | W9C-8 | 2 | - | Kontras tambahan di bawah 4,5:1 (mode terang) | A |
 
+### Kombinasi field dan urutan Tab
+
+| ID | Sev | Heuristik | Temuan | Cek |
+|---|---|---|---|---|
+| W10A-1 | 4 | DATA/H5 | Transfer dengan gudang sumber = tujuan menambah stok dari ketiadaan. | K |
+| W10A-2 | 3 | DATA/H1 | Receipt ke gudang selain gudang PO tidak melepas "incoming" di gudang PO | K |
+| W10A-3 | 3 | DATA/H1/H5 | menyetujui Purchase Request tanpa dokumen sumber memproses SELURUH `model_connections`, makan 70-90 detik dan membuat PR lain gagal | K |
+| W10A-4 | 3 | H5/H9 | Nama master yang masih dalam batas 255 karakter membuat simpan gagal 500. | K |
+| W10A-5 | 3 | DATA/H1 | External Note Internal Order hilang karena kolomnya tidak ada. | K |
+| W10A-6 | 3 | DATA/H1 | Uraian baris item Stock Entry dan Internal Order tidak pernah tersimpan. | K |
+| W10A-7 | 3 | DATA | Nominal jurnal mulai sekitar Rp1 triliun dengan sen dipotong diam-diam. | K |
+| W10A-8 | 3 | DATA | Value Adjustment tidak mengubah jadwal penyusutan yang belum diposting. | A? |
+| W10B-2 | 3 | DATA/H3/H5 | Di /tickets/create, sekadar melewati Type dan Priority dengan Tab mengganti nilai bawaan yang sudah terisi ("Task" jadi "Bug / Problem", "Medium" jadi "Low") | A |
+| W10B-3 | 3 | H4/H9 | Cookie kolom tabel menumpuk (1 cookie per halaman daftar, path "/") sampai 15 KB dan ikut di setiap request | A |
+| W10B-7 | 3 | H3/H7 | Dialog "Import Items" (Select Model) lebih tinggi dari layar dan tidak bisa digulir, tombol Select/Cancel tidak terjangkau mouse | A |
+| W10B-9 | 3 | H3/H7 | Di dialog New ToDo, Tab maju pada Reminder (MultiSelect) kosong memilih "H-1" lalu fokus terkurung di tombol x (hapus pilihan); Tab dan Shift+Tab tidak keluar | A |
+| W10A-9 | 2 | DATA/H1 | `base_paid_amount` Payment Entry tidak pernah diisi, total panel pembayaran di faktur selalu 0 | A |
+| W10A-10 | 2 | DATA/H1 | Centang "using transit" pada transfer tidak pernah tersimpan. | K |
+| W10B-1 | 2 | H3/H5/H7 | Di /assetMaintenances/create, Tab saja (tanpa mengetik apa pun) terus menambah baris kosong di tabel tugas sehingga Tab tidak pernah keluar dari tabel | A |
+| W10B-5 | 2 | H1/H4 | Sesudah Simpan Attribute baru, halaman tetap di /attributes/create dengan isian lama; Simpan kedua gagal "name has already been taken" | A |
+| W10B-6 | 2 | DATA/H1 | Riwayat persetujuan "Multiple Approvers" menampilkan "Diproses oleh" tanpa nama dan inisial | A |
+| W10B-8 | 2 | DATA/H5 | Klik Select saat tampilan "Items" masih dimuat memasukkan baris kosong sebanyak dokumen yang dicentang | A? |
+
 ### UI/UX lintas halaman
 
 | ID | Sev | Heuristik | Temuan | Cek |
@@ -1082,4 +1142,5 @@ Kolom "Cek":
 - W9B-A7: Temuan keamanan; rincian disamarkan
 - W9B-A11: Temuan keamanan; rincian disamarkan
 - W9C-10: 46 halaman form punya dua elemen h1
+- W10A-11: Diskon dokumen nominal atas basis 0 diterima dan tersimpan.
 
