@@ -161,10 +161,10 @@ export default function ConfirmWorkflowDialog({
               variant={null}
               size={null}
               type="button"
-              className="justify-start gap-x-1.5 font-normal whitespace-normal flex items-center self-start mt-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+              className="[&_svg]:size-3.5 justify-start gap-x-1.5 font-normal whitespace-normal flex items-center self-start mt-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
               onClick={() => setStockOpen(true)}
             >
-              <PackageSearch className="size-3.5" />
+              <PackageSearch />
               {t("asset.service.confirmWorkflow.view_stock")}
             </Button>
           </div>

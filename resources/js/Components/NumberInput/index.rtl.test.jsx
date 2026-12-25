@@ -157,6 +157,24 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("11");
   });
 
+  it("bilangan bulat: nilai yang dikirim saat blur sama dengan yang tampil", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(
+      <NumberInput allowDecimals={false} onValueChange={onValueChange} />,
+    );
+
+    const input = screen.getByRole("textbox");
+    await user.type(input, "2026.6");
+    await user.tab();
+
+    expect(input).toHaveValue("2,027");
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      2027,
+      expect.objectContaining({ value: "2027" }),
+    );
+  });
+
   it("mengosongkan input lalu blur mengirim onValueChange(null)", async () => {
     const user = userEvent.setup({ delay: null });
     const onValueChange = vi.fn();

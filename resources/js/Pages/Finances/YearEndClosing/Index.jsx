@@ -126,7 +126,7 @@ export default function Index({
                 })}
                 onClick={() => selectYear(year.id)}
                 className={cn(
-                  "font-normal whitespace-normal",
+                  "font-normal whitespace-normal focus-visible:border!",
                   "flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50",
                   selectedId === year.id && "bg-muted",
                 )}

@@ -108,6 +108,21 @@ describe("Select", () => {
       expect(onValueChange).toHaveBeenLastCalledWith("c");
     });
 
+    it("dilewati dengan Tab tanpa dibuka tidak mengganti pilihan", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select options={options} value="b" onValueChange={onValueChange} />,
+      );
+
+      await user.tab();
+      expect(screen.getByRole("textbox")).toHaveFocus();
+      await user.tab();
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("textbox")).toHaveValue("Beta");
+    });
+
     it("dibuka lalu Tab tidak mengganti pilihan", async () => {
       const user = userEvent.setup({ delay: null });
       const onValueChange = vi.fn();

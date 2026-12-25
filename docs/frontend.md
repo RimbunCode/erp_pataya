@@ -510,7 +510,7 @@ formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/
 <TimePicker value={time} onValueChange={setTime} />
 ```
 
-> **Isian HTML bawaan tidak dipakai di halaman** (keputusan pemilik produk, 25 Desember 2026). Pakai `Select`/`MultiSelect`, `NumberInput`, `DatetimePicker`, `MonthPicker`, `TimePicker`, dan `Button`; jangan `<select>`, `<button>`, atau `Input` dengan `type="date|month|time|number"`.
+> **Isian HTML bawaan tidak dipakai di halaman** (keputusan pemilik produk, 25 Desember 2026). Pakai `Select`/`MultiSelect`, `NumberInput`, `DatetimePicker`, `MonthPicker`, `TimePicker`, dan `Button`; jangan `<select>`, `<button>`, atau `Input` dengan `type="date|month|time|number"`. Batas angka tidak dipasang sebagai `min`/`max` pada `NumberInput` bila server sudah memvalidasinya, karena komponen itu menggeser nilai ke batas tanpa pesan; pesan galat datang dari server.
 
 ### Select, MultiSelect, NestedSelect, SelectModel
 - **`Select.jsx`** — single select + search. Props: `value`, `onValueChange`, `options: {value,label}[]`.

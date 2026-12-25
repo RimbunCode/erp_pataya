@@ -624,6 +624,8 @@ export default forwardRef(function NumberInput(
 
     // onBlur: format penuh termasuk pembulatan decimalScale (round half-up).
     const formatted = formatNumber(float, config);
+    // Isian bilangan bulat: yang dikirim harus sama dengan yang tampil sesudah dibulatkan.
+    if (!allowDecimals) float = toFloatOrNull(cleanNumber(formatted, config));
     setDisplayValue(formatted);
     emit(String(float), formatted);
 

@@ -332,7 +332,8 @@ const Select = memo(
                 // nentuin fokus terkunci di input atau boleh pindah keluar --
                 // kalau pindah keluar, itu trigger blur asli yg otomatis
                 // commit teks yg baru ditulis.
-                if (e.key !== "Tab") return;
+                // Daftar tertutup: Tab hanya memindah fokus, tidak menulis opsi yang tersorot.
+                if (e.key !== "Tab" || !open) return;
                 const opt = getOption(highlightedValue);
                 if (!opt) return;
                 if (isDirty) e.preventDefault();
