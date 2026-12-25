@@ -418,6 +418,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     // Asset Maintenance Teams
     Route::resourceDetail('assetMaintenanceTeam', AssetMaintenanceTeamController::class);
     // Asset Maintenance
+    Route::get('/assetMaintenanceTasks/{task}', [AssetMaintenanceController::class, 'showTask'])->name('assetMaintenanceTasks.show');
     Route::post('/assetMaintenances/{assetMaintenance}/tasks', [AssetMaintenanceController::class, 'storeTask'])->name('assetMaintenances.tasks.store');
     Route::put('/assetMaintenances/tasks/{task}', [AssetMaintenanceController::class, 'updateTask'])->name('assetMaintenances.tasks.update');
     Route::delete('/assetMaintenances/tasks/{task}', [AssetMaintenanceController::class, 'destroyTask'])->name('assetMaintenances.tasks.destroy');

@@ -185,6 +185,7 @@ class AssetServiceService implements SubmitableService {
         if ($asset) {
             try {
                 $asset->reactivate();
+                $this->restoreStatusFromOpenServices($asset, $model);
             } catch (LogicException) {
                 // Asset sudah tidak di status yang di-set servis ini -- skip.
             }
@@ -193,6 +194,27 @@ class AssetServiceService implements SubmitableService {
         $model->update(['status' => [FormStatus::CANCELED]]);
 
         return $model;
+    }
+
+    /**
+     * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya dibatalkan.
+     */
+    private function restoreStatusFromOpenServices(Asset $asset, AssetService $except): void {
+        $closed = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::CANCELED, FormStatus::COMPLETED];
+        $types  = AssetService::query()
+            ->whereKeyNot($except->getKey())
+            ->where(fn ($query) => $query
+                ->where('asset_id', $asset->id)
+                ->orWhereHas('assetMaintenanceTask.assetMaintenance', fn ($maintenance) => $maintenance->where('asset_id', $asset->id)))
+            ->get()
+            ->reject(fn (AssetService $service) => array_any((array) $service->status, fn ($status) => \in_array($status, $closed, true)))
+            ->pluck('type');
+
+        if ($types->contains(AssetServiceType::REPAIR)) {
+            $asset->setOutOfOrder();
+        } elseif ($types->isNotEmpty()) {
+            $asset->setInMaintenance();
+        }
     }
 
     public function amend(Model $model): mixed {
@@ -205,7 +227,8 @@ class AssetServiceService implements SubmitableService {
 
         if ($model->type === AssetServiceType::REPAIR) {
             $asset->setOutOfOrder();
-        } else {
+        } elseif (! \in_array(FormStatus::IN_MAINTENANCE, $asset->status ?? [], true)) {
+            // Satu aset boleh punya beberapa tugas perawatan berjalan; tugas berikutnya tidak mengubah status lagi.
             $asset->setInMaintenance();
         }
 

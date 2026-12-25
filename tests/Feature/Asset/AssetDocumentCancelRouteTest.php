@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature\Asset;
+
+use App\Enums\AssetServiceType;
+use App\Enums\FormStatus;
+use App\Http\Middleware\AppMiddleware;
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Core\Branch;
+use App\Models\Core\GlPostingStatus;
+use App\Models\User\User;
+use App\Services\Asset\AssetServiceService;
+use App\Services\Asset\AssetValueAdjustmentService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/** Tombol Cancel pada Asset Service dan Asset Value Adjustment (temuan QA AST-8 dan W11A-3), serta tugas perawatan. */
+class AssetDocumentCancelRouteTest extends TestCase {
+    use RefreshDatabase;
+
+    private Branch $branch;
+    private User $user;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
+        AssetService::initPermissions();
+        AssetValueAdjustment::initPermissions();
+        $this->user   = User::factory()->create();
+        $this->branch = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_main_branch' => true]);
+        $this->user->branches()->attach($this->branch->id);
+    }
+
+    /**
+     * @param  class-string  $model
+     */
+    private function send(string $method, string $uri, string $model, array $data = [], array $permissions = ['select', 'read', 'write', 'create', 'cancel']) {
+        return $this->actingAs($this->user)
+            ->withSession(['currentBranch' => $this->branch->id, 'permissions' => [$model => [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => \array_fill_keys($permissions, true)]]]]])
+            ->json($method, $uri, $data);
+    }
+
+    private function maintenanceTask(Asset $asset, string $name = 'Ganti oli'): AssetMaintenanceTask {
+        $maintenance = AssetMaintenance::firstWhere('asset_id', $asset->id) ?? AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+
+        return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'task_name' => $name]);
+    }
+
+    /** @return array<string, mixed> */
+    private function taskPayload(string $name): array {
+        return ['task_name' => $name, 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30'];
+    }
+
+    public function test_cancel_route_cancels_an_asset_service_and_reactivates_the_asset(): void {
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $this->branch->id]);
+        (new AssetServiceService)->submit($service);
+
+        $this->send('PUT', route('assetServices.cancel', $service), AssetService::class)->assertRedirect();
+
+        $this->assertSame([FormStatus::CANCELED], $service->fresh()->status);
+        $this->assertContains(FormStatus::ACTIVE, $asset->fresh()->status);
+    }
+
+    /** @return array<string, array{0: string, 1: float}> */
+    public static function postingStatuses(): array {
+        return [
+            'sudah diposting: nilai dikembalikan' => ['posted', 5000.0],
+            'belum diposting: nilai tidak diubah' => ['pending', 6000.0],
+        ];
+    }
+
+    #[DataProvider('postingStatuses')]
+    public function test_cancel_route_restores_the_asset_value_only_when_it_was_applied(string $status, float $expected): void {
+        $asset      = Asset::factory()->create(['gross_purchase_amount' => 6000]);
+        $adjustment = AssetValueAdjustment::factory()->create([
+            'asset_id' => $asset->id, 'current_asset_value' => 5000, 'new_asset_value' => 6000, 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id,
+        ]);
+        GlPostingStatus::create(['referenceable_type' => AssetValueAdjustment::class, 'referenceable_id' => $adjustment->id, 'status' => $status]);
+
+        $this->send('PUT', route('assetValueAdjustments.cancel', $adjustment), AssetValueAdjustment::class)->assertRedirect();
+
+        $this->assertSame([FormStatus::CANCELED], $adjustment->fresh()->status);
+        $this->assertSame($expected, (float) $asset->fresh()->gross_purchase_amount);
+
+        // Salinan basi dari permintaan lain yang bersamaan tidak mengurangi nilai dua kali.
+        (new AssetValueAdjustmentService)->cancel($adjustment);
+        $this->assertSame($expected, (float) $asset->fresh()->gross_purchase_amount);
+    }
+
+    public function test_asset_stays_in_maintenance_until_its_last_open_service_is_canceled(): void {
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $service = new AssetServiceService;
+        $first   = $service->generateForTask($this->maintenanceTask($asset));
+        $second  = $service->generateForTask($this->maintenanceTask($asset, 'Ganti filter'));
+
+        $service->cancel($first);
+        $this->assertContains(FormStatus::IN_MAINTENANCE, $asset->fresh()->status);
+
+        $service->cancel($second);
+        $this->assertContains(FormStatus::ACTIVE, $asset->fresh()->status);
+    }
+
+    public function test_maintenance_with_two_tasks_is_saved(): void {
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+
+        $this->send('POST', route('assetMaintenances.store'), AssetMaintenance::class, [
+            'asset' => ['id' => $asset->id], 'tasks' => [$this->taskPayload('Ganti oli'), $this->taskPayload('Ganti filter')],
+        ])->assertRedirect();
+
+        $this->assertSame(2, AssetMaintenanceTask::count());
+        $this->assertSame(2, AssetService::where('type', AssetServiceType::MAINTENANCE_TASK)->count());
+    }
+
+    public function test_task_routes_read_the_tasks_list(): void {
+        $asset       = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+
+        $this->send('POST', route('assetMaintenances.tasks.store', $maintenance), AssetMaintenance::class, [
+            'asset_id' => $asset->id, 'tasks' => [$this->taskPayload('Ganti oli')],
+        ])->assertRedirect();
+        $task = $maintenance->tasks()->sole();
+
+        $this->send('PUT', route('assetMaintenances.tasks.update', $task), AssetMaintenance::class, [
+            'asset_id' => $asset->id, 'tasks' => [$this->taskPayload('Ganti filter')],
+        ])->assertRedirect();
+        $this->assertSame('Ganti filter', $task->fresh()->task_name);
+    }
+
+    public function test_task_link_opens_its_maintenance(): void {
+        $task = $this->maintenanceTask(Asset::factory()->create());
+
+        $this->send('GET', route('assetMaintenanceTasks.show', $task), AssetMaintenance::class)
+            ->assertRedirect(route('assetMaintenances.show', $task->asset_maintenance_id));
+    }
+
+    public function test_task_link_requires_read_permission(): void {
+        $task = $this->maintenanceTask(Asset::factory()->create());
+
+        $this->send('GET', route('assetMaintenanceTasks.show', $task), AssetMaintenance::class, [], ['select'])->assertForbidden();
+    }
+}

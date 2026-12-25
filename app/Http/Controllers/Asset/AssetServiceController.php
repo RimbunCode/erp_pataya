@@ -23,6 +23,7 @@ class AssetServiceController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, AssetService::class);
         $this->assetServiceService = app(AssetServiceService::class);
+        $this->service             = $this->assetServiceService;
     }
 
     public function index(Request $request) {
@@ -138,8 +139,8 @@ class AssetServiceController extends Controller {
         return match ($method) {
             'complete', 'storeActivity', 'updateActivity', 'billToRenter',
             'addActivityFile', 'removeActivityFile', 'startWork' => 'write',
-            'stockAvailability'                                  => 'read',
-            default                                              => parent::enforcePermission($method),
+            'stockAvailability' => 'read',
+            default             => parent::enforcePermission($method),
         };
     }
 

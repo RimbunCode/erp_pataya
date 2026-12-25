@@ -70,14 +70,23 @@ class AssetMaintenanceController extends Controller {
         return back();
     }
 
+    /** Tugas tidak punya halaman sendiri; tautan ke tugas (mis. dari Work Order) membuka maintenance induknya. */
+    public function showTask(AssetMaintenanceTask $task) {
+        return redirect()->route('assetMaintenances.show', $task->asset_maintenance_id);
+    }
+
     public function storeTask(AssetMaintenanceRequest $request, AssetMaintenance $assetMaintenance) {
-        $this->assetMaintenanceService->createTask($assetMaintenance, $request->validated());
+        DB::transaction(function () use ($request, $assetMaintenance) {
+            foreach ($request->validated('tasks') ?? [] as $taskData) {
+                $this->assetMaintenanceService->createTask($assetMaintenance, $taskData);
+            }
+        });
 
         return back();
     }
 
     public function updateTask(AssetMaintenanceRequest $request, AssetMaintenanceTask $task) {
-        $this->assetMaintenanceService->updateTask($task, $request->validated());
+        $this->assetMaintenanceService->updateTask($task, $request->validated('tasks.0') ?? []);
 
         return back();
     }
@@ -90,6 +99,7 @@ class AssetMaintenanceController extends Controller {
 
     protected function enforcePermission(string $method) {
         return match ($method) {
+            'showTask'    => 'read',
             'storeTask'   => 'create',
             'updateTask'  => 'write',
             'destroyTask' => 'delete',

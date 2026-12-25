@@ -50,7 +50,7 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 #### Acceptance Criteria
 
 1. THE AssetMaintenanceTask SHALL memiliki `asset_maintenance_id` (FK ke AssetMaintenance, parent), `task_name`, `maintenance_type`, `periodicity`, `next_due_date`, `last_completion_date` (nullable), `assign_to_id` (FK ke User, nullable), `certificate_required` (boolean), dan `description`.
-2. AssetMaintenanceTask SHALL TIDAK menggunakan trait `DataTable` — tidak memiliki route/controller/halaman index maupun show sendiri.
+2. AssetMaintenanceTask SHALL TIDAK menggunakan trait `DataTable` — tidak memiliki controller/halaman index maupun show sendiri. Route `assetMaintenanceTasks.show` hanya mengalihkan tautan tugas (mis. dari halaman Work Order) ke halaman AssetMaintenance induknya, dengan izin `read` AssetMaintenance (temuan QA GAPC-A11, 25 Desember 2026).
 3. THE AssetMaintenanceTask SHALL hanya dapat dibuat, diubah, atau dihapus melalui halaman show `AssetMaintenance` (nested form/table), bukan melalui endpoint mandiri.
 4. WHEN AssetMaintenanceTask baru dibuat oleh user, THE sistem SHALL langsung men-generate satu `AssetService` pertama dengan `type = maintenance_task`, tertaut ke AssetMaintenanceTask tersebut via `asset_maintenance_task_id`. Generate untuk siklus-siklus berikutnya terjadi event-driven saat AssetService sebelumnya selesai (lihat Requirement 6.3), BUKAN dari pengecekan `next_due_date` terjadwal (tidak ada scheduled command pada Spec 5).
 
@@ -65,7 +65,8 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 3. WHEN `type = repair`, THE AssetService SHALL memiliki `asset_id` (FK ke Asset, wajib, langsung — TIDAK melalui AssetMaintenance atau AssetMaintenanceTask) DAN field `failure_date` sebagai wajib, DAN field `asset_maintenance_task_id` SHALL bernilai null.
 4. WHEN `type = repair` DAN AssetService `submit()` dipanggil, THE sistem SHALL memvalidasi Asset terkait TIDAK berstatus `work_in_progress`, `capitalized`, `fully_depreciated`, `sold`, `scrapped`, atau `canceled` — jika salah satu status tersebut aktif, submit SHALL ditolak dengan error.
 5. WHEN `type = repair` DAN AssetService berhasil submit, THE sistem SHALL menjalankan approval chain normal (`checkApproval()`) DAN memanggil `Asset::setOutOfOrder()`.
-6. WHEN `type = maintenance_task` DAN AssetService `submit()` dipanggil (baik saat pertama kali digenerate dari AssetMaintenanceTask maupun saat siklus berikutnya digenerate otomatis), THE sistem SHALL melewati `checkApproval()`, langsung menetapkan status ke kondisi disetujui, DAN memanggil `Asset::setInMaintenance()`.
+6. WHEN `type = maintenance_task` DAN AssetService `submit()` dipanggil (baik saat pertama kali digenerate dari AssetMaintenanceTask maupun saat siklus berikutnya digenerate otomatis), THE sistem SHALL melewati `checkApproval()`, langsung menetapkan status ke kondisi disetujui, DAN memanggil `Asset::setInMaintenance()`. Bila Asset sudah `in_maintenance` (Asset itu punya tugas perawatan lain yang berjalan), statusnya tidak diubah lagi dan tugas berikutnya tetap tersimpan (temuan QA GAPC-A10, 25 Desember 2026).
+6a. WHEN AssetService dibatalkan, THE sistem SHALL memanggil `Asset::reactivate()`, lalu mengembalikan status `out_of_order` atau `in_maintenance` bila Asset itu masih punya AssetService lain yang berjalan (25 Desember 2026).
 7. IF `type = repair` DAN `capitalize_repair_cost = true` DAN AssetService dinyatakan selesai (lihat Requirement 6), THEN THE sistem SHALL menambahkan `total_repair_cost` ke `Asset.additional_asset_cost` DAN mengisi `Asset.increase_in_asset_life` jika disediakan.
 
 ### Requirement 5: AssetServiceActivity sebagai log kerja dan checklist

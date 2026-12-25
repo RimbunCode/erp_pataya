@@ -18,6 +18,7 @@ class AssetValueAdjustmentController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, AssetValueAdjustment::class);
         $this->assetValueAdjustmentService = app(AssetValueAdjustmentService::class);
+        $this->service                     = $this->assetValueAdjustmentService;
     }
 
     public function index(Request $request) {
