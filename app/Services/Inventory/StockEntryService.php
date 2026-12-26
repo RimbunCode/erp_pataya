@@ -15,6 +15,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Accounting\StockEntryPostingContextFactory;
 use App\Traits\HasDefaultDelete;
@@ -545,7 +546,7 @@ class StockEntryService implements SubmitableService {
                     'stock_queue'                => $stockSource->stock_queue,
                     'referenceable_type'         => StockEntry::class,
                     'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $stockEntry->date ?? now(),
                 ]);
             }
 
@@ -604,7 +605,7 @@ class StockEntryService implements SubmitableService {
                     'stock_queue'                => $stockTarget->stock_queue,
                     'referenceable_type'         => StockEntry::class,
                     'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $stockEntry->date ?? now(),
                 ]);
             }
         }
@@ -669,6 +670,10 @@ class StockEntryService implements SubmitableService {
         // Transaksi tertutup agar penolakan penjaga periode (saat status diubah) membatalkan semuanya, bukan meninggalkan transaksi terbuka.
         DB::transaction(function () use ($stockEntry): void {
             ApprovalInstance::lockForDocument($stockEntry);
+            // Transfer tidak punya jurnal, jadi penjaga pada hook pembatalan jurnal tidak pernah memeriksanya.
+            if (\in_array(FormStatus::COMPLETED, (array) $stockEntry->status, true)) {
+                app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($stockEntry->date ?? now()));
+            }
             $stockEntry->update([
                 'status' => [
                     FormStatus::CANCELED,

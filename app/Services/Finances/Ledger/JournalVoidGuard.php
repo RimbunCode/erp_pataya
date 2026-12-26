@@ -6,6 +6,7 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,6 +25,16 @@ final class JournalVoidGuard {
         private readonly FiscalPeriodService $periods,
         private readonly TaxPeriodLockService $taxLock,
     ) {}
+
+    /**
+     * Pembatalan dokumen stok, dengan atau tanpa jurnal (mis. transfer), memakai aturan yang sama: periode hard closed dan
+     * tahun tertutup menolak, soft closed tidak (keputusan pemilik produk 26 Desember 2026, no. 8 dan 22).
+     *
+     * @throws ValidationException pada kolom `status`
+     */
+    public function assertDocumentMayBeCanceled(CarbonInterface $bookingDate): void {
+        $this->assertMayVoid([['date' => $bookingDate, 'period_id' => null, 'account_ids' => []]]);
+    }
 
     /**
      * @param  iterable<int, array{date: mixed, period_id: string|null, account_ids: list<string>}>  $journals  jurnal yang akan di-void
