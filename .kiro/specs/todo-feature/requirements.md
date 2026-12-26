@@ -90,9 +90,12 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 
 #### Acceptance Criteria
 
-1. THE modul ToDo standalone SHALL dapat diakses (create, read, update, delete) oleh semua pengguna yang sudah login, terlepas dari role/permission yang di-assign kepadanya — TIDAK ada aksi yang mengembalikan 403 karena kurang permission pada model ToDo.
+1. THE modul ToDo standalone SHALL dapat diakses (create, read, update, delete) oleh semua pengguna yang sudah login, terlepas dari role/permission yang di-assign kepadanya — dengan dua batas:
+   - mengubah, menghapus, dan melepas lampiran, tag, atau penerima hanya boleh dilakukan penerima tugas, pemberi tugas, atau pemegang izin ToDo yang sesuai (selain itu 403);
+   - ToDo pada dokumen ber-cabang mengikuti cabang dokumennya (kriteria 4).
 2. THE aksi assign/unassign via sidebar SHALL tetap mensyaratkan permission `read` terhadap dokumen target (bukan terhadap ToDo itu sendiri) — permission dokumen yang di-assign tetap dihormati.
 3. Keterbukaan akses pada Requirement ini SHALL berlaku untuk aksi CRUD (403 gate), TERPISAH dari pembatasan baris data yang ditampilkan di halaman list — lihat Requirement 8 untuk visibility scoping baris data.
+4. THE ToDo yang merujuk dokumen ber-cabang SHALL mengikuti Aturan Cabang dokumen itu, juga bagi penerima tugasnya: rincian dokumen cabang lain yang boleh dipakai pengguna meminta konfirmasi pindah cabang; rincian di luar jangkauan dan semua aksi ubah, hapus, komentar, tag, dan lampiran dijawab 404. ToDo tidak bisa dibuat pada atau dipindahkan ke dokumen cabang lain. ToDo tanpa dokumen, atau pada dokumen tanpa cabang, tidak dibatasi.
 
 ### Requirement 7: Konsistensi tampilan status dan prioritas
 
@@ -112,6 +115,15 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 
 1. WHEN pengguna TIDAK memiliki permission `select` (atau setara "lihat semua") pada model ToDo, THE halaman list ToDo (`/todos`) SHALL hanya menampilkan record yang `allocated_to_type` = `user` dengan `allocated_to_id` = ID pengguna tersebut, ATAU `allocated_to_type` = `role` dengan `allocated_to_id` termasuk salah satu role yang dimiliki pengguna tersebut.
 2. WHEN pengguna MEMILIKI permission `select` pada model ToDo, THE halaman list ToDo SHALL menampilkan seluruh record ToDo tanpa pembatasan tambahan berdasarkan assignee.
+   Pada AC 1 dan AC 2, ToDo pada dokumen cabang lain tidak tampil (`CommandBranchScope::constrainMorphed`, sama dengan log aktivitas).
 3. Pembatasan pada AC 1 SHALL diterapkan sebagai scoping query di backend (bukan filter yang bisa di-toggle dari UI oleh pengguna) — pengguna tanpa permission tidak diberi opsi "lihat semua" di antarmuka.
 4. Pembatasan visibility ini SHALL TIDAK menyebabkan halaman `/todos` mengembalikan 403 — pengguna tanpa permission tetap bisa mengakses halaman, hanya datanya yang dibatasi (lihat Requirement 6 AC 3 untuk pemisahan konsep ini dari gate akses/403).
 5. Widget "Assigned To" di sidebar (Requirement 1) SHALL TIDAK terpengaruh oleh Requirement ini — widget tersebut selalu menampilkan seluruh assignee aktif dari dokumen yang sedang dibuka, terlepas dari permission pengguna terhadap modul ToDo (gate-nya tetap permission `read` ke dokumen target, sesuai Requirement 1 AC 10).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 28 | ToDo pada dokumen mengikuti cabang dokumennya (Requirement 6.1, 6.4, dan 8.2 diubah). | Dokumennya 404 bagi pengguna itu, tetapi ToDo-nya masih bisa dibaca, diubah, dan dihapus | W9B-A1 | Selesai 26 Desember 2026 |
