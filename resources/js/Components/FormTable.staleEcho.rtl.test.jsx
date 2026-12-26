@@ -105,6 +105,7 @@ describe("FormTable: gema induk yang basi (temuan QA W15-1)", () => {
     expect(note()).toHaveValue("impor");
   });
 
+  // Disengaja: induk boleh memperbarui `value` belakangan (debounce), jadi tabel tidak menyimpulkan penolakan.
   it("induk yang belum memperbarui value tidak mengembalikan ketikan", async () => {
     const user = userEvent.setup();
     render(

@@ -844,6 +844,7 @@ export default memo(
         pendingAnimationFrameRef.current = null;
         if (!onValueChange) {
           pendingParentUpdateRef.current = null;
+          setSeenVersion(sentVersionRef.current);
           return;
         }
         const pendingUpdate = pendingParentUpdateRef.current;

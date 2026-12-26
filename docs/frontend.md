@@ -379,7 +379,7 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 > Child otomatis menerima `readOnly = props.readOnly \|\| FormPage.disabled` — tidak perlu pasang manual untuk mengikuti mode dokumen.
 
 ### FormTable
-**File:** `resources/js/Components/FormTable.jsx` (~59KB). Editable table baris item: drag reorder, dialog row (`form`), kolom konfigurasi, kalkulasi (`mapItem`), data tambahan (`additionalData`/`asyncAdditionalData`). Ketikan dikirim ke induk lewat transition; selama kiriman terakhir belum sampai, `value` dari induk diabaikan supaya versi lama tidak menimpa ketikan baru.
+**File:** `resources/js/Components/FormTable.jsx` (~59KB). Editable table baris item: drag reorder, dialog row (`form`), kolom konfigurasi, kalkulasi (`mapItem`), data tambahan (`additionalData`/`asyncAdditionalData`). Ketikan dikirim ke induk lewat transition; selama kiriman terakhir belum sampai, `value` dari induk ditunda supaya versi lama tidak menimpa ketikan baru. Sesudahnya tabel mengikuti induk hanya bila referensi `value` berubah.
 
 **Props utama:**
 
