@@ -102,6 +102,22 @@ class AssetServiceLinkModelSearchTest extends TestCase {
         // Faktur valas: memakai kurs faktur, bukan jumlah mata uang dokumen.
         $this->assertEquals(30000000, $row['acquisition_cost']);
         $this->assertArrayNotHasKey('acquisition_cost', $this->search(PurchaseInvoiceItem::class)[0]);
+
+        // Dihitung dalam satu batch: jumlah query tidak naik bersama jumlah baris.
+        $queries = function () use (&$rows): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $rows = $this->search(PurchaseInvoiceItem::class, ['item.item', 'purchaseInvoice'], ['basic_amount', 'acquisition_cost']);
+
+            return count(DB::getQueryLog());
+        };
+        $queries();
+        $one = $queries();
+        foreach ([1, 2, 3] as $i) {
+            PurchaseInvoiceItem::create(['purchase_invoice_id' => $invoice->id, 'item_id' => $variant->id, 'quantity' => 2, 'rate' => 1000]);
+        }
+        $this->assertLessThanOrEqual($one, $queries());
+        $this->assertSame([30000000, 30000000, 30000000, 30000000], array_map(fn ($value) => (int) $value, array_column($rows, 'acquisition_cost')));
     }
 
     #[Test]

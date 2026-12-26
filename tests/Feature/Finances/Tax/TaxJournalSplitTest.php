@@ -359,6 +359,20 @@ class TaxJournalSplitTest extends TestCase {
         $this->assertEqualsWithDelta(13_320_000, app(PurchaseItemAcquisitionCost::class)->of($invoice->items()->firstOrFail()), 0.01);
     }
 
+    public function test_batched_acquisition_costs_across_invoices_match_the_single_ones(): void {
+        app(SettingsService::class)->updateInternal(FinanceSetting::class, ['company_is_pkp' => true]);
+        $tax = $this->ppn();
+        $this->setCutover('today');
+        $items = collect(range(1, 4))->map(fn () => $this->purchaseInvoice([['tax' => $tax, 'rate' => 12_000_000], ['tax' => $tax, 'rate' => 6_000_000]], ['date' => now()])->items()->get())->flatten();
+
+        $costs = app(PurchaseItemAcquisitionCost::class)->ofMany(PurchaseInvoiceItem::query()->with(['purchaseInvoice', 'taxLines'])->findMany($items->pluck('id')->all()));
+
+        foreach ($items as $item) {
+            $this->assertEqualsWithDelta(app(PurchaseItemAcquisitionCost::class)->of($item->fresh()), $costs[$item->id], 0.01);
+        }
+        $this->assertEqualsWithDelta(72_000_000, array_sum($costs), 0.01);
+    }
+
     public function test_before_the_cutover_the_legacy_form_is_kept(): void {
         $this->setCutover(now()->addDays(10)->toDateString());
         $tax     = $this->ppn();

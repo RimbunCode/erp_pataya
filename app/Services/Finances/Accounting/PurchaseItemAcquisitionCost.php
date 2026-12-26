@@ -18,17 +18,62 @@ final class PurchaseItemAcquisitionCost {
     ) {}
 
     public function of(PurchaseInvoiceItem $item): float {
-        $invoice = $item->purchaseInvoice;
-        $amount  = (float) $item->amount;
+        return $this->ofMany([$item])[(string) $item->getKey()];
+    }
 
-        // Bentuk jurnal faktur itu sendiri yang menentukan bila sudah terbit; bila belum, tanggal pembukuan jurnalnya.
-        $bookingDate = app(FiscalPeriodService::class)->bookingDate($invoice?->date ?? now());
-        if ($invoice !== null && $this->taxSplit->isActiveForDocument(PostingDocumentType::PurchaseInvoice, $bookingDate, $invoice->getMorphClass(), (string) $invoice->getKey())) {
-            foreach ($this->taxComponents->build([$item], true, $this->taxSplit->companyIsPkp()) as $component) {
-                $amount -= $component->isSplittable(true) ? $component->amount : 0.0;
+    /**
+     * Data per faktur (bentuk jurnal, kurs, status PKP) dibaca sekali per panggilan, tidak disimpan antar-panggilan:
+     * status posting dapat berubah dalam satu request.
+     *
+     * @param  iterable<int, PurchaseInvoiceItem>  $items
+     * @return array<string, float> id baris => nilai perolehan
+     */
+    public function ofMany(iterable $items): array {
+        $items    = collect($items);
+        $invoices = [];
+        $scalers  = [];
+        foreach ($items as $item) {
+            $key = (string) $item->purchase_invoice_id;
+            if (isset($invoices[$key])) {
+                continue;
+            }
+            $invoice = $item->purchaseInvoice;
+            // Bentuk jurnal faktur itu sendiri yang menentukan bila sudah terbit; bila belum, tanggal pembukuan jurnalnya.
+            $split = $invoice !== null && $this->taxSplit->isActiveForDocument(
+                PostingDocumentType::PurchaseInvoice,
+                app(FiscalPeriodService::class)->bookingDate($invoice->date ?? now()),
+                $invoice->getMorphClass(),
+                (string) $invoice->getKey(),
+            );
+            $fx = null;
+            if ($invoice !== null) {
+                $rateKey = "{$invoice->currency_code}|{$invoice->exchange_rate}";
+                $fx      = \array_key_exists($rateKey, $scalers) ? $scalers[$rateKey] : ($scalers[$rateKey] = DocumentFxScaler::fromDocument($invoice));
+            }
+            $invoices[$key] = [$split, $fx];
+        }
+
+        // Komponen pajak seluruh baris dibangun sekali; bagian tiap baris dibaca dari `lineShares`.
+        $splitItems = $items->filter(fn (PurchaseInvoiceItem $item) => $invoices[(string) $item->purchase_invoice_id][0]);
+        $deductions = [];
+        if ($splitItems->isNotEmpty()) {
+            foreach ($this->taxComponents->build($splitItems, true, $this->taxSplit->companyIsPkp()) as $component) {
+                if ($component->isSplittable(true)) {
+                    foreach ($component->lineShares as $id => $share) {
+                        $deductions[$id] = ($deductions[$id] ?? 0.0) + $share;
+                    }
+                }
             }
         }
 
-        return $item->toBaseAmount(round($amount, 6), $invoice);
+        $costs = [];
+        foreach ($items as $item) {
+            $id         = (string) $item->getKey();
+            $fx         = $invoices[(string) $item->purchase_invoice_id][1];
+            $amount     = round((float) $item->amount - ($deductions[$id] ?? 0.0), 6);
+            $costs[$id] = $fx === null ? $amount : $fx->base($amount);
+        }
+
+        return $costs;
     }
 }
