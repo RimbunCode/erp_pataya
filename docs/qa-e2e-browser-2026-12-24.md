@@ -378,7 +378,7 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 - Rincian approval, template surel, template filter, dan kartu stok lulus tata letaknya di lima ukuran layar.
 - Aksesibilitas: banyak tombol ikon tanpa nama dan input tanpa label (UIX-13, STK-75, REP-6), dan kontras teks abu-abu di bawah 4,5:1 (UIX-10).
 - PDF: karakter Ω, huruf Asia Timur, dan emoji hilang atau menjadi "?" (W5D-2, W5D-18). `wkhtmltopdf` yang sudah terpasang pun tidak pernah terpakai karena argumen ukuran salah tulis (V-03), jadi semua PDF dibuat `dompdf`.
-- Firefox 162 dan WebKit 27.2 (mesin Safari): 220 alamat dibuka di Firefox 1280, WebKit 1280, dan WebKit ukuran iPhone 15. Tidak ada galat yang khusus satu mesin dan tidak ada halaman yang meluap ke samping; format angka dan tanggal sama. W5D-43 dan W5D-44 ditemukan di Firefox dan juga muncul di Chromium. Dua cacat yang jarang muncul di Chromium sering terjadi di WebKit: W15-1 (✓) dan W15-2 (✓), keduanya sudah diperbaiki.
+- Firefox 162 dan WebKit 27.2 (mesin Safari): 220 alamat dibuka di Firefox 1280, WebKit 1280, dan WebKit ukuran iPhone 15. Tidak ada galat yang khusus satu mesin dan tidak ada halaman yang meluap ke samping; format angka dan tanggal sama. W5D-43 dan W5D-44 ditemukan di Firefox; penyebabnya di kode bersama, jadi diduga sama di mesin lain, tetapi belum diulang di sana. Dua cacat yang jarang muncul di Chromium sering terjadi di WebKit: W15-1 (✓) dan W15-2 (✓), keduanya sudah diperbaiki.
 - Ponsel: isian teks berhuruf 12px, jadi Safari iOS akan memperbesar halaman setiap kali isian disentuh (W15-4). Ekor huruf g dan p pada label terpotong (W15-7).
 - Kinerja: halaman login memuat 245 berkas JS, 4,9 MB (REP-10). Setiap perpindahan halaman mengirim ulang daftar semua rute, 157 dari 206 KB (W15-5).
 - Beban ringan: 720 permintaan baca pada sembilan halaman, sampai delapan bersamaan, tanpa galat. Waktu tengah 0,3 sampai 0,5 detik untuk satu pengguna dan 1,1 sampai 2,2 detik untuk delapan. Server uji hanya 4 proses di mesin 2 core yang dipakai bersama, jadi angka ini tidak mewakili produksi.
@@ -454,6 +454,10 @@ FIN-19 (severity 1) juga menunggu keputusan.
 - Trial Balance, Neraca, Laba Rugi, dan Arus Kas cocok dengan buku besar.
 - Penyusutan garis lurus dan saldo menurun ganda dengan parameter wajar.
 - Pembatasan percobaan login, undangan pengguna, penolakan berkas berbahaya, izin halaman per peran, dan penolakan tab basi (409).
+- Menu Reports di tujuh desk sama dengan tabel di spec `modul-laporan` 17.5. Pengguna sales dan gudang hanya melihat laporan yang boleh mereka buka, tanpa grup kosong. Alamat laporan dari desk yang tidak memuatnya berpindah ke desk default.
+- Persentase pada Number Card (nilai, arah, dan warna) cocok dengan database, kecuali perubahan 0% yang tampil sebagai kenaikan (W13-15).
+- Alur lengkap di WebKit ukuran iPhone 15 (sentuhan), WebKit 1280, dan Firefox 1280: Purchase Request dan Sales Order diisi, ditolak bila kosong, lalu disimpan. Nilainya sama dengan database (12,5 x 123.456,75 + PPN 11% = 1.712.962,41).
+- Di WebKit ukuran iPhone juga: menu samping, pencarian, daftar ke rincian dan kembali, pengajuan yang ditolak karena stok kurang, lampiran PDF, komentar dengan huruf é ñ 日本, halaman cetak, pemilih tanggal laporan, mode gelap, serta keluar lalu tombol Back.
 - Pemeriksaan akhir (`finance:reconcile-*`):
 
 | Pemeriksaan | `main` | `iso` |
@@ -480,8 +484,6 @@ Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `
 | Aset tidak kembali Active sesudah perawatan (W5C-A2) | Sesuai syarat rinci spec; lihat keputusan 20 |
 | Format angka mata uang tidak dipakai di mana pun (W5D-24) | Keliru: disalin ke format bawaan saat mata uang bawaan diganti. Yang benar hanya isiannya menerima teks bebas |
 | Klik Simpan pertama tidak mengirim (SAL-23) | Tidak terulang di form yang sama; diturunkan ke 1 |
-- Menu Reports di tujuh desk sama dengan tabel di spec `modul-laporan` 17.5. Pengguna sales dan gudang hanya melihat laporan yang boleh mereka buka, tanpa grup kosong. Alamat laporan dari desk yang tidak memuatnya berpindah ke desk default.
-- Persentase pada Number Card (nilai, arah, dan warna) cocok dengan database, kecuali perubahan 0% yang tampil sebagai kenaikan (W13-15).
 
 ## 9. Yang tidak diuji
 
@@ -530,6 +532,7 @@ Sebaiknya setiap akar di bagian 3 mendapat test sebelum diperbaiki. Test otomati
 ## 11. Sisa data uji
 
 - Database `erp` dan `erp_test` berisi data uji. Isi lama ada di `/home/dev/projects/.qa-e2e-2026-12-24/backup-*-sebelum-reset.sql.gz`.
+- Dari uji Safari dan Firefox, di `erp_test`: Purchase Request DRAFT/0076 sampai DRAFT/0080, Sales Order DRAFT/0119 sampai DRAFT/0121, serta satu lampiran PDF dan komentar pada DRAFT/0119.
 - Langkah ulang, bukti, dan cakupan rinci setiap temuan ada di `/home/dev/projects/.qa-e2e-2026-12-24/notes/`, di luar repo. Ringkasan bukti severity 3 dan 4 ada di `rincian-sev-3-4.md` pada folder yang sama.
 
 ## Lampiran: semua temuan
