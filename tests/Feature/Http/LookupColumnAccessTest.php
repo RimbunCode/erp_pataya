@@ -138,6 +138,19 @@ class LookupColumnAccessTest extends TestCase {
         $this->assertSame([], $find('PSN/PO-9999/26'));
     }
 
+    public function test_search_handles_accented_names_and_translated_labels_of_several_words(): void {
+        DB::table('countries')->insert(\array_map(fn (array $row) => [...$row, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()], [
+            ['code' => 'C1', 'name' => 'Café-Barat'], ['code' => 'C2', 'name' => 'Caf Barat'],
+        ]));
+        $find = fn (array $body) => \collect($this->actingWith()
+            ->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], ...$body])
+            ->assertOk()->json('data'))->pluck('name')->all();
+
+        $this->assertSame(['Café-Barat'], $find(['search' => 'Café-Barat']));
+        $label = ['translate' => ['code' => ['C2' => 'Belum Dibayar', 'ID' => 'Sudah Dibayar']]];
+        $this->assertSame(['Caf Barat'], $find(['search' => 'belum dibayar', ...$label]));
+    }
+
     /**
      * Rahasia yang tersimpan sebagai nilai baris (`preferences`) disembunyikan global scope `Preference`; endpoint lookup
      * dan `joins` tidak boleh melewatinya.

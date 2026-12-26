@@ -87,7 +87,7 @@ Mesin grup (BE `GroupLevels`, `GroupLevelResolver`, `GroupPath`, `GroupNodeQuery
 3. IF request membawa `joins` bersama `group`, THEN THE endpoint SHALL mengabaikan `group` (jalur flat) (Asumsi A4).
 4. WHEN tidak ada `group`/`groupPath`, THE `__invoke` SHALL berperilaku byte-identik dengan sebelumnya, kecuali aturan `search` pada butir 6.
 5. THE `cacheMode` SHALL TIDAK memakai jalur grup server: payload cache mode SHALL tidak berubah dan grup dihitung di client (Requirement 8.8–8.9).
-6. WHEN `search` berisi beberapa kata atau tanda baca, THE `__invoke` SHALL memecahnya menjadi deretan huruf dan angka, dan hanya mengembalikan record yang cocok dengan SEMUA pecahan (tiap pecahan boleh cocok di kolom atau relasi mana pun yang dicari). Diputuskan pemilik produk 26 Desember 2026 (GAPA-501): pecahan dulu digabung dengan OR, sehingga mencari nomor lengkap seperti `PSN/PO-0099/26` menampilkan semua dokumen.
+6. WHEN `search` berisi beberapa kata atau tanda baca, THE `__invoke` SHALL memecahnya menjadi deretan huruf dan angka, dan hanya mengembalikan record yang cocok dengan SEMUA pecahan (tiap pecahan boleh cocok di kolom atau relasi mana pun yang dicari). Model dengan `scopeLinkModel` sendiri memakai aturannya sendiri. Diputuskan pemilik produk 26 Desember 2026 (GAPA-501): pecahan dulu digabung dengan OR, sehingga mencari nomor lengkap seperti `PSN/PO-0099/26` menampilkan semua dokumen.
 
 ### Requirement 6: Advance Search Dialog menampilkan grouping
 

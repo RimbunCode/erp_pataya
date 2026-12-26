@@ -6,6 +6,7 @@ use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Core\Branch;
 use App\Models\Inventory\Item;
+use App\Models\Inventory\ItemBarcode;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\Customer;
 use App\Models\Sales\InternalOrder;
@@ -132,6 +133,19 @@ class LinkModelFixedAssetFilterTest extends TestCase {
             [$items['asset']->id],
             $this->lookupIds(SalesOrderItem::class, [], 'Forklift searchable asset'),
         );
+    }
+
+    /** GAPA-501: tiap pecahan boleh cocok di kolom sendiri atau relasi, tetapi semuanya wajib cocok. */
+    #[Test]
+    public function search_terms_may_match_across_columns_and_relations_but_all_must_match(): void {
+        $other    = ItemVariant::factory()->create(['item_id' => $this->regularVariant->item_id, 'code' => 'CBL-Biru']);
+        $barcodes = \collect([[$this->regularVariant, '8991'], [$this->regularVariant, '7772'], [$other, '8993']])
+            ->map(fn (array $row) => ItemBarcode::create(['item_variant_id' => $row[0]->id, 'barcode' => $row[1]])->id);
+        $this->regularVariant->update(['code' => 'KBL-Merah']);
+
+        $this->assertSame([$barcodes[0]], $this->lookupIds(ItemBarcode::class, [], '899 KBL-Merah'));
+        $this->assertSame([$barcodes[0]], $this->lookupIds(ItemBarcode::class, [], 'Merah 899'));
+        $this->assertSame([], $this->lookupIds(ItemBarcode::class, [], '777 CBL-Biru'));
     }
 
     #[Test]
