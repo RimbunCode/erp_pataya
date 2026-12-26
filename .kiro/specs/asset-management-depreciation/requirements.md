@@ -15,7 +15,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 - **Depreciation Schedule**: rangkaian baris (`AssetDepreciationSchedule`) yang merepresentasikan proyeksi jumlah depresiasi per periode ke depan untuk 1 Asset, digenerate sekali saat Asset disetujui.
 - **Posting**: proses membuat pasangan entri `GeneralLedger` (debit + credit) yang saling seimbang untuk 1 transaksi akuntansi.
-- **Write-off**: jurnal penghapusan sisa nilai buku Asset (Accumulated Depreciation vs Fixed Asset account) saat Asset di-scrap sebelum masa depresiasi selesai.
+- **Write-off**: jurnal penghapusan harga perolehan Asset (Accumulated Depreciation dan rugi pelepasan vs Fixed Asset account) saat Asset di-scrap sebelum masa depresiasi selesai.
 - **Nilai buku (book value)**: `total_asset_cost - accumulated_depreciation_amount` pada suatu titik waktu.
 - **Salvage value**: `expected_value_after_useful_life` — nilai sisa minimum yang tidak boleh dilewati oleh akumulasi depresiasi.
 - **AssetCategoryAccount**: child table `AssetCategory` (sudah ada dari Spec 1) yang menyimpan akun GL per branch, termasuk `accumulated_depreciation_account_id` dan `depreciation_expense_account_id`.
@@ -70,10 +70,10 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 #### Acceptance Criteria
 
 1. WHEN `Asset::scrap()` dipanggil AND terdapat baris `AssetDepreciationSchedule` dengan `posted = false`, THE system SHALL membatalkan (menghapus atau menandai canceled) seluruh baris tersebut.
-2. WHEN `Asset::scrap()` dipanggil AND `is_depreciable === true` AND sisa nilai buku > 0, THE system SHALL memposting 1 pasang jurnal write-off (debit akun rugi pelepasan aset, credit `fixedAssetAccount`) sebesar sisa nilai buku (diubah 26 Desember 2026, keputusan 11; kode belum diubah).
+2. WHEN `Asset::scrap()` dipanggil AND `is_depreciable === true` AND sisa nilai buku > 0, THE system SHALL memposting 1 jurnal write-off: debit `accumulatedDepreciationAccount` sebesar akumulasi penyusutan, debit `gainLossDisposalAccount` sebesar sisa nilai buku, credit `fixedAssetAccount` sebesar harga perolehan; untuk aset yang sebagian sudah terjual, ketiganya dihitung menurut porsi yang belum terjual (diubah 26 Desember 2026, keputusan 11).
 3. THE system SHALL menyimpan referensi jurnal write-off ke `Asset.journal_entry_for_scrap_id`.
 4. IF `is_depreciable === false` ATAU sisa nilai buku = 0, THEN THE system SHALL TIDAK memposting jurnal write-off apapun.
-5. IF akun kategori untuk cabang Asset belum lengkap (scrap: akun aset tetap dan akumulasi penyusutan, hanya bila jurnal write-off akan dibuat; Value Adjustment dengan selisih bukan nol: akun aset tetap, saat submit dan saat approve), THEN THE system SHALL menolak aksi sebelum status berubah dengan pesan validasi yang menyebut kategori dan cabang (23 Desember 2026, temuan QA V-08). Penyusutan terjadwal tetap mengikuti Requirement 3.4.
+5. IF akun kategori untuk cabang Asset belum lengkap (scrap: akun aset tetap, akumulasi penyusutan, dan laba rugi pelepasan, hanya bila jurnal write-off akan dibuat; Value Adjustment dengan selisih bukan nol: akun aset tetap, saat submit dan saat approve), THEN THE system SHALL menolak aksi sebelum status berubah dengan pesan validasi yang menyebut kategori dan cabang (23 Desember 2026, temuan QA V-08). Penyusutan terjadwal tetap mengikuti Requirement 3.4.
 
 ### Requirement 5: Asset Value Adjustment (Revaluasi Manual)
 
@@ -111,6 +111,6 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 11 | Write-off saat scrap membebankan sisa nilai buku ke akun rugi (Requirement 4.2 diubah). | Jurnal lama tidak mencatat rugi, padahal tujuan Requirement 4 tidak menyisakan nilai buku | AST-36 | Kode belum diubah |
+| 11 | Write-off saat scrap membebankan sisa nilai buku ke akun rugi (Requirement 4.2 diubah). | Jurnal lama tidak mencatat rugi, padahal tujuan Requirement 4 tidak menyisakan nilai buku | AST-36 | Selesai 26 Desember 2026 |
 | 23 | Penambahan umur aset dan biaya perbaikan yang dikapitalisasi menghitung ulang jadwal penyusutan yang belum diposting. | Tersimpan di aset tetapi tidak berpengaruh | W5C-A11 | Kode belum diubah |
 | 29 | Asset Value Adjustment menghitung ulang sisa jadwal penyusutan dari nilai buku baru (Requirement 5.3 diubah). | Jadwal lama tidak lagi sama dengan nilai buku | W10A-8 | Kode belum diubah |

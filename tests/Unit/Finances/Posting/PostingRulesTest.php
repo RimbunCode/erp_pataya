@@ -283,13 +283,15 @@ class PostingRulesTest extends TestCase {
         $this->assertSame([], $this->build($this->ctx(PostingDocumentType::AssetDepreciation, ['depreciation_amount' => 0])));
     }
 
-    public function test_asset_scrap_write_off_has_no_gain_loss_line(): void {
-        $drafts = $this->build($this->ctx(PostingDocumentType::AssetScrap, ['write_off_amount' => 900], ['is_depreciable' => true]));
+    public function test_asset_scrap_removes_the_asset_and_charges_the_book_value_as_a_loss(): void {
+        $scrap  = fn (float $accumulated, bool $depreciable = true) => $this->build($this->ctx(PostingDocumentType::AssetScrap, ['cost' => 1000, 'accumulated_depreciation' => $accumulated], ['is_depreciable' => $depreciable]));
+        $drafts = $scrap(400);
         $this->assertSame('write_off', $drafts[0]->purpose);
-        $this->assertSame(['debit:accumulated_depreciation:900', 'credit:fixed_asset:900'], $this->shape($drafts[0]));
+        $this->assertSame(['debit:accumulated_depreciation:400', 'debit:gain_loss_disposal:600', 'credit:fixed_asset:1000'], $this->shape($drafts[0]));
 
-        $this->assertSame([], $this->build($this->ctx(PostingDocumentType::AssetScrap, ['write_off_amount' => 0], ['is_depreciable' => true])));
-        $this->assertSame([], $this->build($this->ctx(PostingDocumentType::AssetScrap, ['write_off_amount' => 900], ['is_depreciable' => false])));
+        $this->assertSame(['debit:gain_loss_disposal:1000', 'credit:fixed_asset:1000'], $this->shape($scrap(0)[0]), 'Belum pernah disusutkan.');
+        $this->assertSame([], $scrap(1000), 'Nilai buku nol: tanpa jurnal (Requirement 4.4).');
+        $this->assertSame([], $scrap(400, false));
     }
 
     public function test_asset_value_adjustment_swaps_sides_on_decrease(): void {

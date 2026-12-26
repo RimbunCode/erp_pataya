@@ -82,7 +82,11 @@ class AssetCategoryAccountGuardTest extends TestCase {
         $this->assertRejectedNamingCategory($asset, fn () => $asset->scrap());
         $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
 
+        // Akun laba rugi pelepasan belum diisi: nilai buku yang dihapus dibebankan ke sana.
         $row->update(['accumulated_depreciation_account_id' => $this->account()]);
+        $this->assertRejectedNamingCategory($asset, fn () => $asset->fresh()->scrap());
+
+        $row->update(['gain_loss_disposal_account_id' => $this->account()]);
         $asset->fresh()->scrap();
 
         $this->assertContains(FormStatus::SCRAPPED, $asset->fresh()->status);

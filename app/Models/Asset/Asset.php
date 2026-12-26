@@ -356,7 +356,7 @@ class Asset extends Model {
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
-            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id');
+            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id', 'gain_loss_disposal_account_id');
         }
 
         DB::transaction(function () use ($disposalDay) {

@@ -53,16 +53,25 @@ final class AssetPostingContextFactory {
         );
     }
 
+    /**
+     * Penghapusan aset: `cost` = harga perolehan dan `accumulated_depreciation` = harga perolehan dikurangi nilai buku, keduanya
+     * sebanding dengan qty yang belum terjual (bagian yang terjual dikeluarkan jurnal pelepasan Sales Invoice-nya sendiri).
+     */
     public function scrap(Asset $asset, AssetCategoryAccount $accounts, float $writeOffAmount, CarbonInterface $transactionDate): PostingContext {
+        $quantity    = (float) $asset->asset_quantity;
+        $share       = $quantity > 0 ? max(0.0, 1 - (float) $asset->sold_quantity / $quantity) : 1.0;
+        $cost        = round((float) $asset->total_asset_cost * $share, 2);
+        $accumulated = round($cost - $writeOffAmount * $share, 2);
+
         return new PostingContext(
             documentType: PostingDocumentType::AssetScrap,
             sourceType: $asset->getMorphClass(),
             sourceId: (string) $asset->getKey(),
             transactionDate: $transactionDate,
             branchId: $this->branch($asset, $transactionDate),
-            amounts: ['write_off_amount' => $writeOffAmount],
+            amounts: ['cost' => $cost, 'accumulated_depreciation' => $accumulated],
             flags: ['is_depreciable' => true], // event scrap hanya dipicu untuk aset yang dapat disusutkan
-            masterAccounts: $this->masters($accounts, ['accumulated_depreciation', 'fixed_asset']),
+            masterAccounts: $this->masters($accounts, ['accumulated_depreciation', 'fixed_asset', 'gain_loss_disposal']),
         );
     }
 
