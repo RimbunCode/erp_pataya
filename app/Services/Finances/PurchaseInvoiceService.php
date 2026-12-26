@@ -515,7 +515,7 @@ class PurchaseInvoiceService implements SubmitableService {
                         $isAlreadyReceived = $poItem->received_quantity > 0;
 
                         if ($isAlreadyReceived) {
-                            $lineStockGL = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice);
+                            $lineStockGL = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice, (float) ($item->conversion_factor ?: 1));
                         }
                         // ALUR-2: Receipt belum ada → tidak ada SLE pending, skip (nilai 0 dicatat)
                     } elseif ($item->purchase_receipt_item_id) {
@@ -783,7 +783,7 @@ class PurchaseInvoiceService implements SubmitableService {
      * Pecah SLE jika qty invoice < qty SLE, isi change_in_stock_value dan valuation_rate.
      * Return total nilai untuk GL Stock/SRNB.
      */
-    private function updatePendingSLEs($poItem, PurchaseOrder $purchaseOrder, float $qty, float $rate, PurchaseInvoice $purchaseInvoice): float {
+    private function updatePendingSLEs($poItem, PurchaseOrder $purchaseOrder, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, float $invoiceFactor): float {
         // Barang non-stok (aset tetap, jasa) tidak punya nilai persediaan: biayanya didebit jurnal `expense` lewat aturan akun.
         if ($poItem->item?->is_stock_item === false) {
             return 0.0;
@@ -822,19 +822,32 @@ class PurchaseInvoiceService implements SubmitableService {
 
         // Sisa porsi yang boleh dinilai per (receipt, item): null = tanpa batas (baris
         // normal); baris pengganti dibatasi `replaced_quantity` (selebihnya tetap pending).
+        // Kartu stok bersatuan stok; faktur dan `billed_quantity` bersatuan dokumen. `received_quantity` sudah satuan stok.
+        $defaultUom  = $poItem->item?->defaultUom;
+        $stockFactor = (float) ($defaultUom?->conversion_factor ?: 1);
+        $fresh       = $poItem->fresh();
+        $orderFactor = (float) ($fresh->conversion_factor ?: 1);
+        // PO Item yang digantikan barang lain tidak dikonversi: `replaced_quantity` dan `received_quantity`-nya bersatuan
+        // PO, sama dengan sisi penerimaan.
+        if (PurchaseReceiptItem::where('replaces_purchase_order_item_id', $poItem->id)->exists()) {
+            $invoiceFactor = $orderFactor = $stockFactor = 1.0;
+        }
+        $billed = (float) $fresh->billed_quantity * $orderFactor / $stockFactor;
+
         return $this->valuePendingSLEs(
             $pendingSLEs,
-            $qty,
-            $rate,
+            round($qty * $invoiceFactor / $stockFactor, 6),
+            $rate * $stockFactor / $invoiceFactor,
             $purchaseInvoice,
             fn (StockLedgerEntry $sle) => $this->eligibleQuantityForPoItem($sle, $poItem),
             [
-                'item_id'      => $poItem->item_id,
-                'warehouse_id' => $poItem->target_warehouse_id,
-                'item_unit_id' => $poItem->item_unit_id,
+                'item_id'           => $poItem->item_id,
+                'warehouse_id'      => $poItem->target_warehouse_id,
+                'item_unit_id'      => $defaultUom?->id ?? $poItem->item_unit_id,
+                'conversion_factor' => $stockFactor,
                 // Hanya tagihan yang belum diterima: barang yang sudah dinilai harga PO saat diterima (keputusan 26 Desember
                 // 2026, no. 30) tidak masuk kartu stok lagi.
-                'max' => max(0.0, (float) $poItem->fresh()->billed_quantity - (float) $poItem->fresh()->received_quantity),
+                'max' => max(0.0, round($billed - (float) $fresh->received_quantity, 6)),
             ],
         );
     }
@@ -847,7 +860,7 @@ class PurchaseInvoiceService implements SubmitableService {
      * non-null -> sisa qty over-bill menjadi SLE pending baru yang menunjuk invoice.
      *
      * @param  Collection<int, StockLedgerEntry>  $pendingSLEs
-     * @param  array{item_id: string, warehouse_id: string|null, item_unit_id: string|null, max?: float}|null  $overBill
+     * @param  array{item_id: string, warehouse_id: string|null, item_unit_id: string|null, conversion_factor?: float, max?: float}|null  $overBill
      */
     private function valuePendingSLEs(Collection $pendingSLEs, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, callable $eligibleFor, ?array $overBill): float {
         $eligibleLeft = [];
@@ -975,7 +988,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 'item_id'                    => $pendingSLEs->first()?->item_id ?? $overBill['item_id'],
                 'warehouse_id'               => $pendingSLEs->first()?->warehouse_id ?? $overBill['warehouse_id'],
                 'item_unit_id'               => $pendingSLEs->first()?->item_unit_id ?? $overBill['item_unit_id'],
-                'conversion_factor'          => $pendingSLEs->first()?->conversion_factor ?? 1,
+                'conversion_factor'          => $pendingSLEs->first()?->conversion_factor ?? $overBill['conversion_factor'] ?? 1,
                 'quantity_change'            => $remainingQty,
                 'quantity_after_transaction' => $stock?->actual_quantity ?? 0,
                 'valuation_rate'             => 0,

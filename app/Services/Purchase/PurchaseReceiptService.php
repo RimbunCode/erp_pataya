@@ -367,7 +367,7 @@ class PurchaseReceiptService implements SubmitableService {
                         $totalRate += $fallbackRate;
                     }
                     if ($remainingReturn > 0) {
-                        $totalRate += $this->baseRate($purchaseOrder, (float) $poItem->rate) * $remainingReturn;
+                        $totalRate += $this->baseStockRate($purchaseOrder, $poItem, $stock) * $remainingReturn;
                     }
                 } else {
                     // Baris di luar PO: tarif dari entri queue milik baris receipt asal
@@ -469,14 +469,13 @@ class PurchaseReceiptService implements SubmitableService {
                         break;
                     }
 
-                    // Kuantitas/rate invoice dalam satuan invoice; `$quantity` receipt dalam satuan stok.
-                    // Hanya invoice item bebas (jalur baru) yang dikonversi; jalur PO-Item lama tetap
-                    // memakai kuantitas apa adanya agar `allocated_qty` yang sudah tersimpan tidak berubah arti.
-                    $toStock = $isStandalone
-                        ? (float) ($invoiceItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1)
-                        : 1.0;
+                    // Kuantitas/rate invoice dan `allocated_qty` dalam satuan invoice; `$quantity` receipt dalam satuan stok.
+                    // Substitusi belum dikonversi: `replaced_quantity` bersatuan PO Item, stoknya milik barang lain.
+                    $toStock = $replacedItem
+                        ? 1.0
+                        : (float) ($invoiceItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
                     $rate         = $invoiceItem->baseNetRate() / $toStock;
-                    $availableQty = ($invoiceItem->quantity - $invoiceItem->allocated_qty) * $toStock;
+                    $availableQty = round(($invoiceItem->quantity - $invoiceItem->allocated_qty) * $toStock, 6);
                     if ($availableQty <= 0) {
                         continue;
                     }
@@ -526,14 +525,14 @@ class PurchaseReceiptService implements SubmitableService {
                     }
                     $totalRatesForGL += $rate * $allocateQty;
                     $lineAmountsForGL[$item->id] = ($lineAmountsForGL[$item->id] ?? 0) + $rate * $allocateQty;
-                    $remainingQty -= $allocateQty;
+                    $remainingQty = round($remainingQty - $allocateQty, 6);
                     $budget -= $allocateQty;
                 }
 
                 // Sisa yang melebihi faktur: baris PO dinilai dan dijurnal dengan harga PO (keputusan pemilik produk
                 // 26 Desember 2026, no. 30). Kelebihan barang pengganti dan baris berdiri sendiri tidak punya harga PO: tetap pending.
                 if ($remainingQty > 0) {
-                    $rate     = $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0));
+                    $rate     = $this->baseStockRate($purchaseOrder, $valuationItem, $stock, convert: $poItem !== null, net: true);
                     $valuated = $poItem !== null;
 
                     // 1. Update Stock queue dulu
@@ -585,7 +584,7 @@ class PurchaseReceiptService implements SubmitableService {
 
                 // 1. Update Stock queue dulu (sle_id null sementara)
                 $queue[] = [
-                    'rate'            => $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0)),
+                    'rate'            => $this->baseStockRate($purchaseOrder, $valuationItem, $stock, convert: $poItem !== null),
                     'quantity'        => $quantity,
                     'is_valuated'     => false,
                     'sle_id'          => null,
@@ -832,6 +831,24 @@ class PurchaseReceiptService implements SubmitableService {
         }
 
         return [$value, $remaining];
+    }
+
+    /**
+     * Harga PO per satuan stok dalam mata uang dasar. `$convert` false untuk baris pengganti: satuan PO Item yang
+     * digantikan milik barang lain. `$net` memotong diskon baris PO, sama dengan cara faktur menilai stok (`baseNetRate`):
+     * dipakai untuk kelebihan terima yang langsung bernilai (keputusan pemilik produk 26 Desember 2026, temuan I-8).
+     */
+    private function baseStockRate(PurchaseOrder $purchaseOrder, ?PurchaseOrderItem $poItem, Stock $stock, bool $convert = true, bool $net = false): float {
+        $rate  = (float) ($poItem?->rate ?? 0);
+        $basic = (float) ($poItem?->basic_amount ?? 0);
+        if ($net && $basic > 0) {
+            $rate *= max(0.0, $basic - (float) $poItem->discount_amount) / $basic;
+        }
+        $rate = $this->baseRate($purchaseOrder, $rate);
+
+        return $convert && $poItem
+            ? $rate * (float) ($stock->conversion_factor ?: 1) / (float) ($poItem->conversion_factor ?: 1)
+            : $rate;
     }
 
     /**
