@@ -6,8 +6,8 @@ Kode yang diuji: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Ata
 
 Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih, bayar) berjalan dan jurnalnya seimbang. Masalah besar muncul begitu pengguna keluar dari alur lurus: membatalkan, meretur, mengirim ulang, memakai satuan selain satuan dasar, atau membuka dokumen dari dua tab.
 
-- 645 catatan temuan: **49 severity 4**, **169 severity 3**, 286 severity 2, 141 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 21 akar di bagian 3.
-- Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen). Severity 2 dan 1 umumnya dinilai lewat kode, spec, dan database; yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
+- 650 catatan temuan: **49 severity 4**, **169 severity 3**, 288 severity 2, 144 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 21 akar di bagian 3.
+- Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen). Temuannya sendiri didapat di browser, lewat HTTP, atau dari review kode; penilaian kedua untuk severity 2 dan 1 umumnya memakai kode, spec, dan database, dan yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
 - Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1).
 - Kombinasi antar-field diuji berpasangan pada 27 modul: 597 kasus menutup semua 9.542 pasangan nilai yang dipilih (bagian 2.2). Sesudah itu semua kombinasi tiga field yang mungkin juga ditutup (80.461 kombinasi), dan untuk 13 jenis dokumen uang dan stok sampai empat field (341.665 kombinasi) (bagian 2.3).
 - 23 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
@@ -37,9 +37,9 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 | Setelan, inti, dan layar (akhir) | 0 | 7 | 20 | 11 | 38 |
 | Kombinasi field dan urutan Tab | 1 | 11 | 6 | 1 | 19 |
 | Di balik penghalang, tiga field, persetujuan | 1 | 12 | 15 | 5 | 33 |
-| Komponen pengganti dan layar sisa | 0 | 1 | 11 | 10 | 22 |
+| Komponen pengganti dan layar sisa | 0 | 1 | 13 | 13 | 27 |
 | UI/UX lintas halaman | 0 | 1 | 16 | 6 | 23 |
-| **Jumlah** | **49** | **169** | **286** | **141** | **645** |
+| **Jumlah** | **49** | **169** | **288** | **144** | **650** |
 
 Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = berat; 2 = sedang; 1 = kecil. Halaman putih dinilai 4 bila dipicu tindakan dasar atau menutup alur sepenuhnya, dan 3 bila bisa dihindari dengan jalan lain.
 
@@ -157,15 +157,15 @@ Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampa
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
-| H1 | Status sistem terlihat | 124 |
-| H2 | Sesuai dunia nyata | 69 |
+| H1 | Status sistem terlihat | 128 |
+| H2 | Sesuai dunia nyata | 71 |
 | H3 | Kendali dan kebebasan pengguna | 49 |
 | H4 | Konsistensi dan standar | 82 |
-| H5 | Pencegahan kesalahan | 173 |
-| H6 | Mengenali, bukan mengingat | 23 |
-| H7 | Fleksibel dan efisien | 29 |
+| H5 | Pencegahan kesalahan | 174 |
+| H6 | Mengenali, bukan mengingat | 24 |
+| H7 | Fleksibel dan efisien | 30 |
 | H8 | Estetis dan ringkas | 24 |
-| H9 | Bantu pulih dari kesalahan | 139 |
+| H9 | Bantu pulih dari kesalahan | 140 |
 | H10 | Bantuan dan dokumentasi | 3 |
 | DATA | Data dan perhitungan | 312 |
 | KEAMANAN | Keamanan | 58 |
@@ -347,7 +347,7 @@ Heuristik H4, severity 2: tampilan, format angka dan tanggal, serta validasinya 
 
 `<button>` di dalam komponen dasar `resources/js/Components` (tabel form, pemilih ikon, editor teks, dan sejenisnya) sengaja dibiarkan karena itulah komponen standarnya.
 
-Hampir semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Layar yang semula hanya dibuka lalu diuji sampai selesai (lane W13): buka-tutup baris Neraca, Laba Rugi, dan Arus Kas; filter sumber di rincian Buku Besar; Tutup Tahun (tutup, balik, dan tutup lagi pada database yang baru di-seed: laba, jurnal penutup, Laba Ditahan, dan Neraca sama dengan hitungan tangan); Generate periode fiskal; dan penyimpanan PO dari beberapa PR. Pemilih gambar di Print Template ternyata terjangkau (Style, Advanced, Background, Add, Image); memilih gambar lewat URL berhasil, unggah berkasnya tidak diuji di sini.
+Hampir semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Layar yang semula hanya dibuka lalu diuji sampai selesai (lane W13): buka-tutup baris Neraca, Laba Rugi, dan Arus Kas; filter sumber di rincian Buku Besar; Tutup Tahun (tutup, balik, dan tutup lagi pada database yang baru di-seed: laba, jurnal penutup, Laba Ditahan, dan Neraca sama dengan hitungan tangan); Generate periode fiskal; dan penyimpanan PO dari beberapa PR. Pemilih gambar di Print Template ternyata terjangkau (Style, Advanced, Background, Add, Image); memilih gambar lewat URL dan mengunggah PNG berhasil; SVG berisi skrip tersimpan tetapi skripnya tidak berjalan di editor dan Preview.
 
 Perubahan yang perlu diketahui:
 
@@ -468,6 +468,8 @@ Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `
 | Aset tidak kembali Active sesudah perawatan (W5C-A2) | Sesuai syarat rinci spec; lihat keputusan 20 |
 | Format angka mata uang tidak dipakai di mana pun (W5D-24) | Keliru: disalin ke format bawaan saat mata uang bawaan diganti. Yang benar hanya isiannya menerima teks bebas |
 | Klik Simpan pertama tidak mengirim (SAL-23) | Tidak terulang di form yang sama; diturunkan ke 1 |
+- Menu Reports di tujuh desk sama dengan tabel di spec `modul-laporan` 17.5. Pengguna sales dan gudang hanya melihat laporan yang boleh mereka buka, tanpa grup kosong. Alamat laporan dari desk yang tidak memuatnya berpindah ke desk default.
+- Persentase pada Number Card (nilai, arah, dan warna) cocok dengan database, kecuali perubahan 0% yang tampil sebagai kenaikan (W13-15).
 
 ## 9. Yang tidak diuji
 
@@ -496,7 +498,6 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 |---|---|
 | Uji beban dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini |
 | Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Lihat bagian 2.3 |
-| Menyeret blok baru ke kanvas Print Template (W12C-12) | Gagal di browser uji; temuannya dinilai dari kode |
 | Sel baris baru pada tabel yang terus bertambah saat Tab | Tidak pernah habis (W10B-1). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
 
 Suite Vitest lengkap dijalankan: 8.222 dari 8.223 test lulus. Satu yang gagal menguji tombol Escape pada `Select`, yang kodenya baru diperbaiki saat suite berjalan; pada kode akhir test itu lulus, begitu pula 399 test halaman yang memakainya. Suite PHPUnit lengkap tidak dijalankan, hanya test pada area yang berubah (aset, servis, dan pencarian data). Sembilan belas test di tiga berkas (`AssetItemsShowPartitionTest`, `AccountIsContraRemovedTest`, `InvoiceChildLookupBranchTest`) gagal karena PHP di mesin ini tidak punya `PDO::sqliteCreateFunction()`, bukan karena perubahan ini.
@@ -1135,6 +1136,8 @@ Kolom "Cek":
 | W13-8 | 2 | H1/H6 | Halaman Work Order hasil Maintenance menampilkan "Task Name" kosong | K |
 | W13-9 | 2 | H1/H6 | Kolom "Tanggal" di dialog Import Items kosong untuk semua Work Order | K |
 | W13-11 | 2 | DATA | Dua perbaikan aset yang diselesaikan bersamaan bisa saling menimpa umur dan biaya aset | K |
+| W13-16 | 2 | H1/H5/H7 | Kanvas template kosong hanya menerima blok di strip setinggi 8px | K |
+| W13-17 | 2 | H1/H6 | Panel Custom Mode tidak menampilkan satu pun kolom relasi ("No relation variables.") | K |
 
 ### UI/UX lintas halaman
 
@@ -1300,5 +1303,8 @@ Kolom "Cek":
 - W13-12: Sesudah dialog Tutup Tahun ditutup, fokus jatuh ke body
 - W13-13: Kolom waktu tutup di daftar "Closed years" menampilkan timestamp ISO mentah
 - W13-14: Tombol X di dialog tetap berlabel "Close" dalam bahasa Indonesia
+- W13-15: Number Card dengan perubahan 0% ditampilkan sebagai kenaikan (hijau, panah naik)
+- W13-18: Daftar variabel Print Template menampilkan kunci terjemahan mentah
+- W13-19: Unggah berkas bukan gambar berakhiran .png gagal tanpa pesan
 - V-05: Kartu bawaan "Aktivitas Hari Ini" disetel menampilkan persentase, tetapi selalu kosong: filter "hari ini" digabung pembanding "sampai kemarin" selalu bernilai 0
 
