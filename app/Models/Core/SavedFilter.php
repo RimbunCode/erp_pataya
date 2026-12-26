@@ -38,6 +38,8 @@ class SavedFilter extends Model {
         'model' => [
             'show'  => true,
             'order' => 1,
+            // Form Filter Template menyaring pilihan "Import dari Filter Lain" menurut model.
+            'linkable' => true,
         ],
         'user' => [
             'show'  => true,

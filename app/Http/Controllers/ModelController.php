@@ -20,6 +20,7 @@ use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\LinkModelFilterConverter;
 use App\Services\Core\Lookup\LookupColumns;
+use App\Services\Core\Lookup\LookupFilterGate;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupJoinGate;
 use App\Services\Core\Lookup\LookupRelations;
@@ -507,6 +508,11 @@ class ModelController extends Controller {
         }
     }
 
+    /** Nama kolom dari request yang boleh dipakai mencari atau mengurutkan. */
+    private function mayFilterBy(string $model, mixed $name): bool {
+        return LookupColumns::match($model, $name) !== null && LookupFilterGate::allowsName($model, $name);
+    }
+
     /** Kata cari dari request, paling banyak 100 karakter: tiap pecahannya menambah kondisi kueri. */
     private function searchTerm(Request $request): string {
         return \mb_substr((string) ($request->search ?? ''), 0, 100);
@@ -523,7 +529,7 @@ class ModelController extends Controller {
                 $search = \strtolower($search);
                 $model  = $query->getModel()::class;
                 foreach ($translates as $column => $map) {
-                    if (LookupColumns::match($model, $column) === null) {
+                    if (! $this->mayFilterBy($model, $column)) {
                         continue;
                     }
                     foreach ((array) $map as $value => $keyword) {
@@ -579,7 +585,7 @@ class ModelController extends Controller {
         preg_match_all('/:((\w[\w]+{:[\w]+})|(\w[\w.]*))/', $template, $matches);
         if (! $isCache) {
             if ($request->has('keywords')) {
-                $flatAttributes = LookupColumns::filter($model, $request->keywords);
+                $flatAttributes = \array_values(\array_filter((array) $request->keywords, fn ($name) => $this->mayFilterBy($model, $name)));
                 $resolvedPaths  = [];
             } else {
                 $allAttrs = array_unique(array_map(
@@ -849,7 +855,7 @@ class ModelController extends Controller {
         $query->with($with);
         if (\is_string($request->order)) {
             $orders = explode(':', $request->order);
-            if (LookupColumns::match($model, $orders[0]) !== null) {
+            if ($this->mayFilterBy($model, $orders[0])) {
                 $query->orderBy($orders[0], \strtolower($orders[1] ?? '') === 'desc' ? 'desc' : 'asc');
             }
         }
@@ -1199,6 +1205,14 @@ class ModelController extends Controller {
                         break;
                     }
                 }
+            }
+        }
+
+        // Kolom yang tidak boleh menyaring juga tidak ditawarkan di filter dan urutan tabel (`LookupFilterGate`).
+        foreach ($columns as $key => $column) {
+            if ($column['name'] !== $parentColumn && ! LookupFilterGate::allows($target, $column)) {
+                $columns[$key]['searchable'] = false;
+                $columns[$key]['sortable']   = false;
             }
         }
 

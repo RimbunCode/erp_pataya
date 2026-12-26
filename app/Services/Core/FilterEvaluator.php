@@ -4,6 +4,8 @@ namespace App\Services\Core;
 
 use App\Services\Core\DataTable\Template\ExpressionSql;
 use App\Services\Core\DataTable\Template\TemplateDependencyExtractor;
+use App\Services\Core\Lookup\LookupFilterGate;
+use App\Services\Core\Lookup\LookupGuard;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -128,6 +130,9 @@ class FilterEvaluator {
         if (! $this->allowNonSearchable && ($column['searchable'] ?? true) === false) {
             return; // whitelist kolom
         }
+        if (! $this->isAllowedInLookup($query, $path)) {
+            return;
+        }
         if (! $this->isOperatorValid($column, $op, $value)) {
             return; // whitelist operator
         }
@@ -206,6 +211,22 @@ class FilterEvaluator {
 
         // Scalar
         $this->applyScalar($query, $this->qualifiedColumn($key), $type, $base, $negate, $value, $boolean);
+    }
+
+    /**
+     * Di endpoint lookup umum, kolom yang isinya tidak boleh dilihat juga tidak boleh menyaring (`LookupFilterGate`).
+     * Filter tulisan form (`allowNonSearchable`) ditolak terang-terangan supaya hasilnya tidak melebar tanpa disadari;
+     * filter tersimpan dan pilihan pengguna diabaikan seperti kolom tidak valid lainnya.
+     *
+     * @param  array{column:array<string,mixed>,owner:?string}  $path
+     */
+    private function isAllowedInLookup(Builder $query, array $path): bool {
+        if (! LookupGuard::isActive() || LookupFilterGate::allows($path['owner'] ?? $query->getModel()::class, $path['column'])) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
     }
 
     /**
@@ -310,7 +331,8 @@ class FilterEvaluator {
             if ($refPath === null) {
                 continue;
             }
-            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])) {
+            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])
+                || ! $this->isAllowedInLookup($query, $refPath)) {
                 continue;
             }
             $refType = $refPath['column']['type'] ?? 'string';
