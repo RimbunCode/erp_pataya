@@ -27,8 +27,15 @@ const pad = (number) => String(number).padStart(2, "0");
 /**
  * Pemilih jam 24 jam: bisa diketik atau dipilih dari popover.
  * @param {object} props
+ * @param props.id
  * @param {string} [props.value] "HH:mm" atau kosong
  * @param {(value: string) => void} [props.onValueChange] hanya dipanggil bila nilai berubah
+ * @param props.className
+ * @param props.disabled
+ * @param props.readOnly
+ * @param props.required
+ * @param props.modal
+ * @param props."aria-label"
  * @returns {import("react").JSX.Element}
  */
 export default function TimePicker({

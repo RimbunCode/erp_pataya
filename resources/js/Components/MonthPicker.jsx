@@ -21,8 +21,15 @@ const PERIOD_TYPES = ["month"];
 /**
  * Pemilih bulan.
  * @param {object} props
+ * @param props.id
  * @param {string} [props.value] "YYYY-MM" atau kosong
  * @param {(value: string) => void} [props.onValueChange] hanya dipanggil bila nilai berubah
+ * @param props.className
+ * @param props.disabled
+ * @param props.readOnly
+ * @param props.required
+ * @param props.modal
+ * @param props."aria-label"
  * @returns {import("react").JSX.Element}
  */
 export default function MonthPicker({
