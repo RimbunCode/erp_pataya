@@ -7,6 +7,8 @@ use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Listeners\Asset\Depreciation\PostValueAdjustmentEntry;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
+use App\Services\Asset\AssetValueAdjustmentService;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Models\Finances\PostingProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsAssetFixtures;
@@ -73,5 +75,21 @@ class AssetValueAdjustmentPostingTest extends TestCase {
             ['account' => $fixed, 'against' => $difference, 'debit' => 0, 'credit' => 800],
         ], now()->toDateString());
         $this->assertEquals(4200.0, (float) $asset->fresh()->gross_purchase_amount);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 29: jadwal mengikuti nilai baru, juga saat penyesuaian dibatalkan. */
+    public function test_posting_and_cancelling_recalculate_the_unposted_schedule(): void {
+        [$adjustment, $asset] = $this->adjust(12000, 12000);
+        $asset->update(['calculate_depreciation' => true, 'depreciation_method' => 'straight_line', 'total_number_of_depreciations' => 12, 'frequency_of_depreciation' => 1, 'expected_value_after_useful_life' => 0, 'depreciation_start_date' => '2026-01-01', 'daily_prorata_based' => false]);
+        app(DepreciationScheduleGenerator::class)->generate($asset->fresh());
+        $amounts = fn () => $asset->depreciationSchedules()->orderBy('schedule_date')->pluck('depreciation_amount')->map(fn ($v) => (float) $v)->unique()->values()->all();
+
+        $next = AssetValueAdjustment::factory()->create(['asset_id' => $asset->id, 'current_asset_value' => 12000, 'new_asset_value' => 24000, 'difference_account_id' => $adjustment->difference_account_id]);
+        GlPostingStatus::create(['referenceable_type' => AssetValueAdjustment::class, 'referenceable_id' => $next->id, 'status' => FormStatus::PENDING]);
+        (new PostValueAdjustmentEntry)->handle(new AssetValueAdjustmentApproved($next, now()));
+        $this->assertSame([2000.0], $amounts());
+
+        app(AssetValueAdjustmentService::class)->cancel($next->fresh());
+        $this->assertSame([1000.0], $amounts());
     }
 }

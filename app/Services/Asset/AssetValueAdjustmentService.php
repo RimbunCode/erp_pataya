@@ -10,6 +10,7 @@ use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Model;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -118,6 +119,7 @@ class AssetValueAdjustmentService implements SubmitableService {
             if ($current->glPostingStatus()->where('status', FormStatus::POSTED->value)->exists()) {
                 $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($current->asset_id);
                 $asset->update(['gross_purchase_amount' => (float) $asset->gross_purchase_amount - (float) $current->difference_amount]);
+                app(DepreciationScheduleGenerator::class)->recalculate($asset);
             }
             $model->update(['status' => [FormStatus::CANCELED]]);
 
