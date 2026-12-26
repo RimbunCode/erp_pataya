@@ -143,9 +143,26 @@ class PaymentEntryRequest extends BaseFormRequest {
     public function after(): array {
         return [
             fn (Validator $validator) => $this->checkDerivedBranch($validator, 'forPaymentEntry'),
+            fn (Validator $validator) => $this->checkForeignCurrency($validator),
             fn (Validator $validator) => $this->checkTransferAccounts($validator),
             fn (Validator $validator) => $this->checkRateOverride($validator),
         ];
+    }
+
+    /**
+     * Selagi sakelar pelunasan mati, pembayaran valas ditolak (keputusan pemilik produk 26 Desember 2026, no. 1): jurnalnya
+     * tidak dikonversi ke mata uang dasar. Aturan yang sama dijaga `PaymentEntryService` saat diajukan dan disetujui.
+     */
+    private function checkForeignCurrency(Validator $validator): void {
+        if ($validator->errors()->hasAny(['payment_type', 'party_type', 'currency.code', 'paymentable', 'paymentable.id']) || ! $this->canAccessPaymentable()) {
+            return;
+        }
+
+        $class    = $this->input('party_type') === 'supplier' ? PurchaseInvoice::class : SalesInvoice::class;
+        $document = $class::query()->whereKey($this->input('paymentable.id'))->value('currency_code');
+        if (app(PaymentSettlementSwitch::class)->blocksForeignPayment($this->input('payment_type'), $this->input('currency.code'), $document)) {
+            $validator->errors()->add('currency', __('finances/paymentEntry.errors.foreign_currency_switch_off'));
+        }
     }
 
     /**
