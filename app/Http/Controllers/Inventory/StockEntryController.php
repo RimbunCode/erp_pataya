@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\StockEntryItem;
 use App\Models\Service\WorkOrder;
+use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\StockEntryService;
 use App\Utils;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -16,6 +19,11 @@ class StockEntryController extends Controller {
     public function __construct(Request $request, StockEntryService $service) {
         $this->service = $service;
         parent::__construct($request, StockEntry::class);
+    }
+
+    protected function hideRestrictedColumns(Model $data): void {
+        \assert($data instanceof StockEntry);
+        $data->hideRatesUnlessVisibleTo(PermissionChecker::forUser(request()));
     }
 
     /**
@@ -86,8 +94,10 @@ class StockEntryController extends Controller {
         $stockEntry->showDetail();
 
         return Inertia::render('Inventory/StockEntries/Show', [
+            'canSeeRates' => PermissionChecker::forUser(request())->satisfies(StockEntryItem::RATE_VISIBILITY),
             'stockEntry' => function () use ($stockEntry) {
                 $stockEntry->loadRelations();
+                $this->hideRestrictedColumns($stockEntry);
 
                 return $stockEntry;
             },

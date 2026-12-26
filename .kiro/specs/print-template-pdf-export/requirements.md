@@ -42,9 +42,10 @@ fisik atau save-as-PDF manual lewat dialog print browser.
 
 1. THE halaman print preview (`Core/Print.jsx`) SHALL menampilkan tombol
    "Download PDF" di samping tombol "Print" yang sudah ada.
-2. WHEN pengguna mengklik tombol "Download PDF", THE sistem SHALL mengambil
-   HTML lengkap yang sedang ditampilkan di iframe preview (termasuk letter
-   head dan styling yang sudah di-resolve) dan mengirimkannya ke server.
+2. WHEN pengguna mengklik tombol "Download PDF", THE sistem SHALL mengirim
+   pengaturan tampilan halaman print (bukan HTML) ke server, dan server
+   merender dokumen dari template dan datanya (diubah 26 Desember 2026,
+   keputusan no. 27 di `print-pdf-server-render-autoattach`).
 3. WHEN server menerima permintaan, THE sistem SHALL menghasilkan file PDF
    yang ukuran kertas, orientasi, dan margin-nya sesuai konfigurasi
    `PrintTemplate` (paper, orientation, width/height, margin_top/bottom/
@@ -94,9 +95,8 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
 2. IF pengguna tidak memiliki permission `'print'` untuk model dokumen
    terkait, THEN THE sistem SHALL menolak permintaan (403) tanpa memproses
    konversi PDF.
-3. THE sistem SHALL membatasi ukuran payload HTML yang diterima dari client
-   pada suatu batas wajar, dan menolak permintaan yang melebihi batas
-   tersebut.
+3. THE sistem SHALL tidak menerima HTML dari client. Pengaturan tampilan
+   divalidasi (`PrintPdfRequest`); nilai yang tidak sah dijawab 422.
 4. THE sistem SHALL menonaktifkan akses file lokal server dan resource
    remote yang tidak terkontrol pada kedua engine konversi (wkhtmltopdf:
    `--disable-local-file-access`; dompdf: `isRemoteEnabled = false`), untuk

@@ -15,9 +15,12 @@ class StockEntryItem extends Model {
     use SoftDeletes;
 
     /** Izin lihat rate/HPP stock entry: pembuat StockEntry. */
-    private const RATE_VISIBILITY = [
+    public const RATE_VISIBILITY = [
         [StockEntry::class, [Permission::Write, Permission::Create]],
     ];
+
+    /** Kolom berisi harga pokok; aturannya sama dengan `visibleFor` di bawah. */
+    public const RATE_COLUMNS = ['basic_rate', 'additional_cost', 'valuation_rate', 'basic_amount', 'amount'];
 
     public static $parentRelation = 'stockEntry';
     protected $guarded            = ['id'];

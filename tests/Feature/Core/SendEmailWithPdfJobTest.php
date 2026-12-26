@@ -303,7 +303,7 @@ class SendEmailWithPdfJobTest extends TestCase {
         ]);
 
         $failingRenderService = Mockery::mock(PrintTemplateRenderService::class);
-        $failingRenderService->shouldReceive('render')->andThrow(new RuntimeException('render gagal'));
+        $failingRenderService->shouldReceive('renderDocument')->andThrow(new RuntimeException('render gagal'));
 
         $this->expectException(RuntimeException::class);
 

@@ -42,29 +42,6 @@ class AttachGeneratedPdfJob implements ShouldQueue {
                 return;
             }
 
-            // Job ini memakai SerializesModels, jadi $this->approval di-refetch
-            // dari database saat worker menjalankannya dan relasi yang sudah
-            // termuat di request TIDAK ikut terbawa. Tanpa loadMissing, helper
-            // {{{approvalSignature}}} memicu query terpisah untuk tiap step.
-            //
-            // Seluruh steps dimuat, bukan hanya yang approved: penentuan
-            // penandatangan final menyaring di memori (lihat
-            // SignatureResolverService::resolveFinalStep), dan jumlah step per
-            // dokumen kecil.
-            // Dijaga method_exists: loadMissing() MELEMPAR untuk relasi
-            // yang tidak ada, dan tidak semua model yang bisa dicetak punya
-            // approval. Kegagalan di sini akan tertelan catch di bawah dan
-            // membatalkan seluruh lampiran PDF, bukan sekadar tanda tangannya.
-            if (method_exists($document, 'approvalable')) {
-                $document->loadMissing('approvalable.steps.actedBy.signatureFile');
-            }
-
-            // Slot role="creator" membaca pembuat dokumen; dijaga method_exists
-            // dengan alasan yang sama seperti di atas.
-            if (method_exists($document, 'createdBy')) {
-                $document->loadMissing('createdBy.signatureFile');
-            }
-
             $template = PrintTemplate::where('model', $document::class)
                 ->where('is_default', true)
                 ->first();
@@ -78,9 +55,7 @@ class AttachGeneratedPdfJob implements ShouldQueue {
                 return;
             }
 
-            $columns = $template->columns;
-            $html    = $renderService->render($document, $template, $columns);
-            $pdf     = $pdfExportService->generate($html, $template);
+            $pdf = $pdfExportService->generate($renderService->renderDocument($document, $template), $template);
 
             $attachmentService->attach($pdf, $document);
         } catch (Throwable $e) {

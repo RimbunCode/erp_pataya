@@ -31,7 +31,35 @@ class PrintTemplateRenderService {
         protected FormatHelperService $formatHelper,
         protected ArithmeticHelperService $arithmeticHelper,
         protected PrintTemplateSourceScoper $sourceScoper,
+        protected RelationTrackerService $relationTracker,
     ) {}
+
+    /**
+     * Render dokumen seperti yang tampil di halaman cetak: relasi yang dipakai template dimuat lebih dulu, dan label
+     * mengikuti bahasa template. Dipakai unduhan PDF, surel, dan lampiran otomatis saat disetujui.
+     *
+     * @param  \Closure(Model): void|null  $beforeRender  dijalankan sesudah relasi dimuat (mis. membuang kolom terbatas)
+     */
+    public function renderDocument(Model $doc, PrintTemplate $template, ?\Closure $beforeRender = null): string {
+        $doc->load($this->relationTracker->validateRelations($doc::class, $template->getUsedRelations()));
+        // Tanpa ini penanda tangan memicu satu kueri per langkah. `loadMissing()` melempar untuk relasi yang tidak ada.
+        if (method_exists($doc, 'approvalable')) {
+            $doc->loadMissing('approvalable.steps.actedBy.signatureFile');
+        }
+        if (method_exists($doc, 'createdBy')) {
+            $doc->loadMissing('createdBy.signatureFile');
+        }
+        $beforeRender?->__invoke($doc);
+
+        $locale = app()->getLocale();
+        app()->setLocale($template->default_language ?: 'en');
+
+        try {
+            return $this->render($doc, $template, $template->columns, ['doc_name' => __($doc->translateKey . '.name')]);
+        } finally {
+            app()->setLocale($locale);
+        }
+    }
 
     /**
      * Render a document + its print template into a full HTML string,

@@ -26,8 +26,8 @@ class PdfExportService {
     /**
      * Generate a PDF from already-rendered HTML.
      *
-     * @param  string  $html  Full HTML document (including <head>/<style>) as
-     *                        produced by the print preview iframe.
+     * @param  string  $html  Full HTML document (including <head>/<style>) from
+     *                        `PrintTemplateRenderService`.
      */
     public function generate(string $html, PrintTemplate $template): string {
         $html = $this->sanitizeRemoteUrls($html);
@@ -63,8 +63,8 @@ class PdfExportService {
     /**
      * Strip any URL that resolves outside the app's own origin from the HTML.
      *
-     * The incoming HTML is client-controlled (rendered by the browser, then
-     * posted back as a raw string). Without this, an attacker could embed a
+     * The HTML is rendered on the server, but it carries user-written template
+     * markup and document text. Without this, an attacker could embed a
      * remote URL (e.g. `<img src="http://169.254.169.254/...">`, a CSS
      * `background: url(...)`, or an internal service address) and have the
      * PDF engine — which runs server-side with server-side network access —

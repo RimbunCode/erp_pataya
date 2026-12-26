@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
+use App\Services\Core\PermissionChecker;
+use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -98,6 +100,9 @@ class FileController extends Controller {
             // morphTo memakai global scope model dokumen (mis. cabang); null = di luar jangkauan user.
             $document = $attachment->fileable;
             if (! $document || ! method_exists($document, '_checkPermission')) {
+                return false;
+            }
+            if (! PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $document::class)) {
                 return false;
             }
 

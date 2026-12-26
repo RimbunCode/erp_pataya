@@ -3,10 +3,12 @@
 namespace App\Models\Inventory;
 
 use App\Enums\FormStatus;
+use App\Enums\Permission;
 use App\Models\Core\Branch;
 use App\Models\Finances\Account;
 use App\Models\Finances\AdditionalCost;
 use App\Models\Model;
+use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\StockEntryService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
@@ -70,6 +72,11 @@ class StockEntry extends Model {
         ],
         'total_incoming_value' => [
             'type' => 'currency',
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
+        ],
+        'total_outgoing_value' => [
+            'type'       => 'currency',
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
         ],
         'items',
         'additionalCosts',
@@ -88,6 +95,26 @@ class StockEntry extends Model {
             'additionalCosts',
             'differenceAccount',
         ];
+    }
+
+    /**
+     * PDF tersimpan memuat harga pokok, jadi hanya terbuka bagi yang boleh melihatnya (`PdfAttachmentService::visibleTo`).
+     *
+     * @return list<array{0: class-string, 1: list<Permission>}>
+     */
+    public static function generatedPdfVisibility(): array {
+        return StockEntryItem::RATE_VISIBILITY;
+    }
+
+    /** Buang harga pokok dari dokumen yang akan dikirim, kecuali pengguna boleh melihatnya (`RATE_VISIBILITY`). */
+    public function hideRatesUnlessVisibleTo(PermissionChecker $permissions): void {
+        if ($permissions->satisfies(StockEntryItem::RATE_VISIBILITY)) {
+            return;
+        }
+        $this->makeHidden(['total_incoming_value', 'total_outgoing_value', 'additionalCosts', 'additional_costs']);
+        if ($this->relationLoaded('items')) {
+            $this->items->each->makeHidden(StockEntryItem::RATE_COLUMNS);
+        }
     }
 
     public function branch() {

@@ -62,6 +62,23 @@ const paperSize = {
   },
 };
 
+// Pengaturan tampilan yang dikirim saat mengunduh; isi PDF dibuat server dari template dan data dokumen.
+const PDF_SETTINGS = [
+  "default_language",
+  "show_absolute_values",
+  "orientation",
+  "unit",
+  "width",
+  "height",
+  "margin_top",
+  "margin_bottom",
+  "margin_left",
+  "margin_right",
+  "font_family",
+  "page_number",
+  "page_number_format",
+];
+
 const units = {
   in: {
     value: "in",
@@ -123,11 +140,10 @@ function Print({ data: _data, printTemplate, lang }) {
   const { doc } = usePage().props;
 
   const handleDownloadPdf = useCallback(async () => {
-    if (!frame.current?.contentDocument || isDownloadingPdf) return;
+    if (isDownloadingPdf) return;
 
     setIsDownloadingPdf(true);
     try {
-      const html = frame.current.contentDocument.documentElement.outerHTML;
       const currentRoute = route();
       const pdfRouteName = currentRoute
         .current()
@@ -139,7 +155,12 @@ function Print({ data: _data, printTemplate, lang }) {
           ...currentRoute.params,
           printTemplate: template.id,
         }),
-        { html },
+        {
+          ...Object.fromEntries(
+            PDF_SETTINGS.map((key) => [key, template[key]]),
+          ),
+          letter_head_id: template.letter_head?.id ?? null,
+        },
         { responseType: "blob" },
       );
 
@@ -155,7 +176,7 @@ function Print({ data: _data, printTemplate, lang }) {
     } finally {
       setIsDownloadingPdf(false);
     }
-  }, [doc, template.id, isDownloadingPdf, t]);
+  }, [doc, template, isDownloadingPdf, t]);
 
   const fontOptions = useMemo(() => {
     const options = [template?.font_family, ...fonts].filter(

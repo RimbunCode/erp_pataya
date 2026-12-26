@@ -104,7 +104,12 @@ bypasses the restriction.
 1. THE `ModelController` SHALL menyediakan helper `resolveLookupColumns($model, array $requested, PermissionChecker $perm): array` yang menghitung kolom aman (templateLink + requested∩linkable − visibleFor-gagal) untuk model & tiap relasi `with`.
 2. THE `__invoke` SHALL membatasi output (`get()->toArray()`) ke kolom aman; relasi `with` di-map ke kolom aman relasinya.
 3. THE `selectData` SHALL membatasi `columns` metadata DAN data ke kolom aman.
-4. THE perubahan SHALL TIDAK mengubah jalur filter (`baseFilters`/`filters`/`fid`) yang sudah ada.
+4. THE kolom yang dipakai menyaring, mencari, atau mengurutkan (`filters`, `baseFilters`, `fid`, `keywords`, `order`, `translate`, kondisi `joins`) SHALL mengikuti `LookupFilterGate`, karena jumlah baris yang cocok mengungkap isi kolom walau kolomnya tidak dikirim:
+   - kolom dengan `visibleFor` yang gagal selalu ditolak;
+   - dengan izin `select` atas modelnya (bukan "hanya milik sendiri"), kolom lain boleh;
+   - tanpa izin itu hanya kolom `linkable`, kolom `templateLink`, dan kolom penyaring form (relasi, id, `*_type`, tanggal, ya/tidak, status, pilihan). Angka dan teks bebas ditolak.
+   Filter tulisan form (`filters` di `__invoke`, `baseFilters`) dijawab 422. Filter tersimpan, filter pilihan pengguna, `keywords`, `order`, dan `translate` diabaikan, dan di `selectData` kolomnya tidak ditawarkan (`searchable` dan `sortable` false).
+5. THE baris `Stock` dan `StockLedgerEntry` di endpoint lookup SHALL dibatasi menurut cabang gudangnya, sama dengan daftar gudang (`LookupParentScope`). Pengguna cabang utama dan proses di luar endpoint lookup tidak dibatasi.
 
 ### Requirement 7: Audit & Migrasi Konsumen (tanpa regresi)
 
@@ -126,8 +131,29 @@ that the security property holds and survives regression.
 
 #### Acceptance Criteria
 
-1. THE test suite SHALL mencakup `tests/Feature/Http/LinkModelColumnSecurityTest.php`: lookup default hanya templateLink; `fields=[linkable]` keluar; `fields=[non-linkable]` dibuang (uji IDOR `valuation_rate` → tak ada); relasi `with` tersaring.
+1. THE test suite SHALL mencakup `tests/Feature/Http/LinkModelColumnSecurityTest.php`: lookup default hanya templateLink; `fields=[linkable]` keluar; `fields=[non-linkable]` dibuang (uji IDOR `valuation_rate` → tak ada); relasi `with` tersaring. `tests/Feature/Http/LookupFilterGateTest.php` mencakup kriteria 6.4 dan 6.5; `tests/Feature/Inventory/StockEntryRateVisibilityTest.php` mencakup Requirement 9.
 2. THE test SHALL membuktikan `visibleFor`: user berizin → kolom keluar; user tanpa izin → kolom TIDAK keluar (row sama).
 3. THE unit test `PermissionChecker::satisfies` SHALL mencakup leaf, OR antar-aksi, AND antar-aksi, `{any}`, `{all}`, nested, aksi-bersarang, dan list-datar=any (backward-compat).
 4. THE test regresi (`ModelSelectDataTest`, `ModelControllerFilterTest`, `FilterEvaluatorTest`) SHALL tetap lulus (disesuaikan `fields` bila perlu).
 5. WHEN semua test hijau, THE perubahan SHALL lolos `vendor/bin/pint --dirty --format agent` + eslint.
+
+### Requirement 9: Harga pokok Stock Entry di luar lookup
+
+**User Story:** As a pemilik data, I want aturan `visibleFor` harga pokok berlaku di semua jalan keluarnya, so that pengguna yang hanya boleh membaca Stock Entry tidak melihat HPP dari halaman lain.
+
+#### Acceptance Criteria
+
+1. THE kolom `basic_rate`, `basic_amount`, `additional_cost`, `valuation_rate`, dan `amount` pada baris, total nilai masuk dan keluar, serta biaya tambahan SHALL hanya dikirim kepada pemegang izin `create` atau `write` atas Stock Entry (`StockEntryItem::RATE_VISIBILITY`). Ini berlaku di daftar, rincian, halaman cetak, unduhan PDF, dan dialog surel.
+2. THE daftar SHALL tidak menawarkan, menyaring, atau mengurutkan kolom ber-`visibleFor` yang gagal (`DataTableScope`, berlaku untuk semua model).
+3. THE form SHALL menyembunyikan kolom harga, total nilai, dan biaya tambahan bila `canSeeRates` false, bukan menampilkan 0 atau NaN.
+4. THE PDF tersimpan memuat isi lengkap, jadi hanya boleh dibuka atau dikirim lewat surel oleh yang boleh melihat harga (`generatedPdfVisibility()`, `PdfAttachmentService::visibleTo`). PDF yang diunduh pengguna lain tidak disimpan sebagai lampiran, supaya lampiran resmi tidak berisi nilai kosong.
+5. Laporan stok dan kartu stok mengikuti izin laporannya sendiri dan tidak diubah oleh requirement ini.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 15 | Data stok pada lookup umum disaring menurut cabang gudang (Requirement 6.5). | Barang, satuan, dan jumlah baris stok cabang lain terbaca oleh pengguna yang dibatasi cabang | STK-34 | Selesai 26 Desember 2026 |
+| 38 | Harga pokok Stock Entry dibatasi di semua jalan keluarnya (Requirement 9), dan penyaringan kolom tersembunyi memakai aturan kolom lookup (Requirement 6.4 diubah). | `visibleFor` hanya berlaku di lookup, sedangkan rincian, cetak, dan filter masih mengungkap nilainya | STK-33, CRM-12 | Selesai 26 Desember 2026 |
