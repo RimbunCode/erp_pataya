@@ -273,7 +273,7 @@ class AssetServiceActivityGatingTest extends TestCase {
 
     /** Keputusan pemilik produk 26 Desember 2026, no. 19 dan 37. */
     public function test_a_completed_activity_completes_the_service_and_locks_its_activities(): void {
-        $user    = User::factory()->create();
+        $user = User::factory()->create();
         $this->affiliateWithMainBranch($user);
         $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
         $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_CONFIRMATION]]);

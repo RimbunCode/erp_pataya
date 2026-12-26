@@ -82,6 +82,6 @@ return [
         'create_so' => 'Buat Sales Order',
         'create_io' => 'Buat Internal Order',
     ],
-    'already_closed' => 'Servis ini sudah selesai atau dibatalkan.',
+    'already_closed'         => 'Servis ini sudah selesai atau dibatalkan.',
     'start_work_not_allowed' => 'Pekerjaan hanya bisa dimulai dari status Perlu Konfirmasi.',
 ];

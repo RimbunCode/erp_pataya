@@ -82,6 +82,6 @@ return [
         'create_so' => 'Create Sales Order',
         'create_io' => 'Create Internal Order',
     ],
-    'already_closed' => 'This service has already been completed or canceled.',
+    'already_closed'         => 'This service has already been completed or canceled.',
     'start_work_not_allowed' => 'Work can only be started while the service needs confirmation.',
 ];
