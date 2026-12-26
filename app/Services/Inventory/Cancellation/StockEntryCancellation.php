@@ -50,8 +50,8 @@ final class StockEntryCancellation {
         foreach ($rows->where('quantity_change', '>', 0)->reverse() as $row) {
             $stock = $stocks->get("{$row->item_id}-{$row->warehouse_id}") ?? $this->used();
             $load($stock);
-            $added                              = (array) $row->stock_queue;
-            $layer                              = [...(array) end($added), 'quantity' => (float) $row->quantity_change];
+            $added                                = (array) $row->stock_queue;
+            $layer                                = [...(array) end($added), 'quantity' => (float) $row->quantity_change];
             [$state[$stock->id]['queue'], $short] = StockQueue::remove($state[$stock->id]['queue'], [$layer]);
             if ($short > self::EPSILON) {
                 $this->used();

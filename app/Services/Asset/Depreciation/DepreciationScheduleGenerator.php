@@ -71,10 +71,10 @@ class DepreciationScheduleGenerator {
 
         foreach ($unposted->values() as $index => $schedule) {
             $amount = match (true) {
-                $manual          => (float) $schedule->depreciation_amount,
-                $fresh !== null  => (float) ($fresh[$index]['depreciation_amount'] ?? 0),
-                $index >= $left  => 0.0,
-                default          => min(round($rest, 2), match ($asset->depreciation_method) {
+                $manual         => (float) $schedule->depreciation_amount,
+                $fresh !== null => (float) ($fresh[$index]['depreciation_amount'] ?? 0),
+                $index >= $left => 0.0,
+                default         => min(round($rest, 2), match ($asset->depreciation_method) {
                     // Tarif dari umur total, bukan dari sisa periode, supaya tidak melonjak di akhir umur.
                     'double_declining_balance' => round($book * 2 / $target, 2),
                     'written_down_value'       => round($book * (float) $asset->rate_of_depreciation, 2),

@@ -31,9 +31,7 @@ class StockEntryCancelTest extends TestCase {
     use BuildsFinanceFixtures, EnablesEnginePosting, RefreshDatabase;
 
     private array $fixture;
-
     private Warehouse $target;
-
     private $difference;
 
     protected function setUp(): void {

@@ -21,16 +21,16 @@ class AssetDepreciationRecalculationTest extends TestCase {
 
     private function asset(array $attributes = []): Asset {
         $asset = Asset::factory()->create([
-            'status'                          => [FormStatus::ACTIVE],
-            'calculate_depreciation'          => true,
-            'depreciation_method'             => 'straight_line',
-            'total_number_of_depreciations'   => 12,
-            'frequency_of_depreciation'       => 1,
-            'gross_purchase_amount'           => 12000,
-            'additional_asset_cost'           => 0,
+            'status'                           => [FormStatus::ACTIVE],
+            'calculate_depreciation'           => true,
+            'depreciation_method'              => 'straight_line',
+            'total_number_of_depreciations'    => 12,
+            'frequency_of_depreciation'        => 1,
+            'gross_purchase_amount'            => 12000,
+            'additional_asset_cost'            => 0,
             'expected_value_after_useful_life' => 0,
-            'depreciation_start_date'         => '2026-01-01',
-            'daily_prorata_based'             => false,
+            'depreciation_start_date'          => '2026-01-01',
+            'daily_prorata_based'              => false,
             ...$attributes,
         ]);
         app(DepreciationScheduleGenerator::class)->generate($asset);
