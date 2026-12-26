@@ -584,12 +584,43 @@ describe("ServiceActivityLog", () => {
       expect(routerPost).toHaveBeenCalledTimes(1);
     });
 
+    it("servis completed tanpa completion_date: tombol Complete memanggil complete()", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(
+        <ServiceActivityLog
+          assetService={baseAssetService({
+            id: 42,
+            status: ["completed"],
+            completion_date: null,
+            activities: [
+              {
+                id: 1,
+                description: "A",
+                pic: null,
+                action_date: null,
+                status: "completed",
+              },
+            ],
+          })}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", {
+          name: "asset.service.activity.mark_complete",
+        }),
+      );
+
+      expect(routerPost).toHaveBeenCalledWith("assetServices.complete/42");
+    });
+
     it("servis selesai: tidak ada tombol tambah maupun simpan", async () => {
       const user = userEvent.setup({ delay: null });
       render(
         <ServiceActivityLog
           assetService={baseAssetService({
             status: ["completed"],
+            completion_date: "2026-09-05",
             activities: [
               {
                 id: 1,

@@ -19,10 +19,15 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\Asset\AssetServiceActivity;
+use App\Models\Core\File;
+use App\Models\Core\Fileable;
+use Illuminate\Validation\ValidationException;
 use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use LogicException;
 use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
@@ -316,5 +321,39 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->assertSame([FormStatus::WAITING], $service->fresh()->status);
         $this->assertNull($service->fresh()->completion_date);
         $this->assertSame([FormStatus::OUT_OF_ORDER], $asset->fresh()->status);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026: lampiran aktivitas servis selesai terkunci, lewat rute mana pun. */
+    public function test_attachments_of_a_completed_service_cannot_change(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $service  = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'status' => [FormStatus::COMPLETED]]);
+        $activity = AssetServiceActivity::withoutEvents(fn () => AssetServiceActivity::factory()->create(['asset_service_id' => $service->id]));
+        // Kolom infra File ditambah lewat command init di produksi, bukan migration.
+        Schema::table('files', function ($table) {
+            foreach (['user_id', 'parent_id'] as $column) {
+                $table->ulid($column)->nullable();
+            }
+            foreach (['lft', 'rgt', 'depth'] as $column) {
+                $table->unsignedBigInteger($column)->nullable();
+            }
+            $table->boolean('is_example')->default(false);
+        });
+        $folder   = File::create(['name' => 'AssetServiceActivity', 'mime_type' => 'folder']);
+        $file     = File::create(['name' => 'bukti', 'mime_type' => 'text/plain', 'path' => 'files/bukti', 'extension' => 'txt', 'parent_id' => $folder->id]);
+        Fileable::create(['fileable_id' => $activity->id, 'fileable_type' => AssetServiceActivity::class, 'file_id' => $file->id]);
+        $send = fn (string $method, string $uri, array $data = []) => $this->actingAs($user)->withSession($this->permissions())->json($method, $uri, $data);
+
+        $send('POST', route('assetServices.activities.addFile', $activity), ['filesId' => [$file->id]])->assertServerError();
+        $send('DELETE', route('assetServices.activities.removeFile', [$activity, $file]))->assertServerError();
+        foreach ([$file, $folder] as $target) {
+            try {
+                $target->fresh()->delete();
+                $this->fail('Harus ditolak.');
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame(1, $activity->files()->count());
     }
 }

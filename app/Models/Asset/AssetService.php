@@ -245,10 +245,15 @@ class AssetService extends Model {
      * Asset terkait saat dipanggil — TIDAK berubah lagi otomatis walau status
      * rental Asset berubah setelahnya.
      */
-    public function billToRenter(): void {
-        $renter = $this->resolvedAsset()?->activeRenter();
-        if (! $renter) {
+    public function billToRenter(?string $renterId = null): void {
+        $renters = $this->resolvedAsset()?->activeRenters();
+        if (! $renters?->isNotEmpty()) {
             throw new LogicException(__('asset/service.not_currently_rented'));
+        }
+        // Lebih dari satu penyewa: pengguna yang menentukan (keputusan pemilik produk 26 Desember 2026).
+        $renter = $renterId === null && $renters->count() === 1 ? $renters->first() : $renters->firstWhere('id', $renterId);
+        if (! $renter) {
+            throw new LogicException(__('asset/service.choose_renter'));
         }
 
         $this->update([
@@ -271,6 +276,11 @@ class AssetService extends Model {
 
     public function canDelete(): bool {
         return ! $this->isProtectedScheduleDraft();
+    }
+
+    /** Aktivitas dan lampirannya terkunci sesudah servis selesai (keputusan pemilik produk 26 Desember 2026). */
+    public function isActivityLocked(): bool {
+        return $this->completion_date !== null || \in_array(FormStatus::COMPLETED, (array) $this->status, true);
     }
 
     public function canCancel(): bool {

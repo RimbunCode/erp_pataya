@@ -26,7 +26,7 @@ class AssetActiveRenterTest extends TestCase {
     public function returns_null_when_asset_never_rented(): void {
         $asset = Asset::factory()->create();
 
-        $this->assertNull($asset->activeRenter());
+        $this->assertEmpty($asset->activeRenters());
     }
 
     #[Test]
@@ -36,7 +36,7 @@ class AssetActiveRenterTest extends TestCase {
         $this->makeMovementItem($asset, AssetMovementPurpose::RENT_OUT);
         $this->makeMovementItem($asset, AssetMovementPurpose::RETURN_FROM_RENT);
 
-        $this->assertNull($asset->activeRenter());
+        $this->assertEmpty($asset->activeRenters());
     }
 
     #[Test]
@@ -47,7 +47,7 @@ class AssetActiveRenterTest extends TestCase {
         $this->makeMovementItem($asset, AssetMovementPurpose::RETURN_FROM_RENT);
         $latestRentOut = $this->makeMovementItem($asset, AssetMovementPurpose::RENT_OUT);
 
-        $activeRenter = $asset->activeRenter();
+        $activeRenter = $asset->activeRenters()->first();
 
         $this->assertNotNull($activeRenter);
         $this->assertTrue($activeRenter->is($latestRentOut));
@@ -58,7 +58,7 @@ class AssetActiveRenterTest extends TestCase {
         $asset   = Asset::factory()->create();
         $rentOut = $this->makeMovementItem($asset, AssetMovementPurpose::RENT_OUT);
 
-        $activeRenter = $asset->activeRenter();
+        $activeRenter = $asset->activeRenters()->first();
 
         $this->assertNotNull($activeRenter);
         $this->assertTrue($activeRenter->is($rentOut));

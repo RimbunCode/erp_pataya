@@ -465,10 +465,10 @@ public function startWork(AssetService $assetService) {
     return back();
 }
 
-// show() -- tambah 2 computed prop (pola sama has_active_renter existing):
+// show() -- tambah 2 computed prop (pola sama active_renters existing):
 return array_merge($assetService->toArray(), [
     // ...existing
-    'has_active_renter'   => (bool) $assetService->resolvedAsset()?->activeRenter(),
+    'active_renters'      => $assetService->resolvedAsset()?->activeRenters(), // [{id, name}], keputusan 25
     'has_available_stock' => $this->assetServiceService->hasStockAvailable($assetService), // Requirement 5
     'has_passed_approval' => $assetService->hasPassedApproval(), // Requirement 8 -- FE pakai ini, BUKAN cek "approved" literal
 ]);
@@ -684,7 +684,7 @@ _For any_ pemanggilan `markWaitingPartsForConsumedItems()`, AssetService yang st
 | `PurchaseRequestController::store()`/`PurchaseOrderController::store()` — item PR/PO TIDAK ada yang `referenceable_type=AssetServiceConsumedItem` (PR/PO biasa, tidak dari AssetService) | `markWaitingPartsForConsumedItems([])` — `return` awal, no-op, tidak ada query tambahan |
 | `storeActivity` dipanggil saat `AssetService.status` SUDAH `COMPLETED` (Requirement 9 AC9) | `LogicException` (`asset/service.activity_locked_after_completed`), activity TIDAK dibuat |
 | Activity baru `status=COMPLETED` dengan `action_date` <= `action_date` activity terbesar yang sudah ada (Requirement 9 AC10) | `ValidationException` (`asset/service.completed_action_date_must_be_latest`), activity TIDAK disimpan |
-| Requirement 9 AC6 (completion_date/status bisa ke-set lewat dialog biasa, motong gate `isFullyChecked()`) | **SENGAJA TIDAK DITANGANI** — keputusan user eksplisit "diabaikan sementara" (lihat `requirements.md` Req 9 AC6). Behavior SAAT INI: dialog biasa BOLEH pilih `status=completed` manual, akan trigger sync (Property 1) tanpa lewat `complete()`/`isFullyChecked()` sama sekali — `completion_date` TIDAK ikut ter-update, DAN (BARU, sejak AC9 ditambah) AssetService jadi PERMANEN terkunci tanpa `completion_date` — lihat risiko diperbarui di §"Open Design Questions". |
+| Requirement 9 AC6 (completion_date/status bisa ke-set lewat dialog biasa, motong gate `isFullyChecked()`) | **SENGAJA TIDAK DITANGANI** — keputusan user eksplisit "diabaikan sementara" (lihat `requirements.md` Req 9 AC6). Behavior SAAT INI: dialog biasa BOLEH pilih `status=completed` manual, akan trigger sync (Property 1) tanpa lewat `complete()`/`isFullyChecked()` sama sekali — `completion_date` TIDAK ikut ter-update, DAN (BARU, sejak AC9 ditambah) AssetService jadi terkunci tanpa `completion_date` (sejak 26 Desember 2026 bisa diselesaikan lewat tombol Complete, keputusan 37a) — lihat risiko diperbarui di §"Open Design Questions". |
 
 ## Open Design Questions
 
@@ -696,7 +696,7 @@ _For any_ pemanggilan `markWaitingPartsForConsumedItems()`, AssetService yang st
 **Masih terbuka, perlu dikonfirmasi sebelum/saat `tasks.md`**:
 
 1. **§13, `ActivityFormDialog` perlu di-export** — saat ini local function di `ServiceActivityLog.jsx`, dipakai `ConfirmWorkflowDialog.jsx` (file baru) berarti perlu jadi named export (atau dipindah ke file util `Components/` sendiri kalau dianggap lebih rapi — keputusan struktur file, bukan requirement, tidak butuh verifikasi lebih lanjut, tinggal dieksekusi).
-2. **`completion_date` vs sync-tanpa-gate (Req 9 AC6, tabel Error Handling) — RISIKO NAIK, perlu ditinjau ulang keputusan "diabaikan"**: gap ini SEBELUMNYA (sebelum Req 9 AC9 "lock activity pasca-COMPLETED" ditambah) cuma bikin state ganjil sementara (`completion_date` NULL walau status `COMPLETED`) — masih bisa "diperbaiki" user dengan nambah activity baru lagi. SEKARANG, dengan AC9 aktif, kalau status ke-`COMPLETED` lewat dialog Tambah Aktivitas biasa (bypass tombol "Complete" + gate `isFullyChecked()`), AssetService PERMANEN terkunci — TIDAK BISA ditambah activity apapun lagi (AC9), TAPI `completion_date` tetap NULL selamanya (tidak pernah lewat `complete()`). Dokumen jadi stuck di state tanpa jalan keluar. **User sudah eksplisit minta diabaikan sebelumnya** — ini bukan keputusan baru dari saya, cuma flag bahwa taruhannya sekarang lebih besar dari saat pertama kali "diabaikan".
+2. **(Ditutup 26 Desember 2026, keputusan 37a: tombol Complete tersedia untuk servis `completed` tanpa `completion_date`.)** **`completion_date` vs sync-tanpa-gate (Req 9 AC6, tabel Error Handling) — RISIKO NAIK, perlu ditinjau ulang keputusan "diabaikan"**: gap ini SEBELUMNYA (sebelum Req 9 AC9 "lock activity pasca-COMPLETED" ditambah) cuma bikin state ganjil sementara (`completion_date` NULL walau status `COMPLETED`) — masih bisa "diperbaiki" user dengan nambah activity baru lagi. SEKARANG, dengan AC9 aktif, kalau status ke-`COMPLETED` lewat dialog Tambah Aktivitas biasa (bypass tombol "Complete" + gate `isFullyChecked()`), AssetService PERMANEN terkunci — TIDAK BISA ditambah activity apapun lagi (AC9), TAPI `completion_date` tetap NULL selamanya (tidak pernah lewat `complete()`). Dokumen jadi stuck di state tanpa jalan keluar. **User sudah eksplisit minta diabaikan sebelumnya** — ini bukan keputusan baru dari saya, cuma flag bahwa taruhannya sekarang lebih besar dari saat pertama kali "diabaikan".
 
 ## Testing Strategy
 
@@ -712,3 +712,7 @@ _For any_ pemanggilan `markWaitingPartsForConsumedItems()`, AssetService yang st
 - **Regression**: seluruh test existing `AssetServiceServiceTest.php`, `AssetServiceActivityAttachmentTest.php` (spec lain) HARUS tetap hijau — terutama titik yang assert status literal `approved` (kemungkinan besar ADA test lama yang assert `$assetService->status` mengandung `FormStatus::APPROVED` pasca `onApproved()` — WAJIB diupdate assert-nya jadi `NEED_CONFIRMATION`, bukan sekadar ditinggal).
 - **FE (`.rtl.test.jsx`)**: `ActivityFormDialog` — prefill `status` dari activity ber-`action_date` terbesar (mode create biasa, BUKAN activity terakhir DIBUAT) vs prefill fixed (`prefillStatus` prop, mode Hold/Complete). `ServiceActivityLog` — tombol Complete tampil/sembunyi sesuai status activity ber-`action_date` terbesar; urutan daftar activity tampil sesuai `action_date` (Requirement 6 AC8), bukan urutan simpan.
 - **Feature**: `AssetServiceController::stockAvailability()` — assert item non-stock (`is_stock_item=false`) TIDAK muncul di response; assert `ready_quantity` yang dikembalikan (bukan `quantity`/`actual_quantity`), difilter `branch_id` AssetService.
+
+## Kunci lampiran dan tombol Complete (keputusan 19a dan 37a, 26 Desember 2026)
+
+`addActivityFile`/`removeActivityFile` berjalan lewat `AssetServiceService::whileActivitiesEditable()` dan penghapusan `File`/foldernya ditolak bila melekat pada aktivitas servis selesai. Servis `completed` tanpa `completion_date` menampilkan tombol Complete yang langsung memanggil `assetServices.complete`.

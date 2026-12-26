@@ -378,6 +378,19 @@ class AssetServiceServiceTest extends TestCase {
         $this->assertEqualsWithDelta(1000.0, (float) $asset->fresh()->additional_asset_cost, 0.001);
     }
 
+    /** Keputusan pemilik produk 26 Desember 2026: servis lama `completed` tanpa tanggal selesai bisa diselesaikan. */
+    #[Test]
+    public function complete_accepts_a_completed_service_without_completion_date(): void {
+        $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::COMPLETED]]);
+        AssetServiceActivity::withoutEvents(fn () => AssetServiceActivity::factory()->create(['asset_service_id' => $service->id, 'status' => FormStatus::COMPLETED]));
+
+        (new AssetServiceService)->complete($service);
+
+        $this->assertNotNull($service->fresh()->completion_date);
+        $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
+    }
+
     #[Test]
     public function complete_repair_does_not_generate_new_service(): void {
         Event::fake([AssetServiceCompleted::class]);

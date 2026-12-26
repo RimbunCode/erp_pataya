@@ -23,6 +23,7 @@ use App\Traits\DataTable;
 use App\Traits\Submitable;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -217,43 +219,28 @@ class Asset extends Model {
     }
 
     /**
-     * Penyewa aktif Asset ini (spec asset-service-billing) — AssetMovementItem
-     * purpose RENT_OUT paling baru yang BELUM ada pasangan RETURN_FROM_RENT
-     * sesudahnya. Null kalau Asset tidak sedang disewa.
+     * Penyewa aktif Asset ini (spec asset-service-billing): satu baris RENT_OUT terbaru per pelanggan yang
+     * jumlah sewanya belum seluruhnya kembali. Aset berjumlah banyak bisa disewa beberapa pelanggan sekaligus.
+     *
+     * @return SupportCollection<int, AssetMovementItem> terbaru lebih dulu
      */
-    public function activeRenter(): ?AssetMovementItem {
-        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at — dua
-        // AssetMovement bisa tercipta dalam detik yang sama (timestamp() presisi
-        // detik), created_at tidak cukup membedakan urutan sebenarnya.
-        $lastRentOut = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RENT_OUT))
-            ->latest('id')
-            ->first();
+    public function activeRenters(): SupportCollection {
+        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at yang presisinya detik.
+        return $this->assetMovementItems()
+            ->whereHas('assetMovement', fn ($q) => $q->whereNull('canceled_at')->whereIn('purpose', [AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT]))
+            ->with(['assetMovement', 'customer', 'customerBranch'])
+            ->orderByDesc('id')
+            ->get()
+            // Per pelanggan, bukan per cabangnya: cabang pada DN retur boleh berbeda dari cabang saat kirim.
+            ->groupBy(fn (AssetMovementItem $item) => (string) $item->customer_id)
+            ->map(function (Collection $items) {
+                $out = $items->sum(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT ? (float) $item->quantity : -(float) $item->quantity);
 
-        if (! $lastRentOut) {
-            return null;
-        }
-
-        $hasReturn = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RETURN_FROM_RENT))
-            ->where('id', '>', $lastRentOut->id)
-            ->exists();
-
-        return $hasReturn ? null : $lastRentOut;
-    }
-
-    /**
-     * Nama pemilik untuk tampilan: Supplier/Customer (`name`), atau nama
-     * perusahaan dari Preference `company_name` untuk ownership company.
-     */
-    protected function ownershipName(): Attribute {
-        return Attribute::get(function (): ?string {
-            if ($this->ownership_type === AssetOwnershipType::COMPANY) {
-                return app(SettingsService::class)->get(CoreSetting::class)->company_name;
-            }
-
-            return $this->ownership?->name;
-        });
+                return $out > 0.000001 ? $items->first(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT) : null;
+            })
+            ->filter()
+            ->sortByDesc('id')
+            ->values();
     }
 
     /**

@@ -18,6 +18,7 @@ use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Core\BranchAccess;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -355,6 +356,16 @@ class AssetServiceService implements SubmitableService {
         });
     }
 
+    /** Jalankan perubahan lampiran aktivitas di bawah kunci dokumen, ditolak bila servisnya sudah selesai. */
+    public function whileActivitiesEditable(AssetService $assetService, Closure $change): void {
+        DB::transaction(function () use ($assetService, $change) {
+            if (AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey())->isActivityLocked()) {
+                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+            }
+            $change();
+        });
+    }
+
     /**
      * Tambah atau ubah aktivitas. Servis yang sudah selesai terkunci (keputusan 19); aktivitas berstatus `completed` dari
      * dialog mana pun menjalankan `complete()` dalam transaksi yang sama, termasuk pemeriksaannya (keputusan 37).
@@ -366,7 +377,7 @@ class AssetServiceService implements SubmitableService {
             // Aset dikunci sebelum dokumen, urutan yang sama dengan complete() dan cancel().
             $this->assetOf($assetService)->lockForUpdate()->first();
             $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
-            if ($current->completion_date !== null || \in_array(FormStatus::COMPLETED, $current->status ?? [], true)) {
+            if ($current->isActivityLocked()) {
                 throw new LogicException(__('asset/service.activity_locked_after_completed'));
             }
             // Pembatalan bisa selesai sesudah pemeriksaan controller; aktivitas baru akan menimpa status `canceled`.

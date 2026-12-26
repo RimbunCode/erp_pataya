@@ -268,32 +268,34 @@ export function ActivityFormDialog({
                 <Paperclip className="size-4" />
                 {t("asset.service.activity.attachments")}
               </div>
-              <Dialog open={attachOpen} onOpenChange={setAttachOpen}>
-                <DialogTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="rounded-full"
-                  >
-                    <Plus />
-                  </Button>
-                </DialogTrigger>
-                <UploadDialog
-                  onClose={() => setAttachOpen(false)}
-                  onBuffer={isEdit ? null : handleBuffer}
-                  options={
-                    isEdit
-                      ? {
-                          route: route(
-                            "assetServices.activities.addFile",
-                            activity.id,
-                          ),
-                        }
-                      : undefined
-                  }
-                />
-              </Dialog>
+              {!locked && (
+                <Dialog open={attachOpen} onOpenChange={setAttachOpen}>
+                  <DialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="rounded-full"
+                    >
+                      <Plus />
+                    </Button>
+                  </DialogTrigger>
+                  <UploadDialog
+                    onClose={() => setAttachOpen(false)}
+                    onBuffer={isEdit ? null : handleBuffer}
+                    options={
+                      isEdit
+                        ? {
+                            route: route(
+                              "assetServices.activities.addFile",
+                              activity.id,
+                            ),
+                          }
+                        : undefined
+                    }
+                  />
+                </Dialog>
+              )}
             </div>
             <ul className="flex flex-col gap-y-1">
               {attachments.map((file) => (
@@ -313,15 +315,17 @@ export function ActivityFormDialog({
                     </TooltipTrigger>
                     <TooltipContent align="start">{file.name}</TooltipContent>
                   </Tooltip>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="rounded-full p-0!"
-                    onClick={() => removeAttachment(file.id)}
-                  >
-                    <X className="size-4" />
-                  </Button>
+                  {!locked && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="rounded-full p-0!"
+                      onClick={() => removeAttachment(file.id)}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -341,6 +345,7 @@ export function ActivityFormDialog({
 
 export default function ServiceActivityLog({ assetService }) {
   const { t } = useLaravelReactI18n();
+  const route = window.route;
   const lang = usePage().props?.lang;
   const [editingActivity, setEditingActivity] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -362,6 +367,11 @@ export default function ServiceActivityLog({ assetService }) {
   // -- guard tetap dipertahankan sebagai defensive check).
   const showComplete =
     !needsConfirmation && !!lastActivity && lastActivity.status !== "completed";
+
+  // Servis lama yang menjadi `completed` tanpa tanggal selesai masih bisa diselesaikan (26 Desember 2026).
+  const unfinished =
+    (assetService?.status ?? []).includes("completed") &&
+    !assetService.completion_date;
 
   const openEdit = (activity) => {
     setEditingActivity(activity);
@@ -395,6 +405,16 @@ export default function ServiceActivityLog({ assetService }) {
           <div className="flex items-center gap-x-2">
             {showComplete && (
               <Button size="sm" onClick={openComplete}>
+                {t("asset.service.activity.mark_complete")}
+              </Button>
+            )}
+            {unfinished && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  router.post(route("assetServices.complete", assetService.id))
+                }
+              >
                 {t("asset.service.activity.mark_complete")}
               </Button>
             )}
