@@ -280,7 +280,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
 
     /** Box = 12 satuan stok, harga PO dan faktur 120000 per Box. */
     private function useBoxUnit(float $poBoxes = 10): void {
-        $box        = Unit::create(['code' => 'BOX-' . fake()->unique()->numerify('####'), 'name' => 'Box', 'conversion_factor' => 12, 'is_default' => false]);
+        $box           = Unit::create(['code' => 'BOX-' . fake()->unique()->numerify('####'), 'name' => 'Box', 'conversion_factor' => 12, 'is_default' => false]);
         $this->boxUnit = ItemUnit::create(['item_id' => $this->xUnit->item_id, 'unit_id' => $box->id, 'conversion_factor' => 12, 'is_default' => false]);
         $this->xItem->update(['quantity' => $poBoxes, 'rate' => 120000, 'item_unit_id' => $this->boxUnit->id, 'conversion_factor' => 12]);
         $this->seedXIncoming($poBoxes * 12);

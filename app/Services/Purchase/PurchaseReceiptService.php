@@ -525,7 +525,7 @@ class PurchaseReceiptService implements SubmitableService {
                     }
                     $totalRatesForGL += $rate * $allocateQty;
                     $lineAmountsForGL[$item->id] = ($lineAmountsForGL[$item->id] ?? 0) + $rate * $allocateQty;
-                    $remainingQty = round($remainingQty - $allocateQty, 6);
+                    $remainingQty                = round($remainingQty - $allocateQty, 6);
                     $budget -= $allocateQty;
                 }
 

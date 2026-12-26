@@ -58,7 +58,7 @@ final class AssetPostingContextFactory {
      * sebanding dengan qty yang belum terjual (bagian yang terjual dikeluarkan jurnal pelepasan Sales Invoice-nya sendiri).
      */
     public function scrap(Asset $asset, AssetCategoryAccount $accounts, float $writeOffAmount, CarbonInterface $transactionDate): PostingContext {
-        $quantity    = (float) $asset->asset_quantity;
+        $quantity = (float) $asset->asset_quantity;
         // Terjual = lewat Delivery Note (`sold_quantity`) atau jurnal pelepasan Sales Invoice tanpa Delivery Note.
         $sold        = max((float) $asset->sold_quantity, $asset->postedDisposalQuantity());
         $share       = $quantity > 0 ? max(0.0, 1 - $sold / $quantity) : 1.0;

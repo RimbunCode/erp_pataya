@@ -15,9 +15,10 @@ class AssetMovementItem extends Model {
 
     // `applied_state` hanya ditulis server (persetujuan dan pembatalan) dan tidak ikut tersalin saat amend.
     protected $guarded = ['id', 'applied_state'];
+
     // Guarded membuat LinkModel membatalkan `ignore`, jadi disembunyikan agar tidak muncul sebagai kolom.
-    protected $hidden  = ['applied_state'];
-    protected $casts   = [
+    protected $hidden = ['applied_state'];
+    protected $casts  = [
         'quantity'      => 'float',
         'applied_state' => 'array',
     ];

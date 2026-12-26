@@ -411,7 +411,7 @@ class PurchaseInvoicePendingSlesFifoOrderTest extends TestCase {
             'item_unit_id'        => $itemUnit->id,
             'received_quantity'   => 10,
             // 10 yang diterima sudah ditagih faktur terdahulu; faktur ini murni kelebihan tagih (keputusan 30).
-            'billed_quantity'     => 10,
+            'billed_quantity' => 10,
         ]);
 
         $receipt = $this->withoutModelEvents(fn () => PurchaseReceipt::create([

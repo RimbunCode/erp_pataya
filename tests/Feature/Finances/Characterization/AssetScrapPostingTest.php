@@ -85,7 +85,7 @@ class AssetScrapPostingTest extends TestCase {
     /** Sales Invoice tanpa Delivery Note tidak menambah `sold_quantity`; jurnal pelepasannya tetap dihitung. */
     public function test_scrap_excludes_the_quantity_of_a_posted_disposal_without_a_delivery_note(): void {
         ['asset' => $asset, 'fixed' => $fixed] = $this->makeAssetWithAccounts(['is_depreciable' => true, 'allow_bulk_quantity' => true, 'asset_quantity' => 4]);
-        $line = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        $line                                  = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
         GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => 'posted']);
 
         $asset->fresh()->scrap();
