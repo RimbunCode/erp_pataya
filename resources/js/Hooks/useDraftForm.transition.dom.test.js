@@ -85,4 +85,35 @@ describe("useDraftForm dengan perubahan yang masih dalam transition", () => {
 
     expect(result.current.data).toEqual({ qty: 0, note: "baru", total: 0 });
   });
+
+  it("reset sebagian isian tidak membuang ketikan isian lain yang masih menunggu", () => {
+    const { result } = renderHook(() => {
+      const form = useDraftForm("doc", initial, { isCreate: true });
+      useEffect(() => {
+        if (form.data.qty === 1) form.reset("total");
+      }, [form.data.qty]);
+      return form;
+    });
+
+    act(() => {
+      result.current.setData("qty", 1);
+      startTransition(() => result.current.setData("qty", 12));
+    });
+
+    expect(result.current.data).toMatchObject({ qty: 12, total: 0 });
+  });
+
+  it("ketikan sesudah reset tetap menjadi acuan perubahan berikutnya", () => {
+    const { result } = renderHook(() =>
+      useDraftForm("doc", initial, { isCreate: true }),
+    );
+
+    act(() => {
+      result.current.reset();
+      startTransition(() => result.current.setData("qty", 12));
+    });
+    act(() => result.current.setData("note", "x"));
+
+    expect(result.current.data).toMatchObject({ qty: 12, note: "x" });
+  });
 });

@@ -88,4 +88,37 @@ describe("FormTable: gema induk yang basi (temuan QA W15-1)", () => {
 
     expect(note()).toHaveValue("impor");
   });
+
+  it("perubahan dari luar saat ketikan masih menunggu tampil sesudah ketikan sampai", async () => {
+    const user = userEvent.setup();
+    const { startTransition } = await vi.importActual("react");
+    render(<Harness change={same} />);
+
+    await user.type(note(), "1");
+    await waitFor(() => expect(transitions).toHaveLength(1));
+    act(() => {
+      startTransition(transitions.shift());
+      setFromOutside([{ id: "row-B", note: "impor" }]);
+    });
+
+    expect(parentItems[0].note).toBe("impor");
+    expect(note()).toHaveValue("impor");
+  });
+
+  it("induk yang belum memperbarui value tidak mengembalikan ketikan", async () => {
+    const user = userEvent.setup();
+    render(
+      <FormTable
+        name="StaleEchoTest"
+        columns={columns}
+        value={rows}
+        onValueChange={() => {}}
+      />,
+    );
+
+    await user.type(note(), "1");
+    await runNextTransition();
+
+    expect(note()).toHaveValue("1");
+  });
 });

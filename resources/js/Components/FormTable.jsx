@@ -832,6 +832,8 @@ export default memo(
     // transition yang sama dengan pembaruan induk, jadi keduanya selalu tampil bersamaan).
     const sentVersionRef = useRef(0);
     const [seenVersion, setSeenVersion] = useState(0);
+    // `value` terakhir yang sudah diproses; yang tertahan versi di atas diproses begitu kiriman sampai.
+    const parentValueRef = useRef(value);
     useEffect(() => {
       dataRef.current = _data;
     }, [_data]);
@@ -953,6 +955,8 @@ export default memo(
     // useLayoutEffect: tidak boleh ada ketikan yang masuk di antara render induk dan sinkronisasi ini.
     useLayoutEffect(() => {
       if (seenVersion !== sentVersionRef.current) return;
+      if (value === parentValueRef.current) return;
+      parentValueRef.current = value;
       if (
         value != prevValueRef.current &&
         !isEqual(value, prevValueRef.current)
@@ -985,6 +989,7 @@ export default memo(
       defaultValueRow,
       getItemKey,
       withItemKey,
+      seenVersion,
     ]);
 
     // Kirim perubahan ke parent hanya jika ada perubahan nyata

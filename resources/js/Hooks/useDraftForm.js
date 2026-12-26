@@ -146,9 +146,14 @@ export const useDraftForm = (
   );
   const reset = useCallback(
     (...fields) => {
+      setFormData(latestDataRef.current);
       resetForm(...fields);
       // Hasil reset langsung menjadi acuan, tidak menunggu render berikutnya.
-      setFormData((current) => (latestDataRef.current = current));
+      setFormData((current) => {
+        ownVersionsRef.current.add(current);
+        latestDataRef.current = current;
+        return current;
+      });
     },
     [resetForm, setFormData],
   );
