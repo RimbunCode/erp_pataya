@@ -313,6 +313,19 @@ trait BuildsSettlementScenarios {
     }
 
     /**
+     * Pembayaran valas yang disetujui selagi sakelar mati, seperti data sebelum keputusan 26 Desember 2026 (no. 1) yang kini
+     * menolaknya. Datanya masih ada, jadi jurnal, daftar riwayat campuran, dan pembatalannya tetap diuji.
+     */
+    protected function approveLegacy(PaymentEntry $payment): PaymentEntry {
+        $service = new class extends PaymentEntryService {
+            protected function assertCurrencyCanBePosted(PaymentEntry $paymentEntry): void {}
+        };
+        $service->onApproved($payment->fresh());
+
+        return $payment->fresh();
+    }
+
+    /**
      * Persetujuan dengan alokasi eksplisit, seperti yang kelak dilakukan form alokasi (Task 10).
      *
      * @param  list<array{0: SalesInvoice|PurchaseInvoice, 1: string, 2?: string|null}>  $allocations  dokumen, jumlah, jumlah pembayaran

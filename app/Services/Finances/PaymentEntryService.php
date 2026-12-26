@@ -422,7 +422,7 @@ class PaymentEntryService implements SubmitableService {
      *
      * @throws ValidationException
      */
-    private function assertCurrencyCanBePosted(PaymentEntry $paymentEntry): void {
+    protected function assertCurrencyCanBePosted(PaymentEntry $paymentEntry): void {
         if (app(PaymentSettlementSwitch::class)->blocksForeignPayment($paymentEntry->payment_type, $paymentEntry->currency_code, $paymentEntry->paymentable?->currency_code)) {
             throw ValidationException::withMessages(['currency' => __('finances/paymentEntry.errors.foreign_currency_switch_off')]);
         }
