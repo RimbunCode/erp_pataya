@@ -142,6 +142,7 @@ class LinkModelFixedAssetFilterTest extends TestCase {
         $barcodes = \collect([[$this->regularVariant, '8991'], [$this->regularVariant, '7772'], [$other, '8993']])
             ->map(fn (array $row) => ItemBarcode::create(['item_variant_id' => $row[0]->id, 'barcode' => $row[1]])->id);
         $this->regularVariant->update(['code' => 'KBL-Merah']);
+        $this->regularVariant->item->update(['name' => 'Kabel']);
 
         $this->assertSame([$barcodes[0]], $this->lookupIds(ItemBarcode::class, [], '899 KBL-Merah'));
         $this->assertSame([$barcodes[0]], $this->lookupIds(ItemBarcode::class, [], 'Merah 899'));
