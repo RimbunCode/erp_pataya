@@ -420,6 +420,20 @@ class AssetServiceServiceTest extends TestCase {
         $this->assertSame(0, $service->fresh()->activities()->count());
     }
 
+    /** Keputusan pemilik produk 26 Desember 2026, no. 42. */
+    #[Test]
+    public function start_work_without_spare_parts_is_allowed_only_from_need_confirmation(): void {
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'status' => [FormStatus::NEED_CONFIRMATION]]);
+
+        $this->assertTrue((new AssetServiceService)->hasStockAvailable($service));
+        (new AssetServiceService)->startWork($service);
+        $this->assertSame([FormStatus::IN_PROGRESS], $service->fresh()->status);
+
+        $service->fresh()->update(['status' => [FormStatus::COMPLETED]]);
+        $this->expectException(LogicException::class);
+        (new AssetServiceService)->startWork($service->fresh());
+    }
+
     #[Test]
     public function mark_waiting_parts_only_affects_need_confirmation(): void {
         $needConfirmation = AssetService::factory()->create(['status' => [FormStatus::NEED_CONFIRMATION]]);

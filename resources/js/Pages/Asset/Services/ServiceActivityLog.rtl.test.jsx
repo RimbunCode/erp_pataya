@@ -549,59 +549,69 @@ describe("ServiceActivityLog", () => {
       );
     });
 
-    it("submit dialog Complete sukses (onSuccess) memicu router.post KEDUA ke assetServices.complete", async () => {
-      let onSuccessCb;
-      routerPost.mockImplementation((_url, _payload, options) => {
-        // panggilan KEDUA (assetServices.complete) cuma 1 argumen (url),
-        // options undefined -- jangan timpa onSuccessCb yang sudah ditangkap
-        // dari panggilan PERTAMA (activities.store).
-        if (options) {
-          onSuccessCb = options.onSuccess;
-        }
-      });
+    it("submit dialog Complete hanya menyimpan aktivitas; server yang menyelesaikan servis", async () => {
+      routerPost.mockImplementation((_url, _payload, options) =>
+        options.onSuccess(),
+      );
       const user = userEvent.setup({ delay: null });
-      const assetService = baseAssetService({
-        id: 42,
-        activities: [
-          {
-            id: 1,
-            description: "A",
-            pic: null,
-            action_date: null,
-            status: "in_progress",
-          },
-        ],
-      });
-      render(<ServiceActivityLog assetService={assetService} />);
+      render(
+        <ServiceActivityLog
+          assetService={baseAssetService({
+            activities: [
+              {
+                id: 1,
+                description: "A",
+                pic: null,
+                action_date: null,
+                status: "in_progress",
+              },
+            ],
+          })}
+        />,
+      );
 
       await user.click(
         screen.getByRole("button", {
           name: "asset.service.activity.mark_complete",
         }),
       );
-      const dialog = screen.getByRole("dialog");
-      await user.type(
-        within(dialog).getByPlaceholderText(
-          "asset.service.activity.description",
-        ),
-        "Selesai",
-      );
       await user.click(
-        within(dialog).getByRole("button", {
+        within(screen.getByRole("dialog")).getByRole("button", {
           name: "asset.service.activity.save",
         }),
       );
 
-      expect(typeof onSuccessCb).toBe("function");
-      act(() => {
-        onSuccessCb();
-      });
+      expect(routerPost).toHaveBeenCalledTimes(1);
+    });
 
-      expect(routerPost).toHaveBeenCalledTimes(2);
-      expect(routerPost).toHaveBeenNthCalledWith(
-        2,
-        "assetServices.complete/42",
+    it("servis selesai: tidak ada tombol tambah maupun simpan", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(
+        <ServiceActivityLog
+          assetService={baseAssetService({
+            status: ["completed"],
+            activities: [
+              {
+                id: 1,
+                description: "Sudah beres",
+                pic: null,
+                action_date: "2026-09-05",
+                status: "completed",
+              },
+            ],
+          })}
+        />,
       );
+
+      expect(
+        screen.queryByRole("button", { name: "asset.service.activity.add" }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByText("Sudah beres"));
+      expect(
+        within(screen.getByRole("dialog")).queryByRole("button", {
+          name: "asset.service.activity.save",
+        }),
+      ).not.toBeInTheDocument();
     });
   });
 

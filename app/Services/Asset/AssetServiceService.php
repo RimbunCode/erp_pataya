@@ -8,6 +8,7 @@ use App\Enums\FormStatus;
 use App\Events\Asset\AssetServiceCompleted;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\ApprovalInstance;
@@ -323,6 +324,13 @@ class AssetServiceService implements SubmitableService {
         }
 
         return DB::transaction(function () use ($assetService) {
+            // Hanya dari NEED_CONFIRMATION, dibaca ulang di bawah kunci: tanpa suku cadang tidak ada gerbang stok, dan
+            // aktivitas baru pada servis yang sudah selesai akan membukanya lagi.
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            if (! \in_array(FormStatus::NEED_CONFIRMATION, $current->status ?? [], true)) {
+                throw new LogicException(__('asset/service.start_work_not_allowed'));
+            }
+
             $assetService->update(['start_date' => now()]);
             $assetService->activities()->create([
                 'status'      => FormStatus::IN_PROGRESS,
@@ -332,6 +340,39 @@ class AssetServiceService implements SubmitableService {
             ]);
 
             return $assetService->fresh();
+        });
+    }
+
+    /**
+     * Tambah atau ubah aktivitas. Servis yang sudah selesai terkunci (keputusan 19); aktivitas berstatus `completed` dari
+     * dialog mana pun menjalankan `complete()` dalam transaksi yang sama, termasuk pemeriksaannya (keputusan 37).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function saveActivity(AssetService $assetService, array $data, ?AssetServiceActivity $activity = null): AssetServiceActivity {
+        return DB::transaction(function () use ($assetService, $data, $activity) {
+            // Aset dikunci sebelum dokumen, urutan yang sama dengan complete() dan cancel().
+            $this->assetOf($assetService)->lockForUpdate()->first();
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            if ($current->completion_date !== null || \in_array(FormStatus::COMPLETED, $current->status ?? [], true)) {
+                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+            }
+            // Pembatalan bisa selesai sesudah pemeriksaan controller; aktivitas baru akan menimpa status `canceled`.
+            if (! $current->hasPassedApproval()) {
+                throw new LogicException(__('asset/service.activity_requires_approval'));
+            }
+
+            if ($activity) {
+                $activity->update($data);
+            } else {
+                $activity = $current->activities()->create($data);
+            }
+
+            if ($activity->status === FormStatus::COMPLETED) {
+                $this->complete($current->refresh());
+            }
+
+            return $activity;
         });
     }
 
@@ -350,8 +391,9 @@ class AssetServiceService implements SubmitableService {
             ->whereHas('item', fn ($q) => $q->where('is_stock_item', true))
             ->pluck('item_id');
 
+        // Tanpa suku cadang tidak ada stok yang ditunggu (keputusan 42).
         if ($itemVariantIds->isEmpty()) {
-            return false;
+            return true;
         }
 
         return Stock::whereIn('item_variant_id', $itemVariantIds)

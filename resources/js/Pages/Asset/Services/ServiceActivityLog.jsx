@@ -91,7 +91,6 @@ function ActivityFieldLabel({ children, required }) {
  * @param root0.assetService
  * @param root0.activity
  * @param root0.prefillStatus
- * @param root0.onSavedCallback
  * @param root0.open
  * @param root0.onOpenChange
  */
@@ -99,7 +98,6 @@ export function ActivityFormDialog({
   assetService,
   activity,
   prefillStatus,
-  onSavedCallback,
   open,
   onOpenChange,
 }) {
@@ -141,6 +139,8 @@ export function ActivityFormDialog({
   const route = window.route;
 
   const isEdit = !!activity?.id;
+  // Aktivitas pada servis selesai tidak bisa diubah (keputusan 19); server tetap menolak.
+  const locked = (assetService?.status ?? []).includes("completed");
   // Create: buffer lokal (form.files). Edit: live dari activity.files, di-refresh
   // server tiap add/remove (bukan bagian payload Simpan).
   const attachments = isEdit ? (activity?.files ?? []) : (form.files ?? []);
@@ -186,7 +186,6 @@ export function ActivityFormDialog({
       // menolak (mis. AC8/AC9/AC10), dialog tetap terbuka menampilkan error
       // supaya user bisa perbaiki input, bukan hilang begitu saja.
       onSuccess: () => {
-        onSavedCallback?.();
         onOpenChange(false);
       },
       onFinish: () => {
@@ -328,11 +327,13 @@ export function ActivityFormDialog({
             </ul>
           </div>
         </div>
-        <DialogFooter>
-          <Button disabled={saving} onClick={submit}>
-            {t("asset.service.activity.save")}
-          </Button>
-        </DialogFooter>
+        {!locked && (
+          <DialogFooter>
+            <Button disabled={saving} onClick={submit}>
+              {t("asset.service.activity.save")}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -397,11 +398,12 @@ export default function ServiceActivityLog({ assetService }) {
                 {t("asset.service.activity.mark_complete")}
               </Button>
             )}
-            {!needsConfirmation && (
-              <Button size="sm" variant="outline" onClick={openAdd}>
-                {t("asset.service.activity.add")}
-              </Button>
-            )}
+            {!needsConfirmation &&
+              !(assetService?.status ?? []).includes("completed") && (
+                <Button size="sm" variant="outline" onClick={openAdd}>
+                  {t("asset.service.activity.add")}
+                </Button>
+              )}
           </div>
         </div>
 
@@ -462,17 +464,13 @@ export default function ServiceActivityLog({ assetService }) {
         onOpenChange={setDialogOpen}
       />
       {/* Requirement 7 AC2/AC3: tombol Complete reuse ActivityFormDialog yang
-          SAMA (prefillStatus="completed"), BUKAN dialog konfirmasi terpisah
-          seperti desain awal (CompleteConfirmDialog, dihapus) -- submit
-          sukses -> panggil endpoint complete() existing. */}
+          SAMA (prefillStatus="completed"). Menyimpan status `completed` sudah
+          menyelesaikan servis di server (keputusan 37). */}
       <ActivityFormDialog
         key="complete"
         assetService={assetService}
         activity={null}
         prefillStatus="completed"
-        onSavedCallback={() =>
-          router.post(route("assetServices.complete", assetService.id))
-        }
         open={completeOpen}
         onOpenChange={setCompleteOpen}
       />
