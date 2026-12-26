@@ -6,11 +6,11 @@ Kode yang diuji: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Ata
 
 Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih, bayar) berjalan dan jurnalnya seimbang. Masalah besar muncul begitu pengguna keluar dari alur lurus: membatalkan, meretur, mengirim ulang, memakai satuan selain satuan dasar, atau membuka dokumen dari dua tab.
 
-- 651 catatan temuan: **49 severity 4**, **162 severity 3**, 309 severity 2, 131 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 21 akar di bagian 3.
-- Severity 4 dan 3 semuanya sudah dinilai pihak kedua (pengawas atau pemeriksa independen), sebagian lewat kode dan database tanpa mengulang di browser. Satu severity 3 tetap dugaan (GAPB-2, halaman putih yang tidak bisa dipancing ulang). Severity 2 dan 1 kebanyakan baru dilihat agent penemunya. Kolom "Cek" pada lampiran menandainya.
+- 645 catatan temuan: **49 severity 4**, **169 severity 3**, 286 severity 2, 141 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 21 akar di bagian 3.
+- Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen). Severity 2 dan 1 umumnya dinilai lewat kode, spec, dan database; yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
 - Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1).
 - Kombinasi antar-field diuji berpasangan pada 27 modul: 597 kasus menutup semua 9.542 pasangan nilai yang dipilih (bagian 2.2). Sesudah itu semua kombinasi tiga field yang mungkin juga ditutup (80.461 kombinasi), dan untuk 13 jenis dokumen uang dan stok sampai empat field (341.665 kombinasi) (bagian 2.3).
-- 19 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
+- 23 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
 - Yang tetap tidak bisa diuji beserta penghalangnya ada di bagian 9.
 
 | Modul | Sev 4 | Sev 3 | Sev 2 | Sev 1 | Total |
@@ -18,28 +18,28 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 | Pengawas | 0 | 2 | 2 | 1 | 5 |
 | Inventory (master) | 1 | 5 | 13 | 2 | 21 |
 | CRM, Supplier, Quotation | 1 | 8 | 9 | 5 | 23 |
-| Finance (master, jurnal) | 0 | 4 | 10 | 6 | 20 |
+| Finance (master, jurnal) | 0 | 4 | 9 | 7 | 20 |
 | Finance (tutup buku, alokasi, valas) | 0 | 2 | 9 | 0 | 11 |
 | Purchase | 11 | 6 | 7 | 4 | 28 |
-| Sales | 8 | 16 | 8 | 5 | 37 |
-| Stock | 8 | 11 | 23 | 7 | 49 |
-| Aset, Service, Helpdesk, ToDo | 3 | 13 | 16 | 5 | 37 |
-| Aset, Service, Helpdesk, inti (lanjutan) | 3 | 7 | 27 | 5 | 42 |
-| Form PO/SO, daftar, cetak (lanjutan) | 2 | 5 | 9 | 6 | 22 |
-| Pengaturan, approval, berkas, cabang | 1 | 8 | 16 | 11 | 36 |
-| Autentikasi dan pengguna | 1 | 1 | 2 | 1 | 5 |
-| Laporan dan dashboard | 0 | 6 | 11 | 3 | 20 |
+| Sales | 8 | 17 | 6 | 6 | 37 |
+| Stock | 8 | 11 | 22 | 6 | 47 |
+| Aset, Service, Helpdesk, ToDo | 3 | 13 | 14 | 6 | 36 |
+| Aset, Service, Helpdesk, inti (lanjutan) | 3 | 9 | 23 | 6 | 41 |
+| Form PO/SO, daftar, cetak (lanjutan) | 2 | 5 | 9 | 5 | 21 |
+| Pengaturan, approval, berkas, cabang | 1 | 10 | 14 | 11 | 36 |
+| Autentikasi dan pengguna | 1 | 1 | 1 | 2 | 5 |
+| Laporan dan dashboard | 0 | 7 | 9 | 4 | 20 |
 | Matriks isian dan komponen | 0 | 3 | 16 | 5 | 24 |
-| Sisa purchase, sales, aset jual/sewa | 4 | 12 | 13 | 7 | 36 |
-| Tutup buku, perawatan, approval | 1 | 6 | 20 | 7 | 34 |
-| PDF, CSV, pengaturan, Firefox | 2 | 9 | 16 | 16 | 43 |
+| Sisa purchase, sales, aset jual/sewa | 4 | 12 | 13 | 5 | 34 |
+| Tutup buku, perawatan, approval | 1 | 7 | 17 | 8 | 33 |
+| PDF, CSV, pengaturan, Firefox | 2 | 9 | 14 | 18 | 43 |
 | Sisa uji layar dan laporan | 1 | 6 | 11 | 7 | 25 |
-| Setelan, inti, dan layar (akhir) | 0 | 7 | 21 | 10 | 38 |
+| Setelan, inti, dan layar (akhir) | 0 | 7 | 20 | 11 | 38 |
 | Kombinasi field dan urutan Tab | 1 | 11 | 6 | 1 | 19 |
-| Di balik penghalang, tiga field, persetujuan | 1 | 12 | 16 | 5 | 34 |
-| Komponen pengganti dan layar sisa | 0 | 1 | 12 | 6 | 19 |
+| Di balik penghalang, tiga field, persetujuan | 1 | 12 | 15 | 5 | 33 |
+| Komponen pengganti dan layar sisa | 0 | 1 | 11 | 10 | 22 |
 | UI/UX lintas halaman | 0 | 1 | 16 | 6 | 23 |
-| **Jumlah** | **49** | **162** | **309** | **131** | **651** |
+| **Jumlah** | **49** | **169** | **286** | **141** | **645** |
 
 Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = berat; 2 = sedang; 1 = kecil. Halaman putih dinilai 4 bila dipicu tindakan dasar atau menutup alur sepenuhnya, dan 3 bila bisa dihindari dengan jalan lain.
 
@@ -53,9 +53,9 @@ Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = 
 | Lingkungan `main` | Database `erp`, port 8101, sakelar finance sesuai hasil seed |
 | Lingkungan `iso` | Database `erp_test`, port 8102, `tax_engine_calc_enabled` dan `payment_allocation_enabled` dinyalakan; dipakai untuk tutup buku, approval, dan pengaturan |
 | Server | Build produksi, `APP_DEBUG=false`, queue worker hidup, scheduler mati, surel dan broadcast ke log |
-| Penguji | 30 lane agent Sonnet dalam tiga belas gelombang, paling banyak empat bersamaan karena mesin hanya 2 core. Tiap lane menjadi orchestrator untuk satu area dan boleh men-spawn sub-agent sendiri untuk fungsi, UI/UX, kode, dan keamanan. Bersama pemeriksa dan satu agent yang mengganti komponen, seluruhnya 117 agent: 36 lane dan 81 anak |
+| Penguji | 30 lane agent Sonnet dalam tiga belas gelombang, paling banyak empat bersamaan karena mesin hanya 2 core. Tiap lane menjadi orchestrator untuk satu area dan boleh men-spawn sub-agent sendiri untuk fungsi, UI/UX, kode, dan keamanan. Bersama pemeriksa dan satu agent yang mengganti komponen, seluruhnya 120 agent: 39 lane dan 81 anak |
 | Model | `claude-sonnet-5-6`. Pengecualian: satu anak (review keamanan endpoint generik) berjalan penuh di `claude-sonnet-5`, dan tiga agent lane keamanan serta izin berganti ke model itu di tengah jalan |
-| Pemeriksa | Tiga lane terpisah mengulang 164 temuan, terutama yang berat, dengan data baru. Dua pemeriksa tambahan menilai 20 dari 38 severity 3 yang tersisa, lalu dihentikan karena memori mesin habis; 18 lainnya dinilai pengawas dari kode, database, dan hasil uji ulang lane lain. Pengawas memeriksa sendiri sebagian besar temuan severity 4 lewat browser, database, atau kode |
+| Pemeriksa | Tiga lane terpisah mengulang 164 temuan, terutama yang berat, dengan data baru. Dua pemeriksa tambahan menilai 20 dari 38 severity 3 yang tersisa, lalu dihentikan karena memori mesin habis; 18 lainnya dinilai pengawas dari kode, database, dan hasil uji ulang lane lain. Terakhir, 381 catatan severity 2 dan 1 dinilai tiga pemeriksa Sonnet dari kode, spec, dan database; 20 di antaranya diulang di browser. Pengawas memeriksa semua usulan kenaikan severity (satu ditolak: SAL-19, karena kurs warisan Sales Order adalah keputusan pemilik produk) dan mengambil contoh acak 12 putusan, semuanya cocok dengan kode. Pengawas memeriksa sendiri sebagian besar temuan severity 4 lewat browser, database, atau kode |
 | Bukti | Browser T3 (Chromium), Firefox 162, `curl` dengan sesi login, kueri database, log Laravel, isi PDF dan CSV |
 
 Banyak uji batas dikirim lewat HTTP, bukan diketik di form. Temuan yang menyebut "lewat HTTP" membuktikan server tidak menjaga aturan itu; tombolnya belum tentu tersedia di layar.
@@ -153,21 +153,21 @@ Dikerjakan di branch `test/e2e-browser-modules`, dengan test otomatis untuk tiap
 | W12C-4 | Kalender `DatetimePicker` tertutup saat Tab atau Shift+Tab | Tanggal yang diketik sama persis dengan database |
 | W12C-10 | Kotak margin dan padding di Print Template menjadi dua baris, jadi angkanya terlihat | Klik lalu ketik 125 tersimpan 125px pada keempat sisi |
 
-Perbaikan ini direview Claude Opus (kode dan keamanan) dalam enam putaran sampai commit `d8a28713`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang belum direview lagi. Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
+Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Sesudah itu hanya ada satu tambahan test (`84119020`). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
-| H1 | Status sistem terlihat | 125 |
+| H1 | Status sistem terlihat | 124 |
 | H2 | Sesuai dunia nyata | 69 |
-| H3 | Kendali dan kebebasan pengguna | 48 |
-| H4 | Konsistensi dan standar | 87 |
-| H5 | Pencegahan kesalahan | 175 |
+| H3 | Kendali dan kebebasan pengguna | 49 |
+| H4 | Konsistensi dan standar | 82 |
+| H5 | Pencegahan kesalahan | 173 |
 | H6 | Mengenali, bukan mengingat | 23 |
-| H7 | Fleksibel dan efisien | 28 |
-| H8 | Estetis dan ringkas | 25 |
-| H9 | Bantu pulih dari kesalahan | 140 |
+| H7 | Fleksibel dan efisien | 29 |
+| H8 | Estetis dan ringkas | 24 |
+| H9 | Bantu pulih dari kesalahan | 139 |
 | H10 | Bantuan dan dokumentasi | 3 |
-| DATA | Data dan perhitungan | 313 |
+| DATA | Data dan perhitungan | 312 |
 | KEAMANAN | Keamanan | 58 |
 
 Satu temuan bisa memuat lebih dari satu kode.
@@ -325,7 +325,10 @@ W11C-14. Heuristik H5, Data. Bila PO berdolar dipilih di form Purchase Invoice, 
 | Notifikasi persetujuan | W11C-3 | Pembuat menerima "Document Approved" sesudah tingkat 1, padahal tingkat 2 belum memutuskan |
 | Surel dan editor teks | W11C-9, W11C-10, W11C-11 | Placeholder di isi surel terkirim mentah, template bawaan tidak dipakai, dan spasi di sekitar teks tebal hilang |
 | Penomoran dokumen | W9A-3 | Seri bawaan bisa dihapus. Sesudahnya dokumen jenis itu tidak bisa dibuat atau diajukan, dan serinya tidak bisa dibuat ulang dari aplikasi |
-| Pencarian cepat | W9B-5 | Ctrl+K tidak menemukan kode atau nomor yang diketik persis bila hasilnya banyak |
+| Angka dashboard salah | GAPA-404, REP-4 | Rentang waktu pada chart tidak pernah dipakai, jadi chart selalu memuat semua data. Kartu "Total Depresiasi Terakumulasi" ikut menjumlah jadwal yang belum jatuh tempo (contoh: 255,5 juta, seharusnya 38,7 juta) |
+| Servis aset | GAPC-S3, GAPC-S4, W5C-A17 | Biaya suku cadang dicatat 0, jadi biaya perbaikan yang dikapitalisasi juga 0. Servis yang diselesaikan lewat Add Activity membuat aset tetap berstatus rusak. Riwayat perawatan hilang saat laporan disaring per aset |
+| Reservasi melebihi stok | SAL-26 | Dua baris barang yang sama di satu Sales Order lolos pemeriksaan stok |
+| Nomor dokumen bentrok | GAPA-107 | Sesudah format nomor diubah, submit bisa gagal 500 berulang kali tanpa pesan |
 | Pengaturan keuangan tertimpa | W5C-1 | Menyimpan halaman lama mematikan penegakan periode tanpa pemberitahuan |
 | Keamanan | W7-A3, W5D-8 | Rincian disamarkan |
 
@@ -344,7 +347,7 @@ Heuristik H4, severity 2: tampilan, format angka dan tanggal, serta validasinya 
 
 `<button>` di dalam komponen dasar `resources/js/Components` (tabel form, pemilih ikon, editor teks, dan sejenisnya) sengaja dibiarkan karena itulah komponen standarnya.
 
-Hampir semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Layar yang semula hanya dibuka lalu diuji sampai selesai (lane W13): buka-tutup baris Neraca, Laba Rugi, dan Arus Kas; filter sumber di rincian Buku Besar; daftar tahun di Tutup Tahun; Generate periode fiskal; dan penyimpanan PO dari beberapa PR. Pemilih gambar di Print Template ternyata terjangkau (Style, Advanced, Background, Add, Image); memilih gambar lewat URL berhasil, unggah berkasnya tidak diuji di sini.
+Hampir semua layar yang berubah diuji ulang di browser (lane W12C): nilai yang tersimpan sama dengan database, dalam bahasa Inggris dan Indonesia, dan di lebar 390 px untuk layar keuangan. Layar yang semula hanya dibuka lalu diuji sampai selesai (lane W13): buka-tutup baris Neraca, Laba Rugi, dan Arus Kas; filter sumber di rincian Buku Besar; Tutup Tahun (tutup, balik, dan tutup lagi pada database yang baru di-seed: laba, jurnal penutup, Laba Ditahan, dan Neraca sama dengan hitungan tangan); Generate periode fiskal; dan penyimpanan PO dari beberapa PR. Pemilih gambar di Print Template ternyata terjangkau (Style, Advanced, Background, Add, Image); memilih gambar lewat URL berhasil, unggah berkasnya tidak diuji di sini.
 
 Perubahan yang perlu diketahui:
 
@@ -408,6 +411,14 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 | 34 | Enter di `DatetimePicker` di dalam form | review 25 Desember | Kirim form, seperti isian tanggal bawaan. Berlaku untuk semua form |
 | 35 | Batas tahun fiskal ditolak server, bukan browser | review 25 Desember | Terima |
 | 36 | Pengguna cabang hanya bisa mengajukan perbaikan untuk aset yang lokasinya di cabang dokumen; aset tanpa lokasi ikut ditolak. Sudah dipasang sebagai pilihan yang aman, spec belum mengaturnya. Pemeriksaan terjadi saat pengajuan, jadi aset yang pindah cabang sebelum servisnya disetujui tetap diproses | W11A-14 (✓) | Pertahankan |
+| 37 | Servis yang diberi status Completed lewat Add Activity: tanggal selesai kosong dan aset tetap berstatus rusak. Spec menunda kasus ini ("diabaikan sementara") | GAPC-S4 | Jalankan proses selesai yang sama dengan tombol Complete, atau hilangkan pilihan Completed dari dialog itu |
+| 38 | Keamanan; rincian disamarkan | STK-33, CRM-12 | Lihat laporan lengkap |
+| 39 | Isi laporan: Sparepart Usage memuat servis draf dan batal; CSV Purchase Invoice tanpa kolom status; kode PI tidak tampil bila nomor faktur pemasok kosong | STK-69, W7-B3, W5D-16 | Keluarkan draf dan batal seperti laporan lain, tambahkan status, dan pakai kode PI sebagai cadangan |
+| 40 | Quotation tidak punya menu di desk mana pun | UIX-14 | Tambahkan ke desk Sales |
+| 41 | Pengembalian aset tidak mengosongkan pemegangnya | GAPC-A5 | Kosongkan |
+| 42 | Servis tanpa suku cadang tidak punya tombol Start Work | W11A-6 | Tampilkan |
+| 43 | Nomor dokumen memakai bulan saat pengajuan, bukan tanggal dokumen | GAPA-109 | Tetap |
+| 44 | Tidak ada tombol membuat Sales Invoice dari Delivery Note | SAL-4 | Terserah kebutuhan; alurnya bisa lewat Sales Invoice |
 
 FIN-19 (severity 1) juga menunggu keputusan.
 
@@ -455,6 +466,7 @@ Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `
 | Saldo 1241, ledger, dan tabel stok tidak sama (STK-70) | Sesuai rancangan: barang diterima belum ditagih |
 | PO dari PR cabang lain (GAPA-503) | Sesuai spec; lihat keputusan 17 |
 | Aset tidak kembali Active sesudah perawatan (W5C-A2) | Sesuai syarat rinci spec; lihat keputusan 20 |
+| Format angka mata uang tidak dipakai di mana pun (W5D-24) | Keliru: disalin ke format bawaan saat mata uang bawaan diganti. Yang benar hanya isiannya menerima teks bebas |
 | Klik Simpan pertama tidak mengirim (SAL-23) | Tidak terulang di form yang sama; diturunkan ke 1 |
 
 ## 9. Yang tidak diuji
@@ -484,7 +496,6 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 |---|---|
 | Uji beban dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini |
 | Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Lihat bagian 2.3 |
-| Menjalankan dan membalik Tutup Tahun sesudah penggantian tombol di layarnya | Alurnya sudah lulus sebelum penggantian. Sesudahnya hanya daftar tahun dan pratinjau yang diuji, karena menjalankannya perlu mengubah setelan dan data bersama |
 | Menyeret blok baru ke kanvas Print Template (W12C-12) | Gagal di browser uji; temuannya dinilai dari kode |
 | Sel baris baru pada tabel yang terus bertambah saat Tab | Tidak pernah habis (W10B-1). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
 
@@ -542,18 +553,18 @@ Kolom "Cek":
 | INV-5 | 3 | DATA/H3 | REGRESI V-24 - barang baru tanpa transaksi tidak bisa dihapus | P |
 | INV-13 | 3 | DATA/H5/H9 | Barang yang punya foto tidak bisa disimpan dari form ("Isian gambar harus berupa sebuah array") | P |
 | INV-14 | 3 | DATA/H5/H9 | Barcode di halaman varian tidak bisa disimpan (nama field tidak cocok; format lain 500) | P |
-| INV-4 | 2 | H5/H9 | Atribut numerik dengan increment lebih besar dari rentang menghasilkan 500 | A |
+| INV-4 | 2 | H5/H9 | Atribut numerik dengan increment lebih besar dari rentang menghasilkan 500 | P |
 | INV-6 | 2 | DATA/H5/KEAMANAN | Kode unik bisa dilewati lewat field `id` pada POST (Item, Gudang; juga Unit/Attribute menurut kode) | P |
-| INV-7 | 2 | DATA/H5 | Barcode kembar antar-barang dan dalam satu barang diterima | A |
-| INV-8 | 2 | H5/H9 | Deskripsi barang sangat panjang menghasilkan 500 | A |
-| INV-9 | 2 | DATA/H5 | Kategori menerima `type` sembarang (`zzz<b>x</b>`) | A |
-| INV-10 | 2 | DATA/H5 | Nilai varian di luar daftar atribut (termasuk HTML) diterima dan masuk kode SKU | A |
-| INV-11 | 2 | DATA/H5 | PUT gudang tanpa `branch` memindahkan gudang ke cabang aktif; `pic: null` tidak mengosongkan PIC | A |
-| INV-12 | 2 | H9/KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| INV-15 | 2 | DATA/H5 | Barang alternatif kembar (termasuk arah terbalik) diterima | A |
-| INV-17 | 2 | H5/H9 | Satu satuan master dengan faktor raksasa membuat SEMUA barang baru di grup itu gagal disimpan | A |
-| INV-18 | 2 | DATA/H5 | Melepas nilai atau seluruh atribut dari barang meninggalkan varian lama tetap aktif | A |
-| INV-19 | 2 | H1/H4 | Sesudah Simpan barang baru (tanpa atribut) form tetap di /items/create | A |
+| INV-7 | 2 | DATA/H5 | Barcode kembar antar-barang dan dalam satu barang diterima | P |
+| INV-8 | 2 | H5/H9 | Deskripsi barang sangat panjang menghasilkan 500 | P |
+| INV-9 | 2 | DATA/H5 | Kategori menerima `type` sembarang (`zzz<b>x</b>`) | P |
+| INV-10 | 2 | DATA/H5 | Nilai varian di luar daftar atribut (termasuk HTML) diterima dan masuk kode SKU | P |
+| INV-11 | 2 | DATA/H5 | PUT gudang tanpa `branch` memindahkan gudang ke cabang aktif; `pic: null` tidak mengosongkan PIC | P |
+| INV-12 | 2 | H9/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| INV-15 | 2 | DATA/H5 | Barang alternatif kembar (termasuk arah terbalik) diterima | P |
+| INV-17 | 2 | H5/H9 | Satu satuan master dengan faktor raksasa membuat SEMUA barang baru di grup itu gagal disimpan | P |
+| INV-18 | 2 | DATA/H5 | Melepas nilai atau seluruh atribut dari barang meninggalkan varian lama tetap aktif | P |
+| INV-19 | 2 | H1/H4 | Sesudah Simpan barang baru (tanpa atribut) form tetap di /items/create | P |
 | INV-20 | 2 | DATA/H1/H5 | Unit Bawaan bisa diubah di form, tetapi server diam-diam mengabaikannya bila barang have_transactions | P |
 
 ### CRM, Supplier, Quotation
@@ -569,15 +580,15 @@ Kolom "Cek":
 | CRM-8 | 3 | H5/H9 | Status Lead "Converted" bisa dipilih manual dari form; halaman rincian lalu kosong total | P |
 | CRM-16 | 3 | DATA | Isian kaya Text Section menghapus heading/blockquote/link saat disimpan; style/class/id tetap lolos | P |
 | CRM-21 | 3 | DATA/KEAMANAN | Mengubah Quotation memindahkan cabang dokumen ke cabang aktif sesi (melanggar Aturan Cabang) | P |
-| CRM-5 | 2 | H2 | Cetak Quotation: baris pajak tanpa label (hanya angka 19.250) | A |
-| CRM-7 | 2 | DATA | Provinsi tidak disalin ke cabang utama pelanggan | A |
-| CRM-9 | 2 | H9 | Konversi Lead yang namanya sama dengan Customer lain menghasilkan 500 | A |
+| CRM-5 | 2 | H2 | Cetak Quotation: baris pajak tanpa label (hanya angka 19.250) | P |
+| CRM-7 | 2 | DATA | Provinsi tidak disalin ke cabang utama pelanggan | P |
+| CRM-9 | 2 | H9 | Konversi Lead yang namanya sama dengan Customer lain menghasilkan 500 | P |
 | CRM-11 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| CRM-12 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| CRM-13 | 2 | H9 | Nilai besar/teks panjang pada Quotation menghasilkan 500 | A |
-| CRM-14 | 2 | DATA/H5 | Satuan milik barang lain diterima pada baris Quotation | A |
-| CRM-15 | 2 | H5 | Quotation kedaluwarsa (valid_until lewat) bisa di-submit tanpa peringatan | A |
-| CRM-19 | 2 | H2/H4 | Field "Jumlah" di form/rincian Quotation tanpa PPN, berbeda dengan daftar, cetak, dan DB | A |
+| CRM-12 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| CRM-13 | 2 | H9 | Nilai besar/teks panjang pada Quotation menghasilkan 500 | P |
+| CRM-14 | 2 | DATA/H5 | Satuan milik barang lain diterima pada baris Quotation | P |
+| CRM-15 | 2 | H5 | Quotation kedaluwarsa (valid_until lewat) bisa di-submit tanpa peringatan | P |
+| CRM-19 | 2 | H2/H4 | Field "Jumlah" di form/rincian Quotation tanpa PPN, berbeda dengan daftar, cetak, dan DB | P |
 
 ### Finance (master, jurnal)
 
@@ -588,15 +599,14 @@ Kolom "Cek":
 | FIN-4 | 3 | DATA | Memindah grup akun ke root lain tidak mengubah jenis laporan akun turunannya | P |
 | FIN-5 | 3 | DATA/H5 | Akun yang sudah punya jurnal bisa diubah menjadi grup | P |
 | FIN-3 | 2 | DATA/KEAMANAN | Nomor akun bisa ganda dengan mengirim `id` di body | P |
-| FIN-6 | 2 | H5/H9 | Akun induk tidak divalidasi (bukan grup diterima; diri sendiri/keturunan 500) | A |
+| FIN-6 | 2 | H5/H9 | Akun induk tidak divalidasi (bukan grup diterima; diri sendiri/keturunan 500) | P |
 | FIN-7 | 2 | DATA/H5 | Simpan termin pembayaran dengan id baris asing menghapus semua baris tetapi sukses | P |
-| FIN-8 | 2 | H5/H9 | Termin: tempo > 255 hari galat 500, desimal dibulatkan diam-diam | A |
-| FIN-9 | 2 | H5 | Termin menerima diskon minus dan jenis diskon sembarang; porsi 0% diterima | A |
-| FIN-10 | 2 | DATA/H1/H5 | Nominal JV 4 desimal diterima tetapi diposting 2 desimal | A |
-| FIN-11 | 2 | H5/H9 | Metode Bayar menerima akun grup dan deskripsi terlalu panjang jadi 500; lookup `/model` salah tipe juga 500 | A |
-| FIN-13 | 2 | H3/H5 | Akun tingkat teratas (root) tidak bisa disimpan karena induk diwajibkan | A |
-| FIN-14 | 2 | H2/H4 | Kolom tanggal Buku Besar tampil sebagai kunci mentah `finances.generalLedger.columns.transaction_date` | A |
-| FIN-15 | 2 | H10/H4 | Teks bantuan "Tambah Kurs" menjanjikan koreksi otomatis padahal kurs ganda ditolak | A |
+| FIN-8 | 2 | H5/H9 | Termin: tempo > 255 hari galat 500, desimal dibulatkan diam-diam | P |
+| FIN-9 | 2 | H5 | Termin menerima diskon minus dan jenis diskon sembarang; porsi 0% diterima | P |
+| FIN-11 | 2 | H5/H9 | Metode Bayar menerima akun grup dan deskripsi terlalu panjang jadi 500; lookup `/model` salah tipe juga 500 | P |
+| FIN-13 | 2 | H3/H5 | Akun tingkat teratas (root) tidak bisa disimpan karena induk diwajibkan | P |
+| FIN-14 | 2 | H2/H4 | Kolom tanggal Buku Besar tampil sebagai kunci mentah `finances.generalLedger.columns.transaction_date` | P |
+| FIN-15 | 2 | H10/H4 | Teks bantuan "Tambah Kurs" menjanjikan koreksi otomatis padahal kurs ganda ditolak | P |
 
 ### Finance (tutup buku, alokasi, valas)
 
@@ -604,13 +614,13 @@ Kolom "Cek":
 |---|---|---|---|---|
 | CLS-7 | 3 | DATA/H5 | Jurnal milik Sales Invoice / Payment Entry bisa dibalik dari halaman Jurnal; status dokumen dan sub-ledger jadi tidak cocok | P |
 | CLS-9 | 3 | DATA/H9 | Membatalkan alokasi yang jurnalnya sudah dibalik memberi galat 500 dan alokasi macet | P |
-| CLS-1 | 2 | DATA/H5 | Retur bertahap tidak menjumlah kembali ke pajak faktur asal; sisa 0,01 menggantung di retur dan GL | A |
-| CLS-2 | 2 | H1/H5/H9 | Preview revaluasi periode yang sudah diposting tetap menawarkan "Post revaluation", lalu ditolak server | A |
-| CLS-3 | 2 | H2/H5/H8 | Filter "Cabang" di laporan keuangan memuat cabang alamat pelanggan/pemasok | A |
+| CLS-1 | 2 | DATA/H5 | Retur bertahap tidak menjumlah kembali ke pajak faktur asal; sisa 0,01 menggantung di retur dan GL | P |
+| CLS-2 | 2 | H1/H5/H9 | Preview revaluasi periode yang sudah diposting tetap menawarkan "Post revaluation", lalu ditolak server | P |
+| CLS-3 | 2 | H2/H5/H8 | Filter "Cabang" di laporan keuangan memuat cabang alamat pelanggan/pemasok | P |
 | CLS-4 | 2 | DATA/H5 | Submit Sales Invoice bertanggal di periode tertutup/tanpa periode gagal tetapi nomor faktur final sudah terpakai | P |
 | CLS-5 | 2 | H1/H9 | Submit Payment Entry bertanggal di periode hard closed memberi galat 500 "Server Error" | P |
 | CLS-6 | 2 | DATA/H5 | Stock Entry transfer tanpa jurnal bisa dibatalkan di periode hard closed | P |
-| CLS-8 | 2 | DATA/H5 | Faktur bersisa di bawah 1 sen tidak bisa dilunasi; pembayaran sisa sangat kecil membuat alokasi tanpa jurnal | A |
+| CLS-8 | 2 | DATA/H5 | Faktur bersisa di bawah 1 sen tidak bisa dilunasi; pembayaran sisa sangat kecil membuat alokasi tanpa jurnal | P |
 | CLS-10 | 2 | H1/H3 | Sesudah Simpan Sales Invoice baru dari Sales Order, dokumen tetap "Not Saved" dan tombol Submit tidak ada sampai halaman dimuat ulang | P |
 | CLS-11 | 2 | H9 | Submit Sales Invoice sesekali memberi 500 "SAVEPOINT trans2 does not exist" saat server sibuk | P |
 
@@ -636,12 +646,12 @@ Kolom "Cek":
 | PUR-25 | 3 | DATA | Cancel PR saat PO aktif diterima; cancel PO tidak mengembalikan ordered_quantity PR | S |
 | PUR-26 | 3 | DATA | CRM-1 berlaku di pembelian: discount_amount -0,01/+0,01 tanpa diskon (terbawa ke PI) | R |
 | PUR-4 | 2 | DATA | Nilai aset otomatis (gross) memasukkan PPN Masukan yang sudah dibukukan ke 1271, sehingga basis penyusutan tidak sama dengan GL aset tetap | S |
-| PUR-7 | 2 | DATA | Submit PI paralel menghasilkan 500 (SAVEPOINT trans2) dan nomor resmi terpasang pada draft | A? |
-| PUR-8 | 2 | - | POST Purchase Request tanpa item.code -> 500; item_name PR disimpan dari nilai klien | A? |
-| PUR-12 | 2 | H1/H2/H5 | Status faktur asal setelah retur tanpa pembayaran tampil "Partially Paid"/"Paid", dan form retur menawarkan qty asal (bukan sisa) | A |
-| PUR-18 | 2 | H1/H6 | Ringkasan "Qty PO / Diterima / Ditagih" di halaman PO menampilkan kolom Item kosong | A |
-| PUR-27 | 2 | - | PI qty/rate 999999999999999 -> 500 RangeException (PO menolak 422) | A |
-| PUR-28 | 2 | - | referenceable_type sembarang diterima saat simpan PO, submit 500 dengan nomor resmi di draft | A? |
+| PUR-7 | 2 | DATA | Submit PI paralel menghasilkan 500 (SAVEPOINT trans2) dan nomor resmi terpasang pada draft | P |
+| PUR-8 | 2 | - | POST Purchase Request tanpa item.code -> 500; item_name PR disimpan dari nilai klien | P |
+| PUR-12 | 2 | H1/H2/H5 | Status faktur asal setelah retur tanpa pembayaran tampil "Partially Paid"/"Paid", dan form retur menawarkan qty asal (bukan sisa) | P |
+| PUR-18 | 2 | H1/H6 | Ringkasan "Qty PO / Diterima / Ditagih" di halaman PO menampilkan kolom Item kosong | P |
+| PUR-27 | 2 | - | PI qty/rate 999999999999999 -> 500 RangeException (PO menolak 422) | P |
+| PUR-28 | 2 | - | referenceable_type sembarang diterima saat simpan PO, submit 500 dengan nomor resmi di draft | P |
 
 ### Sales
 
@@ -664,6 +674,7 @@ Kolom "Cek":
 | SAL-15 | 3 | DATA | Internal Order bisa di-submit ulang dan yang canceled hidup lagi | R |
 | SAL-17 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | K |
 | SAL-25 | 3 | DATA | Mark Done tidak melepas reservasi stok dan menerima SO yang belum dikirim sama sekali | P |
+| SAL-26 | 3 | DATA | Dua baris barang sama melewati cek stok saat submit SO | P |
 | SAL-U1 | 3 | H5/H9 | Memilih Source Warehouse di header form Internal Order baru membuat seluruh halaman putih | P |
 | SAL-U2 | 3 | DATA/H5 | Internal Order yang sudah dikirim sebagian masih bisa dibatalkan, Delivery Note tetap aktif | P |
 | SAL-U6 | 3 | DATA/H2 | Cetak Sales Order dan Delivery Note membulatkan qty desimal dan harga (qty 0,5 tercetak "1", qty 1,33 tercetak "1") | K |
@@ -671,14 +682,12 @@ Kolom "Cek":
 | SAL-U8 | 3 | DATA/H2 | Laporan Sales dan Laporan Sales Invoice menjumlah nilai USD mentah sebagai rupiah | P |
 | SAL-U9 | 3 | DATA/H1 | Kolom dan KPI PPN/DPP Laporan Sales Invoice 0 untuk faktur ber-PPN yang belum dicatat Faktur Pajaknya | P |
 | SAL-U12 | 3 | DATA | Credit note aktif kemungkinan menambah Total Invoice di Laporan Sales Invoice | P |
-| SAL-18 | 2 | H9 | 500 pada update SI tanpa payment_schedules dan pada submit paralel SI/PE | A |
-| SAL-19 | 2 | DATA | Kurs Sales Order mata uang asing bisa diisi bebas tanpa override | A |
+| SAL-18 | 2 | H9 | 500 pada update SI tanpa payment_schedules dan pada submit paralel SI/PE | P |
+| SAL-19 | 2 | DATA | Kurs Sales Order mata uang asing bisa diisi bebas tanpa override | P |
 | SAL-21 | 2 | DATA/H5 | Kurs Payment Entry tidak diperbarui saat tanggal diganti (tetap 16.000, master tanggal bayar 16.500) | P? |
-| SAL-22 | 2 | H2/H5 | "Available Quantity" di form SO tidak dikonversi ke satuan baris | A |
-| SAL-24 | 2 | DATA | Satuan milik barang lain diterima di baris Sales Order | A |
-| SAL-26 | 2 | DATA | Dua baris barang sama melewati cek stok saat submit SO | A |
+| SAL-22 | 2 | H2/H5 | "Available Quantity" di form SO tidak dikonversi ke satuan baris | P |
+| SAL-24 | 2 | DATA | Satuan milik barang lain diterima di baris Sales Order | P |
 | SAL-U3 | 2 | DATA/H5 | Sales Order menerima dan men-submit total termin 90% atau 200% (juga jatuh tempo sebelum tanggal order) | P |
-| SAL-U11 | 2 | H9 | Cetak dokumen dengan id yang tidak ada menghasilkan 500, bukan 404 | A |
 
 ### Stock
 
@@ -703,29 +712,28 @@ Kolom "Cek":
 | STK-71 | 3 | DATA/H1 | Cetakan Stock Entry membulatkan qty desimal (1,5 pcs tercetak "2") | P |
 | STK-72 | 3 | DATA/H1 | total_incoming_value / total_outgoing_value Stock Entry tidak pernah diisi; cetakan menulis "Nilai Masuk 0" | K |
 | STK-50 | 3 | H5/H9 | Advanced builder: memilih kolom anak "Items > Item" membuat seluruh halaman putih | P |
-| STK-5 | 2 | H5 | Transfer dengan gudang sumber = tujuan diterima | A |
+| STK-5 | 2 | H5 | Transfer dengan gudang sumber = tujuan diterima | P |
 | STK-6 | 2 | DATA | Tanggal transaksi ledger stok selalu waktu submit, bukan tanggal dokumen | P |
-| STK-11 | 2 | H5/H9 | Qty sangat kecil (0.0000001) diterima; catatan/biaya tambahan terlalu panjang dan submit ulang menghasilkan 500 | A |
-| STK-12 | 2 | H5 | item_consumption tanpa Work Order diterima server | A |
-| STK-33 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A? |
-| STK-57 | 2 | H5/H9 | PATCH saved filter dengan sort sangat panjang menghasilkan 500 | A |
-| STK-59 | 2 | H3/H5 | Hapus filter tersimpan langsung terjadi tanpa konfirmasi dan tanpa undo | A |
+| STK-11 | 2 | H5/H9 | Qty sangat kecil (0.0000001) diterima; catatan/biaya tambahan terlalu panjang dan submit ulang menghasilkan 500 | P |
+| STK-12 | 2 | H5 | item_consumption tanpa Work Order diterima server | P |
+| STK-33 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| STK-59 | 2 | H3/H5 | Hapus filter tersimpan langsung terjadi tanpa konfirmasi dan tanpa undo | P |
 | STK-60 | 2 | DATA/H2 | Filter tanggal memakai batas hari UTC, padahal zona perusahaan Asia/Jakarta | P |
 | STK-62 | 2 | DATA/H5/H7 | Semua kolom angka Stock Ledger (tipe "numeric") tidak bisa difilter | P |
-| STK-63 | 2 | DATA/H1/H6 | Daftar Stock Ledger tidak menampilkan tanggal transaksi dan gudang secara default | A |
-| STK-65 | 2 | H1 | Kartu mobile Stock Entry tidak menampilkan status dan tanggal | A |
-| STK-66 | 2 | H2/H6 | Ekspor CSV/PDF laporan menulis ID mentah pada baris Filter | A |
-| STK-67 | 2 | H2 | KPI "Total Items On Hand" menghitung baris barang x gudang, bukan jumlah barang | A |
-| STK-69 | 2 | DATA | Laporan Pemakaian Sparepart ikut menghitung Work Order draf dan belum dikonfirmasi | A |
-| STK-73 | 2 | H2/H4 | Terjemahan Indonesia: "Total Amount" menjadi "Total Pembayaran" di Stock Entry, dan jenis transaksi laporan tetap "Stock Entry" | A |
-| STK-74 | 2 | H8 | 375 px: field "Gudang Tujuan Default" (selebar tabel item, 592 px) keluar dari kartu form | A |
-| STK-75 | 2 | H6 | Banyak tombol ikon tanpa nama aksesibel di daftar dan form Stock Entry | A |
-| STK-77 | 2 | H1 | "Reset to Default" pada pemilih kolom tidak mengubah tabel sampai halaman dimuat ulang | A |
-| STK-78 | 2 | DATA/H2 | Waktu "Generated at" pada ekspor laporan memakai UTC | A |
+| STK-63 | 2 | DATA/H1/H6 | Daftar Stock Ledger tidak menampilkan tanggal transaksi dan gudang secara default | P |
+| STK-65 | 2 | H1 | Kartu mobile Stock Entry tidak menampilkan status dan tanggal | P |
+| STK-66 | 2 | H2/H6 | Ekspor CSV/PDF laporan menulis ID mentah pada baris Filter | P |
+| STK-67 | 2 | H2 | KPI "Total Items On Hand" menghitung baris barang x gudang, bukan jumlah barang | P |
+| STK-69 | 2 | DATA | Laporan Pemakaian Sparepart ikut menghitung Work Order draf dan belum dikonfirmasi | P |
+| STK-73 | 2 | H2/H4 | Terjemahan Indonesia: "Total Amount" menjadi "Total Pembayaran" di Stock Entry, dan jenis transaksi laporan tetap "Stock Entry" | P |
+| STK-74 | 2 | H8 | 375 px: field "Gudang Tujuan Default" (selebar tabel item, 592 px) keluar dari kartu form | P |
+| STK-75 | 2 | H6 | Banyak tombol ikon tanpa nama aksesibel di daftar dan form Stock Entry | P |
+| STK-77 | 2 | H1 | "Reset to Default" pada pemilih kolom tidak mengubah tabel sampai halaman dimuat ulang | P |
+| STK-78 | 2 | DATA/H2 | Waktu "Generated at" pada ekspor laporan memakai UTC | P |
 | STK-51 | 2 | DATA/H9 | Filter pada kolom relasi di dalam relasi (items.item) menghasilkan 500 | P |
-| STK-52 | 2 | DATA/H1 | Filter "items matches X" diam-diam diabaikan dan mengembalikan semua baris | A |
-| STK-53 | 2 | DATA/H5 | Karakter % dan _ pada pencarian dianggap wildcard SQL | A |
-| STK-54 | 2 | H2/H6 | Pencarian tipe tidak menemukan label yang terlihat ("Item Issue") | A? |
+| STK-52 | 2 | DATA/H1 | Filter "items matches X" diam-diam diabaikan dan mengembalikan semua baris | P |
+| STK-53 | 2 | DATA/H5 | Karakter % dan _ pada pencarian dianggap wildcard SQL | P |
+| STK-54 | 2 | H2/H6 | Pencarian tipe tidak menemukan label yang terlihat ("Item Issue") | P |
 
 ### Aset, Service, Helpdesk, ToDo
 
@@ -748,21 +756,19 @@ Kolom "Cek":
 | AST-31 | 3 | - | Cancel Value Adjustment (sesudah reload) → 500 "An internal server error occurred" (konfirmasi UI AST-8) | P |
 | AST-36 | 3 | DATA | Jurnal write-off scrap (Dr 1120, Cr 1110 sebesar nilai buku) tidak menghapus nilai buku dari neraca dan tidak mencatat rugi | S |
 | AST-10 | 2 | DATA | WorkOrder start/complete jalan pada draft | P |
-| AST-13 (✓) | 2 | H9 | POST /assetMaintenances/{id}/tasks 500; PUT task sukses tapi tidak mengubah | A |
-| AST-14 | 2 | DATA | Tim maintenance terpakai bisa dihapus; hapus task/maintenance menyisakan service pending lalu complete 500 | A |
-| AST-15 | 2 | H9 | Galat aturan bisnis tampil halaman 500 (reactivate salah status, total kosong/10000, metode tak dikenal, lokasi induk diri) | A |
-| AST-19 | 2 | DATA | Temuan keamanan; rincian disamarkan | A |
-| AST-20 | 2 | DATA | PUT /tickets/{id} mengubah tiket tanpa riwayat TicketResponse | A |
-| AST-21 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| AST-22 | 2 | DATA | buffered_assignees updateTicket tanpa validasi (id/type palsu tersimpan); assign_to.type tidak dicocokkan id | A |
-| AST-23 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| AST-24 | 2 | H9 | 500: tahun 10000 (ToDo/tiket), description 70000, reference_type kelas tak ada / TicketResponse | A |
-| AST-25 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A? |
-| AST-29 | 2 | DATA/H1 | Jadwal bernilai 0 atau negatif ditandai "posted" tanpa jurnal satu pun | A |
-| AST-32 | 2 | H9 | Value Adjustment bertanggal 01/01/0001 diterima saat Save, Submit → halaman "500: Server Error" | A |
-| AST-33 | 2 | DATA | Cancel Asset Movement tidak mengembalikan lokasi aset | A |
-| AST-35 | 2 | H9 | Add Activity: field Status tidak terisi dari status aktivitas terakhir dan Save dengan status kosong diam tanpa pesan galat | A? |
-| AST-38 | 2 | H4/H8 | Tombol "Tambah Penyesuaian Nilai" terpotong di luar layar 375px | A |
+| AST-14 | 2 | DATA | Tim maintenance terpakai bisa dihapus; hapus task/maintenance menyisakan service pending lalu complete 500 | P |
+| AST-15 | 2 | H9 | Galat aturan bisnis tampil halaman 500 (reactivate salah status, total kosong/10000, metode tak dikenal, lokasi induk diri) | P |
+| AST-19 | 2 | DATA | Temuan keamanan; rincian disamarkan | P |
+| AST-20 | 2 | DATA | PUT /tickets/{id} mengubah tiket tanpa riwayat TicketResponse | P |
+| AST-21 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| AST-22 | 2 | DATA | buffered_assignees updateTicket tanpa validasi (id/type palsu tersimpan); assign_to.type tidak dicocokkan id | P |
+| AST-23 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| AST-24 | 2 | H9 | 500: tahun 10000 (ToDo/tiket), description 70000, reference_type kelas tak ada / TicketResponse | P |
+| AST-25 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| AST-29 | 2 | DATA/H1 | Jadwal bernilai 0 atau negatif ditandai "posted" tanpa jurnal satu pun | P |
+| AST-32 | 2 | H9 | Value Adjustment bertanggal 01/01/0001 diterima saat Save, Submit → halaman "500: Server Error" | P |
+| AST-33 | 2 | DATA | Cancel Asset Movement tidak mengembalikan lokasi aset | P |
+| AST-35 | 2 | H9 | Add Activity: field Status tidak terisi dari status aktivitas terakhir dan Save dengan status kosong diam tanpa pesan galat | P |
 
 ### Aset, Service, Helpdesk, inti (lanjutan)
 
@@ -773,38 +779,36 @@ Kolom "Cek":
 | GAPC-H10 | 4 | KEAMANAN | Temuan keamanan; rincian disamarkan | K |
 | GAPC-A3 | 3 | DATA/H5 | Form Asset tidak punya field akumulasi penyusutan awal dan jumlah penyusutan yang sudah dibukukan, padahal semua aset manual berjenis Existing Asset | P |
 | GAPC-A10 (✓) | 3 | DATA/H9 | Asset Maintenance dengan dua tugas gagal total dengan "An internal server error occurred" | P |
+| GAPC-S3 | 3 | DATA | Harga suku cadang servis selalu 0 di Sales Order (dan biaya perbaikan dikapitalisasi 0) | P |
+| GAPC-S4 | 3 | DATA/H3 | Status Completed lewat Add Activity membuat completion_date kosong dan aset tetap out_of_order, tanpa jalan keluar yang terlihat | P |
 | GAPC-S5 | 3 | DATA/H1 | Status "Waiting Parts" tidak pernah terpasang: PR/PO dari servis tidak mengubah status | P |
 | GAPC-H1 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | K |
 | GAPC-H4 | 3 | DATA/H5 | Dialog "Update Ticket" terisi nilai bawaan (Task/Medium/New/0%), bukan nilai tiket, sehingga Simpan diam-diam menimpa data | B |
 | GAPC-C1 | 3 | DATA/H5/H9 | Simpan yang gagal karena sesi habis / 419 menghapus draf lokal, sehingga seluruh isian hilang | K |
 | GAPC-C3 | 3 | DATA/H1 | Pengguna cabang terbatas tidak bisa melihat aset cabangnya sendiri (daftar kosong, rincian 404); dampak AST-12 sekarang terbukti | P |
 | GAPC-A2 | 2 | DATA | Nilai aset dari PI memasukkan PPN Masukan yang dapat dikreditkan, sehingga register aset lebih besar dari akun Aset Tetap di GL | R |
-| GAPC-A4 | 2 | H9 | Submit Asset Movement dengan lokasi asal salah hanya menampilkan "An internal server error occurred" (pesan aturan bisnis hilang) | A |
-| GAPC-A5 | 2 | DATA/H2 | Movement Receipt (pengembalian) tidak mengosongkan pemegang (custodian) aset | A |
-| GAPC-A7 | 2 | DATA | Cancel Movement tidak mengembalikan status "issued" (perluasan AST-33 ke status) | A |
-| GAPC-A8 | 2 | H2/H9 | SO sewa tanpa tanggal akhir sewa ditolak dengan pesan "The recipient field is required." | A |
-| GAPC-A9 | 2 | H1/H6 | Retur sewa: kolom Item pada Delivery Note retur menampilkan teks mentah ":asset", bukan kode/nama aset | A |
-| GAPC-A12 | 2 | H9 | Submit aset dengan riwayat beli belum lengkap hanya menampilkan "An internal server error occurred", bukan pesan yang jelas | A |
-| GAPC-A13 | 2 | H4/H8 | Di lebar 1024 px tombol "+" panel Assigned To / Attachments / Tags terpotong di luar layar | A? |
-| GAPC-A14 | 2 | DATA/H1/H5/H9 | Nilai dan tanggal yang diketik diubah diam-diam di form Asset | A? |
+| GAPC-A4 | 2 | H9 | Submit Asset Movement dengan lokasi asal salah hanya menampilkan "An internal server error occurred" (pesan aturan bisnis hilang) | P |
+| GAPC-A7 | 2 | DATA | Cancel Movement tidak mengembalikan status "issued" (perluasan AST-33 ke status) | P |
+| GAPC-A8 | 2 | H2/H9 | SO sewa tanpa tanggal akhir sewa ditolak dengan pesan "The recipient field is required." | P |
+| GAPC-A9 | 2 | H1/H6 | Retur sewa: kolom Item pada Delivery Note retur menampilkan teks mentah ":asset", bukan kode/nama aset | P |
+| GAPC-A12 | 2 | H9 | Submit aset dengan riwayat beli belum lengkap hanya menampilkan "An internal server error occurred", bukan pesan yang jelas | P |
+| GAPC-A14 | 2 | DATA/H1/H5/H9 | Nilai dan tanggal yang diketik diubah diam-diam di form Asset | P |
 | GAPC-S1 | 2 | DATA/H5 | Dialog Add Activity tidak dikosongkan sesudah Simpan sukses; isian dan tanggal lama muncul lagi | P |
-| GAPC-S2 | 2 | H5/H9 | Tombol Add Activity tetap tampil pada servis Completed; Simpan menampilkan halaman "500: Server Error" | A? |
-| GAPC-S3 | 2 | DATA | Harga suku cadang servis selalu 0 di Sales Order (dan biaya perbaikan dikapitalisasi 0) | A? |
-| GAPC-S4 | 2 | DATA/H3 | Status Completed lewat Add Activity membuat completion_date kosong dan aset tetap out_of_order, tanpa jalan keluar yang terlihat | A? |
-| GAPC-S6 | 2 | DATA | Jalur Hold dari dialog Confirm lalu dilanjutkan lewat Add Activity tidak pernah mengisi start_date | A? |
+| GAPC-S2 | 2 | H5/H9 | Tombol Add Activity tetap tampil pada servis Completed; Simpan menampilkan halaman "500: Server Error" | P |
+| GAPC-S6 | 2 | DATA | Jalur Hold dari dialog Confirm lalu dilanjutkan lewat Add Activity tidak pernah mengisi start_date | P |
 | GAPC-H2 | 2 | DATA/H1/H3/H9 | Hapus komentar sendiri selalu gagal ("Data tidak dapat dihapus karena sudah memiliki transaksi atau status tidak mengizinkan") | P |
-| GAPC-H3 | 2 | H1/H9 | Mention (@) tidak bisa dipakai pengguna tanpa izin baca modul User: endpoint 403, popup hanya "No results" | A |
-| GAPC-H5 | 2 | H5/H9 | "Insert Image" di editor tiket selalu gagal ("Failed to upload image") | A |
-| GAPC-H6 | 2 | H2/H8 | Deskripsi ToDo tampil sebagai tag HTML mentah ("<p>GAPC todo kasirb</p>") di kolom daftar ToDo dan di notifikasi | A |
-| GAPC-H7 | 2 | H3/H4 | Saran mention tidak bisa diklik dengan mouse di dialog komentar (hanya keyboard) | A |
-| GAPC-H8 | 2 | H1/H3 | Klik notifikasi mention (tiket) hanya menandai dibaca, tidak membuka dokumen | A |
-| GAPC-C2 | 2 | H1/H4/KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| GAPC-R1 | 2 | DATA/H1/H6 | Di halaman rincian log, sorotan kuning untuk field Input yang berubah tidak pernah terlihat, sehingga diff tampak sama dengan field biasa | A |
-| GAPC-R2 | 2 | DATA/H1/H8 | Setiap kali daftar difilter, filter sementara ikut tercatat di Activity Log sebagai "Created" dengan kode teks mentah ":name" | A |
+| GAPC-H3 | 2 | H1/H9 | Mention (@) tidak bisa dipakai pengguna tanpa izin baca modul User: endpoint 403, popup hanya "No results" | P |
+| GAPC-H5 | 2 | H5/H9 | "Insert Image" di editor tiket selalu gagal ("Failed to upload image") | P |
+| GAPC-H6 | 2 | H2/H8 | Deskripsi ToDo tampil sebagai tag HTML mentah ("<p>GAPC todo kasirb</p>") di kolom daftar ToDo dan di notifikasi | P |
+| GAPC-H7 | 2 | H3/H4 | Saran mention tidak bisa diklik dengan mouse di dialog komentar (hanya keyboard) | P |
+| GAPC-H8 | 2 | H1/H3 | Klik notifikasi mention (tiket) hanya menandai dibaca, tidak membuka dokumen | P |
+| GAPC-C2 | 2 | H1/H4/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| GAPC-R1 | 2 | DATA/H1/H6 | Di halaman rincian log, sorotan kuning untuk field Input yang berubah tidak pernah terlihat, sehingga diff tampak sama dengan field biasa | P |
+| GAPC-R2 | 2 | DATA/H1/H8 | Setiap kali daftar difilter, filter sementara ikut tercatat di Activity Log sebagai "Created" dengan kode teks mentah ":name" | P |
 | GAPC-R3 | 2 | H7/H9 | Kotak "Search Activity Log…" selalu menghasilkan nol baris | P |
-| GAPC-R5 | 2 | H10 | Manual Book merujuk puluhan screenshot yang tidak ada di repo (helpdesk, inventory, keuangan, pengaturan-umum, retur, hampir semua pembelian) | A |
-| GAPC-R7 | 2 | H2/H4 | Panel filter Activity Log menampilkan kunci terjemahan mentah | A |
-| GAPC-R9 | 2 | H1 | Sesudah "Bill to Renter" dicentang, checkbox tetap tampak kosong dan aktif sampai halaman dimuat ulang | A? |
+| GAPC-R5 | 2 | H10 | Manual Book merujuk puluhan screenshot yang tidak ada di repo (helpdesk, inventory, keuangan, pengaturan-umum, retur, hampir semua pembelian) | P |
+| GAPC-R7 | 2 | H2/H4 | Panel filter Activity Log menampilkan kunci terjemahan mentah | P |
+| GAPC-R9 | 2 | H1 | Sesudah "Bill to Renter" dicentang, checkbox tetap tampak kosong dan aktif sampai halaman dimuat ulang | P |
 
 ### Form PO/SO, daftar, cetak (lanjutan)
 
@@ -817,15 +821,15 @@ Kolom "Cek":
 | GAPB-10 | 3 | DATA/H2 | Diskon basis "Grand Total" salah hitung bila pajaknya memakai DPP Nilai Lain (PPN 12% x 11/12) | P |
 | GAPB-20 | 3 | DATA/H3/H5 | "Save as New Template" di dialog section Quotation ikut menyimpan dokumen Quotation-nya | K |
 | GAPB-21 | 3 | DATA/H1 | Retur sewa aset menambah delivered_quantity SO (bukan mengurangi), SO jadi "over_delivered" dengan undelivered -1 | P |
-| GAPB-1 | 2 | H2/H4 | Dialog konfirmasi hapus menampilkan kunci terjemahan mentah (supplier dan customer) | A |
-| GAPB-11 | 2 | DATA/H5 | Jatuh tempo termin tidak dihitung ulang saat tanggal dokumen diubah sesudah template dipilih | A |
-| GAPB-12 | 2 | DATA/H1 | Di draf tersimpan, kolom Payment Amount tab Terms menampilkan angka lama sesudah total diubah | A |
-| GAPB-14 | 2 | H3/H7 | "Set Column": menyembunyikan kolom yang tampil secara bawaan tidak tersimpan sesudah reload | A |
-| GAPB-16 | 2 | H3/H4/H5 | Tombol Back browser meninggalkan form berisi perubahan belum tersimpan tanpa peringatan | A |
-| GAPB-18 | 2 | DATA/H1 | Qty dengan desimal lebih dari 2 (0,00001) tampil "0.00" tetapi tersimpan dan bernilai uang | A? |
-| GAPB-22 | 2 | DATA/H9 | Submit aset yang gagal tetap memakai nomor final (nomor terbit, dokumen tetap draft) | A? |
-| GAPB-30 | 2 | H1/H5/H8 | Halaman Buat Purchase Receipt (juga Sales Invoice dan Purchase Invoice) dianggap "ada perubahan belum tersimpan" walau tidak disentuh sama sekali | A |
-| GAPB-41 | 2 | H1/H9 | Galat validasi qty baris tidak terlihat bila form sudah digulir: banner ada di atas layar, tanpa toast, gulir, atau tanda pada sel | A |
+| GAPB-1 | 2 | H2/H4 | Dialog konfirmasi hapus menampilkan kunci terjemahan mentah (supplier dan customer) | P |
+| GAPB-11 | 2 | DATA/H5 | Jatuh tempo termin tidak dihitung ulang saat tanggal dokumen diubah sesudah template dipilih | P |
+| GAPB-12 | 2 | DATA/H1 | Di draf tersimpan, kolom Payment Amount tab Terms menampilkan angka lama sesudah total diubah | P |
+| GAPB-14 | 2 | H3/H7 | "Set Column": menyembunyikan kolom yang tampil secara bawaan tidak tersimpan sesudah reload | P |
+| GAPB-16 | 2 | H3/H4/H5 | Tombol Back browser meninggalkan form berisi perubahan belum tersimpan tanpa peringatan | P |
+| GAPB-18 | 2 | DATA/H1 | Qty dengan desimal lebih dari 2 (0,00001) tampil "0.00" tetapi tersimpan dan bernilai uang | P |
+| GAPB-22 | 2 | DATA/H9 | Submit aset yang gagal tetap memakai nomor final (nomor terbit, dokumen tetap draft) | P |
+| GAPB-30 | 2 | H1/H5/H8 | Halaman Buat Purchase Receipt (juga Sales Invoice dan Purchase Invoice) dianggap "ada perubahan belum tersimpan" walau tidak disentuh sama sekali | P |
+| GAPB-41 | 2 | H1/H9 | Galat validasi qty baris tidak terlihat bila form sudah digulir: banner ada di atas layar, tanpa toast, gulir, atau tanda pada sel | P |
 
 ### Pengaturan, approval, berkas, cabang
 
@@ -834,28 +838,28 @@ Kolom "Cek":
 | GAPA-203 | 4 | DATA/KEAMANAN | Isi PR bisa diubah saat menunggu atau sesudah disetujui, dan persetujuan lama tetap berlaku | P |
 | GAPA-1 | 3 | H1/H5/H9 | Sesudah pindah cabang (menu cabang atau "Pindah dan buka"), semua aksi ubah data ditolak 409 "Cabang aktif berubah di tab lain" walau hanya satu tab | P |
 | GAPA-106 | 3 | DATA/H5 | Reset nomor memakai tahun/bulan UTC dari `updated_at` vs tahun/bulan lokal; 1 Jan 00:00-07:00 WIB nomor terus kembali ke 1 | P |
+| GAPA-107 | 3 | DATA/H5/H9 | Mengubah format bisa menghasilkan nomor yang sudah dipakai; submit menjawab 500 berulang tanpa pesan | P |
 | GAPA-201 | 3 | DATA/H9 | Penyetuju yang cabangnya berbeda dari cabang dokumen mendapat 500 saat menyetujui/menolak, dokumen menggantung | P |
 | GAPA-202 | 3 | DATA/H9 | Submit ulang dokumen yang sudah punya instance sesudah skema aktif diganti menghasilkan 500 dan nomor dokumen tetap berubah | P |
 | GAPA-204 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-208 | 3 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-401 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| GAPA-404 | 3 | DATA/H1/H2 | Isian "Rentang Waktu" (timespan / from_date / to_date) pada Chart tidak pernah dipakai; chart selalu menampilkan seluruh data | P |
 | GAPA-502 | 3 | DATA/H1 | Filter kartu angka bawaan diabaikan diam-diam; "PR Menunggu Persetujuan" menampilkan seluruh PR (30) padahal yang menunggu 1 | P |
-| GAPA-2 | 2 | H1/H4/H9 | Dashboard bawaan modul Pembelian menampilkan "Gagal memuat data" di semua widget untuk peran Purchasing Officer | A |
-| GAPA-4 | 2 | DATA/H5 | Isian persen toleransi membuang tanda minus diam-diam: "-10" tersimpan sebagai 10% | A |
-| GAPA-101 | 2 | DATA | Temuan keamanan; rincian disamarkan | A |
-| GAPA-107 | 2 | DATA/H5/H9 | Mengubah format bisa menghasilkan nomor yang sudah dipakai; submit menjawab 500 berulang tanpa pesan | A |
+| GAPA-2 | 2 | H1/H4/H9 | Dashboard bawaan modul Pembelian menampilkan "Gagal memuat data" di semua widget untuk peran Purchasing Officer | P |
+| GAPA-4 | 2 | DATA/H5 | Isian persen toleransi membuang tanda minus diam-diam: "-10" tersimpan sebagai 10% | P |
+| GAPA-101 | 2 | DATA | Temuan keamanan; rincian disamarkan | P |
 | GAPA-205 | 2 | H1/H5 | Skema dengan penyetuju terhapus atau tidak ada diterima, dokumen menunggu tanpa siapa pun yang bisa memutuskan dan tanpa peringatan | P |
-| GAPA-304 | 2 | H3/H9 | Gudang yang pernah dipilih di aturan default atau default Inventory tidak bisa dihapus lagi, dengan alasan "sudah memiliki transaksi" | A |
-| GAPA-402 | 2 | H1/H9 | "Kirim Test" Email Template menampilkan "Email test terkirim ke inbox Anda" padahal tidak ada surel yang dikirim | A |
-| GAPA-403 | 2 | H1/H9 | Preview Template Filter gagal 500 untuk hampir semua model (kolom relasi/accessor ikut di SELECT); UI hanya kosong tanpa pesan | A |
-| GAPA-404 | 2 | DATA/H1/H2 | Isian "Rentang Waktu" (timespan / from_date / to_date) pada Chart tidak pernah dipakai; chart selalu menampilkan seluruh data | A |
-| GAPA-405 | 2 | DATA/H5 | Kode Negara/Mata Uang berisi `/` diterima, lalu catatannya tidak bisa dibuka, diubah, atau dihapus satuan (404) | A |
-| GAPA-406 | 2 | DATA/H5 | Nama perusahaan boleh disimpan kosong; nama cabang utama (PSN) ikut menjadi string kosong | A |
-| GAPA-407 | 2 | H4/H5 | Peran dengan nama kembar (termasuk "System Manager") boleh dibuat | A |
-| GAPA-408 | 2 | H4 | Semua kotak centang komponen proyek memakai `role="forminput"`, sehingga pembaca layar tidak mengenalinya sebagai checkbox | A |
-| GAPA-409 | 2 | DATA/H3 | Peran yang pernah diberi aturan izin tidak bisa dihapus selamanya ("sudah memiliki transaksi"), walau tidak pernah dipakai | A |
-| GAPA-501 | 2 | H6/H7 | Pencarian LinkModel dengan "qa_core" mengembalikan semua pengguna, bukan qa_core | A |
-| GAPA-504 | 2 | DATA/H4 | Chart "Purchase Order per Status" menampilkan beberapa irisan berlabel sama "Akan Diterima" | A |
+| GAPA-304 | 2 | H3/H9 | Gudang yang pernah dipilih di aturan default atau default Inventory tidak bisa dihapus lagi, dengan alasan "sudah memiliki transaksi" | P |
+| GAPA-402 | 2 | H1/H9 | "Kirim Test" Email Template menampilkan "Email test terkirim ke inbox Anda" padahal tidak ada surel yang dikirim | P |
+| GAPA-403 | 2 | H1/H9 | Preview Template Filter gagal 500 untuk hampir semua model (kolom relasi/accessor ikut di SELECT); UI hanya kosong tanpa pesan | P |
+| GAPA-405 | 2 | DATA/H5 | Kode Negara/Mata Uang berisi `/` diterima, lalu catatannya tidak bisa dibuka, diubah, atau dihapus satuan (404) | P |
+| GAPA-406 | 2 | DATA/H5 | Nama perusahaan boleh disimpan kosong; nama cabang utama (PSN) ikut menjadi string kosong | P |
+| GAPA-407 | 2 | H4/H5 | Peran dengan nama kembar (termasuk "System Manager") boleh dibuat | P |
+| GAPA-408 | 2 | H4 | Semua kotak centang komponen proyek memakai `role="forminput"`, sehingga pembaca layar tidak mengenalinya sebagai checkbox | P |
+| GAPA-409 | 2 | DATA/H3 | Peran yang pernah diberi aturan izin tidak bisa dihapus selamanya ("sudah memiliki transaksi"), walau tidak pernah dipakai | P |
+| GAPA-501 | 2 | H6/H7 | Pencarian LinkModel dengan "qa_core" mengembalikan semua pengguna, bukan qa_core | P |
+| GAPA-504 | 2 | DATA/H4 | Chart "Purchase Order per Status" menampilkan beberapa irisan berlabel sama "Akan Diterima" | P |
 
 ### Autentikasi dan pengguna
 
@@ -863,8 +867,7 @@ Kolom "Cek":
 |---|---|---|---|---|
 | AUTH-1 | 4 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | B+P |
 | AUTH-3 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| AUTH-2 | 2 | H9 | `DELETE /files/{id}` dan `DELETE /files` menghasilkan 500 | A |
-| AUTH-5 | 2 | DATA/H9 | Formating Series menerima placeholder tak dikenal lalu 500 saat dipakai | A |
+| AUTH-5 | 2 | DATA/H9 | Formating Series menerima placeholder tak dikenal lalu 500 saat dipakai | P |
 
 ### Laporan dan dashboard
 
@@ -872,21 +875,20 @@ Kolom "Cek":
 |---|---|---|---|---|
 | REP-1 | 3 | DATA/H1/H2 | Filter status pada kartu dan daftar cepat bawaan diabaikan, sehingga kartu menghitung SEMUA dokumen | P |
 | REP-2 | 3 | DATA/H2 | Kartu "… Bulan Ini" (SO, PO, Sales/Purchase Invoice) menjumlah dokumen dibatalkan dan draf | P |
+| REP-4 | 3 | DATA/H2 | Kartu "Total Depresiasi Terakumulasi" menjumlah jadwal penyusutan yang belum jatuh tempo | P |
 | REP-A1 | 3 | DATA/H1 | Filter tanggal di Monitoring Work Order membuang semua pekerjaan Maintenance Task (failure_date NULL) | P |
 | REP-A6 | 3 | DATA | Kuantitas "over-bill" Purchase Invoice dihitung sebagai barang masuk di Laporan Mutasi padahal stok tidak bergerak | P |
 | REP-A7 | 3 | DATA/H1 | Aktivitas "Completed" mengubah status Asset Service menjadi completed tanpa mengisi completion_date, sehingga laporan WO tetap "Berjalan" | P |
 | REP-S2 | 3 | H4/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| REP-3 | 2 | DATA/H2 | Kartu "Total Branches" menghitung alamat pelanggan sebagai cabang | A |
-| REP-4 | 2 | DATA/H2 | Kartu "Total Depresiasi Terakumulasi" menjumlah jadwal penyusutan yang belum jatuh tempo | A |
-| REP-5 | 2 | H3/H5 | Pindah halaman saat mengedit dashboard membuang perubahan tanpa peringatan | A |
-| REP-6 | 2 | H4/H7 | Tombol kontrol blok dashboard tidak punya nama aksesibel, tombol sisip hanya muncul saat hover | A |
-| REP-8 | 2 | H2/H4 | Pencarian Ctrl+K menampilkan judul mentah ":referenceTo" (Payment Schedule) dan ":asset" (Asset Maintenance) | A |
-| REP-9 | 2 | H1/H9 | Halaman rincian Desk: Penanggung Jawab, Lampiran, Tag, dan Aktivitas "Loading ..." selamanya; komentar tersimpan tidak pernah tampil | A |
-| REP-10 | 2 | H7 | Halaman login memuat 245 berkas JS (4,9 MB): impor wajib 2,7 MB karena FormPage, sisanya prefetch semua chunk | A |
-| REP-A2 | 2 | DATA/H4 | Tanggal di ekspor CSV laporan operasional ditulis dalam UTC, laporan keuangan dalam WIB | A |
-| REP-A3 | 2 | H5/H9 | Filter tanggal laporan operasional menerima tanggal ngawur dan rentang terbalik tanpa peringatan, lalu tersimpan di session | A |
+| REP-3 | 2 | DATA/H2 | Kartu "Total Branches" menghitung alamat pelanggan sebagai cabang | P |
+| REP-5 | 2 | H3/H5 | Pindah halaman saat mengedit dashboard membuang perubahan tanpa peringatan | P |
+| REP-6 | 2 | H4/H7 | Tombol kontrol blok dashboard tidak punya nama aksesibel, tombol sisip hanya muncul saat hover | P |
+| REP-8 | 2 | H2/H4 | Pencarian Ctrl+K menampilkan judul mentah ":referenceTo" (Payment Schedule) dan ":asset" (Asset Maintenance) | P |
+| REP-9 | 2 | H1/H9 | Halaman rincian Desk: Penanggung Jawab, Lampiran, Tag, dan Aktivitas "Loading ..." selamanya; komentar tersimpan tidak pernah tampil | P |
+| REP-10 | 2 | H7 | Halaman login memuat 245 berkas JS (4,9 MB): impor wajib 2,7 MB karena FormPage, sisanya prefetch semua chunk | P |
+| REP-A2 | 2 | DATA/H4 | Tanggal di ekspor CSV laporan operasional ditulis dalam UTC, laporan keuangan dalam WIB | P |
+| REP-A3 | 2 | H5/H9 | Filter tanggal laporan operasional menerima tanggal ngawur dan rentang terbalik tanpa peringatan, lalu tersimpan di session | P |
 | REP-A4 | 2 | DATA | Batas hari filter laporan operasional dan grafik per tanggal memakai UTC, bukan WIB | P |
-| REP-A5 | 2 | DATA | Monitoring Work Order menghitung WO draf sebagai "Berjalan" | A? |
 
 ### Matriks isian dan komponen
 
@@ -895,22 +897,22 @@ Kolom "Cek":
 | W5A-1 | 3 | DATA/H5 | NumberInput diam-diam mengubah angka berformat lain menjadi 10x sampai 1.000.000x beda (ketik atau tempel) | P |
 | W5A-2 | 3 | DATA/H5/H9 | DatetimePicker: tahun dua digit menjadi tahun 19xx dan masukan tidak sah dikembalikan diam-diam | P |
 | W5A-5 | 3 | DATA/H5/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| W5A-3 | 2 | H2/H4 | Dialog hapus menampilkan kunci terjemahan mentah (`sales.salesOrder.delete...`) pada banyak modul | A |
-| W5A-7 | 2 | H5/H9 | `rules.*.level` peran di luar 0..255 menghasilkan 500 | A |
-| W5A-8 | 2 | H9 | POST /files menghasilkan 500 untuk nama/ekstensi panjang dan indeks `name` yang tidak cocok | A |
+| W5A-3 | 2 | H2/H4 | Dialog hapus menampilkan kunci terjemahan mentah (`sales.salesOrder.delete...`) pada banyak modul | P |
+| W5A-7 | 2 | H5/H9 | `rules.*.level` peran di luar 0..255 menghasilkan 500 | P |
+| W5A-8 | 2 | H9 | POST /files menghasilkan 500 untuk nama/ekstensi panjang dan indeks `name` yang tidak cocok | P |
 | W5A-9 | 2 | DATA/H5 | tanggal tahun 10000 diterima dan diam-diam disimpan sebagai 2000-01-01 | P |
 | W5A-10 | 2 | DATA/H9 | 500 pada Number Card, Chart, dan Desk meninggalkan baris setengah jadi | P |
-| W5A-11 | 2 | H5/H9 | `null` / kosong / field hilang pada boolean dan angka menghasilkan 500 "Column cannot be null" | A |
-| W5A-12 | 2 | H9 | kunci hilang atau tipe salah menghasilkan 500 | A |
-| W5A-13 | 2 | H9 | teks panjang dan angka di luar rentang menghasilkan 500 di banyak modul (sama dengan PUR-27/CRM-13/INV-8/AST-24, cakupan baru) | A |
-| W5A-14 | 2 | DATA/H5 | `account_type` akun dan `type` kategori menerima nilai sembarang | A |
-| W5A-16 | 2 | DATA/H5 | angka tak masuk akal diterima tanpa batas | A |
+| W5A-11 | 2 | H5/H9 | `null` / kosong / field hilang pada boolean dan angka menghasilkan 500 "Column cannot be null" | P |
+| W5A-12 | 2 | H9 | kunci hilang atau tipe salah menghasilkan 500 | P |
+| W5A-13 | 2 | H9 | teks panjang dan angka di luar rentang menghasilkan 500 di banyak modul (sama dengan PUR-27/CRM-13/INV-8/AST-24, cakupan baru) | P |
+| W5A-14 | 2 | DATA/H5 | `account_type` akun dan `type` kategori menerima nilai sembarang | P |
+| W5A-16 | 2 | DATA/H5 | angka tak masuk akal diterima tanpa batas | P |
 | W5A-18 | 2 | DATA/H5/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| W5A-19 | 2 | DATA/H5 | id data terhapus atau nonaktif diterima sebagai referensi | A |
-| W5A-20 | 2 | H9 | DeadlockException tidak ikut ditangani V-27, pengguna mendapat 500 (bukan 409) | A |
-| W5A-21 | 2 | DATA/H5 | qty/harga 0.00001 dan pemakaian suku cadang 0 diterima pada dokumen | A |
-| W5A-22 | 2 | DATA/H9 | array/objek pada field relasi diam-diam disimpan NULL (tanpa pesan) | A |
-| W5A-23 | 2 | DATA/H5 | Asset Movement dan Value Adjustment tersimpan tanpa cabang | A |
+| W5A-19 | 2 | DATA/H5 | id data terhapus atau nonaktif diterima sebagai referensi | P |
+| W5A-20 | 2 | H9 | DeadlockException tidak ikut ditangani V-27, pengguna mendapat 500 (bukan 409) | P |
+| W5A-21 | 2 | DATA/H5 | qty/harga 0.00001 dan pemakaian suku cadang 0 diterima pada dokumen | P |
+| W5A-22 | 2 | DATA/H9 | array/objek pada field relasi diam-diam disimpan NULL (tanpa pesan) | P |
+| W5A-23 | 2 | DATA/H5 | Asset Movement dan Value Adjustment tersimpan tanpa cabang | P |
 
 ### Sisa purchase, sales, aset jual/sewa
 
@@ -932,19 +934,19 @@ Kolom "Cek":
 | W5B-31 | 3 | H3 | Cancel Sales Invoice dan Delivery Note penjualan aset saling mengunci | P |
 | W5B-33 | 3 | DATA/H5 | Aset yang sedang disewa, diservis, atau rusak bisa dijual | P |
 | W5B-36 | 3 | DATA/H1/H5 | Purchase Request hasil Amend tidak mencatat coverage Item Request | P |
-| W5B-2 | 2 | H5/H9 | Tanggal Faktur Pajak masukan sebelum 1970 dijawab 500 | A |
-| W5B-8 | 2 | DATA | Import Work Order ke SO dan Stock Entry dari Work Order kehilangan tautan sumber | A? |
-| W5B-13 | 2 | DATA/H1 | Membatalkan dokumen yang menunggu persetujuan meninggalkan approval instance "pending" | A |
-| W5B-17 | 2 | H5 | Dialog Import Items PO menampilkan Purchase Request berstatus Canceled | A |
-| W5B-19 | 2 | DATA/H3 | Induk pemasok tidak bisa dihapus setelah anaknya dihapus atau dipindah | A |
-| W5B-20 | 2 | H9 | Send Email dengan Body kosong gagal tanpa pesan di dialog | A |
-| W5B-21 | 2 | H2/H6 | Filter Status Lead hanya Set/Not Set, ketik "qualified" ikut menampilkan Unqualified | A |
-| W5B-22 | 2 | H5 | Cari teks berisi "\" di Customers tidak menemukan data yang ada | A |
-| W5B-23 | 2 | H2/H4 | Panel cari menampilkan kunci mentah (inventory.item.columns.*, sales.customer.columns.id) | A |
-| W5B-34 | 2 | H9 | Submit Delivery Note untuk aset terjual/disewa dijawab 500 generik, nomor final terpakai | A |
-| W5B-35 | 2 | DATA/H5 | Isian awal SI sewa tidak mengurangi periode yang sudah ditagih | A |
+| W5B-2 | 2 | H5/H9 | Tanggal Faktur Pajak masukan sebelum 1970 dijawab 500 | P |
+| W5B-8 | 2 | DATA | Import Work Order ke SO dan Stock Entry dari Work Order kehilangan tautan sumber | P |
+| W5B-13 | 2 | DATA/H1 | Membatalkan dokumen yang menunggu persetujuan meninggalkan approval instance "pending" | P |
+| W5B-17 | 2 | H5 | Dialog Import Items PO menampilkan Purchase Request berstatus Canceled | P |
+| W5B-19 | 2 | DATA/H3 | Induk pemasok tidak bisa dihapus setelah anaknya dihapus atau dipindah | P |
+| W5B-20 | 2 | H9 | Send Email dengan Body kosong gagal tanpa pesan di dialog | P |
+| W5B-21 | 2 | H2/H6 | Filter Status Lead hanya Set/Not Set, ketik "qualified" ikut menampilkan Unqualified | P |
+| W5B-22 | 2 | H5 | Cari teks berisi "\" di Customers tidak menemukan data yang ada | P |
+| W5B-23 | 2 | H2/H4 | Panel cari menampilkan kunci mentah (inventory.item.columns.*, sales.customer.columns.id) | P |
+| W5B-34 | 2 | H9 | Submit Delivery Note untuk aset terjual/disewa dijawab 500 generik, nomor final terpakai | P |
+| W5B-35 | 2 | DATA/H5 | Isian awal SI sewa tidak mengurangi periode yang sudah ditagih | P |
 | W5B-37 | 2 | DATA | Amend menyalin qty progres (ordered_quantity) | P |
-| W5B-39 | 2 | H5 | Mengosongkan isian jumlah lalu mengetik "15" menghasilkan 0,0015 | A |
+| W5B-39 | 2 | H5 | Mengosongkan isian jumlah lalu mengetik "15" menghasilkan 0,0015 | P |
 
 ### Tutup buku, perawatan, approval
 
@@ -956,27 +958,25 @@ Kolom "Cek":
 | W5C-A13 | 3 | DATA/H9 | Aset yang sedang disewa penuh tidak bisa diajukan perbaikan (500), sehingga tagihan perbaikan ke penyewa tidak bisa dibuat | P |
 | W5C-A14 | 3 | DATA/H1 | Aset yang sedang diperbaiki tetap bisa disewakan; status jadi kontradiktif, dan selesai perbaikan menandai aset disewa penuh sebagai active | P |
 | W5C-A15 | 3 | DATA/H9 | Purchase Order yang dibuat dari Work Order tidak bisa disubmit (500), pengadaan suku cadang dari servis terhenti | K+P |
+| W5C-A17 | 3 | DATA/H1 | Laporan Work Order Monitoring dan Team Member Report mengosongkan nama aset untuk semua servis perawatan | P |
 | W5C-A18 | 3 | DATA/H9 | Retur sewa dari satu penyewa aset bulk membuat tagihan ke penyewa lain yang masih menyewa ditolak | P |
-| W5C-3 | 2 | H5/H9 | Simpan skema approval dengan baris tingkat tanpa penyetuju menghasilkan galat 500 | A |
-| W5C-5 | 2 | DATA/H1 | `todos:remind` dijalankan lagi di hari yang sama mengirim pengingat overdue lagi (spec 5.3: harus identik) | A |
-| W5C-6 | 2 | DATA/H1/H2 | `changelog:sync` menimpa `deployed_at` semua versi dengan waktu sync, sehingga tanggal dan urutan halaman Changelog salah | A |
+| W5C-3 | 2 | H5/H9 | Simpan skema approval dengan baris tingkat tanpa penyetuju menghasilkan galat 500 | P |
+| W5C-5 | 2 | DATA/H1 | `todos:remind` dijalankan lagi di hari yang sama mengirim pengingat overdue lagi (spec 5.3: harus identik) | P |
+| W5C-6 | 2 | DATA/H1/H2 | `changelog:sync` menimpa `deployed_at` semua versi dengan waktu sync, sehingga tanggal dan urutan halaman Changelog salah | P |
 | W5C-8 | 2 | DATA/H9 | Akun laba rugi yang sudah berjurnal lalu dijadikan grup memblokir tutup tahun (dampak lanjutan FIN-5) | P |
-| W5C-A1 | 2 | DATA/H2 | Tanggal selesai terakhir dan jatuh tempo berikutnya tugas perawatan dihitung dengan tanggal UTC, mundur sehari antara 00:00-07:00 WIB | A |
-| W5C-A3 | 2 | DATA/H5 | completion_date servis perawatan menerima tahun 0001 dan 2099 | A |
-| W5C-A4 | 2 | DATA/H1/H9 | Membuat Asset Maintenance untuk aset yang sudah punya jadwal "berhasil" diam-diam, tim yang dipilih dibuang | A |
-| W5C-A5 | 2 | DATA/H5 | Pemegang yang sudah dihapus masih bisa dipilih sebagai to_custodian dan pindah ke aset | A |
-| W5C-A6 | 2 | DATA/H5 | Satu movement boleh memuat aset yang sama dua kali dengan tujuan berbeda, dan asal boleh sama dengan tujuan | A |
-| W5C-A8 | 2 | DATA/H5/H9 | Periodicity sangat besar diterima, lalu tugas tidak bisa diselesaikan (500) dan aset tertahan in_maintenance | A |
-| W5C-A11 | 2 | DATA/H2 | increase_in_asset_life tersimpan di aset tetapi jadwal penyusutan tidak berubah | A |
-| W5C-A17 | 2 | DATA/H1 | Laporan Work Order Monitoring dan Team Member Report mengosongkan nama aset untuk semua servis perawatan | A |
-| W5C-A19 | 2 | H3 | billToRenter pada aset yang disewa dua pelanggan tidak bisa memilih penyewa | A |
-| W5C-B1 | 2 | DATA/H5 | Submit Asset Value Adjustment bertanggal di periode tertutup ditolak, tetapi nomor final sudah terpakai dan draft berganti kode | A |
-| W5C-B2 | 2 | DATA/H4 | Pembatalan di periode soft closed tidak konsisten: DN dan Receipt ditolak, Stock Entry boleh (pengguna tanpa post_in_soft_closed) | A |
-| W5C-C1 | 2 | DATA/H5 | Metode Bayar menerima nama ganda ("Tunai" kedua tersimpan lewat form tanpa peringatan) | A |
-| W5C-C2 | 2 | H3/H9 | Akun yang hanya pernah dipakai draft Journal Voucher tetap tidak bisa dihapus setelah draft itu dihapus | A |
+| W5C-A1 | 2 | DATA/H2 | Tanggal selesai terakhir dan jatuh tempo berikutnya tugas perawatan dihitung dengan tanggal UTC, mundur sehari antara 00:00-07:00 WIB | P |
+| W5C-A3 | 2 | DATA/H5 | completion_date servis perawatan menerima tahun 0001 dan 2099 | P |
+| W5C-A4 | 2 | DATA/H1/H9 | Membuat Asset Maintenance untuk aset yang sudah punya jadwal "berhasil" diam-diam, tim yang dipilih dibuang | P |
+| W5C-A6 | 2 | DATA/H5 | Satu movement boleh memuat aset yang sama dua kali dengan tujuan berbeda, dan asal boleh sama dengan tujuan | P |
+| W5C-A8 | 2 | DATA/H5/H9 | Periodicity sangat besar diterima, lalu tugas tidak bisa diselesaikan (500) dan aset tertahan in_maintenance | P |
+| W5C-A11 | 2 | DATA/H2 | increase_in_asset_life tersimpan di aset tetapi jadwal penyusutan tidak berubah | P |
+| W5C-B1 | 2 | DATA/H5 | Submit Asset Value Adjustment bertanggal di periode tertutup ditolak, tetapi nomor final sudah terpakai dan draft berganti kode | P |
+| W5C-B2 | 2 | DATA/H4 | Pembatalan di periode soft closed tidak konsisten: DN dan Receipt ditolak, Stock Entry boleh (pengguna tanpa post_in_soft_closed) | P |
+| W5C-C1 | 2 | DATA/H5 | Metode Bayar menerima nama ganda ("Tunai" kedua tersimpan lewat form tanpa peringatan) | P |
+| W5C-C2 | 2 | H3/H9 | Akun yang hanya pernah dipakai draft Journal Voucher tetap tidak bisa dihapus setelah draft itu dihapus | P |
 | W5C-C4 | 2 | DATA/H5 | Posting Profile dengan akun penampung 2214 dipetakan salah tetap bisa diaktifkan (Payable=2214; atau Expense dan GRNI sama-sama ke akun Bank 1221) | P |
-| W5C-C5 | 2 | H1/H6 | Dialog "Correct Rate" menampilkan From Currency dan To Currency kosong, pasangan yang dikoreksi tidak terlihat | A |
-| W5C-D1 | 2 | H5/H9 | Pilihan aset di form Asset Movement menawarkan aset scrapped, terjual, dan masih draft; draft movement dengan aset scrapped bisa disimpan | A |
+| W5C-C5 | 2 | H1/H6 | Dialog "Correct Rate" menampilkan From Currency dan To Currency kosong, pasangan yang dikoreksi tidak terlihat | P |
+| W5C-D1 | 2 | H5/H9 | Pilihan aset di form Asset Movement menawarkan aset scrapped, terjual, dan masih draft; draft movement dengan aset scrapped bisa disimpan | P |
 
 ### PDF, CSV, pengaturan, Firefox
 
@@ -993,22 +993,20 @@ Kolom "Cek":
 | W5D-36 | 3 | H9 | Ubah Filter Template dari layar selalu gagal 500, nama tidak tersimpan (asal P17) | P |
 | W5D-46 | 3 | DATA/H1/H5 | Menekan Tab melewati field Currency yang kosong diam-diam memilih mata uang pertama (AED) dan tersimpan (asal U6) | K+P |
 | W5D-47 | 3 | H3/H7 | Perangkap fokus keyboard: sesudah Tab-autocomplete, Tab dan Shift+Tab macet selamanya di tombol "buka record" pada LinkModel (asal U7) | P |
-| W5D-2 | 2 | DATA/H2 | PDF dokumen (dompdf) mengganti Ω, huruf CJK, dan emoji dengan "?" | A |
-| W5D-3 | 2 | H4/H8 | Kolom DESCRIPTION di PDF jauh lebih sempit daripada di layar cetak sehingga 40 baris menjadi 4 halaman | A |
-| W5D-11 | 2 | H9 | Cetak Journal Voucher 500 karena tidak ada print template bawaan (PDF tidak bisa diuji: tidak ada id template) (asal S7) | A |
-| W5D-16 | 2 | H6/H7 | Laporan Invoice Pembelian tidak punya nomor PI; baris tanpa no. faktur pemasok tidak bisa dikenali atau dibuka (asal R5) | A |
-| W5D-18 | 2 | DATA/H2 | Huruf CJK dan emoji menjadi kotak kosong di PDF laporan (asal R7) | A |
-| W5D-19 | 2 | DATA/H2 | Angka negatif di PDF terpotong, tanda minus pindah ke baris sendiri (asal R8) | A |
-| W5D-22 | 2 | H1/H9 | Galat "wajib diisi" tidak tampil di bawah field Textarea (Street cabang); hanya toast umum (asal P1) | A |
-| W5D-34 | 2 | DATA/H5 | Print Template menerima ukuran kertas 0/negatif/sangat besar (asal P15) | A |
-| W5D-37 | 2 | H9 | Editor Print Template yang sudah dihapus menampilkan halaman putih kosong (asal P18) | A |
-| W5D-39 | 2 | DATA/H5 | Tag boleh ganda (sama persis atau beda huruf besar/kecil) (asal P20) | A |
-| W5D-40 | 2 | H1/H9 | Tag yang ditolak server tetap tampil sebagai chip di dokumen (asal P21) | A |
-| W5D-41 | 2 | DATA | Pratinjau template cetak bawaan Sales Order memberi peringatan "Relation 'customer_branch' does not exist on model" (asal P23) | A? |
-| W5D-43 | 2 | H3/H4/H5 | Ctrl+B di editor teks kaya juga membuka/menutup sidebar; di 375px fokus direbut sheet sidebar dan ketikan hilang (asal U2) | A |
-| W5D-44 | 2 | H3/H8 | Di 375px tombol "Print" di halaman cetak berada di luar layar (x=384..449) (asal U4) | A |
-| W5D-48 | 2 | H1/H4/H5 | Ctrl+S pada form Sales Order baru yang kosong menampilkan "Submit Confirmation" yang tidak melakukan apa pun; di luar <form> Ctrl+S jatuh ke dialog simpan browser (asal U8) | A |
-| W5D-49 | 2 | H5/H9 | Nama Tim Maintenance yang sama menghasilkan 500 (bukan pesan validasi) (asal U9) | A |
+| W5D-2 | 2 | DATA/H2 | PDF dokumen (dompdf) mengganti Ω, huruf CJK, dan emoji dengan "?" | P |
+| W5D-3 | 2 | H4/H8 | Kolom DESCRIPTION di PDF jauh lebih sempit daripada di layar cetak sehingga 40 baris menjadi 4 halaman | P |
+| W5D-11 | 2 | H9 | Cetak Journal Voucher 500 karena tidak ada print template bawaan (PDF tidak bisa diuji: tidak ada id template) (asal S7) | P |
+| W5D-18 | 2 | DATA/H2 | Huruf CJK dan emoji menjadi kotak kosong di PDF laporan (asal R7) | P |
+| W5D-19 | 2 | DATA/H2 | Angka negatif di PDF terpotong, tanda minus pindah ke baris sendiri (asal R8) | P |
+| W5D-22 | 2 | H1/H9 | Galat "wajib diisi" tidak tampil di bawah field Textarea (Street cabang); hanya toast umum (asal P1) | P |
+| W5D-34 | 2 | DATA/H5 | Print Template menerima ukuran kertas 0/negatif/sangat besar (asal P15) | P |
+| W5D-37 | 2 | H9 | Editor Print Template yang sudah dihapus menampilkan halaman putih kosong (asal P18) | P |
+| W5D-39 | 2 | DATA/H5 | Tag boleh ganda (sama persis atau beda huruf besar/kecil) (asal P20) | P |
+| W5D-40 | 2 | H1/H9 | Tag yang ditolak server tetap tampil sebagai chip di dokumen (asal P21) | P |
+| W5D-43 | 2 | H3/H4/H5 | Ctrl+B di editor teks kaya juga membuka/menutup sidebar; di 375px fokus direbut sheet sidebar dan ketikan hilang (asal U2) | P |
+| W5D-44 | 2 | H3/H8 | Di 375px tombol "Print" di halaman cetak berada di luar layar (x=384..449) (asal U4) | P |
+| W5D-48 | 2 | H1/H4/H5 | Ctrl+S pada form Sales Order baru yang kosong menampilkan "Submit Confirmation" yang tidak melakukan apa pun; di luar <form> Ctrl+S jatuh ke dialog simpan browser (asal U8) | P |
+| W5D-49 | 2 | H5/H9 | Nama Tim Maintenance yang sama menghasilkan 500 (bukan pesan validasi) (asal U9) | P |
 
 ### Sisa uji layar dan laporan
 
@@ -1022,15 +1020,15 @@ Kolom "Cek":
 | W8-4 | 3 | DATA/H1/H4 | ekspor CSV dan PDF laporan operasional mengabaikan filter tabel; PDF bahkan menulis "Filter: none" | P |
 | W8-5 | 3 | DATA/H1 | paginasi laporan tanpa pemecah seri, baris ganda dan hilang di layar | P |
 | W6-1 | 2 | DATA/H1/H3 | Menghapus tugas perawatan tidak menutup Work Order terbukanya; aset tetap in_maintenance tanpa tugas | P |
-| W6-2 | 2 | H1 | Lampiran yang ditambahkan di dialog Edit Activity tidak muncul di daftar dialog sampai dialog/halaman dimuat ulang | A |
-| W6-4 | 2 | DATA | Menyimpan ubahan Sales Order non-sewa mengisi start_date dan end_date dengan waktu sekarang | A |
-| W6-7 | 2 | DATA/H1 | "Total Asset Cost" di form aset menggabungkan dua angka sebagai teks ("1000.000.00") | A |
-| W6-B1 | 2 | DATA/H5/H9 | Blok quick_list dengan `config.model_id` berupa array tersimpan (204), lalu halaman dashboard 500 terus-menerus | A |
-| W7-1 | 2 | H9 | Submit Payment Entry di periode soft closed tanpa izin `post_in_soft_closed` menjawab 500, bukan pesan validasi | A |
-| W7-A1 | 2 | H9 | Menyetujui dokumen saat akun peran posting tidak bisa dipakai menjawab 500 "Server Error", bukan pesan | A |
-| W7-5 | 2 | H1/H4 | "Amount" di form Quotation (sebelum pajak) berbeda dengan "Amount" di daftar (termasuk pajak) | A |
-| W7-6 | 2 | H3/H4 | Deskripsi termin pembayaran tidak pernah bisa diisi atau diubah di form (selalu disabled) | A |
-| W8-1 | 2 | H1/H9 | Retry posting GL yang gagal lagi tetap menampilkan toast "Success" | A |
+| W6-2 | 2 | H1 | Lampiran yang ditambahkan di dialog Edit Activity tidak muncul di daftar dialog sampai dialog/halaman dimuat ulang | P |
+| W6-4 | 2 | DATA | Menyimpan ubahan Sales Order non-sewa mengisi start_date dan end_date dengan waktu sekarang | P |
+| W6-7 | 2 | DATA/H1 | "Total Asset Cost" di form aset menggabungkan dua angka sebagai teks ("1000.000.00") | P |
+| W6-B1 | 2 | DATA/H5/H9 | Blok quick_list dengan `config.model_id` berupa array tersimpan (204), lalu halaman dashboard 500 terus-menerus | P |
+| W7-1 | 2 | H9 | Submit Payment Entry di periode soft closed tanpa izin `post_in_soft_closed` menjawab 500, bukan pesan validasi | P |
+| W7-A1 | 2 | H9 | Menyetujui dokumen saat akun peran posting tidak bisa dipakai menjawab 500 "Server Error", bukan pesan | P |
+| W7-5 | 2 | H1/H4 | "Amount" di form Quotation (sebelum pajak) berbeda dengan "Amount" di daftar (termasuk pajak) | P |
+| W7-6 | 2 | H3/H4 | Deskripsi termin pembayaran tidak pernah bisa diisi atau diubah di form (selalu disabled) | P |
+| W8-1 | 2 | H1/H9 | Retry posting GL yang gagal lagi tetap menampilkan toast "Success" | P |
 | W8-2 | 2 | DATA/H1 | Retry bersamaan bisa meninggalkan status `failed` padahal jurnal sudah diposting | K |
 
 ### Setelan, inti, dan layar (akhir)
@@ -1044,27 +1042,26 @@ Kolom "Cek":
 | W9C-1 | 3 | H1/H7 | Laporan Penjualan, Pembelian, Invoice Penjualan/Pembelian, Work Order: tabel terjepit sampai 0 px dan tidak bisa digulir (perluasan W8-7) | B |
 | W9C-9 | 3 | DATA/H5 | "Continue" pada draf lokal basi menimpa data server yang lebih baru tanpa peringatan | K |
 | W9C-4 | 3 | H3/H7 | Sesudah memilih Negara dengan Enter di dialog Customer, Tab dan Shift+Tab macet di kolom itu; Simpan hanya bisa lewat Ctrl+S (perluasan W5D-47) | K |
-| W9A-1 | 2 | H3 | Sandi SMTP yang sudah tersimpan tidak bisa dikosongkan lewat aplikasi | A |
 | W9A-4 | 2 | H5/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
-| W9A-101 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | A? |
-| W9B-3 | 2 | H4/H7/H8 | Notifikasi selain ToDo (mis. tiket "Report has a problem") tidak pernah membuka dokumen | A |
+| W9A-101 | 2 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| W9B-3 | 2 | H4/H7/H8 | Notifikasi selain ToDo (mis. tiket "Report has a problem") tidak pernah membuka dokumen | P |
 | W9B-5 | 2 | H6/H7 | Ctrl+K tidak menemukan barang/dokumen walau diketik kode atau nomor persis (kandidat dipotong 240 baris urut abjad sebelum diberi peringkat) | K |
-| W9B-9 | 2 | H7 | Filter kolom Priority di daftar ToDo dan Tiket hanya menawarkan "Set / Not Set" | A |
-| W9B-12 | 2 | DATA/H3 | Number Card/Chart yang pernah dipasang di dashboard tidak bisa dihapus lagi, walau Desk-nya sudah dihapus | A |
-| W9B-A1 | 2 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | A |
-| W9B-A2 | 2 | DATA/H5 | Lampiran dan penugasan diterima untuk id dokumen yang tidak ada (perluasan FIN-12) | A |
-| W9B-A3 | 2 | DATA/H1 | Melepas tag, lampiran, atau penugasan lewat dokumen tidak meninggalkan jejak log | A |
-| W9B-A8 | 2 | H6/H7 | /logs tidak bisa difilter per modul/tipe dokumen, padahal spec mewajibkannya | A |
-| W9B-A9 | 2 | DATA/H1 | Filter Document di /logs tidak menemukan log dokumen yang sudah dihapus | A |
-| W9B-A10 | 2 | DATA/H2 | Judul/kolom Code log menampilkan jam UTC tanpa keterangan | A |
-| W9B-B1 | 2 | DATA/H4 | Pengguna cabang utama yang cabang aktifnya cabang lain mendapat 404 saat Submit SI/PI/Payment Entry cabang CBU, padahal Aturan Cabang butir 3 membolehkan | A |
-| W9B-B2 | 2 | DATA/H2 | Nomor draft dokumen turunan memakai kode cabang AKTIF, bukan cabang dokumen | A |
-| W9C-2 | 2 | H3 | Tombol halaman berikutnya di luar layar juga pada /journals dan /gl-posting-statuses (perluasan UIX-5) | A |
-| W9C-3 | 2 | H1/H5 | Sebagian form dianggap berubah padahal belum disentuh (draf lokal dan peringatan "Leave Page" palsu) | A |
-| W9C-5 | 2 | H5/H7 | Di pemilih barang, sorotan awal bukan barang (judul grup atau "Advanced Search"), sehingga Enter membuka Advanced Search | A |
-| W9C-6 | 2 | H7 | Sesudah memilih Type di Stock Entry dengan Enter, fokus jatuh ke body | A |
-| W9C-7 | 2 | H4 | Format tanggal ISO dan teks Inggris tertinggal di UI | A |
-| W9C-8 | 2 | - | Kontras tambahan di bawah 4,5:1 (mode terang) | A |
+| W9B-9 | 2 | H7 | Filter kolom Priority di daftar ToDo dan Tiket hanya menawarkan "Set / Not Set" | P |
+| W9B-12 | 2 | DATA/H3 | Number Card/Chart yang pernah dipasang di dashboard tidak bisa dihapus lagi, walau Desk-nya sudah dihapus | P |
+| W9B-A1 | 2 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
+| W9B-A2 | 2 | DATA/H5 | Lampiran dan penugasan diterima untuk id dokumen yang tidak ada (perluasan FIN-12) | P |
+| W9B-A3 | 2 | DATA/H1 | Melepas tag, lampiran, atau penugasan lewat dokumen tidak meninggalkan jejak log | P |
+| W9B-A8 | 2 | H6/H7 | /logs tidak bisa difilter per modul/tipe dokumen, padahal spec mewajibkannya | P |
+| W9B-A9 | 2 | DATA/H1 | Filter Document di /logs tidak menemukan log dokumen yang sudah dihapus | P |
+| W9B-A10 | 2 | DATA/H2 | Judul/kolom Code log menampilkan jam UTC tanpa keterangan | P |
+| W9B-B1 | 2 | DATA/H4 | Pengguna cabang utama yang cabang aktifnya cabang lain mendapat 404 saat Submit SI/PI/Payment Entry cabang CBU, padahal Aturan Cabang butir 3 membolehkan | P |
+| W9B-B2 | 2 | DATA/H2 | Nomor draft dokumen turunan memakai kode cabang AKTIF, bukan cabang dokumen | P |
+| W9C-2 | 2 | H3 | Tombol halaman berikutnya di luar layar juga pada /journals dan /gl-posting-statuses (perluasan UIX-5) | P |
+| W9C-3 | 2 | H1/H5 | Sebagian form dianggap berubah padahal belum disentuh (draf lokal dan peringatan "Leave Page" palsu) | P |
+| W9C-5 | 2 | H5/H7 | Di pemilih barang, sorotan awal bukan barang (judul grup atau "Advanced Search"), sehingga Enter membuka Advanced Search | P |
+| W9C-6 | 2 | H7 | Sesudah memilih Type di Stock Entry dengan Enter, fokus jatuh ke body | P |
+| W9C-7 | 2 | H4 | Format tanggal ISO dan teks Inggris tertinggal di UI | P |
+| W9C-8 | 2 | - | Kontras tambahan di bawah 4,5:1 (mode terang) | P |
 
 ### Kombinasi field dan urutan Tab
 
@@ -1082,12 +1079,12 @@ Kolom "Cek":
 | W10B-3 | 3 | H4/H9 | Cookie kolom tabel menumpuk (1 cookie per halaman daftar, path "/") sampai 15 KB dan ikut di setiap request | K |
 | W10B-7 (✓) | 3 | H3/H7 | Dialog "Import Items" (Select Model) lebih tinggi dari layar dan tidak bisa digulir, tombol Select/Cancel tidak terjangkau mouse | P |
 | W10B-9 | 3 | H3/H7 | Di dialog New ToDo, Tab maju pada Reminder (MultiSelect) kosong memilih "H-1" lalu fokus terkurung di tombol x (hapus pilihan); Tab dan Shift+Tab tidak keluar | K |
-| W10A-9 | 2 | DATA/H1 | `base_paid_amount` Payment Entry tidak pernah diisi, total panel pembayaran di faktur selalu 0 | A |
+| W10A-9 | 2 | DATA/H1 | `base_paid_amount` Payment Entry tidak pernah diisi, total panel pembayaran di faktur selalu 0 | P |
 | W10A-10 | 2 | DATA/H1 | Centang "using transit" pada transfer tidak pernah tersimpan. | K |
-| W10B-1 | 2 | H3/H5/H7 | Di /assetMaintenances/create, Tab saja (tanpa mengetik apa pun) terus menambah baris kosong di tabel tugas sehingga Tab tidak pernah keluar dari tabel | A |
-| W10B-5 | 2 | H1/H4 | Sesudah Simpan Attribute baru, halaman tetap di /attributes/create dengan isian lama; Simpan kedua gagal "name has already been taken" | A |
-| W10B-6 | 2 | DATA/H1 | Riwayat persetujuan "Multiple Approvers" menampilkan "Diproses oleh" tanpa nama dan inisial | A |
-| W10B-8 | 2 | DATA/H5 | Klik Select saat tampilan "Items" masih dimuat memasukkan baris kosong sebanyak dokumen yang dicentang | A? |
+| W10B-1 | 2 | H3/H5/H7 | Di /assetMaintenances/create, Tab saja (tanpa mengetik apa pun) terus menambah baris kosong di tabel tugas sehingga Tab tidak pernah keluar dari tabel | P |
+| W10B-5 | 2 | H1/H4 | Sesudah Simpan Attribute baru, halaman tetap di /attributes/create dengan isian lama; Simpan kedua gagal "name has already been taken" | P |
+| W10B-6 | 2 | DATA/H1 | Riwayat persetujuan "Multiple Approvers" menampilkan "Diproses oleh" tanpa nama dan inisial | P |
+| W10B-8 | 2 | DATA/H5 | Klik Select saat tampilan "Items" masih dimuat memasukkan baris kosong sebanyak dokumen yang dicentang | P |
 
 ### Di balik penghalang, tiga field, persetujuan
 
@@ -1106,21 +1103,20 @@ Kolom "Cek":
 | W11C-10 | 3 | DATA/H1 | Placeholder di ISI surel tidak pernah diganti data dokumen; penerima mendapat teks `{{ $doc->code }}` | K |
 | W11C-11 | 3 | H4/H7 | Tombol "Send Email" tidak memakai template default; bila hanya ada satu template, template itu tidak bisa dipakai sama sekali | K |
 | W11C-18 | 3 | H1/H5 | PDF lampiran persetujuan mengosongkan isian dari relasi (akun di Payment Entry, satuan di Delivery Note), padahal Print manual benar | K |
-| W11A-1 | 2 | H5/H7 | Import Items di PO tidak mengisi Target Warehouse dari header, dan impor ulang menghapus gudang per baris | A |
-| W11A-2 | 2 | DATA/H5 | Sumber yang sudah habis dipesan diimpor sebagai baris berjumlah 0,00; PR draft/batal juga bisa dipilih dan diimpor | A |
-| W11A-5 | 2 | H9 | Complete Asset Service dengan checklist belum selesai dijawab 500, bukan pesan validasi | A |
-| W11A-6 | 2 | H3/H7/H9 | Servis perawatan tanpa suku cadang tidak punya "Mulai pekerjaan"; satu-satunya jalan lewat "Hold"; startWork lewat HTTP 500 | A |
-| W11A-10 | 2 | DATA | PR dari WO yang lalu dibuat PO tidak mengubah progres WO | A |
-| W11A-11 (✓) | 2 | H5 | Impor WO ke Sales Order untuk barang stok tidak bisa disimpan dari layar | A |
-| W11A-12 | 2 | DATA | Sumber yang dibatalkan sesudah diimpor tetap diterima saat simpan dan submit | A |
-| W11C-1 | 2 | H1/H4 | Sesudah Save skema persetujuan berhasil, halaman tetap di /create dengan isian lama; Save lagi menampilkan "The name has already been taken" | A |
-| W11C-2 | 2 | H1/H5 | "Mark Done" bisa dijalankan dan dijawab "Success" pada PO dan SO yang masih menunggu persetujuan (perluasan UIX-6 dan SAL-25) | A |
-| W11C-4 | 2 | H3/H7 | Di dialog Add Country, Tab maju tidak pernah sampai ke Cancel dan Save | A |
-| W11C-8 | 2 | H2/H4 | Daftar placeholder (@) di editor isi Email Template menampilkan kunci terjemahan mentah dan isian internal | A |
+| W11A-1 | 2 | H5/H7 | Import Items di PO tidak mengisi Target Warehouse dari header, dan impor ulang menghapus gudang per baris | P |
+| W11A-2 | 2 | DATA/H5 | Sumber yang sudah habis dipesan diimpor sebagai baris berjumlah 0,00; PR draft/batal juga bisa dipilih dan diimpor | P |
+| W11A-5 | 2 | H9 | Complete Asset Service dengan checklist belum selesai dijawab 500, bukan pesan validasi | P |
+| W11A-10 | 2 | DATA | PR dari WO yang lalu dibuat PO tidak mengubah progres WO | P |
+| W11A-11 (✓) | 2 | H5 | Impor WO ke Sales Order untuk barang stok tidak bisa disimpan dari layar | P |
+| W11A-12 | 2 | DATA | Sumber yang dibatalkan sesudah diimpor tetap diterima saat simpan dan submit | P |
+| W11C-1 | 2 | H1/H4 | Sesudah Save skema persetujuan berhasil, halaman tetap di /create dengan isian lama; Save lagi menampilkan "The name has already been taken" | P |
+| W11C-2 | 2 | H1/H5 | "Mark Done" bisa dijalankan dan dijawab "Success" pada PO dan SO yang masih menunggu persetujuan (perluasan UIX-6 dan SAL-25) | P |
+| W11C-4 (✓) | 2 | H3/H7 | Di dialog Add Country, Tab maju tidak pernah sampai ke Cancel dan Save | P |
+| W11C-8 | 2 | H2/H4 | Daftar placeholder (@) di editor isi Email Template menampilkan kunci terjemahan mentah dan isian internal | P |
 | W11C-12 | 2 | DATA | Mengubah format Seri Penomoran saat ada Submit bersamaan memundurkan counter; Submit berikutnya gagal 500 (nomor ganda) | K |
-| W11C-15 | 2 | H1/H9 | Form buat-dari-PO dengan cabang aktif berbeda dari cabang PO tampil kosong tanpa penjelasan | A |
-| W11C-16 | 2 | H2 | PDF persetujuan Purchase Request menampilkan tanggal mentah ISO | A |
-| W11C-17 | 2 | H2/H9 | Daftar /approvals penyetuju cabang lain menampilkan teks mentah ":document" sebagai nomor dokumen | A |
+| W11C-15 | 2 | H1/H9 | Form buat-dari-PO dengan cabang aktif berbeda dari cabang PO tampil kosong tanpa penjelasan | P |
+| W11C-16 | 2 | H2 | PDF persetujuan Purchase Request menampilkan tanggal mentah ISO | P |
+| W11C-17 | 2 | H2/H9 | Daftar /approvals penyetuju cabang lain menampilkan teks mentah ":document" sebagai nomor dokumen | P |
 | W11C-20 | 2 | H1/H4 | Dokumen yang disetujui otomatis (pembuat = penyetuju) tidak mendapat lampiran PDF | K |
 
 ### Komponen pengganti dan layar sisa
@@ -1128,10 +1124,9 @@ Kolom "Cek":
 | ID | Sev | Heuristik | Temuan | Cek |
 |---|---|---|---|---|
 | W12C-4 (✓) | 3 | DATA/H3/H5 | Kalender DatetimePicker tetap terbuka sesudah fokus pindah dengan Tab dan menutupi isian di bawahnya; klik pada isian itu memilih tanggal lain | K |
-| W12C-1 (✓) | 2 | H4/H7 | Select proyek pengganti <select> tidak bisa diganti dengan panah keyboard bila sudah berisi nilai | A? |
-| W12C-10 (✓) | 2 | H1/H8 | Panel Style: kotak Margin/Padding lebar isinya 0px (input 24px, padding 12px kiri-kanan), angka tidak terlihat; kolom L terpotong tepi panel | A? |
-| W12C-12 | 2 | H1 | Custom Mode tabel relasi: sesudah Activate, saklar tetap mati dan panel belum berubah sampai komponen dipilih ulang | A |
-| W12C-15 | 2 | H1/H5 | Filter kolom "Period…" nilai satu periode tidak langsung diterapkan | A |
+| W12C-1 (✓) | 2 | H4/H7 | Select proyek pengganti <select> tidak bisa diganti dengan panah keyboard bila sudah berisi nilai | P |
+| W12C-12 | 2 | H1 | Custom Mode tabel relasi: sesudah Activate, saklar tetap mati dan panel belum berubah sampai komponen dipilih ulang | P |
+| W12C-15 | 2 | H1/H5 | Filter kolom "Period…" nilai satu periode tidak langsung diterapkan | P |
 | W12C-16 (✓) | 2 | H3 | Select dengan pencarian lokal tidak bisa ditutup dengan Esc | B |
 | W13-2 | 2 | H5/H9 | PO dari beberapa PR: pajak kosong lolos pemeriksaan langkah 2 dan baru ditolak saat simpan | K |
 | W13-4 | 2 | H1/H9 | PO dari beberapa PR: sesudah token kedaluwarsa (2 jam) simpan gagal tanpa alasan | K |
@@ -1146,22 +1141,22 @@ Kolom "Cek":
 | ID | Sev | Heuristik | Temuan | Cek |
 |---|---|---|---|---|
 | UIX-1 | 3 | H1/H9 | Halaman error 403/404/500 tampil putih kosong saat dimuat penuh (ketik URL, muat ulang, tab baru) | B+P |
-| UIX-2 | 2 | H9 | /tags/{id} menjawab 200 dengan badan kosong (halaman putih) | A |
+| UIX-2 | 2 | H9 | /tags/{id} menjawab 200 dengan badan kosong (halaman putih) | P |
 | UIX-3 | 2 | H1/H8 | Kolom tanggal di daftar/laporan terpotong ("24 Desem…") sehingga tanggal dan tahun tidak terbaca | P |
-| UIX-4 | 2 | H3/H8 | Di 375px halaman rincian/ubah, tombol breadcrumb "More" tertimpa tombol pencarian/notifikasi dan nama dokumen terpotong | A |
-| UIX-5 | 2 | H3 | Di 375px tombol "Selanjutnya/Next" paginasi berada di luar layar (/logs, /generalLedgers; juga 768) | A |
+| UIX-4 | 2 | H3/H8 | Di 375px halaman rincian/ubah, tombol breadcrumb "More" tertimpa tombol pencarian/notifikasi dan nama dokumen terpotong | P |
+| UIX-5 | 2 | H3 | Di 375px tombol "Selanjutnya/Next" paginasi berada di luar layar (/logs, /generalLedgers; juga 768) | P |
 | UIX-6 | 2 | H5 | Dokumen SO berstatus Dibatalkan masih menampilkan tombol "Tandai Selesai" dan "Sinkronkan Item" | P |
 | UIX-7 | 2 | H3/H7 | Dialog "Tambah": fokus awal di Batal, Escape tidak menutup, Tab maju macet di Simpan | P |
-| UIX-9 | 2 | H6/H8 | Label total/diskon dan header tabel baris terpotong tanpa tooltip pada form dokumen | A |
-| UIX-10 | 2 | H8 | Kontras teks abu-abu di bawah 4,5:1 (mode gelap) dan placeholder sangat samar (kedua mode) | A |
-| UIX-11 | 2 | H2 | Kunci terjemahan mentah "core.formatingSeries.new" sebagai judul halaman dan judul tab | A |
-| UIX-12 | 2 | H2/H4 | Teks bahasa campur di mode id (dan sebagian mode en) | A |
-| UIX-13 | 2 | H6 | Tombol ikon tanpa nama aksesibel dan input tanpa label pada hampir semua halaman | A |
-| UIX-17 | 2 | H2/H5 | Dialog Submit dan Batal menulis "Tindakan ini tidak dapat dibatalkan" tanpa menyebut dokumen, padahal ada Batal dan Revisi (Amend) | A |
-| UIX-18 | 2 | H5 | Konfirmasi hapus tidak menyebut nama/nomor data dan tombol Hapus bergaya utama (hitam), bukan destructive | A |
+| UIX-9 | 2 | H6/H8 | Label total/diskon dan header tabel baris terpotong tanpa tooltip pada form dokumen | P |
+| UIX-10 | 2 | H8 | Kontras teks abu-abu di bawah 4,5:1 (mode gelap) dan placeholder sangat samar (kedua mode) | P |
+| UIX-11 | 2 | H2 | Kunci terjemahan mentah "core.formatingSeries.new" sebagai judul halaman dan judul tab | P |
+| UIX-12 | 2 | H2/H4 | Teks bahasa campur di mode id (dan sebagian mode en) | P |
+| UIX-13 | 2 | H6 | Tombol ikon tanpa nama aksesibel dan input tanpa label pada hampir semua halaman | P |
+| UIX-17 | 2 | H2/H5 | Dialog Submit dan Batal menulis "Tindakan ini tidak dapat dibatalkan" tanpa menyebut dokumen, padahal ada Batal dan Revisi (Amend) | P |
+| UIX-18 | 2 | H5 | Konfirmasi hapus tidak menyebut nama/nomor data dan tombol Hapus bergaya utama (hitam), bukan destructive | P |
 | UIX-20 | 2 | H8 | Halaman bergeser horizontal (tata letak melebar) pada form/daftar di 375 dan 768 | P |
-| UIX-21 | 2 | H9 | GET /files/{id} menghasilkan 500 (FileController::show tidak ada) | A |
-| UIX-22 | 2 | H1/H2 | Menu sidebar "File" tidak membuka apa pun, diam-diam kembali ke dashboard | A |
+| UIX-21 | 2 | H9 | GET /files/{id} menghasilkan 500 (FileController::show tidak ada) | P |
+| UIX-22 | 2 | H1/H2 | Menu sidebar "File" tidak membuka apa pun, diam-diam kembali ke dashboard | P |
 
 ### Severity 1 (kecil)
 
@@ -1172,6 +1167,7 @@ Kolom "Cek":
 - CRM-20: Hapus pelanggan tidak ikut menghapus cabangnya (baris `branches` yatim)
 - CRM-22: Pemasok dengan induk dirinya sendiri menghasilkan 500
 - CRM-23: Temuan keamanan; rincian disamarkan
+- FIN-10: Nominal JV 4 desimal diterima tetapi diposting 2 desimal
 - FIN-12: Komentar/tag pada id tidak ada tersimpan sebagai baris yatim
 - FIN-16: Tombol "Add Payment Term Template" terpotong di layar 375 px
 - FIN-17: Kolom "Akun Lawan" jurnal manual dua baris selalu "Beberapa akun"
@@ -1187,18 +1183,20 @@ Kolom "Cek":
 - SAL-U4: Server menyimpan diskon 100% tetapi total tidak berkurang bila discount_amount 0
 - SAL-U5: Jumlah baris termin template 34/33/33 di layar kurang 0,01 dari Grand Total
 - SAL-U10: Pesan galat diskon melebihi basis berbahasa Indonesia saat bahasa antarmuka Inggris
+- SAL-U11: Cetak dokumen dengan id yang tidak ada menghasilkan 500, bukan 404
+- STK-57: PATCH saved filter dengan sort sangat panjang menghasilkan 500
 - STK-58: Nama filter tersimpan boleh kembar dalam satu model
 - STK-37: Parameter tidak terduga menghasilkan 500 (`?sort[]=a` pada daftar/laporan stok; GET /stockEntries/create/workOrder tanpa id)
-- STK-61: Pesan hapus yang ditolak selalu berbahasa Indonesia walau UI English
 - STK-64: Valuation Rate tampil dengan 10 desimal (3,341.6666666667) di daftar dan kartu Stock Ledger
 - STK-68: CSV laporan stok: angka KPI tak dibulatkan dan judul kolom beda dari layar
-- STK-79: Setelah ganti bahasa id ke en, breadcrumb halaman tetap "Entri Stok" sampai dimuat ulang
 - STK-55: Kunci terjemahan mentah di pemilih kolom filter
+- AST-13 (✓): POST /assetMaintenances/{id}/tasks 500; PUT task sukses tapi tidak mengubah
 - AST-17: increase_in_asset_life=-500 dan failure_date 0001 diterima; salvage_value_percentage diabaikan
 - AST-26: Temuan keamanan; rincian disamarkan
-- AST-27: Halaman master /assetCategories/create tetap di /create setelah Simpan sukses (form terisi); Simpan lagi memberi "already been taken"
 - AST-34: Klik ganda Save pada dialog Add Activity (Work Order) membuat 2 aktivitas identik
 - AST-37: Label "Progress (0%)" tiket tidak diperbarui sesudah Mark Done sampai halaman dimuat ulang
+- AST-38: Tombol "Tambah Penyesuaian Nilai" terpotong di luar layar 375px
+- AUTH-2: `DELETE /files/{id}` dan `DELETE /files` menghasilkan 500
 - AUTH-6: `permission.model` pada Print Template menerima nama class App apa pun tanpa whitelist (DUGAAN, dampak terbatas)
 - GAPA-5: Pesan validasi Pengaturan Modul memakai nama kolom mentah dan muncul sebagai dua toast
 - GAPA-6: Halaman /invitation berbahasa Indonesia menampilkan "Requirement met / not met" berbahasa Inggris
@@ -1214,49 +1212,50 @@ Kolom "Cek":
 - REP-7: Notifikasi simpan dashboard tertulis Bahasa Indonesia pada UI Inggris
 - REP-11: Halaman 404 berupa halaman polos Laravel tanpa jalan kembali dan selalu berbahasa Inggris
 - REP-12: Sisa teks Inggris di UI Indonesia: "Approvals", "ToDo", "Manual Book" di sidebar; "Grup Custom" di form Desk pada UI Inggris; /approvals kosong tanpa pesan "tidak ada data"
+- REP-A5: Monitoring Work Order menghitung WO draf sebagai "Berjalan"
 - UIX-8: Form Item: checkbox "Merupakan Barang Stok" dan "Merupakan Aset Tetap" menempel tanpa jarak dan tidak sebaris dengan checkbox lain; alasan nonaktif tidak bisa dibaca keyboard
 - UIX-14: Breadcrumb/sidebar menampilkan desk yang salah saat halaman dibuka lewat alamat
 - UIX-15: Angka kartu ringkasan laporan melewati batas kartu di 1024px
-- UIX-16: Input tanggal/bulan/angka bawaan browser terlihat dengan format browser, bukan format aplikasi
+- UIX-16 (✓): Input tanggal/bulan/angka bawaan browser terlihat dengan format browser, bukan format aplikasi
 - UIX-19: Kurang konsisten istilah dan konfirmasi (baca kode)
 - UIX-23: "Faktor Konversi" (Satuan) memakai input teks biasa, tidak mengikuti format angka bahasa (desimal koma)
 - GAPB-3: Pesan validasi Required Date menampilkan waktu ISO UTC mentah dan tampil dua kali
 - GAPB-15: Dialog "Import Items" menampilkan nama sumber mentah "PurchaseRequest" (tanpa spasi/terjemahan)
 - GAPB-17: Dialog edit baris PO tidak punya isian Tax padahal Tax wajib per baris
-- GAPB-31: Di layar 375 (dan sebagian 768) label form dua kolom terpotong, termasuk tanda wajib (*), dan Date hanya terbaca "Decemb..."
 - GAPB-32: Halaman Print Preview menampilkan label salah eja "Languange"
 - GAPB-40: Kelompok "Status" pada daftar Customers menampilkan nilai "No/Yes" (sebenarnya is_disabled)
+- GAPC-A5: Movement Receipt (pengembalian) tidak mengosongkan pemegang (custodian) aset
 - GAPC-A6: Kolom Target Custodian tidak tampak di tabel Movement, hanya lewat dialog edit baris (ikon pensil)
-- GAPC-S7: Tombol ikon di tabel Consumed Items tidak punya nama aksesibel
+- GAPC-A13: Di lebar 1024 px tombol "+" panel Assigned To / Attachments / Tags terpotong di luar layar
 - GAPC-H9: Hal kecil
 - GAPC-R4: 403 lewat navigasi dalam aplikasi menampilkan halaman 403 yang benar, tetapi disertai toast "Failed" bertombol "Retry" dan breadcrumb kosong
 - GAPC-R8: Rincian tiket berbahasa id memuat judul campur "Riwayat Tickets"
 - W5A-4: Tombol ikon baris FormTable tanpa label dan geser urutan hanya lewat mouse/sentuh
 - W5A-15: rute simpan yang tidak berfungsi
 - W5A-17: ColorInput menerima teks apa pun sebagai warna
-- W5A-24: Escape tidak menutup daftar pilihan bernilai-banyak (nilai atribut Item)
+- W5A-24 (✓): Escape tidak menutup daftar pilihan bernilai-banyak (nilai atribut Item)
 - W5A-25: isian gaya di editor templat cetak diam saja atas nilai tak sah
 - W5B-3: Penolakan batal PI menampilkan halaman 422 generik tanpa alasan
 - W5B-7: Approve PR dengan 2 baris bersumber hanya membuat koneksi untuk baris pertama
-- W5B-14: POST skema approval tanpa permission.name dijawab 500
 - W5B-24: Server menerima pemasok tiga tingkat, UI hanya menawarkan induk tingkat atas
-- W5B-25: Emoji tercetak "?" di PDF dompdf
 - W5B-26: Pesan tolak hapus berbahasa Indonesia saat UI Inggris; filter Status PO memuat status modul lain; filter Status Customers Yes/No
 - W5B-40: Draf PO dari permintaan ber-"Required Date" hari ini, padahal semua baris 28 Desember
-- W5C-2: NumberInput bilangan bulat di Finance Settings menampilkan 3 tetapi mengirim 2.5 bila nilai ditempel
+- W5C-2 (✓): NumberInput bilangan bulat di Finance Settings menampilkan 3 tetapi mengirim 2.5 bila nilai ditempel
 - W5C-4: Temuan keamanan; rincian disamarkan
 - W5C-7: Halaman Changelog di 375 px terpotong bila isi memuat kata panjang tanpa spasi (mis. URL)
 - W5C-A7: Tanggal Asset Movement menerima tahun 0001 dan 9999
 - W5C-A9: Form Movement kosong: Purpose dan Asset wajib tidak diberi tanda galat, hanya Transaction Date
+- W5C-A19: billToRenter pada aset yang disewa dua pelanggan tidak bisa memilih penyewa
 - W5C-B4: Penolakan cancel DN/Receipt berbunyi "The document cannot be approved..."
 - W5C-C3: Form versi aturan pajak menyatakan "hanya faktor DPP 11/12 yang bisa diaktifkan" padahal mesin hitung pajak sudah aktif dan 1/1 diterima
 - W5D-5: Cetak Payment Entry dan Asset menampilkan nilai enum mentah ("receive", "Existing Asset") pada versi Indonesia
 - W5D-6: Filter laporan menerima nilai status tak dikenal dan menulis kunci mentah di baris Filter CSV
 - W5D-9: Cetak Aset yang tidak terlihat menjawab 500, bukan 404 (asal S4)
+- W5D-16: Laporan Invoice Pembelian tidak punya nomor PI; baris tanpa no. faktur pemasok tidak bisa dikenali atau dibuka (asal R5)
 - W5D-17: PDF laporan memformat hitungan dengan 2 desimal ("Transactions 115.00") dan tanggal mentah "2026-12-01 00:00:00" (asal R6)
 - W5D-21: Jenis transaksi di Mutasi Stock versi Indonesia masih "Delivery Note" dan "Stock Entry" (asal R10)
 - W5D-23: Server Desk menerima ikon dan warna apa saja; ikon tak dikenal tampil sebagai kotak kosong (asal P3)
-- W5D-24: Field "Number Format" mata uang disimpan tetapi tidak dipakai di mana pun, dan menerima teks bebas (asal P4)
+- W5D-24: Format angka mata uang menerima teks bebas tanpa pemeriksaan
 - W5D-26: Field bertanda wajib (Email di Pengguna) tidak punya pesan di bawah field (asal P6)
 - W5D-28: Filter Template tetap "Not Saved" setelah "Set as Default" yang sudah tersimpan (asal P8)
 - W5D-29: Kolom "Model" daftar Filter Template menampilkan nama class PHP mentah (asal P9)
@@ -1265,6 +1264,7 @@ Kolom "Cek":
 - W5D-32: Breadcrumb memotong judul record yang mengandung tag HTML (asal P12)
 - W5D-35: Teks Inggris tertinggal pada UI Indonesia (pengaturan) (asal P16)
 - W5D-38: Halaman rincian Negara dan Mata Uang tidak punya tombol Delete (asal P19)
+- W5D-41: Pratinjau template cetak bawaan Sales Order memberi peringatan "Relation 'customer_branch' does not exist on model" (asal P23)
 - W5D-45: Di 375px angka KPI Laporan Penjualan meluber keluar kartu (asal U5)
 - W6-3: Galat validasi dialog aktivitas hanya berupa toast (muncul dua kali), isian yang salah tidak ditandai
 - W6-8: Escape tidak menutup daftar saran isian satuan; Tab sesudahnya tetap memilih saran
@@ -1273,6 +1273,7 @@ Kolom "Cek":
 - W7-B2: Urutan baris CSV laporan Sales/Purchase/Sales Invoice/Purchase Invoice terbalik dari layar
 - W7-B3: CSV laporan Purchase Invoice tidak memuat kolom status pembayaran yang tampil di layar
 - W8-3: Kolom Retry Count tampil "1.00"/"0.00"
+- W9A-1: Sandi SMTP yang sudah tersimpan tidak bisa dikosongkan lewat aplikasi
 - W9B-1: Blok "Latest Logs" dashboard Core menampilkan baris komentar dengan kolom Action kosong
 - W9B-2: Klik notifikasi ToDo yang sudah dihapus membuka 404 dalam aplikasi dengan toast "Failed", notifikasi tetap ada
 - W9B-4: Isi notifikasi memakai bahasa pelaku, bukan bahasa penerima
@@ -1284,16 +1285,20 @@ Kolom "Cek":
 - W9B-A11: Temuan keamanan; rincian disamarkan
 - W9C-10: 46 halaman form punya dua elemen h1
 - W10A-11: Diskon dokumen nominal atas basis 0 diterima dan tersimpan.
+- W11A-6: Servis perawatan tanpa suku cadang tidak punya "Mulai pekerjaan"; satu-satunya jalan lewat "Hold"; startWork lewat HTTP 500
 - W11A-8: Judul kolom mentah "purchase.purchaseRequest.columns.purchase_request" di dialog Import Items tampilan Items
 - W11A-16: Kunci terjemahan mentah di dialog impor per item, Advanced Search Warehouse, dan LinkModel barang
 - W11A-17: Menambah tugas perawatan saat aset sedang diperbaiki menjawab 500, bukan pesan galat
 - W11C-13: ganti cabang lewat menu di form "buat dari dokumen asal" berakhir di halaman 404
-- W11C-19: PDF Sales Invoice, Stock Entry, dan Payment Entry menampilkan angka tanpa format
 - W12C-3: Filter Posting Parity Logs: tombol Reset turun ke baris kedua di 1280x800
 - W12C-7 (✓): Blok Quick List "Items per page": begitu dikosongkan langsung jadi 5, ketik 10 menjadi 510 lalu dipotong 20
+- W12C-10 (✓): Panel Style: kotak Margin/Padding lebar isinya 0px (input 24px, padding 12px kiri-kanan), angka tidak terlihat; kolom L terpotong tepi panel
 - W12C-11: Panel Style, isian satu kolom: mengosongkan isi (Backspace) atau mengetik "-" di atas nilai membuat unit jadi auto, isian mati, fokus hilang
 - W13-1: Pesan rentang tanggal terbalik di laporan memakai nama kolom mentah
 - W13-3: Pesan galat PO dari beberapa PR memakai nama kolom mentah dan teks Inggris tetap
 - W13-5: Penghalang Tutup Tahun hanya menyebut 5 periode terbuka pertama tanpa menyebut sisanya
+- W13-12: Sesudah dialog Tutup Tahun ditutup, fokus jatuh ke body
+- W13-13: Kolom waktu tutup di daftar "Closed years" menampilkan timestamp ISO mentah
+- W13-14: Tombol X di dialog tetap berlabel "Close" dalam bahasa Indonesia
 - V-05: Kartu bawaan "Aktivitas Hari Ini" disetel menampilkan persentase, tetapi selalu kosong: filter "hari ini" digabung pembanding "sampai kemarin" selalu bernilai 0
 
