@@ -261,3 +261,11 @@ Temuan audit yang menjadi dasar (PRD Lampiran A): F-01 (tanpa header, tak ada ja
 **Keputusan A dan B pemilik produk 2026-11-04 (putaran perbaikan kedua Putaran B).** A: seri `Journal` dibuat otomatis (`FormatingSeries::ensureExists()`), selisih paritas I-2 butir (iii) `seriesMissing` dihapus; B: pembulatan tetap HALF_UP, konfigurasi pembulatan hanya ide fase berikutnya. Butir diubah: Requirement 8.2 dan baris I-2, Q-P1-12; `design.md` (langkah 6 `JournalService`, hasil Task 1.5, bagian backfill, baris risiko penomoran), `tasks.md` (catatan Task 6 dan prosedur 7.5), dan `docs/prd/finance-decision-log.md`. Lokasi `design.md` yang diubah: langkah 6 (baris 174), hasil Task 1.5 (179), bagian backfill (304), tabel risiko penomoran (412); `tasks.md` catatan Task 6 (baris 97). Pada putaran keempat pembuatan seri menangkap `UniqueConstraintViolationException` (race di bawah snapshot). Pada putaran ketiga: jalur posting hanya membuat seri bila belum ada (`FormatingSeries::ensureExists()`) dan tidak pernah menulis pada seri yang sudah ada; jalur seeding tetap `ensureFor()`.
 
 **Keputusan pemilik produk 2026-11-04 (putaran perbaikan Putaran B).** Q-P1-7 sampai Q-P1-12, I-1, I-2, dan Minor-4 diputuskan dan ditutup di tabel di atas. Butir yang diubah sebagai konsekuensi: Requirement 8.2 (selisih paritas yang diizinkan), 8.6 (`posted` dan `reversed`), 9.2/9.4/9.8 (baris soft-deleted menjadi jurnal `voided`), 9.10 dan 9.11 (baru), 10.1(c) dan 10.3 (semua baris; `--ignore-unjournaled` di jadwal Rilis 1), 13.5 (pengaman NOT NULL memeriksa semua baris).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 7 | Jurnal yang berasal dari dokumen (mis. faktur) tidak bisa dibalik dari halaman Jurnal; pembalikan lewat dokumennya. | Pembalikan dari halaman Jurnal membuat dokumen dan buku besar tidak sama | CLS-7 | Kode belum diubah |

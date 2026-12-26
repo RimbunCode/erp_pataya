@@ -201,3 +201,11 @@ Setiap entry `stock_queue` di tabel `stocks` wajib menyimpan metadata:
 - AC13: Saat Receipt approve, setiap queue entry mengandung `sle_id`, `is_valuated`, `receipt_item_id`
 - AC14: Saat Invoice approve (ALUR-1), koreksi queue dilakukan via lookup `sle_id` — bukan heuristik by rate
 - AC15: Entry yang sudah tervaluasi memiliki `is_valuated: true` di queue
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO. `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. | Tiga dokumen saling bertentangan | catatan QA W10A | Kode belum diubah |

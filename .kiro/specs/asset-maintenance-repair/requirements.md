@@ -67,8 +67,8 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 5. WHEN `type = repair` DAN AssetService berhasil submit, THE sistem SHALL menjalankan approval chain normal (`checkApproval()`) DAN memanggil `Asset::setOutOfOrder()`.
 6. WHEN `type = maintenance_task` DAN AssetService `submit()` dipanggil (baik saat pertama kali digenerate dari AssetMaintenanceTask maupun saat siklus berikutnya digenerate otomatis), THE sistem SHALL melewati `checkApproval()`, langsung menetapkan status ke kondisi disetujui, DAN memanggil `Asset::setInMaintenance()`. Bila Asset sudah `in_maintenance` (Asset itu punya tugas perawatan lain yang berjalan), statusnya tidak diubah lagi dan tugas berikutnya tetap tersimpan (temuan QA GAPC-A10, 25 Desember 2026).
 6a. WHEN AssetService yang sudah disetujui dibatalkan, THE sistem SHALL memanggil `Asset::reactivate()`, lalu mengembalikan status `out_of_order` atau `in_maintenance` bila Asset itu masih punya AssetService lain yang berjalan, apa pun cabang pengguna yang membatalkan. Pembatalan AssetService yang belum disetujui tidak mengubah status Asset (25 Desember 2026). Status dokumen dibaca ulang di bawah kunci saat dibatalkan: yang sudah selesai ditolak 422.
-6b. WHEN pengguna selain cabang utama mengajukan AssetService `repair`, THE sistem SHALL menolak dengan pesan (422) bila lokasi Asset tidak berada di cabang dokumen, karena pengajuan mengubah status Asset (25 Desember 2026; **menunggu konfirmasi pemilik produk**, dipasang sebagai pilihan yang aman karena Aturan Cabang butir 3 mengatur cabang dokumen, bukan cabang Asset yang dirujuk). Asset tanpa lokasi ikut ditolak. Pengguna cabang utama dikecualikan.
-7. IF `type = repair` DAN `capitalize_repair_cost = true` DAN AssetService dinyatakan selesai (lihat Requirement 6), THEN THE sistem SHALL menambahkan `total_repair_cost` ke `Asset.additional_asset_cost` DAN mengisi `Asset.increase_in_asset_life` jika disediakan.
+6b. WHEN pengguna selain cabang utama mengajukan AssetService `repair`, THE sistem SHALL menolak dengan pesan (422) bila lokasi Asset tidak berada di cabang dokumen, karena pengajuan mengubah status Asset (25 Desember 2026; **disetujui pemilik produk 26 Desember 2026, keputusan 36**; semula dipasang sebagai pilihan yang aman karena Aturan Cabang butir 3 mengatur cabang dokumen, bukan cabang Asset yang dirujuk). Asset tanpa lokasi ikut ditolak. Pengguna cabang utama dikecualikan.
+7. IF `type = repair` DAN `capitalize_repair_cost = true` DAN AssetService dinyatakan selesai (lihat Requirement 6), THEN THE sistem SHALL menambahkan `total_repair_cost` ke `Asset.additional_asset_cost` DAN mengisi `Asset.increase_in_asset_life` jika disediakan, lalu menghitung ulang jadwal penyusutan yang belum diposting (diubah 26 Desember 2026, keputusan 23; kode belum diubah).
 
 ### Requirement 5: AssetServiceActivity sebagai log kerja dan checklist
 
@@ -88,8 +88,8 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 #### Acceptance Criteria
 
 1. WHEN AssetService dikonfirmasi selesai (Requirement 5.4), THE sistem SHALL men-dispatch event `AssetServiceCompleted`.
-2. THE sistem SHALL mendaftarkan listener sinkron (bukan queued) untuk `AssetServiceCompleted` yang memanggil `Asset::reactivate()` pada Asset terkait.
-3. WHEN `type = maintenance_task` DAN AssetService dikonfirmasi selesai, THE sistem SHALL memperbarui `AssetMaintenanceTask.last_completion_date` (waktu konfirmasi) DAN men-generate satu AssetService baru dengan `type = maintenance_task` tertaut ke AssetMaintenanceTask yang sama, dengan `next_due_date` pada AssetMaintenanceTask dihitung ulang dari `last_completion_date` ditambah `periodicity`, DAN AssetService baru tersebut SHALL melalui alur auto-approve (Requirement 4.6).
+2. THE sistem SHALL mendaftarkan listener sinkron (bukan queued) untuk `AssetServiceCompleted` yang memanggil `Asset::reactivate()` pada Asset terkait, hanya bila tidak ada AssetService lain yang masih berjalan pada Asset itu (diubah 26 Desember 2026, keputusan 33; kode belum diubah).
+3. WHEN `type = maintenance_task` DAN AssetService dikonfirmasi selesai, THE sistem SHALL memperbarui `AssetMaintenanceTask.last_completion_date` (waktu konfirmasi) DAN men-generate satu AssetService baru dengan `type = maintenance_task` tertaut ke AssetMaintenanceTask yang sama, dengan `next_due_date` pada AssetMaintenanceTask dihitung ulang dari `last_completion_date` ditambah `periodicity`, DAN AssetService baru tersebut SHALL melalui alur auto-approve (Requirement 4.6) baru saat `next_due_date` tiba; sampai saat itu Asset tetap `active` (diubah 26 Desember 2026, keputusan 20; kode belum diubah).
 4. WHEN `type = repair` DAN AssetService dikonfirmasi selesai, THE sistem TIDAK men-generate AssetService baru maupun AssetMaintenanceTask — repair adalah kejadian tunggal, bukan siklus berulang.
 
 ### Requirement 7: AssetServiceConsumedItem sebagai pencatatan biaya part
@@ -121,3 +121,13 @@ Requirement berikut secara eksplisit TIDAK termasuk dalam Spec 5, didefer ke Spe
 3. **Integrasi PurchaseRequest/PurchaseOrder** untuk pengadaan part yang kurang stok.
 4. **Pemotongan stok riil (StockLedgerEntry)** untuk AssetServiceConsumedItem — Spec 5 hanya mencatat biaya.
 5. **Migrasi/penggantian `App\Models\Service\WorkOrder`** — WorkOrder existing tetap ada dan tidak disentuh Spec 5; investigasi root cause pipeline yang rusak dan desain penggantinya dilakukan di Spec 6.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 20 | Sesudah servis perawatan selesai, aset kembali `active` sampai siklus berikutnya jatuh tempo (Requirement 6.3 diubah). | Aset berjadwal perawatan tidak pernah kembali aktif | W5C-A2 | Kode belum diubah |
+| 33 | Menyelesaikan servis memakai aturan yang sama dengan pembatalan: aset aktif sesudah servis terakhir yang berjalan selesai (Requirement 6.2 diubah). Menambah tugas perawatan saat aset diperbaiki tidak lagi menjawab 500. | Aset aktif padahal servis lain masih berjalan | W11A-17 | Kode belum diubah |
+| 36 | Pengguna cabang hanya bisa mengajukan perbaikan untuk aset yang lokasinya di cabang dokumen; aset tanpa lokasi ditolak. Pemeriksaan terjadi saat pengajuan. | Pilihan yang aman; dipertahankan | W11A-14 | Sudah berlaku |

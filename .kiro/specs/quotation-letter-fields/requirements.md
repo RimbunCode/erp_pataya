@@ -453,3 +453,11 @@ lintas modul.
   harga atau blok Note, seperti praktik sekarang di Word. Terbilang otomatis
   berbahasa Inggris memerlukan helper tersendiri dan hanya dipakai satu jenis
   surat, sehingga tidak sepadan untuk tahap ini.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 13 | Mengajukan Quotation yang sudah kedaluwarsa memunculkan peringatan, bukan penolakan. | Pengguna perlu tahu, tetapi tetap boleh melanjutkan | CRM-15 | Kode belum diubah |

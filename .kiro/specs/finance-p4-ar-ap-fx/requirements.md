@@ -297,3 +297,11 @@ Diputuskan sebelum Fase 4 dimulai (pemilik produk memutuskan atau menyerahkan pi
 ## Pertanyaan yang Menunggu Konfirmasi
 
 Butir yang masih menunggu konfirmasi pemilik produk (usulan atau penjabaran implementer yang belum disetujui; rinci di `design.md`, "Konfirmasi yang Masih Diperlukan", dan `tasks.md` Fase 4 Task 11.2): batas cabang Laporan Invoice lewat subselect (P3); U-10-2 pada faktur hanya selagi sakelar nyala; definisi transaksi N-1 untuk faktur; syarat baris faktur dan syarat pihak yang sama untuk SO/PO sebagai sumber kurs; tafsir pengguna multi-cabang (Requirement 11.6); lanjutan SEC-19 (`canBeDefault`, `isMainBranchUser`, dan penolakan penuh pengguna yang semua cabangnya nonaktif sudah diputuskan dan dikerjakan 13 Desember 2026; K6 sudah diputuskan dan dikerjakan 13 Desember 2026; lihat decision log) dan T-4a. Selebihnya tidak ada pertanyaan yang menunggu konfirmasi. U-10-1 s.d. U-10-8 dan N-1 diputuskan 5 Desember 2026. D-16, D-17, D-18, Q-P4-1 s.d. Q-P4-4 sudah diputuskan 28 November 2026 (lihat Keputusan Pemilik Produk, Q-P4-D). U-7-1 s.d. U-7-9, Q-T7-1, Q-T8-1, Q-T9-1 s.d. Q-T9-3, dan U-8-1 s.d. U-8-7 ditutup 4 Desember 2026 (lihat Keputusan Task 7 dan Task 8). Jalan keluar untuk Requirement 12.2(e) diputuskan 4 Desember 2026 (J1, J2). U-9-1 s.d. U-9-7 ditutup 4 Desember 2026 (lihat Keputusan Task 9 lanjutan).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 1 | Selama `payment_allocation_enabled` mati, Payment Entry dalam valuta asing ditolak dengan pesan yang jelas. | Nilai asing kini masuk sebagai rupiah | PUR-14, SAL-20 | Kode belum diubah |

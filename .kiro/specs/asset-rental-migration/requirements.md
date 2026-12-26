@@ -114,3 +114,11 @@ Selama brainstorming ditemukan gap terkait: `Asset::sell()` (Spec 1) masih stub 
 6. **Perubahan apapun pada `SalesOrder`/`SalesOrderItem`** — lihat Requirement 4.3.
 7. **Mekanisme reservasi/booking Asset bertanggal** — lihat Requirement 5.4 dan Introduction.
 8. **UI `AssetCategoryAccount` yang belum ada sejak Spec 1** (`fixed_asset_account`, dst, termasuk `gain_loss_disposal_account_id` baru) — tetap diisi manual via seeder/tinker untuk testing, spec terpisah kalau perlu UI lengkap.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 24 | Isian awal Sales Invoice sewa hanya memuat sisa periode yang belum ditagih. | Periode yang sama bisa ditagih dua kali | W5B-35 | Kode belum diubah |

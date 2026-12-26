@@ -316,3 +316,11 @@ Risiko berikut diterima pemilik produk pada 10 Desember 2026 (bukan pertanyaan t
 3. **Visibilitas jurnal (U-G1b-15).** Jurnal otomatis yang kini bercabang tidak lagi terlihat oleh cabang lain di daftar Jurnal dan Buku Besar (Requirement 8.2). Aturan baris tanpa cabang (SEC-3/SEC-17) ditinjau ulang sesudah backfill di staging.
 4. **Tanpa sakelar (U-G1b-16).** Rollback hanya dengan revert kode (Requirement 10.4).
 5. **Jurnal revaluasi multi-cabang berheader kosong (U-G1b-8, U-G1b-15; dicatat 10 Desember 2026).** Revaluasi yang posisinya berasal dari lebih dari satu cabang menghasilkan header tanpa cabang (Requirement 3.2), padahal setiap barisnya bercabang. Laporan yang membaca cabang baris (Neraca Saldo, Buku Besar, Laba Rugi, Neraca) tidak terpengaruh, tetapi filter cabang pada daftar Jurnal dan aturan visibilitas tingkat header (SEC-3/SEC-17) memperlakukannya seperti jurnal tanpa cabang. Dampak yang sama pada halaman rincian jurnal (`JournalController::lines` memuat semua baris, termasuk baris bertanda cabang lain) dan pada pembalikan (pengguna cabang mana pun yang punya izin pembalikan dapat membalik jurnal itu, karena `JournalReverseRequest` memakai `isInActiveBranch` dan header kosong dianggap milik semua cabang). Pemilik produk memutuskan tidak mengubahnya sekarang; dibahas pada peninjauan U-G1b-15 sesudah staging.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 17 | Purchase Order dari Purchase Request cabang lain tetap disimpan di cabang aktif, dan pengguna mendapat pemberitahuan. | Perilaku dipertahankan; yang kurang hanya pemberitahuannya | GAPA-503 | Kode belum diubah |

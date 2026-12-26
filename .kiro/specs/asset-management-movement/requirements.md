@@ -79,3 +79,13 @@ Spec ini SENGAJA dibatasi hanya pada mekanisme Movement generik. Fitur terkait y
 - Report (Asset Register, Movement History) — didefer sebagai pengembangan lanjutan tanpa nomor spec pasti, dicatat di memory project.
 - Status "in transit"/tracking pengiriman fisik real-time — tidak dimodelkan, lihat Requirement 3.5.
 - Penguncian Asset lintas user pada AssetMovement draft — lihat Requirement 4.3, hanya pencegahan duplikasi per-user.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 10 | Membatalkan Asset Movement mengembalikan lokasi, pemegang, dan status aset seperti sebelum perpindahan. | Aset tertinggal di lokasi yang dibatalkan | AST-33, GAPC-A7 | Kode belum diubah |
+| 26 | Satu Asset Movement menolak aset yang sama dua kali dan tujuan yang sama dengan asal. | Baris seperti itu tidak punya arti | W5C-A6 | Kode belum diubah |
+| 41 | Pengembalian aset mengosongkan pemegangnya. | Aset yang sudah kembali masih tercatat dipegang seseorang | GAPC-A5 | Kode belum diubah |

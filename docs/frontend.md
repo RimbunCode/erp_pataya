@@ -507,6 +507,8 @@ formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/
 <DatetimePicker type="daterange" value={data.rent_date} onValueChange={(r) => setData("rent_date", r)} />
 ```
 
+Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tanggal bawaan. Diputuskan pemilik produk 26 Desember 2026 (keputusan 34 di `qa-e2e-browser-2026-12-24.md`); kode belum diubah.
+
 ### MonthPicker dan TimePicker
 **File:** `resources/js/Components/MonthPicker.jsx` dan `resources/js/Components/TimePicker.jsx`. Pengganti `<input type="month">` dan `<input type="time">`; panelnya memakai `DateSelector` dan `DaySelectorTimePicker` dari `ui/date-selector.jsx`. Nilai berupa string: `YYYY-MM` untuk bulan, `HH:mm` (24 jam) untuk jam, dan `""` bila kosong. `onValueChange` hanya dipanggil bila nilainya berubah.
 ```jsx

@@ -121,3 +121,11 @@ Redesign ini memperkenalkan konsep **Desk** (mirip workspace ERPNext) — pengel
 - Perubahan struktur URL/routing fitur existing — seluruh route tetap sama; Desk murni layer presentasi navigasi.
 - Migrasi data desk/menu_items dari environment production — seeder hanya untuk data desk system baseline (lihat Requirement 1.8); tidak ada migrasi data historis lain.
 - **Integrasi tampilan `Desk::resolveDashboard()` ke halaman `/dashboard-view` (`DashboardController::view()`)** — halaman itu saat ini render seluruh dashboard milik user (many-to-many `user_dashboards`), berbeda konsep dari "1 Desk = 1 Dashboard" (Requirement 7). Keputusan bagaimana keduanya digabung (union vs replace) sengaja ditunda oleh user (2026-08-19) — spec ini hanya menyediakan mekanisme `resolveDashboard()` di model `Desk` (Requirement 7 AC 1-2), belum di-wire ke UI manapun.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 40 | Quotation mendapat menu di desk Sales. | Tidak ada di desk mana pun | UIX-14 | Kode belum diubah |

@@ -497,3 +497,13 @@ navigasi, sama seperti modul lain.
    migration `2026_12_25_100000_add_reports_to_domain_desks`, karena `DeskSeeder`
    tidak mengubah menu yang sudah ada. Laporan yang sudah dihapus atau dilepas
    admin dari desk Core tidak dipasang lagi.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 3 | Batas hari pada laporan memakai zona waktu perusahaan, bukan UTC. | Dokumen dini hari masuk ke hari yang salah | STK-60, REP-A4, GAPA-106 | Kode belum diubah |
+| 6 | Laporan invoice menampilkan PPN dan DPP faktur dengan tanda "belum dicatat" selama Faktur Pajaknya belum dicatat. | Angka 0 menyesatkan (Requirement 3.5) | SAL-U9, PUR-16 | Kode belum diubah |
+| 39 | Sparepart Usage tidak memuat servis draf dan batal; CSV Purchase Invoice memuat kolom status; kode Purchase Invoice tampil bila nomor faktur pemasok kosong. | Sama dengan laporan lain | STK-69, W7-B3, W5D-16 | Kode belum diubah |

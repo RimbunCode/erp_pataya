@@ -161,7 +161,7 @@ Dikerjakan di branch `test/e2e-browser-modules`, dengan test otomatis untuk tiap
 | W10B-1 | Sembuh oleh perbaikan yang sama | Tab keluar dari tabel tanpa menambah baris di Asset Maintenance, Asset Service, dan Journal Voucher |
 | GAPA-501 | Semua pecahan kata cari wajib cocok, bukan salah satu | `PSN/PO-0099/26`, `PO-0099/26`, dan `PO-0099` masing-masing hanya menampilkan dokumen itu; sama untuk Sales Order |
 
-Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Perbaikan W15-1 dan W15-2 direview dua putaran lagi: putaran pertama menemukan satu masalah Important (hasil impor yang datang saat ketikan tertunda tidak tampil), diperbaiki di `b0f0e502`; putaran kedua hanya menyisakan Minor, dikerjakan di `fa107cfa` kecuali satu yang hanya terjadi bila impor datang dalam 16 milidetik sesudah ketikan. Perbaikan W15-3 dan GAPA-501 direview dua putaran: putaran pertama menemukan satu masalah Important (isian jumlah alokasi pembayaran kehilangan ketikan sesudah dilewati Tab, akibat perbaikan W15-3), diperbaiki di `0f92ef2e` dan dibuktikan di browser; putaran kedua hanya dua Minor soal test, sudah dikerjakan. Semua review memakai satu model (Opus). Review kedua oleh Gemini dicoba 26 Desember tetapi berhenti karena quota habis sebelum memberi temuan; pemilik produk memutuskan review Opus saja sudah cukup (26 Desember 2026). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
+Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Perbaikan W15-1 dan W15-2 direview dua putaran lagi: putaran pertama menemukan satu masalah Important (hasil impor yang datang saat ketikan tertunda tidak tampil), diperbaiki di `b0f0e502`; putaran kedua hanya menyisakan Minor, dikerjakan di `fa107cfa` kecuali satu yang hanya terjadi bila impor datang dalam 16 milidetik sesudah ketikan. Perbaikan W15-3 dan GAPA-501 direview dua putaran: putaran pertama menemukan satu masalah Important (isian jumlah alokasi pembayaran kehilangan ketikan sesudah dilewati Tab, akibat perbaikan W15-3), diperbaiki di `0f92ef2e` dan dibuktikan di browser; putaran kedua hanya dua Minor soal test, sudah dikerjakan. Pencarian yang sama kemudian dibatasi 100 karakter. Semua review memakai satu model (Opus). Review kedua oleh Gemini dicoba 26 Desember tetapi berhenti karena quota habis sebelum memberi temuan; pemilik produk memutuskan review Opus saja sudah cukup (26 Desember 2026). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
@@ -388,7 +388,9 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 - Kinerja: halaman login memuat 245 berkas JS, 4,9 MB (REP-10). Setiap perpindahan halaman mengirim ulang daftar semua rute, 157 dari 206 KB (W15-5).
 - Beban ringan: 720 permintaan baca pada sembilan halaman, sampai delapan bersamaan, tanpa galat. Waktu tengah 0,3 sampai 0,5 detik untuk satu pengguna dan 1,1 sampai 2,2 detik untuk delapan. Server uji hanya 4 proses di mesin 2 core yang dipakai bersama, jadi angka ini tidak mewakili produksi.
 
-## 7. Perlu keputusan pemilik produk
+## 7. Keputusan pemilik produk
+
+Pemilik produk menyetujui semua rekomendasi di bawah pada 26 Desember 2026. Keputusannya dicatat di spec terkait (bagian "Keputusan pemilik produk 26 Desember 2026"), dan butir spec yang bertentangan sudah diubah. **Kodenya belum diubah**, kecuali yang memang mempertahankan perilaku sekarang (35, 36, 43, 44). Untuk yang menawarkan dua pilihan: nomor 9 memakai tarif efektif, 32 menyimpan urutannya, 37 menjalankan proses selesai yang sama, dan 44 tidak ditambah. Nomor yang rinciannya disamarkan dicatat di luar repo.
 
 | No | Hal | ID | Rekomendasi |
 |---|---|---|---|
@@ -437,7 +439,7 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 | 43 | Nomor dokumen memakai bulan saat pengajuan, bukan tanggal dokumen | GAPA-109 | Tetap |
 | 44 | Tidak ada tombol membuat Sales Invoice dari Delivery Note | SAL-4 | Terserah kebutuhan; alurnya bisa lewat Sales Invoice |
 
-FIN-19 (severity 1) juga menunggu keputusan.
+FIN-19 (severity 1) masih menunggu keputusan.
 
 ## 8. Yang lulus
 
@@ -491,6 +493,8 @@ Angka "duplikasi posting" juga sudah ditelusuri: 3 kelompok di `main` dan 9 di `
 | Klik Simpan pertama tidak mengirim (SAL-23) | Tidak terulang di form yang sama; diturunkan ke 1 |
 
 ## 9. Yang tidak diuji
+
+Pemilik produk menerima daftar ini sebagai batas pengujian (26 Desember 2026), termasuk WebKit sebagai pengganti Safari dan perangkat iPhone.
 
 Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang tersisa:
 
