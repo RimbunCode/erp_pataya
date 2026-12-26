@@ -7,8 +7,10 @@ use App\Events\Core\AuditableModelSaved;
 use App\Exceptions\Finances\ClosedPeriodException;
 use App\Exceptions\Finances\InvalidJournalException;
 use App\Exceptions\Finances\JournalAlreadyReversedException;
+use App\Models\Finances\FxRevaluation;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
+use App\Models\Finances\JournalVoucher;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -92,12 +94,26 @@ final class JournalReversalService {
     }
 
     /**
-     * Apakah jurnal dapat dibalik menurut status dan tautannya (tanpa menyentuh periode atau baris). Dipakai UI untuk
-     * menampilkan tombol Balik; `reverse()` tetap memvalidasi ulang di dalam transaksi dengan kunci baris.
+     * Jurnal milik dokumen (faktur, pembayaran, dokumen stok, aset) tidak dibalik dari halaman Jurnal: dokumennya akan
+     * tetap berlaku sementara buku besarnya nol (keputusan pemilik produk 26 Desember 2026, no. 7). Journal Voucher dan
+     * revaluasi FX boleh, karena keduanya tidak punya dokumen lain yang ikut berubah. Layanan dokumen memakai `reverse()`.
+     *
+     * @throws InvalidJournalException
+     */
+    public function assertNotOwnedByDocument(Journal $journal): void {
+        if ($journal->source_type !== null && ! \in_array($journal->source_type, [(new JournalVoucher)->getMorphClass(), (new FxRevaluation)->getMorphClass()], true)) {
+            throw InvalidJournalException::ownedByDocument();
+        }
+    }
+
+    /**
+     * Apakah jurnal dapat dibalik dari halaman Jurnal menurut asal, status, dan tautannya (tanpa menyentuh periode atau
+     * baris). Dipakai UI untuk menampilkan tombol Balik; `reverse()` tetap memvalidasi ulang dengan kunci baris.
      */
     public function canReverse(Journal $journal): bool {
         try {
             $this->assertReversible($journal);
+            $this->assertNotOwnedByDocument($journal);
         } catch (InvalidJournalException|JournalAlreadyReversedException) {
             return false;
         }

@@ -81,6 +81,7 @@ class JournalController extends Controller {
         $data = $request->validated();
 
         try {
+            $reversals->assertNotOwnedByDocument($journal);
             $reversal = $reversals->reverse(
                 $journal,
                 $this->reversalDate($data['date'] ?? null, $periods->companyTimezone()),
