@@ -385,8 +385,15 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->assertCount(2, StockLedgerEntry::query()->where('referenceable_id', $entry->id)->get());
 
         $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $stale = $entry->fresh();
         app(StockEntryService::class)->cancel($entry->fresh());
         $this->assertContains(FormStatus::CANCELED, $entry->fresh()->status);
+
+        // Salinan yang dimuat sebelum pembatalan tidak membalik cadangan stok dua kali.
+        $reserved = fn () => (float) Stock::query()->where('item_variant_id', $fixture['variant']->id)->where('warehouse_id', $fixture['warehouse']->id)->value('reserved_quantity');
+        $once     = $reserved();
+        app(StockEntryService::class)->cancel($stale);
+        $this->assertSame($once, $reserved());
     }
 
     public function test_cancelling_a_delivery_note_with_a_journal_in_a_hard_closed_period_is_rejected_without_side_effects(): void {

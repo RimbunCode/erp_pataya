@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  * - receipt maju: masih ada retur aktif atas dokumen ini; atau nilainya sudah diambil Purchase Invoice yang masih aktif
  *   (Purchase Invoice itu harus dibatalkan lebih dulu); atau barangnya sudah terpakai/terjual sebagian (layer receipt di queue
  *   tinggal sebagian, atau stok akan menjadi minus);
- * - tanggal dokumen jatuh pada periode buku tertutup atau tak terdefinisi.
+ * - tanggal pembukuan dokumen ditolak `JournalVoidGuard` (periode hard closed, tahun fiskal ditutup, atau tanggal kunci pajak).
  *
  * Dokumen yang belum pernah disetujui tidak punya efek stok, sehingga hanya statusnya yang berubah. Pembalikan retur memakai
  * jejak penerapan (`StockReturnApplications`).

@@ -101,7 +101,7 @@ Temuan audit yang menjadi dasar (PRD Lampiran A): F-01 (tanpa header, tak ada ja
 6. THE net efek (jurnal asal + pembalik) per akun SHALL sama dengan nol.
 7. THE jurnal legacy yang `legacy_unbalanced = true` SHALL tidak dapat dibalik otomatis (ditolak dengan pesan yang menjelaskan perlunya koreksi manual).
 8. THE reversal SHALL memerlukan izin `reverse` pada model `Journal`.
-9. THE halaman Jurnal SHALL menolak pembalikan (dan tidak menampilkan tombolnya untuk) jurnal yang berasal dari dokumen: `source_type` terisi selain Journal Voucher dan revaluasi FX. Dokumennya dibatalkan atau diretur; `reverse()` tetap dipakai layanan dokumen. Journal Voucher boleh karena jurnal adalah satu-satunya isinya, sehingga tidak ada sub-ledger yang menjadi berbeda. _Diputuskan pemilik produk 26 Desember 2026 (keputusan 7, temuan QA CLS-7)._
+9. THE halaman Jurnal SHALL menolak pembalikan (dan tidak menampilkan tombolnya untuk) jurnal yang berasal dari dokumen: `source_type` terisi selain Journal Voucher dan revaluasi FX. Dokumennya dibatalkan atau diretur; `reverse()` tetap dipakai layanan dokumen. Jurnal penyusutan dan scrap aset juga ditolak walau asetnya tidak punya pembatalan; koreksinya lewat Journal Voucher, dan pesan penolakan menyebutkannya (diputuskan pemilik produk 26 Desember 2026, temuan review M-6: koreksi harus punya jalan keluar tanpa membuat aset dan buku besar berbeda diam-diam). Journal Voucher boleh karena jurnal adalah satu-satunya isinya, sehingga tidak ada sub-ledger yang menjadi berbeda. _Diputuskan pemilik produk 26 Desember 2026 (keputusan 7, temuan QA CLS-7)._
 
 ### Requirement 6: Periode fiskal dasar
 
@@ -270,3 +270,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 7 | Jurnal yang berasal dari dokumen (mis. faktur) tidak bisa dibalik dari halaman Jurnal; pembalikan lewat dokumennya. | Pembalikan dari halaman Jurnal membuat dokumen dan buku besar tidak sama | CLS-7 | Selesai 26 Desember 2026 |
+| M-6 | Jurnal penyusutan dan scrap tetap tidak dapat dibalik dari halaman Jurnal; koreksi lewat Journal Voucher. Pesan galat menyebutkannya. | Pesan lama buntu untuk jurnal aset | temuan review | Selesai 26 Desember 2026 |

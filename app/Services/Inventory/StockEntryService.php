@@ -670,6 +670,12 @@ class StockEntryService implements SubmitableService {
         // Transaksi tertutup agar penolakan penjaga periode (saat status diubah) membatalkan semuanya, bukan meninggalkan transaksi terbuka.
         DB::transaction(function () use ($stockEntry): void {
             ApprovalInstance::lockForDocument($stockEntry);
+            // Baris dikunci lalu dibaca ulang: persetujuan atau pembatalan lain bisa selesai sejak dokumen dimuat.
+            StockEntry::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($stockEntry->getKey());
+            $stockEntry->refresh();
+            if (\in_array(FormStatus::CANCELED, (array) $stockEntry->status, true)) {
+                return;
+            }
             // Transfer tidak punya jurnal, jadi penjaga pada hook pembatalan jurnal tidak pernah memeriksanya.
             if (\in_array(FormStatus::COMPLETED, (array) $stockEntry->status, true)) {
                 app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($stockEntry->date ?? now()));

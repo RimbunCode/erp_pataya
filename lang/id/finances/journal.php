@@ -77,7 +77,7 @@ return [
         'not_reversible'              => 'Jurnal berstatus :status tidak dapat dibalik.',
         'reversal_of_reversal'        => 'Jurnal pembalik tidak dapat dibalik lagi.',
         'legacy_unbalanced'           => 'Jurnal legacy yang tidak seimbang tidak dapat dibalik otomatis; lakukan koreksi manual.',
-        'owned_by_document'           => 'Jurnal ini berasal dari dokumen dan tidak dapat dibalik dari sini; batalkan atau retur dokumennya.',
+        'owned_by_document'           => 'Jurnal ini berasal dari dokumen dan tidak dapat dibalik dari sini; batalkan atau retur dokumennya. Jurnal penyusutan dan scrap aset dikoreksi lewat Journal Voucher.',
         'closing_journal'             => 'Jurnal penutup tahun buku tidak dapat dibalik dari sini; buka kembali tahun buku lewat halaman Tutup Tahun.',
         'no_active_lines'             => 'Jurnal tidak memiliki baris aktif untuk dibalik.',
     ],

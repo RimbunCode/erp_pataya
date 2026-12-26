@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  * Penolakan, semuanya sebelum penulisan apa pun dan di bawah kunci baris Delivery Note:
  * - Delivery Note maju: masih ada Sales Invoice aktif yang menagih baris pesanannya, atau masih ada retur aktif atas dokumen ini;
  * - Delivery Note retur: barang yang diretur sudah terpakai (stok tidak cukup atau layernya sudah diambil pengiriman lain);
- * - tanggal dokumen jatuh pada periode buku tertutup atau tak terdefinisi.
+ * - tanggal pembukuan dokumen ditolak `JournalVoidGuard` (periode hard closed, tahun fiskal ditutup, atau tanggal kunci pajak).
  *
  * Dokumen yang belum pernah disetujui (draft, menunggu approval, ditolak) tidak punya efek stok, sehingga hanya statusnya yang
  * berubah. Pembalikan retur memakai jejak penerapan (`StockReturnApplications`); pembalikan pengiriman maju memakai
