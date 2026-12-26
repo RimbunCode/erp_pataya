@@ -149,4 +149,32 @@ class SalesInvoiceRentalPrefillTest extends TestCase {
         $this->assertArrayNotHasKey('rental_duration_days', $items[0]);
         $this->assertArrayNotHasKey('rental_status', $items[0]);
     }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 24: hanya sisa periode yang belum ditagih. */
+    public function test_billed_periods_are_left_out_of_the_next_prefill(): void {
+        $so     = $this->makeSalesOrder(isRent: true);
+        $soItem = $so->items->first();
+        $noteId = (string) Str::ulid();
+        DB::table('delivery_notes')->insert(['id' => $noteId, 'delivery_date' => '2026-08-01', 'reference_to_id' => $this->makePermissionId(), 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $so->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('delivery_note_items')->insert(['id' => (string) Str::ulid(), 'delivery_note_id' => $noteId, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id, 'item_id' => $soItem->item_id, 'valuation_rates' => json_encode([]), 'quantity' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $invoice = function (array $status, ?string $until) use ($soItem): void {
+            $id = (string) Str::ulid();
+            DB::table('sales_invoices')->insert(['id' => $id, 'date' => '2026-08-20', 'status' => json_encode($status), 'amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('sales_invoice_items')->insert(['id' => (string) Str::ulid(), 'sales_invoice_id' => $id, 'sales_order_item_id' => $soItem->id, 'item_id' => $soItem->item_id, 'quantity' => 1, 'price' => 1, 'rental_billed_until' => $until, 'created_at' => now(), 'updated_at' => now()]);
+        };
+        $service = app(RentalDurationService::class);
+        $days    = fn () => collect($service->calculateDuration($soItem, Carbon::parse('2026-09-14'), $service->billedUntil($soItem)?->addDay())['segments'])->sum('duration_days');
+
+        $invoice(['canceled'], '2026-09-10');
+        $this->assertSame(45, $days());
+        $invoice(['approved'], null);
+        $this->assertSame(25, $days());
+        $invoice(['approved'], '2026-08-31');
+        $this->assertSame(14, $days());
+        $invoice(['approved'], '2026-09-20');
+        $this->assertSame(0, $days());
+        // Faktur yang dikredit penuh: periodenya bisa ditagih lagi.
+        DB::table('sales_invoice_items')->where('rental_billed_until', '2026-09-20')->update(['returned_quantity' => 1]);
+        $this->assertSame(14, $days());
+    }
 }

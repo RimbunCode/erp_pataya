@@ -59,7 +59,7 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 
 #### Acceptance Criteria
 
-1. WHEN user membuat Sales Invoice dari Sales Order rental (via alur create-from-source yang sudah ada), THE system SHALL mengisi `price` per item invoice dengan hasil kalkulasi Requirement 2 sebagai nilai awal (prefill), bukan nilai final yang tidak bisa diubah.
+1. WHEN user membuat Sales Invoice dari Sales Order rental (via alur create-from-source yang sudah ada), THE system SHALL mengisi `price` per item invoice dengan hasil kalkulasi Requirement 2 sebagai nilai awal (prefill), bukan nilai final yang tidak bisa diubah. Hari yang sudah ditagih tidak dihitung lagi (26 Desember 2026, `asset-rental-migration` Requirement 4.2).
 2. THE system SHALL tetap mengizinkan user mengubah nilai prefill tersebut secara manual sebelum submit invoice (konsisten dengan pola field `price` yang sudah editable di form Sales Invoice saat ini).
 3. IF Sales Order bukan rental (`is_rent = false`), THEN alur pembuatan Sales Invoice SHALL tidak berubah sama sekali dari perilaku saat ini.
 

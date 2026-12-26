@@ -90,7 +90,7 @@ Selama brainstorming ditemukan gap terkait: `Asset::sell()` (Spec 1) masih stub 
 #### Acceptance Criteria
 
 1. THE `RentalDurationService::calculateDuration()` SHALL TIDAK dimodifikasi sama sekali — tetap membaca relasi `SalesOrderItem::deliveryNoteItems()` dan `DeliveryNote.delivery_date` apa adanya, tidak peduli ada/tidaknya child table Asset pada baris.
-2. THE `SalesInvoiceController::create()` prefill amount rental (dari spec `rental-actual-duration`) SHALL tetap berfungsi identik.
+2. THE `SalesInvoiceController::create()` prefill amount rental (dari spec `rental-actual-duration`) SHALL hanya menghitung sisa periode yang belum ditagih (diubah 26 Desember 2026, keputusan 24: periode yang sama bisa ditagih dua kali; disetujui pemilik produk). Baris Sales Invoice menyimpan `rental_billed_until` (tanggal cut-off yang ditagih); hitungan berikutnya mulai sehari sesudahnya. Faktur aktif (bukan draft, ditolak, dibatalkan, atau retur) yang dihitung; faktur tanpa kolom itu dianggap menagih sampai tanggal fakturnya.
 3. THE `app/Models/Sales/SalesOrder.php`, `SalesOrderItem.php`, `SalesOrderRequest.php`, dan `resources/js/Pages/Sales/SalesOrders/Form.jsx` SHALL TIDAK mendapat perubahan kode apapun dari spec ini.
 
 ### Requirement 5: Tidak mengubah cakupan existing
@@ -121,4 +121,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 24 | Isian awal Sales Invoice sewa hanya memuat sisa periode yang belum ditagih. | Periode yang sama bisa ditagih dua kali | W5B-35 | Kode belum diubah |
+| 24 | Isian awal Sales Invoice sewa hanya memuat sisa periode yang belum ditagih. | Periode yang sama bisa ditagih dua kali | W5B-35 | Selesai 26 Desember 2026 |

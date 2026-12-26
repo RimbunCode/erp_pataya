@@ -31,7 +31,7 @@ flowchart TD
     end
 
     subgraph Service["RentalDurationService (baru)"]
-        A["calculateDuration(SalesOrderItem, cutoffDate?)"] --> B{Ada DN retur<br/>penuh untuk qty ini?}
+        A["calculateDuration(SalesOrderItem, cutoffDate?, from?)"] --> B{Ada DN retur<br/>penuh untuk qty ini?}
         B -->|Ya| C["durasi = delivery_date retur - delivery_date kirim + 1"]
         B -->|Belum, atau partial| D["durasi berjalan = cutoffDate - delivery_date kirim + 1"]
         C --> E["calculateAmount(price, durasi)"]
@@ -82,7 +82,8 @@ class RentalDurationService {
     /**
      * @return array{segments: array<array{quantity: float, start_date: Carbon, end_date: Carbon, duration_days: int, status: string}>, status: 'running'|'completed'|'partially_completed'}
      */
-    public function calculateDuration(SalesOrderItem $item, ?Carbon $cutoffDate = null): array {
+    // $from (keputusan 24, 26 Desember 2026): tiap segmen mulai dari max(tanggal kirim, $from), durasi minimal 0.
+    public function calculateDuration(SalesOrderItem $item, ?Carbon $cutoffDate = null, ?Carbon $from = null): array {
         $deliveryItems = $item->deliveryNoteItems()
             ->whereNull('return_against_item_id') // hanya DN item pengiriman, bukan retur
             ->with('deliveryNote')
@@ -93,7 +94,7 @@ class RentalDurationService {
         $anyCompleted = false;
 
         foreach ($deliveryItems as $deliveryItem) {
-            $shippedDate = $deliveryItem->deliveryNote->delivery_date;
+            $shippedDate = max($deliveryItem->deliveryNote->delivery_date, $from);
             $returnItems = DeliveryNoteItem::where('return_against_item_id', $deliveryItem->id)->with('deliveryNote')->get();
 
             if ($returnItems->isEmpty()) {
@@ -195,9 +196,11 @@ case 'salesOrder':
                 ];
 
                 if ($so->is_rent) {
-                    $duration = $rentalDurationService->calculateDuration($item, $cutoffDate);
+                    $from = $rentalDurationService->billedUntil($item)?->addDay(); // hanya periode belum ditagih
+                    $duration = $rentalDurationService->calculateDuration($item, $cutoffDate, $from);
                     $totalDays = collect($duration['segments'])->sum('duration_days');
                     $itemData['price'] = $rentalDurationService->calculateAmount($item->price, $totalDays);
+                    $itemData['rental_billed_until'] = ($cutoffDate ?? Carbon::today())->toDateString(); // disimpan di baris faktur
                     $itemData['rental_duration_days'] = $totalDays; // informasi tambahan untuk ditampilkan di FE
                 }
 

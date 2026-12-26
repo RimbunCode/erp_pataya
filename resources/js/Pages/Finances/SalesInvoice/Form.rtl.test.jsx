@@ -834,6 +834,7 @@ describe("SalesInvoice Form", () => {
       // calculateRentalAmount(3000000, 31): fullMonths=1, remainingDays=1
       // -> 1*3000000 + 1*(3000000/30) = 3100000.
       expect(result.items[0].rental_duration_days).toBe(31);
+      expect(result.items[0].rental_billed_until).toBe("2026-01-31");
       expect(result.items[0].price).toBeCloseTo(3100000, 5);
     });
 
@@ -1869,8 +1870,8 @@ describe("SalesInvoice Form", () => {
         index: 0,
       });
 
-      // gross = 1.000.000 + 110.000 (PPh potong tidak ikut basis); reduksi = 100.000 / (1 + 0,12).
-      expect(result.discount_amount).toBeCloseTo(100000 / 1.12, 2);
+      // gross = 1.000.000 + 110.000 (PPh potong tidak ikut basis); reduksi = 100.000 / (1 + tarif efektif 0,11).
+      expect(result.discount_amount).toBeCloseTo(100000 / 1.11, 2);
     });
 
     it("baris tanpa dpp_amount/tax_lines (hasil impor SO atau data server) memakai pratinjau: DPP header dan nama pajak tampil", () => {

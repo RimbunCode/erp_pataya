@@ -107,7 +107,9 @@ class SalesInvoiceController extends Controller {
                                     ];
 
                                     if ($so->is_rent) {
-                                        $duration  = $rentalDurationService->calculateDuration($item, $rentalCutoffDate);
+                                        // Hanya sisa periode yang belum ditagih (keputusan pemilik produk 26 Desember 2026).
+                                        $from      = $rentalDurationService->billedUntil($item)?->addDay();
+                                        $duration  = $rentalDurationService->calculateDuration($item, $rentalCutoffDate, $from);
                                         $totalDays = collect($duration['segments'])->sum('duration_days');
 
                                         $itemData['price']                = $rentalDurationService->calculateAmount($item->price, $totalDays);
@@ -115,6 +117,7 @@ class SalesInvoiceController extends Controller {
                                         $itemData['rental_shipped_date']  = collect($duration['segments'])->first()['start_date'] ?? null;
                                         $itemData['rental_monthly_rate']  = $item->price;
                                         $itemData['rental_status']        = $duration['status'];
+                                        $itemData['rental_billed_until']  = ($rentalCutoffDate ?? Carbon::today())->toDateString();
                                     }
 
                                     return $itemData;

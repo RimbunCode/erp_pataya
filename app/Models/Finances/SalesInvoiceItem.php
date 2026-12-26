@@ -47,6 +47,7 @@ class SalesInvoiceItem extends Model {
     protected $appends = ['tax_names', 'tax_rates'];
     protected $casts   = [
         'quantity'            => 'float',
+        'rental_billed_until' => 'date:Y-m-d',
         'returned_quantity'   => 'float',
         'unreturned_quantity' => 'float',
         'price'               => 'float',

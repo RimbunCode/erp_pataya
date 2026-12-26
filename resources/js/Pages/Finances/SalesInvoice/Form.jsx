@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -235,15 +236,23 @@ export default function Form() {
           return item;
         }
 
-        const durationDays = calculateDurationDays(
-          item.rental_shipped_date,
-          data.rental_cutoff_date,
+        // `rental_shipped_date` = hari pertama yang belum ditagih.
+        const durationDays = Math.max(
+          0,
+          calculateDurationDays(
+            item.rental_shipped_date,
+            data.rental_cutoff_date,
+          ),
         );
 
         return {
           ...item,
           price: calculateRentalAmount(item.rental_monthly_rate, durationDays),
           rental_duration_days: durationDays,
+          rental_billed_until: format(
+            new Date(data.rental_cutoff_date),
+            "yyyy-MM-dd",
+          ),
         };
       });
 

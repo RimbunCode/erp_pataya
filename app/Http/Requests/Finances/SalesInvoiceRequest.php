@@ -80,6 +80,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.taxes.*.id'             => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'              => ['nullable'],
             'items.*.price'                  => ['nullable', 'numeric', 'min:0', 'required_without:items.*.sales_order_item.id'],
+            'items.*.rental_billed_until'    => ['nullable', 'date'],
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                  => ExchangeRateInputRules::make(),
