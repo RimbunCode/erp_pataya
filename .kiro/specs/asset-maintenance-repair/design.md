@@ -21,7 +21,7 @@ flowchart TD
     AM --> Task["AssetMaintenanceTask<br/>(child, BUKAN DataTable,<br/>template: periodicity/next_due_date)"]
 
     Task -->|"created"| Gen1["Generate AssetService pertama<br/>type=maintenance_task"]
-    Task -.->|"completion event (bukan cron)"| GenNext["Generate AssetService siklus berikutnya"]
+    Task -.->|"completion event: draft, di-submit cron saat jatuh tempo"| GenNext["Generate AssetService siklus berikutnya"]
 
     Repair["User create AssetService<br/>type=repair, asset_id langsung"] --> Svc
 
@@ -38,7 +38,7 @@ flowchart TD
     Dialog -->|"user confirm"| Complete["AssetServiceService::complete()"]
 
     Complete --> Event["event(AssetServiceCompleted)"]
-    Event -->|"sync listener"| React["Asset::reactivate()"]
+    Event -->|"sync listener"| React["releaseAssetOf(): reactivate,<br/>lalu status servis lain yang berjalan"]
     Complete -->|"type=maintenance_task"| UpdateTask["AssetMaintenanceTask.last_completion_date + next_due_date update"]
     UpdateTask --> GenNext
     Complete -->|"type=repair, capitalize_repair_cost"| Cap["Asset.additional_asset_cost +=<br/>Asset.increase_in_asset_life +="]
@@ -51,13 +51,13 @@ flowchart TD
 4. User submit `AssetService` → bypass approval → `Asset::setInMaintenance()`.
 5. Post-approval, tab Activity Log terbuka. PIC isi baris `AssetServiceActivity`, centang `is_done` satu-satu.
 6. Saat semua `is_done=true`, FE tampilkan dialog konfirmasi. User confirm → `AssetServiceService::complete()`.
-7. `complete()`: dispatch `AssetServiceCompleted` (sync listener → `Asset::reactivate()`), update `AssetMaintenanceTask` (`last_completion_date`, `next_due_date` += periodicity), generate `AssetService` siklus berikutnya (auto-approve lagi, ulang dari langkah 4).
+7. `complete()`: dispatch `AssetServiceCompleted` (sync listener → `AssetServiceService::releaseAssetOf()`), update `AssetMaintenanceTask` (`last_completion_date`, `next_due_date` += periodicity), buat `AssetService` siklus berikutnya sebagai draft. `assets:activate-maintenance` (harian) men-submit-nya saat `next_due_date` tiba (ulang dari langkah 4).
 
 ### Data Flow — Repair
 1. User create `AssetService` (`type=repair`) langsung, isi `asset_id`, `failure_date`, `description`.
 2. Submit → validasi Asset tidak dalam status terminal → `checkApproval()` normal (approval chain sungguhan) → setelah approved, `Asset::setOutOfOrder()`.
 3. Post-approval, Activity Log + Consumed Items diisi sama seperti maintenance.
-4. Semua checklist selesai → dialog konfirmasi → `complete()` → dispatch event → `Asset::reactivate()`. TIDAK generate AssetService baru (repair kejadian tunggal).
+4. Semua checklist selesai → dialog konfirmasi → `complete()` → dispatch event → `releaseAssetOf()` (aktif hanya bila tidak ada servis lain yang berjalan). TIDAK generate AssetService baru (repair kejadian tunggal).
 5. Jika `capitalize_repair_cost=true`: `complete()` juga update `Asset.additional_asset_cost` += `total_repair_cost`, `Asset.increase_in_asset_life` jika diisi.
 
 ## Components and Interfaces
@@ -203,6 +203,7 @@ class AssetServiceService implements SubmitableService {
         }
 
         return DB::transaction(function () use ($assetService) {
+            // kunci aset, baca ulang dokumen; tolak 422 bila sudah selesai atau dibatalkan
             $assetService->update(['completion_date' => now()]);
 
             if ($assetService->type === AssetServiceType::REPAIR && $assetService->capitalize_repair_cost) {
@@ -229,7 +230,7 @@ class AssetServiceService implements SubmitableService {
             'last_completion_date' => now(),
             'next_due_date' => now()->addDays($task->periodicityInDays()),
         ]);
-        $this->generateForTask($task);
+        $this->createForTask($task); // draft; diajukan assets:activate-maintenance saat jatuh tempo
     }
 
     public function generateForTask(AssetMaintenanceTask $task): AssetService {
@@ -254,11 +255,11 @@ class AssetServiceCompleted {
 
 // app/Listeners/Asset/Maintenance/ReactivateAssetFromService.php
 class ReactivateAssetFromService {
+    public function __construct(private AssetServiceService $assetServiceService) {}
+
     public function handle(AssetServiceCompleted $event): void {
-        $asset = $event->assetService->type === AssetServiceType::REPAIR
-            ? $event->assetService->asset
-            : $event->assetService->assetMaintenanceTask->assetMaintenance->asset;
-        $asset->reactivate();
+        // Aturan yang sama dengan cancel(): reactivate, lalu status servis lain yang masih berjalan.
+        $this->assetServiceService->releaseAssetOf($event->assetService);
     }
 }
 ```
@@ -303,7 +304,7 @@ Constraint penting: `asset_services.asset_id` XOR `asset_service_activities.asse
 2. **Mutual exclusivity type field**: Untuk setiap `AssetService`, tepat satu dari (`asset_id` terisi DAN `asset_maintenance_task_id` null) atau (`asset_id` null DAN `asset_maintenance_task_id` terisi) — sesuai `type`.
 3. **Checklist-gated completion**: `AssetServiceService::complete()` SELALU menolak (LogicException) jika ada minimal satu `AssetServiceActivity.is_done = false` — tidak ada jalur bypass.
 4. **No orphan regeneration**: Regenerasi `AssetService` siklus berikutnya HANYA terjadi jika `type=maintenance_task` — repair TIDAK PERNAH memicu `generateForTask()`.
-5. **Reactivate idempotent terhadap status**: `Asset::reactivate()` (method existing) sudah menjamin exception jika Asset tidak dalam status `IN_MAINTENANCE`/`OUT_OF_ORDER`/`ISSUED` — listener tidak perlu guard tambahan.
+5. **Satu aturan status aset**: selesai dan batal sama-sama lewat `releaseAsset()`; aset aktif hanya bila tidak ada servis lain yang berjalan. `LogicException` dari status aset yang sudah berubah dilewati (diubah 26 Desember 2026, keputusan 33).
 
 ## Error Handling
 

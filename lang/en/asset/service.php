@@ -82,4 +82,5 @@ return [
         'create_so' => 'Create Sales Order',
         'create_io' => 'Create Internal Order',
     ],
+    'already_closed' => 'This service has already been completed or canceled.',
 ];

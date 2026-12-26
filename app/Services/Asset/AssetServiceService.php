@@ -201,12 +201,7 @@ class AssetServiceService implements SubmitableService {
         }
         abort_unless($current->canCancel(), 422, __('core/errors.cancel_not_allowed'));
         if ($asset && $this->holdsAsset($current)) {
-            try {
-                $asset->reactivate();
-                $this->restoreStatusFromOpenServices($asset, $model);
-            } catch (LogicException) {
-                // Asset sudah tidak di status yang di-set servis ini -- skip.
-            }
+            $this->releaseAsset($asset, $model);
         }
 
         $model->update(['status' => [FormStatus::CANCELED]]);
@@ -226,7 +221,27 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya dibatalkan.
+     * Aturan status aset sesudah satu servis selesai atau dibatalkan: aktif, kecuali servis lain masih berjalan.
+     * Pemanggil berada dalam transaksi.
+     */
+    public function releaseAssetOf(AssetService $service): void {
+        $asset = $this->assetOf($service)->lockForUpdate()->first();
+        if ($asset) {
+            $this->releaseAsset($asset, $service);
+        }
+    }
+
+    private function releaseAsset(Asset $asset, AssetService $finished): void {
+        try {
+            $asset->reactivate();
+            $this->restoreStatusFromOpenServices($asset, $finished);
+        } catch (LogicException) {
+            // Asset sudah tidak di status yang di-set servis ini -- skip.
+        }
+    }
+
+    /**
+     * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya selesai atau batal.
      */
     private function restoreStatusFromOpenServices(Asset $asset, AssetService $except): void {
         // Tanpa scope cabang: servis perawatan tidak bercabang, dan status aset tidak bergantung pada cabang pengguna.
@@ -266,8 +281,9 @@ class AssetServiceService implements SubmitableService {
 
             if ($model->type === AssetServiceType::REPAIR) {
                 $asset->setOutOfOrder();
-            } elseif (! \in_array(FormStatus::IN_MAINTENANCE, $asset->status ?? [], true)) {
-                // Satu aset boleh punya beberapa tugas perawatan berjalan; tugas berikutnya tidak mengubah status lagi.
+            } elseif (! array_intersect([FormStatus::IN_MAINTENANCE->value, FormStatus::OUT_OF_ORDER->value], array_column($asset->status ?? [], 'value'))) {
+                // Satu aset boleh punya beberapa servis berjalan: tugas perawatan tidak mengubah status aset yang sudah
+                // dirawat atau sedang diperbaiki. Selesainya perbaikan mengembalikan `in_maintenance`.
                 $asset->setInMaintenance();
             }
 
@@ -382,6 +398,16 @@ class AssetServiceService implements SubmitableService {
         }
 
         return DB::transaction(function () use ($assetService) {
+            // Aset dikunci sebelum dokumen (urutan yang sama dengan cancel()), lalu dokumen dibaca ulang: selesai dua
+            // kali akan mengapitalisasi biaya dan membuat siklus berikutnya dua kali.
+            $this->assetOf($assetService)->lockForUpdate()->first();
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            abort_if(
+                $current->completion_date !== null || \in_array(FormStatus::CANCELED, $current->status ?? [], true),
+                422,
+                __('asset/service.already_closed'),
+            );
+
             // Requirement 9 AC5 (revisi): completion_date dari action_date
             // activity COMPLETED, BUKAN now() (waktu klik/submit).
             // reorder() WAJIB -- lihat catatan AssetServiceActivity::booted().
@@ -413,16 +439,18 @@ class AssetServiceService implements SubmitableService {
 
     /**
      * Requirement 6.3: update AssetMaintenanceTask.last_completion_date/
-     * next_due_date, lalu generate AssetService siklus berikutnya.
+     * next_due_date, lalu buat AssetService siklus berikutnya sebagai draft. `assets:activate-maintenance`
+     * mengajukannya saat next_due_date tiba; sampai saat itu aset tetap aktif (keputusan 20).
      */
     private function regenerateNextTask(AssetMaintenanceTask $task): void {
-        $lastCompletion = now();
+        // Tanggal menurut zona jadwal, sama dengan yang dipakai assets:activate-maintenance.
+        $lastCompletion = now(config('app.schedule_timezone'));
         $task->update([
             'last_completion_date' => $lastCompletion,
             'next_due_date'        => $lastCompletion->clone()->addDays($task->periodicityInDays()),
         ]);
 
-        $this->generateForTask($task->fresh());
+        $this->createForTask($task);
     }
 
     /**
@@ -432,15 +460,19 @@ class AssetServiceService implements SubmitableService {
      * terlihat user dalam status draft.
      */
     public function generateForTask(AssetMaintenanceTask $task): AssetService {
-        $newService = AssetService::create([
-            'code'                      => FormatingSeries::generate(AssetService::class, [], true),
-            'type'                      => AssetServiceType::MAINTENANCE_TASK,
-            'asset_maintenance_task_id' => $task->id,
-        ]);
+        $newService = $this->createForTask($task);
 
         $this->submit($newService);
 
         return $newService->fresh();
+    }
+
+    private function createForTask(AssetMaintenanceTask $task): AssetService {
+        return AssetService::create([
+            'code'                      => FormatingSeries::generate(AssetService::class, [], true),
+            'type'                      => AssetServiceType::MAINTENANCE_TASK,
+            'asset_maintenance_task_id' => $task->id,
+        ]);
     }
 
     /**

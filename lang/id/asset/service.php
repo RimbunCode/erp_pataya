@@ -82,4 +82,5 @@ return [
         'create_so' => 'Buat Sales Order',
         'create_io' => 'Buat Internal Order',
     ],
+    'already_closed' => 'Servis ini sudah selesai atau dibatalkan.',
 ];
