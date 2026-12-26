@@ -121,6 +121,24 @@ class LookupColumnAccessTest extends TestCase {
     }
 
     /**
+     * GAPA-501: istilah bertanda baca (`PSN/PO-0099/26`) dipecah; semua pecahannya wajib cocok, bukan salah satu.
+     */
+    public function test_a_full_document_number_only_finds_that_document(): void {
+        $codes = \array_map(fn (int $n) => \sprintf('PSN/PO-%04d/26', $n), \range(1, 40));
+        DB::table('countries')->insert(\array_map(fn (string $code, int $i) => [
+            'code' => 'X' . $i, 'name' => $code, 'is_example' => false, 'created_at' => now(), 'updated_at' => now(),
+        ], $codes, \array_keys($codes)));
+        $find = fn (string $search) => \collect($this->actingWith()
+            ->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], 'search' => $search])
+            ->assertOk()->json('data'))->pluck('name')->all();
+
+        foreach (['0039', 'PO-0039', 'PSN/PO-0039', 'PSN/PO-0039/26', 'PO/0039', '26-0039'] as $search) {
+            $this->assertSame(['PSN/PO-0039/26'], $find($search), $search);
+        }
+        $this->assertSame([], $find('PSN/PO-9999/26'));
+    }
+
+    /**
      * Rahasia yang tersimpan sebagai nilai baris (`preferences`) disembunyikan global scope `Preference`; endpoint lookup
      * dan `joins` tidak boleh melewatinya.
      */

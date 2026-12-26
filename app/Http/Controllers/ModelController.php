@@ -26,7 +26,6 @@ use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\SchemaColumnCache;
 use App\Services\Report\ReportAccess;
-use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -667,43 +666,18 @@ class ModelController extends Controller {
                 $query = $model::linkModel($search);
             } else {
                 $query = $model::where(function (Builder $query) use ($search, $flatAttributes, $addRelationSearch, $request, $isCache) {
-                    $splitSearch = explode(' ', $search);
-                    foreach ($splitSearch as $item) {
-
-                        preg_match_all('/[a-zA-Z0-9]+/', $item, $matches);
-
-                        if (count($matches[0]) == 1 && ! Utils::isNullOrWhitespace($item) && $item == $matches[0][0]) {
-                            if ($flatAttributes) {
-                                $query->whereAny($flatAttributes, 'like', "%{$item}%");
-                            }
-                            $addRelationSearch($query, $item);
-                            $this->queryTranslations($query, $request, $item, 'or', ! $isCache);
-
-                            continue;
-                        }
-                        if (preg_match('/^[^\w]+$/', $item)) {
-                            continue;
-                        }
-
-                        $query->where(function (Builder $query) use ($matches, $item, $flatAttributes, $addRelationSearch, $request, $isCache) {
-                            if (! Utils::isNullOrWhitespace($item)) {
+                    foreach (\explode(' ', $search) as $word) {
+                        // `PSN/PO-0099/26` dipecah menjadi PSN, PO, 0099, 26: setiap pecahan wajib cocok (GAPA-501).
+                        \preg_match_all('/[\p{L}\p{M}\p{N}]+/u', $word, $matches);
+                        foreach ($matches[0] as $item) {
+                            $query->where(function (Builder $query) use ($item, $flatAttributes, $addRelationSearch, $request, $isCache) {
                                 if ($flatAttributes) {
                                     $query->whereAny($flatAttributes, 'like', "%{$item}%");
                                 }
                                 $addRelationSearch($query, $item);
                                 $this->queryTranslations($query, $request, $item, 'or', ! $isCache);
-                            }
-                            foreach ($matches[0] as $match) {
-                                if (Utils::isNullOrWhitespace($match)) {
-                                    continue;
-                                }
-                                if ($flatAttributes) {
-                                    $query->orWhereAny($flatAttributes, 'like', "%{$match}%");
-                                }
-                                $addRelationSearch($query, $match);
-                                $this->queryTranslations($query, $request, $match, 'or', ! $isCache);
-                            }
-                        });
+                            });
+                        }
                     }
                 });
             }
