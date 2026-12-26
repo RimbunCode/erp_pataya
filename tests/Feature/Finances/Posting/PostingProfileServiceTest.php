@@ -203,11 +203,11 @@ class PostingProfileServiceTest extends TestCase {
         ], [...$rules, ...$extra]);
 
         $rejected = [
-            'utang memakai 2214'               => [$draft($received, ['payable' => $received->id]), '2214'],
-            'utang memakai akun tanpa jenis'   => [$draft($untyped, ['payable' => $untyped->id]), '2299'],
+            'utang memakai 2214'                        => [$draft($received, ['payable' => $received->id]), '2214'],
+            'utang memakai akun tanpa jenis'            => [$draft($untyped, ['payable' => $untyped->id]), '2299'],
             'utang memakai 2214 yang tak dipakai peran' => [$draft($untyped, ['payable' => $received->id]), '2214'],
-            'barang diterima memakai bank'     => [$draft($bank), '1221'],
-            'aturan persediaan memakai 2214'   => [$draft($received, [], [['role' => 'stock', 'account_id' => $received->id]]), '2214'],
+            'barang diterima memakai bank'              => [$draft($bank), '1221'],
+            'aturan persediaan memakai 2214'            => [$draft($received, [], [['role' => 'stock', 'account_id' => $received->id]]), '2214'],
         ];
         foreach ($rejected as $case => [$profile, $account]) {
             try {

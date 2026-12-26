@@ -317,7 +317,8 @@ trait BuildsSettlementScenarios {
      * menolaknya. Datanya masih ada, jadi jurnal, daftar riwayat campuran, dan pembatalannya tetap diuji.
      */
     protected function approveLegacy(PaymentEntry $payment): PaymentEntry {
-        $service = new class extends PaymentEntryService {
+        $service = new class extends PaymentEntryService
+        {
             protected function assertCurrencyCanBePosted(PaymentEntry $paymentEntry): void {}
         };
         $service->onApproved($payment->fresh());

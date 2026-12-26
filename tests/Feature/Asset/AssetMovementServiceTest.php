@@ -126,10 +126,10 @@ class AssetMovementServiceTest extends TestCase {
     /** Keputusan pemilik produk 26 Desember 2026, no. 10 dan 41. */
     #[Test]
     public function cancel_restores_location_custodian_and_issued_status_in_reverse_order_only(): void {
-        [$home, $site] = AssetLocation::factory()->count(2)->create()->all();
+        [$home, $site]     = AssetLocation::factory()->count(2)->create()->all();
         [$keeper, $worker] = User::factory()->count(2)->create()->all();
-        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $home->id, 'custodian_id' => $keeper->id]);
-        $start = $asset->fresh()->movementState();
+        $asset             = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $home->id, 'custodian_id' => $keeper->id]);
+        $start             = $asset->fresh()->movementState();
 
         $issue  = $this->approved($asset, AssetMovementPurpose::ISSUE, ['target_location_id' => $site->id, 'to_custodian_id' => $worker->id]);
         $issued = $asset->fresh()->movementState();

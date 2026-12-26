@@ -206,9 +206,9 @@ class DocumentDiscountCalculator {
             }
         } else {
             foreach ($lines as $i => $line) {
-                $gross               = $line['basic_amount'] + $preTax[$i];
-                $share               = $sumGross > 0 ? $gross / $sumGross : 0;
-                $allocated           = $discountValue * $share;
+                $gross     = $line['basic_amount'] + $preTax[$i];
+                $share     = $sumGross > 0 ? $gross / $sumGross : 0;
+                $allocated = $discountValue * $share;
                 // Tarif efektif baris = pajak penambah atas satu rupiah dasar (tarif x faktor DPP).
                 $reduction           = $allocated / (1 + $taxOf(1.0, $line));
                 $newBasicAmounts[$i] = max(0.0, $line['basic_amount'] - $reduction);
