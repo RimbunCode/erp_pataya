@@ -84,6 +84,7 @@ class TaxRuleVersionServiceTest extends TestCase {
             'rate bukan angka'         => [['rate' => 'abc'], __('finances/taxRuleVersion.errors.invalid_rate')],
             'pembilang nol'            => [['dpp_numerator' => 0], __('finances/taxRuleVersion.errors.invalid_dpp_factor')],
             'penyebut nol'             => [['dpp_denominator' => 0], __('finances/taxRuleVersion.errors.invalid_dpp_factor')],
+            'faktor lebih dari 1'      => [['dpp_numerator' => 12, 'dpp_denominator' => 11], __('finances/taxRuleVersion.errors.invalid_dpp_factor')],
             'faktor melebihi 65535'    => [['dpp_numerator' => 65536], __('finances/taxRuleVersion.errors.invalid_dpp_factor')],
             'mode pembulatan asing'    => [['rounding_mode' => 'banker'], __('finances/taxRuleVersion.errors.invalid_rounding', ['mode' => 'banker'])],
             'peran bukan snake_case'   => [['output_role' => 'Tax Output'], __('finances/taxRuleVersion.errors.invalid_role', ['role' => 'Tax Output'])],
