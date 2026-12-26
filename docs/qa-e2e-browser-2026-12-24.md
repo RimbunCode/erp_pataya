@@ -10,7 +10,7 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 - Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen), kecuali W15-1 sampai W15-8 yang ditemukan pengawas sendiri; dua yang terberat (W15-1, W15-2) sudah diperbaiki dan direview Opus. Temuannya sendiri didapat di browser, lewat HTTP, atau dari review kode; penilaian kedua untuk severity 2 dan 1 umumnya memakai kode, spec, dan database, dan yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang; kemungkinan besar sama dengan W15-2 yang sudah diperbaiki), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
 - Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1).
 - Kombinasi antar-field diuji berpasangan pada 27 modul: 597 kasus menutup semua 9.542 pasangan nilai yang dipilih (bagian 2.2). Sesudah itu semua kombinasi tiga field yang mungkin juga ditutup (80.461 kombinasi), dan untuk 13 jenis dokumen uang dan stok sampai empat field (341.665 kombinasi) (bagian 2.3).
-- 25 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
+- 28 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
 - Yang tetap tidak bisa diuji beserta penghalangnya ada di bagian 9.
 
 | Modul | Sev 4 | Sev 3 | Sev 2 | Sev 1 | Total |
@@ -127,6 +127,8 @@ Untuk dokumen uang dan stok (13 jenis: Quotation, SO, PO, SI, PI, SI dan PI dari
 - Pencocokan selisih ke akar lama disusun sambil melihat hasilnya. Untuk W10A-5, W10A-9, dan W10A-10 pencocokannya menurut pola, bukan hitungan angka.
 - Kombinasi dikirim lewat HTTP pada kode asli (`4ccd67e4`), sebelum perbaikan di bagian 2.5.
 
+Pemilik produk menetapkan batas empat field ini cukup untuk syarat "semua kemungkinan pengisian" (26 Desember 2026).
+
 ### 2.4 Uji di balik bug penghalang
 
 Import Items, batal Asset Service, dan hapus baris barang semula tidak bisa diuji pada kode asli karena bug menutup jalannya. Uji tahap pertama memakai salinan kode sekali pakai di luar repo (`/home/dev/projects/.qa-e2e-2026-12-24/salinan-tambalan`), dengan bug penghalangnya ditambal. Sesudah bug itu diperbaiki di repo, bagian yang sama diuji ulang di kode asli (bagian 2.5). Temuan `W11A` adalah bug kode asli yang baru terlihat sesudah penghalangnya dibuka.
@@ -155,8 +157,11 @@ Dikerjakan di branch `test/e2e-browser-modules`, dengan test otomatis untuk tiap
 | W12C-10 | Kotak margin dan padding di Print Template menjadi dua baris, jadi angkanya terlihat | Klik lalu ketik 125 tersimpan 125px pada keempat sisi |
 | W15-1 | Ketikan di tabel barang tidak lagi tertimpa versi lama dari form induk | Sebelum: 47 dari 96 isian salah. Sesudah: 0 dari 96, di WebKit dan Chromium dengan tampilan 30 dan 10 fps, prosesor dibebani |
 | W15-2 | Form memegang data terbaru sendiri, jadi perubahan yang masih menunggu tidak hilang | Sales Order, Purchase Order, Purchase Invoice, dan Sales Invoice: 40 putaran tanpa halaman putih, 160 dari 160 isian benar, di Chromium 30 fps dan WebKit |
+| W15-3 | Isian angka yang hanya dilewati Tab tidak lagi mengirim nilai | Diskon 10% tetap 10%: 71.604,92 menjadi 143.209,83 sesudah harga digandakan, juga bila diisi saat total masih 0 |
+| W10B-1 | Sembuh oleh perbaikan yang sama | Tab keluar dari tabel tanpa menambah baris di Asset Maintenance, Asset Service, dan Journal Voucher |
+| GAPA-501 | Semua pecahan kata cari wajib cocok, bukan salah satu | `PSN/PO-0099/26`, `PO-0099/26`, dan `PO-0099` masing-masing hanya menampilkan dokumen itu; sama untuk Sales Order |
 
-Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Perbaikan W15-1 dan W15-2 direview dua putaran lagi: putaran pertama menemukan satu masalah Important (hasil impor yang datang saat ketikan tertunda tidak tampil), diperbaiki di `b0f0e502`; putaran kedua hanya menyisakan Minor, dikerjakan di `fa107cfa` kecuali satu yang hanya terjadi bila impor datang dalam 16 milidetik sesudah ketikan. Semua review ini memakai satu model (Opus). Review kedua dari model lain (Gemini) dicoba 26 Desember, tetapi berhenti karena quota habis sebelum memberi temuan, jadi belum terpenuhi. Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
+Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Perbaikan W15-1 dan W15-2 direview dua putaran lagi: putaran pertama menemukan satu masalah Important (hasil impor yang datang saat ketikan tertunda tidak tampil), diperbaiki di `b0f0e502`; putaran kedua hanya menyisakan Minor, dikerjakan di `fa107cfa` kecuali satu yang hanya terjadi bila impor datang dalam 16 milidetik sesudah ketikan. Perbaikan W15-3 dan GAPA-501 direview dua putaran: putaran pertama menemukan satu masalah Important (isian jumlah alokasi pembayaran kehilangan ketikan sesudah dilewati Tab, akibat perbaikan W15-3), diperbaiki di `0f92ef2e` dan dibuktikan di browser; putaran kedua hanya dua Minor soal test, sudah dikerjakan. Semua review memakai satu model (Opus). Review kedua oleh Gemini dicoba 26 Desember tetapi berhenti karena quota habis sebelum memberi temuan; pemilik produk memutuskan review Opus saja sudah cukup (26 Desember 2026). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
@@ -308,8 +313,8 @@ W15-1 (✓), sudah diperbaiki. Heuristik H5, H1, Data. Di mesin Safari, jumlah `
 | Keamanan | GAPA-204, GAPA-208 | Rincian disamarkan |
 | Tombol mati atau galat 500 | AST-8 (✓), AST-30, INV-13, INV-14, SAL-U1, STK-50, GAPC-A10 (✓), GAPC-H2 | Batal dan amend tidak bereaksi; barang berfoto tidak bisa disimpan; halaman putih saat memilih gudang |
 | Angka dan tanggal berubah saat diketik | W5A-1, W5A-2, W5B-39 | Pengguna bahasa Indonesia mengetik `150000.50`, tersimpan 15.000.050 (100 kali). Tahun dua digit tersimpan sebagai tahun 0026 |
-| Diskon persen berubah jadi nominal | W15-3 | Menekan Tab melewati "Jumlah Diskon" tanpa mengetik mengunci nominalnya. Sesudah harga digandakan, diskon 10% menjadi 5% tanpa pesan. Bila diisi saat total masih 0, diskonnya hilang |
-| Nomor dokumen lengkap tidak ditemukan | GAPA-501 | Mengetik atau menempel `PSN/PO-0099/26` di kotak pilihan menampilkan 25 dokumen pertama, tanpa dokumen yang dicari. Hanya `0099` yang berhasil. Nomor dipecah di tanda `/` dan `-`, lalu cukup salah satu pecahannya cocok |
+| Diskon persen berubah jadi nominal | W15-3 (✓) | Sudah diperbaiki (bagian 2.5). Menekan Tab melewati "Jumlah Diskon" tanpa mengetik mengunci nominalnya. Sesudah harga digandakan, diskon 10% menjadi 5% tanpa pesan. Bila diisi saat total masih 0, diskonnya hilang |
+| Nomor dokumen lengkap tidak ditemukan | GAPA-501 (✓) | Sudah diperbaiki (bagian 2.5). Mengetik atau menempel `PSN/PO-0099/26` di kotak pilihan menampilkan 25 dokumen pertama, tanpa dokumen yang dicari. Hanya `0099` yang berhasil. Nomor dipecah di tanda `/` dan `-`, lalu cukup salah satu pecahannya cocok |
 | Pilihan terisi sendiri | W5D-46, W5D-47 | Menekan Tab melewati Currency kosong memilih dirham (AED). Sesudah itu fokus keyboard bisa macet |
 | Kurs dan total faktur | W7-3, W7-4 | Kurs manual PO dan SO ditimpa kurs tabel saat form dibuka. Diskon persen di form SI dihitung dari total lama |
 | Laporan tidak bisa diandalkan di layar | W8-4, W8-5, W9C-1 | Ekspor mengabaikan filter tabel; baris ganda dan hilang antarhalaman; tabel lima laporan tidak terlihat di layar laptop |
@@ -367,14 +372,14 @@ Perubahan yang perlu diketahui:
 
 Laporan 21 Desember menyatakan tidak ada `<select>` bawaan. Pernyataan itu salah.
 
-Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`NumberInput`), V-02 dan W5A-2 (`DatetimePicker`), W5D-46 dan W5D-47 (`LinkModel`), AST-30, GAPA-408 (`role="forminput"` pada kotak centang), GAPA-501 (pencarian LinkModel), dan UIX-7 (fokus dan Escape pada dialog Tambah).
+Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`NumberInput`), V-02 dan W5A-2 (`DatetimePicker`), W5D-46 dan W5D-47 (`LinkModel`), AST-30, GAPA-408 (`role="forminput"` pada kotak centang), GAPA-501 (✓) (pencarian LinkModel), dan UIX-7 (fokus dan Escape pada dialog Tambah).
 
 ## 6. Bahasa, tampilan, dan kinerja
 
 - Kunci terjemahan Inggris dan Indonesia lengkap: 0 kunci berbeda. Namun beberapa halaman masih menampilkan kunci mentah atau teks campur (UIX-11, UIX-12, GAPB-1, GAPC-R7, FIN-14, SAL-5, GAPC-A9).
 - 208 URL disapu pada lebar 375, 768, 1024, dan 1440 dalam dua bahasa untuk mencari halaman yang melebar. Hampir semua lulus; pengecualian ada di UIX-20, FIN-16, AST-38, GAPC-A13, dan STK-74.
 - Sapuan kedua mengukur arah vertikal pada semua daftar, laporan, form, dan 37 dialog di lima ukuran. Lima laporan gagal: Penjualan, Pembelian, Invoice Penjualan, Invoice Pembelian, dan Work Order. Tabelnya terjepit sampai 0 px dan tidak bisa digulir (W9C-1). Pada 1280x800, 0 dari 101 baris laporan Penjualan terlihat.
-- Keyboard saja: Customer, PO, dan Stock Entry bisa disimpan. Semua form buat, 49 dialog, 140 kotak peran, dan 518 kotak izin lalu dilewati dengan tombol Tab sungguhan. Hampir semua kolom tercapai, tetapi fokus macet atau nilai berubah di beberapa tempat (W5D-46, W5D-47, W9C-4, W9C-6, W10B-2 (✓), W10B-9), dan Tab terus menambah baris kosong di beberapa tabel (W10B-1).
+- Keyboard saja: Customer, PO, dan Stock Entry bisa disimpan. Semua form buat, 49 dialog, 140 kotak peran, dan 518 kotak izin lalu dilewati dengan tombol Tab sungguhan. Hampir semua kolom tercapai, tetapi fokus macet atau nilai berubah di beberapa tempat (W5D-46, W5D-47, W9C-4, W9C-6, W10B-2 (✓), W10B-9), dan Tab terus menambah baris kosong di beberapa tabel (W10B-1 (✓), sudah diperbaiki).
 - Rincian approval, template surel, template filter, dan kartu stok lulus tata letaknya di lima ukuran layar.
 - Aksesibilitas: banyak tombol ikon tanpa nama dan input tanpa label (UIX-13, STK-75, REP-6), dan kontras teks abu-abu di bawah 4,5:1 (UIX-10).
 - PDF: karakter Ω, huruf Asia Timur, dan emoji hilang atau menjadi "?" (W5D-2, W5D-18). `wkhtmltopdf` yang sudah terpasang pun tidak pernah terpakai karena argumen ukuran salah tulis (V-03), jadi semua PDF dibuat `dompdf`.
@@ -511,10 +516,10 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 | Hal | Alasan |
 |---|---|
 | Uji beban berat, simpan bersamaan dalam jumlah besar, data seukuran produksi, dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini, yang juga dipakai proyek lain. Beban ringan sudah diukur (bagian 6) |
-| Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Lihat bagian 2.3 |
-| Sel baris baru pada tabel yang terus bertambah saat Tab | Tidak pernah habis (W10B-1). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
+| Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Pemilik produk menetapkan batas empat field sebagai cukup, 26 Desember 2026. Bug yang hanya muncul dari gabungan lima field tertentu masih bisa lolos |
+| Sel baris baru pada tabel yang terus bertambah saat Tab | Dulu tidak pernah habis (W10B-1, sudah diperbaiki; Tab kini keluar dari tabel). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
 
-Suite Vitest dijalankan per folder pada kode akhir dan semuanya lulus. Sembilan test `SearchBar` sempat habis waktu saat mesin padat dan lulus ketika diulang sendiri. Suite PHPUnit lengkap tidak dijalankan, hanya test pada area yang berubah (aset, servis, dan pencarian data). Sembilan belas test di tiga berkas (`AssetItemsShowPartitionTest`, `AccountIsContraRemovedTest`, `InvoiceChildLookupBranchTest`) gagal karena PHP di mesin ini tidak punya `PDO::sqliteCreateFunction()`, bukan karena perubahan ini.
+Suite Vitest dijalankan per folder sampai `fa107cfa` dan semuanya lulus. Sembilan test `SearchBar` sempat habis waktu saat mesin padat dan lulus ketika diulang sendiri. Sesudah perbaikan W15-3 dan GAPA-501, 4.216 test frontend yang terkait `NumberInput` dan diskon serta 495 test server yang terkait pencarian juga lulus. Suite PHPUnit lengkap tidak dijalankan, hanya test pada area yang berubah (aset, servis, dan pencarian data). Sembilan belas test di tiga berkas (`AssetItemsShowPartitionTest`, `AccountIsContraRemovedTest`, `InvoiceChildLookupBranchTest`) gagal karena PHP di mesin ini tidak punya `PDO::sqliteCreateFunction()`, bukan karena perubahan ini.
 
 ## 10. Urutan perbaikan yang disarankan
 
@@ -861,7 +866,7 @@ Kolom "Cek":
 | GAPA-208 | 3 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-401 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-404 | 3 | DATA/H1/H2 | Isian "Rentang Waktu" (timespan / from_date / to_date) pada Chart tidak pernah dipakai; chart selalu menampilkan seluruh data | P |
-| GAPA-501 | 3 | H6/H7 | Mencari dengan nomor dokumen lengkap di kotak pilihan (LinkModel) menampilkan semua dokumen, bukan yang dicari | B+P |
+| GAPA-501 (✓) | 3 | H6/H7 | Mencari dengan nomor dokumen lengkap di kotak pilihan (LinkModel) menampilkan semua dokumen, bukan yang dicari | B+P |
 | GAPA-502 | 3 | DATA/H1 | Filter kartu angka bawaan diabaikan diam-diam; "PR Menunggu Persetujuan" menampilkan seluruh PR (30) padahal yang menunggu 1 | P |
 | GAPA-2 | 2 | H1/H4/H9 | Dashboard bawaan modul Pembelian menampilkan "Gagal memuat data" di semua widget untuk peran Purchasing Officer | P |
 | GAPA-4 | 2 | DATA/H5 | Isian persen toleransi membuang tanda minus diam-diam: "-10" tersimpan sebagai 10% | P |
@@ -1097,7 +1102,7 @@ Kolom "Cek":
 | W10B-9 | 3 | H3/H7 | Di dialog New ToDo, Tab maju pada Reminder (MultiSelect) kosong memilih "H-1" lalu fokus terkurung di tombol x (hapus pilihan); Tab dan Shift+Tab tidak keluar | K |
 | W10A-9 | 2 | DATA/H1 | `base_paid_amount` Payment Entry tidak pernah diisi, total panel pembayaran di faktur selalu 0 | P |
 | W10A-10 | 2 | DATA/H1 | Centang "using transit" pada transfer tidak pernah tersimpan. | K |
-| W10B-1 | 2 | H3/H5/H7 | Di /assetMaintenances/create, Tab saja (tanpa mengetik apa pun) terus menambah baris kosong di tabel tugas sehingga Tab tidak pernah keluar dari tabel | P |
+| W10B-1 (✓) | 2 | H3/H5/H7 | Di /assetMaintenances/create, Tab saja (tanpa mengetik apa pun) terus menambah baris kosong di tabel tugas sehingga Tab tidak pernah keluar dari tabel | P |
 | W10B-5 | 2 | H1/H4 | Sesudah Simpan Attribute baru, halaman tetap di /attributes/create dengan isian lama; Simpan kedua gagal "name has already been taken" | P |
 | W10B-6 | 2 | DATA/H1 | Riwayat persetujuan "Multiple Approvers" menampilkan "Diproses oleh" tanpa nama dan inisial | P |
 | W10B-8 | 2 | DATA/H5 | Klik Select saat tampilan "Items" masih dimuat memasukkan baris kosong sebanyak dokumen yang dicentang | P |
@@ -1160,7 +1165,7 @@ Kolom "Cek":
 |---|---|---|---|---|
 | W15-1 (✓) | 4 | DATA/H1/H5 | Angka yang diketik di tabel barang berubah sendiri dan tersimpan salah | B |
 | W15-2 (✓) | 4 | H5/H9 | Mengetik jumlah atau harga di Sales Order membuat halaman putih, atau ketikan hilang | B |
-| W15-3 | 3 | DATA/H1/H5 | Diskon persen berubah menjadi nominal tetap hanya karena kursor melewati isian "Jumlah Diskon" | B |
+| W15-3 (✓) | 3 | DATA/H1/H5 | Diskon persen berubah menjadi nominal tetap hanya karena kursor melewati isian "Jumlah Diskon" | B |
 | W15-4 | 2 | H7/H8 | Isian berhuruf 12px di ponsel; iOS akan memperbesar halaman setiap kali isian disentuh | B |
 
 ### UI/UX lintas halaman
