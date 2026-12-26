@@ -16,6 +16,7 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -58,6 +59,10 @@ class AssetServiceService implements SubmitableService {
     public function update(Model $model, array $data): Model {
         return DB::transaction(function () use ($model, $data) {
             $data = $this->flattenRelationFields($data);
+            // Draft siklus buatan jadwal tetap milik tugasnya; tanpa ini ia bisa dilepas lalu dihapus.
+            if ($model->isProtectedScheduleDraft()) {
+                unset($data['type'], $data['asset_id'], $data['asset_maintenance_task_id']);
+            }
             $model->update(Arr::only($data, [
                 'type', 'asset_id', 'asset_maintenance_task_id', 'failure_date',
                 'capitalize_repair_cost', 'increase_in_asset_life', 'description', 'branch_id',
@@ -205,7 +210,14 @@ class AssetServiceService implements SubmitableService {
             $this->releaseAsset($asset, $model);
         }
 
+        $wasRunning = $this->holdsAsset($current);
         $model->update(['status' => [FormStatus::CANCELED]]);
+        // Siklus perawatan yang berjalan lalu dibatalkan tetap berlanjut (keputusan pemilik produk 26 Desember 2026). Tidak
+        // ada pekerjaan yang selesai, jadi `last_completion_date` tidak diubah.
+        $task = $current->type === AssetServiceType::MAINTENANCE_TASK ? $current->assetMaintenanceTask : null;
+        if ($wasRunning && $task && ($next = $this->createNextCycle($task))) {
+            $task->update(['next_due_date' => now(config('app.schedule_timezone'))->addDays($task->periodicityInDays())]);
+        }
 
         return $model;
     }
@@ -442,7 +454,7 @@ class AssetServiceService implements SubmitableService {
         return DB::transaction(function () use ($assetService) {
             // Aset dikunci sebelum dokumen (urutan yang sama dengan cancel()), lalu dokumen dibaca ulang: selesai dua
             // kali akan mengapitalisasi biaya dan membuat siklus berikutnya dua kali.
-            $this->assetOf($assetService)->lockForUpdate()->first();
+            $asset   = $this->assetOf($assetService)->lockForUpdate()->first();
             $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
             abort_if(
                 $current->completion_date !== null || \in_array(FormStatus::CANCELED, $current->status ?? [], true),
@@ -461,12 +473,12 @@ class AssetServiceService implements SubmitableService {
             $assetService->update(['completion_date' => $completedActivity->action_date]);
 
             if ($assetService->type === AssetServiceType::REPAIR && $assetService->capitalize_repair_cost) {
-                $asset                        = $assetService->asset;
                 $asset->additional_asset_cost = (float) $asset->additional_asset_cost + $assetService->totalRepairCost();
                 if ($assetService->increase_in_asset_life) {
                     $asset->increase_in_asset_life = (int) $asset->increase_in_asset_life + (int) $assetService->increase_in_asset_life;
                 }
                 $asset->save();
+                app(DepreciationScheduleGenerator::class)->recalculate($asset);
             }
 
             event(new AssetServiceCompleted($assetService));
@@ -492,7 +504,31 @@ class AssetServiceService implements SubmitableService {
             'next_due_date'        => $lastCompletion->clone()->addDays($task->periodicityInDays()),
         ]);
 
-        $this->createForTask($task);
+        $this->createNextCycle($task);
+    }
+
+    /**
+     * Draft siklus berikutnya milik jadwal, kecuali tugas masih punya servis terbuka (draft atau berjalan) atau jadwalnya
+     * sudah dihapus. Pemanggil berada dalam transaksi dan memegang kunci aset.
+     */
+    private function createNextCycle(AssetMaintenanceTask $task): ?AssetService {
+        $hasOpen = AssetService::withoutGlobalScope('branch')
+            ->where('asset_maintenance_task_id', $task->id)
+            ->whereNull('completion_date')
+            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+            ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
+            ->lockForUpdate()
+            ->exists();
+        // Aset yang sudah dibuang atau dijual tidak mendapat draft: draftnya tidak bisa diajukan maupun dihapus.
+        $asset = $task->assetMaintenance ? Asset::withoutGlobalScope('branch')->find($task->assetMaintenance->asset_id) : null;
+        if ($hasOpen || ! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value], array_column($asset->status ?? [], 'value'))) {
+            return null;
+        }
+
+        $service = $this->createForTask($task);
+        $service->update(['generated_by_schedule' => true]);
+
+        return $service;
     }
 
     /**
