@@ -43,6 +43,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -827,6 +828,10 @@ export default memo(
     const dataRef = useRef(_data);
     const pendingParentUpdateRef = useRef(null);
     const pendingAnimationFrameRef = useRef(null);
+    // Versi kiriman ke induk: `sentVersionRef` yang terakhir dikirim, `seenVersion` yang sudah sampai (disimpan dalam
+    // transition yang sama dengan pembaruan induk, jadi keduanya selalu tampil bersamaan).
+    const sentVersionRef = useRef(0);
+    const [seenVersion, setSeenVersion] = useState(0);
     useEffect(() => {
       dataRef.current = _data;
     }, [_data]);
@@ -844,13 +849,16 @@ export default memo(
           return;
         }
         pendingParentUpdateRef.current = null;
-        if (sync === true) {
+        const version = sentVersionRef.current;
+        const send = () => {
           onValueChange(pendingUpdate.data, pendingUpdate.key);
+          setSeenVersion(version);
+        };
+        if (sync === true) {
+          send();
           return;
         }
-        startTransition(() => {
-          onValueChange(pendingUpdate.data, pendingUpdate.key);
-        });
+        startTransition(send);
       },
       [onValueChange],
     );
@@ -940,8 +948,11 @@ export default memo(
       [formRef],
     );
 
-    // Sinkronisasi data lokal hanya jika `value` berubah dari parent
-    useEffect(() => {
+    // Sinkronisasi data lokal hanya jika `value` berubah dari parent. Selama masih ada ketikan yang belum sampai ke
+    // induk, `value` hanya gema versi lama; memakainya menghapus huruf yang baru diketik (sering di Safari).
+    // useLayoutEffect: tidak boleh ada ketikan yang masuk di antara render induk dan sinkronisasi ini.
+    useLayoutEffect(() => {
+      if (seenVersion !== sentVersionRef.current) return;
       if (
         value != prevValueRef.current &&
         !isEqual(value, prevValueRef.current)
@@ -994,6 +1005,7 @@ export default memo(
         if (key) {
           idChanges.current?.add(key);
         }
+        sentVersionRef.current += 1;
         scheduleParentUpdate(filteredData, key, immediate);
       },
       [
