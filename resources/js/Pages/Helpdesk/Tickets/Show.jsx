@@ -175,7 +175,7 @@ function TicketResponseList({ responses }) {
 }
 
 // ─── Main Show ───────────────────────────────────────────────────
-export default function Show({ ticket, defaultData }) {
+export default function Show({ ticket, defaultData, canChange = true }) {
   const { t } = useLaravelReactI18n();
   const { auth } = usePage().props;
   const route = window.route;
@@ -222,7 +222,7 @@ export default function Show({ ticket, defaultData }) {
         deleteable={false}
         defaultValues={defaultData}
         controls={() => {
-          if (!ticket || isDone) return null;
+          if (!ticket || isDone || !canChange) return null;
           return (
             <>
               <Button

@@ -64,7 +64,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 1. THE show page SHALL render `FormPage` dengan `disabled` saat status = Done
 2. THE show page SHALL menampilkan semua field ticket dalam read-only mode
 3. THE show page SHALL menampilkan daftar TicketResponse sebagai history di bawah detail
-4. WHEN ticket berstatus selain Done, THE show page SHALL menampilkan tombol **"Mark Done"** dan **"Update Ticket"** di area `controls`
+4. WHEN ticket berstatus selain Done dan pengguna boleh mengubahnya (Requirement 8.4), THE show page SHALL menampilkan tombol **"Mark Done"** dan **"Update Ticket"** di area `controls`
 5. WHEN ticket berstatus Done, THE show page SHALL menyembunyikan tombol action
 
 ---
@@ -138,7 +138,10 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 
 1. THE permission record SHALL dibuat untuk `App\Models\Helpdesk\Ticket` dengan permission: select, create, read, write, delete
 2. THE controller SHALL memanggil `parent::__construct($request, Ticket::class)` sehingga permission check otomatis
-3. WHEN user tidak punya permission, THE system SHALL return 403
+3. Tiket mengabaikan izin peran untuk melihat dan membuat: semua pengguna yang login boleh membuka dan membuat tiket.
+4. THE aksi mengubah (Update Ticket, Mark Done, `PUT /tickets/{id}`), menghapus, dan melepas lampiran, tag, atau penerima tugas SHALL hanya boleh dilakukan pembuat tiket, penerima tugas (langsung atau lewat peran), dan admin. Admin = pemegang izin `write` atas Ticket (bawaan: System Manager). Pengguna lain mendapat 403 (`Ticket::canBeChangedBy`).
+5. THE show page SHALL menyembunyikan tombol "Mark Done" dan "Update Ticket" bagi pengguna yang tidak boleh mengubah (`canChange`).
+6. Menambah komentar, tag, lampiran, dan penerima tugas tetap terbuka bagi pembaca tiket, sama dengan dokumen lain.
 
 ---
 
@@ -149,3 +152,11 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 1. SEMUA label, placeholder, dan pesan SHALL menggunakan key i18n
 2. FILE translasi SHALL dibuat di: `lang/en/helpdesk/ticket.php` dan `lang/id/helpdesk/ticket.php`
 3. KEY pattern SHALL mengikuti konvensi: `helpdesk.ticket.{section}.{field}`
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 16 | Hanya pembuat, penerima tugas, dan admin yang bisa mengubah atau menghapus tiket (Requirement 3.4 dan 8 diubah). | Siapa pun yang login bisa mengubah tiket orang lain, juga tanpa peran | AST-19, AST-20, AST-21 | Selesai 26 Desember 2026 |

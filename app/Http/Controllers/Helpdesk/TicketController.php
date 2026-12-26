@@ -7,13 +7,18 @@ use App\Http\Requests\Helpdesk\TicketRequest;
 use App\Http\Requests\Helpdesk\TicketResponseRequest;
 use App\Models\Helpdesk\Ticket;
 use App\Services\Core\BufferedAttachmentService;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\Setting\OtherModuleDefaultsResolver;
 use App\Services\Helpdesk\TicketService;
+use App\Traits\GuardsRecordChanges;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class TicketController extends Controller {
+    use GuardsRecordChanges;
+
     public function __construct(Request $request, TicketService $service) {
         $this->service = $service;
         parent::__construct($request, Ticket::class);
@@ -24,6 +29,12 @@ class TicketController extends Controller {
             'markDone', 'updateTicket' => 'write',
             default                    => null,
         };
+    }
+
+    /** Hanya pembuat, penerima tugas (langsung atau lewat peran), dan pemegang izin `write` atas tiket. */
+    protected function authorizeRecordChange(Model $record): void {
+        \assert($record instanceof Ticket);
+        abort_unless($record->canBeChangedBy(request()->user(), PermissionChecker::forUser(request())), 403);
     }
 
     public function index(Request $request) {
@@ -67,10 +78,16 @@ class TicketController extends Controller {
 
                 return $ticket;
             },
+            'canChange' => $ticket->canBeChangedBy(request()->user(), PermissionChecker::forUser(request())),
         ]);
     }
 
+    protected function beforeDestroy(Model $data): void {
+        $this->authorizeRecordChange($data);
+    }
+
     public function update(TicketRequest $request, Ticket $ticket) {
+        $this->authorizeRecordChange($ticket);
         DB::beginTransaction();
         $this->service->update($ticket, $request->validated());
         DB::commit();
@@ -79,6 +96,7 @@ class TicketController extends Controller {
     }
 
     public function markDone(Ticket $ticket) {
+        $this->authorizeRecordChange($ticket);
         DB::beginTransaction();
         $this->service->markDone($ticket);
         DB::commit();
@@ -87,6 +105,7 @@ class TicketController extends Controller {
     }
 
     public function updateTicket(TicketResponseRequest $request, Ticket $ticket) {
+        $this->authorizeRecordChange($ticket);
         DB::beginTransaction();
         $this->service->updateTicket($ticket, $request->validated());
         BufferedAttachmentService::attach($ticket, $request);

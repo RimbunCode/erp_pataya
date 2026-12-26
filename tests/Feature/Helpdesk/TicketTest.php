@@ -452,6 +452,59 @@ class TicketTest extends TestCase {
             ->assertOk();
     }
 
+    private function withoutPermissions(User $user): static {
+        return $this->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+            ->withCookie('lang', 'en')->actingAs($user);
+    }
+
+    /** @return array<string, mixed> */
+    private function changePayload(): array {
+        return [
+            'type'      => 'task', 'priority' => 'medium', 'subject' => 'Diubah', 'status' => 'in_progress', 'progress' => 50,
+            'assign_to' => ['id' => $this->user->id, 'type' => 'user'], 'start_date' => now()->toDateTimeString(),
+        ];
+    }
+
+    public function test_creator_assignee_and_role_member_can_change_a_ticket(): void {
+        Notification::fake();
+        $role   = Role::create(['name' => 'Penangan']);
+        $member = User::factory()->create();
+        $member->roles()->attach($role->id);
+        $creator = User::factory()->create();
+
+        foreach ([
+            [$creator, Ticket::factory()->create(['created_by_id' => $creator->id])],
+            [$this->user, Ticket::factory()->assignedToUser($this->user)->create()],
+            [$member, Ticket::factory()->assignedToRole($role->id)->create()],
+        ] as [$user, $ticket]) {
+            $this->withoutPermissions($user)->get(route('tickets.show', $ticket))
+                ->assertOk()->assertInertia(fn ($page) => $page->where('canChange', true));
+            $this->withoutPermissions($user)->put(route('tickets.update', $ticket), $this->changePayload())->assertRedirect();
+            $this->assertSame('Diubah', $ticket->refresh()->subject);
+        }
+    }
+
+    public function test_other_users_can_read_but_not_change_a_ticket(): void {
+        $ticket = Ticket::factory()->assignedToUser(User::factory()->create())->create(['created_by_id' => User::factory()->create()->id]);
+        $tag    = Tag::create(['name' => 'penting']);
+        $ticket->tags()->attach($tag->id);
+        $todo   = Todo::factory()->create(['reference_type' => Ticket::class, 'reference_id' => $ticket->id]);
+        $before = $ticket->refresh()->getAttributes();
+        $as     = fn () => $this->withoutPermissions($this->user);
+
+        $as()->get(route('tickets.show', $ticket))->assertOk()->assertInertia(fn ($page) => $page->where('canChange', false));
+        $as()->put(route('tickets.update', $ticket), $this->changePayload())->assertForbidden();
+        $as()->put(route('tickets.updateTicket', $ticket), $this->changePayload())->assertForbidden();
+        $as()->put(route('tickets.markDone', $ticket))->assertForbidden();
+        $as()->delete(route('tickets.destroy', $ticket))->assertForbidden();
+        $as()->delete(route('tickets.removeTag', [$ticket, $tag]))->assertForbidden();
+        $as()->delete(route('tickets.removeAssignee', [$ticket, $todo]))->assertForbidden();
+
+        $this->assertSame($before, $ticket->refresh()->getAttributes());
+        $this->assertCount(1, $ticket->tags);
+        $this->assertNotSoftDeleted('todos', ['id' => $todo->id]);
+    }
+
     public function test_can_create_ticket_assigned_to_role(): void {
         $role   = Role::create(['name' => 'Support Team']);
         $ticket = Ticket::factory()->assignedToRole($role->id)->create();
