@@ -138,6 +138,22 @@ class LookupColumnAccessTest extends TestCase {
         $this->assertSame([], $find('PSN/PO-9999/26'));
     }
 
+    public function test_search_only_uses_the_first_hundred_characters(): void {
+        $long = \implode('/', \array_fill(0, 2000, 'a'));
+        foreach (['model', 'model.selectData'] as $route) {
+            $queries = $this->queriesDuring(fn () => $this->actingWith([Country::class])->postJson(route($route), [
+                'model' => Country::class, 'keywords' => ['name'], 'search' => $long,
+            ])->assertOk());
+
+            $this->assertLessThanOrEqual(50, \max(\array_map(fn (string $sql) => \substr_count($sql, ' like '), $queries)), $route);
+        }
+
+        $name = \str_repeat('é', 100);
+        DB::table('countries')->insert(['code' => 'EE', 'name' => $name, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingWith()->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], 'search' => $name . 'zzz'])
+            ->assertOk()->assertJsonPath('total', 1);
+    }
+
     public function test_search_handles_accented_names_and_translated_labels_of_several_words(): void {
         DB::table('countries')->insert(\array_map(fn (array $row) => [...$row, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()], [
             ['code' => 'C1', 'name' => 'Café-Barat'], ['code' => 'C2', 'name' => 'Caf Barat'],

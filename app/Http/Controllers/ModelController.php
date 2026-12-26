@@ -507,6 +507,11 @@ class ModelController extends Controller {
         }
     }
 
+    /** Kata cari dari request, paling banyak 100 karakter: tiap pecahannya menambah kondisi kueri. */
+    private function searchTerm(Request $request): string {
+        return \mb_substr((string) ($request->search ?? ''), 0, 100);
+    }
+
     private function queryTranslations(Builder|JoinClause $query, Request $request, $search, $boolean = 'and', bool $useTranslate = true) {
         if (! $useTranslate) {
             return $query;
@@ -565,7 +570,7 @@ class ModelController extends Controller {
             LookupJoinGate::validate($model, $request->joins);
         }
         LookupRelations::sanitizeRequest($request, $model);
-        $search                 = $isCache ? '' : ($request->search ?? '');
+        $search                 = $isCache ? '' : $this->searchTerm($request);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $model);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
         LookupGuard::authorizeAcrossBranches($request, $model);
@@ -1236,7 +1241,7 @@ class ModelController extends Controller {
         // dgn cara sama. Dibutuhkan di sini (search) DAN di blok addSelect di bawah.
         $columnsByName = \array_column($columns, null, 'name');
 
-        if ($search = \trim((string) $request->search)) {
+        if ($search = \trim($this->searchTerm($request))) {
             $flatAttributes = \array_values(\array_filter(
                 $this->templateLinkColumns($target),
                 // Accessor (mis. `title` Warehouse) ada di metadata tetapi bukan kolom tabel.

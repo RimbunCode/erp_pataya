@@ -360,7 +360,7 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 | `translate` | — | — | Override template display (`templateLink`) |
 | `as` / `valueBefore` / `defaultValue` / `form` / `postOption` / `onKeyDown` | — | — | Lanjutan (jarang dipakai) |
 
-> Kata cari dipecah di spasi dan tanda baca; **semua** pecahannya wajib cocok, masing-masing di kolom mana pun yang dicari. Jadi `PSN/PO-0099/26` hanya menampilkan dokumen itu.
+> Kata cari dipecah di spasi dan tanda baca; **semua** pecahannya wajib cocok, masing-masing di kolom mana pun yang dicari. Jadi `PSN/PO-0099/26` hanya menampilkan dokumen itu. Hanya 100 karakter pertama yang dipakai.
 
 > `value` & data dari `onValueChange` berupa **object model utuh** (field yang di-load server). `with` menentukan relasi tambahan yang ikut ter-load — penting saat butuh `default_uom`/`item` di baris.
 
