@@ -18,6 +18,7 @@ return [
     'same_source_and_target'           => 'Lokasi tujuan aset :code sama dengan lokasi asalnya.',
     'same_location'                    => 'Lokasi tujuan harus berbeda dari lokasi asal.',
     'cancel_blocked_by_later_change'   => 'Perpindahan tidak dapat dibatalkan karena lokasi, pemegang, atau status aset :code sudah berubah lagi. Batalkan perpindahan yang lebih baru lebih dulu.',
+    'cancel_blocked_by_asset_status' => 'Perpindahan tidak dapat dibatalkan karena aset :code sudah tidak berstatus aktif atau diserahkan (mis. dibuang, dijual, atau disewakan).',
 
     'purpose' => [
         'issue'              => 'Keluar',

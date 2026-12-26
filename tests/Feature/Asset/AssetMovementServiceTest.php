@@ -156,6 +156,53 @@ class AssetMovementServiceTest extends TestCase {
         $this->assertSame($start, $asset->fresh()->movementState(), 'Pembatalan ulang tidak berefek.');
     }
 
+    /** A-B-A: keadaan aset kembali sama, tetapi perpindahan pertama sudah bukan yang terakhir. */
+    #[Test]
+    public function cancel_rejects_a_movement_followed_by_others_that_restore_the_same_state_and_amend_drops_applied_state(): void {
+        [$home, $site] = AssetLocation::factory()->count(2)->create()->all();
+        $asset         = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $home->id]);
+
+        $first  = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $site->id]);
+        $second = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $home->id]);
+        $third  = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $site->id]);
+
+        try {
+            (new AssetMovementService)->cancel($first);
+            $this->fail('Perpindahan pertama tidak boleh dibatalkan.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        foreach ([$third, $second, $first] as $movement) {
+            (new AssetMovementService)->cancel($movement->fresh());
+        }
+        $this->assertSame($home->id, $asset->fresh()->asset_location_id);
+
+        $again = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $site->id]);
+        $this->assertNotNull($again->items()->sole()->applied_state);
+        $copy = $again->load('items')->amend();
+        $this->assertNull($copy->items()->sole()->applied_state);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026 (temuan review I-5). */
+    #[Test]
+    public function cancel_is_rejected_once_the_asset_is_no_longer_active_or_issued(): void {
+        $site  = AssetLocation::factory()->create()->id;
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $move  = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $site]);
+
+        foreach ([[FormStatus::SCRAPPED], [FormStatus::SOLD], [FormStatus::IN_RENT], [FormStatus::IN_MAINTENANCE]] as $statuses) {
+            $asset->fresh()->forceFill(['status' => $statuses])->saveQuietly();
+            try {
+                (new AssetMovementService)->cancel($move->fresh());
+                $this->fail('Harus ditolak: ' . $statuses[0]->value);
+            } catch (ValidationException $exception) {
+                $this->assertSame([__('asset/movement.cancel_blocked_by_asset_status', ['code' => $asset->fresh()->code])], $exception->errors()['status']);
+            }
+        }
+        $this->assertSame($site, $asset->fresh()->asset_location_id);
+    }
+
     /** Keputusan pemilik produk 26 Desember 2026, no. 26. */
     #[Test]
     public function submit_rejects_a_repeated_asset_and_a_target_equal_to_the_source(): void {

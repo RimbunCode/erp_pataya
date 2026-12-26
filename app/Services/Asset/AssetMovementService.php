@@ -8,6 +8,7 @@ use App\Enums\FormStatus;
 use App\Events\Asset\AssetMovementApproved;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetMovement;
+use App\Models\Asset\AssetMovementItem;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
@@ -135,7 +136,16 @@ class AssetMovementService implements SubmitableService {
 
             foreach ($current->items()->whereNotNull('applied_state')->orderBy('asset_id')->get() as $item) {
                 $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($item->asset_id);
-                if ($asset->movementState() != $item->applied_state['after']) {
+                // Aset yang sudah dibuang, dijual, disewakan, atau tidak lagi aktif/diserahkan tidak boleh dipindahkan balik.
+                $statuses = $asset->status ?? [];
+                if (array_intersect(array_column($statuses, 'value'), [FormStatus::SCRAPPED->value, FormStatus::SOLD->value, FormStatus::IN_RENT->value]) !== []
+                    || ! (\in_array(FormStatus::ACTIVE, $statuses, true) || \in_array(FormStatus::ISSUED, $statuses, true))) {
+                    throw ValidationException::withMessages(['status' => __('asset/movement.cancel_blocked_by_asset_status', ['code' => $asset->code])]);
+                }
+                // Keadaan sama belum berarti belum berubah (A-B-A): perpindahan lain yang diterapkan sesudahnya juga menolak.
+                $movedSince = AssetMovementItem::where('asset_id', $item->asset_id)->whereKeyNot($item->id)->whereNotNull('applied_state')->get()
+                    ->contains(fn (AssetMovementItem $other) => ($other->applied_state['sequence'] ?? 0) > ($item->applied_state['sequence'] ?? 0));
+                if ($movedSince || $asset->movementState() != $item->applied_state['after']) {
                     throw ValidationException::withMessages(['status' => __('asset/movement.cancel_blocked_by_later_change', ['code' => $asset->code])]);
                 }
 
@@ -147,7 +157,7 @@ class AssetMovementService implements SubmitableService {
                     ...($before['issued'] ? [FormStatus::ISSUED] : []),
                 ];
                 $asset->save();
-                $item->update(['applied_state' => null]);
+                $item->forceFill(['applied_state' => null])->save();
             }
 
             $model->update(['status' => [FormStatus::CANCELED]]);
@@ -161,6 +171,15 @@ class AssetMovementService implements SubmitableService {
     }
 
     public function onApproved(Model $model): mixed {
+        // Status dokumen dan perubahan aset disimpan bersama; kunci aset di listener bertahan sampai selesai.
+        return DB::transaction(function () use ($model) {
+            $this->approve($model);
+
+            return null;
+        });
+    }
+
+    private function approve(Model $model): void {
         $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
         $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
         $statusValues[] = FormStatus::SUBMITTED->value;
@@ -168,8 +187,6 @@ class AssetMovementService implements SubmitableService {
         $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);
 
         event(new AssetMovementApproved($model));
-
-        return null;
     }
 
     public function onRejected(Model $model): mixed {
