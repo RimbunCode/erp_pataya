@@ -360,6 +360,8 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 | `translate` | — | — | Override template display (`templateLink`) |
 | `as` / `valueBefore` / `defaultValue` / `form` / `postOption` / `onKeyDown` | — | — | Lanjutan (jarang dipakai) |
 
+> Kata cari dipecah di spasi dan tanda baca; **semua** pecahannya wajib cocok, masing-masing di kolom mana pun yang dicari. Jadi `PSN/PO-0099/26` hanya menampilkan dokumen itu.
+
 > `value` & data dari `onValueChange` berupa **object model utuh** (field yang di-load server). `with` menentukan relasi tambahan yang ikut ter-load — penting saat butuh `default_uom`/`item` di baris.
 
 ### FormInput
@@ -478,6 +480,8 @@ const itemColumns = [
 <NumberInput value={data.price} currencyCode={data?.currency?.code}
   decimalScale={2} onValueChange={(v) => setData("price", v)} />
 ```
+
+`onValueChange` tidak dipanggil bila isian hanya dilewati (fokus lalu blur tanpa mengetik), kecuali nilainya di luar `min`/`max`.
 
 **Helper `formatNumber`** — `resources/js/Components/NumberInput/formatNumber.js`. Fungsi pure sinkron untuk memformat angka jadi string display (di luar komponen, mis. tabel/print/handlebars). Menggantikan `formatValue` lama.
 

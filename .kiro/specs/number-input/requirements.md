@@ -103,7 +103,7 @@ Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu 
 6. WHEN `currencyCode` ter-resolve ke sebuah currency, THE `NumberInput` SHALL menggunakan `symbol` currency tersebut sebagai `prefix` (kecuali prop `prefix` eksplisit diberikan), DAN TIDAK mengubah separator/decimalScale.
 7. WHILE user masih mengetik, THE `NumberInput` SHALL menerapkan group separator secara realtime (via `formatTyping`) NAMUN TIDAK membulatkan/menerapkan decimalScale (desimal dipertahankan apa adanya, termasuk trailing separator/nol) — pembulatan ditunda hingga `onBlur`.
 8. WHILE user masih mengetik, THE `NumberInput` SHALL memanggil `onValueChange` dengan `float` mentah (tanpa pembulatan) hasil `cleanNumber`.
-9. WHEN input kehilangan fokus (`onBlur`), THE `NumberInput` SHALL memformat nilai penuh via `formatNumber` (termasuk round half-up sesuai decimalScale efektif).
+9. WHEN input kehilangan fokus (`onBlur`) sesudah diketik, THE `NumberInput` SHALL memformat nilai penuh via `formatNumber` (termasuk round half-up sesuai decimalScale efektif).
 10. WHEN `onBlur` dan nilai lebih kecil dari `min`, THE `NumberInput` SHALL meng-clamp nilai menjadi `min`.
 11. WHEN `onBlur` dan nilai lebih besar dari `max`, THE `NumberInput` SHALL meng-clamp nilai menjadi `max`.
 12. WHEN prop `value` berubah dari parent, THE `NumberInput` SHALL menyinkronkan dan memformat ulang tampilan.
@@ -113,6 +113,7 @@ Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu 
 16. THE `NumberInput` SHALL menyediakan `placeholder` default berupa hasil format nilai saat ini (atau `0` bila kosong) sesuai konfigurasi format berlaku; prop `placeholder` eksplisit meng-override default ini.
 17. THE `NumberInput` SHALL membatasi jumlah DIGIT (integer + desimal, tidak termasuk separator/prefix/suffix/tanda) berdasarkan prop `maxLength` (default `12`) dan menolak input yang melebihi batas; `maxLength={null}` menonaktifkan pembatasan.
 18. THE `NumberInput` SHALL TIDAK mengembalikan `NaN` untuk nilai sangat besar (di luar `Number.MAX_SAFE_INTEGER`); nilai numerik mengikuti presisi IEEE-754 double — gunakan `maxLength` untuk membatasi pada rentang aman.
+19. WHEN input kehilangan fokus tanpa diketik DAN nilainya masih di dalam `min`/`max`, THE `NumberInput` SHALL TIDAK memanggil `onValueChange` dan SHALL mempertahankan nilai apa adanya (termasuk desimal yang tidak tampil). Diputuskan pemilik produk 26 Desember 2026: menekan Tab melewati "Jumlah Diskon" dulu mengubah diskon persen menjadi nominal tetap. Nilai di luar batas tetap di-clamp (kriteria 10 dan 11).
 
 ### Requirement 7: Komponen lama tidak terdampak
 
