@@ -309,6 +309,19 @@ class Asset extends Model {
         return (float) $this->total_asset_cost - $this->accumulatedDepreciation();
     }
 
+    /**
+     * Keadaan aset yang diubah Asset Movement: lokasi, pemegang, dan status `issued`.
+     *
+     * @return array{location_id: string|null, custodian_id: string|null, issued: bool}
+     */
+    public function movementState(): array {
+        return [
+            'location_id'  => $this->asset_location_id,
+            'custodian_id' => $this->custodian_id,
+            'issued'       => \in_array(FormStatus::ISSUED, $this->status ?? [], true),
+        ];
+    }
+
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
 
     public function canCancel(): bool {

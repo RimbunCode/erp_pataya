@@ -15,7 +15,8 @@ class AssetMovementItem extends Model {
 
     protected $guarded = ['id'];
     protected $casts   = [
-        'quantity' => 'float',
+        'quantity'      => 'float',
+        'applied_state' => 'array',
     ];
     protected array $configColumns = [
         'asset',
@@ -32,6 +33,9 @@ class AssetMovementItem extends Model {
         ],
         'toCustodian' => [
             'hidden' => true,
+        ],
+        'applied_state' => [
+            'ignore' => true,
         ],
     ];
 

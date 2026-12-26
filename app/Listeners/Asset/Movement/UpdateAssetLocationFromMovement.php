@@ -16,10 +16,13 @@ class UpdateAssetLocationFromMovement {
     }
 
     private function applyToAsset(Asset $asset, AssetMovementItem $item, AssetMovementPurpose $purpose): void {
+        $before = $asset->movementState();
+
         if ($item->target_location_id) {
             $asset->asset_location_id = $item->target_location_id;
         }
-        if ($item->to_custodian_id) {
+        // Pengembalian mengosongkan pemegang (keputusan pemilik produk 26 Desember 2026, no. 41), kecuali diisi pemegang baru.
+        if ($item->to_custodian_id || $purpose === AssetMovementPurpose::RECEIPT) {
             $asset->custodian_id = $item->to_custodian_id;
         }
 
@@ -33,5 +36,7 @@ class UpdateAssetLocationFromMovement {
 
         $asset->status = array_map(fn (string $v) => FormStatus::from($v), $statusValues);
         $asset->save();
+
+        $item->update(['applied_state' => ['before' => $before, 'after' => $asset->movementState()]]);
     }
 }

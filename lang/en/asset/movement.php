@@ -14,6 +14,10 @@ return [
     'issue_requires_target_location'   => 'Issue requires a target location.',
     'receipt_requires_source_location' => 'Receipt requires a source location.',
     'source_location_mismatch'         => 'Source location does not match the current location of asset :code.',
+    'duplicate_asset'                  => 'The same asset cannot appear in more than one movement row.',
+    'same_source_and_target'           => 'The target location of asset :code is the same as its source location.',
+    'same_location'                    => 'The target location must be different from the source location.',
+    'cancel_blocked_by_later_change'   => 'The movement cannot be canceled because the location, custodian, or status of asset :code has changed again. Cancel the later movement first.',
 
     'purpose' => [
         'issue'              => 'Issue',

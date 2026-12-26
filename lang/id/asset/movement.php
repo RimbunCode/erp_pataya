@@ -14,6 +14,10 @@ return [
     'issue_requires_target_location'   => 'Issue membutuhkan lokasi tujuan.',
     'receipt_requires_source_location' => 'Receipt membutuhkan lokasi asal.',
     'source_location_mismatch'         => 'Lokasi asal tidak sesuai dengan lokasi aset :code saat ini.',
+    'duplicate_asset'                  => 'Aset yang sama tidak boleh ada di lebih dari satu baris perpindahan.',
+    'same_source_and_target'           => 'Lokasi tujuan aset :code sama dengan lokasi asalnya.',
+    'same_location'                    => 'Lokasi tujuan harus berbeda dari lokasi asal.',
+    'cancel_blocked_by_later_change'   => 'Perpindahan tidak dapat dibatalkan karena lokasi, pemegang, atau status aset :code sudah berubah lagi. Batalkan perpindahan yang lebih baru lebih dulu.',
 
     'purpose' => [
         'issue'              => 'Keluar',

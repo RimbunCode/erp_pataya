@@ -6,7 +6,9 @@ use App\Contracts\SubmitableService;
 use App\Enums\AssetMovementPurpose;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetMovementApproved;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetMovement;
+use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\DeliveryNote;
@@ -14,6 +16,7 @@ use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class AssetMovementService implements SubmitableService {
@@ -116,10 +119,41 @@ class AssetMovementService implements SubmitableService {
         return $model->checkApproval();
     }
 
+    /**
+     * Mengembalikan lokasi, pemegang, dan status `issued` tiap aset seperti sebelum perpindahan (keputusan pemilik produk
+     * 26 Desember 2026, no. 10). Ditolak bila aset sudah berubah lagi sesudahnya: keadaan lama akan menimpa yang lebih baru.
+     *
+     * @throws ValidationException
+     */
     public function cancel(Model $model): mixed {
-        $model->update(['status' => [FormStatus::CANCELED]]);
+        return DB::transaction(function () use ($model) {
+            ApprovalInstance::lockForDocument($model);
+            $current = AssetMovement::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($model->getKey());
+            if (\in_array(FormStatus::CANCELED, $current->status ?? [], true)) {
+                return $model->refresh();
+            }
 
-        return $model;
+            foreach ($current->items()->whereNotNull('applied_state')->orderBy('asset_id')->get() as $item) {
+                $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($item->asset_id);
+                if ($asset->movementState() != $item->applied_state['after']) {
+                    throw ValidationException::withMessages(['status' => __('asset/movement.cancel_blocked_by_later_change', ['code' => $asset->code])]);
+                }
+
+                $before                   = $item->applied_state['before'];
+                $asset->asset_location_id = $before['location_id'];
+                $asset->custodian_id      = $before['custodian_id'];
+                $asset->status            = [
+                    ...array_filter($asset->status ?? [], static fn (FormStatus $status): bool => $status !== FormStatus::ISSUED),
+                    ...($before['issued'] ? [FormStatus::ISSUED] : []),
+                ];
+                $asset->save();
+                $item->update(['applied_state' => null]);
+            }
+
+            $model->update(['status' => [FormStatus::CANCELED]]);
+
+            return $model;
+        });
     }
 
     public function amend(Model $model): mixed {
@@ -187,6 +221,10 @@ class AssetMovementService implements SubmitableService {
     private function validateItems(AssetMovement $model): void {
         $purpose = $model->purpose;
 
+        if ($model->items->pluck('asset_id')->duplicates()->isNotEmpty()) {
+            throw new LogicException(__('asset/movement.duplicate_asset'));
+        }
+
         foreach ($model->items as $item) {
             $asset = $item->asset;
 
@@ -198,6 +236,10 @@ class AssetMovementService implements SubmitableService {
                 if (! $item->source_location_id || ! $item->target_location_id) {
                     throw new LogicException(__('asset/movement.transfer_requires_both_locations'));
                 }
+            }
+
+            if ($item->source_location_id && $item->source_location_id === $item->target_location_id) {
+                throw new LogicException(__('asset/movement.same_source_and_target', ['code' => $asset->code]));
             }
 
             if ($purpose === AssetMovementPurpose::ISSUE && ! $item->target_location_id) {
