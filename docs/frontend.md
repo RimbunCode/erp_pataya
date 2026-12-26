@@ -774,6 +774,8 @@ Inertia form + auto-save draft ke localStorage (debounce 600ms). **Param:** `(na
 
 **Return:** `InertiaFormProps` (data, setData, post, put, processing, errors, ...) plus integrasi alert draft. Dipakai internal oleh `FormPage`.
 
+`setData` dan `submit` memakai data terbaru yang dipegang hook ini, bukan data yang sedang tampil seperti `useForm` bawaan Inertia. Jadi perubahan yang masih menunggu di dalam `startTransition` (ketikan di `FormTable`) tidak hilang.
+
 ```jsx
 const form = useDraftForm("salesOrder", salesOrder, { isCreate: true });
 ```

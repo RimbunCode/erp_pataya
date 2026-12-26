@@ -4,7 +4,8 @@ import {
   removeFromLocalStorage,
   saveToLocalStorage,
 } from "@/lib/utils";
-import { useCallback, useEffect, useRef } from "react";
+import { cloneDeep, set } from "lodash";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useForm, usePage } from "@inertiajs/react";
 
 import { create } from "zustand";
@@ -112,8 +113,46 @@ export const useDraftForm = (
     post: postForm,
     put: putForm,
     delete: deleteForm,
-    ...form
+    setData: setFormData,
+    reset: resetForm,
+    ...inertiaForm
   } = useForm(initialData ?? {});
+  // Inertia menghitung perubahan dari data yang sedang TAMPIL. Bila perubahan terbaru masih menunggu di dalam transition
+  // (ketikan di FormTable), perubahan berikutnya membuangnya, dan efek yang menulis form bisa berputar terus (React #185).
+  // Karena itu data terbaru dipegang di sini; versi lama buatan sendiri yang baru tampil tidak menggantikannya.
+  const latestDataRef = useRef(inertiaForm.data);
+  const ownVersionsRef = useRef(new WeakSet());
+  useLayoutEffect(() => {
+    if (!ownVersionsRef.current.has(inertiaForm.data)) {
+      latestDataRef.current = inertiaForm.data;
+    }
+  }, [inertiaForm.data]);
+  const setData = useCallback(
+    (keyOrData, value) => {
+      const latest = latestDataRef.current;
+      let next = keyOrData;
+      if (typeof keyOrData === "function") next = keyOrData(latest);
+      if (typeof keyOrData === "string") {
+        next = set(cloneDeep(latest), keyOrData, value);
+      }
+      if (next === latest) return;
+      if (next !== null && typeof next === "object") {
+        ownVersionsRef.current.add(next);
+      }
+      latestDataRef.current = next;
+      setFormData(next);
+    },
+    [setFormData],
+  );
+  const reset = useCallback(
+    (...fields) => {
+      resetForm(...fields);
+      // Hasil reset langsung menjadi acuan, tidak menunggu render berikutnya.
+      setFormData((current) => (latestDataRef.current = current));
+    },
+    [resetForm, setFormData],
+  );
+  const form = { ...inertiaForm, setData, reset };
   const dataRef = useRef(form.data);
   const initialDataRef = useRef(initialData);
   initialDataRef.current = initialData;
@@ -391,6 +430,7 @@ export const useDraftForm = (
       if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
+      setFormData(latestDataRef.current);
       submitForm(method, url, getOptions(options));
     },
     get(url, options) {
@@ -402,18 +442,21 @@ export const useDraftForm = (
       if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
+      setFormData(latestDataRef.current);
       patchForm(url, getOptions(options));
     },
     post(url, options) {
       if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
+      setFormData(latestDataRef.current);
       postForm(url, getOptions(options));
     },
     put(url, options) {
       if (inFlightRef.current) return;
       skipSaveRef.current = true;
       setShowAlert(false);
+      setFormData(latestDataRef.current);
       putForm(url, getOptions(options));
     },
     delete(url, options) {
