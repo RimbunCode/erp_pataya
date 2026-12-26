@@ -4,6 +4,7 @@ namespace App\Services\Finances\Accounting;
 
 use App\Enums\PostingDocumentType;
 use App\Models\Finances\PurchaseInvoiceItem;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 
 /**
  * Nilai perolehan satu baris Purchase Invoice dalam mata uang dasar: sama dengan yang didebit jurnal faktur ke akun
@@ -20,8 +21,9 @@ final class PurchaseItemAcquisitionCost {
         $invoice = $item->purchaseInvoice;
         $amount  = (float) $item->amount;
 
-        // Bentuk jurnal faktur itu sendiri yang menentukan bila sudah terbit; bila belum, tanggal cutover hari ini.
-        if ($invoice !== null && $this->taxSplit->isActiveForDocument(PostingDocumentType::PurchaseInvoice, now(), $invoice->getMorphClass(), (string) $invoice->getKey())) {
+        // Bentuk jurnal faktur itu sendiri yang menentukan bila sudah terbit; bila belum, tanggal pembukuan jurnalnya.
+        $bookingDate = app(FiscalPeriodService::class)->bookingDate($invoice?->date ?? now());
+        if ($invoice !== null && $this->taxSplit->isActiveForDocument(PostingDocumentType::PurchaseInvoice, $bookingDate, $invoice->getMorphClass(), (string) $invoice->getKey())) {
             foreach ($this->taxComponents->build([$item], true, $this->taxSplit->companyIsPkp()) as $component) {
                 $amount -= $component->isSplittable(true) ? $component->amount : 0.0;
             }

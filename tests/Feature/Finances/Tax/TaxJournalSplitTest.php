@@ -343,11 +343,20 @@ class TaxJournalSplitTest extends TestCase {
         $this->assertEqualsWithDelta(13_320_000, $cost($before), 0.01, 'Mengikuti jurnal faktur yang sudah terbit, bukan tanggal hari ini.');
 
         foreach ([[$creditable, 12_000_000], [$notCreditable, 13_320_000]] as [$tax, $expected]) {
-            $invoice = $this->purchaseInvoice([['tax' => $tax, 'rate' => 12_000_000]]);
+            $invoice = $this->purchaseInvoice([['tax' => $tax, 'rate' => 12_000_000]], ['date' => now()]);
             $this->assertEqualsWithDelta($expected, $cost($invoice), 0.01);
             $this->postPurchase($invoice);
             $this->assertEqualsWithDelta($cost($invoice), $this->journalOf($invoice->id)['D:' . $this->expense->id], 0.01);
         }
+    }
+
+    public function test_unposted_invoice_dated_before_the_cutover_keeps_tax_in_the_acquisition_cost(): void {
+        app(SettingsService::class)->updateInternal(FinanceSetting::class, ['company_is_pkp' => true]);
+        $invoice = $this->purchaseInvoice([['tax' => $this->ppn(), 'rate' => 12_000_000]]);
+        $invoice->forceFill(['date' => now()->subDays(3)])->saveQuietly();
+        $this->setCutover(now()->subDay()->toDateString());
+
+        $this->assertEqualsWithDelta(13_320_000, app(PurchaseItemAcquisitionCost::class)->of($invoice->items()->firstOrFail()), 0.01);
     }
 
     public function test_before_the_cutover_the_legacy_form_is_kept(): void {
