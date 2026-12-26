@@ -39,6 +39,7 @@ return [
         'withholding_amount'            => 'Tax Withheld',
         'taxes'                         => 'Taxes',
         'taxes.placeholder'             => 'Select taxes',
+        'acquisition_cost'              => 'Acquisition Cost',
         'tax_names'                     => 'Tax Names',
         'tax_rates'                     => 'Tax Rates (per tax)',
         'total'                         => 'Total Amount',

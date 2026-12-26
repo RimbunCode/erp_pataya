@@ -11,6 +11,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\AssetService;
 use App\Services\Finances\Accounting\DocumentFxScaler;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 
@@ -98,7 +99,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'allow_bulk_quantity'      => true,
             'purchase_date'            => $invoice?->posting_date,
             'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoice),
-            'gross_purchase_amount'    => $invoiceItem->toBaseAmount($invoiceItem->amount, $invoice),
+            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
             'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
             'purchase_invoice_item_id' => $invoiceItem->id,
         ]);
@@ -131,7 +132,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
             'purchase_invoice_item_id' => $invoiceItem->id,
             'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount),
-            'gross_purchase_amount'    => $invoiceItem->toBaseAmount($invoiceItem->amount),
+            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
         ]);
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceiptOffPoItem;
 use App\Services\Finances\Accounting\DocumentFxScaler;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use App\Traits\ComputesLegacyInvoiceItemAmounts;
 use App\Traits\ExposesInvoiceItemTaxes;
 use App\Traits\GuardsInvoiceChildLookup;
@@ -148,6 +149,16 @@ class PurchaseInvoiceItem extends Model {
             'linkable'   => true,
             'visibleFor' => self::PRICE_VISIBILITY,
         ],
+        'acquisition_cost' => [
+            'type'        => 'currency',
+            'show'        => false,
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'dependsOn'   => ['amount'],
+            'linkable'    => true,
+            'visibleFor'  => self::PRICE_VISIBILITY,
+        ],
         'targetWarehouse' => [
             'type'  => 'relation',
             'show'  => false,
@@ -275,6 +286,16 @@ class PurchaseInvoiceItem extends Model {
         $fx = $invoice === null ? null : DocumentFxScaler::fromDocument($invoice);
 
         return $fx === null ? $amount : $fx->base($amount);
+    }
+
+    /**
+     * Nilai perolehan aset dari baris ini (`PurchaseItemAcquisitionCost`), untuk isian form Asset. Barisnya dibaca ulang utuh:
+     * pencarian hanya memuat sebagian kolom baris dan fakturnya, sehingga kurs dan pajaknya bisa kosong.
+     */
+    public function getAcquisitionCostAttribute(): ?float {
+        $item = $this->exists ? static::query()->withoutGlobalScopes()->with('purchaseInvoice')->find($this->getKey()) : null;
+
+        return $item === null ? null : app(PurchaseItemAcquisitionCost::class)->of($item);
     }
 
     public function returnAgainstItem() {

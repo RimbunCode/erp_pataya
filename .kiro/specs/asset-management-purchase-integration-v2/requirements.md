@@ -62,7 +62,7 @@ Asumsi itu tidak selalu berlaku: user yang perannya hanya punya akses ke modul A
 #### Acceptance Criteria
 
 1. WHEN Link Receipt terisi, THE system SHALL mengisi otomatis dan mengunci (read-only): `asset_quantity` (dari `quantity` baris), `purchase_date` (dari `purchaseReceipt.received_date`).
-2. WHEN Link Invoice terisi, THE system SHALL mengisi otomatis dan mengunci (read-only): `net_purchase_amount`/`gross_purchase_amount` (dari `rate`/`amount` baris `PurchaseInvoiceItem`, yang punya field `rate` sendiri — TIDAK perlu fallback ke `purchaseOrderItem` seperti pada Receipt). PPN yang dapat dikreditkan tidak ikut dihitung (diubah 26 Desember 2026, keputusan 2; kode belum diubah).
+2. WHEN Link Invoice terisi, THE system SHALL mengisi otomatis dan mengunci (read-only): `net_purchase_amount`/`gross_purchase_amount` (dari `rate`/`amount` baris `PurchaseInvoiceItem`, yang punya field `rate` sendiri — TIDAK perlu fallback ke `purchaseOrderItem` seperti pada Receipt). PPN yang dibukukan ke PPN Masukan (dapat dikreditkan dan dipisah oleh jurnal faktur) tidak ikut dihitung, sehingga nilai perolehan sama dengan debit akun barang pada jurnal faktur; PPN yang tertanam di jurnal (tidak dapat dikreditkan, atau faktur sebelum pemisahan pajak) tetap ikut (diubah 26 Desember 2026, keputusan 2).
 3. WHEN Link Receipt terisi TAPI Link Invoice belum, THE `net_purchase_amount`/`gross_purchase_amount` SHALL tetap editable manual (default `0`) sampai Link Invoice diisi — TIDAK memaksa isi rate dari `purchaseOrderItem` sebagai pengganti (berbeda dari `CreateAssetFromPurchase::createFromReceipt()` yang memang begitu untuk kasus otomatis; di jalur manual, harga final ditunggu dari Invoice, bukan diperkirakan dari PO).
 4. WHEN Link Invoice terisi TAPI Link Receipt belum, THE `asset_quantity` SHALL tetap editable manual sampai Link Receipt diisi.
 5. WHEN Link Receipt DAN Link Invoice keduanya terisi DAN `purchase_date` tersedia dari keduanya, THE system SHALL mengutamakan `purchase_date` dari Receipt (tanggal barang diterima secara fisik lebih relevan untuk pencatatan Asset dibanding tanggal invoice).
@@ -124,4 +124,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 2 | PPN yang dapat dikreditkan tidak masuk nilai perolehan aset dan tidak disusutkan (Requirement 4.2 diubah). | PPN itu sudah dibukukan ke akun PPN Masukan, jadi register aset lebih besar daripada buku besar | PUR-4, GAPC-A2 | Kode belum diubah |
+| 2 | PPN yang dapat dikreditkan tidak masuk nilai perolehan aset dan tidak disusutkan (Requirement 3.2 diubah; jalur otomatis dari faktur memakai nilai yang sama). | PPN itu sudah dibukukan ke akun PPN Masukan, jadi register aset lebih besar daripada buku besar | PUR-4, GAPC-A2 | Selesai 26 Desember 2026 |
