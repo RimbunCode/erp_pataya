@@ -49,7 +49,7 @@ function toResult(lines, basicAmounts, taxAmounts) {
  * dari basic_amount yang sudah dikurangi diskon (bukan lump-sum dari total akhir).
  * @param {Array<{basic_amount: number, tax_rate: number, dpp_factor?: number, additive?: boolean, taxes?: Array<{rate: number, dpp_factor?: number|null, additive?: boolean}>}>} lines
  *        `taxes` (opsional, pajak majemuk per item) menggantikan `tax_rate`/`dpp_factor`/`additive`: pajak awal baris =
- *        Σ pajak penambah, reduksi grand_total memakai Σ tarif penambah (sama dengan backend). Tanpa `taxes`, bentuk
+ *        Σ pajak penambah, reduksi grand_total memakai Σ tarif efektif penambah (tarif x faktor DPP; sama dengan backend). Tanpa `taxes`, bentuk
  *        satu pajak lama dipakai apa adanya -- hasil identik dengan sebelumnya.
  *        `dpp_factor` (opsional, dari versi aturan pajak baris) menimpa `dppFactor` untuk baris itu; `additive`
  *        false (pajak withholding) = pajak baris tidak menambah total sehingga tidak ikut basis grand_total
@@ -99,15 +99,6 @@ export function allocateDiscount(
 
     return total;
   };
-  const addedRate = (line) => {
-    let total = 0;
-    taxesOf(line).forEach((tax) => {
-      total += (tax.additive ?? true) ? Number(tax.rate) : 0;
-    });
-
-    return total;
-  };
-
   const preTax = lines.map((line) => taxOf(line.basic_amount, line));
 
   if (discountOn !== BASIS_NET_TOTAL && discountOn !== BASIS_GRAND_TOTAL) {
@@ -142,7 +133,8 @@ export function allocateDiscount(
     const gross = line.basic_amount + preTax[i];
     const share = sumGross > 0 ? gross / sumGross : 0;
     const allocated = discountValue * share;
-    const reduction = allocated / (1 + addedRate(line) / 100);
+    // Tarif efektif baris = pajak penambah atas satu rupiah dasar (tarif x faktor DPP).
+    const reduction = allocated / (1 + taxOf(1, line));
     return Math.max(0, line.basic_amount - reduction);
   });
 

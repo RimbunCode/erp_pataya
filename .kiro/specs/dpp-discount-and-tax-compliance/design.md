@@ -54,7 +54,7 @@ class DocumentDiscountCalculator {
         // 3. Basis Total Keseluruhan: basis = sum(basic_amount + tax_amount_pra_diskon);
         //    gross_i = basic_amount_i + tax_amount_pra_diskon_i
         //    alokasi_i = D * (gross_i / basis)
-        //    reduksi_basic_i = alokasi_i / (1 + tax_rate_i * faktor_dpp_i / 100) (diubah 26 Desember 2026, keputusan 9; kode belum diubah)
+        //    reduksi_basic_i = alokasi_i / (1 + tax_rate_i * faktor_dpp_i / 100) (diubah 26 Desember 2026, keputusan 9)
         //    new_basic_i = basic_amount_i - reduksi_basic_i
         // 4. tax_amount_i = new_basic_i * tax_rate_i / 100
         // 5. Rounding: bulatkan tiap baris ke 2 desimal (atau minor unit currency dokumen),
