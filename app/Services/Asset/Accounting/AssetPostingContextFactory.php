@@ -59,7 +59,9 @@ final class AssetPostingContextFactory {
      */
     public function scrap(Asset $asset, AssetCategoryAccount $accounts, float $writeOffAmount, CarbonInterface $transactionDate): PostingContext {
         $quantity    = (float) $asset->asset_quantity;
-        $share       = $quantity > 0 ? max(0.0, 1 - (float) $asset->sold_quantity / $quantity) : 1.0;
+        // Terjual = lewat Delivery Note (`sold_quantity`) atau jurnal pelepasan Sales Invoice tanpa Delivery Note.
+        $sold        = max((float) $asset->sold_quantity, $asset->postedDisposalQuantity());
+        $share       = $quantity > 0 ? max(0.0, 1 - $sold / $quantity) : 1.0;
         $cost        = round((float) $asset->total_asset_cost * $share, 2);
         $accumulated = round($cost - $writeOffAmount * $share, 2);
 

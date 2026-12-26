@@ -8,6 +8,7 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\PostingProfile;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsAssetFixtures;
@@ -79,6 +80,17 @@ class AssetScrapPostingTest extends TestCase {
         $rows = $this->ledgerOf($asset->fresh());
         $this->assertEqualsWithDelta(750, $rows->where('account_id', $fixed->id)->sum('credit'), 0.01);
         $this->assertEqualsWithDelta(750, $rows->where('account_id', $loss->id)->sum('debit'), 0.01);
+    }
+
+    /** Sales Invoice tanpa Delivery Note tidak menambah `sold_quantity`; jurnal pelepasannya tetap dihitung. */
+    public function test_scrap_excludes_the_quantity_of_a_posted_disposal_without_a_delivery_note(): void {
+        ['asset' => $asset, 'fixed' => $fixed] = $this->makeAssetWithAccounts(['is_depreciable' => true, 'allow_bulk_quantity' => true, 'asset_quantity' => 4]);
+        $line = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => 'posted']);
+
+        $asset->fresh()->scrap();
+
+        $this->assertEqualsWithDelta(750, $this->ledgerOf($asset->fresh())->where('account_id', $fixed->id)->sum('credit'), 0.01);
     }
 
     public function test_non_depreciable_asset_scrap_posts_nothing(): void {

@@ -413,21 +413,24 @@ class Asset extends Model {
     }
 
     /**
-     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted` mencapai seluruh qty aset.
+     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`.
      * Baris yang dibatalkan/retur berstatus `skipped` sehingga tidak dihitung.
      */
-    public function hasFullyPostedDisposal(): bool {
+    public function postedDisposalQuantity(): float {
         $postedLineIds = GlPostingStatus::query()
             ->where('referenceable_type', SalesInvoiceItem::class)
             ->where('status', FormStatus::POSTED->value)
             ->select('referenceable_id');
 
-        $postedQuantity = (float) SalesInvoiceItem::query()
+        return (float) SalesInvoiceItem::query()
             ->where('asset_id', $this->getKey())
             ->whereIn('id', $postedLineIds)
             ->sum('quantity');
+    }
 
-        return (float) $this->asset_quantity > 0 && round($postedQuantity, 6) >= round((float) $this->asset_quantity, 6);
+    /** Qty pada jurnal pelepasan yang sudah `posted` mencapai seluruh qty aset. */
+    public function hasFullyPostedDisposal(): bool {
+        return (float) $this->asset_quantity > 0 && round($this->postedDisposalQuantity(), 6) >= round((float) $this->asset_quantity, 6);
     }
 
     public function sell(): void {
