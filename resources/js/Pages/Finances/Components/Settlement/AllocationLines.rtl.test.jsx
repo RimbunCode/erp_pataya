@@ -65,6 +65,20 @@ describe("AllocationLines", () => {
     ]);
   });
 
+  it("ketikan sesudah isian sempat dilewati Tab tetap tersimpan", async () => {
+    const user = setup();
+    const input = screen.getByLabelText(AMOUNT);
+
+    await user.click(input);
+    await user.tab();
+    await user.click(input);
+    await user.keyboard("5");
+    await user.tab();
+
+    expect(input).toHaveValue("5.00");
+    expect(lines[0]?.amount).toBe("5");
+  });
+
   it("tombol isi memakai sisa dari server apa adanya", async () => {
     const user = setup();
 

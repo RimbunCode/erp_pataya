@@ -41,14 +41,14 @@ function AmountInput({ amount, onAmount, ...props }) {
       value={
         amount === null || amount === undefined ? undefined : Number(amount)
       }
+      onFocus={() => {
+        leaving.current = false;
+      }}
       onBlurCapture={() => {
         leaving.current = true;
       }}
       onValueChange={(_float, values) => {
-        if (leaving.current) {
-          leaving.current = false;
-          return;
-        }
+        if (leaving.current) return;
         onAmount(toRequestAmount(values.value));
       }}
     />
