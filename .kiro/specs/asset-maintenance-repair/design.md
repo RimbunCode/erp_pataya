@@ -313,7 +313,7 @@ Constraint penting: `asset_services.asset_id` XOR `asset_service_activities.asse
 | `complete()` dipanggil saat masih ada `is_done=false` | `LogicException`, pesan `asset/service.checklist_not_complete` |
 | `submit()` type=repair, Asset dalam status terminal (scrapped/sold/dst) | `LogicException`, pesan `asset/service.asset_status_terminal` (reuse pola pesan Spec 5's Requirement 4.4) |
 | Activity Log diakses sebelum AssetService approved | 403/validasi FE — tab disabled, BE juga reject create AssetServiceActivity kalau status belum sesuai (defense in depth) |
-| AssetMaintenanceTask diakses lewat route langsung (bukan nested) | Tidak ada route terdaftar — 404 by design (tidak pakai `resourceDetail`) |
+| AssetMaintenanceTask diakses lewat route langsung (bukan nested) | Tidak ada halaman sendiri (tidak pakai `resourceDetail`); satu-satunya route, `assetMaintenanceTasks.show`, mengalihkan ke AssetMaintenance induknya (Requirement 3.2, GAPC-A11, 25 Desember 2026) |
 | `generateForTask()` gagal di tengah (mis. validasi AssetService gagal) | Seluruh `complete()` dalam 1 `DB::transaction()` — rollback total, AssetMaintenanceTask TIDAK ter-update sebagian |
 
 ## Testing Strategy

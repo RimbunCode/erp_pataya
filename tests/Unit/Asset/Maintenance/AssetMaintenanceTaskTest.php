@@ -41,8 +41,9 @@ class AssetMaintenanceTaskTest extends TestCase {
     }
 
     #[Test]
-    public function no_route_registered_for_asset_maintenance_task(): void {
+    public function asset_maintenance_task_has_no_index_route_and_show_only_redirects(): void {
         $this->assertFalse(Route::has('assetMaintenanceTasks.index'));
-        $this->assertFalse(Route::has('assetMaintenanceTasks.show'));
+        $this->assertSame(['GET', 'HEAD'], Route::getRoutes()->getByName('assetMaintenanceTasks.show')?->methods());
+        $this->assertCount(1, \array_filter(\array_keys(Route::getRoutes()->getRoutesByName()), fn (string $name) => \str_starts_with($name, 'assetMaintenanceTasks.')));
     }
 }
