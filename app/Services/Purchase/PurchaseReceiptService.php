@@ -530,13 +530,17 @@ class PurchaseReceiptService implements SubmitableService {
                     $budget -= $allocateQty;
                 }
 
-                // Sisa qty over-receipt → SLE pending
+                // Sisa yang melebihi faktur: baris PO dinilai dan dijurnal dengan harga PO (keputusan pemilik produk
+                // 26 Desember 2026, no. 30). Kelebihan barang pengganti dan baris berdiri sendiri tidak punya harga PO: tetap pending.
                 if ($remainingQty > 0) {
+                    $rate     = $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0));
+                    $valuated = $poItem !== null;
+
                     // 1. Update Stock queue dulu
                     $queue[] = [
-                        'rate'            => $this->baseRate($purchaseOrder, (float) ($valuationItem?->rate ?? 0)),
+                        'rate'            => $rate,
                         'quantity'        => $remainingQty,
-                        'is_valuated'     => false,
+                        'is_valuated'     => $valuated,
                         'sle_id'          => null,
                         'receipt_item_id' => $item->id,
                     ];
@@ -554,19 +558,24 @@ class PurchaseReceiptService implements SubmitableService {
                         'conversion_factor'          => $defaultConvertionFactor,
                         'quantity_change'            => $remainingQty,
                         'quantity_after_transaction' => $stock->actual_quantity,
-                        'valuation_rate'             => 0,
+                        'valuation_rate'             => $valuated ? $rate : 0,
                         'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stock->stock_queue)),
-                        'change_in_stock_value'      => 0,
+                        'change_in_stock_value'      => $valuated ? $rate * $remainingQty : 0,
                         'stock_queue'                => $stock->stock_queue,
                         'referenceable_type'         => PurchaseReceipt::class,
                         'referenceable_id'           => $purchaseReceipt->id,
-                        'is_valuated'                => false,
+                        'is_valuated'                => $valuated,
                         'transaction_date'           => $purchaseReceipt->date ?? now(),
                     ]);
 
                     // 3. Patch queue entry terakhir dengan sle_id
                     $queue[array_key_last($queue)]['sle_id'] = $sle->id;
                     $stock->update(['stock_queue' => $queue]);
+
+                    if ($valuated) {
+                        $totalRatesForGL += $rate * $remainingQty;
+                        $lineAmountsForGL[$item->id] = ($lineAmountsForGL[$item->id] ?? 0) + $rate * $remainingQty;
+                    }
                 }
 
                 $this->recordFulfilment($item, $poItem, $replacedItem, $stock, $quantity, $purchaseOrder);

@@ -832,6 +832,9 @@ class PurchaseInvoiceService implements SubmitableService {
                 'item_id'      => $poItem->item_id,
                 'warehouse_id' => $poItem->target_warehouse_id,
                 'item_unit_id' => $poItem->item_unit_id,
+                // Hanya tagihan yang belum diterima: barang yang sudah dinilai harga PO saat diterima (keputusan 26 Desember
+                // 2026, no. 30) tidak masuk kartu stok lagi.
+                'max' => max(0.0, (float) $poItem->fresh()->billed_quantity - (float) $poItem->fresh()->received_quantity),
             ],
         );
     }
@@ -844,7 +847,7 @@ class PurchaseInvoiceService implements SubmitableService {
      * non-null -> sisa qty over-bill menjadi SLE pending baru yang menunjuk invoice.
      *
      * @param  Collection<int, StockLedgerEntry>  $pendingSLEs
-     * @param  array{item_id: string, warehouse_id: string|null, item_unit_id: string|null}|null  $overBill
+     * @param  array{item_id: string, warehouse_id: string|null, item_unit_id: string|null, max?: float}|null  $overBill
      */
     private function valuePendingSLEs(Collection $pendingSLEs, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, callable $eligibleFor, ?array $overBill): float {
         $eligibleLeft = [];
@@ -958,6 +961,8 @@ class PurchaseInvoiceService implements SubmitableService {
                 $eligibleLeft[$eligibleKey] = $eligible - $allocateQty;
             }
         }
+
+        $remainingQty = min($remainingQty, $overBill['max'] ?? $remainingQty);
 
         // Sisa qty over-bill: SLE baru tanpa valuasi (pending)
         if ($remainingQty > 0 && $overBill !== null) {

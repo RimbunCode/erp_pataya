@@ -246,6 +246,37 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
         $this->assertFalse($entry['is_valuated']);
     }
 
+    /** Keputusan pemilik produk 26 Desember 2026, no. 30. */
+    #[Test]
+    public function received_quantity_above_the_invoice_is_valued_at_the_po_rate_and_not_booked_again_by_a_later_invoice(): void {
+        $this->seedXIncoming(10);
+        $this->seedApprovedInvoiceForX(10, 1500);
+        $receipt = $this->makeReceipt();
+        $row     = $this->makeRow($receipt, [
+            'purchase_order_item_id' => $this->xItem->id,
+            'item_id'                => $this->xVariant->id,
+            'item_unit_id'           => $this->xUnit->id,
+            'quantity'               => 12,
+        ]);
+
+        $this->service->onApproved($receipt);
+
+        $ledger = fn () => StockLedgerEntry::where('item_id', $this->xVariant->id)->orderBy('id')->get();
+        $this->assertSame([[10.0, 15000.0, true], [2.0, 2000.0, true]], $ledger()->map(fn ($sle) => [(float) $sle->quantity_change, (float) $sle->change_in_stock_value, $sle->is_valuated])->all());
+        $this->assertEquals(17000, $row->fresh()->gl_value, 'Jurnal penerimaan memuat kelebihannya.');
+        $stock = Stock::where('item_variant_id', $this->xVariant->id)->first();
+        $this->assertSame([true, true], array_column($stock->stock_queue, 'is_valuated'));
+
+        // Faktur susulan atas kelebihan itu: stok sudah bernilai, jadi tidak ada baris kartu stok maupun jurnal stok baru.
+        Account::query()->delete();
+        $this->approveInvoiceForX(2, 1100);
+
+        $this->assertCount(2, $ledger());
+        $this->assertEquals(12, $stock->fresh()->quantity);
+        $this->assertEquals(17000, $ledger()->sum('change_in_stock_value'));
+        Event::assertDispatched(PurchaseInvoiceGeneralLedgerPostingRequested::class, fn ($event) => (float) $event->totalStockGL === 0.0);
+    }
+
     #[Test]
     public function zero_receipt_tolerance_rechecks_source_limit_under_approval_lock(): void {
         PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 0]);

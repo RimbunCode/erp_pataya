@@ -17,7 +17,7 @@
 - [x] 8. ALUR-2: buat SLE split per rate invoice, `is_valuated=true`
 - [x] 9. ALUR-2: buat GL (Debit Stock Asset / Credit SRNB) dengan rate invoice
 - [x] 10. ALUR-2: update `allocated_qty` di InvoiceItem yang sudah dipakai
-- [ ] 11. Over-receipt (sisa qty tanpa invoice): SLE dinilai dengan harga PO, `is_valuated=true` (diubah 26 Desember 2026, keputusan 30; kode belum diubah). Kode sekarang: SLE qty-only, `is_valuated=false`.
+- [x] 11. Over-receipt baris PO (sisa qty tanpa invoice): SLE dan jurnal penerimaan dinilai dengan harga PO, `is_valuated=true` (diubah 26 Desember 2026, keputusan 30). Kelebihan barang pengganti dan baris berdiri sendiri tetap pending (spec `purchase-receipt-off-po-items`).
 - [x] 12. Update `received_quantity` di PO item setelah proses
 - [x] 13. Update status PO
 
