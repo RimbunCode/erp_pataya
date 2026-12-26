@@ -49,6 +49,7 @@ import {
   getCurrentTemplateFromEditor,
 } from "./utils/templateExportUtils";
 import { formatHandlebarTemplate } from "./utils/templateFormatUtils";
+import { Button } from "@/Components/ui/button";
 
 /**
  * Unwrap default export bertingkat dari module UMD/CJS seperti grapesjs-blocks-basic.
@@ -716,11 +717,13 @@ function PrintTemplate({
               </div>
             </div>
             <div className="relative hidden h-full min-h-0 lg:flex lg:items-stretch">
-              <button
+              <Button
+                variant={null}
+                size={null}
                 type="button"
                 aria-label="Resize sidebar"
                 onMouseDown={handleSidebarResizeStart}
-                className="group flex h-full w-3 cursor-col-resize touch-none items-center justify-center"
+                className="gap-0 rounded-none group flex h-full w-3 cursor-col-resize touch-none items-center justify-center"
               >
                 <span
                   className={`h-[calc(100%-12px)] w-px rounded-full transition-colors ${
@@ -729,7 +732,7 @@ function PrintTemplate({
                       : "bg-border group-hover:bg-primary/70"
                   }`}
                 />
-              </button>
+              </Button>
             </div>
             <div className="h-full min-h-0 w-full lg:pl-2">
               <WithEditor>

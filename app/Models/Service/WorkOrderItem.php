@@ -39,10 +39,26 @@ class WorkOrderItem extends Model {
             'show'  => true,
             'order' => 0,
         ],
+        // `linkable`: dibaca dialog Import Items; tanpa itu lookup membuang jumlahnya.
         'quantity' => [
-            'type'  => 'numeric',
-            'show'  => true,
-            'order' => 1,
+            'type'     => 'numeric',
+            'show'     => true,
+            'order'    => 1,
+            'linkable' => true,
+        ],
+        'required_quantity' => [
+            'type'     => 'numeric',
+            'show'     => false,
+            'linkable' => true,
+        ],
+        'remaining_quantity' => [
+            'type'     => 'numeric',
+            'show'     => false,
+            'linkable' => true,
+        ],
+        'description' => [
+            'show'     => false,
+            'linkable' => true,
         ],
         'unit' => [
             'type'  => 'relation',

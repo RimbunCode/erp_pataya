@@ -474,3 +474,36 @@ navigasi, sama seperti modul lain.
    `DeskSeeder` yang sudah ada.
 4. IF pengguna tidak berizin mengakses satu pun laporan THEN sistem SHALL TIDAK
    menampilkan grup menu Laporan sama sekali.
+5. WHEN menu laporan dirender THEN sistem SHALL menampilkan setiap laporan di desk
+   Core dan di desk yang sesuai ranahnya, dengan desk ranah itu sebagai desk
+   default (`primary_desk_id`). Desk default laporan dipakai bila desk yang sedang
+   aktif dan desk bawaan milik pengguna (`users.default_desk_id`) sama-sama tidak
+   memuat laporan tersebut; pengguna yang sedang di desk Core tetap di Core.
+
+   | Laporan | Desk default | Tampil juga di |
+   |---|---|---|
+   | Stock Balance, Stock Mutation | Inventory | Core |
+   | Sales Report | Sales | Core |
+   | Purchase Report | Purchase | Core |
+   | Sales Invoice Report, Receivable Aging, Customer Statement | Finances | Sales, Core |
+   | Purchase Invoice Report, Payable Aging, Supplier Statement | Finances | Purchase, Core |
+   | Work Order Monitoring, Sparepart Usage, Team Member | Service | Asset, Core |
+   | Trial Balance, General Ledger, Income Statement, Balance Sheet, Cash Flow, Tax Summary | Finances | Core |
+
+   Kriteria ini diminta pemilik produk pada 25 Desember 2026, supaya laporan
+   ditemukan di desk tempat pengguna bekerja; sebelumnya semua laporan hanya ada
+   di desk Core. Pembagian per laporan ditentukan implementer menurut desk yang
+   memuat menu dokumen sumbernya. Database yang sudah berisi menu diperbarui oleh
+   migration `2026_12_25_100000_add_reports_to_domain_desks`, karena `DeskSeeder`
+   tidak mengubah menu yang sudah ada. Laporan yang sudah dihapus atau dilepas
+   admin dari desk Core tidak dipasang lagi.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 3 | Batas hari pada laporan memakai zona waktu perusahaan, bukan UTC. | Dokumen dini hari masuk ke hari yang salah | STK-60, REP-A4, GAPA-106 | Kode belum diubah |
+| 6 | Laporan invoice menampilkan PPN dan DPP faktur dengan tanda "belum dicatat" selama Faktur Pajaknya belum dicatat. | Angka 0 menyesatkan (Requirement 3.5) | SAL-U9, PUR-16 | Kode belum diubah |
+| 39 | Sparepart Usage tidak memuat servis draf dan batal; CSV Purchase Invoice memuat kolom status; kode Purchase Invoice tampil bila nomor faktur pemasok kosong. | Sama dengan laporan lain | STK-69, W7-B3, W5D-16 | Kode belum diubah |

@@ -36,10 +36,17 @@ class PurchaseRequestItem extends Model {
             'show'  => true,
             'order' => 0,
         ],
+        // `linkable`: dibaca dialog Import Items; tanpa itu lookup membuang jumlahnya.
         'quantity' => [
-            'type'  => 'numeric',
-            'show'  => true,
-            'order' => 1,
+            'type'     => 'numeric',
+            'show'     => true,
+            'order'    => 1,
+            'linkable' => true,
+        ],
+        'unordered_quantity' => [
+            'type'     => 'numeric',
+            'show'     => false,
+            'linkable' => true,
         ],
         'unit' => [
             'type'  => 'relation',
@@ -52,8 +59,9 @@ class PurchaseRequestItem extends Model {
             'order' => 3,
         ],
         'description' => [
-            'show'  => false,
-            'order' => 4,
+            'show'     => false,
+            'order'    => 4,
+            'linkable' => true,
         ],
         'purchaseRequest' => [
             'ignore' => true,

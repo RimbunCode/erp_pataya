@@ -15,7 +15,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 - **Depreciation Schedule**: rangkaian baris (`AssetDepreciationSchedule`) yang merepresentasikan proyeksi jumlah depresiasi per periode ke depan untuk 1 Asset, digenerate sekali saat Asset disetujui.
 - **Posting**: proses membuat pasangan entri `GeneralLedger` (debit + credit) yang saling seimbang untuk 1 transaksi akuntansi.
-- **Write-off**: jurnal penghapusan sisa nilai buku Asset (Accumulated Depreciation vs Fixed Asset account) saat Asset di-scrap sebelum masa depresiasi selesai.
+- **Write-off**: jurnal penghapusan harga perolehan Asset (Accumulated Depreciation dan rugi pelepasan vs Fixed Asset account) saat Asset di-scrap sebelum masa depresiasi selesai.
 - **Nilai buku (book value)**: `total_asset_cost - accumulated_depreciation_amount` pada suatu titik waktu.
 - **Salvage value**: `expected_value_after_useful_life` — nilai sisa minimum yang tidak boleh dilewati oleh akumulasi depresiasi.
 - **AssetCategoryAccount**: child table `AssetCategory` (sudah ada dari Spec 1) yang menyimpan akun GL per branch, termasuk `accumulated_depreciation_account_id` dan `depreciation_expense_account_id`.
@@ -70,10 +70,10 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 #### Acceptance Criteria
 
 1. WHEN `Asset::scrap()` dipanggil AND terdapat baris `AssetDepreciationSchedule` dengan `posted = false`, THE system SHALL membatalkan (menghapus atau menandai canceled) seluruh baris tersebut.
-2. WHEN `Asset::scrap()` dipanggil AND `is_depreciable === true` AND sisa nilai buku > 0, THE system SHALL memposting 1 pasang jurnal write-off (debit `accumulatedDepreciationAccount` sisa, credit `fixedAssetAccount`) sebesar sisa nilai buku.
+2. WHEN `Asset::scrap()` dipanggil AND `is_depreciable === true` AND sisa nilai buku > 0, THE system SHALL memposting 1 jurnal write-off: debit `accumulatedDepreciationAccount` sebesar akumulasi penyusutan, debit `gainLossDisposalAccount` sebesar sisa nilai buku, credit `fixedAssetAccount` sebesar harga perolehan; untuk aset yang sebagian sudah terjual, ketiganya dihitung menurut porsi yang belum terjual (diubah 26 Desember 2026, keputusan 11). Qty terjual = nilai terbesar antara `sold_quantity` (Delivery Note) dan qty baris Sales Invoice yang jurnal pelepasannya sudah `posted` (temuan review, 26 Desember 2026).
 3. THE system SHALL menyimpan referensi jurnal write-off ke `Asset.journal_entry_for_scrap_id`.
 4. IF `is_depreciable === false` ATAU sisa nilai buku = 0, THEN THE system SHALL TIDAK memposting jurnal write-off apapun.
-5. IF akun kategori untuk cabang Asset belum lengkap (scrap: akun aset tetap dan akumulasi penyusutan, hanya bila jurnal write-off akan dibuat; Value Adjustment dengan selisih bukan nol: akun aset tetap, saat submit dan saat approve), THEN THE system SHALL menolak aksi sebelum status berubah dengan pesan validasi yang menyebut kategori dan cabang (23 Desember 2026, temuan QA V-08). Penyusutan terjadwal tetap mengikuti Requirement 3.4.
+5. IF akun kategori untuk cabang Asset belum lengkap (scrap: akun aset tetap, akumulasi penyusutan, dan laba rugi pelepasan, hanya bila jurnal write-off akan dibuat; Value Adjustment dengan selisih bukan nol: akun aset tetap, saat submit dan saat approve), THEN THE system SHALL menolak aksi sebelum status berubah dengan pesan validasi yang menyebut kategori dan cabang (23 Desember 2026, temuan QA V-08). Penyusutan terjadwal tetap mengikuti Requirement 3.4.
 
 ### Requirement 5: Asset Value Adjustment (Revaluasi Manual)
 
@@ -83,7 +83,9 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 1. THE system SHALL menyediakan model `AssetValueAdjustment` submittable dengan field: `asset_id`, `date`, `current_asset_value` (read-only, snapshot saat draft dibuat), `new_asset_value`, `difference_amount` (computed = `new_asset_value - current_asset_value`), `difference_account_id`, `journal_entry_id` (read-only), `branch_id`.
 2. WHEN `AssetValueAdjustment.submit()` dipanggil, THE system SHALL memposting 1 pasang jurnal (`difference_amount` antara `difference_account_id` dan akun nilai Asset terkait) DAN mengisi `journal_entry_id`.
-3. WHEN `AssetValueAdjustment` berhasil submit, THE system SHALL memperbarui nilai buku Asset terkait sesuai `new_asset_value`.
+3. WHEN `AssetValueAdjustment` berhasil submit, THE system SHALL memperbarui nilai buku Asset terkait sesuai `new_asset_value` DAN menghitung ulang baris jadwal penyusutan yang belum diposting dari nilai buku itu (diubah 26 Desember 2026, keputusan 29).
+3a. WHEN `AssetValueAdjustment` yang sudah diposting dibatalkan, THE system SHALL mengurangi kembali `gross_purchase_amount` Asset sebesar `difference_amount` dalam transaksi yang sama dengan pembatalan jurnalnya, sekali saja; penyesuaian yang belum diposting tidak mengubah nilai Asset (temuan QA AST-8 dan W11A-3, disetujui pemilik produk 25 Desember 2026). Jadwal yang belum diposting dihitung ulang juga sesudah pembatalan.
+3b. THE hitung ulang jadwal (sesudah perbaikan dikapitalisasi, Value Adjustment diposting, atau dibatalkan) SHALL: tidak mengubah baris yang sudah diposting; memperbarui baris belum diposting di tempat dan menambah baris bila umur bertambah (`total_number_of_depreciations` + `increase_in_asset_life` bulan dibagi `frequency_of_depreciation`, sisa bulan diabaikan); memakai nilai buku dikurangi nilai sisa sebagai dasar (garis lurus: dibagi rata sisa periode, baris terakhir menampung pembulatan; saldo menurun ganda: nilai buku x 2 / umur total baru; written down value: nilai buku x tarif; manual: jumlah isian dipertahankan, baris tambahan 0). Aset yang dibuang, terjual habis, tidak menyusut, atau tidak punya baris belum diposting tidak diubah (26 Desember 2026, keputusan 23 dan 29, disetujui pemilik produk).
 4. THE system SHALL TIDAK mengizinkan field `gross_purchase_amount`/nilai buku Asset diubah langsung di luar jalur `AssetValueAdjustment` setelah Asset submitted (di luar scope validasi baru — dicatat sebagai referensi arsitektur, bukan constraint teknis baru di spec ini).
 
 ### Requirement 6: Non-Scope — Amend Asset
@@ -103,3 +105,13 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 1. THE system SHALL TIDAK menambahkan halaman Inertia baru untuk `AssetDepreciationSchedule` (read-only, cukup ditampilkan sebagai bagian relasi di `Asset/Assets/Show.jsx` jika diperlukan pada task implementasi).
 2. THE system SHALL menyediakan minimal 1 halaman Inertia untuk `AssetValueAdjustment` (Index + Form/Show) mengikuti pola submittable existing, KARENA ini dokumen yang dibuat manual oleh user (bukan hasil generate otomatis).
 3. THE rincian Asset SHALL menampilkan jadwal penyusutan baca-saja (tanggal, nilai, akumulasi, status posting; 23 Desember 2026, temuan QA T-ASSET-7). Aksi scrap dan jadwalkan perawatan SHALL meminta konfirmasi lebih dulu (temuan QA T-APPR-3, T-LIFE-1).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 11 | Write-off saat scrap membebankan sisa nilai buku ke akun rugi (Requirement 4.2 diubah). | Jurnal lama tidak mencatat rugi, padahal tujuan Requirement 4 tidak menyisakan nilai buku | AST-36 | Selesai 26 Desember 2026 |
+| 23 | Penambahan umur aset dan biaya perbaikan yang dikapitalisasi menghitung ulang jadwal penyusutan yang belum diposting. | Tersimpan di aset tetapi tidak berpengaruh | W5C-A11 | Selesai 26 Desember 2026 |
+| 29 | Asset Value Adjustment menghitung ulang sisa jadwal penyusutan dari nilai buku baru (Requirement 5.3 diubah). | Jadwal lama tidak lagi sama dengan nilai buku | W10A-8 | Selesai 26 Desember 2026 |

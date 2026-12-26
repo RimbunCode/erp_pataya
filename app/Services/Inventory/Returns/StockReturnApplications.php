@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
  * dengan efek yang benar-benar diterapkan saat persetujuan. Pembatalan retur membaca jejak ini dan membaliknya persis
  * (lihat `DeliveryNoteCancellation` dan `PurchaseReceiptCancellation`). Baris yang sudah dibalik ditandai `reversed_at`.
  *
+ * Persetujuan Stock Entry juga mencatat layer yang diambil dari gudang asal di sini (`StockEntryCancellation`), 26 Desember 2026.
+ *
  * Kolom: `stock_quantity` kuantitas stok (satuan stok) yang bergerak; `origin_quantity` tambahan `returned_quantity` baris
  * asal (satuan baris asal); `source_quantity` perubahan `delivered_quantity`/`received_quantity` baris order yang diterapkan;
  * `layers` layer FIFO yang dipindah; `effects` efek tambahan (mis. substitusi Purchase Receipt).

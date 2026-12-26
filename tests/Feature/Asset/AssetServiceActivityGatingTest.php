@@ -20,8 +20,10 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
+use App\Services\Asset\AssetServiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
@@ -267,5 +269,52 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->assertCount(1, $data, 'item non-stock TIDAK boleh muncul');
         $this->assertSame($stockVariant->id, $data[0]['item_variant_id']);
         $this->assertEqualsWithDelta(7.0, (float) $data[0]['ready_quantity'], 0.001);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 19 dan 37. */
+    public function test_a_completed_activity_completes_the_service_and_locks_its_activities(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_CONFIRMATION]]);
+        $send    = fn (string $method, string $uri, array $data) => $this->actingAs($user)->withSession($this->permissions())->json($method, $uri, $data);
+
+        $send('POST', route('assetServices.activities.store', $service), ['status' => 'completed', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Selesai'])->assertRedirect();
+
+        $this->assertNotNull($service->fresh()->completion_date);
+        $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
+
+        $activity = $service->activities()->sole();
+        $send('PUT', route('assetServices.activities.update', $activity), ['status' => 'in_progress', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Buka lagi'])->assertServerError();
+
+        $this->assertSame([FormStatus::COMPLETED], $service->fresh()->status);
+        $this->assertSame('Selesai', $activity->fresh()->description);
+    }
+
+    /** Keputusan 37: `completed` pada aktivitas yang bukan paling akhir gagal pada pemeriksaan dan tidak mengubah apa pun. */
+    public function test_completing_through_an_older_activity_is_rejected_and_rolled_back(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_CONFIRMATION]]);
+        $older   = $service->activities()->create(['status' => FormStatus::IN_PROGRESS, 'action_date' => now()->subDays(2), 'pic_id' => $user->id, 'description' => 'Lama']);
+        $service->activities()->create(['status' => FormStatus::WAITING, 'action_date' => now()->subDay(), 'pic_id' => $user->id, 'description' => 'Baru']);
+
+        $data = ['status' => 'completed', 'action_date' => now()->subDays(2)->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Beres'];
+        $this->actingAs($user)->withSession($this->permissions())
+            ->json('PUT', route('assetServices.activities.update', $older), $data)
+            ->assertUnprocessable();
+
+        // Tanpa validasi request, pemeriksaan complete() tetap menolak dan menggulung perubahan aktivitasnya.
+        try {
+            app(AssetServiceService::class)->saveActivity($service->fresh(), $data, $older->fresh());
+            $this->fail('Harus ditolak.');
+        } catch (LogicException) {
+        }
+
+        $this->assertSame(FormStatus::IN_PROGRESS, $older->fresh()->status);
+        $this->assertSame([FormStatus::WAITING], $service->fresh()->status);
+        $this->assertNull($service->fresh()->completion_date);
+        $this->assertSame([FormStatus::OUT_OF_ORDER], $asset->fresh()->status);
     }
 }

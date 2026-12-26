@@ -61,7 +61,7 @@ over-fetch columns they never use.
 #### Acceptance Criteria
 
 1. THE `LinkModel` SHALL menyediakan prop `fields` (array nama kolom) yang dikirim ke `/model`; default `[]` (hanya templateLink).
-2. THE `SelectModel` SHALL memakai ulang `from.columns`/`selects[].columns` yang SUDAH ADA sebagai daftar kolom yang diminta — TANPA prop baru.
+2. THE `SelectModel` SHALL memakai ulang `from.columns`/`selects[].columns` yang SUDAH ADA sebagai daftar kolom yang diminta. Kolom yang dibaca `onSelected` tetapi tidak ditampilkan di tabel SHALL diminta lewat `selects[].fields` (keputusan 25 Desember 2026, bagian dari perbaikan Import Items yang disetujui pemilik produk: semula "tanpa prop baru", tetapi tanpa kunci ini uraian baris hilang atau harus dipaksa tampil di tabel). `fields` tunduk pada aturan `linkable` dan `visibleFor` yang sama. Relasi balik ke dokumen induk pada tampilan per item juga disaring dengan aturan ini, dan master `belongsTo` yang sudah dihapus (soft delete) tetap dimuat agar baris lama tetap terbaca, tanpa melepas scope cabang.
 3. THE backend SHALL memperlakukan `fields` (LinkModel) dan `columns` (SelectModel) secara seragam sebagai "kolom diminta".
 4. THE kolom yang keluar SHALL = `templateLink` + (`requested` ∩ `linkable`) − (kolom `visibleFor` yang gagal izin).
 5. WHEN form tidak meminta sebuah kolom `linkable`, THE kolom itu SHALL TIDAK keluar (hemat over-fetch).

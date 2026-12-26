@@ -121,7 +121,8 @@ export default function Form() {
       purchase_invoice_id: val.purchase_invoice_id,
       purchase_invoice_item_id: val.id,
       net_purchase_amount: val.basic_amount,
-      gross_purchase_amount: val.amount,
+      // Dihitung server: PPN yang dibukukan ke PPN Masukan tidak ikut.
+      gross_purchase_amount: val.acquisition_cost,
       // Tanggal Receipt lebih relevan -- hanya pakai tanggal invoice kalau
       // belum ada dari Receipt (Requirement 3.5).
       purchase_date: prev.purchase_receipt_item
@@ -212,6 +213,7 @@ export default function Form() {
               onValueChange={handlePurchaseInvoiceItemChange}
               filters={purchaseLinkFilters}
               with={["item.item", "purchaseInvoice"]}
+              fields={["basic_amount", "acquisition_cost"]}
             />
           </FormInput>
           <FormInput

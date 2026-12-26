@@ -16,6 +16,14 @@ import { Textarea } from "@/Components/ui/textarea";
 import InputError from "@/Components/InputError";
 import { formatAmount } from "./formatAmount";
 import { replacementSerialWarnings } from "./replacementSerialWarnings";
+import DatetimePicker from "@/Components/DatetimePicker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const MODES = {
   record: { text: "record", withReason: false },
@@ -155,20 +163,23 @@ function DialogForm({ mode, url, data, onClose }) {
         <Label htmlFor="tax-invoice-code">
           {t("finances.taxInvoice.fields.transaction_code")}
         </Label>
-        <select
-          id="tax-invoice-code"
-          className="h-9 rounded-md border bg-background px-2 text-sm"
+        <Select
           value={form.data.tax_invoice_transaction_code}
-          onChange={(event) =>
-            form.setData("tax_invoice_transaction_code", event.target.value)
+          onValueChange={(value) =>
+            form.setData("tax_invoice_transaction_code", value)
           }
         >
-          {(data.transaction_codes ?? []).map((code) => (
-            <option key={code} value={code}>
-              {t(`finances.taxInvoice.transaction_code.options.${code}`)}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id="tax-invoice-code">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(data.transaction_codes ?? []).map((code) => (
+              <SelectItem key={code} value={code}>
+                {t(`finances.taxInvoice.transaction_code.options.${code}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <InputError message={form.errors.tax_invoice_transaction_code} />
       </div>
 
@@ -210,15 +221,15 @@ function DialogForm({ mode, url, data, onClose }) {
         <Label htmlFor="tax-invoice-date">
           {t("finances.taxInvoice.fields.date")}
         </Label>
-        <Input
+        <DatetimePicker
           id="tax-invoice-date"
           type="date"
           value={form.data.tax_invoice_date}
           min={mode === "input" ? undefined : minDate}
           max={data.max_date}
           required
-          onChange={(event) =>
-            form.setData("tax_invoice_date", event.target.value)
+          onValueChange={(value) =>
+            form.setData("tax_invoice_date", value ?? "")
           }
         />
         <InputError message={form.errors.tax_invoice_date} />

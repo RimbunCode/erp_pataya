@@ -96,6 +96,39 @@ describe("DatetimePicker", () => {
     expect(onValueChange).toHaveBeenCalledWith(null);
   });
 
+  it.each([
+    ["Tab", "{Tab}"],
+    ["Shift+Tab", "{Shift>}{Tab}{/Shift}"],
+  ])(
+    "%s menyimpan ketikan sekali dan menutup kalender",
+    async (_name, keys) => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      const Host = () => {
+        const [value, setValue] = useState(null);
+        return (
+          <DatetimePicker
+            type="date"
+            value={value}
+            onValueChange={(next) => {
+              onValueChange(next);
+              setValue(next);
+            }}
+          />
+        );
+      };
+      render(<Host />);
+
+      await user.click(screen.getByRole("textbox"));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      await user.keyboard(`01/01/2028${keys}`);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(onValueChange.mock.calls).toEqual([["2028-01-01"]]);
+    },
+  );
+
   it("input tidak valid (tidak match format apapun) tidak memanggil onValueChange", async () => {
     // delay: null -- setiap keystroke memicu re-parsing lewat puluhan format
     // date-fns x 3 locale; teks pendek + tanpa delay antar-karakter tetap

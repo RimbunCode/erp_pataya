@@ -54,13 +54,15 @@ function CommentBody({ activity }) {
         }}
       />
       {(clamped || expanded) && (
-        <button
+        <Button
+          variant={null}
+          size={null}
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="text-xs text-muted-foreground hover:text-foreground mt-0.5 underline underline-offset-2 cursor-pointer"
+          className="justify-start gap-0 font-normal whitespace-normal text-xs text-muted-foreground hover:text-foreground mt-0.5 underline underline-offset-2 cursor-pointer"
         >
           {expanded ? t("core.form.show_less") : t("core.form.show_more")}
-        </button>
+        </Button>
       )}
     </div>
   );

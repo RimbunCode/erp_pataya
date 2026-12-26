@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Asset;
 
-use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Asset\AssetServiceActivityRequest;
 use App\Http\Requests\Asset\AssetServiceRequest;
@@ -14,6 +13,7 @@ use App\Models\Inventory\Stock;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Core\BufferedAttachmentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use LogicException;
 
@@ -23,6 +23,7 @@ class AssetServiceController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, AssetService::class);
         $this->assetServiceService = app(AssetServiceService::class);
+        $this->service             = $this->assetServiceService;
     }
 
     public function index(Request $request) {
@@ -146,16 +147,10 @@ class AssetServiceController extends Controller {
     public function storeActivity(AssetServiceActivityRequest $request, AssetService $assetService) {
         $this->assertApproved($assetService);
 
-        // Requirement 9 AC9: activity tidak bisa ditambah lagi setelah
-        // AssetService mencapai COMPLETED (CREATE saja -- updateActivity()
-        // SENGAJA tidak kena guard ini, lihat requirements.md Req 9 AC9
-        // catatan cakupan).
-        if (in_array(FormStatus::COMPLETED, $assetService->status ?? [], true)) {
-            throw new LogicException(__('asset/service.activity_locked_after_completed'));
-        }
-
-        $activity = $assetService->activities()->create($request->validated());
-        BufferedAttachmentService::attach($activity, $request);
+        DB::transaction(function () use ($request, $assetService) {
+            $activity = $this->assetServiceService->saveActivity($assetService, $request->validated());
+            BufferedAttachmentService::attach($activity, $request);
+        });
 
         return back();
     }
@@ -163,7 +158,7 @@ class AssetServiceController extends Controller {
     public function updateActivity(AssetServiceActivityRequest $request, AssetServiceActivity $activity) {
         $this->assertApproved($activity->assetService);
 
-        $activity->update($request->validated());
+        $this->assetServiceService->saveActivity($activity->assetService, $request->validated(), $activity);
 
         return back();
     }

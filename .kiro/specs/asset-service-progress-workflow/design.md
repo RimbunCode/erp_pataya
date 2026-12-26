@@ -56,15 +56,15 @@ stateDiagram-v2
 1. User memicu perubahan activity lewat salah satu dari 3 jalur: (a) dialog Tambah Aktivitas biasa (`ActivityFormDialog`, `status` di-prefill dari activity dengan `action_date` terbesar), (b) Option "Hold" di dialog Confirm (`ActivityFormDialog` yang SAMA, `status` di-prefill `on_hold`), (c) tombol "Complete" (`ActivityFormDialog` yang SAMA, `status` di-prefill `completed`).
 2. Ketiganya POST/PUT ke endpoint YANG SUDAH ADA: `assetServices.activities.store`/`assetServices.activities.update` — TIDAK ada percabangan endpoint per opsi.
 3. `AssetServiceActivityRequest` validasi: `status` masuk rule `in:` 5 nilai baru; `description` SUDAH `required` (tidak berubah); **BARU (Requirement 9 AC8)** — `action_date` SHALL TIDAK boleh lebih awal dari `action_date` activity pertama (`oldest('id')`) milik AssetService yang sama, `withValidator()` custom rule.
-4. `AssetServiceController::storeActivity()` — guard `assertApproved()` diganti `hasPassedApproval()` (Requirement 8); **BARU (Requirement 9 AC9)** — tolak (`LogicException`) kalau `AssetService.status` SUDAH `COMPLETED` (activity tidak bisa ditambah lagi, CREATE saja — `updateActivity()` TIDAK kena guard ini, lihat catatan cakupan di `requirements.md` Req 9 AC9). Lolos guard → `$assetService->activities()->create()`/`$activity->update()` seperti biasa.
+4. `storeActivity()`/`updateActivity()` — guard `hasPassedApproval()` (Requirement 8), lalu `AssetServiceService::saveActivity()`: kunci aset lalu dokumen, tolak (`LogicException`) bila servis sudah `COMPLETED` atau `completion_date` terisi, untuk tambah MAUPUN ubah (diubah 26 Desember 2026, keputusan 19).
 5. `AssetServiceActivity::booted()` — hook `static::saved()` (create MAUPUN update — bukan cuma create): **recompute**, requery SEMUA activity milik parent, urut `action_date DESC, id DESC`, ambil yang PALING ATAS, `update()` `$activity->assetService` dengan `status = [$activityTerbesar->status]` (replace total). Ini SATU-SATUNYA tempat penulisan status di titik ini — controller TIDAK menulis status AssetService secara terpisah. BUKAN sekadar pakai `$activity->status` dari row yang barusan disimpan (desain awal, direvisi — lihat §5).
-6. (Khusus tombol "Complete", Requirement 7 AC3) SETELAH langkah 2-5 sukses (activity tersimpan, status AssetService sudah `completed` lewat langkah 5 — dengan syarat activity yang barusan disimpan itu MEMANG yang `action_date`-nya terbesar, biasanya `now()` jadi otomatis terbesar), FE kirim request KEDUA ke endpoint existing `assetServices.complete` — `AssetServiceService::complete()` jalan, gate `isFullyChecked()` (disederhanakan, lihat Komponen §4) dicek, `completion_date` diisi.
+6. Aktivitas berstatus `COMPLETED` dari dialog mana pun: `saveActivity()` memanggil `complete()` dalam transaksi yang sama (gate `isFullyChecked()`, `completion_date`, `releaseAssetOf()`). FE tidak mengirim request kedua ke `assetServices.complete` (diubah 26 Desember 2026, keputusan 37).
 
 ### Data Flow — "Mulai pekerjaan" (Requirement 5 + 9 AC3)
 
 1. FE cek `assetService.has_available_stock` (computed prop, dikirim `show()`, dipakai sebagai gate visibilitas tombol — TIDAK dipercaya sebagai validasi, cuma UX).
 2. Klik → POST `assetServices.{id}.startWork` (endpoint BARU, TANPA payload).
-3. `AssetServiceService::startWork()` — DB transaction: (a) validasi ULANG stok server-side (`hasStockAvailable()`, sama method dipakai `show()` — TIDAK percaya state FE), tolak `LogicException` kalau nihil; (b) `update(['start_date' => now()])`; (c) `activities()->create(['status' => IN_PROGRESS, 'action_date' => now(), 'pic_id' => Auth::id(), 'description' => ''])` — TANPA lewat `AssetServiceActivityRequest` (dipanggil langsung dari service, bukan lewat HTTP form biasa, jadi validasi `description required` tidak nyentuh path ini, sesuai Requirement 6 AC7 pengecualian).
+3. `AssetServiceService::startWork()` — DB transaction: (a) validasi ULANG stok server-side (`hasStockAvailable()`, sama method dipakai `show()` — TIDAK percaya state FE), tolak `LogicException` kalau nihil (servis tanpa suku cadang lolos, keputusan 42), lalu di bawah kunci dokumen tolak bila status bukan `NEED_CONFIRMATION`; (b) `update(['start_date' => now()])`; (c) `activities()->create(['status' => IN_PROGRESS, 'action_date' => now(), 'pic_id' => Auth::id(), 'description' => ''])` — TANPA lewat `AssetServiceActivityRequest` (dipanggil langsung dari service, bukan lewat HTTP form biasa, jadi validasi `description required` tidak nyentuh path ini, sesuai Requirement 6 AC7 pengecualian).
 4. Langkah 3c memicu `AssetServiceActivity::booted()` `static::saved()` (langkah 5 alur umum di atas) — `status` AssetService otomatis jadi `[IN_PROGRESS]`. `startWork()` TIDAK menulis `status` secara terpisah — konsisten Requirement 9 AC3 ("SATU-SATUNYA mekanisme").
 
 ### Data Flow — "Create PR"/"Create PO" → WAITING_PARTS (Requirement 4)
@@ -249,6 +249,7 @@ public function startWork(AssetService $model): AssetService {
     }
 
     return DB::transaction(function () use ($model) {
+        // kunci dokumen; tolak (LogicException) bila status bukan NEED_CONFIRMATION
         $model->update(['start_date' => now()]);
         $model->activities()->create([
             'status'      => FormStatus::IN_PROGRESS,
@@ -285,7 +286,7 @@ public function hasStockAvailable(AssetService $model): bool {
         ->pluck('item_id');
 
     if ($itemVariantIds->isEmpty()) {
-        return false;
+        return true; // tanpa suku cadang tidak ada stok yang ditunggu (keputusan 42, 26 Desember 2026)
     }
 
     return Stock::whereIn('item_variant_id', $itemVariantIds)
@@ -443,12 +444,8 @@ private function assertApproved(AssetService $assetService): void {
     }
 }
 
-// storeActivity() -- TAMBAH guard baru (Requirement 9 AC9), SETELAH
-// assertApproved(), SEBELUM create(). HANYA di storeActivity() (CREATE) --
-// updateActivity() SENGAJA TIDAK kena guard ini, sesuai cakupan keputusan
-// user ("activity tidak bisa DITAMBAHKAN lagi" -- lihat requirements.md
-// Req 9 AC9 catatan cakupan, edit activity existing pasca-COMPLETED
-// belum diputuskan).
+// storeActivity() dan updateActivity() memanggil AssetServiceService::saveActivity(): servis selesai menolak
+// tambah MAUPUN ubah (keputusan 19), dan status `completed` menjalankan complete() (keputusan 37).
 public function storeActivity(AssetServiceActivityRequest $request, AssetService $assetService) {
     $this->assertApproved($assetService);
     if (in_array(FormStatus::COMPLETED, $assetService->status ?? [], true)) {
@@ -550,7 +547,7 @@ Ditaruh sejajar route `assetServices.complete`/`assetServices.billToRenter` exis
   Checkbox `is_done` DIHAPUS, ganti `Select` (5 opsi status, `Rule::in` sama dgn backend) memakai pola `Select`/`SelectContent`/`SelectItem` yang sudah dipakai `Form.jsx` (`asset.service.type`) — bukan komponen baru.
   Payload `submit()`: `status: form.status` (bukan `is_done`).
 
-- **`CompleteConfirmDialog`**: DIHAPUS TOTAL — diganti reuse `ActivityFormDialog` dengan `prefillStatus="completed"`. Alur submit-nya (Requirement 7 AC3, panggil `complete()` SETELAH activity tersimpan) perlu hook TAMBAHAN di `ActivityFormDialog.submit()` — BUKAN generik untuk semua create, HANYA saat dialog ini dibuka dari tombol "Complete". Opsi implementasi: prop baru `onSavedCallback` (dipanggil di `submit()`'s `onFinish`, opsional) — dipassing `() => router.post(route('assetServices.complete', assetService.id))` HANYA dari pemanggil tombol "Complete".
+- **`CompleteConfirmDialog`**: DIHAPUS TOTAL — diganti reuse `ActivityFormDialog` dengan `prefillStatus="completed"`; menyimpannya sudah menyelesaikan servis di server, tanpa `onSavedCallback` (diubah 26 Desember 2026, keputusan 37).
 
 - **`ServiceActivityLog` (komponen utama)**:
   - `allDone`/`toggleDone` DIHAPUS (logic `is_done` sudah tidak ada).
@@ -561,7 +558,7 @@ Ditaruh sejajar route `assetServices.complete`/`assetServices.billToRenter` exis
     ```
     (activities KOSONG secara praktis tidak terjadi — Requirement 9 AC3 menjamin minimal 1 activity begitu status lewat `NEED_CONFIRMATION` — tapi guard `lastActivity &&` tetap dipertahankan sebagai defensive check, bukan diasumsikan mustahil di level kode.)
   - Render badge `status` tiap activity (pengganti Checkbox `is_done` yang dihapus di baris list) — pakai `BadgeStatus` (`resources/js/Components/...`, SUDAH dipakai kolom `formStatus`/`formStatuses` di `Table2.jsx` — reuse, bukan komponen baru).
-  - Klik tombol "Complete" → buka `ActivityFormDialog` dgn `prefillStatus="completed"` + `onSavedCallback` seperti di atas (BUKAN buka `CompleteConfirmDialog` yang sudah dihapus).
+  - Klik tombol "Complete" → buka `ActivityFormDialog` dgn `prefillStatus="completed"` (BUKAN buka `CompleteConfirmDialog` yang sudah dihapus).
 
 ### 13. FE: Komponen BARU — dialog Confirm (Requirement 2/3/4/5)
 

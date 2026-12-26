@@ -121,6 +121,53 @@ class LookupColumnAccessTest extends TestCase {
     }
 
     /**
+     * GAPA-501: istilah bertanda baca (`PSN/PO-0099/26`) dipecah; semua pecahannya wajib cocok, bukan salah satu.
+     */
+    public function test_a_full_document_number_only_finds_that_document(): void {
+        $codes = \array_map(fn (int $n) => \sprintf('PSN/PO-%04d/26', $n), \range(1, 40));
+        DB::table('countries')->insert(\array_map(fn (string $code, int $i) => [
+            'code' => 'X' . $i, 'name' => $code, 'is_example' => false, 'created_at' => now(), 'updated_at' => now(),
+        ], $codes, \array_keys($codes)));
+        $find = fn (string $search) => \collect($this->actingWith()
+            ->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], 'search' => $search])
+            ->assertOk()->json('data'))->pluck('name')->all();
+
+        foreach (['0039', 'PO-0039', 'PSN/PO-0039', 'PSN/PO-0039/26', 'PO/0039', '26-0039'] as $search) {
+            $this->assertSame(['PSN/PO-0039/26'], $find($search), $search);
+        }
+        $this->assertSame([], $find('PSN/PO-9999/26'));
+    }
+
+    public function test_search_only_uses_the_first_hundred_characters(): void {
+        $long = \implode('/', \array_fill(0, 2000, 'a'));
+        foreach (['model', 'model.selectData'] as $route) {
+            $queries = $this->queriesDuring(fn () => $this->actingWith([Country::class])->postJson(route($route), [
+                'model' => Country::class, 'keywords' => ['name'], 'search' => $long,
+            ])->assertOk());
+
+            $this->assertLessThanOrEqual(50, \max(\array_map(fn (string $sql) => \substr_count($sql, ' like '), $queries)), $route);
+        }
+
+        $name = \str_repeat('é', 100);
+        DB::table('countries')->insert(['code' => 'EE', 'name' => $name, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingWith()->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], 'search' => $name . 'zzz'])
+            ->assertOk()->assertJsonPath('total', 1);
+    }
+
+    public function test_search_handles_accented_names_and_translated_labels_of_several_words(): void {
+        DB::table('countries')->insert(\array_map(fn (array $row) => [...$row, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()], [
+            ['code' => 'C1', 'name' => 'Café-Barat'], ['code' => 'C2', 'name' => 'Caf Barat'],
+        ]));
+        $find = fn (array $body) => \collect($this->actingWith()
+            ->postJson(route('model'), ['model' => Country::class, 'keywords' => ['name'], ...$body])
+            ->assertOk()->json('data'))->pluck('name')->all();
+
+        $this->assertSame(['Café-Barat'], $find(['search' => 'Café-Barat']));
+        $label = ['translate' => ['code' => ['C2' => 'Belum Dibayar', 'ID' => 'Sudah Dibayar']]];
+        $this->assertSame(['Caf Barat'], $find(['search' => 'belum dibayar', ...$label]));
+    }
+
+    /**
      * Rahasia yang tersimpan sebagai nilai baris (`preferences`) disembunyikan global scope `Preference`; endpoint lookup
      * dan `joins` tidak boleh melewatinya.
      */

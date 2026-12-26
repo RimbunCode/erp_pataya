@@ -43,6 +43,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -827,24 +828,43 @@ export default memo(
     const dataRef = useRef(_data);
     const pendingParentUpdateRef = useRef(null);
     const pendingAnimationFrameRef = useRef(null);
+    // Versi kiriman ke induk: `sentVersionRef` yang terakhir dikirim, `seenVersion` yang sudah sampai (disimpan dalam
+    // transition yang sama dengan pembaruan induk, jadi keduanya selalu tampil bersamaan).
+    const sentVersionRef = useRef(0);
+    const [seenVersion, setSeenVersion] = useState(0);
+    // `value` terakhir yang sudah diproses; yang tertahan versi di atas diproses begitu kiriman sampai.
+    const parentValueRef = useRef(value);
     useEffect(() => {
       dataRef.current = _data;
     }, [_data]);
-    const flushParentUpdate = useCallback(() => {
-      pendingAnimationFrameRef.current = null;
-      if (!onValueChange) {
+    // `sync`: tanpa transition. Baris yang dihapus, disisipkan, atau digandakan harus sampai ke induk dalam render yang
+    // sama; bila menyusul, induk yang masih memegang daftar lama saling menimpa dengan tabel (React #185).
+    const flushParentUpdate = useCallback(
+      (sync = false) => {
+        pendingAnimationFrameRef.current = null;
+        if (!onValueChange) {
+          pendingParentUpdateRef.current = null;
+          setSeenVersion(sentVersionRef.current);
+          return;
+        }
+        const pendingUpdate = pendingParentUpdateRef.current;
+        if (!pendingUpdate) {
+          return;
+        }
         pendingParentUpdateRef.current = null;
-        return;
-      }
-      const pendingUpdate = pendingParentUpdateRef.current;
-      if (!pendingUpdate) {
-        return;
-      }
-      pendingParentUpdateRef.current = null;
-      startTransition(() => {
-        onValueChange(pendingUpdate.data, pendingUpdate.key);
-      });
-    }, [onValueChange]);
+        const version = sentVersionRef.current;
+        const send = () => {
+          onValueChange(pendingUpdate.data, pendingUpdate.key);
+          setSeenVersion(version);
+        };
+        if (sync === true) {
+          send();
+          return;
+        }
+        startTransition(send);
+      },
+      [onValueChange],
+    );
     const scheduleParentUpdate = useCallback(
       (data, key, immediate = false) => {
         pendingParentUpdateRef.current = { data, key };
@@ -853,7 +873,7 @@ export default memo(
             cancelAnimationFrame(pendingAnimationFrameRef.current);
             pendingAnimationFrameRef.current = null;
           }
-          flushParentUpdate();
+          flushParentUpdate(true);
           return;
         }
         if (pendingAnimationFrameRef.current != null) {
@@ -931,8 +951,13 @@ export default memo(
       [formRef],
     );
 
-    // Sinkronisasi data lokal hanya jika `value` berubah dari parent
-    useEffect(() => {
+    // Sinkronisasi data lokal hanya jika `value` berubah dari parent. Selama masih ada ketikan yang belum sampai ke
+    // induk, `value` hanya gema versi lama; memakainya menghapus huruf yang baru diketik (sering di Safari).
+    // useLayoutEffect: tidak boleh ada ketikan yang masuk di antara render induk dan sinkronisasi ini.
+    useLayoutEffect(() => {
+      if (seenVersion !== sentVersionRef.current) return;
+      if (value === parentValueRef.current) return;
+      parentValueRef.current = value;
       if (
         value != prevValueRef.current &&
         !isEqual(value, prevValueRef.current)
@@ -965,6 +990,7 @@ export default memo(
       defaultValueRow,
       getItemKey,
       withItemKey,
+      seenVersion,
     ]);
 
     // Kirim perubahan ke parent hanya jika ada perubahan nyata
@@ -985,6 +1011,7 @@ export default memo(
         if (key) {
           idChanges.current?.add(key);
         }
+        sentVersionRef.current += 1;
         scheduleParentUpdate(filteredData, key, immediate);
       },
       [
@@ -1152,14 +1179,10 @@ export default memo(
           if (submitable) setCurrentData(newData[index]);
           return newData;
         };
-        _setData((prevData) => {
-          const result = update(prevData);
-          if (result === prevData) {
-            return prevData;
-          }
-          updateParent(result, result[index]?.[keyItem], { immediate: true });
-          return result;
-        });
+        const result = update(dataRef.current);
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, result[index]?.[keyItem], { immediate: true });
       },
       [
         _setData,
@@ -1192,16 +1215,10 @@ export default memo(
           if (submitable) setCurrentData(newData[index + 1]);
           return newData;
         };
-        _setData((prevData) => {
-          const result = update(prevData);
-          if (result === prevData) {
-            return prevData;
-          }
-          updateParent(result, result[index + 1]?.[keyItem], {
-            immediate: true,
-          });
-          return result;
-        });
+        const result = update(dataRef.current);
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, result[index + 1]?.[keyItem], { immediate: true });
       },
       [
         _setData,
@@ -1217,20 +1234,15 @@ export default memo(
     );
     const deleteRow = useCallback(
       (index) => {
-        _setData((prev) => {
-          const newData = [...prev];
-          if (
-            index === newData.length - 1 &&
-            !(effectiveReadOnly || disabled)
-          ) {
-            return prev;
-          }
-          newData.splice(index, 1);
-          if (submitable) setCurrentData(newData[currentIndex]);
-
-          updateParent(newData, undefined, { immediate: true });
-          return newData;
-        });
+        const newData = [...dataRef.current];
+        if (index === newData.length - 1 && !(effectiveReadOnly || disabled)) {
+          return;
+        }
+        newData.splice(index, 1);
+        if (submitable) setCurrentData(newData[currentIndex]);
+        dataRef.current = newData;
+        _setData(newData);
+        updateParent(newData, undefined, { immediate: true });
       },
       [currentIndex, disabled, effectiveReadOnly, submitable, updateParent],
     );
@@ -1300,18 +1312,18 @@ export default memo(
           return;
         }
 
-        _setData((items) => {
-          const newItems = items.map((x) => x[keyItem]);
+        const items = dataRef.current;
+        const newItems = items.map((x) => x[keyItem]);
 
-          let newIndex = newItems.indexOf(over.id);
-          const oldIndex = newItems.indexOf(active.id);
-          if (oldIndex >= newItems.length - 1) return items;
-          if (newIndex >= newItems.length - 1) newIndex--;
-          const result = arrayMove(items, oldIndex, newIndex);
+        let newIndex = newItems.indexOf(over.id);
+        const oldIndex = newItems.indexOf(active.id);
+        if (oldIndex >= newItems.length - 1) return;
+        if (newIndex >= newItems.length - 1) newIndex--;
+        const result = arrayMove(items, oldIndex, newIndex);
 
-          updateParent(result, undefined, { immediate: true });
-          return result;
-        });
+        dataRef.current = result;
+        _setData(result);
+        updateParent(result, undefined, { immediate: true });
       },
       [_setData, fixedRows, keyItem, updateParent],
     );

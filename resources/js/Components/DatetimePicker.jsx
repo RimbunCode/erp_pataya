@@ -145,6 +145,7 @@ export default memo(
   forwardRef(function DateTimePicker(
     {
       id,
+      "aria-describedby": ariaDescribedBy,
       className,
       type = "datetime",
       required,
@@ -744,6 +745,14 @@ export default memo(
     }, [open]);
 
     const onInputKeyDown = (e) => {
+      // Tab dan Shift+Tab: kalender ditutup agar tidak menutupi isian berikutnya.
+      if (e.key === "Tab") {
+        commitInputValue(e.currentTarget.value);
+        setOpen(false);
+        onKeyDown?.(e);
+        return;
+      }
+
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
         onKeyDown?.(e);
         return;
@@ -753,12 +762,6 @@ export default memo(
         e.preventDefault();
         commitInputValue(e.currentTarget.value);
         setOpen(false);
-        onKeyDown?.(e);
-        return;
-      }
-
-      if (e.key === "Tab") {
-        commitInputValue(e.currentTarget.value);
         onKeyDown?.(e);
         return;
       }
@@ -799,6 +802,7 @@ export default memo(
                   </div>
                   <Input
                     id={id}
+                    aria-describedby={ariaDescribedBy}
                     ref={mergeRefs(ref, inputRef)}
                     type="text"
                     placeholder={

@@ -10,6 +10,7 @@ use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Model;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -103,10 +104,27 @@ class AssetValueAdjustmentService implements SubmitableService {
         return $model->checkApproval();
     }
 
+    /**
+     * Jurnalnya di-void oleh `Submitable`; nilai aset yang dulu ditambahkan `PostValueAdjustmentEntry` dikurangi lagi di
+     * sini supaya register aset tetap sama dengan buku besar. Hanya bila benar-benar pernah diterapkan (status posting
+     * `posted`), dan dokumen dikunci supaya dua pembatalan bersamaan tidak menguranginya dua kali.
+     */
     public function cancel(Model $model): mixed {
-        $model->update(['status' => [FormStatus::CANCELED]]);
+        return DB::transaction(function () use ($model) {
+            $current = AssetValueAdjustment::query()->lockForUpdate()->findOrFail($model->getKey());
+            if (\in_array(FormStatus::CANCELED, $current->status ?? [], true)) {
+                return $model->refresh();
+            }
 
-        return $model;
+            if ($current->glPostingStatus()->where('status', FormStatus::POSTED->value)->exists()) {
+                $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($current->asset_id);
+                $asset->update(['gross_purchase_amount' => (float) $asset->gross_purchase_amount - (float) $current->difference_amount]);
+                app(DepreciationScheduleGenerator::class)->recalculate($asset);
+            }
+            $model->update(['status' => [FormStatus::CANCELED]]);
+
+            return $model;
+        });
     }
 
     public function amend(Model $model): mixed {

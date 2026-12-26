@@ -11,10 +11,10 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  * - receipt maju: masih ada retur aktif atas dokumen ini; atau nilainya sudah diambil Purchase Invoice yang masih aktif
  *   (Purchase Invoice itu harus dibatalkan lebih dulu); atau barangnya sudah terpakai/terjual sebagian (layer receipt di queue
  *   tinggal sebagian, atau stok akan menjadi minus);
- * - tanggal dokumen jatuh pada periode buku tertutup atau tak terdefinisi.
+ * - tanggal pembukuan dokumen ditolak `JournalVoidGuard` (periode hard closed, tahun fiskal ditutup, atau tanggal kunci pajak).
  *
  * Dokumen yang belum pernah disetujui tidak punya efek stok, sehingga hanya statusnya yang berubah. Pembalikan retur memakai
  * jejak penerapan (`StockReturnApplications`).
@@ -121,7 +121,7 @@ final class PurchaseReceiptCancellation {
      * Balik efek dokumen yang sudah disetujui. Dipanggil di dalam transaksi pembatalan, sebelum status `canceled` disimpan.
      * Dokumen yang belum disetujui atau sudah dibatalkan tidak diubah.
      *
-     * @throws ValidationException kunci galat `status` (faktur/retur aktif, barang terpakai) atau `date` (periode tertutup)
+     * @throws ValidationException kunci galat `status` (faktur/retur aktif, barang terpakai, periode hard closed)
      */
     public function reverseEffects(PurchaseReceipt $receipt): void {
         $current = DB::table('purchase_receipts')->where('id', $receipt->getKey())->lockForUpdate()->first(['status', 'return_against_id']);
@@ -136,8 +136,7 @@ final class PurchaseReceiptCancellation {
             return;
         }
 
-        $periods = app(FiscalPeriodService::class);
-        $periods->assertDocumentDateCanBePosted($periods->bookingDate($receipt->date ?? now()), Auth::user());
+        app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($receipt->date ?? now()));
 
         $items         = $receipt->items()->with('item.defaultUom')->orderBy('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;

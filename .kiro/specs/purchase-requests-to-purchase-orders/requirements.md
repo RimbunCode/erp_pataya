@@ -75,3 +75,11 @@ Fitur ini memakai fondasi `datatable2-row-actions` serta alur pembuatan, submit,
 - Menggabungkan beberapa item PR menjadi satu baris PO tanpa atribusi sumber.
 - Mengubah field PR atau otomatis menyalin catatan PR ke catatan PO.
 - Mengirim PO, menerima barang, atau membuat invoice secara otomatis.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 12 | Purchase Request tidak bisa dibatalkan selama Purchase Order turunannya masih aktif. | PO kehilangan dasar permintaannya | PUR-25 | Kode belum diubah |

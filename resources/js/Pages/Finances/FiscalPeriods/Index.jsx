@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/Components/ui/dialog";
-import { Input } from "@/Components/ui/input";
 import InputError from "@/Components/InputError";
 import Link from "@/Components/Link";
 import { Label } from "@/Components/ui/label";
@@ -22,6 +21,8 @@ import { Textarea } from "@/Components/ui/textarea";
 import { formatIsoDate, getLocaleDate } from "@/lib/utils";
 import { format } from "date-fns";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import DatetimePicker from "@/Components/DatetimePicker";
+import NumberInput from "@/Components/NumberInput";
 
 /**
  * Dialog soft close/buka kembali periode: alasan opsional pada soft close dan WAJIB pada pembukaan kembali (dicatat di
@@ -175,13 +176,13 @@ function TaxLockSection({
         <form onSubmit={submit} className="grid gap-3">
           <div className="grid gap-2">
             <Label htmlFor="tax-lock-date">{t("finances.taxLock.date")}</Label>
-            <Input
+            <DatetimePicker
               id="tax-lock-date"
               type="date"
               className="w-48"
               value={form.data.tax_lock_date}
-              onChange={(event) =>
-                form.setData("tax_lock_date", event.target.value)
+              onValueChange={(value) =>
+                form.setData("tax_lock_date", value ?? "")
               }
             />
             <p className="text-xs text-muted-foreground">
@@ -346,15 +347,20 @@ export default function Index({
               <Label htmlFor="fiscal-year-input">
                 {t("finances.fiscalPeriod.generate.year")}
               </Label>
-              <Input
+              <NumberInput
                 id="fiscal-year-input"
-                type="number"
-                min={1900}
-                max={2200}
+                // Tanpa min/max: clamp saat blur bisa membuat periode tahun 1900; server menolak di luar 1900-2200.
+                allowDecimals={false}
+                groupSeparator=""
+                placeholder=""
                 className="w-32"
-                value={generateForm.data.year}
-                onChange={(event) =>
-                  generateForm.setData("year", event.target.value)
+                value={
+                  generateForm.data.year === ""
+                    ? null
+                    : Number(generateForm.data.year)
+                }
+                onValueChange={(_, { value }) =>
+                  generateForm.setData("year", value)
                 }
               />
             </div>

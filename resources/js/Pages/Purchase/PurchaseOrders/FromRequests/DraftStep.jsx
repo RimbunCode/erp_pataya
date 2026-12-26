@@ -13,7 +13,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/Components/ui/dropdown-menu";
-import { Input } from "@/Components/ui/input";
 import { FormChildren } from "@/Pages/Core/FormPage";
 import {
   Dialog,
@@ -34,6 +33,14 @@ import { applyDraftData, buildDraftData } from "./draftData";
 import { buildSubmissionDrafts, validateSubmissionDrafts } from "./reviewData";
 import { QuantityWarnings } from "./AllocationStep";
 import PurchaseRequestNotes from "./PurchaseRequestNotes";
+import NumberInput from "@/Components/NumberInput";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const translationPrefix = "purchase.purchaseOrder.from_requests.";
 
@@ -293,28 +300,34 @@ export default function DraftStep({
       <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto">
         <label className="grid gap-1 text-sm lg:hidden">
           {t(`${translationPrefix}draft_list`)}
-          <select
-            aria-label={t(`${translationPrefix}draft_list`)}
+          <Select
             value={draftId}
-            onChange={(event) =>
+            onValueChange={(value) =>
               setState((current) => ({
                 ...current,
-                activeDraftId: event.target.value,
+                activeDraftId: value,
               }))
             }
-            className="h-9 rounded-md border border-input bg-background px-2"
           >
-            {state.draftOrder.map((id, index) => (
-              <option key={id} value={id}>
-                {t(`${translationPrefix}draft_number`, { number: index + 1 })}
-                {Object.keys(clientErrors).some((path) =>
-                  path.startsWith(`drafts.${index}.`),
-                )
-                  ? ` — ${t(`${translationPrefix}draft_incomplete`)}`
-                  : ""}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={t(`${translationPrefix}draft_list`)}
+              className="h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {state.draftOrder.map((id, index) => (
+                <SelectItem key={id} value={id}>
+                  {t(`${translationPrefix}draft_number`, { number: index + 1 })}
+                  {Object.keys(clientErrors).some((path) =>
+                    path.startsWith(`drafts.${index}.`),
+                  )
+                    ? ` — ${t(`${translationPrefix}draft_incomplete`)}`
+                    : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
         <QuantityWarnings state={state} sources={sources} />
         <Card>
@@ -399,15 +412,12 @@ export default function DraftStep({
           {pending?.type?.startsWith("split") && (
             <label className="grid gap-1 text-sm">
               {t(`${translationPrefix}split_quantity`)}
-              <Input
-                type="number"
-                min="0"
-                step="any"
+              <NumberInput
+                decimalScale={10}
+                minDecimalScale={0}
                 aria-label={t(`${translationPrefix}split_quantity`)}
                 value={splitQuantityValue}
-                onChange={(event) =>
-                  setSplitQuantityValue(Number(event.target.value))
-                }
+                onValueChange={(value) => setSplitQuantityValue(value ?? 0)}
               />
             </label>
           )}

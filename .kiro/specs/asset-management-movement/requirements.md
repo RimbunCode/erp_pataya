@@ -39,6 +39,7 @@ Spec ini SENGAJA dibatasi hanya pada mekanisme Movement generik. Fitur terkait y
 3. WHEN purpose = `receipt`, THE system SHALL mewajibkan `source_location_id` terisi (lokasi asal Asset kembali).
 4. THE system SHALL memvalidasi bahwa `source_location_id` pada tiap `AssetMovementItem` sama dengan `Asset.asset_location_id` milik Asset tersebut pada saat submit — JIKA berbeda, submit SHALL ditolak dengan pesan error yang jelas.
 5. THE system SHALL memvalidasi bahwa Asset yang direferensikan di `AssetMovementItem` berstatus `ACTIVE` sebelum bisa disertakan dalam AssetMovement apapun — Asset berstatus lain (draft/scrapped/sold/in_maintenance/dst) SHALL ditolak.
+6. THE system SHALL menolak (saat disimpan dan saat submit) Asset yang sama pada lebih dari satu baris, dan `target_location_id` yang sama dengan `source_location_id` (keputusan 26, 26 Desember 2026).
 
 ### Requirement 3: Efek approval terhadap data Asset (Event/Listener)
 
@@ -49,8 +50,9 @@ Spec ini SENGAJA dibatasi hanya pada mekanisme Movement generik. Fitur terkait y
 1. WHEN AssetMovement disetujui penuh (approval chain selesai, dalam transaksi yang sama dengan `Submitable::checkApproval()`), THE system SHALL dispatch event `AssetMovementApproved`.
 2. THE system SHALL menangani event tersebut lewat listener `ShouldQueue` (`UpdateAssetLocationFromMovement`) yang, untuk tiap `AssetMovementItem`: mengupdate `Asset.asset_location_id` menjadi `target_location_id` (jika ada) dan `Asset.custodian_id` menjadi `to_custodian_id` (jika ada).
 3. WHEN purpose = `issue` atau `transfer_and_issue`, THE listener SHALL menambahkan status `ISSUED` ke `Asset.status` (array `FormStatus`, tidak menghapus status lain yang relevan).
-4. WHEN purpose = `receipt`, THE listener SHALL menghapus status `ISSUED` dari `Asset.status` jika ada, mengembalikan Asset ke kondisi dapat dipakai normal.
+4. WHEN purpose = `receipt`, THE listener SHALL menghapus status `ISSUED` dari `Asset.status` jika ada, mengembalikan Asset ke kondisi dapat dipakai normal, DAN mengosongkan `Asset.custodian_id` kecuali `to_custodian_id` diisi (keputusan 41, 26 Desember 2026).
 5. THE system SHALL TIDAK memperkenalkan status "in transit" — tidak ada state intermediate antara lokasi asal dan lokasi tujuan; efek lokasi terjadi sekaligus pada titik approval selesai.
+6. WHEN AssetMovement yang sudah disetujui dibatalkan, THE system SHALL mengembalikan lokasi, custodian, dan status `ISSUED` tiap Asset seperti sebelum disetujui (dicatat di `asset_movement_items.applied_state` saat disetujui), dalam satu transaksi. IF salah satunya sudah berubah lagi sesudahnya, atau ada AssetMovement lain untuk Asset yang sama yang disetujui sesudahnya dan belum dibatalkan (walau keadaan Asset kembali sama, mis. A-B-A), THEN THE system SHALL menolak pembatalan dengan pesan validasi, supaya perpindahan yang lebih baru tidak tertimpa. Pembatalan juga ditolak bila Asset sudah tidak berstatus `ACTIVE` atau `ISSUED` (mis. `SCRAPPED`, `SOLD`, `IN_RENT`, sedang dirawat atau diperbaiki), karena dokumen lama tidak boleh memindahkan aset yang sudah tidak beredar (26 Desember 2026, temuan review I-5, disetujui pemilik produk). Dokumen yang disetujui sebelum kolom itu ada dibatalkan tanpa mengubah Asset (keputusan 10, 26 Desember 2026).
 
 ### Requirement 4: Pencegahan draft Asset duplikat oleh user yang sama
 
@@ -79,3 +81,14 @@ Spec ini SENGAJA dibatasi hanya pada mekanisme Movement generik. Fitur terkait y
 - Report (Asset Register, Movement History) — didefer sebagai pengembangan lanjutan tanpa nomor spec pasti, dicatat di memory project.
 - Status "in transit"/tracking pengiriman fisik real-time — tidak dimodelkan, lihat Requirement 3.5.
 - Penguncian Asset lintas user pada AssetMovement draft — lihat Requirement 4.3, hanya pencegahan duplikasi per-user.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 10 | Membatalkan Asset Movement mengembalikan lokasi, pemegang, dan status aset seperti sebelum perpindahan. | Aset tertinggal di lokasi yang dibatalkan | AST-33, GAPC-A7 | Selesai 26 Desember 2026 |
+| 26 | Satu Asset Movement menolak aset yang sama dua kali dan tujuan yang sama dengan asal. | Baris seperti itu tidak punya arti | W5C-A6 | Selesai 26 Desember 2026 |
+| 41 | Pengembalian aset mengosongkan pemegangnya. | Aset yang sudah kembali masih tercatat dipegang seseorang | GAPC-A5 | Selesai 26 Desember 2026 |
+| I-5 | Pembatalan Asset Movement ditolak bila aset sudah tidak aktif atau diserahkan (Requirement di atas diubah). | Dokumen lama tidak boleh memindahkan aset yang sudah dibuang, dijual, atau disewakan | temuan review | Selesai 26 Desember 2026 |

@@ -13,9 +13,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AssetMovementItem extends Model {
     use HasFactory, HasUlids;
 
-    protected $guarded = ['id'];
-    protected $casts   = [
-        'quantity' => 'float',
+    // `applied_state` hanya ditulis server (persetujuan dan pembatalan) dan tidak ikut tersalin saat amend.
+    protected $guarded = ['id', 'applied_state'];
+
+    // Guarded membuat LinkModel membatalkan `ignore`, jadi disembunyikan agar tidak muncul sebagai kolom.
+    protected $hidden = ['applied_state'];
+    protected $casts  = [
+        'quantity'      => 'float',
+        'applied_state' => 'array',
     ];
     protected array $configColumns = [
         'asset',
@@ -32,6 +37,9 @@ class AssetMovementItem extends Model {
         ],
         'toCustodian' => [
             'hidden' => true,
+        ],
+        'applied_state' => [
+            'ignore' => true,
         ],
     ];
 

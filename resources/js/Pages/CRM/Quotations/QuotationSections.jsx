@@ -25,6 +25,14 @@ import { generateRandom } from "@/lib/utils";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useForm, usePage } from "@inertiajs/react";
+import Select from "@/Components/Select";
+import {
+  Select as UiSelect,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const QUOTATION_TYPES = ["spare_part", "new_unit", "rental"];
 
@@ -283,25 +291,34 @@ export default function QuotationSections({
               {!readOnly && (
                 <div className="absolute right-2 top-2 flex items-center gap-x-1">
                   {availableTemplates.length > 0 && (
-                    <select
-                      aria-label={t("crm.quotation.select_section_template")}
+                    /* Radix, bukan combobox proyek: nilainya selalu kosong, dan teks saringan combobox tertinggal
+                       setelah memilih sehingga daftarnya tidak bisa dibuka lagi. */
+                    <UiSelect
                       value=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          applyTemplateToSection(index, e.target.value);
+                      onValueChange={(value) => {
+                        if (value) {
+                          applyTemplateToSection(index, value);
                         }
                       }}
-                      className="h-7 max-w-[180px] rounded-md border border-input bg-background px-2 text-xs text-foreground"
                     >
-                      <option value="">
-                        {t("crm.quotation.select_section_template")}
-                      </option>
-                      {availableTemplates.map((tpl) => (
-                        <option key={tpl.id} value={tpl.id}>
-                          {tpl.name ?? tpl.title}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        aria-label={t("crm.quotation.select_section_template")}
+                        className="h-7 w-[180px] px-2 text-xs"
+                      >
+                        <SelectValue
+                          placeholder={t(
+                            "crm.quotation.select_section_template",
+                          )}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableTemplates.map((tpl) => (
+                          <SelectItem key={tpl.id} value={tpl.id}>
+                            {tpl.name ?? tpl.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </UiSelect>
                   )}
                   <Button
                     type="button"
@@ -481,23 +498,21 @@ export default function QuotationSections({
               <Label htmlFor="quotation-template-type">
                 {t("crm.quotation.columns.type")}
               </Label>
-              <select
+              <Select
                 id="quotation-template-type"
+                placeholder={t("crm.quotation.template_all_types")}
                 value={templateForm.quotation_type}
-                onChange={(e) =>
-                  setTemplateForm("quotation_type", e.target.value)
+                onValueChange={(value) =>
+                  setTemplateForm("quotation_type", value ?? "")
                 }
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-              >
-                <option value="">
-                  {t("crm.quotation.template_all_types")}
-                </option>
-                {QUOTATION_TYPES.map((qType) => (
-                  <option key={qType} value={qType}>
-                    {t(`crm.quotation.columns.type.options.${qType}`)}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: t("crm.quotation.template_all_types") },
+                  ...QUOTATION_TYPES.map((qType) => ({
+                    value: qType,
+                    label: t(`crm.quotation.columns.type.options.${qType}`),
+                  })),
+                ]}
+              />
             </div>
             {Object.keys(templateErrors).length > 0 && (
               <p role="alert" className="text-sm text-destructive">

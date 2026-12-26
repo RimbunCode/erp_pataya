@@ -12,11 +12,11 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  * Penolakan, semuanya sebelum penulisan apa pun dan di bawah kunci baris Delivery Note:
  * - Delivery Note maju: masih ada Sales Invoice aktif yang menagih baris pesanannya, atau masih ada retur aktif atas dokumen ini;
  * - Delivery Note retur: barang yang diretur sudah terpakai (stok tidak cukup atau layernya sudah diambil pengiriman lain);
- * - tanggal dokumen jatuh pada periode buku tertutup atau tak terdefinisi.
+ * - tanggal pembukuan dokumen ditolak `JournalVoidGuard` (periode hard closed, tahun fiskal ditutup, atau tanggal kunci pajak).
  *
  * Dokumen yang belum pernah disetujui (draft, menunggu approval, ditolak) tidak punya efek stok, sehingga hanya statusnya yang
  * berubah. Pembalikan retur memakai jejak penerapan (`StockReturnApplications`); pembalikan pengiriman maju memakai
@@ -87,7 +87,7 @@ final class DeliveryNoteCancellation {
      * Balik efek dokumen yang sudah disetujui. Dipanggil di dalam transaksi pembatalan, sebelum status `canceled` disimpan.
      * Dokumen yang belum disetujui atau sudah dibatalkan tidak diubah.
      *
-     * @throws ValidationException kunci galat `status` (faktur/retur aktif, barang retur terpakai) atau `date` (periode tertutup)
+     * @throws ValidationException kunci galat `status` (faktur/retur aktif, barang retur terpakai, periode hard closed)
      */
     public function reverseEffects(DeliveryNote $deliveryNote): void {
         $current = DB::table('delivery_notes')->where('id', $deliveryNote->getKey())->lockForUpdate()->first(['status', 'return_against_id']);
@@ -102,8 +102,7 @@ final class DeliveryNoteCancellation {
             return;
         }
 
-        $periods = app(FiscalPeriodService::class);
-        $periods->assertDocumentDateCanBePosted($periods->bookingDate($deliveryNote->delivery_date ?? now()), Auth::user());
+        app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($deliveryNote->delivery_date ?? now()));
 
         if (! $isReturn) {
             if ($this->hasActiveReturn($deliveryNote)) {

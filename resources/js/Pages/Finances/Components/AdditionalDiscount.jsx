@@ -74,7 +74,7 @@ function AdditionalDiscount({
       if (key == "discount_amount") {
         latestDiscountKey = "discount_amount";
         discount_amount = value;
-        discount_rate = (discount_amount * 100) / total;
+        discount_rate = total ? (discount_amount * 100) / total : 0;
       }
       if (
         !(

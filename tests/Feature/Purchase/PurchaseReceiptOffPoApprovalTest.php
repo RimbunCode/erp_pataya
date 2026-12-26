@@ -66,6 +66,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
     private ItemVariant $yVariant;
     private ItemUnit $xUnit;
     private ItemUnit $yUnit;
+    private ItemUnit $boxUnit;
 
     protected function setUp(): void {
         parent::setUp();
@@ -244,6 +245,120 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
         $entry = Stock::where('item_variant_id', $this->xVariant->id)->first()->stock_queue[0];
         $this->assertEquals(1000, $entry['rate']);
         $this->assertFalse($entry['is_valuated']);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 30. */
+    #[Test]
+    public function received_quantity_above_the_invoice_is_valued_at_the_po_rate_and_not_booked_again_by_a_later_invoice(): void {
+        $this->seedXIncoming(10);
+        $this->seedApprovedInvoiceForX(10, 1500);
+        $receipt = $this->makeReceipt();
+        $row     = $this->makeRow($receipt, [
+            'purchase_order_item_id' => $this->xItem->id,
+            'item_id'                => $this->xVariant->id,
+            'item_unit_id'           => $this->xUnit->id,
+            'quantity'               => 12,
+        ]);
+
+        $this->service->onApproved($receipt);
+
+        $ledger = fn () => StockLedgerEntry::where('item_id', $this->xVariant->id)->orderBy('id')->get();
+        $this->assertSame([[10.0, 15000.0, true], [2.0, 2000.0, true]], $ledger()->map(fn ($sle) => [(float) $sle->quantity_change, (float) $sle->change_in_stock_value, $sle->is_valuated])->all());
+        $this->assertEquals(17000, $row->fresh()->gl_value, 'Jurnal penerimaan memuat kelebihannya.');
+        $stock = Stock::where('item_variant_id', $this->xVariant->id)->first();
+        $this->assertSame([true, true], array_column($stock->stock_queue, 'is_valuated'));
+
+        // Faktur susulan atas kelebihan itu: stok sudah bernilai, jadi tidak ada baris kartu stok maupun jurnal stok baru.
+        Account::query()->delete();
+        $this->approveInvoiceForX(2, 1100);
+
+        $this->assertCount(2, $ledger());
+        $this->assertEquals(12, $stock->fresh()->quantity);
+        $this->assertEquals(17000, $ledger()->sum('change_in_stock_value'));
+        Event::assertDispatched(PurchaseInvoiceGeneralLedgerPostingRequested::class, fn ($event) => (float) $event->totalStockGL === 0.0);
+    }
+
+    /** Box = 12 satuan stok, harga PO dan faktur 120000 per Box. */
+    private function useBoxUnit(float $poBoxes = 10): void {
+        $box           = Unit::create(['code' => 'BOX-' . fake()->unique()->numerify('####'), 'name' => 'Box', 'conversion_factor' => 12, 'is_default' => false]);
+        $this->boxUnit = ItemUnit::create(['item_id' => $this->xUnit->item_id, 'unit_id' => $box->id, 'conversion_factor' => 12, 'is_default' => false]);
+        $this->xItem->update(['quantity' => $poBoxes, 'rate' => 120000, 'item_unit_id' => $this->boxUnit->id, 'conversion_factor' => 12]);
+        $this->seedXIncoming($poBoxes * 12);
+    }
+
+    /** @return array<int, array{0: float, 1: float, 2: bool}> qty stok, nilai, ternilai */
+    private function xLedger(): array {
+        return StockLedgerEntry::where('item_id', $this->xVariant->id)->orderBy('id')->get()
+            ->map(fn ($sle) => [(float) $sle->quantity_change, (float) $sle->change_in_stock_value, $sle->is_valuated])->all();
+    }
+
+    private function receiveBoxes(float $boxes): PurchaseReceiptItem {
+        $receipt = $this->makeReceipt();
+        $row     = $this->makeRow($receipt, [
+            'purchase_order_item_id' => $this->xItem->id,
+            'item_id'                => $this->xVariant->id,
+            'item_unit_id'           => $this->boxUnit->id,
+            'conversion_factor'      => 12,
+            'quantity'               => $boxes,
+        ]);
+        $this->service->onApproved($receipt);
+
+        return $row->fresh();
+    }
+
+    #[Test]
+    public function box_receipt_after_box_invoice_has_no_excess_and_excess_uses_the_po_rate_per_stock_unit(): void {
+        $this->useBoxUnit();
+        $invoiceItem = $this->seedApprovedInvoiceForX(1, 120000);
+        $invoiceItem->update(['conversion_factor' => 12]);
+
+        $row = $this->receiveBoxes(1);
+
+        $this->assertSame([[12.0, 120000.0, true]], $this->xLedger());
+        $this->assertEquals(120000, $row->gl_value);
+        $this->assertEquals(1, $invoiceItem->fresh()->allocated_qty);
+
+        $excess = $this->receiveBoxes(1);
+
+        $this->assertSame([[12.0, 120000.0, true], [12.0, 120000.0, true]], $this->xLedger());
+        $this->assertEquals(120000, $excess->gl_value);
+    }
+
+    #[Test]
+    public function box_invoice_above_the_box_receipt_values_the_receipt_and_keeps_the_rest_pending(): void {
+        $this->useBoxUnit();
+        $this->receiveBoxes(1);
+
+        $invoice = $this->approveInvoiceForX(2, 120000, 12);
+
+        $this->assertSame([[12.0, 120000.0, true], [12.0, 0.0, false]], $this->xLedger());
+        $this->assertEquals(120000, $invoice->items()->sole()->stock_gl_value);
+    }
+
+    /** Substitusi belum dikonversi: nilai faktur atas PO Item yang digantikan tetap qty dan harga satuan PO. */
+    #[Test]
+    public function box_invoice_after_a_substitute_receipt_keeps_the_po_unit_value(): void {
+        $this->useBoxUnit(1);
+        $this->makeRow($receipt = $this->makeReceipt(), ['replaces_purchase_order_item_id' => $this->xItem->id, 'replaced_quantity' => 1, 'quantity' => 12]);
+        $this->service->onApproved($receipt);
+
+        $invoice = $this->approveInvoiceForX(1, 120000, 12);
+
+        $this->assertEquals(120000, $invoice->items()->sole()->stock_gl_value);
+        $this->assertSame(0, StockLedgerEntry::where('referenceable_id', $invoice->id)->count());
+    }
+
+    /** Temuan I-8: kelebihan terima dinilai harga PO sesudah diskon baris. */
+    #[Test]
+    public function excess_receipt_is_valued_at_the_po_rate_after_the_line_discount(): void {
+        $this->seedXIncoming(10);
+        $this->xItem->update(['discount_amount' => 1000]);
+        $this->seedApprovedInvoiceForX(10, 900);
+        $this->makeRow($receipt = $this->makeReceipt(), ['purchase_order_item_id' => $this->xItem->id, 'item_id' => $this->xVariant->id, 'item_unit_id' => $this->xUnit->id, 'quantity' => 12]);
+
+        $this->service->onApproved($receipt);
+
+        $this->assertSame([[10.0, 9000.0, true], [2.0, 1800.0, true]], $this->xLedger());
     }
 
     #[Test]
@@ -451,7 +566,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
     // --- hand-off Purchase Invoice (Requirement 7) ---------------------------
 
     /** Invoice X (draft, belum diproses) lalu di-approve lewat service. */
-    private function approveInvoiceForX(float $quantity, float $rate): PurchaseInvoice {
+    private function approveInvoiceForX(float $quantity, float $rate, float $conversionFactor = 1): PurchaseInvoice {
         $credit  = Account::create(['account_name' => 'Accounts Payable', 'account_number' => '2000', 'root_type' => 'liability', 'report_type' => 'balance_sheet']);
         $expense = Account::create(['account_name' => 'Expense Head', 'account_number' => '5000', 'root_type' => 'expense', 'report_type' => 'profit_and_loss']);
 
@@ -469,6 +584,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
             'item_id'                => $this->xVariant->id,
             'quantity'               => $quantity,
             'rate'                   => $rate,
+            'conversion_factor'      => $conversionFactor,
         ]);
         ModelConnection::create([
             'model_type'     => PurchaseOrder::class,

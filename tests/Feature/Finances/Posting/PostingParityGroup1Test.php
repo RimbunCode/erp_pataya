@@ -126,9 +126,9 @@ class PostingParityGroup1Test extends TestCase {
             $signatures['increase'][$mode]     = $this->journalSignature($increase);
             $signatures['decrease'][$mode]     = $this->journalSignature($decrease);
 
-            // Catatan jujur (M-5): jurnal scrap selalu dua baris (satu debit akumulasi, satu kredit aset tetap), jadi
-            // "baris kredit pada akun fixed_asset" dan "baris kredit pertama" menghasilkan baris yang sama dan tidak ada
-            // skenario yang membedakannya tanpa mengubah rule engine. Pencocokan akun di `PostScrapWriteOff` bersifat
+            // Catatan jujur (M-5): jurnal scrap selalu punya satu baris kredit (aset tetap), jadi "baris kredit pada akun
+            // fixed_asset" dan "baris kredit pertama" menghasilkan baris yang sama dan tidak ada skenario yang
+            // membedakannya tanpa mengubah rule engine. Pencocokan akun di `PostScrapWriteOff` bersifat
             // defensif; yang dibuktikan di sini: baris yang ditunjuk memang kredit pada akun aset tetap di ketiga mode.
             $scrapLine      = GeneralLedger::find($scrapped->journal_entry_for_scrap_id);
             $effects[$mode] = [
@@ -148,7 +148,7 @@ class PostingParityGroup1Test extends TestCase {
 
         // Bukan sekadar identik: nilai dikunci (debit beban/kredit akumulasi, hapus buku, revaluasi naik/turun).
         $this->assertEquals(['depreciation' => ['date' => '2026-11-10', 'lines' => [['6100', 400.0, 0.0], ['1590', 0.0, 400.0]]]], $signatures['depreciation']['on']);
-        $this->assertEquals(['1590', 1000.0, 0.0], $signatures['scrap']['on']['write_off']['lines'][0]);
+        $this->assertEquals([['7100', 1000.0, 0.0], ['1500', 0.0, 1000.0]], $signatures['scrap']['on']['write_off']['lines']);
         $this->assertEquals([['1500', 1000.0, 0.0], ['7200', 0.0, 1000.0]], $signatures['increase']['on']['value_adjustment']['lines']);
         $this->assertEquals([['7200', 800.0, 0.0], ['1500', 0.0, 800.0]], $signatures['decrease']['on']['value_adjustment']['lines']);
         $this->assertEquals([['statuses' => ['posted', 'posted', 'posted', 'posted'], 'gross' => [6000.0, 4200.0], 'scrap_id' => [true, 1000.0]]], [$effects['on']]);

@@ -157,6 +157,24 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("11");
   });
 
+  it("bilangan bulat: nilai yang dikirim saat blur sama dengan yang tampil", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(
+      <NumberInput allowDecimals={false} onValueChange={onValueChange} />,
+    );
+
+    const input = screen.getByRole("textbox");
+    await user.type(input, "2026.6");
+    await user.tab();
+
+    expect(input).toHaveValue("2,027");
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      2027,
+      expect.objectContaining({ value: "2027" }),
+    );
+  });
+
   it("mengosongkan input lalu blur mengirim onValueChange(null)", async () => {
     const user = userEvent.setup({ delay: null });
     const onValueChange = vi.fn();
@@ -170,6 +188,52 @@ describe("NumberInput", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(
       null,
       expect.objectContaining({ float: null }),
+    );
+  });
+
+  it.each([
+    ["terisi, lebih teliti dari yang tampil", 71604.915],
+    ["kosong", undefined],
+    ["null", null],
+  ])(
+    "dilewati Tab tanpa mengetik tidak mengirim nilai: %s",
+    async (_, value) => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      const onBlur = vi.fn();
+      renderInput(
+        <NumberInput
+          value={value}
+          decimalScale={2}
+          min={0}
+          max={71604.915}
+          onValueChange={onValueChange}
+          onBlur={onBlur}
+        />,
+      );
+
+      await user.tab();
+      expect(screen.getByRole("textbox")).toHaveFocus();
+      await user.tab();
+
+      expect(onBlur).toHaveBeenCalledTimes(1);
+      expect(onValueChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("nilai di luar batas tetap di-clamp saat dilewati Tab", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(
+      <NumberInput value={500} max={100} onValueChange={onValueChange} />,
+    );
+
+    await user.tab();
+    await user.tab();
+
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      100,
+      expect.objectContaining({ float: 100 }),
     );
   });
 

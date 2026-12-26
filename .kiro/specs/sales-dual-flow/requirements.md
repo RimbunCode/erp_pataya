@@ -189,3 +189,11 @@ Purchase Dual Flow membutuhkan `is_valuated=false` (pending SLE) dan `allocated_
 - **AC13**: DeliveryNote SLE selalu langsung `is_valuated=true` (tidak pernah pending)
 - **AC14**: SalesInvoice approve tidak pernah membuat, men-split, atau memvaluasi SLE
 - **AC15**: Tidak ada `allocated_qty`, tidak ada `updatePendingSLEs`, tidak ada koreksi `stock_queue` dari sisi Sales Invoice
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 32 | Urutan baris barang hasil geser disimpan. Berlaku untuk semua dokumen yang memakai tabel barang, termasuk pembelian. | Geser jalan di layar tetapi urutannya hilang | V-04 | Kode belum diubah |

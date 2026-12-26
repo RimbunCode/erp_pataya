@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -29,6 +29,15 @@ vi.mock("@/Components/NumberInput", () => ({
     <input
       data-testid="stub-number-input"
       value={value ?? ""}
+      onChange={(e) => onValueChange(e.target.value)}
+    />
+  ),
+}));
+vi.mock("@/Components/TimePicker", () => ({
+  default: ({ value, onValueChange }) => (
+    <input
+      data-testid="stub-time-picker"
+      value={value}
       onChange={(e) => onValueChange(e.target.value)}
     />
   ),
@@ -293,5 +302,24 @@ describe("ValueField - text input (MultiGrow behavior via multiselect tanpa opti
     await user.click(buttons[0]);
 
     expect(onChange).toHaveBeenCalledWith(["b"]);
+  });
+});
+
+describe("ValueField - jam", () => {
+  it("kolom time memakai TimePicker dan meneruskan nilai HH:mm", () => {
+    const onChange = vi.fn();
+    render(
+      <ValueField
+        column={{ type: "time" }}
+        operator="="
+        value="08:00"
+        onChange={onChange}
+      />,
+    );
+
+    const picker = screen.getByTestId("stub-time-picker");
+    expect(picker).toHaveValue("08:00");
+    fireEvent.change(picker, { target: { value: "09:15" } });
+    expect(onChange).toHaveBeenCalledWith("09:15");
   });
 });

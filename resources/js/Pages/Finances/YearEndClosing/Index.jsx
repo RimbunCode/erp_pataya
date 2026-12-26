@@ -114,7 +114,9 @@ export default function Index({
             className="grid content-start gap-1"
           >
             {fiscalYears.map((year) => (
-              <button
+              <Button
+                variant={null}
+                size={null}
                 key={year.id}
                 type="button"
                 data-testid="year-row"
@@ -124,6 +126,7 @@ export default function Index({
                 })}
                 onClick={() => selectYear(year.id)}
                 className={cn(
+                  "font-normal whitespace-normal focus-visible:border!",
                   "flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50",
                   selectedId === year.id && "bg-muted",
                 )}
@@ -136,7 +139,7 @@ export default function Index({
                     `finances.yearEndClosing.columns.status.options.${year.status}`,
                   )}
                 </Badge>
-              </button>
+              </Button>
             ))}
           </nav>
 

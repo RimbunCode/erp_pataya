@@ -58,3 +58,11 @@ Diturunkan dari [design.md](design.md) (`design-first`). Menyatukan section Asse
 1. WHEN payload memuat baris bebas, THE request SHALL menolaknya kecuali user memiliki izin `manage_off_source_items` pada model dokumen (DN atau SI); form SHALL tidak menawarkan sub model ItemVariant/Asset tanpa izin itu.
 2. Asset bebas SHALL berstatus `active` dan SHALL belum ada di dokumen submitted sejenis lain (bukan retur, belum dibatalkan).
 3. Setiap baris sumber SHALL milik dokumen header (SO/IO pada DN, SO pada SI).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 44 | Tombol membuat Sales Invoice dari Delivery Note tidak ditambah. | Alurnya sudah bisa lewat Sales Invoice | SAL-4 | Tidak ada perubahan kode |

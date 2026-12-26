@@ -655,6 +655,10 @@ class SelectStubParent extends Model {
     protected $guarded             = ['id'];
     protected array $configColumns = ['children', 'childrenNoParent'];
 
+    public static function templateLink() {
+        return ':code';
+    }
+
     public function children(): HasMany {
         return $this->hasMany(SelectStubChild::class, 'select_stub_parent_id');
     }

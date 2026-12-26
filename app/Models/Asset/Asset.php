@@ -309,6 +309,19 @@ class Asset extends Model {
         return (float) $this->total_asset_cost - $this->accumulatedDepreciation();
     }
 
+    /**
+     * Keadaan aset yang diubah Asset Movement: lokasi, pemegang, dan status `issued`.
+     *
+     * @return array{location_id: string|null, custodian_id: string|null, issued: bool}
+     */
+    public function movementState(): array {
+        return [
+            'location_id'  => $this->asset_location_id,
+            'custodian_id' => $this->custodian_id,
+            'issued'       => \in_array(FormStatus::ISSUED, $this->status ?? [], true),
+        ];
+    }
+
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
 
     public function canCancel(): bool {
@@ -356,7 +369,7 @@ class Asset extends Model {
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
-            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id');
+            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id', 'gain_loss_disposal_account_id');
         }
 
         DB::transaction(function () use ($disposalDay) {
@@ -400,21 +413,24 @@ class Asset extends Model {
     }
 
     /**
-     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted` mencapai seluruh qty aset.
+     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`.
      * Baris yang dibatalkan/retur berstatus `skipped` sehingga tidak dihitung.
      */
-    public function hasFullyPostedDisposal(): bool {
+    public function postedDisposalQuantity(): float {
         $postedLineIds = GlPostingStatus::query()
             ->where('referenceable_type', SalesInvoiceItem::class)
             ->where('status', FormStatus::POSTED->value)
             ->select('referenceable_id');
 
-        $postedQuantity = (float) SalesInvoiceItem::query()
+        return (float) SalesInvoiceItem::query()
             ->where('asset_id', $this->getKey())
             ->whereIn('id', $postedLineIds)
             ->sum('quantity');
+    }
 
-        return (float) $this->asset_quantity > 0 && round($postedQuantity, 6) >= round((float) $this->asset_quantity, 6);
+    /** Qty pada jurnal pelepasan yang sudah `posted` mencapai seluruh qty aset. */
+    public function hasFullyPostedDisposal(): bool {
+        return (float) $this->asset_quantity > 0 && round($this->postedDisposalQuantity(), 6) >= round((float) $this->asset_quantity, 6);
     }
 
     public function sell(): void {

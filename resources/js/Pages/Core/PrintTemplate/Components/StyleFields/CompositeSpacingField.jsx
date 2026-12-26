@@ -41,7 +41,7 @@ function CompositeSpacingField({ prop, labels = DEFAULT_SIDE_LABELS }) {
   const sideProperties = getSideProperties(prop);
 
   return (
-    <div className="grid grid-cols-4 gap-1.5">
+    <div className="grid grid-cols-2 gap-1.5">
       {labels.map((label, index) => {
         const sideProperty = sideProperties[index];
 

@@ -201,3 +201,12 @@ Setiap entry `stock_queue` di tabel `stocks` wajib menyimpan metadata:
 - AC13: Saat Receipt approve, setiap queue entry mengandung `sle_id`, `is_valuated`, `receipt_item_id`
 - AC14: Saat Invoice approve (ALUR-1), koreksi queue dilakukan via lookup `sle_id` — bukan heuristik by rate
 - AC15: Entry yang sudah tervaluasi memiliki `is_valuated: true` di queue
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
+| I-8 | Kelebihan terima dinilai harga PO bersih (sesudah `discount_amount` baris PO), per satuan stok, sama dengan cara faktur menilai stok. Mempertegas keputusan 30. | Harga kotor membuat stok bernilai lebih tinggi daripada yang akan ditagih | temuan review | Selesai 26 Desember 2026 |

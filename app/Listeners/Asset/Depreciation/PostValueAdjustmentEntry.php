@@ -7,6 +7,7 @@ use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Finances\Posting\PostingActor;
 use App\Services\Finances\Posting\PostingGateway;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,6 +47,9 @@ class PostValueAdjustmentEntry implements ShouldQueue {
                 throw new LogicException("AssetCategoryAccount tidak ditemukan untuk Asset {$asset->id} (branch {$branchId}).");
             }
 
+            // Aset dikunci sebelum jurnal: nilai dan jadwalnya diubah sesudahnya.
+            $asset->newQueryWithoutScope('branch')->lockForUpdate()->whereKey($asset->getKey())->first();
+
             // Gateway Posting Engine (Finance Fase 2, Task 7.1; closure legacy dihapus Task 14.1): akun aset dari
             // `AssetCategoryAccount` lewat konteks, akun selisih dari peran `asset_revaluation` pada profil (bukan lagi
             // kolom `difference_account_id` dokumen); `UnresolvedAccountRoleException` dan sejenisnya
@@ -62,9 +66,12 @@ class PostValueAdjustmentEntry implements ShouldQueue {
             // `gross_purchase_amount` bersifat non-idempoten, diterapkan hanya saat jurnal baru ditulis; `already_posted`
             // (retry) tidak menerapkannya ulang (Q-P2-12b).
             if ($outcome->isPosted()) {
+                // Kunci dan baca ulang: pembatalan penyesuaian lain pada aset yang sama menulis kolom yang sama.
+                $asset = $asset->newQueryWithoutScope('branch')->lockForUpdate()->findOrFail($asset->getKey());
                 $asset->update([
                     'gross_purchase_amount' => (float) $asset->gross_purchase_amount + (float) $adjustment->difference_amount,
                 ]);
+                app(DepreciationScheduleGenerator::class)->recalculate($asset);
             }
 
             GlPostingStatus::where('referenceable_type', AssetValueAdjustment::class)

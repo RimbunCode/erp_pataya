@@ -315,22 +315,26 @@ function DeskMenuItemRow({
       )}
     >
       {!disabled && (
-        <button
+        <Button
+          variant={null}
+          size={null}
           type="button"
           {...(isOverlay ? {} : attributes)}
           {...(isOverlay ? {} : listeners)}
-          className="cursor-grab rounded p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
+          className="justify-center gap-0 font-normal cursor-grab rounded p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
           aria-label={t("core.dashboard.reorder_menu")}
         >
           <GripVertical className="size-4" />
-        </button>
+        </Button>
       )}
       {depth === 0 &&
         (hasChildren ? (
-          <button
+          <Button
+            variant={null}
+            size={null}
             type="button"
             onClick={onToggleCollapsible}
-            className="p-1 rounded hover:bg-muted"
+            className="justify-center gap-0 font-normal p-1 rounded hover:bg-muted"
             aria-label={t("core.dashboard.toggle_submenu")}
           >
             <ChevronRight
@@ -339,7 +343,7 @@ function DeskMenuItemRow({
                 collapsibleOpen && "rotate-90",
               )}
             />
-          </button>
+          </Button>
         ) : (
           <span className="size-6" />
         ))}
@@ -374,14 +378,16 @@ function DeskMenuItemRow({
         </Button>
       )}
       {!disabled && (
-        <button
+        <Button
+          variant={null}
+          size={null}
           type="button"
           onClick={onRemove}
-          className="rounded p-1 text-muted-foreground hover:bg-muted"
+          className="justify-center gap-0 font-normal rounded p-1 text-muted-foreground hover:bg-muted"
           aria-label={t("core.dashboard.remove_menu")}
         >
           <X className="size-4" />
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -31,6 +31,7 @@
   - [NumberInput](#numberinput) — input angka & mata uang (format-on-blur)
   - [BadgeStatus](#badgestatus) — badge status dokumen
   - [DatetimePicker](#datetimepicker) — date/time/range picker
+  - [MonthPicker dan TimePicker](#monthpicker-dan-timepicker) — pilih bulan / jam
   - [Select, MultiSelect, NestedSelect, SelectModel](#select-multiselect-nestedselect-selectmodel)
   - [ItemBarcode](#itembarcode) — input scan barcode
 - [Penggunaan LinkModel](#penggunaan-linkmodel)
@@ -359,6 +360,8 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 | `translate` | — | — | Override template display (`templateLink`) |
 | `as` / `valueBefore` / `defaultValue` / `form` / `postOption` / `onKeyDown` | — | — | Lanjutan (jarang dipakai) |
 
+> Kata cari dipecah di spasi dan tanda baca; **semua** pecahannya wajib cocok, masing-masing di kolom mana pun yang dicari. Jadi `PSN/PO-0099/26` hanya menampilkan dokumen itu. Hanya 100 karakter pertama yang dipakai.
+
 > `value` & data dari `onValueChange` berupa **object model utuh** (field yang di-load server). `with` menentukan relasi tambahan yang ikut ter-load — penting saat butuh `default_uom`/`item` di baris.
 
 ### FormInput
@@ -378,7 +381,7 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 > Child otomatis menerima `readOnly = props.readOnly \|\| FormPage.disabled` — tidak perlu pasang manual untuk mengikuti mode dokumen.
 
 ### FormTable
-**File:** `resources/js/Components/FormTable.jsx` (~59KB). Editable table baris item: drag reorder, dialog row (`form`), kolom konfigurasi, kalkulasi (`mapItem`), data tambahan (`additionalData`/`asyncAdditionalData`).
+**File:** `resources/js/Components/FormTable.jsx` (~59KB). Editable table baris item: drag reorder, dialog row (`form`), kolom konfigurasi, kalkulasi (`mapItem`), data tambahan (`additionalData`/`asyncAdditionalData`). Ketikan dikirim ke induk lewat transition; selama kiriman terakhir belum sampai, `value` dari induk ditunda supaya versi lama tidak menimpa ketikan baru. Sesudahnya tabel mengikuti induk hanya bila referensi `value` berubah.
 
 **Props utama:**
 
@@ -478,6 +481,8 @@ const itemColumns = [
   decimalScale={2} onValueChange={(v) => setData("price", v)} />
 ```
 
+`onValueChange` tidak dipanggil bila isian hanya dilewati (fokus lalu blur tanpa mengetik), kecuali nilainya di luar `min`/`max`.
+
 **Helper `formatNumber`** — `resources/js/Components/NumberInput/formatNumber.js`. Fungsi pure sinkron untuk memformat angka jadi string display (di luar komponen, mis. tabel/print/handlebars). Menggantikan `formatValue` lama.
 
 ```jsx
@@ -501,6 +506,17 @@ formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/
 <DatetimePicker type="datetime" value={data.date} onValueChange={(v) => setData("date", v)} />
 <DatetimePicker type="daterange" value={data.rent_date} onValueChange={(r) => setData("rent_date", r)} />
 ```
+
+Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tanggal bawaan. Diputuskan pemilik produk 26 Desember 2026 (keputusan 34 di `qa-e2e-browser-2026-12-24.md`); kode belum diubah.
+
+### MonthPicker dan TimePicker
+**File:** `resources/js/Components/MonthPicker.jsx` dan `resources/js/Components/TimePicker.jsx`. Pengganti `<input type="month">` dan `<input type="time">`; panelnya memakai `DateSelector` dan `DaySelectorTimePicker` dari `ui/date-selector.jsx`. Nilai berupa string: `YYYY-MM` untuk bulan, `HH:mm` (24 jam) untuk jam, dan `""` bila kosong. `onValueChange` hanya dipanggil bila nilainya berubah.
+```jsx
+<MonthPicker value={month} onValueChange={setMonth} />
+<TimePicker value={time} onValueChange={setTime} />
+```
+
+> **Isian HTML bawaan tidak dipakai di halaman** (keputusan pemilik produk, 25 Desember 2026). Pakai `Select`/`MultiSelect`, `NumberInput`, `DatetimePicker`, `MonthPicker`, `TimePicker`, dan `Button`; jangan `<select>`, `<button>`, atau `Input` dengan `type="date|month|time|number"`. `ui/select` (Radix) boleh dipakai untuk daftar pendek dan tetap yang tidak butuh pencarian, atau yang nilainya kembali kosong sesudah dipilih (mis. pembulatan pajak, pemilih templat bagian Quotation). Batas angka tidak dipasang sebagai `min`/`max` pada `NumberInput` bila server sudah memvalidasinya, karena komponen itu menggeser nilai ke batas tanpa pesan; pesan galat datang dari server.
 
 ### Select, MultiSelect, NestedSelect, SelectModel
 - **`Select.jsx`** — single select + search. Props: `value`, `onValueChange`, `options: {value,label}[]`.
@@ -763,6 +779,8 @@ Inertia form + auto-save draft ke localStorage (debounce 600ms). **Param:** `(na
 | `options` | `{ expiredDays = 7, onContinueDraft, isCreate, isDialog, ignoreDraft }` |
 
 **Return:** `InertiaFormProps` (data, setData, post, put, processing, errors, ...) plus integrasi alert draft. Dipakai internal oleh `FormPage`.
+
+`setData`, `reset`, `submit`, `post`, `put`, dan `patch` memakai data terbaru yang dipegang hook ini, bukan data yang sedang tampil seperti `useForm` bawaan Inertia. Jadi perubahan yang masih menunggu di dalam `startTransition` (ketikan di `FormTable`) tidak hilang.
 
 ```jsx
 const form = useDraftForm("salesOrder", salesOrder, { isCreate: true });

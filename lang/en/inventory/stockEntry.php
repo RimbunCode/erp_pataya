@@ -61,5 +61,7 @@ return [
         'item_issue'       => 'Item Issue',
         'item_consumption' => 'Item Consumption',
     ],
-    'insufficient_stock' => 'Item :item in :warehouse has only :ready :stock_unit in stock, but :needed :stock_unit is needed (:quantity :order_unit).',
+    'insufficient_stock'    => 'Item :item in :warehouse has only :ready :stock_unit in stock, but :needed :stock_unit is needed (:quantity :order_unit).',
+    'cancel_stock_used'     => 'This Stock Entry cannot be canceled: its stock in the target warehouse has already been used.',
+    'cancel_stock_reserved' => 'This Stock Entry cannot be canceled: its stock is already reserved or rented out.',
 ];

@@ -363,8 +363,13 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->enforceClosedPeriod($date);
 
-        $this->assertMessage('date', fn () => $this->service->cancel($note->fresh()));
+        $this->assertMessage('status', fn () => $this->service->cancel($note->fresh()));
         $this->assertEqualsWithDelta(7.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+
+        // Periode soft closed tidak menghalangi pembatalan, tanpa izin khusus (keputusan 26 Desember 2026, no. 22).
+        $periods->resolve($periods->bookingDate($date))->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $this->service->cancel($note->fresh());
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
     }
 
     #[Test]

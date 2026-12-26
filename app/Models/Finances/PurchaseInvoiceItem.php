@@ -12,6 +12,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceiptOffPoItem;
 use App\Services\Finances\Accounting\DocumentFxScaler;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use App\Traits\ComputesLegacyInvoiceItemAmounts;
 use App\Traits\ExposesInvoiceItemTaxes;
 use App\Traits\GuardsInvoiceChildLookup;
@@ -148,6 +149,16 @@ class PurchaseInvoiceItem extends Model {
             'linkable'   => true,
             'visibleFor' => self::PRICE_VISIBILITY,
         ],
+        'acquisition_cost' => [
+            'type'        => 'currency',
+            'show'        => false,
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'dependsOn'   => ['amount'],
+            'linkable'    => true,
+            'visibleFor'  => self::PRICE_VISIBILITY,
+        ],
         'targetWarehouse' => [
             'type'  => 'relation',
             'show'  => false,
@@ -275,6 +286,47 @@ class PurchaseInvoiceItem extends Model {
         $fx = $invoice === null ? null : DocumentFxScaler::fromDocument($invoice);
 
         return $fx === null ? $amount : $fx->base($amount);
+    }
+
+    /** Hasil `preloadAppends()`; hidup sepanjang instance baris ini saja. */
+    private ?float $preloadedAcquisitionCost = null;
+
+    /**
+     * Nilai perolehan aset dari baris ini (`PurchaseItemAcquisitionCost`), untuk isian form Asset. Barisnya dibaca ulang utuh:
+     * pencarian hanya memuat sebagian kolom baris dan fakturnya, sehingga kurs dan pajaknya bisa kosong.
+     */
+    public function getAcquisitionCostAttribute(): ?float {
+        if ($this->preloadedAcquisitionCost !== null || ! $this->exists) {
+            return $this->preloadedAcquisitionCost;
+        }
+
+        return static::acquisitionCostsFor([$this->getKey()])[$this->getKey()] ?? null;
+    }
+
+    /**
+     * Hook `DataTableColumnSelector::applyAppends()`: nilai perolehan seluruh baris lookup dihitung dalam satu batch.
+     *
+     * @param  iterable<int, self>  $items
+     * @param  list<string>  $appends
+     */
+    public static function preloadAppends(iterable $items, array $appends): void {
+        if (! \in_array('acquisition_cost', $appends, true)) {
+            return;
+        }
+
+        $items = collect($items);
+        $costs = static::acquisitionCostsFor($items->map->getKey()->filter()->all());
+        $items->each(fn (self $item) => $item->preloadedAcquisitionCost = $costs[$item->getKey()] ?? null);
+    }
+
+    /**
+     * @param  array<int, string>  $ids
+     * @return array<string, float>
+     */
+    private static function acquisitionCostsFor(array $ids): array {
+        return app(PurchaseItemAcquisitionCost::class)->ofMany(
+            static::query()->withoutGlobalScopes()->with(['purchaseInvoice', 'taxLines'])->findMany($ids),
+        );
     }
 
     public function returnAgainstItem() {

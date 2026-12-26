@@ -121,17 +121,19 @@ describe("ReportFilterBar", () => {
     expect(routerGet.mock.calls[0][1].date_to).toBe("2026-03-31");
   });
 
-  it("isian bulan (masa pajak) memakai input bulan, menampilkan nilai bawaan, dan mengirim YYYY-MM", () => {
+  it("isian bulan (masa pajak) memakai pemilih bulan, menampilkan nilai bawaan, dan mengirim YYYY-MM", () => {
     const monthFields = [
       { key: "month", label: "Masa pajak", type: "month", default: "2026-12" },
     ];
     render(<ReportFilterBar fields={monthFields} values={{}} />);
 
-    const input = screen.getByLabelText("Masa pajak");
-    expect(input).toHaveAttribute("type", "month");
-    expect(input).toHaveValue("2026-12");
+    const trigger = screen.getByLabelText("Masa pajak");
+    expect(trigger).toHaveTextContent("December 2026");
 
-    fireEvent.change(input, { target: { value: "2026-11" } });
+    fireEvent.click(trigger);
+    expect(routerGet).not.toHaveBeenCalled();
+    // Daftar tahun berpusat pada tahun terpilih (2021-2030), jadi 2026 ada di urutan ke-6.
+    fireEvent.click(screen.getAllByRole("button", { name: "Nov" })[5]);
 
     expect(routerGet.mock.calls[0][1]).toEqual({ month: "2026-11" });
   });

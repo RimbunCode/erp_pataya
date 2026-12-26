@@ -110,15 +110,15 @@ class PurchaseDualFlowTest extends TestCase {
     // =========================================================================
 
     /** @test */
-    public function over_receipt_creates_pending_sle_for_remaining_qty(): void {
+    public function over_receipt_values_remaining_qty_at_the_po_rate(): void {
         // Invoice hanya cover 30 dari receipt 55
         $invoiceItems = collect([
             ['id' => 'inv-1', 'rate' => 5000, 'quantity' => 30, 'allocated_qty' => 0],
         ]);
 
         $receiptQty   = 55;
+        $poRate       = 4800;
         $valuatedSLEs = [];
-        $pendingSLEs  = [];
 
         foreach ($invoiceItems as $inv) {
             if ($receiptQty <= 0) {
@@ -134,19 +134,18 @@ class PurchaseDualFlowTest extends TestCase {
             }
         }
 
-        // Sisa qty → SLE pending
+        // Sisa qty dinilai dengan harga PO (keputusan pemilik produk 26 Desember 2026, no. 30)
         if ($receiptQty > 0) {
-            $pendingSLEs[] = ['qty' => $receiptQty, 'is_valuated' => false, 'change_in_stock_value' => 0];
+            $valuatedSLEs[] = ['qty' => $receiptQty, 'is_valuated' => true, 'rate' => $poRate];
         }
 
-        $this->assertCount(1, $valuatedSLEs);
+        $this->assertCount(2, $valuatedSLEs);
         $this->assertEquals(30, $valuatedSLEs[0]['qty']);
         $this->assertTrue($valuatedSLEs[0]['is_valuated']);
 
-        $this->assertCount(1, $pendingSLEs, 'Sisa qty over-receipt harus jadi SLE pending');
-        $this->assertEquals(25, $pendingSLEs[0]['qty']);
-        $this->assertFalse($pendingSLEs[0]['is_valuated']);
-        $this->assertEquals(0, $pendingSLEs[0]['change_in_stock_value']);
+        $this->assertEquals(25, $valuatedSLEs[1]['qty']);
+        $this->assertTrue($valuatedSLEs[1]['is_valuated']);
+        $this->assertEquals($poRate, $valuatedSLEs[1]['rate']);
     }
 
     // =========================================================================

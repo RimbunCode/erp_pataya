@@ -24,16 +24,18 @@ use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupJoinGate;
 use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\SchemaColumnCache;
 use App\Services\Report\ReportAccess;
-use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -293,9 +295,8 @@ class ModelController extends Controller {
     /**
      * Saring satu row hasil toArray() ke kolom aman; relasi yang ikut di-load
      * dibatasi rekursif memakai kolom aman model relasinya. Kolom relasi dibatasi
-     * sesuai `$fields` dot-notation (mis. "items.price"). Relasi pada `$passthrough`
-     * (mis. parentColumn per-item) diteruskan apa adanya — kolom dokumen induk yang
-     * sengaja di-surface, bukan lookup bebas.
+     * sesuai `$fields` dot-notation (mis. "items.price"), termasuk relasi balik ke dokumen
+     * induk pada tampilan per item (parentColumn).
      *
      * `$withRelationPaths` (path relasi mentah dari request `with`, dot-notation
      * snake per segmen) diturunkan rekursif spt `$fields` — relasi BERTINGKAT (mis.
@@ -308,20 +309,12 @@ class ModelController extends Controller {
      * @param  array<string,string>  $relatedModels  nameRelasi → FQCN model relasi
      * @param  array<string,string>  $morphTypes  nameRelasi morph → nama kolom tipe morph di row ini (morphTypeMap)
      * @param  list<string>  $fields  kolom diminta (dot-notation utk relasi)
-     * @param  array<string,bool>  $passthrough  nama relasi yang TIDAK dibatasi kolom-anaknya
      * @param  list<string>  $withRelationPaths  path relasi mentah diminta `with` (dot-notation)
      */
-    private function filterRowColumns(array $row, array $safe, array $relatedModels, array $morphTypes, PermissionChecker $perm, array $fields = [], array $passthrough = [], array $withRelationPaths = []): array {
+    private function filterRowColumns(array $row, array $safe, array $relatedModels, array $morphTypes, PermissionChecker $perm, array $fields = [], array $withRelationPaths = []): array {
         $out = [];
         foreach ($row as $key => $value) {
             if (! isset($safe[$key])) {
-                continue;
-            }
-
-            // Relasi passthrough (parentColumn): teruskan apa adanya.
-            if (isset($passthrough[$key])) {
-                $out[$key] = $value;
-
                 continue;
             }
 
@@ -514,6 +507,11 @@ class ModelController extends Controller {
         }
     }
 
+    /** Kata cari dari request, paling banyak 100 karakter: tiap pecahannya menambah kondisi kueri. */
+    private function searchTerm(Request $request): string {
+        return \mb_substr((string) ($request->search ?? ''), 0, 100);
+    }
+
     private function queryTranslations(Builder|JoinClause $query, Request $request, $search, $boolean = 'and', bool $useTranslate = true) {
         if (! $useTranslate) {
             return $query;
@@ -572,7 +570,7 @@ class ModelController extends Controller {
             LookupJoinGate::validate($model, $request->joins);
         }
         LookupRelations::sanitizeRequest($request, $model);
-        $search                 = $isCache ? '' : ($request->search ?? '');
+        $search                 = $isCache ? '' : $this->searchTerm($request);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $model);
         $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
         LookupGuard::authorizeAcrossBranches($request, $model);
@@ -673,43 +671,18 @@ class ModelController extends Controller {
                 $query = $model::linkModel($search);
             } else {
                 $query = $model::where(function (Builder $query) use ($search, $flatAttributes, $addRelationSearch, $request, $isCache) {
-                    $splitSearch = explode(' ', $search);
-                    foreach ($splitSearch as $item) {
-
-                        preg_match_all('/[a-zA-Z0-9]+/', $item, $matches);
-
-                        if (count($matches[0]) == 1 && ! Utils::isNullOrWhitespace($item) && $item == $matches[0][0]) {
-                            if ($flatAttributes) {
-                                $query->whereAny($flatAttributes, 'like', "%{$item}%");
-                            }
-                            $addRelationSearch($query, $item);
-                            $this->queryTranslations($query, $request, $item, 'or', ! $isCache);
-
-                            continue;
-                        }
-                        if (preg_match('/^[^\w]+$/', $item)) {
-                            continue;
-                        }
-
-                        $query->where(function (Builder $query) use ($matches, $item, $flatAttributes, $addRelationSearch, $request, $isCache) {
-                            if (! Utils::isNullOrWhitespace($item)) {
+                    foreach (\explode(' ', $search) as $word) {
+                        // `PSN/PO-0099/26` dipecah menjadi PSN, PO, 0099, 26: setiap pecahan wajib cocok (GAPA-501).
+                        \preg_match_all('/[\p{L}\p{M}\p{N}]+/u', $word, $matches);
+                        foreach ($matches[0] as $item) {
+                            $query->where(function (Builder $query) use ($item, $flatAttributes, $addRelationSearch, $request, $isCache) {
                                 if ($flatAttributes) {
                                     $query->whereAny($flatAttributes, 'like', "%{$item}%");
                                 }
                                 $addRelationSearch($query, $item);
                                 $this->queryTranslations($query, $request, $item, 'or', ! $isCache);
-                            }
-                            foreach ($matches[0] as $match) {
-                                if (Utils::isNullOrWhitespace($match)) {
-                                    continue;
-                                }
-                                if ($flatAttributes) {
-                                    $query->orWhereAny($flatAttributes, 'like', "%{$match}%");
-                                }
-                                $addRelationSearch($query, $match);
-                                $this->queryTranslations($query, $request, $match, 'or', ! $isCache);
-                            }
-                        });
+                            });
+                        }
                     }
                 });
             }
@@ -1135,6 +1108,30 @@ class ModelController extends Controller {
         return $payload;
     }
 
+    /**
+     * Path relasi (nama method) yang diminta lewat `with` atau tersirat dari kolom bertitik (`items.item.is_stock_item`
+     * menyiratkan `items.item`). Hanya relasi yang dideklarasikan model. Relasi balik ke dokumen induk dikecualikan
+     * karena sudah dimuat sendiri; kolomnya disaring aturan kolom aman yang sama.
+     *
+     * @param  class-string  $target
+     * @param  list<string>  $requested
+     * @return list<string>
+     */
+    private function requestedRelationPaths(string $target, Request $request, array $requested, ?string $parentRel): array {
+        $candidates = (array) $request->input('with', []);
+        foreach ($requested as $column) {
+            if (\str_contains($column, '.')) {
+                $candidates[] = $column;
+                $candidates[] = Str::beforeLast($column, '.');
+            }
+        }
+
+        return \array_values(\array_filter(
+            LookupRelations::sanitize($target, $candidates),
+            fn (string $path) => $parentRel === null || Str::before($path, '.') !== $parentRel,
+        ));
+    }
+
     public function selectData(Request $request) {
         LookupGuard::activate($request);
         $parent = $this->modelFromRequest(\is_string($request->model) ? \str_replace('/', '\\', $request->model) : null);
@@ -1165,11 +1162,12 @@ class ModelController extends Controller {
         // kolom relasi parent agar (a) tampil di metadata, dan (b) terlihat sbg
         // relasi visible oleh adaptive-select macro (collectRelation → eager-load
         // parent + SELECT FK). Tanpa ini, parentColumn ada tapi data parent null.
-        if ($parentColumn && ! isset($columns[$parentColumn])) {
+        if ($parentColumn && ! \in_array($parentColumn, \array_column($columns, 'name'), true)) {
             // nameOfFunction = relasi balik di model TARGET (child) menuju parent
             // (mis. WorkOrderItem::workOrder) — bukan $select (relasi parent→child).
             // adaptive-select memanggil $target->{$parentRel}() untuk ambil FK.
-            $columns[$parentColumn] = [
+            // Ditambah sebagai entri daftar: kunci teks membuat JSON `columns` menjadi objek dan dialog SelectModel galat.
+            $columns[] = [
                 'name'           => $parentColumn,
                 'type'           => 'relation',
                 'typeRelation'   => 'basic',
@@ -1243,10 +1241,12 @@ class ModelController extends Controller {
         // dgn cara sama. Dibutuhkan di sini (search) DAN di blok addSelect di bawah.
         $columnsByName = \array_column($columns, null, 'name');
 
-        if ($search = \trim((string) $request->search)) {
+        if ($search = \trim($this->searchTerm($request))) {
             $flatAttributes = \array_values(\array_filter(
                 $this->templateLinkColumns($target),
-                fn ($name) => ! \in_array($columnsByName[$name]['type'] ?? null, ['relation', 'relations'], true),
+                // Accessor (mis. `title` Warehouse) ada di metadata tetapi bukan kolom tabel.
+                fn ($name) => ! \in_array($columnsByName[$name]['type'] ?? null, ['relation', 'relations'], true)
+                    && SchemaColumnCache::hasColumn((new $target)->getTable(), $name),
             ));
             $words = \array_values(\array_filter(\explode(' ', $search), fn ($w) => \trim($w) !== ''));
             if ($flatAttributes !== [] && $words !== []) {
@@ -1271,6 +1271,11 @@ class ModelController extends Controller {
         // menambah select-nya sendiri di atasnya tanpa konflik.
         $perm      = PermissionChecker::forUser($request);
         $requested = $parentColumn ? [...$showedColumns, $parentColumn] : $showedColumns;
+        // `fields`: kolom yang dibutuhkan pemanggil tetapi tidak ditampilkan di tabel (mis. uraian baris). Aturan
+        // kolom aman sama dengan `columns`; kolom relasi memakai notasi titik (mis. `items.quantity`).
+        $requested     = [...$requested, ...\array_values(\array_filter((array) $request->input('fields', []), 'is_string'))];
+        $relationPaths = $this->requestedRelationPaths($target, $request, $requested, $parentRel ?? null);
+        $withPaths     = \array_map(fn (string $path) => \implode('.', \array_map(Str::snake(...), \explode('.', $path))), $relationPaths);
         // Jalur grup (linkmodel-grouping-search): level kandidat dari request/
         // default model. Kolom level masuk `requested` (diminta eksplisit) --
         // kolom skalar tetap wajib linkable/templateLink/forceSelect, relasi lolos
@@ -1282,7 +1287,7 @@ class ModelController extends Controller {
             $requested = [...$requested, ...\array_column($groupLevels, 'column')];
         }
         $includeAllLinkable = $request->boolean('includeAllLinkable');
-        $safe               = $this->safeLookupColumns($target, $requested, $perm, [], $includeAllLinkable);
+        $safe               = $this->safeLookupColumns($target, $requested, $perm, \array_values(\array_unique(\array_map(fn (string $path) => Str::before($path, '.'), $withPaths))), $includeAllLinkable);
         $relModels          = $this->relatedModelMap($target);
         if ($groupActive) {
             $groupLevels = LinkModelGroupGate::apply($request, $groupLevels, $safe);
@@ -1292,10 +1297,12 @@ class ModelController extends Controller {
             $relModels[$parentColumn] = $parent;
         }
 
-        if ($includeAllLinkable) {
+        // Kolom skalar yang diminta eksplisit ikut di-SELECT dengan alasan yang sama.
+        $selectNames = $includeAllLinkable ? \array_keys($safe) : \array_values(\array_intersect(\array_keys($safe), $requested));
+        if ($selectNames !== []) {
             $targetTable = (new $target)->getTable();
             $extraSelect = [];
-            foreach (\array_keys($safe) as $name) {
+            foreach ($selectNames as $name) {
                 // Relasi bukan kolom DB (ditangani `with`), ATRIBUT selalu-aman
                 // (ALWAYS_ALLOWED_ATTRIBUTES) adalah computed/appended attribute
                 // Eloquent (bukan kolom tabel) — keduanya bukan kandidat addSelect.
@@ -1308,7 +1315,8 @@ class ModelController extends Controller {
                 // (mis. Country PK-nya 'code') bikin 'id' jadi entri PHANTOM di
                 // $safe yang TIDAK ada di $columnsByName sama sekali. addSelect()
                 // cuma boleh pakai kolom yang BENAR ada di metadata skema.
-                if (! isset($columnsByName[$name])) {
+                // Accessor di templateLink (mis. `title` Warehouse) ada di metadata tetapi bukan kolom tabel.
+                if (! isset($columnsByName[$name]) || ! SchemaColumnCache::hasColumn($targetTable, $name)) {
                     continue;
                 }
                 $colType = $columnsByName[$name]['type'] ?? null;
@@ -1325,16 +1333,15 @@ class ModelController extends Controller {
         // Batasi kolom tiap row paginate ke kolom aman (templateLink + columns∩linkable
         // − visibleFor gagal). `columns` (showedColumns) berperan sbg kolom diminta;
         // parentColumn (relasi balik per-item) selalu diizinkan agar tetap tampil.
-        $passthrough = $parentColumn ? [$parentColumn => true] : [];
-        $reqFields   = \array_values($requested);
-        $filterRow   = fn ($row) => $this->filterRowColumns(
+        $reqFields = \array_values($requested);
+        $filterRow = fn ($row) => $this->filterRowColumns(
             \is_array($row) ? $row : $row->toArray(),
             $safe,
             $relModels,
             $this->morphTypeMap($target),
             $perm,
             $reqFields,
-            $passthrough,
+            $withPaths,
         );
         $labelFilter = $this->groupLabelFilter($request, $groupLevels, $relModels, $perm);
 
@@ -1359,6 +1366,17 @@ class ModelController extends Controller {
 
         $paginated = $result['data'];
         $groupMeta = $result['groupMeta'] ?? null;
+        if ($relationPaths !== [] && $groupMeta === null && $paginated instanceof LengthAwarePaginator) {
+            // Macro hanya memuat kolom relasi yang tampil di tabel; relasi yang diminta dimuat ulang di sini, lalu
+            // kolomnya disaring `filterRow`. Master yang sudah dihapus (barang, satuan) tetap ikut seperti di macro,
+            // tetapi baris anak yang dihapus tidak.
+            $paginated->getCollection()->load(\array_fill_keys($relationPaths, function ($relation): void {
+                if ($relation instanceof BelongsTo && ! $relation instanceof MorphTo
+                    && \in_array(SoftDeletes::class, class_uses_recursive($relation->getRelated()), true)) {
+                    $relation->withTrashed();
+                }
+            }));
+        }
         if (\is_object($paginated) && \method_exists($paginated, 'through')) {
             $paginated->through($groupMeta !== null
                 ? fn (array $descriptor) => $this->filterGroupDescriptor($descriptor, $labelFilter)

@@ -390,13 +390,14 @@ public function onApproved(PurchaseReceipt $purchaseReceipt): void
                     if ($qty <= 0) break;
                 }
 
-                // Sisa qty jika masih ada (over-receipt) → SLE qty-only, valuasi nanti
+                // Sisa qty yang melebihi faktur → dinilai dan dijurnal dengan harga PO (keputusan 30, 26 Desember 2026)
                 if ($qty > 0) {
-                    $this->createStockLedgerEntry(
-                        $item, $qty, rate: 0,
-                        change_in_stock_value: 0,
+                    $sle = $this->createStockLedgerEntry(
+                        $item, $qty, rate: $poItem->rate,
                         referenceable: $purchaseReceipt
                     );
+                    $sle->update(['is_valuated' => true]);
+                    $totalRates += $poItem->rate * $qty;
                 }
 
             } else {

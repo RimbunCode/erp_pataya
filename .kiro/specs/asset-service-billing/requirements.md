@@ -145,3 +145,11 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 5. Tidak ada migrasi data historis (AssetService lama yang sudah completed tanpa billing tetap begitu; AssetMovement historis untuk rental/sale yang sudah terjadi SEBELUM spec ini tidak di-backfill).
 6. AssetMovement untuk purpose `RENT_OUT`/`RETURN_FROM_RENT`/`SELL` TIDAK bisa dibuat manual oleh user lewat FE (selalu otomatis dari DeliveryNote, Requirement 2) — beda dari purpose lokasi/custodian existing yang tetap manual.
 7. Tidak menagih biaya servis untuk Asset company-owned yang TIDAK sedang disewa dan TIDAK punya ownership customer (kasus ini AssetService selesai tanpa billing sama sekali, sesuai keputusan awal brainstorming).
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 25 | Bila aset disewa lebih dari satu pelanggan, pengguna memilih pelanggan yang ditagih untuk perbaikan. | Kini selalu penyewa terbaru | W5C-A19 | Kode belum diubah |

@@ -87,7 +87,9 @@ function DeskCardVisual({
     >
       <div className="absolute top-1 right-1 flex items-center gap-0.5">
         {editMode && !desk.isHidden && (
-          <button
+          <Button
+            variant={null}
+            size={null}
             type="button"
             // dnd-kit listeners terpasang di onPointerDown card (parent) —
             // stopPropagation() di onClick saja TERLAMBAT (pointerdown sudah
@@ -100,11 +102,11 @@ function DeskCardVisual({
               event.stopPropagation();
               onToggleHidden(desk);
             }}
-            className="rounded p-1 text-muted-foreground hover:bg-muted"
+            className="justify-center gap-0 font-normal rounded p-1 text-muted-foreground hover:bg-muted"
             aria-label={t("core.dashboard.hide_desk")}
           >
             <X className="size-4" />
-          </button>
+          </Button>
         )}
         {/* Revisi: menu opsi (Jadikan Default/Edit/Hapus) tetap tersedia di
             edit mode juga — sebelumnya sepenuhnya digantikan tombol X hide.

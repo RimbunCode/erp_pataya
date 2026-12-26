@@ -363,7 +363,7 @@ describe("module settings behavior with real Inertia useForm", () => {
       });
       await user.click(rulesTab);
       const priority = () =>
-        screen.getAllByRole("spinbutton", {
+        screen.getAllByRole("textbox", {
           name: "purchase.setting.rules.columns.priority",
         })[kind === "tax" ? 0 : 2];
       fireEvent.change(priority(), { target: { value: "3" } });

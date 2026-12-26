@@ -211,7 +211,8 @@ vi.mock("@/Pages/Finances/PurchaseInvoice/PurchaseInvoiceItemLinkModel", () =>
   makeLinkModelStub("purchase-invoice-item-link", "basic_amount", {
     id: "inv-1",
     basic_amount: 5000000,
-    amount: 5500000,
+    amount: 5550000,
+    acquisition_cost: 5000000,
     purchase_invoice_id: "pi-1",
     purchaseInvoice: { date: "2026-01-02" },
     item: { item: { id: 4, name: "Laptop" } },
@@ -803,7 +804,7 @@ describe("Form (Asset/Assets)", () => {
         "forminput-gross_purchase_amount",
       );
       const grossInput = within(grossWrapper).getByTestId("number-input");
-      expect(grossInput).toHaveValue("5500000");
+      expect(grossInput).toHaveValue("5000000");
       expect(grossInput).toBeDisabled();
     });
 

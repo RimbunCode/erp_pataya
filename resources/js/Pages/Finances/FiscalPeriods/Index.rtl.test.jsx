@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key, vars) =>
@@ -15,6 +21,7 @@ let generateErrors = {};
 let reasonErrors = {};
 vi.mock("@inertiajs/react", () => ({
   Head: ({ title }) => <title>{title}</title>,
+  usePage: () => ({ props: {} }),
   router: { put: (...args) => routerPutMock(...args) },
   useForm: (initial) => {
     const isGenerate = "year" in initial;
@@ -48,6 +55,9 @@ window.route = (name, params) =>
   params !== undefined ? `${name}/${params}` : name;
 
 import Index from "./Index";
+
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const period = (id, name, status, closedAt = null) => ({
   id,
@@ -316,7 +326,7 @@ describe("FiscalPeriods Index", () => {
     const form = screen.getByTestId("generate-form");
     expect(
       within(form).getByLabelText("finances.fiscalPeriod.generate.year"),
-    ).toHaveValue(2027);
+    ).toHaveValue("2027");
     await user.click(
       within(form).getByRole("button", {
         name: "finances.fiscalPeriod.generate.submit",

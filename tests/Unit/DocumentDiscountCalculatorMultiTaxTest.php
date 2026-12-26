@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * Alokasi diskon dokumen dengan pajak majemuk per item (spek finance-multi-tax-per-item, Requirement 4): pajak awal
- * baris = Σ pajak penambah, reduksi `grand_total` memakai Σ tarif penambah, pajak potong tidak ikut basis, dan bentuk
+ * baris = Σ pajak penambah, reduksi `grand_total` memakai Σ tarif efektif penambah, pajak potong tidak ikut basis, dan bentuk
  * satu pajak lama menghasilkan angka identik.
  */
 class DocumentDiscountCalculatorMultiTaxTest extends TestCase {
@@ -72,6 +72,20 @@ class DocumentDiscountCalculatorMultiTaxTest extends TestCase {
         // Gross = 1.000.000 x (1 + 0,15) = 1.150.000; diskon 115.000 seluruhnya pada baris itu; reduksi = 115.000 / 1,15.
         $this->assertEqualsWithDelta(900_000, $result[0]['basic_amount'], 0.01);
         $this->assertEqualsWithDelta(135_000, $result[0]['tax_amount'], 0.01, '900.000 x 15%.');
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026 (no. 9): gross-down memakai tarif efektif, jadi 12% x 11/12 = 11%. */
+    public function test_percentage_discount_gives_the_same_total_on_both_bases_with_other_value_dpp(): void {
+        $lines = [
+            $this->line(100_000.0, ['rate' => 12.0, 'dpp_factor' => 11 / 12, 'additive' => true]),
+            $this->line(33_333.0, ['rate' => 11.0, 'dpp_factor' => 1.0, 'additive' => true]),
+        ];
+        $total = fn (string $basis, float $rate): float => array_sum(array_column(DocumentDiscountCalculator::allocate($lines, $basis, $rate, 0), 'amount'));
+
+        foreach ([10.0, 33.33, 100.0] as $rate) {
+            $this->assertEqualsWithDelta($total(DocumentDiscountCalculator::BASIS_NET_TOTAL, $rate), $total(DocumentDiscountCalculator::BASIS_GRAND_TOTAL, $rate), 0.011, "{$rate}%");
+        }
+        $this->assertSame(0.0, $total(DocumentDiscountCalculator::BASIS_GRAND_TOTAL, 100.0));
     }
 
     public function test_invoice_item_discounts_build_the_taxes_list_only_for_two_or_more_taxes(): void {

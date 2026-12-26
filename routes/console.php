@@ -33,6 +33,12 @@ Schedule::command('assets:post-depreciation')
     ->dailyAt('02:30')
     ->withoutOverlapping();
 
+// Keputusan 20 (26 Desember 2026): siklus perawatan berikutnya diajukan saat next_due_date tiba.
+Schedule::command('assets:activate-maintenance')
+    ->timezone('Asia/Jakarta')
+    ->dailyAt('00:45')
+    ->withoutOverlapping();
+
 // Requirement H (optimasi dashboard): interval LEBIH PENDEK drpd cache TTL
 // (NumberCardService/ChartService::$cacheDuration = 120 detik) supaya ada
 // margin aman — job selesai jauh sebelum entri lama expire, cache PRAKTIS

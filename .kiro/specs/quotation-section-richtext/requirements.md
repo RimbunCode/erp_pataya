@@ -241,3 +241,11 @@ format rich text dari blok teks tampil rapi sesuai tampilan di editor.
   serta tetap mendukung konten plain text lama (`white-space: pre-line`).
 - **AC5.3** `QuotationSectionTemplateSeeder` tetap idempoten dan menyediakan
   isi awal 5 template standar yang kompatibel dengan editor maupun cetakan.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 14 | Text Section menerima heading dan link; atribut `style` dibuang. | Heading dan link kini hilang saat disimpan | CRM-16 | Kode belum diubah |

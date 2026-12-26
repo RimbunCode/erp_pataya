@@ -77,7 +77,7 @@ Menambahkan domain maintenance/repair ke modul Asset. Jalur maintenance: `AssetM
     - _Requirements: 3.1_
 
   - [x] 5.4 Write unit tests for `AssetMaintenanceTask`
-    - **No-DataTable test: model TIDAK memiliki route `assetMaintenanceTasks.*` terdaftar (assert route tidak ada)**
+    - **No-DataTable test: satu-satunya route `assetMaintenanceTasks.*` adalah `show`, yang hanya mengalihkan ke induknya**
     - **Relation test: `assetMaintenance()`, `assignTo()`, `services()`**
     - **Validates: Requirements 3.1, 3.2**
 
@@ -279,7 +279,7 @@ Menambahkan domain maintenance/repair ke modul Asset. Jalur maintenance: `AssetM
     - `resourceDetail('assetMaintenanceTeam', ..., isSubmmitable: false)`
     - `resourceDetail('assetMaintenance', ..., isSubmmitable: false)`
     - `resourceDetail('assetService', ..., isSubmmitable: true)` + route action `complete`
-    - TIDAK ADA route utk `AssetMaintenanceTask` (Requirement 3.2, 8.1)
+    - TIDAK ADA halaman utk `AssetMaintenanceTask`; hanya route pengalihan `show` (Requirement 3.2, 8.1)
     - _Requirements: semua_
 
 - [x] 22. Sidebar navigation
@@ -297,7 +297,7 @@ Menambahkan domain maintenance/repair ke modul Asset. Jalur maintenance: `AssetM
 - Tidak ada task optional (`[ ]*`) di spec ini â€” seluruh scope dari requirements.md bersifat wajib.
 - `AssetMaintenanceTask` SENGAJA tidak memakai `DataTable`/route sendiri (Requirement 3.2) â€” jangan tergoda menambah `resourceDetail` untuknya.
 - Listener `ReactivateAssetFromService` SYNC (bukan `ShouldQueue`) â€” konsisten keputusan Spec 4, karena hanya memanggil method status-transition ringan tanpa GL/retry-worthy work.
-- `generateForTask()` langsung memanggil `submit()` â€” AssetService type=maintenance_task TIDAK PERNAH terlihat user dalam status draft (auto-submit instan saat digenerate).
+- `generateForTask()` langsung memanggil `submit()` untuk servis pertama tiap tugas. Siklus berikutnya disimpan sebagai draft dan diajukan `assets:activate-maintenance` saat `next_due_date` tiba (diubah 26 Desember 2026, keputusan 20).
 - Constraint mutual-exclusivity `asset_id` XOR `asset_maintenance_task_id` divalidasi di FormRequest/Service layer, bukan DB CHECK constraint (konsisten pola codebase).
 
 ## Task Dependency Graph

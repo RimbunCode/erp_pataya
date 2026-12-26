@@ -37,7 +37,7 @@ return [
         'not_active'                     => 'Hanya versi aktif yang dapat dipensiunkan (status saat ini: :status).',
         'retire_needs_successor'         => 'Versi hanya dapat dipensiunkan bila sudah ada versi aktif pengganti yang berlaku sesudahnya. Buat dan aktifkan versi baru lebih dulu.',
         'invalid_rate'                   => 'Tarif harus antara 0 dan 100.',
-        'invalid_dpp_factor'             => 'Faktor DPP tidak valid: pembilang dan penyebut harus bilangan bulat positif.',
+        'invalid_dpp_factor'             => 'Faktor DPP tidak valid: pembilang dan penyebut harus bilangan bulat positif, dan pembilang tidak boleh lebih besar dari penyebut.',
         'dpp_factor_locked'              => 'Faktor DPP :factor belum dapat diaktifkan: kolom hitung dokumen invoice masih memakai 11/12 tetap, sehingga aturan berfaktor lain akan menyimpang dari angka dokumen.',
         'invalid_rounding'               => 'Mode pembulatan ":mode" tidak dikenal; gunakan per_line atau per_document.',
         'invalid_role'                   => 'Peran ":role" tidak valid; gunakan kunci peran Posting Profile.',
