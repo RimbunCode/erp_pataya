@@ -164,7 +164,7 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
 
         $this->assertSame(
             '2030-01-15',
-            app(RentalDurationService::class)->billedUntil($item->salesOrderItem)?->toDateString()
+            app(RentalDurationService::class)->billedUntil($item->salesOrderItem)?->toDateString(),
         );
     }
 
