@@ -18,6 +18,9 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Accounting\StockEntryPostingContextFactory;
+use App\Services\Inventory\Cancellation\StockEntryCancellation;
+use App\Services\Inventory\Fifo\StockQueue;
+use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
@@ -470,57 +473,9 @@ class StockEntryService implements SubmitableService {
 
                 // update queue fifo in source warehouse
 
-                $rentedQuantity  = $stockSource->rented_quantity ?? 0;
-                $quantityRequest = $qtyNeeded;
-
-                $queue          = $stockSource->stock_queue;
-                $remainingQueue = [];
-                $picked         = [];
-                $amountPicked   = 0;
-
-                $offset = $rentedQuantity;
-                foreach ($queue as $q) {
-                    // belum sampai batch target
-                    if ($offset >= $q['quantity']) {
-                        $offset -= $q['quantity'];
-
-                        // batch tetap ada
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        continue;
-                    }
-
-                    // batch target
-                    if ($offset >= 0) {
-                        // ambil dari batch ini
-                        $picked[] = [
-                            'quantity' => $quantityRequest,
-                            'rate'     => $q['rate'],
-                        ];
-
-                        $amountPicked += $quantityRequest * $q['rate'];
-
-                        // kurangi qty
-                        $q['quantity'] -= $quantityRequest;
-
-                        // hanya masukkan jika masih ada sisa
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        // setelah batch target, sisanya copy apa adanya
-                        $offset = -1;
-
-                        continue;
-                    }
-
-                    // batch setelah target
-                    if ($q['quantity'] > 0) {
-                        $remainingQueue[] = $q;
-                    }
-                }
+                // Pengambilan FIFO boleh melintasi beberapa layer; unit yang disewakan dilewati.
+                [$remainingQueue, $picked] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
+                app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
 
                 // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
                 // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
@@ -680,13 +635,19 @@ class StockEntryService implements SubmitableService {
             if (\in_array(FormStatus::COMPLETED, (array) $stockEntry->status, true)) {
                 app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($stockEntry->date ?? now()));
             }
+            $status = (array) $stockEntry->status;
+            // Stok dibalik sebelum status disimpan: hook `Submitable` menghapus Stock Ledger Entry yang dibaca pembalikan.
+            if (\in_array(FormStatus::COMPLETED, $status, true)) {
+                app(StockEntryCancellation::class)->reverseEffects($stockEntry);
+            } elseif (! \in_array(FormStatus::DRAFT, $status, true) && ! \in_array(FormStatus::REJECTED, $status, true)) {
+                // Cadangan hanya ada selama dokumen menunggu persetujuan.
+                $this->rolllbackItems($stockEntry);
+            }
             $stockEntry->update([
                 'status' => [
                     FormStatus::CANCELED,
                 ],
             ]);
-
-            $this->rolllbackItems($stockEntry);
         });
 
         return $stockEntry;

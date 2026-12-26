@@ -61,4 +61,6 @@ return [
         'item_consumption' => 'Konsumsi Item',
     ],
     'insufficient_stock' => 'Item :item di :warehouse hanya tersisa :ready :stock_unit, sedangkan dibutuhkan :needed :stock_unit (:quantity :order_unit).',
+    'cancel_stock_used'     => 'Stock Entry tidak bisa dibatalkan: stoknya di gudang tujuan sudah terpakai.',
+    'cancel_stock_reserved' => 'Stock Entry tidak bisa dibatalkan: stoknya sudah dicadangkan atau disewakan.',
 ];
