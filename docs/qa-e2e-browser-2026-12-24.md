@@ -1,4 +1,4 @@
-# Laporan QA e2e browser, 24 dan 25 Desember 2026
+# Laporan QA e2e browser, 24 sampai 26 Desember 2026
 
 Kode yang diuji: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Atas persetujuan pemilik produk (25 Desember 2026), tiga bug penghalang diperbaiki dan komponen HTML bawaan diganti di branch lokal `test/e2e-browser-modules`, lalu diuji ulang (bagian 2.5). Tanda (✓) sesudah sebuah ID berarti temuan itu sudah diperbaiki di branch tersebut.
 
@@ -6,11 +6,11 @@ Kode yang diuji: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Ata
 
 Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih, bayar) berjalan dan jurnalnya seimbang. Masalah besar muncul begitu pengguna keluar dari alur lurus: membatalkan, meretur, mengirim ulang, memakai satuan selain satuan dasar, atau membuka dokumen dari dua tab.
 
-- 650 catatan temuan: **49 severity 4**, **169 severity 3**, 288 severity 2, 144 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 21 akar di bagian 3.
-- Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen). Temuannya sendiri didapat di browser, lewat HTTP, atau dari review kode; penilaian kedua untuk severity 2 dan 1 umumnya memakai kode, spec, dan database, dan yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
+- 657 catatan temuan: **51 severity 4**, **171 severity 3**, 288 severity 2, 147 severity 1. Ini jumlah catatan, bukan jumlah bug. Banyak catatan berasal dari akar yang sama; severity 4 mengerucut menjadi 22 akar di bagian 3.
+- Semua temuan sudah dinilai pihak kedua (pengawas atau pemeriksa independen), kecuali W15-1 sampai W15-8 yang ditemukan pengawas sendiri; dua yang terberat (W15-1, W15-2) sudah diperbaiki dan direview Opus. Temuannya sendiri didapat di browser, lewat HTTP, atau dari review kode; penilaian kedua untuk severity 2 dan 1 umumnya memakai kode, spec, dan database, dan yang hanya bisa dilihat di layar diulang di browser. Lima tidak bisa dipastikan: GAPB-2 (severity 3, halaman putih yang tidak bisa dipancing ulang; kemungkinan besar sama dengan W15-2 yang sudah diperbaiki), SAL-21 (severity 2), serta INV-21, SAL-23, dan AST-34 (severity 1). Kolom "Cek" pada lampiran menandainya.
 - Isian form diuji sebagai matriks terukur: 54 modul, 1.382 field, 12.794 permintaan, ditambah setelan modul (bagian 2.1).
 - Kombinasi antar-field diuji berpasangan pada 27 modul: 597 kasus menutup semua 9.542 pasangan nilai yang dipilih (bagian 2.2). Sesudah itu semua kombinasi tiga field yang mungkin juga ditutup (80.461 kombinasi), dan untuk 13 jenis dokumen uang dan stok sampai empat field (341.665 kombinasi) (bagian 2.3).
-- 23 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
+- 25 temuan sudah diperbaiki di branch lokal dan lulus uji ulang (bagian 2.5). Sisanya belum disentuh, jadi kesimpulan di atas tetap berlaku.
 - Yang tetap tidak bisa diuji beserta penghalangnya ada di bagian 9.
 
 | Modul | Sev 4 | Sev 3 | Sev 2 | Sev 1 | Total |
@@ -26,7 +26,7 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 | Aset, Service, Helpdesk, ToDo | 3 | 13 | 14 | 6 | 36 |
 | Aset, Service, Helpdesk, inti (lanjutan) | 3 | 9 | 23 | 6 | 41 |
 | Form PO/SO, daftar, cetak (lanjutan) | 2 | 5 | 9 | 5 | 21 |
-| Pengaturan, approval, berkas, cabang | 1 | 10 | 14 | 11 | 36 |
+| Pengaturan, approval, berkas, cabang | 1 | 11 | 13 | 11 | 36 |
 | Autentikasi dan pengguna | 1 | 1 | 1 | 2 | 5 |
 | Laporan dan dashboard | 0 | 7 | 9 | 4 | 20 |
 | Matriks isian dan komponen | 0 | 3 | 16 | 5 | 24 |
@@ -38,8 +38,9 @@ Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih,
 | Kombinasi field dan urutan Tab | 1 | 11 | 6 | 1 | 19 |
 | Di balik penghalang, tiga field, persetujuan | 1 | 12 | 15 | 5 | 33 |
 | Komponen pengganti dan layar sisa | 0 | 1 | 13 | 13 | 27 |
+| Safari, Firefox, dan beban | 2 | 1 | 1 | 3 | 7 |
 | UI/UX lintas halaman | 0 | 1 | 16 | 6 | 23 |
-| **Jumlah** | **49** | **169** | **288** | **144** | **650** |
+| **Jumlah** | **51** | **171** | **288** | **147** | **657** |
 
 Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = berat; 2 = sedang; 1 = kecil. Halaman putih dinilai 4 bila dipicu tindakan dasar atau menutup alur sepenuhnya, dan 3 bila bisa dihindari dengan jalan lain.
 
@@ -56,7 +57,7 @@ Skala severity: 4 = data atau uang salah, kebocoran, atau fitur utama mati; 3 = 
 | Penguji | 30 lane agent Sonnet dalam tiga belas gelombang, paling banyak empat bersamaan karena mesin hanya 2 core. Tiap lane menjadi orchestrator untuk satu area dan boleh men-spawn sub-agent sendiri untuk fungsi, UI/UX, kode, dan keamanan. Bersama pemeriksa dan satu agent yang mengganti komponen, seluruhnya 120 agent: 39 lane dan 81 anak |
 | Model | `claude-sonnet-5-6`. Pengecualian: satu anak (review keamanan endpoint generik) berjalan penuh di `claude-sonnet-5`, dan tiga agent lane keamanan serta izin berganti ke model itu di tengah jalan |
 | Pemeriksa | Tiga lane terpisah mengulang 164 temuan, terutama yang berat, dengan data baru. Dua pemeriksa tambahan menilai 20 dari 38 severity 3 yang tersisa, lalu dihentikan karena memori mesin habis; 18 lainnya dinilai pengawas dari kode, database, dan hasil uji ulang lane lain. Terakhir, 381 catatan severity 2 dan 1 dinilai tiga pemeriksa Sonnet dari kode, spec, dan database; 20 di antaranya diulang di browser. Pengawas memeriksa semua usulan kenaikan severity (satu ditolak: SAL-19, karena kurs warisan Sales Order adalah keputusan pemilik produk) dan mengambil contoh acak 12 putusan, semuanya cocok dengan kode. Pengawas memeriksa sendiri sebagian besar temuan severity 4 lewat browser, database, atau kode |
-| Bukti | Browser T3 (Chromium), Firefox 162, `curl` dengan sesi login, kueri database, log Laravel, isi PDF dan CSV |
+| Bukti | Browser T3 (Chromium), Firefox 162, WebKit 27.2 (mesin Safari), `curl` dengan sesi login, kueri database, log Laravel, isi PDF dan CSV |
 
 Banyak uji batas dikirim lewat HTTP, bukan diketik di form. Temuan yang menyebut "lewat HTTP" membuktikan server tidak menjaga aturan itu; tombolnya belum tentu tersedia di layar.
 
@@ -152,22 +153,24 @@ Dikerjakan di branch `test/e2e-browser-modules`, dengan test otomatis untuk tiap
 | W10B-2, W12C-1, W12C-16 | `Select`: Tab tidak mengganti pilihan, panah membuka semua opsi mulai dari pilihan sekarang, Escape menutup daftar | Tiket baru, Posting Parity Logs, dan Sales Order; tiket tersimpan dengan nilai yang benar |
 | W12C-4 | Kalender `DatetimePicker` tertutup saat Tab atau Shift+Tab | Tanggal yang diketik sama persis dengan database |
 | W12C-10 | Kotak margin dan padding di Print Template menjadi dua baris, jadi angkanya terlihat | Klik lalu ketik 125 tersimpan 125px pada keempat sisi |
+| W15-1 | Ketikan di tabel barang tidak lagi tertimpa versi lama dari form induk | Sebelum: 47 dari 96 isian salah. Sesudah: 0 dari 96, di WebKit dan Chromium dengan tampilan 30 dan 10 fps, prosesor dibebani |
+| W15-2 | Form memegang data terbaru sendiri, jadi perubahan yang masih menunggu tidak hilang | Sales Order, Purchase Order, Purchase Invoice, dan Sales Invoice: 40 putaran tanpa halaman putih, 160 dari 160 isian benar, di Chromium 30 fps dan WebKit |
 
-Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Sesudah itu hanya ada satu tambahan test (`84119020`). Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
+Perbaikan ini direview Claude Opus (kode dan keamanan) dalam tujuh putaran sampai commit `e1f5bc84`. Putaran kelima menemukan satu masalah Important: pembatalan dan persetujuan servis bisa saling mengunci (deadlock), akibat kunci aset yang ditambahkan perbaikan ini sendiri. Sudah diperbaiki di `83471d49`. Putaran keenam tidak menemukan masalah Critical atau Important; hasilnya dikerjakan di `e1f5bc84`, yang direview pada putaran ketujuh tanpa temuan Critical atau Important. Perbaikan W15-1 dan W15-2 direview dua putaran lagi: putaran pertama menemukan satu masalah Important (hasil impor yang datang saat ketikan tertunda tidak tampil), diperbaiki di `b0f0e502`; putaran kedua hanya menyisakan Minor, dikerjakan di `fa107cfa` kecuali satu yang hanya terjadi bila impor datang dalam 16 milidetik sesudah ketikan. Temuan review dikerjakan, kecuali yang menunggu keputusan (nomor 33 sampai 36 di bagian 7). Reviewer kedua dari model lain (Antigravity) tidak bisa dipakai karena quota ketiga akunnya habis.
 
 | Kode | Arti | Jumlah temuan |
 |---|---|---|
-| H1 | Status sistem terlihat | 128 |
-| H2 | Sesuai dunia nyata | 71 |
+| H1 | Status sistem terlihat | 130 |
+| H2 | Sesuai dunia nyata | 72 |
 | H3 | Kendali dan kebebasan pengguna | 49 |
 | H4 | Konsistensi dan standar | 82 |
-| H5 | Pencegahan kesalahan | 174 |
+| H5 | Pencegahan kesalahan | 177 |
 | H6 | Mengenali, bukan mengingat | 24 |
-| H7 | Fleksibel dan efisien | 30 |
-| H8 | Estetis dan ringkas | 24 |
-| H9 | Bantu pulih dari kesalahan | 140 |
+| H7 | Fleksibel dan efisien | 32 |
+| H8 | Estetis dan ringkas | 26 |
+| H9 | Bantu pulih dari kesalahan | 142 |
 | H10 | Bantuan dan dokumentasi | 3 |
-| DATA | Data dan perhitungan | 312 |
+| DATA | Data dan perhitungan | 314 |
 | KEAMANAN | Keamanan | 58 |
 
 Satu temuan bisa memuat lebih dari satu kode.
@@ -250,6 +253,7 @@ PUR-24, W5B-38. Satu kali, submit PI menjawab 500 "There is no active transactio
 
 - **W7-2 (✓)**: menghapus baris barang pertama di draft PO, SO, atau PI (React error #185). Sudah diperbaiki. Sumbernya ada di `FormTable.jsx`: hapus dan duplikat baris memberi tahu form induk lewat `startTransition` dari dalam updater state. Perbaikan di titik itu menyembuhkan W7-2 (✓) dan GAPB-13 (✓) sekaligus. Diduga data lama sempat menimpa data baru sehingga keduanya saling memicu.
 - **GAPB-13 (✓)**: sudah diperbaiki. Tombol Duplicate pada dialog baris PO dan SO, galat yang sama. Isian yang belum disimpan hilang.
+- **W15-2 (✓)**: sudah diperbaiki. Mengetik jumlah atau harga di Sales Order dan Purchase Order bisa memutihkan halaman, atau menghilangkan barang yang baru dipilih, bila layar terlambat digambar. `useForm` dari Inertia menghitung perubahan dari data yang sedang tampil, bukan yang terbaru, lalu bertabrakan dengan hitung ulang di `AdditionalDiscount.jsx`. Ini menjelaskan halaman putih yang dulu tercatat "tidak bisa diulang" di GAPB-2.
 - **GAPC-A11 (✓)**: sudah diperbaiki. Work Order hasil Maintenance tidak bisa dibuka, jadi tugas perawatan tidak bisa diselesaikan dari layar.
 
 ### P. Persetujuan tidak pernah sampai ke dokumen aset
@@ -279,6 +283,10 @@ W10A-1, STK-5. Heuristik H5, Data. Stock Entry transfer 5 pcs dengan gudang sumb
 
 W11C-14. Heuristik H5, Data. Bila PO berdolar dipilih di form Purchase Invoice, faktur tersimpan dalam rupiah dengan kurs 1 dan angka yang sama. PO USD 111 (Rp1.776.000) menjadi hutang Rp111, PO berstatus "billed" penuh, dan server tidak menolak. Penyebab: form meminta relasi `currency`, tetapi `ModelController::safeLookupColumns` hanya meloloskan relasi yang terdaftar sebagai kolom model, dan `PurchaseOrder` tidak mendaftarkannya. Termin pembayaran (`paymentSchedules`) ikut hilang dengan sebab yang sama, juga saat Sales Order dipilih di Sales Invoice. Mata uang Sales Order dan retur tidak terkena. Membuka form lewat tombol "Buat Purchase Invoice" di PO mengisi mata uang dengan benar. Saran: daftarkan kedua relasi, dan tolak di server bila mata uang faktur berbeda dari PO.
 
+### V. Angka yang diketik di tabel barang berubah sendiri
+
+W15-1 (✓), sudah diperbaiki. Heuristik H5, H1, Data. Di mesin Safari, jumlah `1234,5` tersimpan 12.004,5; percobaan lain menghasilkan 100 atau 120.034,5, tanpa pesan apa pun. Terjadi pada 16 dari 24 percobaan di ukuran iPhone. Di Chromium tidak terjadi pada kecepatan normal, tetapi muncul 10 dari 24 kali bila layar digambar 30 kali per detik. Penyebab: `FormTable.jsx` menganggap tampilan versi lama dari form induk sebagai data baru dan menimpa baris yang sedang diketik.
+
 ## 4. Temuan severity 3 yang perlu didahulukan
 
 | Tema | ID | Isi |
@@ -300,6 +308,8 @@ W11C-14. Heuristik H5, Data. Bila PO berdolar dipilih di form Purchase Invoice, 
 | Keamanan | GAPA-204, GAPA-208 | Rincian disamarkan |
 | Tombol mati atau galat 500 | AST-8 (✓), AST-30, INV-13, INV-14, SAL-U1, STK-50, GAPC-A10 (✓), GAPC-H2 | Batal dan amend tidak bereaksi; barang berfoto tidak bisa disimpan; halaman putih saat memilih gudang |
 | Angka dan tanggal berubah saat diketik | W5A-1, W5A-2, W5B-39 | Pengguna bahasa Indonesia mengetik `150000.50`, tersimpan 15.000.050 (100 kali). Tahun dua digit tersimpan sebagai tahun 0026 |
+| Diskon persen berubah jadi nominal | W15-3 | Menekan Tab melewati "Jumlah Diskon" tanpa mengetik mengunci nominalnya. Sesudah harga digandakan, diskon 10% menjadi 5% tanpa pesan. Bila diisi saat total masih 0, diskonnya hilang |
+| Nomor dokumen lengkap tidak ditemukan | GAPA-501 | Mengetik atau menempel `PSN/PO-0099/26` di kotak pilihan menampilkan 25 dokumen pertama, tanpa dokumen yang dicari. Hanya `0099` yang berhasil. Nomor dipecah di tanda `/` dan `-`, lalu cukup salah satu pecahannya cocok |
 | Pilihan terisi sendiri | W5D-46, W5D-47 | Menekan Tab melewati Currency kosong memilih dirham (AED). Sesudah itu fokus keyboard bisa macet |
 | Kurs dan total faktur | W7-3, W7-4 | Kurs manual PO dan SO ditimpa kurs tabel saat form dibuka. Diskon persen di form SI dihitung dari total lama |
 | Laporan tidak bisa diandalkan di layar | W8-4, W8-5, W9C-1 | Ekspor mengabaikan filter tabel; baris ganda dan hilang antarhalaman; tabel lima laporan tidak terlihat di layar laptop |
@@ -368,8 +378,10 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 - Rincian approval, template surel, template filter, dan kartu stok lulus tata letaknya di lima ukuran layar.
 - Aksesibilitas: banyak tombol ikon tanpa nama dan input tanpa label (UIX-13, STK-75, REP-6), dan kontras teks abu-abu di bawah 4,5:1 (UIX-10).
 - PDF: karakter Ω, huruf Asia Timur, dan emoji hilang atau menjadi "?" (W5D-2, W5D-18). `wkhtmltopdf` yang sudah terpasang pun tidak pernah terpakai karena argumen ukuran salah tulis (V-03), jadi semua PDF dibuat `dompdf`.
-- Firefox 162: alur utama berjalan sama dengan Chromium, kecuali W5D-43 dan W5D-44 yang juga muncul di Chromium.
-- Kinerja: halaman login memuat 245 berkas JS, 4,9 MB (REP-10).
+- Firefox 162 dan WebKit 27.2 (mesin Safari): 220 alamat dibuka di Firefox 1280, WebKit 1280, dan WebKit ukuran iPhone 15. Tidak ada galat yang khusus satu mesin dan tidak ada halaman yang meluap ke samping; format angka dan tanggal sama. W5D-43 dan W5D-44 ditemukan di Firefox dan juga muncul di Chromium. Dua cacat yang jarang muncul di Chromium sering terjadi di WebKit: W15-1 (✓) dan W15-2 (✓), keduanya sudah diperbaiki.
+- Ponsel: isian teks berhuruf 12px, jadi Safari iOS akan memperbesar halaman setiap kali isian disentuh (W15-4). Ekor huruf g dan p pada label terpotong (W15-7).
+- Kinerja: halaman login memuat 245 berkas JS, 4,9 MB (REP-10). Setiap perpindahan halaman mengirim ulang daftar semua rute, 157 dari 206 KB (W15-5).
+- Beban ringan: 720 permintaan baca pada sembilan halaman, sampai delapan bersamaan, tanpa galat. Waktu tengah 0,3 sampai 0,5 detik untuk satu pengguna dan 1,1 sampai 2,2 detik untuk delapan. Server uji hanya 4 proses di mesin 2 core yang dipakai bersama, jadi angka ini tidak mewakili produksi.
 
 ## 7. Perlu keputusan pemilik produk
 
@@ -490,17 +502,17 @@ Baris "belum diuji" di catatan semua lane sudah ditelusuri dan dijalankan. Yang 
 | Surel sampai ke kotak masuk, login Google, notifikasi langsung | Butuh layanan luar; surel diperiksa di log |
 | Toast "Dokumen disimpan di cabang X" pada Delivery Note dan Sales Invoice dari layar | Dokumen cabang lain tidak bisa dipilih, dan pindah cabang di tengah pengisian ditolak 409. Pada Payment Entry sudah lulus dari layar |
 | CSV dibuka di Excel | Tidak terpasang; berkas diperiksa dengan pembaca CSV standar |
-| Safari dan perangkat ponsel sungguhan | Tidak tersedia |
+| iPhone, Android, dan Safari macOS sungguhan | Tidak tersedia. Mesin WebKit diuji dengan emulasi ukuran dan sentuhan iPhone 15, jadi papan ketik layar, pembesaran halaman, dan kamera barcode belum terlihat |
 
 **Dilewati**
 
 | Hal | Alasan |
 |---|---|
-| Uji beban dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini |
+| Uji beban berat, simpan bersamaan dalam jumlah besar, data seukuran produksi, dan `range()` tanpa batas | Bisa menjatuhkan mesin 2 core ini, yang juga dipakai proyek lain. Beban ringan sudah diukur (bagian 6) |
 | Kombinasi lima field atau lebih; empat field di luar dokumen uang dan stok | Lihat bagian 2.3 |
 | Sel baris baru pada tabel yang terus bertambah saat Tab | Tidak pernah habis (W10B-1). Kolom lain di semua form dan dialog sudah pernah mendapat fokus; pada form yang macet, hanya sesudah kolom berikutnya diklik |
 
-Suite Vitest lengkap dijalankan: 8.222 dari 8.223 test lulus. Satu yang gagal menguji tombol Escape pada `Select`, yang kodenya baru diperbaiki saat suite berjalan; pada kode akhir test itu lulus, begitu pula 399 test halaman yang memakainya. Suite PHPUnit lengkap tidak dijalankan, hanya test pada area yang berubah (aset, servis, dan pencarian data). Sembilan belas test di tiga berkas (`AssetItemsShowPartitionTest`, `AccountIsContraRemovedTest`, `InvoiceChildLookupBranchTest`) gagal karena PHP di mesin ini tidak punya `PDO::sqliteCreateFunction()`, bukan karena perubahan ini.
+Suite Vitest dijalankan per folder pada kode akhir dan semuanya lulus. Sembilan test `SearchBar` sempat habis waktu saat mesin padat dan lulus ketika diulang sendiri. Suite PHPUnit lengkap tidak dijalankan, hanya test pada area yang berubah (aset, servis, dan pencarian data). Sembilan belas test di tiga berkas (`AssetItemsShowPartitionTest`, `AccountIsContraRemovedTest`, `InvoiceChildLookupBranchTest`) gagal karena PHP di mesin ini tidak punya `PDO::sqliteCreateFunction()`, bukan karena perubahan ini.
 
 ## 10. Urutan perbaikan yang disarankan
 
@@ -846,6 +858,7 @@ Kolom "Cek":
 | GAPA-208 | 3 | DATA/KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-401 | 3 | KEAMANAN | Temuan keamanan; rincian disamarkan | P |
 | GAPA-404 | 3 | DATA/H1/H2 | Isian "Rentang Waktu" (timespan / from_date / to_date) pada Chart tidak pernah dipakai; chart selalu menampilkan seluruh data | P |
+| GAPA-501 | 3 | H6/H7 | Mencari dengan nomor dokumen lengkap di kotak pilihan (LinkModel) menampilkan semua dokumen, bukan yang dicari | B+P |
 | GAPA-502 | 3 | DATA/H1 | Filter kartu angka bawaan diabaikan diam-diam; "PR Menunggu Persetujuan" menampilkan seluruh PR (30) padahal yang menunggu 1 | P |
 | GAPA-2 | 2 | H1/H4/H9 | Dashboard bawaan modul Pembelian menampilkan "Gagal memuat data" di semua widget untuk peran Purchasing Officer | P |
 | GAPA-4 | 2 | DATA/H5 | Isian persen toleransi membuang tanda minus diam-diam: "-10" tersimpan sebagai 10% | P |
@@ -859,7 +872,6 @@ Kolom "Cek":
 | GAPA-407 | 2 | H4/H5 | Peran dengan nama kembar (termasuk "System Manager") boleh dibuat | P |
 | GAPA-408 | 2 | H4 | Semua kotak centang komponen proyek memakai `role="forminput"`, sehingga pembaca layar tidak mengenalinya sebagai checkbox | P |
 | GAPA-409 | 2 | DATA/H3 | Peran yang pernah diberi aturan izin tidak bisa dihapus selamanya ("sudah memiliki transaksi"), walau tidak pernah dipakai | P |
-| GAPA-501 | 2 | H6/H7 | Pencarian LinkModel dengan "qa_core" mengembalikan semua pengguna, bukan qa_core | P |
 | GAPA-504 | 2 | DATA/H4 | Chart "Purchase Order per Status" menampilkan beberapa irisan berlabel sama "Akan Diterima" | P |
 
 ### Autentikasi dan pengguna
@@ -1139,6 +1151,15 @@ Kolom "Cek":
 | W13-16 | 2 | H1/H5/H7 | Kanvas template kosong hanya menerima blok di strip setinggi 8px | K |
 | W13-17 | 2 | H1/H6 | Panel Custom Mode tidak menampilkan satu pun kolom relasi ("No relation variables.") | K |
 
+### Safari, Firefox, dan beban
+
+| ID | Sev | Heuristik | Temuan | Cek |
+|---|---|---|---|---|
+| W15-1 (✓) | 4 | DATA/H1/H5 | Angka yang diketik di tabel barang berubah sendiri dan tersimpan salah | B |
+| W15-2 (✓) | 4 | H5/H9 | Mengetik jumlah atau harga di Sales Order membuat halaman putih, atau ketikan hilang | B |
+| W15-3 | 3 | DATA/H1/H5 | Diskon persen berubah menjadi nominal tetap hanya karena kursor melewati isian "Jumlah Diskon" | B |
+| W15-4 | 2 | H7/H8 | Isian berhuruf 12px di ponsel; iOS akan memperbesar halaman setiap kali isian disentuh | B |
+
 ### UI/UX lintas halaman
 
 | ID | Sev | Heuristik | Temuan | Cek |
@@ -1306,5 +1327,8 @@ Kolom "Cek":
 - W13-15: Number Card dengan perubahan 0% ditampilkan sebagai kenaikan (hijau, panah naik)
 - W13-18: Daftar variabel Print Template menampilkan kunci terjemahan mentah
 - W13-19: Unggah berkas bukan gambar berakhiran .png gagal tanpa pesan
+- W15-5: Daftar semua rute dikirim ulang di setiap perpindahan halaman
+- W15-7: Ekor huruf g, p, y pada label form terpotong
+- W15-8: Penolakan stok kurang di Sales Order dan Delivery Note selalu berbahasa Inggris
 - V-05: Kartu bawaan "Aktivitas Hari Ini" disetel menampilkan persentase, tetapi selalu kosong: filter "hari ini" digabung pembanding "sampai kemarin" selalu bernilai 0
 
