@@ -211,7 +211,7 @@ class PurchaseOrder extends Model {
     }
 
     public function items() {
-        return $this->hasMany(PurchaseOrderItem::class);
+        return $this->hasMany(PurchaseOrderItem::class)->orderBy('purchase_order_items.position')->orderBy('purchase_order_items.id');
     }
 
     public function paymentSchedules() {

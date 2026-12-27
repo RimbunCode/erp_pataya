@@ -82,7 +82,7 @@ class InternalOrder extends Model {
     }
 
     public function items() {
-        return $this->hasMany(InternalOrderItem::class);
+        return $this->hasMany(InternalOrderItem::class)->orderBy('internal_order_items.position')->orderBy('internal_order_items.id');
     }
 
     public string $translateKey = 'sales.internalOrder';

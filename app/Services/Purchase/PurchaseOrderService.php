@@ -122,6 +122,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $items      = collect();
         $itemTaxIds = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $purchaseOrder, $units, $taxRules);
             $itemModel = $purchaseOrder->items()->create($item);
@@ -193,6 +194,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $items      = collect();
         $itemTaxIds = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $purchaseOrder, $units, $taxRules);
 

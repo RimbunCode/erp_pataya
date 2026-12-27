@@ -19,6 +19,7 @@ use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
+use App\Utils;
 
 class PurchaseRequestService implements SubmitableService {
     use HasDefaultDelete;
@@ -49,6 +50,7 @@ class PurchaseRequestService implements SubmitableService {
         $pr           = PurchaseRequest::create($this->fillRelations($data));
 
         $units = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $units);
             $itemModel = $pr->items()->create($item);
@@ -95,6 +97,7 @@ class PurchaseRequestService implements SubmitableService {
             ->keyBy('id');
 
         $units = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
 

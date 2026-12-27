@@ -177,7 +177,7 @@ class PurchaseReceipt extends Model {
     }
 
     public function items() {
-        return $this->hasMany(PurchaseReceiptItem::class);
+        return $this->hasMany(PurchaseReceiptItem::class)->orderBy('purchase_receipt_items.position')->orderBy('purchase_receipt_items.id');
     }
 
     public function supplier() {

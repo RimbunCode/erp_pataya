@@ -115,7 +115,7 @@ final class DeliveryNoteCancellation {
 
         $items = $deliveryNote->items()
             ->with(['item', 'referenceable'])
-            ->orderBy('id')
+            ->reorder('id')
             ->get();
         $header = $deliveryNote->referenceable;
 

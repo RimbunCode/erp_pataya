@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
+use App\Utils;
 
 class StockEntryService implements SubmitableService {
     use HasDefaultDelete;
@@ -152,6 +153,7 @@ class StockEntryService implements SubmitableService {
         $defaultUnits     = $this->batchLoadDefaultUnits($data);
         $stockSourceCache = $this->preloadStockSourceCache($data, $stockEntry);
 
+        $data['items'] = Utils::numberRows($data['items']);
         $data['items'] = array_map(fn ($item) => $this->fillItemRelations($item, $stockEntry, $stockSourceCache, $units, $defaultUnits), $data['items']);
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));
@@ -208,6 +210,7 @@ class StockEntryService implements SubmitableService {
         $defaultUnits     = $this->batchLoadDefaultUnits($data);
         $stockSourceCache = $this->preloadStockSourceCache($data, $stockEntry);
 
+        $data['items'] = Utils::numberRows($data['items']);
         $data['items'] = array_map(fn ($item) => $this->fillItemRelations($item, $stockEntry, $stockSourceCache, $units, $defaultUnits), $data['items']);
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));

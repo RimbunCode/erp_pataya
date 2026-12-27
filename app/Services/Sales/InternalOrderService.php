@@ -52,6 +52,7 @@ class InternalOrderService implements SubmitableService {
         $data['code']  = FormatingSeries::generate(InternalOrder::class, $data, true);
         $internalOrder = InternalOrder::create($this->fillRelations($data));
         $units         = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
             $internalOrder->items()->create($item);
@@ -77,6 +78,7 @@ class InternalOrderService implements SubmitableService {
             ->keyBy('id');
 
         $units = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
 

@@ -138,7 +138,7 @@ final class PurchaseReceiptCancellation {
 
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($receipt->date ?? now()));
 
-        $items         = $receipt->items()->with('item.defaultUom')->orderBy('id')->get();
+        $items         = $receipt->items()->with('item.defaultUom')->reorder('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
 

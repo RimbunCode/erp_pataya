@@ -283,7 +283,7 @@ class SalesOrder extends Model {
     }
 
     public function items() {
-        return $this->hasMany(SalesOrderItem::class);
+        return $this->hasMany(SalesOrderItem::class)->orderBy('sales_order_items.position')->orderBy('sales_order_items.id');
     }
 
     public function customer() {

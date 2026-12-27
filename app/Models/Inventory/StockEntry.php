@@ -99,7 +99,7 @@ class StockEntry extends Model {
     }
 
     public function items() {
-        return $this->hasMany(StockEntryItem::class);
+        return $this->hasMany(StockEntryItem::class)->orderBy('stock_entry_items.position')->orderBy('stock_entry_items.id');
     }
 
     public function additionalCosts() {

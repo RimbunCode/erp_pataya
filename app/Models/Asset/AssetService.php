@@ -177,7 +177,7 @@ class AssetService extends Model {
     }
 
     public function consumedItems(): HasMany {
-        return $this->hasMany(AssetServiceConsumedItem::class);
+        return $this->hasMany(AssetServiceConsumedItem::class)->orderBy('asset_service_consumed_items.position')->orderBy('asset_service_consumed_items.id');
     }
 
     /**

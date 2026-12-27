@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Symfony\Component\Uid\Ulid;
+use App\Utils;
 
 class AssetServiceService implements SubmitableService {
     /**
@@ -104,10 +105,10 @@ class AssetServiceService implements SubmitableService {
 
         $assetService->consumedItems()->whereNotIn('id', $itemIds)->delete();
 
-        foreach ($items as $item) {
+        foreach (Utils::numberRows($items) as $item) {
             $item['item_id']      = $item['item']['id'];
             $item['item_unit_id'] = $item['unit']['id'];
-            $payload              = Arr::only($item, ['item_id', 'item_unit_id', 'quantity']);
+            $payload              = Arr::only($item, ['item_id', 'item_unit_id', 'quantity', 'position']);
             // TODO: valuation_rate di-hardcode 0 sementara -- form tidak lagi
             // minta input manual, dan AssetService belum punya konsep warehouse
             // utk auto-resolve dari Stock::valuation_rate (butuh field

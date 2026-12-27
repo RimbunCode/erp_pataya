@@ -181,7 +181,7 @@ class Quotation extends Model {
     }
 
     public function items() {
-        return $this->hasMany(QuotationItem::class);
+        return $this->hasMany(QuotationItem::class)->orderBy('quotation_items.position')->orderBy('quotation_items.id');
     }
 
     public function sections() {

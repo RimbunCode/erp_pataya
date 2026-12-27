@@ -233,6 +233,7 @@ class SalesInvoiceService implements SubmitableService {
 
         $items      = collect();
         $itemTaxIds = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);
             $itemModel = $salesInvoice->items()->create($item);
@@ -314,6 +315,7 @@ class SalesInvoiceService implements SubmitableService {
 
         $items      = collect();
         $itemTaxIds = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);
 
