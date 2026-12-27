@@ -14,7 +14,7 @@ return new class extends Migration
     public function up(): void {
         $desk  = DB::table('desks')->where('type', 'system')->where('domain', 'sales')->whereNull('deleted_at')->value('id');
         $group = DB::table('menu_items')->where('route_name', '_group.sales')->first(['id', 'deleted_at']);
-        if ($desk === null || $group?->deleted_at !== null || DB::table('menu_items')->where('route_name', 'quotations.*')->exists()) {
+        if ($desk === null || $group === null || $group->deleted_at !== null || DB::table('menu_items')->where('route_name', 'quotations.*')->exists()) {
             return;
         }
 

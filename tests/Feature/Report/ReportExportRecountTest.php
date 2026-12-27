@@ -109,6 +109,19 @@ class ReportExportRecountTest extends TestCase {
         $this->assertCount(3, $this->csvTableRows($content));
     }
 
+    /** Kolom instan baris view tiba sebagai string; CSV menulisnya menurut zona perusahaan (bawaan Asia/Jakarta). */
+    #[Test]
+    public function csv_menulis_instan_menurut_zona_perusahaan(): void {
+        $this->reportLedgerEntry(['quantity_change' => 1, 'transaction_date' => '2026-01-31 18:00:00']);
+
+        $content = $this->actingAs($this->user)->withStockSession(admin: false)
+            ->get(route('reports.export', ['report' => 'stock_mutation', 'format' => 'csv', 'date_from' => '2026-02-01', 'date_to' => '2026-02-01']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame('2026-02-01 01:00:00', $this->csvTableRows($content)[0][0]);
+    }
+
     #[Test]
     public function pdf_berupa_berkas_pdf(): void {
         $this->reportLedgerEntry(['quantity_change' => 1]);

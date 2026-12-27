@@ -536,9 +536,9 @@ class DeskSeeder extends Seeder {
         ]];
     }
 
-    /** Dokumen draf dan batal tidak dihitung; dokumen tanpa status tetap dihitung (keputusan 5, 26 Desember 2026). */
+    /** Status yang tidak dihitung, sama dengan laporan; dokumen tanpa status tetap dihitung (keputusan 27 Desember 2026). */
     private function effectiveCondition(): array {
-        return ['status', '!has', ['draft', 'canceled']];
+        return ['status', '!has', ['draft', 'need_approval', 'rejected', 'canceled']];
     }
 
     /** Kondisi "field sebelum hari ini". */

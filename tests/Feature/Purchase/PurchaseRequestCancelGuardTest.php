@@ -11,6 +11,7 @@ use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
+use App\Services\Purchase\PurchaseOrderService;
 use App\Services\Purchase\PurchaseRequestService;
 use Database\Factories\Purchase\PurchaseOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,5 +85,14 @@ class PurchaseRequestCancelGuardTest extends TestCase {
 
         $this->expectException(ValidationException::class);
         app(PurchaseRequestService::class)->cancel($request);
+    }
+
+    public function test_a_purchase_order_cannot_be_created_from_a_canceled_request(): void {
+        [$request] = $this->makeRequestWithOrder(FormStatus::CANCELED);
+        app(PurchaseRequestService::class)->cancel($request);
+        $item = $request->items()->first();
+
+        $this->expectException(ValidationException::class);
+        app(PurchaseOrderService::class)->create(['items' => [['referenceable_type' => PurchaseRequestItem::class, 'referenceable_id' => $item->id]]]);
     }
 }

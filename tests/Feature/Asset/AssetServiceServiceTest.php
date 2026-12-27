@@ -330,13 +330,16 @@ class AssetServiceServiceTest extends TestCase {
             $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
             $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay()]);
 
-            return AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id]);
+            return AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id, 'generated_by_schedule' => true]);
         }, [$scrapped, $active]);
+        // Draft buatan pengguna tidak boleh ikut diajukan oleh scheduler.
+        $manual = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $services[1]->asset_maintenance_task_id]);
 
         $this->artisan('assets:activate-maintenance')->assertSuccessful();
 
         $this->assertSame([FormStatus::DRAFT], $services[0]->fresh()->status);
         $this->assertSame([FormStatus::NEED_CONFIRMATION], $services[1]->fresh()->status);
+        $this->assertSame([FormStatus::DRAFT], $manual->fresh()->status);
     }
 
     #[Test]

@@ -131,6 +131,14 @@ class AssetServiceService implements SubmitableService {
         $model->delete();
     }
 
+    /** Status dibaca ulang berkunci: dokumen bisa sudah diajukan atau dibatalkan sejak dimuat. Urutan kunci: aset, lalu dokumen. */
+    private function assertStillDraft(AssetService $model): void {
+        $current = AssetService::withoutGlobalScope('branch')->whereKey($model->getKey())->lockForUpdate()->first();
+        if (! $current || ! \in_array(FormStatus::DRAFT, (array) $current->status, true)) {
+            throw new LogicException(__('core/errors.submit_not_draft'));
+        }
+    }
+
     public function submit(Model $model): mixed {
         /** @var AssetService $model */
         if ($model->type === AssetServiceType::REPAIR) {
@@ -141,6 +149,8 @@ class AssetServiceService implements SubmitableService {
             DB::beginTransaction();
 
             try {
+                $this->assetOf($model)->lockForUpdate()->first();
+                $this->assertStillDraft($model);
                 $model->update([
                     'code' => FormatingSeries::generate(AssetService::class, $model),
                 ]);
@@ -159,6 +169,7 @@ class AssetServiceService implements SubmitableService {
         return DB::transaction(function () use ($model) {
             // Aset dikunci sebelum dokumen, urutan yang sama dengan cancel(), agar keduanya tidak saling menunggu.
             $this->assetOf($model)->lockForUpdate()->first();
+            $this->assertStillDraft($model);
             $model->update([
                 'code'   => FormatingSeries::generate(AssetService::class, $model),
                 'status' => [FormStatus::NEED_CONFIRMATION],

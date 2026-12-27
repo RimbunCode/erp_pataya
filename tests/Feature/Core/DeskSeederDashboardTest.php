@@ -97,7 +97,7 @@ class DeskSeederDashboardTest extends TestCase {
         SalesOrder::initPermissions();
         (new DeskSeeder)->run();
         $card = NumberCard::where('label', 'Total SO Bulan Ini')->sole();
-        foreach ([['draft'], ['canceled'], ['to_deliver', 'to_bill'], null] as $status) {
+        foreach ([['draft'], ['canceled'], ['need_approval'], ['rejected'], ['to_deliver', 'to_bill'], null] as $status) {
             $order = SalesOrderFactory::new()->create(['date' => now()]);
             DB::table('sales_orders')->where('id', $order->id)->update(['status' => $status === null ? null : json_encode($status)]);
         }
@@ -124,6 +124,7 @@ class DeskSeederDashboardTest extends TestCase {
             (new FilterEvaluator(collect($card->model_class::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
 
             $this->assertContains('canceled', $query->getBindings(), $label);
+            $this->assertContains('rejected', $query->getBindings(), $label);
             $this->assertStringContainsString('status', $query->toSql(), $label);
         }
     }

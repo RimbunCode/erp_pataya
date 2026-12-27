@@ -3,7 +3,6 @@
 namespace App\Services\Report;
 
 use App\Services\Finances\Ledger\FiscalPeriodService;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -21,18 +20,16 @@ final class ReportTimeSeries {
      * @return list<array{date: string, value: float}>
      */
     public function build(Builder $query, string $dateColumn, string $valueExpression): array {
-        $timezone = app(FiscalPeriodService::class)->companyTimezone();
-        $storage  = (string) config('app.timezone');
+        $periods = app(FiscalPeriodService::class);
 
-        // Dijumlahkan per instan di SQL, lalu per hari zona perusahaan di PHP: `CONVERT_TZ` butuh tabel zona MySQL dan
-        // tidak ada di SQLite.
+        // Dijumlahkan per jam di SQL, lalu per hari zona perusahaan di PHP.
         return $query
-            ->selectRaw("{$dateColumn} AS period, COALESCE(SUM({$valueExpression}), 0) AS total")
+            ->selectRaw($periods->instantBucket($dateColumn) . " AS period, COALESCE(SUM({$valueExpression}), 0) AS total")
             ->groupBy('period')
             ->orderBy('period')
             ->toBase()
             ->get()
-            ->groupBy(fn ($row) => $row->period === null ? '' : CarbonImmutable::parse($row->period, $storage)->setTimezone($timezone)->toDateString())
+            ->groupBy(fn ($row) => $row->period === null ? '' : $periods->companyTime((string) $row->period)->toDateString())
             ->map(fn ($rows, $day) => ['date' => (string) $day, 'value' => (float) $rows->sum('total')])
             ->values()
             ->all();

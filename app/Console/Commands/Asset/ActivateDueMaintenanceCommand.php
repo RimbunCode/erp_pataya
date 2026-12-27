@@ -18,6 +18,8 @@ class ActivateDueMaintenanceCommand extends Command {
         $due   = AssetService::withoutGlobalScope('branch')
             ->where('type', AssetServiceType::MAINTENANCE_TASK)
             ->whereJsonContains('status', FormStatus::DRAFT->value)
+            // Draft buatan pengguna diajukan pengguna sendiri; perintah ini hanya untuk siklus buatan jadwal.
+            ->where('generated_by_schedule', true)
             ->whereHas('assetMaintenanceTask', fn ($task) => $task->whereDate('next_due_date', '<=', $today))
             ->get();
 

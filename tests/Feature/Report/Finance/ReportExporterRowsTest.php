@@ -2,9 +2,13 @@
 
 namespace Tests\Feature\Report\Finance;
 
+use App\Models\Core\CoreSetting;
 use App\Models\Report\LedgerLineRow;
+use App\Services\Core\Setting\SettingsService;
 use App\Services\Report\ReportDefinition;
 use App\Services\Report\ReportExporter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -12,6 +16,8 @@ use Tests\TestCase;
  * query model (mis. `StatementNode`) dapat diekspor tanpa adaptor koleksi (Requirement 1.4, 11.1).
  */
 class ReportExporterRowsTest extends TestCase {
+    use RefreshDatabase;
+
     private function definition(): ReportDefinition {
         return new ReportDefinition(
             key: 'statement-check',
@@ -60,5 +66,17 @@ class ReportExporterRowsTest extends TestCase {
         $this->assertStringContainsString("'=1+1,'@kolom,-1500", $csv);
         $this->assertStringContainsString("'+cmd,\"'\tsel\",-20.50", $csv);
         $this->assertStringContainsString("'-teks,Biasa,-3.25", $csv);
+    }
+
+    /** Waktu pembuatan, nama berkas, dan instan memakai zona perusahaan; kolom tanggal saja tidak digeser. */
+    public function test_instants_are_written_in_the_company_timezone(): void {
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'Asia/Jakarta']);
+        $this->travelTo('2026-01-31 18:00:00');
+        $rows = collect([(object) ['number' => '1', 'name' => Carbon::parse('2026-01-31 18:00:00'), 'amount' => null]]);
+
+        $exporter = app(ReportExporter::class);
+
+        $this->assertStringContainsString('1,"01-02-2026 01:00",', $exporter->csv($this->definition(), [], [], $rows));
+        $this->assertStringContainsString('20260201-010000', $exporter->filename($this->definition(), 'csv'));
     }
 }

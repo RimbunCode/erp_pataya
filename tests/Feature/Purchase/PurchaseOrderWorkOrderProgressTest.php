@@ -33,7 +33,7 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
         $this->actingAs(User::factory()->create());
     }
 
-    private function approveOrder(Model $source, float $quantity): void {
+    private function approveOrder(Model $source, float $quantity): PurchaseOrder {
         $order = PurchaseOrderFactory::new()->create();
         PurchaseOrderItem::create([
             'purchase_order_id'  => $order->id,
@@ -43,6 +43,8 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
             'quantity'           => $quantity,
         ]);
         app(PurchaseOrderService::class)->onApproved($order);
+
+        return $order;
     }
 
     public function test_request_and_direct_orders_add_up_on_the_work_order_item(): void {
@@ -66,10 +68,16 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
         $this->approveOrder($requestItem->fresh(), 3);
         $this->assertEquals(5.0, $workItem->fresh()->ordered_quantity);
 
-        $this->approveOrder($workItem->fresh(), 4);
+        $direct = $this->approveOrder($workItem->fresh(), 4);
         $this->assertEquals(9.0, $workItem->fresh()->ordered_quantity);
 
-        $this->approveOrder($requestItem->fresh(), 1);
+        $last = $this->approveOrder($requestItem->fresh(), 1);
         $this->assertEquals(10.0, $workItem->fresh()->ordered_quantity);
+
+        // PO yang dibatalkan dan ditolak keluar dari hitungan, lewat PR maupun langsung.
+        app(PurchaseOrderService::class)->cancel($last);
+        $this->assertEquals(9.0, $workItem->fresh()->ordered_quantity);
+        app(PurchaseOrderService::class)->onRejected($direct);
+        $this->assertEquals(5.0, $workItem->fresh()->ordered_quantity);
     }
 }

@@ -23,4 +23,5 @@ return [
     ],
     'cancel_not_allowed' => 'This document cannot be canceled in its current status.',
     'fetch_failed'       => 'Failed to load data. Please try again.',
+    'submit_not_draft' => 'Only a draft document can be submitted.',
 ];

@@ -10,8 +10,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Kartu "... Bulan Ini" bawaan yang sudah tersimpan ikut mengecualikan dokumen draf dan batal (keputusan pemilik produk
- * 26 Desember 2026, butir 5). Kartu yang filter atau modelnya sudah diubah tidak disentuh. Database baru diisi DeskSeeder.
+ * Kartu "... Bulan Ini" bawaan yang sudah tersimpan ikut mengecualikan dokumen draf, menunggu persetujuan, ditolak, dan
+ * batal, sama dengan laporan (keputusan pemilik produk 26 Desember 2026, butir 5, diperluas 27 Desember 2026). Kartu yang filter atau modelnya sudah diubah tidak disentuh. Database baru diisi DeskSeeder.
  */
 return new class extends Migration
 {
@@ -35,7 +35,7 @@ return new class extends Migration
                 continue;
             }
 
-            $filters['root']['c']['f1'] = ['k' => 'status', 'o' => '!has', 'v' => ['draft', 'canceled']];
+            $filters['root']['c']['f1'] = ['k' => 'status', 'o' => '!has', 'v' => ['draft', 'need_approval', 'rejected', 'canceled']];
             DB::table('number_cards')->where('id', $card->id)->update(['filters' => json_encode($filters), 'updated_at' => now()]);
         }
     }

@@ -108,6 +108,19 @@ class AssetDepreciationRecalculationTest extends TestCase {
         $this->assertSame(3666.67, $this->amounts($asset)[1]);
     }
 
+    public function test_the_last_row_takes_the_rounding_and_the_double_declining_remainder(): void {
+        foreach (['straight_line', 'double_declining_balance'] as $method) {
+            foreach ([0, 1] as $posted) {
+                $asset = $this->asset(['depreciation_method' => $method]);
+                $this->markPosted($asset, $posted);
+
+                $this->recalculate($asset, ['gross_purchase_amount' => 10000]);
+
+                $this->assertEqualsWithDelta(10000, array_sum($this->amounts($asset)), 0.001, "{$method}, {$posted} posted");
+            }
+        }
+    }
+
     public function test_manual_amounts_are_kept_and_scrapped_assets_are_left_alone(): void {
         $manual = $this->asset(['depreciation_method' => 'manual']);
         $manual->depreciationSchedules()->orderBy('schedule_date')->first()->update(['depreciation_amount' => 500]);

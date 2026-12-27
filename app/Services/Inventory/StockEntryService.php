@@ -477,7 +477,15 @@ class StockEntryService implements SubmitableService {
                 // update queue fifo in source warehouse
 
                 // Pengambilan FIFO boleh melintasi beberapa layer; unit yang disewakan dilewati.
-                [$remainingQueue, $picked] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
+                [$remainingQueue, $picked, $shortage] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
+                // Antrean yang kurang membuat stok keluar tanpa nilai; ditolak, transaksi approve dibatalkan seluruhnya.
+                if ($shortage > 0.000001) {
+                    throw ValidationException::withMessages(['items' => __('inventory/stockEntry.fifo_shortage', [
+                        'item'     => $item->item->item_name ?? $item->item_id,
+                        'quantity' => round($shortage, 4),
+                        'unit'     => $defaultUom->unit?->name ?? '',
+                    ])]);
+                }
                 app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
 
                 // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;

@@ -21,6 +21,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
@@ -93,6 +94,27 @@ class PurchaseOrderService implements SubmitableService {
         return ['basic_amount' => $totals['net'], 'tax_amount' => $totals['tax']];
     }
 
+    /**
+     * Kunci PR sumber dengan urutan yang sama dengan pembatalannya, supaya PO tidak lahir dari PR yang sedang dibatalkan.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function lockSourceRequests(array $items): void {
+        $itemIds = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
+        if ($itemIds->isEmpty()) {
+            return;
+        }
+
+        $requests = PurchaseRequest::withoutGlobalScopes()
+            ->whereIn('id', PurchaseRequestItem::whereIn('id', $itemIds)->select('purchase_request_id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        if ($requests->contains(fn (PurchaseRequest $request) => \in_array(FormStatus::CANCELED, (array) $request->status, true))) {
+            throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_request_canceled')]);
+        }
+    }
+
     private function batchLoadUnits(array $data): array {
         $unitIds = collect($data['items'])->pluck('unit.id')->filter()->unique()->values();
 
@@ -111,6 +133,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function create(array $data): Model {
+        $this->lockSourceRequests($data['items']);
         $applier  = app(OrderTaxApplier::class);
         $taxes    = $applier->loadTaxes($data['items']);
         $taxRules = $applier->resolveRules($data['items'], $taxes, $data['date'] ?? null);
@@ -171,6 +194,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function update(Model $purchaseOrder, array $data): Model {
+        $this->lockSourceRequests($data['items']);
         $applier  = app(OrderTaxApplier::class);
         $taxes    = $applier->loadTaxes($data['items']);
         $taxRules = $applier->resolveRules($data['items'], $taxes, $data['date'] ?? null);
@@ -380,18 +404,36 @@ class PurchaseOrderService implements SubmitableService {
         })->filter()->unique();
 
         foreach (WorkOrderItem::whereIn('id', $ids)->get() as $workOrderItem) {
-            $direct = ModelConnection::where('model_type', WorkOrderItem::class)
-                ->where('model_id', $workOrderItem->id)
-                ->where('reference_type', PurchaseOrderItem::class)
-                ->get()
-                ->sum('data.ordered_quantity');
+            $factor     = $workOrderItem->conversion_factor ?: 1;
+            $direct     = $this->orderedByActiveOrders(WorkOrderItem::class, $workOrderItem->id);
             $viaRequest = PurchaseRequestItem::where('referenceable_type', WorkOrderItem::class)
                 ->where('referenceable_id', $workOrderItem->id)
                 ->get()
-                ->sum(fn (PurchaseRequestItem $item) => $item->ordered_quantity * ($item->conversion_factor ?: 1) / ($workOrderItem->conversion_factor ?: 1));
+                ->sum(fn (PurchaseRequestItem $item) => $this->orderedByActiveOrders(PurchaseRequestItem::class, $item->id) * ($item->conversion_factor ?: 1) / $factor);
 
             $workOrderItem->update(['ordered_quantity' => $direct + $viaRequest]);
         }
+    }
+
+    /**
+     * Kuantitas yang dipesan dari satu baris sumber lewat PO yang masih berlaku (tidak batal, ditolak, atau dihapus).
+     * Dibaca dari koneksi, karena `ordered_quantity` baris PR tidak diturunkan saat PO dibatalkan.
+     */
+    private function orderedByActiveOrders(string $sourceType, string $sourceId): float {
+        $connections = ModelConnection::where('model_type', $sourceType)
+            ->where('model_id', $sourceId)
+            ->where('reference_type', PurchaseOrderItem::class)
+            ->get();
+        $active = PurchaseOrderItem::whereIn('id', $connections->pluck('reference_id'))
+            ->whereHas('purchaseOrder', fn ($query) => $query
+                ->withoutGlobalScopes()
+                ->whereNull('purchase_orders.deleted_at')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+                ->whereJsonDoesntContain('status', FormStatus::REJECTED->value))
+            ->pluck('id')
+            ->flip();
+
+        return (float) $connections->filter(fn ($connection) => $active->has($connection->reference_id))->sum('data.ordered_quantity');
     }
 
     private function rollbackItems(PurchaseOrder $purchaseOrder) {
@@ -432,6 +474,7 @@ class PurchaseOrderService implements SubmitableService {
         ]);
 
         $this->rollbackItems($purchaseOrder);
+        $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
 
         DB::commit();
 
@@ -448,6 +491,7 @@ class PurchaseOrderService implements SubmitableService {
         ]);
 
         $this->rollbackItems($purchaseOrder);
+        $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
 
         DB::commit();
 

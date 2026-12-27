@@ -100,12 +100,16 @@ class ReportQaDecisionViewsTest extends TestCase {
             $this->service($code, $status);
         }
 
+        // Batal tanpa tanggal selesai tidak boleh terhitung Berjalan; yang sudah punya tanggal selesai tetap tampil.
+        $this->service('BATAL', ['canceled']);
+        DB::table('asset_services')->where('id', $this->service('BATAL-SELESAI', ['canceled']))->update(['completion_date' => '2026-12-02']);
+
         $migration = require database_path('migrations/2026_12_27_100021_exclude_draft_work_orders_from_report_view.php');
-        $this->assertSame(['JALAN', 'LAMA'], $this->codes('report_work_orders'));
+        $this->assertSame(['BATAL-SELESAI', 'JALAN', 'LAMA'], $this->codes('report_work_orders'));
         $migration->down();
-        $this->assertSame(['DRAF', 'JALAN', 'LAMA'], $this->codes('report_work_orders'));
+        $this->assertSame(['BATAL', 'BATAL-SELESAI', 'DRAF', 'JALAN', 'LAMA'], $this->codes('report_work_orders'));
         $migration->up();
-        $this->assertSame(['JALAN', 'LAMA'], $this->codes('report_work_orders'));
+        $this->assertSame(['BATAL-SELESAI', 'JALAN', 'LAMA'], $this->codes('report_work_orders'));
     }
 
     /** @param  list<string>|null  $status */

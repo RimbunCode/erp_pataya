@@ -7,6 +7,8 @@ use App\Services\Core\FilterEvaluator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Models\Core\CoreSetting;
+use App\Services\Core\Setting\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -55,6 +57,9 @@ class FilterEvaluatorTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+
+        // Kasus di berkas ini menulis instan sebagai jam dinding; zona perusahaan bawaan (Asia/Jakarta) diuji tersendiri.
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'UTC']);
 
         Schema::create('filter_test_categories', function ($t) {
             $t->ulid('id')->primary();
@@ -641,5 +646,25 @@ class FilterEvaluatorTest extends TestCase {
         $notSetIds = $this->applyAnd(['i' => ['k' => $column, 'o' => '!set', 'v' => null]])->pluck('id')->all();
 
         return count(array_intersect($setIds, $notSetIds));
+    }
+
+    /** Batas periode kolom instan mengikuti zona perusahaan; kolom tanggal saja tidak digeser (27 Desember 2026). */
+    public function test_period_bounds_follow_the_company_timezone(): void {
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'Asia/Jakarta']);
+        // 31 Januari 18:00 UTC = 1 Februari 01:00 WIB.
+        $record = FilterTestRecord::create(['started_at' => '2026-01-31 18:00:00', 'born_on' => '2026-01-01']);
+        $month  = fn (string $column, int $index) => $this->applyAnd(['p' => ['k' => $column, 'o' => 'in_period', 'v' => ['period' => 'month', 'operator' => 'is', 'year' => 2026, 'month' => $index]]])->pluck('id')->all();
+
+        $this->assertSame([], $month('started_at', 0));
+        $this->assertSame([$record->id], $month('started_at', 1));
+        $this->assertSame([$record->id], $month('born_on', 0));
+
+        // Nilai ber-offset (filter lama) dibaca sebagai instan: 31 Januari 17:00Z = 1 Februari 00:00 WIB.
+        $day = $this->applyAnd(['p' => ['k' => 'started_at', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'is', 'startDate' => '2026-01-31T17:00:00.000Z']]]);
+        $this->assertSame([$record->id], $day->pluck('id')->all());
+
+        $this->travelTo('2026-01-31 18:30:00');
+        $today = $this->applyAnd(['p' => ['k' => 'started_at', 'o' => 'in_period', 'v' => ['period' => 'day', 'operator' => 'is', 'relative' => 'today']]]);
+        $this->assertSame([$record->id], $today->pluck('id')->all());
     }
 }

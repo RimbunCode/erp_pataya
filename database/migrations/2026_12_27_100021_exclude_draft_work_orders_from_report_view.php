@@ -4,15 +4,16 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Work Order draf tidak masuk Monitoring Work Order (keputusan pemilik produk 26 Desember 2026, butir 5). SUMBER DEFINISI
+ * Work Order draf tidak masuk Monitoring Work Order (keputusan pemilik produk 26 Desember 2026, butir 5), begitu pula Work
+ * Order batal tanpa tanggal selesai supaya tidak terhitung Berjalan (27 Desember 2026). SUMBER DEFINISI
  * TERBARU view `report_work_orders` ada di sini.
  */
 return new class extends Migration
 {
     public function up(): void {
-        $draft = DB::getDriverName() === 'sqlite'
-            ? "EXISTS (SELECT 1 FROM json_each(svc.status) WHERE json_each.value = 'draft')"
-            : "JSON_CONTAINS(svc.status, '\"draft\"')";
+        $has = fn (string $status): string => DB::getDriverName() === 'sqlite'
+            ? "EXISTS (SELECT 1 FROM json_each(svc.status) WHERE json_each.value = '{$status}')"
+            : "JSON_CONTAINS(svc.status, '\"{$status}\"')";
 
         DB::statement('DROP VIEW IF EXISTS report_work_orders');
         DB::statement(<<<SQL
@@ -29,7 +30,8 @@ return new class extends Migration
                 CASE WHEN svc.completion_date IS NULL THEN 'berjalan' ELSE 'selesai' END AS progress_status
             FROM asset_services svc
             LEFT JOIN assets a ON a.id = svc.asset_id
-            WHERE svc.deleted_at IS NULL AND (svc.status IS NULL OR NOT {$draft})
+            WHERE svc.deleted_at IS NULL
+                AND (svc.status IS NULL OR NOT ({$has('draft')} OR (svc.completion_date IS NULL AND {$has('canceled')})))
             SQL);
     }
 

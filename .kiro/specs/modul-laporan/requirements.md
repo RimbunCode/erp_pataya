@@ -406,6 +406,8 @@ sedang berjalan dan yang tertunda, supaya saya tahu mana yang perlu didorong.
    `AssetService`.
    Work Order berstatus draf SHALL tidak ditampilkan dan tidak dihitung (termasuk sebagai "Berjalan")
    (keputusan pemilik produk 26 Desember 2026, keputusan 5).
+   Work Order batal tanpa tanggal selesai juga SHALL tidak ditampilkan, supaya tidak terhitung "Berjalan"; yang sudah
+   punya tanggal selesai tetap tampil (keputusan pemilik produk 27 Desember 2026, disetujui pemilik produk).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    status, jenis servis, dan aset.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: kode, aset, jenis,
@@ -519,3 +521,5 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 3 | Batas hari pada laporan memakai zona waktu perusahaan, bukan UTC. | Dokumen dini hari masuk ke hari yang salah | STK-60, REP-A4, GAPA-106 | Sudah diterapkan 27 Desember 2026 (filter dan grafik laporan operasional, reset nomor) |
 | 6 | Laporan invoice menampilkan PPN dan DPP faktur dengan tanda "belum dicatat" selama Faktur Pajaknya belum dicatat. | Angka 0 menyesatkan (Requirement 3.5) | SAL-U9, PUR-16 | Sudah diterapkan 27 Desember 2026 |
 | 39 | Sparepart Usage tidak memuat servis draf dan batal; CSV Purchase Invoice memuat kolom status; kode Purchase Invoice tampil bila nomor faktur pemasok kosong. | Sama dengan laporan lain | STK-69, W7-B3, W5D-16 | Sudah diterapkan 27 Desember 2026 |
+
+Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan menulis waktu pembuatan, nama berkas, dan kolom instan menurut zona waktu perusahaan; sebelumnya UTC sehingga berbeda dari filter laporan.

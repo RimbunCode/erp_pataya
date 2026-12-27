@@ -47,7 +47,8 @@ class DepreciationScheduleGenerator {
         // `increase_in_asset_life` dalam bulan (kumulatif di aset); sisa bulan yang tidak genap satu periode diabaikan.
         $target = (int) $asset->total_number_of_depreciations + intdiv(max(0, (int) $asset->increase_in_asset_life), $frequency);
         $posted = $all->count() - $unposted->count();
-        $left   = max(0, $target - (int) $asset->opening_number_of_booked_depreciations - $posted);
+        // `opening_number_of_booked_depreciations` tidak dipakai kalkulator mana pun, jadi tidak mengurangi sisa periode.
+        $left = max(0, $target - $posted);
 
         $lastDate = Carbon::parse($all->last()->schedule_date);
         for ($i = $all->count(); $i < $target; $i++) {
@@ -75,12 +76,18 @@ class DepreciationScheduleGenerator {
                 $fresh !== null => (float) ($fresh[$index]['depreciation_amount'] ?? 0),
                 $index >= $left => 0.0,
                 default         => min(round($rest, 2), match ($asset->depreciation_method) {
-                    // Tarif dari umur total, bukan dari sisa periode, supaya tidak melonjak di akhir umur.
-                    'double_declining_balance' => round($book * 2 / $target, 2),
+                    // Tarif dari umur total, bukan dari sisa periode, supaya tidak melonjak di akhir umur; baris terakhir
+                    // menyapu sisa yang belum tersusutkan (keputusan 27 Desember 2026).
+                    'double_declining_balance' => $index === $left - 1 ? round($rest, 2) : round($book * 2 / $target, 2),
                     'written_down_value'       => round($book * (float) $asset->rate_of_depreciation, 2),
                     default                    => $index === $left - 1 ? round($rest, 2) : $perPeriod,
                 }),
             };
+            // Jalur kalkulator: sisa pembulatan (garis lurus) atau sisa saldo (saldo menurun ganda) masuk baris terakhir.
+            if ($fresh !== null && $index === $left - 1 && ($asset->depreciation_method === 'double_declining_balance'
+                || ($asset->depreciation_method === 'straight_line' && abs($rest - $amount) < 0.01 * $target))) {
+                $amount = round($rest, 2);
+            }
             $book -= $amount;
             $rest = max(0.0, $rest - $amount);
             $accumulated += $amount;
