@@ -291,7 +291,7 @@ export default function Show({
                     "partially_billed",
                     "over_delivered",
                     "over_billed",
- ])) ||
+                  ])) ||
                   // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"/"completed".
                   (hasUnbilledRentalPeriod &&
                     !inArray(salesOrder?.status, [
@@ -302,57 +302,53 @@ export default function Show({
                       "deleted",
                       "closed",
                     ]))) && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          className="p-2! size-fit h-8"
-                          variant="secondary"
-                        >
-                          {t("core.form.actions")}
-                          <ChevronsUpDown />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        {(hasUnbilledRentalPeriod ||
-                          inArray(salesOrder?.status, [
-                            "to_bill",
-                            "partially_billed",
-                            "partially_paid",
-                            "over_billed",
-                          ])) && (
-                          <DropdownMenuItem asChild>
-                            <Link
-                              href={route("salesInvoices.create", {
-                                ref: `salesOrder/${salesOrder?.id}`,
-                              })}
-                            >
-                              {t(
-                                "sales.salesOrder.actions.create_sales_invoice",
-                              )}
-                            </Link>
-                          </DropdownMenuItem>
-                        )}
-                        {inArray(salesOrder?.status, [
-                          "to_deliver",
-                          "partially_delivered",
-                          "over_delivered",
-                        ]) && (
-                          <DropdownMenuItem asChild>
-                            <Link
-                              href={route("deliveryNotes.create", {
-                                ref: `salesOrder/${salesOrder?.id}`,
-                              })}
-                            >
-                              {t(
-                                "sales.salesOrder.actions.create_delivery_note",
-                              )}
-                            </Link>
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        className="p-2! size-fit h-8"
+                        variant="secondary"
+                      >
+                        {t("core.form.actions")}
+                        <ChevronsUpDown />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                      {(hasUnbilledRentalPeriod ||
+                        inArray(salesOrder?.status, [
+                          "to_bill",
+                          "partially_billed",
+                          "partially_paid",
+                          "over_billed",
+                        ])) && (
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("salesInvoices.create", {
+                              ref: `salesOrder/${salesOrder?.id}`,
+                            })}
+                          >
+                            {t("sales.salesOrder.actions.create_sales_invoice")}
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {inArray(salesOrder?.status, [
+                        "to_deliver",
+                        "partially_delivered",
+                        "over_delivered",
+                      ]) && (
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("deliveryNotes.create", {
+                              ref: `salesOrder/${salesOrder?.id}`,
+                            })}
+                          >
+                            {t("sales.salesOrder.actions.create_delivery_note")}
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </>
             );
           }
