@@ -16,9 +16,9 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
 use App\Services\Finances\Tax\TaxRuleResolver;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Illuminate\Support\Collection;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class QuotationService implements SubmitableService {
     use HasDefaultDelete;
@@ -153,8 +153,8 @@ class QuotationService implements SubmitableService {
         $data['code'] = FormatingSeries::generate(Quotation::class, $data, true);
         $quotation    = Quotation::create($this->fillRelations($data));
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $itemModel                                 = $quotation->items()->create($this->fillItemRelations($item, $taxRules));
@@ -192,7 +192,7 @@ class QuotationService implements SubmitableService {
         $items          = collect();
         $itemTaxIds     = [];
         $pinnedVersions = [];
-        $data['items'] = Utils::numberRows($data['items']);
+        $data['items']  = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $itemModel = Ulid::isValid($item['id']) ? $existingItems->get($item['id']) : null;
             $selected  = ItemTaxSelection::rowTaxIds($item);

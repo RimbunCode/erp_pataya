@@ -230,8 +230,8 @@ class PurchaseInvoiceService implements SubmitableService {
         $purchaseOrderItems = $this->batchLoadPurchaseOrderItems($data);
         $receiptItems       = $this->batchLoadReceiptItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $purchaseInvoice, $units, $taxRules, $purchaseOrderItems, $receiptItems);
@@ -313,8 +313,8 @@ class PurchaseInvoiceService implements SubmitableService {
         $purchaseOrderItems = $this->batchLoadPurchaseOrderItems($data);
         $receiptItems       = $this->batchLoadReceiptItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $purchaseInvoice, $units, $taxRules, $purchaseOrderItems, $receiptItems);

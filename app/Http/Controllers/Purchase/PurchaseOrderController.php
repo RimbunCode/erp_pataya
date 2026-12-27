@@ -161,7 +161,7 @@ class PurchaseOrderController extends Controller {
      * karena pengguna belum tentu boleh mengaksesnya.
      */
     private function noticeRequestFromOtherBranch(PurchaseOrder $po, array $items): void {
-        $requestItemIds = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
+        $requestItemIds  = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
         $fromOtherBranch = $requestItemIds->isNotEmpty() && PurchaseRequest::withoutGlobalScopes()
             ->whereHas('items', fn ($query) => $query->whereIn('id', $requestItemIds))
             ->where('branch_id', '!=', $po->branch_id)

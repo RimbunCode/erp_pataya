@@ -77,7 +77,7 @@ class InternalOrderService implements SubmitableService {
             ->get()
             ->keyBy('id');
 
-        $units = $this->batchLoadUnits($data);
+        $units         = $this->batchLoadUnits($data);
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);

@@ -128,8 +128,8 @@ class SalesOrderService implements SubmitableService {
         $unitIds = collect($data['items'])->pluck('unit.id')->filter()->unique()->values();
         $units   = ItemUnit::whereIn('item_units.id', $unitIds)->get()->keyBy('id')->all();
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $salesOrder, $units, $taxRules);
@@ -178,8 +178,8 @@ class SalesOrderService implements SubmitableService {
         $unitIds = collect($data['items'])->pluck('unit.id')->filter()->unique()->values();
         $units   = ItemUnit::whereIn('item_units.id', $unitIds)->get()->keyBy('id')->all();
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $salesOrder, $units, $taxRules);

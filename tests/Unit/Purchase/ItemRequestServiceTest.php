@@ -311,10 +311,10 @@ class ItemRequestServiceTest extends TestCase {
         $part    = AssetServiceConsumedItem::create(['asset_service_id' => $service->id, 'item_id' => $variant->id, 'item_unit_id' => $unit->id, 'quantity' => 5, 'valuation_rate' => 0]);
 
         $request = app(PurchaseRequestService::class)->create([
-            'branch' => ['code' => 'SVB'],
+            'branch'    => ['code' => 'SVB'],
             'branch_id' => $branch->id,
-            'date'  => now(),
-            'items' => [[
+            'date'      => now(),
+            'items'     => [[
                 'item'               => ['id' => $variant->id, 'code' => 'PART'],
                 'unit'               => ['id' => $unit->id],
                 'quantity'           => 5,

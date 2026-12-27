@@ -22,12 +22,12 @@ use App\Services\Inventory\Cancellation\StockEntryCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class StockEntryService implements SubmitableService {
     use HasDefaultDelete;

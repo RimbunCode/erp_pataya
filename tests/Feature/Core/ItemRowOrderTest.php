@@ -23,6 +23,7 @@ use App\Services\Asset\AssetServiceService;
 use App\Services\Purchase\PurchaseRequestService;
 use App\Utils;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -47,7 +48,7 @@ class ItemRowOrderTest extends TestCase {
         $orders = array_column($query->getQuery()->getQuery()->orders, 'column');
 
         $this->assertSame(["{$table}.position", "{$table}.id"], $orders);
-        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn($table, 'position'));
+        $this->assertTrue(Schema::hasColumn($table, 'position'));
     }
 
     public function test_number_rows_ignores_the_position_sent_by_the_client(): void {
@@ -63,9 +64,9 @@ class ItemRowOrderTest extends TestCase {
 
             return ['id' => $id ?? Str::random(5), 'item' => ['id' => $variant->id, 'code' => $code], 'unit' => ['id' => null], 'quantity' => 1];
         };
-        $data    = ['date' => now(), 'branch' => ['code' => 'A'], 'branch_id' => $branch->id];
-        $service = app(PurchaseRequestService::class);
-        $request = $service->create([...$data, 'items' => [$row('ONE'), $row('TWO')]]);
+        $data        = ['date' => now(), 'branch' => ['code' => 'A'], 'branch_id' => $branch->id];
+        $service     = app(PurchaseRequestService::class);
+        $request     = $service->create([...$data, 'items' => [$row('ONE'), $row('TWO')]]);
         [$one, $two] = $request->items()->get()->all();
 
         $service->update($request, [...$data, 'items' => [$row('TWO', $two->id), $row('NEW'), $row('ONE', $one->id)]]);

@@ -18,6 +18,7 @@ use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Core\BranchAccess;
+use App\Utils;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -26,7 +27,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class AssetServiceService implements SubmitableService {
     /**

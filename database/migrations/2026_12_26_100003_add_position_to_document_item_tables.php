@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     /** Keputusan 32: urutan baris barang. Baris lama bernilai 0 sehingga tetap terurut menurut id. */
     private const TABLES = [
         'sales_order_items',

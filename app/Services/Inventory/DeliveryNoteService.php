@@ -33,13 +33,13 @@ use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class DeliveryNoteService implements SubmitableService {
     use HasDefaultDelete;
@@ -118,7 +118,7 @@ class DeliveryNoteService implements SubmitableService {
 
         $units              = $this->batchLoadUnits($data);
         $referenceableItems = $this->batchLoadReferenceableItems($data);
-        $data['items'] = Utils::numberRows($data['items']);
+        $data['items']      = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $deliveryNote->items()->create($this->fillItemRelations($item, $units, $referenceableItems));
         }
@@ -144,7 +144,7 @@ class DeliveryNoteService implements SubmitableService {
 
         $units              = $this->batchLoadUnits($data);
         $referenceableItems = $this->batchLoadReferenceableItems($data);
-        $data['items'] = Utils::numberRows($data['items']);
+        $data['items']      = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units, $referenceableItems);
 

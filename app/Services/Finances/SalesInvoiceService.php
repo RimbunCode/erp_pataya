@@ -231,8 +231,8 @@ class SalesInvoiceService implements SubmitableService {
         $units           = $this->batchLoadUnits($data);
         $salesOrderItems = $this->batchLoadSalesOrderItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);
@@ -313,8 +313,8 @@ class SalesInvoiceService implements SubmitableService {
         $units           = $this->batchLoadUnits($data);
         $salesOrderItems = $this->batchLoadSalesOrderItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);

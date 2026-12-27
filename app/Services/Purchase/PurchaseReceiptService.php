@@ -30,12 +30,12 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class PurchaseReceiptService implements SubmitableService {
     use HasDefaultDelete;
@@ -89,7 +89,7 @@ class PurchaseReceiptService implements SubmitableService {
         $purchaseReceipt    = PurchaseReceipt::create($this->fillRelations($data));
         $units              = $this->batchLoadUnits($data);
         $purchaseOrderItems = $this->batchLoadPurchaseOrderItems($data);
-        $data['items'] = Utils::numberRows($data['items']);
+        $data['items']      = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item                      = $this->fillItemRelations($item, $units, $purchaseOrderItems);
             $item['purchase_order_id'] = $purchaseReceipt->purchase_order_id;
@@ -116,7 +116,7 @@ class PurchaseReceiptService implements SubmitableService {
             ->keyBy('id');
         $units              = $this->batchLoadUnits($data);
         $purchaseOrderItems = $this->batchLoadPurchaseOrderItems($data);
-        $data['items'] = Utils::numberRows($data['items']);
+        $data['items']      = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item                      = $this->fillItemRelations($item, $units, $purchaseOrderItems);
             $item['purchase_order_id'] = $purchaseReceipt->purchase_order_id;

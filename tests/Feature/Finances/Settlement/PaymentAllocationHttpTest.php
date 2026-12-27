@@ -812,7 +812,7 @@ class PaymentAllocationHttpTest extends TestCase {
 
     public function test_approval_with_the_switch_off_ignores_the_missing_rate_trail(): void {
         [$invoice, $payload] = $this->manualRatePayment();
-        $draft = $this->withCashMethod($this->legacyManualRateDraft($payload));
+        $draft               = $this->withCashMethod($this->legacyManualRateDraft($payload));
         Auth::login($this->user);
 
         // Selagi mati pembayaran valas ditolak (26 Desember 2026, no. 1), sebelum jejak kurs diperiksa.

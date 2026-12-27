@@ -16,10 +16,10 @@ use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
-use App\Utils;
 
 class PurchaseRequestService implements SubmitableService {
     use HasDefaultDelete;
@@ -49,7 +49,7 @@ class PurchaseRequestService implements SubmitableService {
         $data['code'] = FormatingSeries::generate(PurchaseRequest::class, $data, true);
         $pr           = PurchaseRequest::create($this->fillRelations($data));
 
-        $units = $this->batchLoadUnits($data);
+        $units         = $this->batchLoadUnits($data);
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $units);
@@ -96,7 +96,7 @@ class PurchaseRequestService implements SubmitableService {
             ->get()
             ->keyBy('id');
 
-        $units = $this->batchLoadUnits($data);
+        $units         = $this->batchLoadUnits($data);
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);

@@ -22,10 +22,10 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseRequestItem;
-use App\Models\Service\WorkOrderItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrderItem;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -120,8 +120,8 @@ class PurchaseOrderService implements SubmitableService {
 
         $units = $this->batchLoadUnits($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $purchaseOrder, $units, $taxRules);
@@ -192,8 +192,8 @@ class PurchaseOrderService implements SubmitableService {
 
         $units = $this->batchLoadUnits($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $purchaseOrder, $units, $taxRules);
@@ -374,9 +374,9 @@ class PurchaseOrderService implements SubmitableService {
      */
     private function syncWorkOrderOrderedQuantity(Collection $items): void {
         $ids = $items->map(fn (PurchaseOrderItem $item) => match (true) {
-            $item->referenceable_type === WorkOrderItem::class           => $item->referenceable_id,
+            $item->referenceable_type === WorkOrderItem::class                 => $item->referenceable_id,
             $item->referenceable?->referenceable_type === WorkOrderItem::class => $item->referenceable->referenceable_id,
-            default                                                      => null,
+            default                                                            => null,
         })->filter()->unique();
 
         foreach (WorkOrderItem::whereIn('id', $ids)->get() as $workOrderItem) {
