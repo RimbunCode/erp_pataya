@@ -18,7 +18,7 @@ class FormatingSeriesService {
         $timezone = (string) app(SettingsService::class)->get(CoreSetting::class)->timezone ?? 'UTC';
 
         $now         = Carbon::now()->timezone($timezone);
-        $lastUpdated = Carbon::parse($refLatest['updated_at']);
+        $lastUpdated = Carbon::parse($refLatest['updated_at'])->timezone($timezone);
 
         preg_match('/^(?=.*@\[(mm|mmm|mmmm)\])(?=.*@\[(yy|yyyy)\]).*$/', $ref->format, $monthYear);
         preg_match('/^(?=.*@\[(yy|yyyy)\]).*$/', $ref->format, $year);

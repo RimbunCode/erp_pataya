@@ -6,7 +6,6 @@ use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,9 +41,7 @@ final class SalesInvoiceFilter extends ReportFilter {
     public function applyTo(Builder $query): Builder {
         $this->limitToUserBranches($query);
 
-        return $query
-            ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
-            ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->customerId, fn (Builder $q, string $value) => $q->where('customer_id', $value))
             ->when($this->paymentStatus, fn (Builder $q, string $value) => $q->where('payment_status', $value));
     }
