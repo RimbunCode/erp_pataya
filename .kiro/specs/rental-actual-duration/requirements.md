@@ -40,7 +40,7 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 
 1. THE system SHALL menghitung durasi sewa aktual per item sebagai selisih hari antara tanggal `DeliveryNote` pengiriman (delivery_date) dan tanggal `DeliveryNote` pengembalian (delivery_date pada DN dengan `return_against_id` mengarah ke DN pengiriman terkait), dengan kedua tanggal ujung dihitung penuh (inklusif).
 2. WHEN item rental belum dikembalikan (belum ada `DeliveryNote` retur terkait) DAN user sedang membuat Sales Invoice, THE system SHALL meminta user memilih tanggal cut-off billing secara manual, dipakai sebagai tanggal akhir sementara untuk durasi berjalan.
-3. WHEN pengembalian dilakukan sebagian (partial return, sebagian quantity item kembali lebih dulu dari sisanya), THE system SHALL menghitung durasi terpisah untuk quantity yang sudah kembali (durasi = tanggal kirim s/d tanggal retur parsial) dan quantity yang masih tersisa (durasi berjalan, cut-off billing manual).
+3. WHEN pengembalian dilakukan sebagian (partial return, sebagian quantity item kembali lebih dulu dari sisanya), THE system SHALL menghitung durasi terpisah untuk quantity yang sudah kembali (durasi = tanggal kirim s/d tanggal retur parsial) dan quantity yang masih tersisa (durasi berjalan, cut-off billing manual). Bila tanggal retur sesudah cut-off yang dipilih, hitungan berhenti pada cut-off; sisanya ditagih pada periode berikutnya (diubah 26 Desember 2026, keputusan pemilik produk soal tagihan periode berikutnya).
 
 ### Requirement 2: Kalkulasi amount dari rate bulanan dan durasi aktual
 

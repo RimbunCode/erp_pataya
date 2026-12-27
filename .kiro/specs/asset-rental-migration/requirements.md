@@ -91,6 +91,8 @@ Selama brainstorming ditemukan gap terkait: `Asset::sell()` (Spec 1) masih stub 
 
 1. THE `RentalDurationService::calculateDuration()` SHALL TIDAK dimodifikasi sama sekali — tetap membaca relasi `SalesOrderItem::deliveryNoteItems()` dan `DeliveryNote.delivery_date` apa adanya, tidak peduli ada/tidaknya child table Asset pada baris.
 2. THE `SalesInvoiceController::create()` prefill amount rental (dari spec `rental-actual-duration`) SHALL hanya menghitung sisa periode yang belum ditagih (diubah 26 Desember 2026, keputusan 24: periode yang sama bisa ditagih dua kali; disetujui pemilik produk). Baris Sales Invoice menyimpan `rental_billed_until` (tanggal cut-off yang ditagih); hitungan berikutnya mulai sehari sesudahnya. Faktur aktif (bukan draft, ditolak, dibatalkan, atau retur) yang dihitung; faktur tanpa kolom itu dianggap menagih sampai tanggal fakturnya.
+3. THE sistem SHALL dapat menagih periode sewa kedua dan seterusnya (keputusan pemilik produk 26 Desember 2026: periode sewa kedua dan seterusnya harus bisa ditagih): tombol "Buat Sales Invoice" tampil pada SO sewa selama masih ada hari belum ditagih sampai hari ini (kecuali SO draft, diajukan, ditolak, batal, atau ditutup), dan batas over-billing kuantitas berlaku per faktur (batas nilai tidak diterapkan).
+4. WHEN Sales Invoice sewa diajukan atau disetujui, THE sistem SHALL mengunci baris SO dan menolak periode (`rental_billed_from` sampai `rental_billed_until`) yang beririsan dengan baris faktur aktif lain, periode kosong, atau faktur tanpa satu pun periode tertagih. Baris tanpa awal periode dianggap menagih sejak awal sewa; baris bernilai 0 tidak menagih periode. Pembatalan nota kredit diperiksa dengan cara yang sama.
 3. THE `app/Models/Sales/SalesOrder.php`, `SalesOrderItem.php`, `SalesOrderRequest.php`, dan `resources/js/Pages/Sales/SalesOrders/Form.jsx` SHALL TIDAK mendapat perubahan kode apapun dari spec ini.
 
 ### Requirement 5: Tidak mengubah cakupan existing
@@ -122,3 +124,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 24 | Isian awal Sales Invoice sewa hanya memuat sisa periode yang belum ditagih. | Periode yang sama bisa ditagih dua kali | W5B-35 | Selesai 26 Desember 2026 |
+| - | Periode sewa kedua dan seterusnya harus bisa ditagih, tanpa tagihan ganda (Requirement 4.3 dan 4.4). | Periode berikutnya tertolak sebagai over-billing | laporan no. 24 | Selesai 26 Desember 2026 |

@@ -197,3 +197,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 32 | Urutan baris barang hasil geser disimpan. Berlaku untuk semua dokumen yang memakai tabel barang, termasuk pembelian. | Geser jalan di layar tetapi urutannya hilang | V-04 | Selesai 26 Desember 2026. Kolom `position` diisi server pada Sales Order, Internal Order, Quotation, Sales Invoice, Delivery Note, Purchase Request, Purchase Order, Purchase Receipt, Purchase Invoice, Stock Entry, Work Order, dan suku cadang servis aset. |
+| - | Sales Order sewa boleh ditagih berkali-kali per periode: `billed_quantity` tidak membatasi faktur sewa (lihat `asset-rental-migration` Requirement 4.3 dan 4.4). | Satu baris sewa ditagih per periode, bukan per kuantitas | laporan no. 24 | Selesai 26 Desember 2026 |

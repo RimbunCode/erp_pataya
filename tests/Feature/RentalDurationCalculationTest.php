@@ -112,6 +112,16 @@ class RentalDurationCalculationTest extends TestCase {
         $this->assertSame('completed', $result['segments'][0]['status']);
     }
 
+    public function test_return_after_the_cutoff_is_counted_up_to_the_cutoff_only(): void {
+        $soItem        = $this->makeSalesOrderItem();
+        $shippedItemId = $this->makeDeliveryNoteItem($soItem, 5, '2026-08-01');
+        $this->makeDeliveryNoteItem($soItem, 5, '2026-09-10', $shippedItemId);
+
+        $result = app(RentalDurationService::class)->calculateDuration($soItem->fresh(), Carbon::parse('2026-08-31'));
+
+        $this->assertSame(31, $result['segments'][0]['duration_days']);
+    }
+
     public function test_no_return_yet_results_in_running_status_with_cutoff(): void {
         $soItem = $this->makeSalesOrderItem();
         $this->makeDeliveryNoteItem($soItem, 5, '2026-08-01');

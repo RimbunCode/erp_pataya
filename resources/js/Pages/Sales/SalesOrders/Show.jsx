@@ -171,7 +171,12 @@ function ItemsQtyTable({ items }) {
   );
 }
 
-export default function Show({ salesOrder, defaultData, flash }) {
+export default function Show({
+  salesOrder,
+  defaultData,
+  flash,
+  hasUnbilledRentalPeriod = false,
+}) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
 
@@ -277,7 +282,7 @@ export default function Show({ salesOrder, defaultData, flash }) {
                   {t("core.reconcile.mark_done")}
                 </Button>
 
-                {isValidStatus(salesOrder?.status) &&
+                {((isValidStatus(salesOrder?.status) &&
                   inArray(salesOrder?.status, [
                     "to_bill",
                     "to_deliver",
@@ -286,7 +291,17 @@ export default function Show({ salesOrder, defaultData, flash }) {
                     "partially_billed",
                     "over_delivered",
                     "over_billed",
-                  ]) && (
+ ])) ||
+                  // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"/"completed".
+                  (hasUnbilledRentalPeriod &&
+                    !inArray(salesOrder?.status, [
+                      "draft",
+                      "submitted",
+                      "canceled",
+                      "rejected",
+                      "deleted",
+                      "closed",
+                    ]))) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -299,12 +314,13 @@ export default function Show({ salesOrder, defaultData, flash }) {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
-                        {inArray(salesOrder?.status, [
-                          "to_bill",
-                          "partially_billed",
-                          "partially_paid",
-                          "over_billed",
-                        ]) && (
+                        {(hasUnbilledRentalPeriod ||
+                          inArray(salesOrder?.status, [
+                            "to_bill",
+                            "partially_billed",
+                            "partially_paid",
+                            "over_billed",
+                          ])) && (
                           <DropdownMenuItem asChild>
                             <Link
                               href={route("salesInvoices.create", {

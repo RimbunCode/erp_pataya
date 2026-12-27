@@ -53,6 +53,7 @@ use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Traits\HasDefaultDelete;
+use App\Services\Sales\RentalDurationService;
 use App\Utils;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -380,6 +381,9 @@ class SalesInvoiceService implements SubmitableService {
         DB::beginTransaction();
         try {
             $this->assertDraft($salesInvoice, 'submit_not_draft');
+            if (! $salesInvoice->return_against_id) {
+                app(RentalDurationService::class)->assertPeriodsFree($salesInvoice, $salesInvoice->items()->get());
+            }
         } catch (ValidationException $e) {
             DB::rollBack();
 
@@ -473,7 +477,8 @@ class SalesInvoiceService implements SubmitableService {
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
-                $this->assertBillingTolerance($salesInvoice, $items);
+                $rentalIds = app(RentalDurationService::class)->assertPeriodsFree($salesInvoice, $items);
+                $this->assertBillingTolerance($salesInvoice, $items, $rentalIds);
             }
 
             $basicAmount       = 0;
@@ -621,7 +626,8 @@ class SalesInvoiceService implements SubmitableService {
         }
     }
 
-    private function assertBillingTolerance(SalesInvoice $salesInvoice, $items): void {
+    /** @param  list<string>  $rentalIds  baris SO sewa: kuantitas dibatasi per faktur, periode sudah dijaga `assertPeriodsFree()` */
+    private function assertBillingTolerance(SalesInvoice $salesInvoice, $items, array $rentalIds = []): void {
         $tolerance = SalesSetting::current()->over_billing_tolerance_percent;
         if ($tolerance === null) {
             return;
@@ -671,17 +677,19 @@ class SalesInvoiceService implements SubmitableService {
                 ? (float) $source->basic_amount - (float) $source->discount_amount
                 : (float) $source->basic_amount_base_currency;
             $alreadyBilledValue = (float) ($billedValues[$sourceId] ?? 0);
+            $isRent             = \in_array($sourceId, $rentalIds, true);
+            $billedQuantity     = $isRent ? 0.0 : (float) $source->billed_quantity;
 
-            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, (float) $source->billed_quantity, $tolerance)) {
+            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, $billedQuantity, $tolerance)) {
                 throw ValidationException::withMessages([
                     'items' => __('finances/salesInvoice.validation.over_billing_tolerance_exceeded', [
-                        'remaining' => max(0, (float) $source->quantity - (float) $source->billed_quantity),
+                        'remaining' => max(0, (float) $source->quantity - $billedQuantity),
                         'tolerance' => $tolerance,
                     ]),
                 ]);
             }
 
-            if ($calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
+            if (! $isRent && $calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
                 throw ValidationException::withMessages([
                     'items' => __('finances/salesInvoice.validation.over_billing_value_tolerance_exceeded', [
                         'remaining' => round(max(0, $sourceValue - $alreadyBilledValue), 2),
@@ -878,6 +886,14 @@ class SalesInvoiceService implements SubmitableService {
                 },
                 SalesSetting::current()->over_billing_tolerance_percent,
             );
+            // Membatalkan nota kredit menghidupkan lagi periode faktur asal: tolak bila periodenya sudah ditagih ulang.
+            if ($salesInvoice->return_against_id && $salesInvoice->returnAgainst) {
+                $creditedIds = $salesInvoice->items()->pluck('return_against_item_id')->filter()->all();
+                app(RentalDurationService::class)->assertPeriodsFree(
+                    $salesInvoice->returnAgainst,
+                    $salesInvoice->returnAgainst->items()->whereIn('id', $creditedIds)->whereColumn('returned_quantity', '>=', 'quantity')->get(),
+                );
+            }
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 

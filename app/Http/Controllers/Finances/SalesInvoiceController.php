@@ -118,6 +118,8 @@ class SalesInvoiceController extends Controller {
                                         $itemData['rental_monthly_rate']  = $item->price;
                                         $itemData['rental_status']        = $duration['status'];
                                         $itemData['rental_billed_until']  = ($rentalCutoffDate ?? Carbon::today())->toDateString();
+                                        $firstDay                         = collect($duration['segments'])->min('start_date');
+                                        $itemData['rental_billed_from']   = $firstDay ? Carbon::parse($firstDay)->toDateString() : null;
                                     }
 
                                     return $itemData;

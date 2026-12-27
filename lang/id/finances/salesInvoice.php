@@ -15,6 +15,8 @@ return [
     'items'                                            => 'Item',
     'asset_row_no_unit'                                => 'Baris Asset tidak boleh memiliki Unit.',
     'free_asset_cannot_be_returned'                    => 'Asset di luar Sales Order tidak dapat diretur.',
+    'validation.rental_period_billed'                  => 'Periode sewa ini sudah ditagih (sampai :until). Buat ulang faktur dari Sales Order untuk periode berikutnya.',
+    'validation.rental_period_empty'                   => 'Tidak ada periode sewa yang belum ditagih pada faktur ini.',
     'validation.over_billing_tolerance_exceeded'       => 'Kuantitas melebihi sisa kuantitas item sumber ditambah toleransi :tolerance% (sisa: :remaining).',
     'validation.over_billing_value_tolerance_exceeded' => 'Nilai baris melebihi sisa nilai item sumber ditambah toleransi :tolerance% (sisa nilai: :remaining).',
     'validation.rate_changed'                          => 'Tarif Sales Order :source berbeda dengan tarif invoice ini :document.',

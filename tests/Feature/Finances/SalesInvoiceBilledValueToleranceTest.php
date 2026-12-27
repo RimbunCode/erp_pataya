@@ -23,6 +23,7 @@ use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Sales\RentalDurationService;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -452,5 +453,69 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
         app(SalesInvoiceService::class)->onApproved($invoice->fresh());
 
         $this->assertSame([false, true], $lockFlags);
+    }
+
+    // --- sewa: tagihan per periode (keputusan pemilik produk 26 Desember 2026) -----------------------------------
+
+    private function makeRentalOrder(): void {
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['is_rent' => true]);
+    }
+
+    private function period(string $from, string $until): SalesInvoice {
+        return app(SalesInvoiceService::class)->create($this->payload(['items' => [$this->row(10, 100, ['rental_billed_from' => $from, 'rental_billed_until' => $until])]]));
+    }
+
+    private function approve(SalesInvoice $invoice): void {
+        app(SalesInvoiceService::class)->onApproved($invoice->fresh());
+        // Event penagihan dipalsukan: naikkan billed_quantity seperti listener aslinya.
+        DB::table('sales_order_items')->where('id', $this->salesOrderItemId)->increment('billed_quantity', 10);
+    }
+
+    private function assertRejected(callable $action, string $key): void {
+        try {
+            $action();
+            $this->fail('Ekspektasi ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertStringStartsWith(explode(':', __("finances/salesInvoice.validation.{$key}"))[0], (string) ($exception->errors()['items'][0] ?? ''));
+        }
+    }
+
+    #[Test]
+    public function a_second_rental_period_passes_the_over_billing_check(): void {
+        $this->makeRentalOrder();
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+
+        $this->approve($this->period('2026-01-01', '2026-01-31'));
+        $second = $this->period('2026-02-01', '2026-02-28');
+        $this->approve($second);
+
+        $this->assertContains(FormStatus::UNPAID, (array) $second->fresh()->status);
+    }
+
+    #[Test]
+    public function an_overlapping_or_already_billed_rental_period_is_rejected(): void {
+        $this->makeRentalOrder();
+        // Dua draft disiapkan bersamaan: yang kedua juga menagih Januari.
+        $first  = $this->period('2026-01-01', '2026-01-31');
+        $second = $this->period('2026-01-01', '2026-02-28');
+        $this->approve($first);
+
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($second->fresh()), 'rental_period_billed');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->submit($second->fresh()), 'rental_period_billed');
+        // Cut-off sebelum awal periode: tidak ada yang ditagih.
+        $empty = $this->period('2026-03-01', '2026-02-28');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($empty->fresh()), 'rental_period_empty');
+    }
+
+    #[Test]
+    public function canceling_a_credit_note_is_guarded_when_the_period_was_billed_again(): void {
+        $this->makeRentalOrder();
+        $original = $this->period('2026-01-01', '2026-01-31');
+        $this->approve($original);
+        // Dikredit penuh, lalu periode yang sama ditagih ulang.
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $original->id)->update(['returned_quantity' => 10]);
+        $this->approve($this->period('2026-01-01', '2026-01-31'));
+
+        $this->assertRejected(fn () => app(RentalDurationService::class)->assertPeriodsFree($original->fresh(), $original->items()->get()), 'rental_period_billed');
     }
 }

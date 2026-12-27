@@ -81,6 +81,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.taxes.*.*'              => ['nullable'],
             'items.*.price'                  => ['nullable', 'numeric', 'min:0', 'required_without:items.*.sales_order_item.id'],
             'items.*.rental_billed_until'    => ['nullable', 'date'],
+            'items.*.rental_billed_from'     => ['nullable', 'date'],
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                  => ExchangeRateInputRules::make(),
@@ -253,7 +254,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
         }
 
         $sourceItems = SalesOrderItem::query()
-            ->with('salesOrder:id,exchange_rate,currency_code', 'taxLines')
+            ->with('salesOrder:id,exchange_rate,currency_code,is_rent', 'taxLines')
             ->whereIn('id', $groupedRows->keys())
             ->get()
             ->keyBy('id');
@@ -298,15 +299,18 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 : (float) $source->basic_amount_base_currency;
             $alreadyBilledValue = (float) ($billedValues[$sourceId] ?? 0);
             $index              = $sourceRows->keys()->first();
+            // Sewa ditagih per periode: batas kuantitas berlaku per faktur, batas nilai tidak (periode dijaga saat submit/approve).
+            $isRent         = (bool) $source->salesOrder?->is_rent;
+            $billedQuantity = $isRent ? 0.0 : (float) $source->billed_quantity;
 
-            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, (float) $source->billed_quantity, $tolerance)) {
+            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, $billedQuantity, $tolerance)) {
                 $validator->errors()->add("items.{$index}.quantity", __('finances/salesInvoice.validation.over_billing_tolerance_exceeded', [
-                    'remaining' => max(0, (float) $source->quantity - (float) $source->billed_quantity),
+                    'remaining' => max(0, (float) $source->quantity - $billedQuantity),
                     'tolerance' => $tolerance,
                 ]));
             }
 
-            if ($calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
+            if (! $isRent && $calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
                 $validator->errors()->add("items.{$index}.price", __('finances/salesInvoice.validation.over_billing_value_tolerance_exceeded', [
                     'remaining' => round(max(0, $sourceValue - $alreadyBilledValue), 2),
                     'tolerance' => $tolerance,
