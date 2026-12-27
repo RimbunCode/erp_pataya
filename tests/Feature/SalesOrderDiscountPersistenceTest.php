@@ -176,11 +176,12 @@ class SalesOrderDiscountPersistenceTest extends TestCase {
         $salesOrder->refresh();
         $salesOrder->load('items');
 
-        // Diskon 219.250 = 10% dari grand total baru (2.192.500). Alokasi basis grand_total (rumus bersama dengan invoice
-        // dan klien) mengurangi neto dengan diskon/(1 + tarif) tanpa faktor DPP, jadi total akhir 1.974.986,11 (bukan
-        // 1.973.250): ketidaktepatan bawaan rumus bersama, bukan akibat pajak majemuk.
-        $this->assertEqualsWithDelta($salesOrder->amount, $salesOrder->items->sum('net_amount') + $salesOrder->items->sum('tax_amount'), 0.01);
-        $this->assertEqualsWithDelta(1974986.11, $salesOrder->amount, 0.05);
+        // Diskon 219.250 = 10% dari grand total baru (2.192.500). Alokasi basis grand_total mengurangi neto dengan
+        // diskon/(1 + tarif efektif) (tarif x faktor DPP; GAPB-10, 26 Desember 2026), jadi neto 1.800.000, pajak 173.250,
+        // dan total tepat 2.192.500 - 219.250 = 1.973.250.
+        $this->assertEqualsWithDelta(1800000, $salesOrder->items->sum('net_amount'), 0.01);
+        $this->assertEqualsWithDelta(173250, $salesOrder->items->sum('tax_amount'), 0.01);
+        $this->assertEqualsWithDelta(1973250, $salesOrder->amount, 0.01);
     }
 
     public function test_update_recalculates_discount_after_items_change(): void {

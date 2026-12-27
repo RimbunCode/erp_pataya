@@ -242,6 +242,20 @@ class Asset extends Model {
     }
 
     /**
+     * Nama pemilik untuk tampilan: Supplier/Customer (`name`), atau nama
+     * perusahaan dari Preference `company_name` untuk ownership company.
+     */
+    protected function ownershipName(): Attribute {
+        return Attribute::get(function (): ?string {
+            if ($this->ownership_type === AssetOwnershipType::COMPANY) {
+                return app(SettingsService::class)->get(CoreSetting::class)->company_name;
+            }
+
+            return $this->ownership?->name;
+        });
+    }
+
+    /**
      * Cabang Asset diturunkan dari AssetLocation.branch_id.
      * Asset TIDAK punya kolom branch_id sendiri — ini accessor delegasi.
      */

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 trait BuildsLegacySettlementData {
     /** Pembayaran seperti sebelum alokasi ada: diterapkan dan diposting selagi sakelar mati, tanpa baris alokasi. */
     protected function legacyPayment(PaymentEntry $payment): PaymentEntry {
-        $payment = $this->approve($payment);
+        $payment = $this->approveLegacy($payment);
         DB::table('payment_allocations')->where('payment_entry_id', $payment->getKey())->delete();
 
         return $payment;

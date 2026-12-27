@@ -402,7 +402,8 @@ class AccountBalanceProjectorTest extends TestCase {
                     number_format($random->getInt(1, 5_000_000) / 100, 2, '.', ''),
                     $pick($dates),
                     $pick($branches),
-                    $pick($entries),
+                    // Sebagian tanpa dokumen: jurnal milik dokumen tidak dapat dibalik manual (26 Desember 2026, no. 7).
+                    $random->getInt(0, 2) === 0 ? null : $pick($entries),
                     $accounts[$debit],
                     $accounts[$credit],
                 );

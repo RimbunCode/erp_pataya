@@ -787,9 +787,8 @@ class PaymentAllocationHttpTest extends TestCase {
     public function test_a_manual_rate_saved_while_off_cannot_be_applied_once_the_switch_is_on(): void {
         [$invoice, $payload] = $this->manualRatePayment();
 
-        // Selagi mati tidak ada pemeriksaan izin: pengguna tanpa izin menyimpan kurs 9.000.
-        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
-        $draft = $this->withCashMethod(PaymentEntry::query()->sole());
+        // Data lama: kurs 9.000 tersimpan selagi mati, tanpa pelaku.
+        $draft = $this->withCashMethod($this->legacyManualRateDraft($payload));
         $this->assertSame(['manual_input', 9000.0], [$draft->exchange_rate_source, $draft->exchange_rate]);
 
         $this->enableSettlement();
@@ -813,11 +812,21 @@ class PaymentAllocationHttpTest extends TestCase {
 
     public function test_approval_with_the_switch_off_ignores_the_missing_rate_trail(): void {
         [$invoice, $payload] = $this->manualRatePayment();
-        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
-
+        $draft = $this->withCashMethod($this->legacyManualRateDraft($payload));
         Auth::login($this->user);
-        $this->approveAsSubmitted(PaymentEntry::query()->sole());
 
+        // Selagi mati pembayaran valas ditolak (26 Desember 2026, no. 1), sebelum jejak kurs diperiksa.
+        try {
+            $this->approve($draft);
+            $this->fail('Pembayaran valas harus ditolak selagi sakelar mati.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['currency' => [__('finances/paymentEntry.errors.foreign_currency_switch_off')]], $e->errors());
+        }
+        $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+        $this->assertContains(FormStatus::DRAFT, $draft->fresh()->status);
+
+        // Jalur lama (tanpa penolakan mata uang): jejak yang hilang tidak diperiksa selagi mati.
+        $this->approveLegacy($draft);
         $this->assertSame(100.0, $invoice->fresh()->paid_amount);
     }
 
@@ -857,10 +866,12 @@ class PaymentAllocationHttpTest extends TestCase {
             ->assertSessionHasNoErrors();
         $this->assertSame([$this->user->id, 'diubah'], [$draft->fresh()->exchange_rate_override_by_id, $draft->fresh()->notes]);
 
-        // Disimpan selagi sakelar mati: jejak dikosongkan.
+        // Selagi sakelar mati penyimpanan valas ditolak (26 Desember 2026, no. 1) dan jejak tidak pernah dicatat.
         app(PaymentSettlementSwitch::class)->disable();
-        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", $payload)->assertSessionHasNoErrors();
-        $this->assertNull($draft->fresh()->exchange_rate_override_by_id);
+        $this->http($this->rateOverrider())->put("/paymentEntries/{$draft->id}", $payload)
+            ->assertSessionHasErrors(['currency' => trans('finances/paymentEntry.errors.foreign_currency_switch_off', [], 'en')]);
+        $this->assertSame($this->user->id, $draft->fresh()->exchange_rate_override_by_id);
+        $this->assertNull(app(PaymentRateOverride::class)->recordedActor($draft->fresh(), $draft->fresh()->getAttributes()));
 
         // Kurs master tidak membawa jejak.
         $this->enableSettlement();
@@ -890,13 +901,14 @@ class PaymentAllocationHttpTest extends TestCase {
         $first               = $this->branchUser($this->branch);
         $second              = $this->branchUser($this->branch);
         $this->createApprovalScheme([$first, $second]);
-        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $this->enableSettlement();
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
         $draft = $this->withCashMethod(PaymentEntry::query()->sole());
 
-        // Diajukan selagi mati, disetujui sesudah sakelar nyala.
+        // Data lama: diajukan selagi mati (tanpa jejak pelaku), disetujui sesudah sakelar nyala.
         $this->http()->put("/paymentEntries/{$draft->id}/submit")->assertSessionHasNoErrors();
         $this->assertContains(FormStatus::NEED_APPROVAL, $draft->fresh()->status);
-        $this->enableSettlement();
+        DB::table('payment_entries')->where('id', $draft->id)->update(['exchange_rate_override_by_id' => null]);
         $steps = ApprovalInstance::query()->where('document_id', $draft->id)->sole()->steps()->orderBy('sequence')->get();
 
         $this->http(user: $first)->post(route('approvalInstances.decision', $steps[0]), ['decision' => 'approve'])->assertSessionHasNoErrors();
@@ -911,8 +923,7 @@ class PaymentAllocationHttpTest extends TestCase {
     public function test_submitting_into_an_approval_scheme_refuses_a_manual_rate_without_its_trail(): void {
         [, $payload] = $this->manualRatePayment();
         $this->createApprovalScheme([$this->branchUser($this->branch)]);
-        $this->http()->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
-        $draft = PaymentEntry::query()->sole();
+        $draft = $this->legacyManualRateDraft($payload);
         $this->enableSettlement();
 
         $this->http()->put("/paymentEntries/{$draft->id}/submit")
@@ -1518,6 +1529,22 @@ class PaymentAllocationHttpTest extends TestCase {
         unset($payload['allocations']);
 
         return [$invoice, $payload];
+    }
+
+    /**
+     * Draft kurs ketikan tanpa jejak pelaku, seperti yang disimpan selagi sakelar mati sebelum keputusan 26 Desember 2026
+     * (no. 1) menolak pembayaran valas. Sakelar ditinggalkan mati.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function legacyManualRateDraft(array $payload): PaymentEntry {
+        $this->enableSettlement();
+        $this->http($this->rateOverrider())->post('/paymentEntries', $payload)->assertSessionHasNoErrors();
+        $draft = PaymentEntry::query()->sole();
+        DB::table('payment_entries')->where('id', $draft->id)->update(['exchange_rate_override_by_id' => null]);
+        app(PaymentSettlementSwitch::class)->disable();
+
+        return $draft->fresh();
     }
 
     /**
