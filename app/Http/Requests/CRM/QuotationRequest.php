@@ -33,6 +33,9 @@ class QuotationRequest extends BaseFormRequest {
             $sanitizer = QuotationSectionContent::sanitizer();
 
             foreach ($sections as $index => $section) {
+                if (\is_array($section['content_json'] ?? null)) {
+                    $sections[$index]['content_json'] = $sanitizer->sanitizeEditorJson($section['content_json']);
+                }
                 if (\is_array($section) && isset($section['content']) && \is_string($section['content'])) {
                     $sections[$index]['content'] = QuotationSectionContent::clean(
                         $section['content'],

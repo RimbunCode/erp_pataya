@@ -17,6 +17,11 @@ class QuotationSectionTemplateRequest extends FormRequest {
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
 
+        $json = $this->input('content_json');
+        if (\is_array($json)) {
+            $this->merge(['content_json' => QuotationSectionContent::sanitizer()->sanitizeEditorJson($json)]);
+        }
+
         $content = $this->input('content');
         if (\is_string($content)) {
             $this->merge(['content' => QuotationSectionContent::clean($content)]);

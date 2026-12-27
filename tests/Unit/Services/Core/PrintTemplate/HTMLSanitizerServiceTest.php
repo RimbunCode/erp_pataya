@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services\Core\PrintTemplate;
 
+use App\Http\Requests\CRM\QuotationSectionContent;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\PrintTemplate\SanitizationResult;
 use Tests\TestCase;
@@ -527,5 +528,14 @@ class HTMLSanitizerServiceTest extends TestCase {
         $this->assertStringContainsString('<ol>', $result->sanitizedHTML);
         $this->assertStringContainsString('<li>', $result->sanitizedHTML);
         $this->assertEmpty($result->removedTags);
+    }
+
+    public function test_quotation_section_keeps_headings_and_links_but_drops_style_and_script_urls(): void {
+        $clean = QuotationSectionContent::clean(
+            '<h2 style="color:red">Judul</h2><p><a href="https://example.test" onclick="x()" style="a:b">aman</a>'
+            . '<a href="javascript:alert(1)">satu</a><a href="java&#9;script:alert(1)">dua</a></p>',
+        );
+
+        $this->assertSame('<h2>Judul</h2><p><a href="https://example.test">aman</a><a>satu</a><a>dua</a></p>', $clean);
     }
 }

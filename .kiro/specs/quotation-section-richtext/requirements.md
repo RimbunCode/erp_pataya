@@ -125,6 +125,8 @@ garis bawah dapat diatur dengan mudah.
   mendukung pemformatan teks (Bold, Italic, Underline, Strikethrough), daftar
   (Ordered List, Bullet List), Heading, Blockquote, perataan teks (Text Align),
   Link, serta Undo/Redo tanpa tombol upload gambar.
+  Isi yang disimpan SHALL mempertahankan heading dan link; atribut `style` SHALL dibuang (keputusan pemilik produk
+  26 Desember 2026, keputusan 14).
 - **AC1.3** WHEN form Quotation berada dalam mode `readOnly` (mis. dokumen
   sudah disubmit atau user tidak memiliki izin edit), THEN `TiptapEditor`
   menonaktifkan pengeditan (`editable: false`), menyembunyikan toolbar dan
@@ -248,4 +250,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 14 | Text Section menerima heading dan link; atribut `style` dibuang. | Heading dan link kini hilang saat disimpan | CRM-16 | Kode belum diubah |
+| 14 | Text Section menerima heading dan link; atribut `style` dibuang. | Heading dan link kini hilang saat disimpan | CRM-16 | Sudah diterapkan 27 Desember 2026 |

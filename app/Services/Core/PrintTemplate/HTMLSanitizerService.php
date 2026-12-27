@@ -82,8 +82,10 @@ class HTMLSanitizerService {
      *                                                   div/table/img/a yang ada di whitelist default Print Template).
      *                                                   Default null = perilaku existing Print Template TIDAK berubah sama
      *                                                   sekali.
+     * @param  array<string>|null  $allowedAttributesOverride  Jika diisi, GANTI whitelist atribut default.
      */
-    public function __construct(array $extraAllowedTags = [], ?array $allowedTagsOverride = null) {
+    public function __construct(array $extraAllowedTags = [], ?array $allowedTagsOverride = null, ?array $allowedAttributesOverride = null) {
+        $this->allowedAttributes = $allowedAttributesOverride ?? $this->allowedAttributes;
         $this->allowedTags = $allowedTagsOverride !== null
             ? \array_values(\array_unique($allowedTagsOverride))
             : \array_values(\array_unique([...$this->allowedTags, ...$extraAllowedTags]));
@@ -311,6 +313,9 @@ class HTMLSanitizerService {
      * @return bool True if URL is valid and safe
      */
     protected function isValidUrl(string $url): bool {
+        // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
+        $url = (string) preg_replace('/[\x00-\x20]+/', '', $url);
+
         // Empty URLs are allowed (for relative paths)
         if (empty($url)) {
             return true;
