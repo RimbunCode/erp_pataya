@@ -151,6 +151,13 @@ class Quotation extends Model {
         });
     }
 
+    /** Masa berlaku sudah lewat menurut tanggal hari ini di zona perusahaan; hari terakhir masa berlaku masih sah. */
+    public function isExpired(): bool {
+        $timezone = app(SettingsService::class)->get(CoreSetting::class)->timezone ?: config('app.timezone');
+
+        return $this->valid_until !== null && $this->valid_until->toDateString() < now($timezone)->toDateString();
+    }
+
     public static function relationPanel(): array {
         return [
             'title'   => 'crm.quotation.panel.title',

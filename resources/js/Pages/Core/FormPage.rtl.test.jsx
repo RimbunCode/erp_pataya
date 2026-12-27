@@ -190,6 +190,35 @@ describe("FormPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("submitWarning tampil pada dialog konfirmasi pengajuan tanpa menghalangi pengajuan", async () => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        quotation: { id: "q-1", code: "QUO-1", status: ["draft"], created_by_id: 1 },
+        permissions: {
+          PurchaseOrder: {
+            0: { r1: { only_creator: false, permissions: { submit: true, write: true } } },
+          },
+        },
+      }),
+    });
+
+    render(
+      <FormPage name="quotation" submitable submitWarning="sudah lewat">
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "core.form.submit" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("sudah lewat");
+    expect(
+      screen.getByRole("button", { name: "core.form.confirmation_submit.submit" }),
+    ).toBeEnabled();
+  });
+
   it.each([
     ["rejected", true],
     ["submitted", false],
