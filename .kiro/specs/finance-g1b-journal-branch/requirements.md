@@ -323,4 +323,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 17 | Purchase Order dari Purchase Request cabang lain tetap disimpan di cabang aktif, dan pengguna mendapat pemberitahuan. | Perilaku dipertahankan; yang kurang hanya pemberitahuannya | GAPA-503 | Kode belum diubah |
+| 17 | Purchase Order dari Purchase Request cabang lain tetap disimpan di cabang aktif, dan pengguna mendapat pemberitahuan. | Perilaku dipertahankan; yang kurang hanya pemberitahuannya | GAPA-503 | Selesai 26 Desember 2026. Pemberitahuan menyebut cabang aktif saja. Pembuatan PO massal tidak terpengaruh karena hanya menerima PR cabang aktif. |

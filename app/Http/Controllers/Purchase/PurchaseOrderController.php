@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchase\PurchaseOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\Core\Branch;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
@@ -150,7 +151,27 @@ class PurchaseOrderController extends Controller {
 
         DB::commit();
 
+        $this->noticeRequestFromOtherBranch($po, $data['items'] ?? []);
+
         return redirect()->route('purchaseOrders.show', $po)->with('id', $po->id);
+    }
+
+    /**
+     * Keputusan 17: PO dari PR cabang lain tetap di cabang aktif, pengguna diberi tahu. Cabang PR tidak disebut
+     * karena pengguna belum tentu boleh mengaksesnya.
+     */
+    private function noticeRequestFromOtherBranch(PurchaseOrder $po, array $items): void {
+        $requestItemIds = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
+        $fromOtherBranch = $requestItemIds->isNotEmpty() && PurchaseRequest::withoutGlobalScopes()
+            ->whereHas('items', fn ($query) => $query->whereIn('id', $requestItemIds))
+            ->where('branch_id', '!=', $po->branch_id)
+            ->exists();
+
+        if ($fromOtherBranch) {
+            session()->flash('branchSwitched', __('purchase/purchaseOrder.saved_from_other_branch_request', [
+                'branch' => (string) Branch::query()->withoutGlobalScope('country')->whereKey($po->branch_id)->value('name'),
+            ]));
+        }
     }
 
     /**

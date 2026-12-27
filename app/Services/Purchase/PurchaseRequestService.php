@@ -17,6 +17,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Traits\HasDefaultDelete;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
 
 class PurchaseRequestService implements SubmitableService {
@@ -249,6 +250,19 @@ class PurchaseRequestService implements SubmitableService {
     }
 
     public function cancel(Model $purchaseRequest): mixed {
+        // Keputusan 12: PO turunan yang belum batal/ditolak (termasuk draft, karena masih bisa diajukan) menahan pembatalan.
+        $hasActiveOrder = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
+            ->whereIn('referenceable_id', $purchaseRequest->items()->select('id'))
+            ->whereHas('purchaseOrder', fn ($query) => $query
+                ->withoutGlobalScopes()
+                ->whereNull('purchase_orders.deleted_at')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+                ->whereJsonDoesntContain('status', FormStatus::REJECTED->value))
+            ->exists();
+        if ($hasActiveOrder) {
+            throw ValidationException::withMessages(['cancel' => __('purchase/purchaseRequest.has_active_purchase_order')]);
+        }
+
         $purchaseRequest->update([
             'status' => FormStatus::CANCELED,
         ]);

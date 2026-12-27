@@ -160,4 +160,5 @@ return [
         'total_amount'               => 'Total Amount',
         'total_amount_base_currency' => 'Total Amount Base Currency',
     ],
+    'saved_from_other_branch_request' => 'The source Purchase Request belongs to another branch. This Purchase Order was saved in your active branch (:branch).',
 ];

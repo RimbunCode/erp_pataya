@@ -50,4 +50,5 @@ return [
         'for_internal'             => 'Untuk Internal?',
         'status'                   => 'Status',
     ],
+    'has_active_purchase_order' => 'Purchase Request tidak bisa dibatalkan karena masih ada Purchase Order turunan yang aktif. Batalkan atau hapus Purchase Order tersebut lebih dulu.',
 ];

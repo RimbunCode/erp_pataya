@@ -22,6 +22,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseRequestItem;
+use App\Models\Service\WorkOrderItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
@@ -347,14 +348,48 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             ModelConnection::getReferenceAttributes(PurchaseOrderItem::class, $items->pluck('id')->toArray(), function ($connections, $reference) {
+                if ($reference instanceof WorkOrderItem) {
+                    return; // dihitung syncWorkOrderOrderedQuantity(), termasuk jalur lewat PR
+                }
+
                 $sumOrderedQty = $connections->sum('data.ordered_quantity');
                 $reference->update([
                     'ordered_quantity' => $sumOrderedQty,
                 ]);
             });
 
+            $this->syncWorkOrderOrderedQuantity($items);
+
             return $purchaseOrder;
         });
+    }
+
+    /**
+     * Keputusan 31: `ordered_quantity` baris Work Order = PO langsung + PR turunannya yang sudah menjadi PO.
+     * Jumlah PR dibaca dari `ordered_quantity`-nya, bukan dari koneksi WO-PR (baris itu ditimpa tiap PO baru).
+     *
+     * @param  Collection<int, PurchaseOrderItem>  $items
+     */
+    private function syncWorkOrderOrderedQuantity(Collection $items): void {
+        $ids = $items->map(fn (PurchaseOrderItem $item) => match (true) {
+            $item->referenceable_type === WorkOrderItem::class           => $item->referenceable_id,
+            $item->referenceable?->referenceable_type === WorkOrderItem::class => $item->referenceable->referenceable_id,
+            default                                                      => null,
+        })->filter()->unique();
+
+        foreach (WorkOrderItem::whereIn('id', $ids)->get() as $workOrderItem) {
+            $direct = ModelConnection::where('model_type', WorkOrderItem::class)
+                ->where('model_id', $workOrderItem->id)
+                ->where('reference_type', PurchaseOrderItem::class)
+                ->get()
+                ->sum('data.ordered_quantity');
+            $viaRequest = PurchaseRequestItem::where('referenceable_type', WorkOrderItem::class)
+                ->where('referenceable_id', $workOrderItem->id)
+                ->get()
+                ->sum(fn (PurchaseRequestItem $item) => $item->ordered_quantity * ($item->conversion_factor ?: 1) / ($workOrderItem->conversion_factor ?: 1));
+
+            $workOrderItem->update(['ordered_quantity' => $direct + $viaRequest]);
+        }
     }
 
     private function rollbackItems(PurchaseOrder $purchaseOrder) {

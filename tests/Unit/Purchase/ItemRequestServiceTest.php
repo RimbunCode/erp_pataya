@@ -24,6 +24,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\User;
 use App\Services\Purchase\ItemRequestService;
+use App\Services\Purchase\PurchaseRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -295,6 +296,36 @@ class ItemRequestServiceTest extends TestCase {
 
         $rows = $this->service()->getShortageRows();
         $this->assertCount(0, $rows);
+    }
+
+    #[Test]
+    public function a_purchase_request_made_from_the_service_menu_counts_as_covered_once_submitted(): void {
+        // Keputusan 18: baris PR hasil prefill menu servis membawa referenceable consumed item.
+        $this->actingAs(User::factory()->create());
+        $branch  = Branch::create(['name' => 'Service Branch', 'code' => 'SVB']);
+        $variant = ItemVariant::factory()->create();
+        $this->makeStock($variant, $this->makeWarehouse($branch), actualQuantity: 0);
+        $asset   = Asset::factory()->create(['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branch->id])->id]);
+        $service = AssetService::factory()->create(['asset_id' => $asset->id, 'type' => AssetServiceType::REPAIR, 'status' => [FormStatus::APPROVED]]);
+        $unit    = $this->ensureItemUnit($variant);
+        $part    = AssetServiceConsumedItem::create(['asset_service_id' => $service->id, 'item_id' => $variant->id, 'item_unit_id' => $unit->id, 'quantity' => 5, 'valuation_rate' => 0]);
+
+        $request = app(PurchaseRequestService::class)->create([
+            'branch' => ['code' => 'SVB'],
+            'branch_id' => $branch->id,
+            'date'  => now(),
+            'items' => [[
+                'item'               => ['id' => $variant->id, 'code' => 'PART'],
+                'unit'               => ['id' => $unit->id],
+                'quantity'           => 5,
+                'referenceable_type' => AssetServiceConsumedItem::class,
+                'referenceable_id'   => $part->id,
+            ]],
+        ]);
+        $this->assertCount(1, $this->service()->getShortageRows(), 'PR draft belum dihitung');
+
+        $request->update(['status' => [FormStatus::SUBMITTED]]);
+        $this->assertCount(0, $this->service()->getShortageRows());
     }
 
     #[Test]

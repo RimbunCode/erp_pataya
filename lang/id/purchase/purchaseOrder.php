@@ -159,4 +159,5 @@ return [
         'total_amount'               => 'Total Pembayaran',
         'total_amount_base_currency' => 'Total Pembayaran Mata Uang Dasar',
     ],
+    'saved_from_other_branch_request' => 'Purchase Request asal ada di cabang lain. Purchase Order ini disimpan di cabang aktif Anda (:branch).',
 ];

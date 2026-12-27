@@ -70,4 +70,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 31 | Purchase Request dari Work Order yang menjadi Purchase Order ikut mengubah progres Work Order, sama seperti Purchase Order langsung. | Suku cadangnya bisa dipesan lagi | W11A-10 | Kode belum diubah |
+| 31 | Purchase Request dari Work Order yang menjadi Purchase Order ikut mengubah progres Work Order, sama seperti Purchase Order langsung. | Suku cadangnya bisa dipesan lagi | W11A-10 | Selesai 26 Desember 2026. Dihitung sampai PO disetujui; pembatalan PO tidak mengurangi (sama seperti PO langsung). |
