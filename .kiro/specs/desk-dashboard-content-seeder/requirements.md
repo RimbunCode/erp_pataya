@@ -73,6 +73,7 @@ Spec ini menambah method seeder baru di `database/seeders/DeskSeeder.php` yang m
 8. Desk **Helpdesk** SHALL menampilkan: card Ticket open (count) dan Ticket dibuat bulan ini (count); chart Ticket per status (group_by) dan Ticket per bulan (timeseries); quick_list Ticket belum done diurutkan TERLAMA lebih dulu (`sort_direction=asc`, prioritas risiko SLA — BUKAN terbaru); link_card Tickets (open)/Tickets (semua).
 9. Desk **Core** SHALL menampilkan: card total Branch, total File (count), dan aktivitas harian Log dengan `show_percentage_stats=true` dibanding kemarin; chart Log aktivitas per hari (timeseries); quick_list Log terbaru; link_card Company/Countries/Currencies/Formating Series/Approval Schemes/Print Templates/Email Templates.
 10. Filter "bulan ini", "hari ini", dan "sudah lewat" SHALL dihitung dari tanggal saat widget dibuka (`relative` pada nilai periode; daftar cepat juga menerima `in_period`), bukan tanggal saat seeding (perbaikan QA T-REV-3, 24 Desember 2026). Editor filter SHALL menampilkan "Bulan Ini"/"Hari Ini" dan mempertahankan periode relatif selama tanggalnya tidak diubah (keputusan pemilik produk 24 Desember 2026, supaya kartu tidak diam-diam kembali ke tanggal tetap).
+11. Kartu "... Bulan Ini" atas dokumen bertahap SHALL tidak menghitung dokumen draf dan batal; dokumen tanpa status tetap dihitung (keputusan pemilik produk 26 Desember 2026, keputusan 5). Kartu bawaan di database yang sudah di-seed diperbarui migrasi `2026_12_27_100030` bila filternya belum diubah.
 11. Daftar, kartu angka, dan grafik Log pada dashboard SHALL mengikuti batas cabang yang sama dengan halaman `/logs` (Aturan Cabang butir 1; QA T-REV-2, 24 Desember 2026).
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
@@ -81,4 +82,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 5 | Kartu "Bulan Ini" tidak menghitung dokumen draf dan batal; Work Order draf tidak dihitung "Berjalan". | Angkanya melebihi transaksi yang sah | REP-2, REP-A5 | Kode belum diubah |
+| 5 | Kartu "Bulan Ini" tidak menghitung dokumen draf dan batal; Work Order draf tidak dihitung "Berjalan". | Angkanya melebihi transaksi yang sah | REP-2, REP-A5 | Sudah diterapkan 27 Desember 2026 |

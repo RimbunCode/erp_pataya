@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'tax_unrecorded' => 'Not recorded yet',
+
     'issue' => [
         'subject'     => 'Report :report: KPI does not match the table',
         'description' => "Active filter: :filter\nKPI row count: :kpi_rows\nTable row count: :table_rows\nURL: :url",
@@ -689,6 +691,7 @@ return [
         'supplier'            => 'Supplier',
         'sales_value'         => 'Sales Value',
         'purchase_value'      => 'Total Value',
+        'tax_record'          => 'Tax Invoice',
         'tax_value'           => 'Tax',
         'invoice_code'        => 'Invoice',
         'payment'             => 'Payment Status',

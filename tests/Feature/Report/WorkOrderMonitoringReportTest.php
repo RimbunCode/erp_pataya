@@ -42,13 +42,13 @@ class WorkOrderMonitoringReportTest extends TestCase {
     #[Test]
     public function kpi_menghitung_selesai_dan_berjalan_sesuai_hitungan_manual(): void {
         // Selesai: 2026-10-02 sampai 2026-10-06, lama 4 hari.
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-01 08:00:00',
             'start_date'      => '2026-10-02 00:00:00',
             'completion_date' => '2026-10-06 00:00:00',
         ]);
         // Berjalan: belum selesai, lama dihitung sampai sekarang.
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-03 08:00:00',
             'start_date'      => '2026-10-03 00:00:00',
             'completion_date' => null,
@@ -68,13 +68,13 @@ class WorkOrderMonitoringReportTest extends TestCase {
     #[Test]
     public function rata_rata_lama_pengerjaan_mengabaikan_yang_belum_dimulai(): void {
         // Selesai dalam 4 hari.
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-01 08:00:00',
             'start_date'      => '2026-10-02 00:00:00',
             'completion_date' => '2026-10-06 00:00:00',
         ]);
         // Belum dimulai: tidak punya start_date, harus diabaikan dari rata-rata.
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-04 08:00:00',
             'start_date'      => null,
             'completion_date' => null,
@@ -90,7 +90,7 @@ class WorkOrderMonitoringReportTest extends TestCase {
 
     #[Test]
     public function rata_rata_tidak_dikirim_bila_tidak_ada_pekerjaan_yang_dimulai(): void {
-        AssetServiceFactory::new()->create(['failure_date' => '2026-10-04 08:00:00', 'start_date' => null]);
+        AssetServiceFactory::new()->inProgress()->create(['failure_date' => '2026-10-04 08:00:00', 'start_date' => null]);
 
         $response = $this->actingAs($this->user)->withModelAccess(AssetService::class)->get(route('reports.workOrder'));
 
@@ -101,12 +101,12 @@ class WorkOrderMonitoringReportTest extends TestCase {
 
     #[Test]
     public function filter_status_menyaring_tabel_dan_kpi(): void {
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-01 08:00:00',
             'start_date'      => '2026-10-02 00:00:00',
             'completion_date' => '2026-10-06 00:00:00',
         ]);
-        AssetServiceFactory::new()->create([
+        AssetServiceFactory::new()->inProgress()->create([
             'failure_date'    => '2026-10-03 08:00:00',
             'start_date'      => '2026-10-03 00:00:00',
             'completion_date' => null,
@@ -133,7 +133,7 @@ class WorkOrderMonitoringReportTest extends TestCase {
 
     #[Test]
     public function pengguna_tanpa_izin_asset_service_ditolak(): void {
-        AssetServiceFactory::new()->create(['failure_date' => '2026-10-01 08:00:00']);
+        AssetServiceFactory::new()->inProgress()->create(['failure_date' => '2026-10-01 08:00:00']);
 
         $this->actingAs($this->user)->get(route('reports.workOrder'))->assertForbidden();
     }

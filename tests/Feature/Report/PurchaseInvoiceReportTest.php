@@ -70,6 +70,8 @@ class PurchaseInvoiceReportTest extends TestCase {
             'discount_amount'         => 0,
             'tax_invoice_dpp_amount'  => $dpp,
             'tax_invoice_ppn_amount'  => $ppn,
+            // PPN/DPP kolom Faktur Pajak hanya berlaku bila nomornya sudah dicatat (keputusan 6, 26 Desember 2026).
+            'tax_invoice_serial_number' => $dpp || $ppn ? $id : null,
             'exchange_rate'           => 1,
             'status'                  => '["unpaid"]',
             'submitted_format'        => 'PI',
@@ -245,5 +247,24 @@ class PurchaseInvoiceReportTest extends TestCase {
         $this->reportPurchaseInvoice(1, 0);
 
         $this->actingAs($this->user)->get(route('reports.purchaseInvoice'))->assertForbidden();
+    }
+
+    #[Test]
+    public function csv_memuat_status_pembayaran_dan_tanda_belum_dicatat(): void {
+        $this->reportPurchaseInvoice(1000, 0);
+        $recorded = $this->reportPurchaseInvoice(500, 500, 450, 50);
+        $lines    = fn (): string => $this->actingAs($this->user)->withModelAccess(PurchaseInvoice::class)
+            ->get(route('reports.export', ['report' => 'purchase_invoice', 'format' => 'csv']))->assertOk()->getContent();
+
+        $csv = $lines();
+        $this->assertStringContainsString(__('report.columns.payment'), $csv);
+        $this->assertStringContainsString(__('report.purchase_invoice.payment.lunas'), $csv);
+        $this->assertStringNotContainsString(__('report.tax_unrecorded'), $csv);
+
+        DB::table('purchase_invoices')->where('id', $recorded)->update([
+            'tax_invoice_serial_number' => null,
+            'tax_breakdown'             => json_encode(['components' => [['category' => 'ppn_standard', 'dpp_amount' => '450', 'tax_amount' => '50']]]),
+        ]);
+        $this->assertStringContainsString(__('report.tax_unrecorded'), $lines());
     }
 }
