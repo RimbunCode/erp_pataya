@@ -65,7 +65,7 @@ return [
             'sales_order_code'   => 'Related SO',
             'dpp_value'          => 'DPP',
             'tax_value'          => 'VAT',
-            'tax_record_label'    => 'Tax Invoice',
+            'tax_record_label'   => 'Tax Invoice',
             'total_amount'       => 'Total Invoice',
             'paid_total'         => 'Total Paid',
             'last_payment_date'  => 'Last Payment Date',

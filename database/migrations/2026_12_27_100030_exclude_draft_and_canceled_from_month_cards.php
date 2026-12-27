@@ -1,5 +1,11 @@
 <?php
 
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Sales\SalesOrder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -11,12 +17,12 @@ return new class extends Migration
 {
     /** @var array<string, array{0: class-string, 1: string}> label => [model, kolom tanggal] */
     private const array CARDS = [
-        'Total SO Bulan Ini'         => [\App\Models\Sales\SalesOrder::class, 'date'],
-        'Total PO Bulan Ini'         => [\App\Models\Purchase\PurchaseOrder::class, 'date'],
-        'Value Adjustment Bulan Ini' => [\App\Models\Asset\AssetValueAdjustment::class, 'date'],
-        'Work Order Bulan Ini'       => [\App\Models\Asset\AssetService::class, 'failure_date'],
-        'Sales Invoice Bulan Ini'    => [\App\Models\Finances\SalesInvoice::class, 'date'],
-        'Purchase Invoice Bulan Ini' => [\App\Models\Finances\PurchaseInvoice::class, 'date'],
+        'Total SO Bulan Ini'         => [SalesOrder::class, 'date'],
+        'Total PO Bulan Ini'         => [PurchaseOrder::class, 'date'],
+        'Value Adjustment Bulan Ini' => [AssetValueAdjustment::class, 'date'],
+        'Work Order Bulan Ini'       => [AssetService::class, 'failure_date'],
+        'Sales Invoice Bulan Ini'    => [SalesInvoice::class, 'date'],
+        'Purchase Invoice Bulan Ini' => [PurchaseInvoice::class, 'date'],
     ];
 
     public function up(): void {

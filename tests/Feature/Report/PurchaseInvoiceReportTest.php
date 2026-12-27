@@ -72,12 +72,12 @@ class PurchaseInvoiceReportTest extends TestCase {
             'tax_invoice_ppn_amount'  => $ppn,
             // PPN/DPP kolom Faktur Pajak hanya berlaku bila nomornya sudah dicatat (keputusan 6, 26 Desember 2026).
             'tax_invoice_serial_number' => $dpp || $ppn ? $id : null,
-            'exchange_rate'           => 1,
-            'status'                  => '["unpaid"]',
-            'submitted_format'        => 'PI',
-            'created_by_id'           => $this->user->id,
-            'created_at'              => now(),
-            'updated_at'              => now(),
+            'exchange_rate'             => 1,
+            'status'                    => '["unpaid"]',
+            'submitted_format'          => 'PI',
+            'created_by_id'             => $this->user->id,
+            'created_at'                => now(),
+            'updated_at'                => now(),
         ]);
 
         return $id;

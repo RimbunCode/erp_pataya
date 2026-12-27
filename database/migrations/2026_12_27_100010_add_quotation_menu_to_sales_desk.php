@@ -21,8 +21,8 @@ return new class extends Migration
         $menu  = strtolower((string) Str::ulid());
         $times = ['created_at' => now(), 'updated_at' => now()];
         DB::table('menu_items')->insert($times + [
-            'id'         => $menu, 'label' => 'Quotations', 'icon' => 'FileText', 'route_name' => 'quotations.*',
-            'model'      => Quotation::class, 'parent_id' => $group?->id, 'order' => 1, 'primary_desk_id' => $desk,
+            'id'    => $menu, 'label' => 'Quotations', 'icon' => 'FileText', 'route_name' => 'quotations.*',
+            'model' => Quotation::class, 'parent_id' => $group?->id, 'order' => 1, 'primary_desk_id' => $desk,
         ]);
         DB::table('desk_menu_item')->insert($times + ['id' => strtolower((string) Str::ulid()), 'desk_id' => $desk, 'menu_item_id' => $menu, 'order' => 1]);
     }

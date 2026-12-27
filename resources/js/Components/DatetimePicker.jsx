@@ -44,7 +44,10 @@ export function toDateOnlyString(date) {
   return format(date, "yyyy-MM-dd");
 }
 
-/** Sama dengan pengiriman implisit browser: lewat tombol submit pertama (yang nonaktif memblokir), bila ada. */
+/**
+ * Sama dengan pengiriman implisit browser: lewat tombol submit pertama (yang nonaktif memblokir), bila ada.
+ * @param form
+ */
 function submitImplicitly(form) {
   const button = Array.from(form.elements).find((el) => el.type === "submit");
   if (button) {

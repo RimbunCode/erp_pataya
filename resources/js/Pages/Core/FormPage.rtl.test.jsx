@@ -193,10 +193,20 @@ describe("FormPage", () => {
   it("submitWarning tampil pada dialog konfirmasi pengajuan tanpa menghalangi pengajuan", async () => {
     usePageMock.mockReturnValue({
       props: basePageProps({
-        quotation: { id: "q-1", code: "QUO-1", status: ["draft"], created_by_id: 1 },
+        quotation: {
+          id: "q-1",
+          code: "QUO-1",
+          status: ["draft"],
+          created_by_id: 1,
+        },
         permissions: {
           PurchaseOrder: {
-            0: { r1: { only_creator: false, permissions: { submit: true, write: true } } },
+            0: {
+              r1: {
+                only_creator: false,
+                permissions: { submit: true, write: true },
+              },
+            },
           },
         },
       }),
@@ -215,7 +225,9 @@ describe("FormPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("sudah lewat");
     expect(
-      screen.getByRole("button", { name: "core.form.confirmation_submit.submit" }),
+      screen.getByRole("button", {
+        name: "core.form.confirmation_submit.submit",
+      }),
     ).toBeEnabled();
   });
 

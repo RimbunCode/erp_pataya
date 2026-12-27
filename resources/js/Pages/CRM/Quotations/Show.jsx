@@ -18,7 +18,9 @@ export default function Show({ quotation, defaultData, isExpired }) {
       fieldNameTrans="crm.quotation.columns"
       disabled={quotation?.submitted_at}
       submitable
-      submitWarning={isExpired ? t("crm.quotation.messages.expired_warning") : null}
+      submitWarning={
+        isExpired ? t("crm.quotation.messages.expired_warning") : null
+      }
       defaultValues={defaultData}
       controls={() => {
         if (!quotation) return null;
