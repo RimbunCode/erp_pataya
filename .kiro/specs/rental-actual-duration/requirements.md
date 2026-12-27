@@ -82,3 +82,7 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 1. THE system SHALL TIDAK mengubah logic reservasi stok rental yang sudah ada di `DeliveryNoteService` (`Stock::updateDetails` tipe `rents`, `rented_quantity`) — durasi dihitung sebagai lapisan terpisah, bukan pengganti mekanisme reservasi.
 2. THE system SHALL TIDAK mengubah alur Sales Order/Delivery Note/Sales Invoice untuk item non-rental.
 3. Recurring billing otomatis SHALL TIDAK termasuk dalam spec ini (sesuai keputusan plan MoM — fitur baru terpisah).
+
+## Keputusan pemilik produk 27 Desember 2026: pemeriksaan perubahan tarif pada sewa
+
+Untuk baris Sales Order sewa, `rate_change_action` membandingkan tarif bulanan (diturunkan dari harga baris dan `rental_duration_days`, yang kini disimpan) dengan harga Sales Order, bukan nilai sewa hari yang ditagih. Alasan: nilai sewa hampir selalu berbeda dari tarif bulanan, sehingga faktur yang benar ditolak (`stop`) atau diperingatkan (`warn`). Baris tanpa jumlah hari dibandingkan seperti sebelumnya. Disetujui pemilik produk.

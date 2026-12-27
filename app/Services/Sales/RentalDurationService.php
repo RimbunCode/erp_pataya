@@ -210,6 +210,20 @@ class RentalDurationService {
         return max(0, (int) $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
     }
 
+    /**
+     * Tarif bulanan yang tersirat dari nilai `$days` hari. Selisih pembulatan sen terhadap tarif sepakat `$agreed` diabaikan.
+     * Tanpa jumlah hari (baris diisi manual), harga dipakai apa adanya.
+     */
+    public function monthlyRate(float $price, int $days, float $agreed): float {
+        if ($days <= 0) {
+            return $price;
+        }
+
+        $perUnit = $this->calculateAmount(1.0, $days);
+
+        return abs($price - $agreed * $perUnit) < 0.01 ? $agreed : $price / $perUnit;
+    }
+
     public function calculateAmount(float $monthlyRate, int $durationDays): float {
         if ($durationDays <= 30) {
             return $monthlyRate / 30 * $durationDays;

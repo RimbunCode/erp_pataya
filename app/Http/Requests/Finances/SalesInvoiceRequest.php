@@ -27,6 +27,7 @@ use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
+use App\Services\Sales\RentalDurationService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +83,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.price'                  => ['nullable', 'numeric', 'min:0', 'required_without:items.*.sales_order_item.id'],
             'items.*.rental_billed_until'    => ['nullable', 'date'],
             'items.*.rental_billed_from'     => ['nullable', 'date'],
+            'items.*.rental_duration_days'   => ['nullable', 'integer', 'min:0', 'max:36500'],
             'items.*.return_against_item_id' => ['nullable', new ExistsExcludingTrashed('sales_invoice_items')],
             'currency.code'                  => ['nullable', 'exists:currencies,code'],
             'exchange_rate'                  => ExchangeRateInputRules::make(),
@@ -332,7 +334,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
         $sourceItems = $groupedRows->isEmpty()
             ? collect()
             : SalesOrderItem::query()
-                ->with('salesOrder:id,exchange_rate,currency_code')
+                ->with('salesOrder:id,exchange_rate,currency_code,is_rent')
                 ->whereIn('id', $groupedRows->keys())
                 ->get()
                 ->keyBy('id');
@@ -354,6 +356,9 @@ class SalesInvoiceRequest extends BaseFormRequest {
             foreach ($sourceRows as $index => $row) {
                 $documentRate   = (float) ($row['price'] ?? $source->price);
                 $documentFactor = (float) ($unitFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1);
+                if ($source->salesOrder?->is_rent) {
+                    $documentRate = app(RentalDurationService::class)->monthlyRate($documentRate, (int) ($row['rental_duration_days'] ?? 0), (float) $source->price);
+                }
                 if (! $comparator->hasChanged(
                     (float) $source->price,
                     (float) ($source->salesOrder?->exchange_rate ?: 1),

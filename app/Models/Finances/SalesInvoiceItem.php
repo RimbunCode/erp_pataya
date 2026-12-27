@@ -49,6 +49,7 @@ class SalesInvoiceItem extends Model {
         'quantity'            => 'float',
         'rental_billed_until' => 'date:Y-m-d',
         'rental_billed_from'  => 'date:Y-m-d',
+        'rental_duration_days' => 'integer',
         'returned_quantity'   => 'float',
         'unreturned_quantity' => 'float',
         'price'               => 'float',

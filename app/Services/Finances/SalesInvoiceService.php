@@ -710,7 +710,7 @@ class SalesInvoiceService implements SubmitableService {
         $sourceItems  = $groupedItems->isEmpty()
             ? collect()
             : SalesOrderItem::query()
-                ->with('salesOrder:id,exchange_rate,currency_code')
+                ->with('salesOrder:id,exchange_rate,currency_code,is_rent')
                 ->whereIn('id', $groupedItems->keys())
                 ->lockForUpdate()
                 ->get()
@@ -726,11 +726,15 @@ class SalesInvoiceService implements SubmitableService {
             }
 
             foreach ($invoiceItems as $item) {
+                // Harga baris sewa adalah nilai sekian hari; yang dibandingkan tarif bulanannya (27 Desember 2026).
+                $price = $source->salesOrder?->is_rent
+                    ? app(RentalDurationService::class)->monthlyRate((float) $item->price, (int) $item->rental_duration_days, (float) $source->price)
+                    : (float) $item->price;
                 if (! $comparator->hasChanged(
                     (float) $source->price,
                     (float) ($source->salesOrder?->exchange_rate ?: 1),
                     (float) ($source->conversion_factor ?: 1),
-                    (float) $item->price,
+                    $price,
                     (float) ($salesInvoice->exchange_rate ?: 1),
                     (float) ($item->conversion_factor ?: 1),
                     $currencies->same($source->salesOrder?->currency_code, $salesInvoice->currency_code),
@@ -740,7 +744,7 @@ class SalesInvoiceService implements SubmitableService {
 
                 $message = __('finances/salesInvoice.validation.rate_changed', [
                     'source'   => $source->price,
-                    'document' => $item->price,
+                    'document' => $price,
                 ]);
                 if ($action === 'stop') {
                     throw ValidationException::withMessages(['items' => $message]);

@@ -492,6 +492,19 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
         $this->assertContains(FormStatus::UNPAID, (array) $second->fresh()->status);
     }
 
+    /** Tarif bulanan 100: 10 hari = 33,33. Keputusan pemilik produk 27 Desember 2026. */
+    #[Test]
+    public function rent_rate_change_compares_the_monthly_rate_not_the_billed_amount(): void {
+        $this->makeRentalOrder();
+        SalesSetting::current()->update(['rate_change_action' => 'stop']);
+
+        $same = $this->validate([$this->row(10, 33.33, ['rental_duration_days' => 10])]);
+        $this->assertFalse($same->fails(), json_encode($same->errors()->toArray()));
+        $this->assertTrue($this->validate([$this->row(10, 40, ['rental_duration_days' => 10])])->errors()->has('items.0.price'));
+
+        $this->approve(app(SalesInvoiceService::class)->create($this->payload(['items' => [$this->row(10, 33.33, ['rental_billed_from' => '2026-01-01', 'rental_billed_until' => '2026-01-10', 'rental_duration_days' => 10])]])));
+    }
+
     #[Test]
     public function an_overlapping_or_already_billed_rental_period_is_rejected(): void {
         $this->makeRentalOrder();
