@@ -16,23 +16,91 @@ use Illuminate\Validation\ValidationException;
 
 class RentalDurationService {
     /**
-     * Tanggal terakhir yang sudah ditagih untuk baris SO ini, dari Sales Invoice aktif. Faktur tanpa
-     * `rental_billed_until` (dibuat sebelum kolom itu ada) dianggap menagih sampai tanggal fakturnya.
+     * Periode paling awal yang belum ditagih Sales Invoice aktif dan punya hari sewa sampai `$cutoff`, termasuk celah di
+     * antara faktur (mis. faktur yang dibatalkan; keputusan pemilik produk 27 Desember 2026). Faktur tanpa
+     * `rental_billed_until` (dibuat sebelum kolom itu ada) dianggap menagih sampai tanggal fakturnya; tanpa
+     * `rental_billed_from`, sejak awal sewa. Tanpa periode tersisa, hasilnya sisa sesudah faktur terakhir dengan 0 hari.
+     *
+     * @return array{from: ?Carbon, until: Carbon, end: ?Carbon, days: int, duration: array<string, mixed>} `from` null =
+     *                                                                                                     sejak awal
+     *                                                                                                     sewa; `end` =
+     *                                                                                                     batas celah
      */
-    public function billedUntil(SalesOrderItem $item): ?Carbon {
-        $until = $this->activeInvoiceRows($item->id)
+    public function nextUnbilledPeriod(SalesOrderItem $item, Carbon $cutoff): array {
+        $taken = $this->activeInvoiceRows($item->id)
             // Baris yang sudah dikredit penuh lewat retur tidak lagi menagih periodenya.
             ->whereColumn('items.returned_quantity', '<', 'items.quantity')
-            ->max(DB::raw('coalesce(items.rental_billed_until, date(invoices.date))'));
+            ->get(['items.rental_billed_from as from', DB::raw('coalesce(items.rental_billed_until, date(invoices.date)) as until')])
+            ->sortBy(fn (object $row) => (string) $row->from);
 
-        return $until === null ? null : Carbon::parse($until)->startOfDay();
+        $period = function (?Carbon $from, ?Carbon $end) use ($item, $cutoff): array {
+            $until    = $end !== null && $end->lt($cutoff) ? $end : $cutoff;
+            $duration = $this->calculateDuration($item, $until, $from);
+
+            return ['from' => $from, 'until' => $until, 'end' => $end, 'days' => (int) collect($duration['segments'])->sum('duration_days'), 'duration' => $duration];
+        };
+
+        $cursor = null;
+        foreach ($taken as $row) {
+            if ($row->from !== null) {
+                $start = Carbon::parse($row->from)->startOfDay();
+                if ($cursor === null || $start->gt($cursor)) {
+                    $gap = $period($cursor, $start->copy()->subDay());
+                    if ($gap['days'] > 0) {
+                        return $gap;
+                    }
+                }
+            }
+            $next = Carbon::parse($row->until)->startOfDay()->addDay();
+            if ($cursor === null || $next->gt($cursor)) {
+                $cursor = $next;
+            }
+        }
+
+        return $period($cursor, null);
     }
 
     /** Masih ada hari sewa sampai hari ini yang belum ditagih pada salah satu baris SO. */
     public function hasUnbilledPeriod(SalesOrder $salesOrder): bool {
         return (bool) $salesOrder->is_rent && $salesOrder->items->contains(
-            fn (SalesOrderItem $item) => collect($this->calculateDuration($item, null, $this->billedUntil($item)?->addDay())['segments'])->sum('duration_days') > 0,
+            fn (SalesOrderItem $item) => $this->nextUnbilledPeriod($item, Carbon::today())['days'] > 0,
         );
+    }
+
+    /**
+     * Bulan tagih per satuan baris SO: jumlah (unit segmen x nilai tarif 1 selama hari segmen) dibagi kuantitas SO, sehingga
+     * `tarif x faktor x kuantitas` = jumlah nilai tiap segmen (keputusan pemilik produk 27 Desember 2026).
+     *
+     * @param  array<array{quantity: float, unit_factor: float, duration_days: int}>  $segments
+     */
+    public function billingFactor(SalesOrderItem $item, array $segments): float {
+        $total = 0.0;
+        foreach ($segments as $segment) {
+            $total += $this->segmentQuantity($item, $segment) * $this->calculateAmount(1.0, $segment['duration_days']);
+        }
+
+        return (float) $item->quantity > 0 ? $total / (float) $item->quantity : 0.0;
+    }
+
+    /**
+     * Kuantitas segmen dalam satuan baris SO.
+     *
+     * @param  array{quantity: float, unit_factor: float}  $segment
+     */
+    public function segmentQuantity(SalesOrderItem $item, array $segment): float {
+        return (float) $segment['quantity'] * $segment['unit_factor'] / (float) ($item->conversion_factor ?: 1);
+    }
+
+    /** Tarif bulanan tersirat dari harga satu baris faktur sewa untuk periodenya. */
+    public function impliedMonthlyRate(SalesOrderItem $item, float $price, int $days, ?Carbon $from, ?Carbon $until): float {
+        if ($days <= 0) {
+            return $price;
+        }
+
+        $factor = $this->billingFactor($item, $this->calculateDuration($item, $until ?? Carbon::today(), $from)['segments']);
+
+        // Tanpa pengiriman (isian manual): harga dianggap nilai `$days` hari; submit menolaknya lewat `assertDurations()`.
+        return $this->monthlyRate($price, $factor > 0 ? $factor : $this->calculateAmount(1.0, $days), (float) $item->price);
     }
 
     /**
@@ -97,6 +165,40 @@ class RentalDurationService {
         return $rentalIds;
     }
 
+    /**
+     * Jumlah hari tiap baris sewa harus sama dengan hitungan server untuk periodenya (keputusan pemilik produk
+     * 27 Desember 2026): nilai dari klien tidak dipercaya. Hanya untuk submit dan approve; pembatalan nota kredit
+     * tidak memakainya karena pengiriman/retur sesudah faktur terbit mengubah hitungan.
+     *
+     * @param  Collection<int, SalesInvoiceItem>  $items
+     * @param  list<string>  $rentalIds  hasil `assertPeriodsFree()`
+     *
+     * @throws ValidationException
+     */
+    public function assertDurations(SalesInvoice $invoice, Collection $items, array $rentalIds): void {
+        if ($rentalIds === []) {
+            return;
+        }
+
+        $sources     = SalesOrderItem::query()->withoutGlobalScopes()->whereIn('id', $rentalIds)->get()->keyBy('id');
+        $invoiceDate = Carbon::parse($invoice->date)->toDateString();
+        foreach ($items->whereIn('sales_order_item_id', $rentalIds) as $row) {
+            // Baris bernilai 0 tidak menagih periode apa pun.
+            if ((float) $row->price <= 0) {
+                continue;
+            }
+            $duration = $this->calculateDuration(
+                $sources[$row->sales_order_item_id],
+                Carbon::parse($row->rental_billed_until?->toDateString() ?? $invoiceDate),
+                $row->rental_billed_from === null ? null : Carbon::parse($row->rental_billed_from->toDateString()),
+            );
+            $expected = (int) collect($duration['segments'])->sum('duration_days');
+            if ((int) $row->rental_duration_days !== $expected) {
+                $this->rejectPeriod('rental_days_mismatch', ['days' => (string) $expected]);
+            }
+        }
+    }
+
     /** @param  array<string, string>  $replace */
     private function rejectPeriod(string $key, array $replace = []): never {
         throw ValidationException::withMessages(['items' => __("finances/salesInvoice.validation.{$key}", $replace)]);
@@ -121,7 +223,7 @@ class RentalDurationService {
     /**
      * Dengan `$from`, hari sebelum tanggal itu (sudah ditagih) tidak dihitung.
      *
-     * @return array{segments: array<array{quantity: float, start_date: Carbon, end_date: Carbon, duration_days: int, status: string}>, status: 'running'|'completed'|'partially_completed'|null}
+     * @return array{segments: array<array{quantity: float, unit_factor: float, returned_date: ?Carbon, start_date: Carbon, end_date: Carbon, duration_days: int, status: string}>, status: 'running'|'completed'|'partially_completed'|null}
      */
     public function calculateDuration(SalesOrderItem $item, ?Carbon $cutoffDate = null, ?Carbon $from = null): array {
         $deliveryItems = $item->deliveryNoteItems()
@@ -154,6 +256,8 @@ class RentalDurationService {
                 $endDate    = $cutoffDate ?? Carbon::today();
                 $segments[] = [
                     'quantity'      => $deliveryItem->quantity,
+                    'unit_factor'   => (float) ($deliveryItem->conversion_factor ?: 1),
+                    'returned_date' => null,
                     'start_date'    => $shippedDate,
                     'end_date'      => $endDate,
                     'duration_days' => $this->diffInDaysInclusive($shippedDate, $endDate),
@@ -173,6 +277,8 @@ class RentalDurationService {
                 }
                 $segments[] = [
                     'quantity'      => $returnItem->quantity,
+                    'unit_factor'   => (float) ($returnItem->conversion_factor ?: 1),
+                    'returned_date' => $returnItem->deliveryNote->delivery_date,
                     'start_date'    => $shippedDate,
                     'end_date'      => $returnedAt,
                     'duration_days' => $this->diffInDaysInclusive($shippedDate, $returnedAt),
@@ -186,6 +292,8 @@ class RentalDurationService {
                 $endDate    = $cutoffDate ?? Carbon::today();
                 $segments[] = [
                     'quantity'      => $remainingQty,
+                    'unit_factor'   => (float) ($deliveryItem->conversion_factor ?: 1),
+                    'returned_date' => null,
                     'start_date'    => $shippedDate,
                     'end_date'      => $endDate,
                     'duration_days' => $this->diffInDaysInclusive($shippedDate, $endDate),
@@ -210,18 +318,13 @@ class RentalDurationService {
         return max(0, (int) $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
     }
 
-    /**
-     * Tarif bulanan yang tersirat dari nilai `$days` hari. Selisih pembulatan sen terhadap tarif sepakat `$agreed` diabaikan.
-     * Tanpa jumlah hari (baris diisi manual), harga dipakai apa adanya.
-     */
-    public function monthlyRate(float $price, int $days, float $agreed): float {
-        if ($days <= 0) {
+    /** Selisih pembulatan sen terhadap tarif sepakat `$agreed` diabaikan. */
+    public function monthlyRate(float $price, float $factor, float $agreed): float {
+        if ($factor <= 0) {
             return $price;
         }
 
-        $perUnit = $this->calculateAmount(1.0, $days);
-
-        return abs($price - $agreed * $perUnit) < 0.01 ? $agreed : $price / $perUnit;
+        return abs($price - $agreed * $factor) < 0.01 ? $agreed : $price / $factor;
     }
 
     public function calculateAmount(float $monthlyRate, int $durationDays): float {

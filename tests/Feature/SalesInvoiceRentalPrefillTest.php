@@ -94,12 +94,11 @@ class SalesInvoiceRentalPrefillTest extends TestCase {
             ];
 
             if ($so->is_rent) {
-                $duration  = $rentalDurationService->calculateDuration($item, $rentalCutoffDate);
-                $totalDays = collect($duration['segments'])->sum('duration_days');
+                $period = $rentalDurationService->nextUnbilledPeriod($item, $rentalCutoffDate ?? Carbon::today());
 
-                $itemData['price']                = $rentalDurationService->calculateAmount($item->price, $totalDays);
-                $itemData['rental_duration_days'] = $totalDays;
-                $itemData['rental_status']        = $duration['status'];
+                $itemData['price']                = $item->price * $rentalDurationService->billingFactor($item, $period['duration']['segments']);
+                $itemData['rental_duration_days'] = $period['days'];
+                $itemData['rental_status']        = $period['duration']['status'];
             }
 
             return $itemData;
@@ -163,7 +162,7 @@ class SalesInvoiceRentalPrefillTest extends TestCase {
             DB::table('sales_invoice_items')->insert(['id' => (string) Str::ulid(), 'sales_invoice_id' => $id, 'sales_order_item_id' => $soItem->id, 'item_id' => $soItem->item_id, 'quantity' => 1, 'price' => 1, 'rental_billed_until' => $until, 'created_at' => now(), 'updated_at' => now()]);
         };
         $service = app(RentalDurationService::class);
-        $days    = fn () => collect($service->calculateDuration($soItem, Carbon::parse('2026-09-14'), $service->billedUntil($soItem)?->addDay())['segments'])->sum('duration_days');
+        $days    = fn () => collect($service->nextUnbilledPeriod($soItem, Carbon::parse('2026-09-14'))['duration']['segments'])->sum('duration_days');
 
         $invoice(['canceled'], '2026-09-10');
         $this->assertSame(45, $days());
@@ -176,5 +175,55 @@ class SalesInvoiceRentalPrefillTest extends TestCase {
         // Faktur yang dikredit penuh: periodenya bisa ditagih lagi.
         DB::table('sales_invoice_items')->where('rental_billed_until', '2026-09-20')->update(['returned_quantity' => 1]);
         $this->assertSame(14, $days());
+    }
+
+    /** Pengiriman atau retur untuk baris SO; `$returnOf` = id baris pengiriman yang diretur. */
+    private function deliver(SalesOrder $so, string $date, float $quantity, ?string $returnOf = null): string {
+        $soItem = $so->items->first();
+        $noteId = (string) Str::ulid();
+        $lineId = (string) Str::ulid();
+        DB::table('delivery_notes')->insert(['id' => $noteId, 'delivery_date' => $date, 'reference_to_id' => $this->makePermissionId(), 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $so->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('delivery_note_items')->insert(['id' => $lineId, 'delivery_note_id' => $noteId, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id, 'item_id' => $soItem->item_id, 'valuation_rates' => json_encode([]), 'quantity' => $quantity, 'return_against_item_id' => $returnOf, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $lineId;
+    }
+
+    /** Keputusan pemilik produk 27 Desember 2026: nilai dihitung per segmen, bukan jumlah hari dikali seluruh kuantitas. */
+    public function test_price_is_the_sum_of_every_segment_value(): void {
+        $so = $this->makeSalesOrder(isRent: true);
+        DB::table('sales_order_items')->where('sales_order_id', $so->id)->update(['quantity' => 10]);
+        $so    = SalesOrder::find($so->id);
+        $first = $this->deliver($so, '2026-09-01', 6);
+        $this->deliver($so, '2026-09-11', 4);
+        $this->deliver($so, '2026-09-20', 2, returnOf: $first);
+        $service = app(RentalDurationService::class);
+        $soItem  = $so->items->first();
+
+        $period = $service->nextUnbilledPeriod($soItem, Carbon::parse('2026-09-30'));
+        $price  = 3_000_000 * $service->billingFactor($soItem, $period['duration']['segments']);
+
+        // 2 unit x 20 hari + 4 unit x 30 hari + 4 unit x 20 hari = 240 unit-hari @100.000, dibagi 10 unit per baris.
+        $this->assertEqualsWithDelta(24_000_000, $price * 10, 0.01);
+        $this->assertSame(70, $period['days']);
+        $this->assertEqualsWithDelta(3_000_000, $service->impliedMonthlyRate($soItem, $price, 70, null, Carbon::parse('2026-09-30')), 0.001);
+    }
+
+    /** Periode faktur yang dibatalkan (celah) ditawarkan lagi, dibatasi sampai faktur berikutnya. */
+    public function test_the_earliest_gap_is_offered_before_the_tail(): void {
+        $so     = $this->makeSalesOrder(isRent: true);
+        $soItem = $so->items->first();
+        $this->deliver($so, '2026-08-01', 1);
+        foreach ([[['approved'], '2026-08-01', '2026-08-10'], [['canceled'], '2026-08-11', '2026-08-20'], [['approved'], '2026-08-21', '2026-08-31']] as [$status, $from, $until]) {
+            $id = (string) Str::ulid();
+            DB::table('sales_invoices')->insert(['id' => $id, 'date' => $until, 'status' => json_encode($status), 'amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('sales_invoice_items')->insert(['id' => (string) Str::ulid(), 'sales_invoice_id' => $id, 'sales_order_item_id' => $soItem->id, 'item_id' => $soItem->item_id, 'quantity' => 1, 'price' => 1, 'rental_billed_from' => $from, 'rental_billed_until' => $until, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $service = app(RentalDurationService::class);
+        $period  = fn () => $service->nextUnbilledPeriod($soItem, Carbon::parse('2026-09-14'));
+
+        $this->assertSame(['2026-08-11', '2026-08-20', 10], [$period()['from']->toDateString(), $period()['until']->toDateString(), $period()['days']]);
+
+        $this->travelTo('2026-08-31 12:00:00');
+        $this->assertTrue($service->hasUnbilledPeriod(SalesOrder::find($so->id)->load('items')->setAttribute('is_rent', true)));
     }
 }

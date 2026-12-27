@@ -838,6 +838,38 @@ describe("SalesInvoice Form", () => {
       expect(result.items[0].price).toBeCloseTo(3100000, 5);
     });
 
+    it("menjumlahkan nilai tiap segmen, dibatasi retur dan batas celah", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          sales_order: { is_rent: true },
+          rental_cutoff_date: "2026-01-31",
+          items: [
+            {
+              id: 1,
+              rental_status: "partially_completed",
+              rental_monthly_rate: 3000000,
+              rental_period_end: "2026-01-20",
+              sales_order_item: { quantity: 10 },
+              rental_segments: [
+                { quantity: 2, start: "2026-01-01", end: "2026-01-10" },
+                { quantity: 4, start: "2026-01-01", end: null },
+              ],
+            },
+          ],
+        },
+      });
+      render(<Form />);
+
+      const updater = setData.mock.calls[setData.mock.calls.length - 1][0];
+      const row = updater(formPageState.data).items[0];
+      // 2 unit x 10 hari + 4 unit x 20 hari = 100 unit-hari @100.000, dibagi 10 unit.
+      expect(row.price).toBeCloseTo(1000000, 5);
+      expect(row.rental_duration_days).toBe(30);
+      expect(row.rental_billed_until).toBe("2026-01-20");
+    });
+
     it("item berstatus completed TIDAK ikut dihitung ulang", () => {
       const setData = vi.fn();
       formPageState = makeFormPageState({

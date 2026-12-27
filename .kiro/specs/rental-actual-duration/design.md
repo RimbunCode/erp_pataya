@@ -196,12 +196,13 @@ case 'salesOrder':
                 ];
 
                 if ($so->is_rent) {
-                    $from = $rentalDurationService->billedUntil($item)?->addDay(); // hanya periode belum ditagih
-                    $duration = $rentalDurationService->calculateDuration($item, $cutoffDate, $from);
-                    $totalDays = collect($duration['segments'])->sum('duration_days');
-                    $itemData['price'] = $rentalDurationService->calculateAmount($item->price, $totalDays);
-                    $itemData['rental_billed_until'] = ($cutoffDate ?? Carbon::today())->toDateString(); // disimpan di baris faktur
-                    $itemData['rental_duration_days'] = $totalDays; // informasi tambahan untuk ditampilkan di FE
+                    // Periode kosong paling awal, termasuk celah; nilai per segmen (27 Desember 2026).
+                    $period = $rentalDurationService->nextUnbilledPeriod($item, $cutoffDate ?? Carbon::today());
+                    $itemData['price'] = $item->price * $rentalDurationService->billingFactor($item, $period['duration']['segments']);
+                    $itemData['rental_billed_until'] = $period['until']->toDateString(); // disimpan di baris faktur
+                    $itemData['rental_duration_days'] = $period['days']; // jumlah hari semua segmen
+                    $itemData['rental_period_end'] = $period['end']?->toDateString(); // batas celah untuk hitung ulang di FE
+                    $itemData['rental_segments'] = ...; // [quantity, start, end = tanggal retur atau null]
                 }
 
                 return $itemData;
@@ -308,7 +309,7 @@ Konsekuensi: accessor ini menjalankan query per item setiap kali SO diakses — 
 - `SalesInvoiceController::create()` (section 3) tetap prefill `price` dengan cut-off default (`now()`), **ditambah** field mentah per item: `rental_shipped_date` (tanggal DN pengiriman) dan `rental_monthly_rate` (nilai `price` asli SO sebelum dikonversi) — dikirim sebagai bagian `item` di `defaultData`.
 - FE `SalesInvoice/Form.jsx`: tambah field `FormInput` date picker "Tanggal Cut-off" (tampil hanya jika `data.sales_order?.is_rent`), disimpan di state lokal (mis. `data.rental_cutoff_date`, default `new Date()`).
 - Tambah `useMemo`/helper JS (port dari `RentalDurationService::calculateAmount()`, murni fungsi matematis tanpa dependency Laravel — aman diduplikasi di FE) yang menghitung ulang `price` tiap item rental berdasarkan `rental_shipped_date` dan `data.rental_cutoff_date` saat ini, dipanggil ulang tiap kali cut-off date berubah.
-- Item yang sudah punya tanggal retur final (status `completed`, bukan `running`) **tidak terpengaruh** perubahan cut-off — durasinya tetap dari `shipped_date` ke tanggal retur aktual, bukan dari cut-off.
+- Diubah 27 Desember 2026 (disetujui pemilik produk): baris yang membawa `rental_segments` dihitung ulang apa pun statusnya; tiap segmen berakhir pada yang paling awal dari cut-off, tanggal retur, dan `rental_period_end`.
 
 Ini menjaga satu-satunya sumber kebenaran formula (`price/30 × durasi`, `floor(durasi/30) × price + ...`) tetap satu logic yang sama persis di PHP (`RentalDurationService`) dan JS (helper baru) — task implementasi wajib menjaga keduanya sinkron (idealnya lewat test yang membandingkan kedua implementasi dengan angka yang sama, lihat Testing Strategy).
 
@@ -365,3 +366,5 @@ Tidak ada perubahan skema database. Semua data yang dibutuhkan sudah tersedia:
   - SO non-rental (`is_rent = false`) dari `SalesInvoiceController::create()` → assert `price` **tidak** diubah sama sekali (Requirement 3.3, regression guard).
 - **Regression**: jalankan ulang `tests/Feature/Sales`, `tests/Unit/Sales` setelah perubahan model `SalesOrderItem` (relasi baru) untuk memastikan tidak ada test existing yang bergantung pada struktur relasi lama.
 - **Konsistensi PHP↔JS** (risiko baru dari section 5 — dua implementasi formula yang sama): buat tabel kasus uji bersama (durasi 1, 15, 30, 31, 45, 60 hari dengan `monthly_rate` tertentu) yang dijalankan di **kedua sisi** — assert `RentalDurationService::calculateAmount()` (PHPUnit) dan helper JS baru menghasilkan angka identik untuk input yang sama. Ini bukan test terintegrasi (tidak perlu Cypress/Playwright), cukup dua test terpisah yang membaca tabel kasus yang sama secara manual disinkronkan — dicatat eksplisit karena kegagalan sinkronisasi ini adalah bug diam-diam (FE dan BE akan menampilkan angka berbeda untuk kasus yang sama, tanpa error).
+
+Perubahan 27 Desember 2026 (disetujui pemilik produk): harga satuan isian awal = `tarif x billingFactor(item, segmen)`, yaitu jumlah (unit segmen x `calculateAmount(1, hari segmen)`) dibagi kuantitas baris SO; lihat `asset-rental-migration/requirements.md`.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finances;
 
+use Carbon\Carbon;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
@@ -357,7 +358,15 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 $documentRate   = (float) ($row['price'] ?? $source->price);
                 $documentFactor = (float) ($unitFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1);
                 if ($source->salesOrder?->is_rent) {
-                    $documentRate = app(RentalDurationService::class)->monthlyRate($documentRate, (int) ($row['rental_duration_days'] ?? 0), (float) $source->price);
+                    // Nilai tak sah sudah ditolak aturan `date`; di sini cukup dilewati.
+                    $day          = fn (mixed $value) => \is_string($value) && strtotime($value) !== false ? Carbon::parse($value) : null;
+                    $documentRate = app(RentalDurationService::class)->impliedMonthlyRate(
+                        $source,
+                        $documentRate,
+                        (int) ($row['rental_duration_days'] ?? 0),
+                        $day($row['rental_billed_from'] ?? null),
+                        $day($row['rental_billed_until'] ?? null) ?? $day($this->input('date')),
+                    );
                 }
                 if (! $comparator->hasChanged(
                     (float) $source->price,

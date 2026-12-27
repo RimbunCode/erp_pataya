@@ -16,6 +16,7 @@ use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Sales\CustomerFactory;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -163,8 +164,8 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
         DB::table('sales_invoices')->where('id', $invoice->id)->update(['status' => json_encode(['approved'])]);
 
         $this->assertSame(
-            '2030-01-15',
-            app(RentalDurationService::class)->billedUntil($item->salesOrderItem)?->toDateString(),
+            '2030-01-16',
+            app(RentalDurationService::class)->nextUnbilledPeriod($item->salesOrderItem, Carbon::parse('2030-02-01'))['from']?->toDateString(),
         );
     }
 

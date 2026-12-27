@@ -55,6 +55,7 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Sales\RentalDurationService;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -382,7 +383,9 @@ class SalesInvoiceService implements SubmitableService {
         try {
             $this->assertDraft($salesInvoice, 'submit_not_draft');
             if (! $salesInvoice->return_against_id) {
-                app(RentalDurationService::class)->assertPeriodsFree($salesInvoice, $salesInvoice->items()->get());
+                $rentals = app(RentalDurationService::class);
+                $items   = $salesInvoice->items()->get();
+                $rentals->assertDurations($salesInvoice, $items, $rentals->assertPeriodsFree($salesInvoice, $items));
             }
         } catch (ValidationException $e) {
             DB::rollBack();
@@ -478,6 +481,7 @@ class SalesInvoiceService implements SubmitableService {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
                 $rentalIds = app(RentalDurationService::class)->assertPeriodsFree($salesInvoice, $items);
+                app(RentalDurationService::class)->assertDurations($salesInvoice, $items, $rentalIds);
                 $this->assertBillingTolerance($salesInvoice, $items, $rentalIds);
             }
 
@@ -728,7 +732,7 @@ class SalesInvoiceService implements SubmitableService {
             foreach ($invoiceItems as $item) {
                 // Harga baris sewa adalah nilai sekian hari; yang dibandingkan tarif bulanannya (27 Desember 2026).
                 $price = $source->salesOrder?->is_rent
-                    ? app(RentalDurationService::class)->monthlyRate((float) $item->price, (int) $item->rental_duration_days, (float) $source->price)
+                    ? app(RentalDurationService::class)->impliedMonthlyRate($source, (float) $item->price, (int) $item->rental_duration_days, $item->rental_billed_from, $item->rental_billed_until ?? Carbon::parse($salesInvoice->date))
                     : (float) $item->price;
                 if (! $comparator->hasChanged(
                     (float) $source->price,
