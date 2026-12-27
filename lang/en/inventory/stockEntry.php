@@ -64,5 +64,5 @@ return [
     'insufficient_stock'    => 'Item :item in :warehouse has only :ready :stock_unit in stock, but :needed :stock_unit is needed (:quantity :order_unit).',
     'cancel_stock_used'     => 'This Stock Entry cannot be canceled: its stock in the target warehouse has already been used.',
     'cancel_stock_reserved' => 'This Stock Entry cannot be canceled: its stock is already reserved or rented out.',
-    'fifo_shortage' => 'The FIFO queue of item :item in the source warehouse is short by :quantity :unit. Check the stock before approving.',
+    'fifo_shortage'         => 'The FIFO queue of item :item in the source warehouse is short by :quantity :unit. Check the stock before approving.',
 ];

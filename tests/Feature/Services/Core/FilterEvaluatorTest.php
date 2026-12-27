@@ -2,13 +2,13 @@
 
 namespace Tests\Feature\Services\Core;
 
+use App\Models\Core\CoreSetting;
 use App\Models\Model as AppModel;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Setting\SettingsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\Core\CoreSetting;
-use App\Services\Core\Setting\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;

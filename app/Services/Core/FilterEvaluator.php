@@ -1023,8 +1023,8 @@ class FilterEvaluator {
             return;
         }
 
-        [$start]    = $fromRange;
-        [, $end]    = $toRange;
+        [$start] = $fromRange;
+        [, $end] = $toRange;
         // Kolom tanggal saja tidak digeser; kolom instan: jam dinding zona perusahaan diubah ke zona penyimpanan.
         $toStorage  = fn (Carbon $bound) => $bound->shiftTimezone($timezone)->setTimezone((string) config('app.timezone'));
         $startValue = $type === 'date' ? $start->toDateString() : $toStorage($start);

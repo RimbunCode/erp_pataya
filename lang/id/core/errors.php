@@ -23,5 +23,5 @@ return [
     ],
     'cancel_not_allowed' => 'Dokumen ini tidak dapat dibatalkan pada statusnya saat ini.',
     'fetch_failed'       => 'Gagal memuat data. Silakan coba lagi.',
-    'submit_not_draft' => 'Dokumen yang bukan draft tidak dapat diajukan.',
+    'submit_not_draft'   => 'Dokumen yang bukan draft tidak dapat diajukan.',
 ];

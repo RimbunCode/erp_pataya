@@ -22,9 +22,9 @@ class RentalDurationService {
      * `rental_billed_from`, sejak awal sewa. Tanpa periode tersisa, hasilnya sisa sesudah faktur terakhir dengan 0 hari.
      *
      * @return array{from: ?Carbon, until: Carbon, end: ?Carbon, days: int, duration: array<string, mixed>} `from` null =
-     *                                                                                                     sejak awal
-     *                                                                                                     sewa; `end` =
-     *                                                                                                     batas celah
+     *                                                                                                      sejak awal
+     *                                                                                                      sewa; `end` =
+     *                                                                                                      batas celah
      */
     public function nextUnbilledPeriod(SalesOrderItem $item, Carbon $cutoff): array {
         $taken = $this->activeInvoiceRows($item->id)
