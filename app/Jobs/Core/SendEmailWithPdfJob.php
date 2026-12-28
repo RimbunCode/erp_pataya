@@ -5,6 +5,7 @@ namespace App\Jobs\Core;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
+use App\Models\User\User;
 use App\Notifications\AnonymousEmailNotifiable;
 use App\Notifications\EmailTemplateSendNotification;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +34,11 @@ use Throwable;
 class SendEmailWithPdfJob implements ShouldQueue {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    // Pemicu dan cabang aktifnya, untuk izin gambar privat di PDF. Bukan promoted: aman bagi payload lama.
+    public ?string $userId = null;
+
+    public ?string $branchId = null;
+
     public function __construct(
         public string $modelClass,
         public mixed $documentId,
@@ -43,7 +50,10 @@ class SendEmailWithPdfJob implements ShouldQueue {
         public array $fileIds,
         public bool $includePdf,
         public ?string $fromName,
-    ) {}
+    ) {
+        $this->userId   = Auth::id();
+        $this->branchId = session('currentBranch');
+    }
 
     public function handle(
         PrintTemplateRenderService $renderService,
@@ -84,7 +94,7 @@ class SendEmailWithPdfJob implements ShouldQueue {
                 // ketika diminta eksplisit harus menggagalkan seluruh job.
                 $template  = PrintTemplate::where('model', $this->modelClass)->where('is_default', true)->firstOrFail();
                 $html      = $renderService->renderDocument($document, $template);
-                $pdf       = $pdfExportService->generate($html, $template, $document);
+                $pdf       = $pdfExportService->generate($html, $template, $this->userId === null ? null : User::find($this->userId), $this->branchId);
                 $file      = $attachmentService->attach($pdf, $document);
                 $fileIds[] = $file->id;
             }

@@ -5,7 +5,6 @@ namespace Tests\Feature\Core;
 use App\Http\Controllers\Core\FileController;
 use App\Models\Core\File;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -36,7 +35,7 @@ class FilePreviewDispositionTest extends TestCase {
 
         $file = (new File)->forceFill(['id' => 'file-' . md5($name), 'name' => $name, 'path' => "files/$name", 'is_public' => true]);
 
-        $response = app(FileController::class)->preview(Request::create('/'), $file);
+        $response = app(FileController::class)->preview($file);
 
         $this->assertStringStartsWith($expected, $response->headers->get('Content-Disposition'));
         $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
@@ -47,7 +46,7 @@ class FilePreviewDispositionTest extends TestCase {
         Storage::put('files/a.txt', 'halo');
         $file = (new File)->forceFill(['id' => 'file-nama', 'name' => 'INV/001.bat', 'path' => 'files/a.txt', 'extension' => 'txt', 'is_public' => true]);
 
-        $disposition = app(FileController::class)->preview(Request::create('/'), $file)->headers->get('Content-Disposition');
+        $disposition = app(FileController::class)->preview($file)->headers->get('Content-Disposition');
 
         $this->assertStringContainsString('INV-001.bat.txt', $disposition);
     }

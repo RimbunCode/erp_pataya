@@ -5,7 +5,7 @@ namespace App\Services\Core\PrintTemplate;
 use App\Models\Core\PrintTemplate;
 use Dompdf\Dompdf;
 use Dompdf\Options;
-use Illuminate\Database\Eloquent\Model;
+use App\Models\User\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessFailedException;
@@ -29,10 +29,10 @@ class PdfExportService {
      *
      * @param  string  $html  Full HTML document (including <head>/<style>) from
      *                        `PrintTemplateRenderService`.
-     * @param  Model|null  $document  dokumen yang dicetak; menentukan gambar yang boleh disisipkan tanpa pengguna
+     * @param  User|null  $user  pemicu cetak; menentukan gambar privat yang boleh disisipkan (cabang aktifnya: `$branchId`)
      */
-    public function generate(string $html, PrintTemplate $template, ?Model $document = null): string {
-        $html = $this->sanitizeRemoteUrls($html, $document);
+    public function generate(string $html, PrintTemplate $template, ?User $user = null, ?string $branchId = null): string {
+        $html = $this->sanitizeRemoteUrls($html, $user, $branchId);
 
         $pdf = $this->tryWkhtmltopdf($html, $template);
 
@@ -79,7 +79,7 @@ class PdfExportService {
      * `<style>` elements and inline `style="..."` attributes — a plain
      * attribute whitelist alone misses those.
      */
-    protected function sanitizeRemoteUrls(string $html, ?Model $document = null): string {
+    protected function sanitizeRemoteUrls(string $html, ?User $user = null, ?string $branchId = null): string {
         if (trim($html) === '') {
             return $html;
         }
@@ -94,7 +94,7 @@ class PdfExportService {
         // Gambar unggahan disisipkan sebagai `data:` sebelum disaring (lihat `OwnImageInliner`), untuk kedua renderer.
         $inliner = new OwnImageInliner;
         foreach ($dom->getElementsByTagName('img') as $image) {
-            $data = $inliner->dataUri($image->getAttribute('src'), $document);
+            $data = $inliner->dataUri($image->getAttribute('src'), $user, $branchId);
             if ($data !== null) {
                 $image->setAttribute('src', $data);
             }

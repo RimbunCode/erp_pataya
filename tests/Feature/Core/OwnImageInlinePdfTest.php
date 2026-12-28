@@ -3,7 +3,6 @@
 namespace Tests\Feature\Core;
 
 use App\Models\Core\File;
-use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
 use App\Models\User\User;
 use App\Services\Core\PrintTemplate\PdfExportService;
@@ -37,15 +36,15 @@ class OwnImageInlinePdfTest extends TestCase {
         });
     }
 
-    private function file(string $content, bool $public = false): File {
+    private function file(string $content, bool $public = false, ?User $owner = null): File {
         $path = 'files/' . Str::random(8) . '.png';
         Storage::put($path, $content);
 
-        return File::create(['name' => 'gambar', 'path' => $path, 'extension' => 'png', 'mime_type' => 'image/png', 'is_public' => $public]);
+        return File::create(['name' => 'gambar', 'path' => $path, 'extension' => 'png', 'mime_type' => 'image/png', 'is_public' => $public, 'created_by_id' => $owner?->id]);
     }
 
     /** HTML yang diterima kedua renderer. */
-    private function rendered(string $src, ?PrintTemplate $document = null): string {
+    private function rendered(string $src, ?User $user = null): string {
         $service = new class extends PdfExportService
         {
             public string $html = '';
@@ -56,52 +55,47 @@ class OwnImageInlinePdfTest extends TestCase {
                 return '%PDF-uji';
             }
         };
-        $service->generate('<p><img src="' . htmlspecialchars($src) . '"></p>', new PrintTemplate, $document);
+        $service->generate('<p><img src="' . htmlspecialchars($src) . '"></p>', new PrintTemplate, $user);
 
         return $service->html;
     }
 
     public function test_signed_in_user_gets_uploaded_images_embedded(): void {
-        $file = $this->file(base64_decode(self::PNG));
-        $this->actingAs(User::factory()->create());
+        $user = User::factory()->create();
+        $file = $this->file(base64_decode(self::PNG), owner: $user);
 
         foreach (["/files/{$file->id}/preview", "https://erp.test/files/{$file->id}/preview?v=1"] as $src) {
-            $this->assertStringContainsString('src="data:image/png;base64,' . self::PNG, $this->rendered($src), $src);
+            $this->assertStringContainsString('src="data:image/png;base64,' . self::PNG, $this->rendered($src, $user), $src);
         }
     }
 
     public function test_only_uploaded_images_are_embedded(): void {
-        $this->actingAs(User::factory()->create());
-        $image = $this->file(base64_decode(self::PNG));
-        $text  = $this->file('rahasia bukan gambar');
+        $user  = User::factory()->create();
+        $image = $this->file(base64_decode(self::PNG), owner: $user);
+        $text  = $this->file('rahasia bukan gambar', owner: $user);
         foreach ([
             '/files/' . Str::ulid() . '/preview', "/files/{$text->id}/preview", '/files/../.env', "/files/{$image->id}/preview/../../.env",
             "https://luar.test/files/{$image->id}/preview", "//luar.test/files/{$image->id}/preview", '/' . $image->path,
         ] as $src) {
-            $this->assertStringNotContainsString('data:', $this->rendered($src), $src);
+            $this->assertStringNotContainsString('data:', $this->rendered($src, $user), $src);
         }
     }
 
-    public function test_without_a_user_only_public_files_or_attachments_of_the_document(): void {
-        $private  = $this->file(base64_decode(self::PNG));
-        $public   = $this->file(base64_decode(self::PNG), public: true);
-        $document = (new PrintTemplate)->forceFill(['id' => (string) Str::ulid()]);
-        $other    = (new PrintTemplate)->forceFill(['id' => (string) Str::ulid()]);
-        Fileable::create(['fileable_type' => PrintTemplate::class, 'fileable_id' => $document->id, 'file_id' => $private->id]);
+    public function test_without_a_user_only_public_files(): void {
+        $private = $this->file(base64_decode(self::PNG), owner: User::factory()->create());
+        $public  = $this->file(base64_decode(self::PNG), public: true);
 
         $this->assertStringContainsString('data:image/png', $this->rendered("/files/{$public->id}/preview"));
-        $this->assertStringContainsString('data:image/png', $this->rendered("/files/{$private->id}/preview", $document));
-        $this->assertStringNotContainsString('data:', $this->rendered("/files/{$private->id}/preview", $other));
         $this->assertStringNotContainsString('data:', $this->rendered("/files/{$private->id}/preview"));
     }
 
     public function test_dompdf_output_contains_the_image(): void {
         config(['pdf.wkhtmltopdf_binary' => null]);
-        $this->actingAs(User::factory()->create());
-        $file     = $this->file(base64_decode(self::PNG));
+        $user     = User::factory()->create();
+        $file     = $this->file(base64_decode(self::PNG), owner: $user);
         $template = (new PrintTemplate)->forceFill(['width' => 21, 'height' => 29.7, 'unit' => 'cm']);
 
-        $pdf = (new PdfExportService)->generate('<p>x</p><img src="/files/' . $file->id . '/preview" width="10" height="10">', $template);
+        $pdf = (new PdfExportService)->generate('<p>x</p><img src="/files/' . $file->id . '/preview" width="10" height="10">', $template, $user);
 
         $this->assertStringContainsString('/Subtype /Image', $pdf);
     }

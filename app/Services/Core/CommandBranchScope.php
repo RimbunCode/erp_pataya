@@ -2,6 +2,7 @@
 
 namespace App\Services\Core;
 
+use App\Models\Core\File;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
@@ -51,6 +52,9 @@ class CommandBranchScope {
      * @param  Builder<Command>|Builder<CommandRecent>  $builder
      */
     public function constrainRecords(Builder $builder): void {
+        // Berkas tidak punya halaman; namanya hanya untuk yang boleh membukanya (`FileAccess`), jadi tidak diindeks ke pencarian.
+        $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', File::class));
+
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class);
             if ($idQuery === null) {

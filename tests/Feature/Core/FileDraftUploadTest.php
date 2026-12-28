@@ -96,7 +96,7 @@ class FileDraftUploadTest extends TestCase {
             'extension' => 'pdf',
             'mime_type' => 'application/pdf',
             'is_draft'  => true,
-            'user_id'   => $user->id,
+            'created_by_id' => $user->id,
         ]);
 
         $this->assertNotNull($file->id);
@@ -113,7 +113,7 @@ class FileDraftUploadTest extends TestCase {
             'extension' => 'pdf',
             'mime_type' => 'application/pdf',
             'is_draft'  => true,
-            'user_id'   => $user->id,
+            'created_by_id' => $user->id,
         ]);
         $unit = Unit::create(['code' => 'BX', 'name' => 'Box', 'group' => 'Others']);
 

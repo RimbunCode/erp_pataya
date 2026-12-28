@@ -4,6 +4,7 @@ namespace App\Jobs\Core;
 
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\PrintTemplate;
+use App\Models\User\User;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
@@ -26,9 +27,19 @@ use Throwable;
 class AttachGeneratedPdfJob implements ShouldQueue {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    // Bukan promoted: payload yang sudah antre sebelum properti ini ada tetap bisa dibaca.
+    public ?string $userId = null;
+
+    public ?string $branchId = null;
+
     public function __construct(
         public ApprovalInstance $approval,
-    ) {}
+        ?string $userId = null,
+        ?string $branchId = null,
+    ) {
+        $this->userId   = $userId;
+        $this->branchId = $branchId;
+    }
 
     public function handle(
         PrintTemplateRenderService $renderService,
@@ -55,7 +66,7 @@ class AttachGeneratedPdfJob implements ShouldQueue {
                 return;
             }
 
-            $pdf = $pdfExportService->generate($renderService->renderDocument($document, $template), $template, $document);
+            $pdf = $pdfExportService->generate($renderService->renderDocument($document, $template), $template, $this->userId === null ? null : User::find($this->userId), $this->branchId);
 
             $attachmentService->attach($pdf, $document);
         } catch (Throwable $e) {

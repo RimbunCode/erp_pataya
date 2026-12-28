@@ -392,7 +392,7 @@ class TicketTest extends TestCase {
             'mime_type' => 'application/pdf',
             'is_public' => false,
             'is_draft'  => true,
-            'user_id'   => $this->user->id,
+            'created_by_id' => $this->user->id,
         ]);
 
         $response = $this->authenticatedRequest()

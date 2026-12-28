@@ -5,13 +5,10 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
-use App\Services\Core\PermissionChecker;
-use App\Services\Core\PrintTemplate\PdfAttachmentService;
+use App\Services\Core\FileAccess;
 use App\Utils;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class FileController extends Controller {
     /**
@@ -30,11 +27,13 @@ class FileController extends Controller {
                 $query->where('created_by_id', $request->user()->id)
                     ->orWhereNull('created_by_id');
             });
-            // PDF hasil generate (auto-attach saat approval, tanpa pemilik) melekat ke
-            // dokumennya dan diotorisasi lewat dokumen itu, bukan lewat library global.
+            // PDF hasil generate melekat ke dokumennya, bukan isi pustaka.
             $files->whereNotIn('id', Fileable::query()->where('is_generated_pdf', true)->select('file_id'));
 
-            return response()->json($files->get());
+            // shortcut: dinilai per berkas; pindahkan ke query bila pustaka berisi ribuan berkas.
+            return response()->json($files->get()->filter(
+                fn (File $file): bool => $file->mime_type === 'folder' || FileAccess::allows($file, $request->user(), session('currentBranch')),
+            )->values());
         }
 
         // Dibuka langsung dari browser: endpoint ini hanya melayani pustaka berkas di dialog (T-LANG-17).
@@ -65,57 +64,28 @@ class FileController extends Controller {
     }
 
     /**
-     * Display the specified resource.
+     * Semua route `files/{file}/*` (pratinjau, rincian, komentar, lampiran, hapus) memakai aturan `FileAccess`;
+     * penolakan 404 seragam.
      */
-    public function preview(Request $request, File $file) {
-        if (! $file->is_public && ! Auth::check()) {
-            abort(403);
+    public function callAction($method, $parameters) {
+        $value = request()->route()?->parameter('file');
+        if ($value !== null) {
+            $file = $value instanceof File ? $value : File::find($value);
+            abort_unless($file !== null && FileAccess::allows($file, request()->user(), session('currentBranch')), 404);
         }
 
-        $this->authorizeGeneratedPdf($request, $file);
+        return $this->{$method}(...array_values($parameters));
+    }
 
+    /**
+     * Display the specified resource.
+     */
+    public function preview(File $file) {
         if (! Storage::exists($file->path)) {
             abort(404);
         }
 
         return $file->toResponse();
-    }
-
-    /**
-     * PDF hasil generate hanya boleh dibuka oleh user yang berhak membaca dokumen
-     * tempat PDF itu dilampirkan (permission `read`, scope cabang, dan only_creator).
-     * File biasa (upload/lampiran) tidak terpengaruh.
-     */
-    private function authorizeGeneratedPdf(Request $request, File $file): void {
-        $attachments = Fileable::query()
-            ->where('file_id', $file->id)
-            ->where('is_generated_pdf', true)
-            ->get();
-
-        if ($attachments->isEmpty()) {
-            return;
-        }
-
-        $allowed = $attachments->contains(function (Fileable $attachment) use ($request) {
-            // morphTo memakai global scope model dokumen (mis. cabang); null = di luar jangkauan user.
-            $document = $attachment->fileable;
-            if (! $document || ! method_exists($document, '_checkPermission')) {
-                return false;
-            }
-            if (! PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $document::class)) {
-                return false;
-            }
-
-            try {
-                $onlyCreator = $document::_checkPermission('read');
-            } catch (HttpException) {
-                return false;
-            }
-
-            return ! $onlyCreator || $document->created_by_id === $request->user()->id;
-        });
-
-        abort_unless($allowed, 403);
     }
 
     /**

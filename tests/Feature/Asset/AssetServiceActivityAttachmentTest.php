@@ -116,7 +116,7 @@ class AssetServiceActivityAttachmentTest extends TestCase {
         $user = User::factory()->create();
         $this->affiliateWithMainBranch($user);
         $service = $this->approvedService();
-        $file    = File::create(['name' => 'draft.pdf', 'path' => 'files/draft.pdf', 'mime_type' => 'application/pdf', 'is_draft' => true, 'user_id' => $user->id]);
+        $file    = File::create(['name' => 'draft.pdf', 'path' => 'files/draft.pdf', 'mime_type' => 'application/pdf', 'is_draft' => true, 'created_by_id' => $user->id]);
 
         $this->actingAs($user)
             ->withSession($this->permissions())
@@ -198,7 +198,7 @@ class AssetServiceActivityAttachmentTest extends TestCase {
             'action_date' => now(),
             'description' => 'draft activity',
         ]);
-        $file = File::create(['name' => 'x.pdf', 'path' => 'files/x.pdf', 'mime_type' => 'application/pdf', 'is_draft' => true, 'user_id' => $user->id]);
+        $file = File::create(['name' => 'x.pdf', 'path' => 'files/x.pdf', 'mime_type' => 'application/pdf', 'is_draft' => true, 'created_by_id' => $user->id]);
 
         $this->actingAs($user)
             ->withSession($this->permissions())

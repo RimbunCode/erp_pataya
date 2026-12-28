@@ -411,6 +411,7 @@ class ModuleSettingPermissionsTest extends TestCase {
         DB::table('files')->insert([
             'id'         => $fileId,
             'name'       => 'Company logo',
+            'created_by_id' => $this->user->id,
             'mime_type'  => 'image/png',
             'created_at' => now(),
             'updated_at' => now(),

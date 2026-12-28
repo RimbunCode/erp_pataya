@@ -144,7 +144,7 @@ class StockEntryRateVisibilityTest extends TestCase {
             'to' => 'uji@example.test', 'subject' => 'Uji', 'body' => 'Uji', ...$body,
         ]);
 
-        $open(self::READER)->assertForbidden();
+        $open(self::READER)->assertNotFound();
         $open(self::EDITOR)->assertOk();
         $mail(self::READER, ['include_pdf' => true])->assertForbidden();
         $mail(self::READER, ['fileIds' => [$file->id]])->assertForbidden();
