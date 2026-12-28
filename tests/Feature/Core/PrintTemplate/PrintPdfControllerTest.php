@@ -128,7 +128,6 @@ class PrintPdfControllerTest extends TestCase {
         return [
             'orientasi'       => [['orientation' => 'miring']],
             'ukuran'          => [['width' => -1]],
-            'format halaman'  => [['page_number_format' => '"; } body { display: none']],
             'bahasa'          => [['default_language' => '../en']],
             'kop tidak ada'   => [['letter_head_id' => 'tidak-ada']],
         ];
@@ -138,6 +137,24 @@ class PrintPdfControllerTest extends TestCase {
     #[DataProvider('invalidSettings')]
     public function test_invalid_display_settings_are_rejected(array $settings): void {
         $this->download($this->createSalesOrder(), $this->createPrintTemplate(), $settings)->assertUnprocessable();
+    }
+
+    /** Nilai yang sah di form template juga sah saat mencetak; karakter pemutus string CSS di-escape, bukan ditolak. */
+    public function test_free_text_settings_are_accepted_and_escaped(): void {
+        $html = '';
+        $this->mock(PdfExportService::class, function ($mock) use (&$html): void {
+            $mock->shouldReceive('generate')->once()->andReturnUsing(function (string $rendered) use (&$html): string {
+                $html = $rendered;
+
+                return '%PDF-uji';
+            });
+        });
+
+        $this->download($this->createSalesOrder(), $this->createPrintTemplate(['page_number' => 'bottom_center']), [
+            'page_number_format' => "Hal. \"a' </style> :page dari :total", 'default_language' => 'en_US', 'font_family' => '"Times New Roman", serif',
+        ])->assertOk();
+
+        $this->assertStringContainsString("content: 'Hal. \\22 a\\27  \\3c /style\\3e  ' counter(page) ' dari ' counter(pages) ''", $html);
     }
 
     /** @param  array<string, mixed>  $body */

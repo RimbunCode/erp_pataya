@@ -130,7 +130,7 @@ class FilterEvaluator {
         if (! $this->allowNonSearchable && ($column['searchable'] ?? true) === false) {
             return; // whitelist kolom
         }
-        if (! $this->isAllowedInLookup($query, $path)) {
+        if (! $this->isVisible($key, $value) || ! $this->isAllowedInLookup($query, $path)) {
             return;
         }
         if (! $this->isOperatorValid($column, $op, $value)) {
@@ -211,6 +211,19 @@ class FilterEvaluator {
 
         // Scalar
         $this->applyScalar($query, $this->qualifiedColumn($key), $type, $base, $negate, $value, $boolean);
+    }
+
+    /**
+     * Kolom yang gagal `visibleFor` (di akar maupun di dalam relasi) tidak boleh menyaring. Proses sistem tanpa
+     * pengguna (pemanas cache) tidak diperiksa: hasilnya hanya disajikan sesudah pemeriksaan di controller.
+     */
+    private function isVisible(string $key, mixed $value): bool {
+        if (request()->user() === null || ColumnVisibility::allowsPath($this->resolver, $key, $value, PermissionChecker::forUser(request()))) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
     }
 
     /**
@@ -332,7 +345,7 @@ class FilterEvaluator {
                 continue;
             }
             if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])
-                || ! $this->isAllowedInLookup($query, $refPath)) {
+                || ! $this->isVisible($ref, null) || ! $this->isAllowedInLookup($query, $refPath)) {
                 continue;
             }
             $refType = $refPath['column']['type'] ?? 'string';

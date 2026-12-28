@@ -147,4 +147,21 @@ class TodoBranchTest extends TestCase {
 
         $this->assertEqualsCanonicalizing([$other->id, $foreign->id], DB::table('taggables')->whereNull('deleted_at')->pluck('taggable_id')->all());
     }
+
+    public function test_generic_lookup_only_returns_todos_of_documents_in_the_active_branch(): void {
+        $own   = $this->todoOn($this->branchA);
+        $other = $this->todoOn($this->branchB);
+        $select = [Todo::class => [0 => [['model' => Todo::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]]];
+        $free   = Todo::factory()->create(['allocated_to_id' => $this->limited->id, 'allocated_to_type' => 'user']);
+
+        foreach (['model', 'model.selectData', 'model.datatable'] as $route) {
+            $body = $this->asLimited()->withSession(['permissions' => $select])->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route($route), ['model' => Todo::class]);
+            $body = (string) $body->assertOk()->getContent();
+
+            $this->assertStringContainsString($own->id, $body, $route);
+            $this->assertStringContainsString($free->id, $body, $route);
+            $this->assertStringNotContainsString($other->id, $body, $route);
+        }
+        $this->assertStringNotContainsString($other->id, (string) $this->asLimited()->withSession(['permissions' => $select])->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model'), ['model' => Todo::class, 'id' => $other->id])->getContent());
+    }
 }

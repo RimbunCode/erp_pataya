@@ -6,6 +6,7 @@ use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\SavedFilter;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\DataTable\Group\GroupColumnGate;
 use App\Services\Core\DataTable\Group\GroupLevelResolver;
 use App\Services\Core\DataTable\Group\GroupLevels;
@@ -18,6 +19,7 @@ use App\Services\Core\DataTableColumnSelector;
 use App\Services\Core\DataTableConfigCache;
 use App\Services\Core\FilterColumnResolver;
 use App\Services\Core\FilterEvaluator;
+use App\Services\Core\Lookup\LookupFilterGate;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupRelations;
 use App\Services\Core\PermissionChecker;
@@ -379,7 +381,9 @@ class DataTableScope implements Scope {
                 $reqKeyRaw    = $reqDirection === 'desc' ? \substr($requestedSort, 1) : $requestedSort;
 
                 $sortConfig = collect($dataTableColumns)->firstWhere('name', $reqKeyRaw);
-                $isSortable = $sortConfig && ($sortConfig['sortable'] ?? true) !== false;
+                $isSortable = $sortConfig && ($sortConfig['sortable'] ?? true) !== false
+                    // Di endpoint lookup, urutan mengungkap isi kolom sama seperti filter.
+                    && (! LookupGuard::isActive() || LookupFilterGate::allows($query->getModel()::class, $sortConfig));
 
                 if ($isSortable) {
                     $sort = $requestedSort;
@@ -494,6 +498,7 @@ class DataTableScope implements Scope {
                 $data = $query->find($request->id);
                 if ($data instanceof Model) {
                     DataTableColumnSelector::applyAppends($data, $dataTableColumns, $safeColumns);
+                    ColumnVisibility::redact($data, PermissionChecker::forUser($request));
                 }
 
                 return [
@@ -552,6 +557,7 @@ class DataTableScope implements Scope {
                             ->whereIn($nameOfTable . '.' . $sampleQuery->getModel()->getKeyName(), $ids)
                             ->get();
                         DataTableColumnSelector::applyAppends($models, $dataTableColumns, $safeColumns);
+                        ColumnVisibility::redact($models, PermissionChecker::forUser(request()));
 
                         return $models->keyBy(fn (Model $model) => $model->getKey());
                     },
@@ -563,6 +569,7 @@ class DataTableScope implements Scope {
                 $paginator = $isLeaf ? $node->rows($path, $page) : $node->groups($path, $page);
                 if ($isLeaf) {
                     DataTableColumnSelector::applyAppends($paginator, $dataTableColumns, $safeColumns);
+                    ColumnVisibility::redact($paginator->items(), PermissionChecker::forUser($request));
                 }
                 if ($isExpand) {
                     throw new HttpResponseException(response()->json([
@@ -594,6 +601,7 @@ class DataTableScope implements Scope {
                     : $query->toBase()->getCountForPagination();
                 $paginator = new LengthAwarePaginator($flatRows, $flatTotal, $show, $flatPage);
                 DataTableColumnSelector::applyAppends($paginator, $dataTableColumns, $safeColumns);
+                ColumnVisibility::redact($paginator->items(), PermissionChecker::forUser($request));
             }
             $data = [
                 'data' => $paginator,

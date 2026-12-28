@@ -26,21 +26,22 @@ class QuotationSectionContent {
      *
      * @var list<string>
      */
-    public const ALLOWED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'ol', 'ul', 'li', 'strong', 'em', 'u', 's', 'br'];
+    public const ALLOWED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'ol', 'ul', 'li', 'strong', 'em', 'u', 's', 'br', 'blockquote'];
 
     /**
-     * Tanpa `style` (keputusan pemilik produk 26 Desember 2026, keputusan 14).
+     * `style` diizinkan dan disaring `InlineStyleFilter`: semua properti kecuali `font-family`, tanpa `url()` dan
+     * sejenisnya (keputusan pemilik produk 27 Desember 2026, mengganti keputusan 14 tanggal 26 Desember).
      *
      * @var list<string>
      */
-    public const ALLOWED_ATTRIBUTES = ['class', 'id', 'href', 'title'];
+    public const ALLOWED_ATTRIBUTES = ['class', 'id', 'href', 'title', 'style'];
 
     /**
      * Sanitizer sekali pakai untuk satu permintaan; dibuat di luar perulangan
      * supaya blok yang banyak tidak membangun ulang allowlist berkali-kali.
      */
     public static function sanitizer(): HTMLSanitizerService {
-        return new HTMLSanitizerService(allowedTagsOverride: self::ALLOWED_TAGS, allowedAttributesOverride: self::ALLOWED_ATTRIBUTES);
+        return new HTMLSanitizerService(allowedTagsOverride: self::ALLOWED_TAGS, allowedAttributesOverride: self::ALLOWED_ATTRIBUTES, filterStyle: true);
     }
 
     /**

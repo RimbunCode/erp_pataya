@@ -96,7 +96,9 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
    terkait, THEN THE sistem SHALL menolak permintaan (403) tanpa memproses
    konversi PDF.
 3. THE sistem SHALL tidak menerima HTML dari client. Pengaturan tampilan
-   divalidasi (`PrintPdfRequest`); nilai yang tidak sah dijawab 422.
+   divalidasi (`PrintPdfRequest`); nilai yang tidak sah dijawab 422. Kolom teks `page_number_format`,
+   `default_language`, dan `font_family` menerima nilai yang sama dengan form template dan di-escape saat dipakai
+   (27 Desember 2026, temuan review). Objek `document` di template hanya berisi atribut yang boleh dikirim.
 4. THE sistem SHALL menonaktifkan akses file lokal server dan resource
    remote yang tidak terkontrol pada kedua engine konversi (wkhtmltopdf:
    `--disable-local-file-access`; dompdf: `isRemoteEnabled = false`), untuk

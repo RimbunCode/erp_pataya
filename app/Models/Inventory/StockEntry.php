@@ -8,6 +8,7 @@ use App\Models\Core\Branch;
 use App\Models\Finances\Account;
 use App\Models\Finances\AdditionalCost;
 use App\Models\Model;
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\StockEntryService;
 use App\Traits\DataTable;
@@ -79,7 +80,9 @@ class StockEntry extends Model {
             'visibleFor' => StockEntryItem::RATE_VISIBILITY,
         ],
         'items',
-        'additionalCosts',
+        'additionalCosts' => [
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
+        ],
         'differenceAccount',
         'referenceable',
     ];
@@ -111,10 +114,8 @@ class StockEntry extends Model {
         if ($permissions->satisfies(StockEntryItem::RATE_VISIBILITY)) {
             return;
         }
-        $this->makeHidden(['total_incoming_value', 'total_outgoing_value', 'additionalCosts', 'additional_costs']);
-        if ($this->relationLoaded('items')) {
-            $this->items->each->makeHidden(StockEntryItem::RATE_COLUMNS);
-        }
+        // Menelusuri semua relasi yang dimuat, termasuk salinan dokumen ini lewat `items.stockEntry`.
+        ColumnVisibility::redact($this, $permissions);
     }
 
     public function branch() {

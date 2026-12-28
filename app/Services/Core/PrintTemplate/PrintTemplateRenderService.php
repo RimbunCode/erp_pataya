@@ -86,8 +86,10 @@ class PrintTemplateRenderService {
             'columns'  => $columns,
             'company'  => $preferences,
             'docInfo'  => $docInfo,
-            'document' => $doc,
-            'doc'      => $data,
+            // Bukan objek model: template membaca lewat ArrayAccess, yang melewati `makeHidden()`.
+            'document'    => $doc->toArray(),
+            'documentRef' => new PrintDocumentRef($doc),
+            'doc'         => $data,
         ];
 
         $html = '';
@@ -308,9 +310,10 @@ class PrintTemplateRenderService {
             return '';
         }
 
-        $document = $options['data']['root']['document'] ?? null;
+        $ref      = $options['data']['root']['documentRef'] ?? null;
+        $document = $ref instanceof PrintDocumentRef ? $ref->model() : null;
 
-        if (! $document instanceof Model) {
+        if ($document === null) {
             return '';
         }
 

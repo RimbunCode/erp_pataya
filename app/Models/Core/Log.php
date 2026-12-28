@@ -7,6 +7,8 @@ use App\Casts\LogContent;
 use App\Models\Model;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Core\ColumnVisibility;
+use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -150,6 +152,31 @@ class Log extends Model {
 
     ];
     public $keyBreadcrumb = 'code';
+
+    /** Snapshot lama tetap tersimpan utuh; kolom `visibleFor` model yang dicatat dibuang saat dibaca pengguna. */
+    public function getAttributeValue($key) {
+        return $this->redactSnapshot($key, parent::getAttributeValue($key));
+    }
+
+    public function attributesToArray() {
+        $attributes = parent::attributesToArray();
+        foreach (['data_before', 'data_after'] as $key) {
+            if (isset($attributes[$key])) {
+                $attributes[$key] = $this->redactSnapshot($key, $attributes[$key]);
+            }
+        }
+
+        return $attributes;
+    }
+
+    private function redactSnapshot(string $key, mixed $value): mixed {
+        if (! \in_array($key, ['data_before', 'data_after'], true) || ! \is_array($value) || request()->user() === null) {
+            return $value;
+        }
+        $model = (string) ($this->attributes['loggable_type'] ?? '');
+
+        return ColumnVisibility::redactArray($model, $value, PermissionChecker::forUser(request()));
+    }
 
     public function user() {
         return $this->belongsTo(User::class);

@@ -3,9 +3,13 @@
 namespace Tests\Feature\Inventory;
 
 use App\Jobs\Core\SendEmailWithPdfJob;
+use App\Models\Core\Chart;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
+use App\Models\Core\Log;
+use App\Models\Core\NumberCard;
 use App\Models\Core\PrintTemplate;
+use App\Models\Core\SavedFilter;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\StockEntry;
@@ -13,6 +17,7 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,7 +40,7 @@ class StockEntryRateVisibilityTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->setUpFinanceFixtures([StockEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
+        $this->setUpFinanceFixtures([StockEntry::class, Chart::class, NumberCard::class, Log::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
         $this->withoutVite();
         Storage::fake();
         // `File::initPermissions()` bentrok nama indeks SQLite dengan `Account`, jadi kolom pohonnya ditambahkan di sini.
@@ -67,9 +72,14 @@ class StockEntryRateVisibilityTest extends TestCase {
     }
 
     /** @param  array<string, bool>  $flags */
-    private function acting(array $flags): static {
+    private function acting(array $flags, array $alsoOn = []): static {
+        $permissions = [];
+        foreach ([StockEntry::class, ...$alsoOn] as $model) {
+            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => $flags]]];
+        }
+
         return $this->withSession([
-            'permissions'         => [StockEntry::class => [0 => [['model' => StockEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => $flags]]]],
+            'permissions'         => $permissions,
             'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id,
         ])->withCookie('lang', 'en')->actingAs($this->user);
     }
@@ -149,5 +159,92 @@ class StockEntryRateVisibilityTest extends TestCase {
 
         $this->assertFalse($this->leaks($preview(self::READER)));
         $this->assertTrue($this->leaks($preview(self::EDITOR)));
+    }
+
+    public function test_requested_relations_do_not_carry_rates(): void {
+        $data = fn (array $flags) => (string) \json_encode($this->acting($flags)->get(route('stockEntries.index', ['with' => ['items', 'additionalCosts']]))->assertOk()->inertiaProps('data.data'));
+
+        $this->assertStringContainsString('"quantity":5', $data(self::READER));
+        $this->assertFalse($this->leaks($data(self::READER)), $data(self::READER));
+        $this->assertTrue($this->leaks($data(self::EDITOR)));
+    }
+
+    public function test_readers_cannot_filter_by_a_child_rate(): void {
+        $filter = SavedFilter::create([
+            'name' => 'Uji', 'model' => StockEntry::class, 'user_id' => $this->user->id,
+            'filter' => ['root' => ['k' => 'and', 'c' => ['a' => ['k' => 'items.basic_rate', 'o' => '>', 'v' => 999999]]]],
+        ]);
+        $count = fn (array $flags) => \count($this->acting($flags)->get(route('stockEntries.index', ['fid' => $filter->id]))->assertOk()->inertiaProps('data.data'));
+
+        $this->assertSame(0, $count(self::EDITOR));
+        $this->assertSame(1, $count(self::READER), 'Filter atas harga pokok harus diabaikan.');
+    }
+
+    public function test_activity_log_snapshots_hide_rates_from_readers(): void {
+        $log = Log::create([
+            'user_id' => $this->user->id, 'loggable_type' => StockEntry::class, 'loggable_id' => $this->entry->id, 'action' => 'updated',
+            'activity' => ['en' => 'x', 'id' => 'x'],
+            'data_after' => ['reference_type' => StockEntry::class, 'reference' => ['total_incoming_value' => 43882], 'total_incoming_value' => 43882, 'items' => [['basic_rate' => 7149, 'quantity' => 5]], 'additional_costs' => [['amount' => 8137]]],
+        ]);
+        $read = function (array $flags) use ($log): string {
+            $this->app->instance(PermissionChecker::class, new PermissionChecker([StockEntry::class => [0 => [['only_creator' => false, 'permissions' => $flags]]]]));
+            request()->setUserResolver(fn () => $this->user);
+            $fresh = Log::findOrFail($log->id);
+
+            return (string) \json_encode([$fresh->toArray()['data_after'], $fresh->data_after]);
+        };
+
+        $this->assertFalse($this->leaks($read(self::READER)), $read(self::READER));
+        $this->assertStringContainsString('"quantity":5', $read(self::READER));
+        $this->assertTrue($this->leaks($read(self::EDITOR)));
+    }
+
+    public function test_print_template_cannot_read_rates_through_the_document_object(): void {
+        $this->template->update(['html' => '{{document.code}} t={{document.total_incoming_value}} {{#each document.items}}{{this.basic_rate}} {{this.amount}}{{/each}}']);
+
+        $html = $this->downloadedHtml(self::READER);
+        $this->assertStringContainsString($this->entry->code, $html);
+        $this->assertFalse($this->leaks($html), $html);
+        $this->assertTrue($this->leaks($this->downloadedHtml(self::EDITOR)));
+    }
+
+    public function test_print_template_cannot_reach_rates_through_back_references_or_the_document_ref(): void {
+        $this->template->update([
+            'used_relations' => ['items', 'items.stockEntry'],
+            'html'           => '{{doc.code}} a={{documentRef.model.total_incoming_value}} {{#each doc.items}}b={{this.stock_entry.total_incoming_value}}{{/each}} {{#each document.items}}c={{this.stock_entry.total_incoming_value}}{{/each}}',
+        ]);
+
+        $html = $this->downloadedHtml(self::READER);
+        $this->assertStringContainsString($this->entry->code, $html);
+        $this->assertFalse($this->leaks($html), $html);
+        $this->assertTrue($this->leaks($this->downloadedHtml(self::EDITOR)));
+    }
+
+    public function test_charts_over_rates_are_refused_to_readers_even_after_a_permitted_user_cached_them(): void {
+        $chart = Chart::create([
+            'chart_name'    => 'HPP', 'model_class' => StockEntry::class, 'chart_source_type' => 'group_by', 'group_by_based_on' => 'type',
+            'group_by_type' => 'sum', 'aggregate_function_based_on' => 'total_incoming_value', 'visual_type' => 'bar',
+        ]);
+        $data = fn (array $flags) => $this->acting($flags, [Chart::class])->postJson(route('charts.getData', $chart));
+
+        $this->assertTrue($this->leaks((string) $data(self::EDITOR)->assertOk()->getContent()));
+        $data(self::READER)->assertForbidden();
+    }
+
+    public function test_widgets_over_rates_are_refused_to_readers_even_after_a_permitted_user_cached_them(): void {
+        $card = NumberCard::create([
+            'label' => 'HPP', 'model_class' => StockEntry::class, 'function' => 'sum', 'aggregate_function_based_on' => 'total_incoming_value',
+        ]);
+        $value = fn (array $flags) => $this->acting($flags, [NumberCard::class])->postJson(route('numberCards.getValue', $card));
+
+        $this->assertSame(43882, (int) $value(self::EDITOR)->assertOk()->json('value'));
+        $value(self::READER)->assertForbidden();
+
+        $list = fn (array $flags) => (string) $this->acting($flags)->postJson(route('dashboard.quickList'), [
+            'model' => StockEntry::class, 'columns' => ['code', 'total_incoming_value'],
+            'filters' => [['total_incoming_value', '>', 1]], 'sort_by' => 'total_incoming_value',
+        ])->assertOk()->getContent();
+        $this->assertFalse($this->leaks($list(self::READER)));
+        $this->assertTrue($this->leaks($list(self::EDITOR)));
     }
 }

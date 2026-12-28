@@ -125,8 +125,10 @@ garis bawah dapat diatur dengan mudah.
   mendukung pemformatan teks (Bold, Italic, Underline, Strikethrough), daftar
   (Ordered List, Bullet List), Heading, Blockquote, perataan teks (Text Align),
   Link, serta Undo/Redo tanpa tombol upload gambar.
-  Isi yang disimpan SHALL mempertahankan heading dan link; atribut `style` SHALL dibuang (keputusan pemilik produk
-  26 Desember 2026, keputusan 14).
+  Isi yang disimpan SHALL mempertahankan heading, link, blockquote, dan atribut `style`. Dari `style`, properti
+  `font-family` serta nilai yang memuat `url()`, `expression()`, `@import`, atau `-moz-binding` SHALL dibuang, di HTML
+  maupun `content_json` (keputusan pemilik produk 27 Desember 2026, mengganti sebagian keputusan 14). Tautan hanya
+  `http`, `https`, `mailto`, `tel`, atau URL relatif.
 - **AC1.3** WHEN form Quotation berada dalam mode `readOnly` (mis. dokumen
   sudah disubmit atau user tidak memiliki izin edit), THEN `TiptapEditor`
   menonaktifkan pengeditan (`editable: false`), menyembunyikan toolbar dan
@@ -250,4 +252,14 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 14 | Text Section menerima heading dan link; atribut `style` dibuang. | Heading dan link kini hilang saat disimpan | CRM-16 | Sudah diterapkan 27 Desember 2026 |
+| 14 | Text Section menerima heading dan link. Bagian "atribut `style` dibuang" diganti keputusan 27 Desember 2026 di bawah. | Heading dan link kini hilang saat disimpan | CRM-16 | Sudah diterapkan 27 Desember 2026 |
+
+## Keputusan pemilik produk 27 Desember 2026
+
+Disetujui pemilik produk.
+
+| Keputusan | Alasan | Status |
+|---|---|---|
+| `style` diizinkan untuk semua properti kecuali `font-family`; nilai yang dapat memuat sumber luar atau menjalankan kode tetap dibuang (AC1.2). | Pemformatan isi penawaran harus bertahan; jenis huruf mengikuti template cetak | Selesai |
+| Blockquote diizinkan (AC1.2). | Tombolnya ada di editor tetapi isinya dibuang saat disimpan | Selesai |
+| Tautan hanya `http`, `https`, `mailto`, `tel`, dan URL relatif; berlaku untuk semua pemakai `HTMLSanitizerService`. | Skema aplikasi lain tidak boleh tersimpan | Selesai |

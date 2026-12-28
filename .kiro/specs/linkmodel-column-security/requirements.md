@@ -148,6 +148,7 @@ that the security property holds and survives regression.
 3. THE form SHALL menyembunyikan kolom harga, total nilai, dan biaya tambahan bila `canSeeRates` false, bukan menampilkan 0 atau NaN.
 4. THE PDF tersimpan memuat isi lengkap, jadi hanya boleh dibuka atau dikirim lewat surel oleh yang boleh melihat harga (`generatedPdfVisibility()`, `PdfAttachmentService::visibleTo`). PDF yang diunduh pengguna lain tidak disimpan sebagai lampiran, supaya lampiran resmi tidak berisi nilai kosong.
 5. Laporan stok dan kartu stok mengikuti izin laporannya sendiri dan tidak diubah oleh requirement ini.
+6. Aturan `visibleFor` SHALL juga berlaku pada kolom anak relasi: relasi yang dimuat daftar (`with`), filter dan urutan lewat relasi, snapshot log aktivitas, Number Card, Chart, Quick List, dan objek `document` pada template cetak (`ColumnVisibility`; 27 Desember 2026, disetujui pemilik produk).
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 
@@ -157,3 +158,9 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 |---|---|---|---|---|
 | 15 | Data stok pada lookup umum disaring menurut cabang gudang (Requirement 6.5). | Barang, satuan, dan jumlah baris stok cabang lain terbaca oleh pengguna yang dibatasi cabang | STK-34 | Selesai 26 Desember 2026 |
 | 38 | Harga pokok Stock Entry dibatasi di semua jalan keluarnya (Requirement 9), dan penyaringan kolom tersembunyi memakai aturan kolom lookup (Requirement 6.4 diubah). | `visibleFor` hanya berlaku di lookup, sedangkan rincian, cetak, dan filter masih mengungkap nilainya | STK-33, CRM-12 | Selesai 26 Desember 2026 |
+
+## Keputusan pemilik produk 27 Desember 2026
+
+| Keputusan | Alasan | Status |
+|---|---|---|
+| Number Card, Chart, dan Quick List tidak membuka kolom ber-`visibleFor` bagi pengguna tanpa izin. Kartu dan chart ditolak utuh (403), bukan dihitung tanpa kolom itu; Quick List membuang kolom, filter, dan urutannya. Berlaku untuk semua model. Disetujui pemilik produk. | Angka agregat mengungkap nilai yang disembunyikan | Selesai |

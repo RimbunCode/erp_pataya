@@ -103,6 +103,7 @@ Data existing di tabel `widgets` (6 baris dev, `type` tidak cocok pilihan form s
 3. THE `created_by_id`/`owner` SHALL TIDAK ikut jadi bagian gate visibilitas (beda dari pola `Desk` yang `owner_id`-restrictive).
 4. WHEN endpoint nilai/data (`getValue`/`getPercentageDifference`/`getData`) dipanggil, THE sistem SHALL mengecek ulang gate ini PER REQUEST (bukan percaya konfigurasi block yang sudah tersimpan), karena permission user bisa berubah sejak block ditempel di Desk.
 5. THE sharing target (assignable) SHALL menggunakan pola pivot yang sama dengan `DeskAssignable` (`assignable_id`+`assignable_type` user/role, resolve lewat view `Assignable` yang sudah ada).
+6. WHEN kolom agregat, grup, tanggal, atau filter kartu/chart ber-`visibleFor` yang gagal bagi pemirsa, THE endpoint nilai/data SHALL menjawab 403 sebelum membaca cache, dan form SHALL menolak menyimpan kolom itu (keputusan pemilik produk 27 Desember 2026: angka agregat tidak boleh mengungkap kolom terbatas).
 
 ### Requirement 9: Integrasi Desk block
 

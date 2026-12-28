@@ -407,7 +407,7 @@ Pemilik produk menyetujui semua rekomendasi di bawah pada 26 Desember 2026. Kepu
 | 11 | Jurnal scrap tidak mencatat rugi (sesuai spec sekarang) | AST-36 | Bebankan nilai buku ke akun rugi |
 | 12 | PR bisa dibatalkan saat PO-nya aktif | PUR-25 | Tolak |
 | 13 | Quotation kedaluwarsa bisa diajukan | CRM-15 | Beri peringatan |
-| 14 | Format teks yang boleh di Text Section | CRM-16 | Izinkan heading dan link; buang `style` |
+| 14 | Format teks yang boleh di Text Section | CRM-16 | Izinkan heading dan link; buang `style` (bagian `style` diganti keputusan 27 Desember 2026, lihat spec `quotation-section-richtext`) |
 | 15 | Hak akses | STK-34 | Rincian disamarkan |
 | 16 | Hak akses | AST-19, AST-20, AST-21 | Rincian disamarkan |
 | 17 | PO dari PR cabang lain tersimpan di cabang aktif | GAPA-503 | Pertahankan, tambah pemberitahuan |

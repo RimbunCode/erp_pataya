@@ -20,7 +20,9 @@ class PrintPdfRequest extends BaseFormRequest {
         $length = ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'];
 
         return [
-            'default_language'     => ['sometimes', 'nullable', Rule::in(['en', 'id'])],
+            // Ketiga kolom teks sama longgarnya dengan `PrintTemplateRequest`: nilai tersimpan harus tetap bisa dicetak.
+            // Karakter berbahaya di-escape saat dipakai (`PrintTemplateSourceScoper`).
+            'default_language'     => ['sometimes', 'nullable', 'string', 'max:255', 'not_regex:/[\/\\\\]/'],
             'letter_head_id'       => ['sometimes', 'nullable', 'string', Rule::exists('print_templates', 'id')->where('is_letter_head', true)->whereNull('deleted_at')],
             'show_absolute_values' => ['sometimes', 'boolean'],
             'orientation'          => ['sometimes', Rule::in(['portrait', 'landscape'])],
@@ -31,10 +33,9 @@ class PrintPdfRequest extends BaseFormRequest {
             'margin_bottom'        => $length,
             'margin_left'          => $length,
             'margin_right'         => $length,
-            'font_family'          => ['sometimes', 'nullable', 'string', 'max:100'],
+            'font_family'          => ['sometimes', 'nullable', 'string', 'max:255'],
             'page_number'          => ['sometimes', 'nullable', Rule::in(['hide', 'top_left', 'top_center', 'top_right', 'bottom_left', 'bottom_center', 'bottom_right'])],
-            // Masuk ke `content` CSS: hanya huruf, angka, dan tanda baca biasa.
-            'page_number_format' => ['sometimes', 'nullable', 'string', 'max:50', 'regex:/^[\pL\pN\s:\/.,()\-]*$/u'],
+            'page_number_format'   => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 
