@@ -134,3 +134,5 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 36 | Pengguna cabang hanya bisa mengajukan perbaikan untuk aset yang lokasinya di cabang dokumen; aset tanpa lokasi ditolak. Pemeriksaan terjadi saat pengajuan. | Pilihan yang aman; dipertahankan | W11A-14 | Sudah berlaku |
 
 Keputusan 28 Desember 2026 ("buat saat jatuh tempo", disetujui pemilik produk), menggantikan draft siklus buatan jadwal (26 Desember) dan penanda `generated_by_schedule` (27 Desember): tidak ada draft siklus; `assets:activate-maintenance` membuat dan mengajukan servis saat tugas jatuh tempo (Requirement 6.3). Alasan: draft yang menunggu memerlukan aturan perlindungan hapus/ubah dan bisa tertinggal. Draft buatan pengguna tetap tidak diajukan otomatis. Pengajuan servis tetap memeriksa ulang status draf di bawah kunci.
+
+Keputusan 28 Desember 2026 (disetujui pemilik produk): bila aset tidak bisa masuk perawatan saat jatuh tempo (mis. disewa penuh), kegagalan cukup dicatat di log dan dicoba lagi tiap hari; tidak ada notifikasi ke pengguna. Alasan: servis dibuat otomatis begitu aset bisa masuk perawatan, dan tanggal jatuh tempo tugas tetap terlihat lewat.
