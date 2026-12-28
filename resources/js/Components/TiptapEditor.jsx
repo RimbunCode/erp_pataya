@@ -39,6 +39,8 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Mention from "@tiptap/extension-mention";
 import StarterKit from "@tiptap/starter-kit";
+import { Plugin } from "@tiptap/pm/state";
+import { foreignImageCount, htmlHasForeignImage } from "@/lib/imageSource";
 import TextAlign from "@tiptap/extension-text-align";
 import TiptapMentionList from "./TiptapMentionList";
 import Underline from "@tiptap/extension-underline";
@@ -499,6 +501,16 @@ const TiptapEditor = forwardRef(function TiptapEditor(
     mentionSourceRef.current = mentionSource;
   }, [mentionSource]);
 
+  const rejectImageRef = useRef(null);
+  rejectImageRef.current = () => {
+    toast.error(t("core.upload_file.external_image"));
+    return true;
+  };
+  // Menolak tempel/jatuhkan yang membawa gambar luar (termasuk `data:`, yang kalau tidak hilang diam-diam).
+  const rejectForeignTransfer = (transfer) =>
+    htmlHasForeignImage(transfer?.getData("text/html")) &&
+    rejectImageRef.current();
+
   const editor = useEditor({
     editable: !isReadOnly,
     extensions: minimal
@@ -523,7 +535,21 @@ const TiptapEditor = forwardRef(function TiptapEditor(
       : [
           StarterKit,
           Underline,
-          Image.configure({ inline: false, allowBase64: false }),
+          Image.configure({ inline: false, allowBase64: false }).extend({
+            // Jalur lain (sisip, aturan ketik `![](url)`): transaksi yang menambah gambar luar dibatalkan.
+            // Isi yang dimuat dari server tidak disaring di sini supaya tidak hilang dari editor.
+            addProseMirrorPlugins() {
+              return [
+                new Plugin({
+                  filterTransaction: (tr, state) =>
+                    !tr.docChanged ||
+                    isUpdatingRef.current ||
+                    foreignImageCount(tr.doc) <= foreignImageCount(state.doc) ||
+                    !rejectImageRef.current(),
+                }),
+              ];
+            },
+          }),
           TextAlign.configure({
             types: ["heading", "paragraph"],
             alignments: ["left", "center", "right", "justify"],
@@ -573,6 +599,8 @@ const TiptapEditor = forwardRef(function TiptapEditor(
         class: "outline-none min-h-[100px] p-3",
         ...(placeholder ? { "data-placeholder": placeholder } : {}),
       },
+      handlePaste: (_view, event) => rejectForeignTransfer(event.clipboardData),
+      handleDrop: (_view, event) => rejectForeignTransfer(event.dataTransfer),
     },
     onUpdate({ editor }) {
       if (isUpdatingRef.current) return;

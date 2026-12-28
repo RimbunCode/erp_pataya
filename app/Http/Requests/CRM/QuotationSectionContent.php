@@ -26,7 +26,7 @@ class QuotationSectionContent {
      *
      * @var list<string>
      */
-    public const ALLOWED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'ol', 'ul', 'li', 'strong', 'em', 'u', 's', 'br', 'blockquote'];
+    public const ALLOWED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'ol', 'ul', 'li', 'strong', 'em', 'u', 's', 'br', 'blockquote', 'img'];
 
     /**
      * `style` diizinkan dan disaring `InlineStyleFilter`: semua properti kecuali `font-family`, tanpa `url()` dan
@@ -34,7 +34,7 @@ class QuotationSectionContent {
      *
      * @var list<string>
      */
-    public const ALLOWED_ATTRIBUTES = ['class', 'id', 'href', 'title', 'style'];
+    public const ALLOWED_ATTRIBUTES = ['class', 'id', 'href', 'title', 'style', 'src', 'alt'];
 
     /**
      * Sanitizer sekali pakai untuk satu permintaan; dibuat di luar perulangan
@@ -50,12 +50,14 @@ class QuotationSectionContent {
      * menolak editor yang hanya berisi tag kosong seperti `<p></p>`.
      */
     public static function clean(string $content, ?HTMLSanitizerService $sanitizer = null): string {
-        if (trim(strip_tags($content)) === '') {
+        // Blok yang hanya berisi gambar tetap berisi.
+        $hasText = static fn (string $html): bool => trim(strip_tags($html, ['img'])) !== '';
+        if (! $hasText($content)) {
             return '';
         }
 
         $sanitized = ($sanitizer ?? self::sanitizer())->sanitize($content)->sanitizedHTML;
 
-        return trim(strip_tags($sanitized)) === '' ? '' : $sanitized;
+        return $hasText($sanitized) ? $sanitized : '';
     }
 }

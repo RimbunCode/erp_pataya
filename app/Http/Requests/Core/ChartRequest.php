@@ -62,7 +62,9 @@ class ChartRequest extends BaseFormRequest {
      */
     private function validateSourceColumns(Validator $validator, string $class): void {
         if ($this->input('chart_source_type') === 'group_by') {
-            if ($this->filled('group_by_based_on') && WidgetSourceAccess::groupByColumn($class, $this->input('group_by_based_on')) === null) {
+            if ($this->filled('group_by_based_on')
+                && (WidgetSourceAccess::groupByColumn($class, $this->input('group_by_based_on')) === null
+                    || ! WidgetSourceAccess::fieldsVisible($this, $class, [$this->input('group_by_based_on')]))) {
                 $validator->errors()->add('group_by_based_on', __('validation.exists', ['attribute' => 'group_by_based_on']));
             }
             if ($this->input('group_by_type') !== 'count') {

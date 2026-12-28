@@ -16,6 +16,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\User\Permission;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\PdfExportService;
@@ -229,6 +230,23 @@ class StockEntryRateVisibilityTest extends TestCase {
 
         $this->assertTrue($this->leaks((string) $data(self::EDITOR)->assertOk()->getContent()));
         $data(self::READER)->assertForbidden();
+    }
+
+    public function test_chart_form_refuses_a_restricted_group_column(): void {
+        // Izin membuat chart sama; yang berbeda hanya izin atas Stock Entry.
+        $save = fn (array $flags, string $column) => $this->acting($flags, [Chart::class])->withSession(['permissions' => [
+            StockEntry::class => [0 => [['model' => StockEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => $flags]]],
+            Chart::class      => [0 => [['model' => Chart::class, 'level' => 0, 'only_creator' => false, 'permissions' => self::EDITOR]]],
+        ]])->postJson(route('charts.store'), [
+            'chart_name' => 'Grup ' . $column, 'model' => ['id' => Permission::where('model', StockEntry::class)->value('id'), 'model' => StockEntry::class],
+            'chart_source_type' => 'group_by', 'group_by_based_on' => $column, 'group_by_type' => 'count', 'visual_type' => 'bar',
+        ]);
+
+        foreach (['total_incoming_value', 'TOTAL_INCOMING_VALUE', 'additionalCosts'] as $column) {
+            $save(self::READER, $column)->assertUnprocessable()->assertJsonValidationErrors('group_by_based_on');
+        }
+        $save(self::READER, 'type')->assertRedirect();
+        $save(self::EDITOR, 'total_incoming_value')->assertRedirect();
     }
 
     public function test_widgets_over_rates_are_refused_to_readers_even_after_a_permitted_user_cached_them(): void {

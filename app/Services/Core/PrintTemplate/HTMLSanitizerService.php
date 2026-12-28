@@ -99,14 +99,19 @@ class HTMLSanitizerService {
      * @return array<mixed>
      */
     public function sanitizeEditorJson(array $document): array {
-        array_walk_recursive($document, function (mixed &$value, int|string $key): void {
-            if (! \is_string($value)) {
-                return;
-            }
-            // Tautan hanya skema yang diizinkan; `src` gambar editor boleh `data:` selain `data:text`.
-            if ($key === 'href' && ! $this->isValidUrl($value)) {
+        foreach ($document as $key => &$value) {
+            // `href`/`src` hanya boleh string (atau kosong): bentuk lain tidak bisa diperiksa skemanya.
+            if (\in_array($key, ['href', 'src'], true) && $value !== null && ! \is_string($value)) {
+                $value = '';
+            } elseif (\is_array($value)) {
+                $value = $this->sanitizeEditorJson($value);
+            } elseif (! \is_string($value)) {
+                continue;
+            } elseif ($key === 'href' && ! $this->isValidUrl($value)) {
+                // Tautan hanya skema yang diizinkan.
                 $value = '';
             } elseif ($key === 'src' && preg_match('/^(javascript|vbscript|data:text)/i', (string) preg_replace('/[\x00-\x20]+/', '', $value))) {
+                // `src` gambar editor boleh `data:` selain `data:text`.
                 $value = '';
             } elseif ($this->filterStyle && $key === 'style') {
                 $value = InlineStyleFilter::filter($value);
@@ -116,7 +121,7 @@ class HTMLSanitizerService {
                 // TipTap menulis nilai ini apa adanya ke `style`.
                 $value = '';
             }
-        });
+        }
 
         return $document;
     }

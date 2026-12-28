@@ -5,6 +5,7 @@ namespace App\Http\Requests\CRM;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\NormalizesRowTaxes;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -33,6 +34,9 @@ class QuotationRequest extends BaseFormRequest {
             $sanitizer = QuotationSectionContent::sanitizer();
 
             foreach ($sections as $index => $section) {
+                // `style` profil ini sudah disaring `InlineStyleFilter`.
+                OwnImageGuard::assert("sections.{$index}.content", $section['content'] ?? null, $section['content_json'] ?? null, checkStyle: false);
+
                 if (\is_array($section['content_json'] ?? null)) {
                     $sections[$index]['content_json'] = $sanitizer->sanitizeEditorJson($section['content_json']);
                 }

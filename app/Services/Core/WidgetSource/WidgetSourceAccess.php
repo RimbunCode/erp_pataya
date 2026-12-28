@@ -183,7 +183,7 @@ final class WidgetSourceAccess {
      * @param  array<mixed>  $fields
      */
     public static function fieldsVisible(Request $request, string $class, array $fields): bool {
-        $hidden = ColumnVisibility::hidden($class, PermissionChecker::forUser($request));
+        $hidden = \array_map(Str::lower(...), ColumnVisibility::hidden($class, PermissionChecker::forUser($request)));
         foreach ($fields as $field) {
             // `tabel.kolom` diterima `LookupColumns::match()`, jadi bandingkan nama kolomnya saja.
             if (\is_string($field) && \in_array(Str::lower(Str::afterLast($field, '.')), $hidden, true)) {

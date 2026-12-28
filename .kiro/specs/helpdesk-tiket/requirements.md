@@ -127,6 +127,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 2. WHEN gambar diupload via editor, THE system SHALL POST ke endpoint upload file
 3. THE uploaded file SHALL disimpan di model `File` dengan polymorphic ke Ticket atau TicketResponse
 4. WHEN gambar berhasil diupload, THE editor SHALL insert gambar inline dengan src = URL file
+5. Gambar pada `content` dan `content_json` SHALL berasal dari alamat aplikasi sendiri (termasuk berkas unggahan); gambar dari luar dan `data:` ditolak dengan galat validasi, juga saat tempel, jatuhkan, atau sisip di editor (keputusan pemilik produk 28 Desember 2026).
 
 ---
 
@@ -160,3 +161,11 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 16 | Hanya pembuat, penerima tugas, dan admin yang bisa mengubah atau menghapus tiket (Requirement 3.4 dan 8 diubah). | Siapa pun yang login bisa mengubah tiket orang lain, juga tanpa peran | AST-19, AST-20, AST-21 | Selesai 26 Desember 2026 |
+
+## Keputusan pemilik produk 28 Desember 2026
+
+Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
+
+| Keputusan | Alasan | Status |
+|---|---|---|
+| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. | Membuka dokumen tidak boleh memuat sumber dari luar | Selesai. Tombol unggah gambar di editor belum berfungsi (di luar keputusan ini) |

@@ -556,6 +556,10 @@ class HTMLSanitizerServiceTest extends TestCase {
         yield 'binding' => ['-moz-binding: none', ''];
         yield 'string tak tertutup' => ['color:red; content:"; background:url(x)', 'color:red'];
         yield 'komentar tak tertutup' => ['color:red; /* ; background:url(x)', 'color:red'];
+        foreach (['image-set("x.png" 1x)', '-webkit-image-set("x.png" 1x)', 'image("x.png")', 'cross-fade("a.png", "b.png", 50%)', '-moz-element(#a)', 'src("x.png")', 'ima\67 e-set("x.png" 1x)'] as $value) {
+            yield $value => ['color:red; background-image: ' . $value, 'color:red'];
+        }
+        yield 'shorthand font' => ['font: 12px Arial; font-size: 12px; FONT : bold 1em serif', 'font-size: 12px'];
         yield 'kurung berlebih' => ['a: ); background:url(x)', ''];
         yield 'komentar palsu di string' => ['color:red; background-image: image-set("/*" 1x, url(x.png) 1x, "*/" 2x)', 'color:red'];
         yield 'baris baru di string' => ["content:\"\n; font-family:Arial; x:\"", 'content:" ; font-family:Arial; x:"'];
@@ -572,6 +576,16 @@ class HTMLSanitizerServiceTest extends TestCase {
         ]]]]);
 
         $this->assertSame(['style' => 'color:red', 'fontFamily' => '', 'href' => '', 'src' => 'data:image/png;base64,AAAA', 'textAlign' => ''], $clean['content'][0]['attrs']);
+    }
+
+    public function test_quotation_section_keeps_images_even_without_text(): void {
+        $this->assertSame('<p><img src="/files/1/preview" alt="a"></p>', QuotationSectionContent::clean('<p><img src="/files/1/preview" alt="a" onerror="x()"></p>'));
+    }
+
+    public function test_editor_json_empties_non_string_links(): void {
+        $clean = QuotationSectionContent::sanitizer()->sanitizeEditorJson(['attrs' => ['href' => ['javascript:alert(1)'], 'src' => 1, 'class' => null]]);
+
+        $this->assertSame(['href' => '', 'src' => '', 'class' => null], $clean['attrs']);
     }
 
     /** @return iterable<string, array{string, bool}> */

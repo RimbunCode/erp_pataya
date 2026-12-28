@@ -3,12 +3,13 @@
 namespace App\Services\Core\PrintTemplate;
 
 /**
- * Penyaring isi atribut `style`: semua properti boleh kecuali `font-family`; deklarasi yang memuat `url()`,
+ * Penyaring isi atribut `style`: semua properti boleh kecuali `font-family` dan shorthand `font`; deklarasi yang memuat
+ * `url()`, fungsi pemuat gambar atau sumber lain (`image-set()`, `image()`, `cross-fade()`, `element()`, `src()`),
  * `expression()`, `@import`, atau `-moz-binding` dibuang. Pemeriksaan dilakukan atas bentuk yang sudah dibuang
  * komentarnya dan di-decode escape-nya, jadi penyamaran lewat `\75 rl(` atau komentar tidak lolos.
  */
 final class InlineStyleFilter {
-    private const FORBIDDEN = ['url(', 'expression(', '@import', '-moz-binding'];
+    private const FORBIDDEN = ['url(', 'image-set(', 'image(', 'cross-fade(', 'element(', 'src(', 'expression(', '@import', '-moz-binding'];
 
     public static function filter(string $style): string {
         // Baris baru mentah memutus string CSS di browser; jadikan spasi supaya scanner membaca hal yang sama.
@@ -19,7 +20,7 @@ final class InlineStyleFilter {
             if (! str_contains($plain, ':') || preg_match('/[{}<>]/', $plain)) {
                 continue;
             }
-            if (trim(strstr($plain, ':', true)) === 'font-family') {
+            if (\in_array(trim(strstr($plain, ':', true)), ['font', 'font-family'], true)) {
                 continue;
             }
             // Diperiksa dengan dan tanpa komentar: `/*` di dalam string bukan komentar bagi browser.

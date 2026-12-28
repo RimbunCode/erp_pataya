@@ -164,4 +164,20 @@ class TodoBranchTest extends TestCase {
         }
         $this->assertStringNotContainsString($other->id, (string) $this->asLimited()->withSession(['permissions' => $select])->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model'), ['model' => Todo::class, 'id' => $other->id])->getContent());
     }
+
+    public function test_generic_lookup_without_select_permission_only_returns_the_users_own_tasks(): void {
+        $mine    = $this->todoOn($this->branchA);
+        $theirs  = Todo::factory()->create(['allocated_to_id' => User::factory()->create()->id, 'allocated_to_type' => 'user']);
+        $lookup  = fn (string $route, array $permissions, array $body = []) => (string) $this->asLimited()->withSession(['permissions' => $permissions])
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route($route), ['model' => Todo::class, ...$body])->getContent();
+        $select = [Todo::class => [0 => [['model' => Todo::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]]];
+
+        foreach (['model', 'model.selectData'] as $route) {
+            $this->assertStringContainsString($mine->id, $lookup($route, []), $route);
+            $this->assertStringNotContainsString($theirs->id, $lookup($route, []), $route);
+            $this->assertStringContainsString($theirs->id, $lookup($route, $select), $route);
+        }
+        $this->assertStringNotContainsString($theirs->id, $lookup('model', [], ['id' => $theirs->id]));
+        $this->assertStringContainsString($mine->id, $lookup('model', [], ['id' => $mine->id]));
+    }
 }

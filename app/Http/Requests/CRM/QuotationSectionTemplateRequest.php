@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\CRM;
 
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -16,6 +17,9 @@ class QuotationSectionTemplateRequest extends FormRequest {
 
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
+
+        // `style` profil ini sudah disaring `InlineStyleFilter`.
+        OwnImageGuard::assert('content', $this->input('content'), $this->input('content_json'), checkStyle: false);
 
         $json = $this->input('content_json');
         if (\is_array($json)) {
