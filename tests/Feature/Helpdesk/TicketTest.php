@@ -3,6 +3,10 @@
 namespace Tests\Feature\Helpdesk;
 
 use App\Models\Core\File as FileModel;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
+use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
 use App\Models\Core\Todo;
@@ -599,5 +603,37 @@ class TicketTest extends TestCase {
         $ticket->refresh();
 
         $this->assertSame('Soon To Be Deleted', $ticket->assignTo->name);
+    }
+
+    public function test_editor_image_upload_returns_an_address_that_loads_and_can_be_saved(): void {
+        Storage::fake();
+        config(['app.url' => 'https://erp.test']);
+        $ticket = Ticket::factory()->create();
+        $upload = fn (UploadedFile $file) => $this->authenticatedRequest()->withHeaders(['Accept' => 'application/json'])
+            ->post(route('tickets.addFile', $ticket), ['files' => [$file], 'name' => [$file->getClientOriginalName()], 'isPublic' => ['false']]);
+
+        $url = $upload(UploadedFile::fake()->image('layar.png'))->assertOk()->json('url');
+
+        $this->assertMatchesRegularExpression('~^/files/[0-9a-z]{26}/preview$~i', $url);
+        $this->assertSame(1, Fileable::where('fileable_type', Ticket::class)->where('fileable_id', $ticket->id)->count());
+        $this->authenticatedRequest()->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertTrue(OwnImageGuard::allows($url));
+
+        $upload(UploadedFile::fake()->createWithContent('a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'))->assertUnprocessable();
+        $upload(UploadedFile::fake()->image('besar.png')->size(10241))->assertUnprocessable();
+        $upload(UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'))->assertUnprocessable();
+        $this->authenticatedRequest()->withHeaders(['Accept' => 'application/json'])
+            ->post(route('tickets.addFile', $ticket), ['filesId' => [Fileable::first()->file_id]])->assertUnprocessable();
+        $this->assertSame(1, Fileable::count());
+    }
+
+    public function test_attachment_panel_upload_still_redirects(): void {
+        Storage::fake();
+        $ticket = Ticket::factory()->create();
+
+        $this->authenticatedRequest()->post(route('tickets.addFile', $ticket), [
+            'files' => [UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')], 'name' => ['a'], 'isPublic' => ['false'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, Fileable::count());
     }
 }

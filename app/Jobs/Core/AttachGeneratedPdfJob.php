@@ -55,7 +55,7 @@ class AttachGeneratedPdfJob implements ShouldQueue {
                 return;
             }
 
-            $pdf = $pdfExportService->generate($renderService->renderDocument($document, $template), $template);
+            $pdf = $pdfExportService->generate($renderService->renderDocument($document, $template), $template, $document);
 
             $attachmentService->attach($pdf, $document);
         } catch (Throwable $e) {

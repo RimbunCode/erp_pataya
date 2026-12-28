@@ -126,7 +126,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 1. THE TiptapEditor SHALL memiliki extension untuk upload gambar (Image extension + custom upload handler)
 2. WHEN gambar diupload via editor, THE system SHALL POST ke endpoint upload file
 3. THE uploaded file SHALL disimpan di model `File` dengan polymorphic ke Ticket atau TicketResponse
-4. WHEN gambar berhasil diupload, THE editor SHALL insert gambar inline dengan src = URL file
+4. WHEN gambar berhasil diupload, THE editor SHALL insert gambar inline dengan src = URL file. Endpoint `tickets.addFile` menjawab `{url}` relatif untuk permintaan JSON: hanya gambar PNG, JPG, GIF, atau WebP, maksimal 10 MB, dengan izin yang sama dengan lampiran tiket lain (keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: tombol unggah belum pernah berfungsi).
 5. Gambar pada `content` dan `content_json` SHALL berasal dari alamat aplikasi sendiri (termasuk berkas unggahan); gambar dari luar dan `data:` ditolak dengan galat validasi, juga saat tempel, jatuhkan, atau sisip di editor (keputusan pemilik produk 28 Desember 2026).
 
 ---
@@ -168,4 +168,4 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 
 | Keputusan | Alasan | Status |
 |---|---|---|
-| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. | Membuka dokumen tidak boleh memuat sumber dari luar | Selesai. Tombol unggah gambar di editor belum berfungsi (di luar keputusan ini) |
+| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. | Membuka dokumen tidak boleh memuat sumber dari luar | Selesai |

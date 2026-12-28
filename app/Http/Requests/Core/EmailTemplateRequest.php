@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class EmailTemplateRequest extends BaseFormRequest {
@@ -11,6 +12,12 @@ class EmailTemplateRequest extends BaseFormRequest {
      */
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        OwnImageGuard::assert('body_html', $this->input('body_html'), $this->input('body_json'));
     }
 
     /**

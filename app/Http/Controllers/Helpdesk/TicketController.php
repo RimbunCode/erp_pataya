@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Helpdesk;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Helpdesk\TicketRequest;
 use App\Http\Requests\Helpdesk\TicketResponseRequest;
+use App\Models\Core\File;
+use App\Models\Core\Fileable;
 use App\Models\Helpdesk\Ticket;
 use App\Services\Core\BufferedAttachmentService;
 use App\Services\Core\PermissionChecker;
@@ -35,6 +37,28 @@ class TicketController extends Controller {
     protected function authorizeRecordChange(Model $record): void {
         \assert($record instanceof Ticket);
         abort_unless($record->canBeChangedBy(request()->user(), PermissionChecker::forUser(request())), 403);
+    }
+
+    /**
+     * Unggahan gambar dari editor tiket (permintaan JSON): hanya gambar baru, dibalas alamat relatifnya. Unggahan panel
+     * lampiran tetap lewat `parent`. Izinnya sama dengan lampiran lain (route yang sama).
+     */
+    public function addFile(Request $request, $param) {
+        if (! $request->wantsJson()) {
+            return parent::addFile($request, $param);
+        }
+
+        $ticket = Ticket::findOrFail($param);
+        $request->validate(['files' => ['required', 'array', 'size:1'], 'filesId' => ['prohibited']]);
+        $url = null;
+        DB::transaction(function () use ($request, $ticket, &$url): void {
+            File::uploadFile($request, 'Ticket', function (File $file) use ($ticket, &$url): void {
+                Fileable::create(['fileable_id' => $ticket->id, 'fileable_type' => Ticket::class, 'file_id' => $file->id]);
+                $url = route('files.preview', $file, false);
+            }, imageOnly: true);
+        });
+
+        return response()->json(['url' => $url]);
     }
 
     public function index(Request $request) {

@@ -161,6 +161,8 @@ export default memo(function Comments() {
         setEditingLog(null);
         setOpen(false);
       },
+      // Pesan server (mis. gambar dari luar aplikasi); dialog tetap terbuka.
+      onError: (errors) => gooeyToast.error(Object.values(errors)[0]),
     };
 
     if (editingLog) {

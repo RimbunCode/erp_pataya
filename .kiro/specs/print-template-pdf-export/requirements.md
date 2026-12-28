@@ -107,6 +107,7 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
 5. THE sistem SHALL tetap mengambil ulang data dokumen dan `PrintTemplate`
    dari database berdasarkan ID (bukan mempercayai data selain markup HTML
    dari client) untuk keperluan otorisasi dan penamaan file unduhan.
+6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, dengan izin berkas yang sama dengan pratinjau berkas; tanpa pengguna (job antrean) hanya berkas publik atau lampiran dokumen yang dicetak. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk).
 
 ### Requirement 4: Kompatibilitas dengan environment shared hosting
 

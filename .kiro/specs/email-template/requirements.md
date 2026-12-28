@@ -60,6 +60,7 @@ Di luar scope dokumen ini (menyusul di spec terpisah):
 6. WHEN user memilih sebuah field dari daftar mention di subject, THE system SHALL menyisipkan token Blade yang setara ke dalam string subject.
 7. THE system SHALL menyimpan body dalam dua bentuk: `body_html` (token Blade siap compile) dan `body_json` (struktur TipTap mentah untuk re-edit).
 8. WHEN user membuka kembali EmailTemplate yang sudah ada, THE system SHALL merekonstruksi tampilan editor dari `body_json`, termasuk mention chip yang sudah tersimpan.
+9. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk template email dan dialog kirim email.
 
 ### Requirement 3: Rendering server-side
 

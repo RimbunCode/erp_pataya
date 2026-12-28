@@ -5,7 +5,9 @@ vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => key }),
 }));
 
-vi.mock("@/lib/gooeyToast", () => ({ gooeyToast: { error: vi.fn() } }));
+vi.mock("@/lib/gooeyToast", () => ({
+  gooeyToast: { error: vi.fn(), success: vi.fn() },
+}));
 
 import { gooeyToast } from "@/lib/gooeyToast";
 import TiptapEditor from "./TiptapEditor";
@@ -52,5 +54,52 @@ describe("TiptapEditor", () => {
     );
     expect(container.querySelector("img[src]")).toBeNull();
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it("mengunggah gambar sebagai lampiran dan menyisipkan alamat balasannya", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 200,
+        json: async () => ({ url: "/files/01abc/preview" }),
+      })
+      .mockResolvedValueOnce({
+        status: 422,
+        json: async () => ({ message: "terlalu besar" }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <TiptapEditor
+        value={null}
+        onValueChange={onValueChange}
+        imageUploadUrl="/tickets/1/file"
+      />,
+    );
+    const input = await waitFor(() => {
+      const found = container.querySelector('input[type="file"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    const file = new File(["x"], "layar.png", { type: "image/png" });
+
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe(
+        "/files/01abc/preview",
+      ),
+    );
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("/tickets/1/file");
+    expect(options.headers.Accept).toBe("application/json");
+    expect(options.body.get("files[0]").name).toBe("layar.png");
+    expect(options.body.get("name[0]")).toBe("layar.png");
+    expect(options.body.get("isPublic[0]")).toBe("false");
+
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() =>
+      expect(gooeyToast.error).toHaveBeenCalledWith("terlalu besar"),
+    );
+    vi.unstubAllGlobals();
   });
 });

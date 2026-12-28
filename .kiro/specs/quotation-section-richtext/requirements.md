@@ -130,8 +130,8 @@ garis bawah dapat diatur dengan mudah.
   `element()`, `src()`, `expression()`, `@import`, atau `-moz-binding` SHALL dibuang, di HTML maupun `content_json`
   (keputusan pemilik produk 27 dan 28 Desember 2026, mengganti sebagian keputusan 14). Editor tidak perlu mendukung
   `style` bebas (28 Desember 2026). Gambar dari alamat aplikasi sendiri SHALL dipertahankan; gambar dari luar
-  aplikasi dan `data:` SHALL ditolak dengan galat validasi (28 Desember 2026). Tampil di PDF buatan server belum
-  dijamin (belum diselesaikan). Tautan hanya
+  aplikasi dan `data:` SHALL ditolak dengan galat validasi (28 Desember 2026). Di PDF server, gambar unggahan
+  disisipkan sebagai `data:` (lihat `print-template-pdf-export`). Tautan hanya
   `http`, `https`, `mailto`, `tel`, atau URL relatif.
 - **AC1.3** WHEN form Quotation berada dalam mode `readOnly` (mis. dokumen
   sudah disubmit atau user tidak memiliki izin edit), THEN `TiptapEditor`
@@ -277,4 +277,4 @@ Disetujui pemilik produk.
 | Shorthand `font` ikut dibuang (AC1.2). | Shorthand juga menetapkan jenis huruf | Selesai |
 | `image-set()` dan fungsi pemuat sejenis diblokir (AC1.2). | Isi penawaran tidak boleh memuat sumber luar | Selesai |
 | Editor TipTap tidak perlu mendukung `style` bebas. | Tidak dibutuhkan pengguna editor | Tidak ada perubahan kode |
-| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. Blok teks mempertahankan gambar yang sah. | Sama dengan isian tiket | Selesai untuk simpan dan tampil; gambar di PDF server belum |
+| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. Blok teks mempertahankan gambar yang sah. | Sama dengan isian tiket | Selesai |

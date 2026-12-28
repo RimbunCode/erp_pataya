@@ -180,4 +180,13 @@ class TodoBranchTest extends TestCase {
         $this->assertStringNotContainsString($theirs->id, $lookup('model', [], ['id' => $theirs->id]));
         $this->assertStringContainsString($mine->id, $lookup('model', [], ['id' => $mine->id]));
     }
+
+    public function test_a_todo_with_a_foreign_image_is_rejected_before_anything_is_saved(): void {
+        $count = Todo::count();
+
+        $this->asLimited()->post(route('todos.store'), $this->payload(['description' => '<p><img src="https://luar.test/a.png"></p>']))
+            ->assertSessionHasErrors('description');
+
+        $this->assertSame($count, Todo::count());
+    }
 }

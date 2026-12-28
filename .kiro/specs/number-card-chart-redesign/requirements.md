@@ -31,6 +31,7 @@ Data existing di tabel `widgets` (6 baris dev, `type` tidak cocok pilihan form s
 2. WHEN `source_type=document_type` DAN `function!=count`, THE sistem SHALL mewajibkan `aggregate_function_based_on` terisi (validasi form, sebelum simpan).
 3. THE sistem SHALL menghitung nilai NumberCard lewat SATU query agregat langsung atas seluruh filter yang berlaku — TIDAK boleh berupa agregasi-dari-agregasi (mis. rata-rata dari beberapa rata-rata per periode).
 4. WHEN `model_id` menunjuk model yang sudah tidak ada (`class_exists` false), THE sistem SHALL mengembalikan state kosong, BUKAN error 500.
+5. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi Number Card dan Chart.
 
 ### Requirement 2: Delta persentase NumberCard
 

@@ -84,7 +84,7 @@ class SendEmailWithPdfJob implements ShouldQueue {
                 // ketika diminta eksplisit harus menggagalkan seluruh job.
                 $template  = PrintTemplate::where('model', $this->modelClass)->where('is_default', true)->firstOrFail();
                 $html      = $renderService->renderDocument($document, $template);
-                $pdf       = $pdfExportService->generate($html, $template);
+                $pdf       = $pdfExportService->generate($html, $template, $document);
                 $file      = $attachmentService->attach($pdf, $document);
                 $fileIds[] = $file->id;
             }

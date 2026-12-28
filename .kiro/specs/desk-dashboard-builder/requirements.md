@@ -63,6 +63,7 @@ Riset langsung terhadap ERPNext v16 (instance lokal via Docker) mengonfirmasi po
 10. THE sistem SHALL me-render `link_to` bertipe `url` sebagai atribut `href` murni (tanpa interpolasi HTML/JS tambahan), dan SHALL menandai visual (mis. ikon "external link") untuk membedakannya dari link `menu_item` yang sudah divalidasi lebih ketat sejak seeding.
 11. WHEN pengguna memilih `link_type = menu_item`, THE sistem SHALL menampilkan pemilih dari daftar `MenuItem` yang sudah ada (pola sama seperti picker pada `DeskMenuItemManager.jsx`); WHEN `link_type = url`, THE sistem SHALL menampilkan input teks bebas dengan validasi skema (Requirement 2.9) berjalan di sisi client sebagai bantuan UX dan WAJIB diulang di backend sebagai penegak utama.
 12. THE block `quick_list` SHALL mengizinkan pengguna menentukan `sort_by` (nama kolom, dibatasi pada kolom yang terdaftar di `configColumns` model terkait — pola sama seperti validasi kolom pada `Settings/Widget/Form.jsx`) dan `sort_direction` (`asc`/`desc`), serta `limit` (integer, default 5, maksimum dibatasi angka wajar mis. 20 untuk mencegah query berat).
+13. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk blok teks, label, dan deskripsi.
 
 ### Requirement 3: Kanvas dashboard sebagai editor visual
 

@@ -620,13 +620,15 @@ const TiptapEditor = forwardRef(function TiptapEditor(
   const handleImageUpload = async (file) => {
     if (!imageUploadUrl || !file) return;
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("files[0]", file);
+    formData.append("name[0]", file.name);
+    formData.append("isPublic[0]", "false");
     try {
       const csrfToken =
         document.querySelector('meta[name="csrf-token"]')?.content ?? "";
       const res = await fetch(imageUploadUrl, {
         method: "POST",
-        headers: { "X-CSRF-TOKEN": csrfToken },
+        headers: { "X-CSRF-TOKEN": csrfToken, Accept: "application/json" },
         body: formData,
       });
       const json = await res.json();
@@ -634,7 +636,12 @@ const TiptapEditor = forwardRef(function TiptapEditor(
         editor.chain().focus().setImage({ src: json.url }).run();
         toast.success(t("core.upload_file.image_upload_success"));
       } else {
-        toast.error(t("core.upload_file.image_upload_error"));
+        // Pesan validasi server (tipe, ukuran) ditampilkan apa adanya; galat lain memakai pesan umum.
+        toast.error(
+          res.status === 422 && json.message
+            ? json.message
+            : t("core.upload_file.image_upload_error"),
+        );
       }
     } catch (e) {
       console.error("Image upload failed", e);

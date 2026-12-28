@@ -5,6 +5,7 @@ namespace App\Http\Requests\Core;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
@@ -14,6 +15,12 @@ class ChartRequest extends BaseFormRequest {
 
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        OwnImageGuard::assert('description', $this->input('description.html'), $this->input('description.json'));
     }
 
     /**

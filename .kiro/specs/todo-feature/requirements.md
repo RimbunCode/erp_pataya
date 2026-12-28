@@ -69,6 +69,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 4. THE sistem SHALL menyediakan form untuk membuat ToDo standalone (tanpa dokumen reference) berisi assignee, deskripsi, priority, status, tanggal, dan due date. Kolom `reference_type`/`reference_id` pada basis data SHALL bersifat nullable untuk mendukung ini.
 5. THE sistem SHALL menyediakan halaman detail/edit ToDo yang menampilkan link ke dokumen reference-nya (jika ada).
 6. THE sistem SHALL mengizinkan pengguna menghapus record ToDo (soft-delete).
+7. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi ToDo di semua jalur simpan.
 
 ### Requirement 5: Notifikasi assignment
 

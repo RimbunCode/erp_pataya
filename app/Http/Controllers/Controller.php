@@ -502,7 +502,7 @@ abstract class Controller {
         ];
 
         $html     = app(PrintTemplateRenderService::class)->renderDocument($data, $printTemplate, $this->hideRestrictedColumns(...));
-        $pdf      = app(PdfExportService::class)->generate($html, $printTemplate);
+        $pdf      = app(PdfExportService::class)->generate($html, $printTemplate, $data);
         $filename = Str::slug(__($docInfo['doc_name']) . '-' . $data->id);
 
         try {
