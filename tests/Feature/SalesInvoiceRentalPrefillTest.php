@@ -38,6 +38,10 @@ class SalesInvoiceRentalPrefillTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
+        // Kolom `status` dibuat saat izin model diinisialisasi, bukan oleh migrasi.
+        if (! Schema::hasColumn('delivery_notes', 'status')) {
+            Schema::table('delivery_notes', fn ($t) => $t->json('status')->nullable());
+        }
     }
 
     private function makeSalesOrder(bool $isRent, float $price = 3_000_000): SalesOrder {

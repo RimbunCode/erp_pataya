@@ -9,6 +9,7 @@ use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -228,6 +229,7 @@ class RentalDurationService {
     public function calculateDuration(SalesOrderItem $item, ?Carbon $cutoffDate = null, ?Carbon $from = null): array {
         $deliveryItems = $item->deliveryNoteItems()
             ->whereNull('return_against_item_id')
+            ->whereHas('deliveryNote', $this->effectiveDeliveryNotes(...))
             ->with('deliveryNote')
             ->get();
 
@@ -248,6 +250,7 @@ class RentalDurationService {
                 $shippedDate = $from;
             }
             $returnItems = DeliveryNoteItem::where('return_against_item_id', $deliveryItem->id)
+                ->whereHas('deliveryNote', $this->effectiveDeliveryNotes(...))
                 ->with('deliveryNote')
                 ->get();
 
@@ -312,6 +315,18 @@ class RentalDurationService {
             'segments' => $segments,
             'status'   => $status,
         ];
+    }
+
+    /**
+     * Hanya Delivery Note yang sudah disetujui dan tidak dibatalkan yang dihitung, untuk kirim maupun retur (keputusan
+     * pemilik produk 28 Desember 2026). Data lama tanpa status tetap dihitung.
+     */
+    private function effectiveDeliveryNotes(EloquentBuilder $query): void {
+        $query->where(fn (EloquentBuilder $inner) => $inner->whereNull('status')->orWhere(function (EloquentBuilder $approved): void {
+            foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+                $approved->whereJsonDoesntContain('status', $inactive->value);
+            }
+        }));
     }
 
     public function diffInDaysInclusive(Carbon $start, Carbon $end): int {
