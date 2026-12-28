@@ -97,6 +97,25 @@ class DeskSeederTest extends TestCase {
         $this->assertSame($firstMenuItemCount, MenuItem::count());
     }
 
+    public function test_quotation_menu_is_on_sales_desk_for_new_and_seeded_databases(): void {
+        (new DeskSeeder)->run();
+        $migration = require database_path('migrations/2026_12_27_100010_add_quotation_menu_to_sales_desk.php');
+        $assert    = function (): void {
+            $menu = MenuItem::where('route_name', 'quotations.*')->sole();
+            $this->assertSame(['sales'], $menu->desks()->pluck('domain')->map(fn ($d) => $d->value)->all());
+        };
+        $assert();
+
+        MenuItem::where('route_name', 'quotations.*')->forceDelete();
+        $migration->up();
+        $migration->up();
+        $assert();
+
+        MenuItem::where('route_name', 'quotations.*')->sole()->delete();
+        $migration->up();
+        $this->assertSame(0, MenuItem::where('route_name', 'quotations.*')->count());
+    }
+
     public function test_item_menu_is_assigned_to_both_sales_and_inventory_desk(): void {
         (new DeskSeeder)->run();
 

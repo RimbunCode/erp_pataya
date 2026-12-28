@@ -7,8 +7,12 @@ use App\Models\Core\Chart;
 use App\Models\Core\Desk;
 use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
+use App\Models\Sales\SalesOrder;
+use App\Services\Core\FilterEvaluator;
+use Database\Factories\Sales\SalesOrderFactory;
 use Database\Seeders\DeskSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -86,6 +90,42 @@ class DeskSeederDashboardTest extends TestCase {
         foreach ($groupByCharts as $chart) {
             $this->assertNotEmpty($chart->group_by_based_on, "Chart '{$chart->chart_name}' group_by tanpa group_by_based_on.");
             $this->assertNotEmpty($chart->group_by_type, "Chart '{$chart->chart_name}' group_by tanpa group_by_type.");
+        }
+    }
+
+    public function test_month_cards_skip_draft_and_canceled_documents(): void {
+        SalesOrder::initPermissions();
+        (new DeskSeeder)->run();
+        $card = NumberCard::where('label', 'Total SO Bulan Ini')->sole();
+        foreach ([['draft'], ['canceled'], ['need_approval'], ['rejected'], ['to_deliver', 'to_bill'], null] as $status) {
+            $order = SalesOrderFactory::new()->create(['date' => now()]);
+            DB::table('sales_orders')->where('id', $order->id)->update(['status' => $status === null ? null : json_encode($status)]);
+        }
+        $query = SalesOrder::query();
+        (new FilterEvaluator(collect(SalesOrder::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
+        $this->assertSame(2, $query->count());
+
+        // Database yang sudah di-seed: kartu lama hanya berkondisi bulan.
+        $filters = $card->filters;
+        unset($filters['root']['c']['f1']);
+        $card->update(['filters' => $filters]);
+        $migration = require database_path('migrations/2026_12_27_100030_exclude_draft_and_canceled_from_month_cards.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame(['f0', 'f1'], array_keys($card->fresh()->filters['root']['c']));
+    }
+
+    public function test_every_seeded_month_card_constrains_status(): void {
+        (new DeskSeeder)->run();
+
+        foreach (['Total SO', 'Total PO', 'Value Adjustment', 'Work Order', 'Sales Invoice', 'Purchase Invoice'] as $label) {
+            $card  = NumberCard::where('label', "{$label} Bulan Ini")->sole();
+            $query = $card->model_class::query();
+            (new FilterEvaluator(collect($card->model_class::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
+
+            $this->assertContains('canceled', $query->getBindings(), $label);
+            $this->assertContains('rejected', $query->getBindings(), $label);
+            $this->assertStringContainsString('status', $query->toSql(), $label);
         }
     }
 

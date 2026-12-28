@@ -24,12 +24,14 @@ use App\Traits\Submitable;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -217,29 +219,28 @@ class Asset extends Model {
     }
 
     /**
-     * Penyewa aktif Asset ini (spec asset-service-billing) — AssetMovementItem
-     * purpose RENT_OUT paling baru yang BELUM ada pasangan RETURN_FROM_RENT
-     * sesudahnya. Null kalau Asset tidak sedang disewa.
+     * Penyewa aktif Asset ini (spec asset-service-billing): satu baris RENT_OUT terbaru per pelanggan yang
+     * jumlah sewanya belum seluruhnya kembali. Aset berjumlah banyak bisa disewa beberapa pelanggan sekaligus.
+     *
+     * @return SupportCollection<int, AssetMovementItem> terbaru lebih dulu
      */
-    public function activeRenter(): ?AssetMovementItem {
-        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at — dua
-        // AssetMovement bisa tercipta dalam detik yang sama (timestamp() presisi
-        // detik), created_at tidak cukup membedakan urutan sebenarnya.
-        $lastRentOut = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RENT_OUT))
-            ->latest('id')
-            ->first();
+    public function activeRenters(): SupportCollection {
+        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at yang presisinya detik.
+        return $this->assetMovementItems()
+            ->whereHas('assetMovement', fn ($q) => $q->whereNull('canceled_at')->whereIn('purpose', [AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT]))
+            ->with(['assetMovement', 'customer', 'customerBranch'])
+            ->orderByDesc('id')
+            ->get()
+            // Per pelanggan, bukan per cabangnya: cabang pada DN retur boleh berbeda dari cabang saat kirim.
+            ->groupBy(fn (AssetMovementItem $item) => (string) $item->customer_id)
+            ->map(function (Collection $items) {
+                $out = $items->sum(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT ? (float) $item->quantity : -(float) $item->quantity);
 
-        if (! $lastRentOut) {
-            return null;
-        }
-
-        $hasReturn = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RETURN_FROM_RENT))
-            ->where('id', '>', $lastRentOut->id)
-            ->exists();
-
-        return $hasReturn ? null : $lastRentOut;
+                return $out > 0.000001 ? $items->first(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT) : null;
+            })
+            ->filter()
+            ->sortByDesc('id')
+            ->values();
     }
 
     /**
@@ -309,6 +310,19 @@ class Asset extends Model {
         return (float) $this->total_asset_cost - $this->accumulatedDepreciation();
     }
 
+    /**
+     * Keadaan aset yang diubah Asset Movement: lokasi, pemegang, dan status `issued`.
+     *
+     * @return array{location_id: string|null, custodian_id: string|null, issued: bool}
+     */
+    public function movementState(): array {
+        return [
+            'location_id'  => $this->asset_location_id,
+            'custodian_id' => $this->custodian_id,
+            'issued'       => \in_array(FormStatus::ISSUED, $this->status ?? [], true),
+        ];
+    }
+
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
 
     public function canCancel(): bool {
@@ -356,7 +370,7 @@ class Asset extends Model {
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
-            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id');
+            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id', 'gain_loss_disposal_account_id');
         }
 
         DB::transaction(function () use ($disposalDay) {
@@ -400,21 +414,24 @@ class Asset extends Model {
     }
 
     /**
-     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted` mencapai seluruh qty aset.
+     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`.
      * Baris yang dibatalkan/retur berstatus `skipped` sehingga tidak dihitung.
      */
-    public function hasFullyPostedDisposal(): bool {
+    public function postedDisposalQuantity(): float {
         $postedLineIds = GlPostingStatus::query()
             ->where('referenceable_type', SalesInvoiceItem::class)
             ->where('status', FormStatus::POSTED->value)
             ->select('referenceable_id');
 
-        $postedQuantity = (float) SalesInvoiceItem::query()
+        return (float) SalesInvoiceItem::query()
             ->where('asset_id', $this->getKey())
             ->whereIn('id', $postedLineIds)
             ->sum('quantity');
+    }
 
-        return (float) $this->asset_quantity > 0 && round($postedQuantity, 6) >= round((float) $this->asset_quantity, 6);
+    /** Qty pada jurnal pelepasan yang sudah `posted` mencapai seluruh qty aset. */
+    public function hasFullyPostedDisposal(): bool {
+        return (float) $this->asset_quantity > 0 && round($this->postedDisposalQuantity(), 6) >= round((float) $this->asset_quantity, 6);
     }
 
     public function sell(): void {

@@ -9,6 +9,8 @@ use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
+use App\Models\Finances\JournalVoucher;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\Tax;
 use App\Models\Finances\TaxRuleVersion;
 use App\Models\User\User;
@@ -22,6 +24,7 @@ use App\Services\Finances\Tax\TaxRuleVersionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
@@ -54,6 +57,9 @@ class JournalControllerTest extends TestCase {
             $this->branch->id,
             'Penjualan tunai',
         ));
+        // Halaman Jurnal hanya membalik Journal Voucher; jurnal milik dokumen lain dibatalkan lewat dokumennya.
+        Journal::query()->toBase()->where('id', $this->journal->id)->update(['source_type' => (new JournalVoucher)->getMorphClass()]);
+        $this->journal->refresh();
     }
 
     /**
@@ -273,6 +279,18 @@ class JournalControllerTest extends TestCase {
         $this->assertSame('test:journal:default:reversal', $reversal->posting_key);
         $this->assertSame('150000.5000', $reversal->total_debit);
         $this->assertFalse($reversal->legacy_origin);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 7. */
+    public function test_a_journal_that_comes_from_a_document_cannot_be_reversed_from_the_journal_page(): void {
+        foreach ([[SalesInvoice::class, false], [JournalVoucher::class, true]] as [$source, $allowed]) {
+            Journal::query()->toBase()->where('id', $this->journal->id)->update(['source_type' => $source, 'source_id' => (string) Str::ulid()]);
+
+            $this->actingWith(['select', 'read', 'reverse'])->get(route('journals.show', $this->journal))
+                ->assertInertia(fn ($page) => $page->where('canReverse', $allowed));
+            $response = $this->actingWith(['select', 'read', 'reverse'])->post(route('journals.reverse', $this->journal), ['reason' => 'x']);
+            $allowed ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors(['reverse' => __('finances/journal.errors.owned_by_document', [], 'en')]);
+        }
     }
 
     public function test_reverse_twice_returns_validation_error_not_server_error(): void {

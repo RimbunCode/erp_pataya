@@ -151,6 +151,8 @@ class QuotationController extends Controller {
                 return $quotation;
             },
             'sectionTemplates' => $this->sectionTemplates(),
+            // Hanya peringatan pada dialog pengajuan (keputusan 13, 26 Desember 2026); submit tidak ditolak.
+            'isExpired' => fn () => $quotation->isExpired(),
         ]);
     }
 

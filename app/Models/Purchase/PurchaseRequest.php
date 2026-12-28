@@ -143,7 +143,7 @@ class PurchaseRequest extends Model {
     }
 
     public function items() {
-        return $this->hasMany(PurchaseRequestItem::class)->with(['item', 'unit']);
+        return $this->hasMany(PurchaseRequestItem::class)->with(['item', 'unit'])->orderBy('purchase_request_items.position')->orderBy('purchase_request_items.id');
     }
 
     public function canCancel(): bool {

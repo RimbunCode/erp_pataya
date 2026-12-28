@@ -82,6 +82,9 @@ return [
         'section_content' => 'Isi Blok',
         'created_at'      => 'Dibuat pada',
     ],
+    'messages' => [
+        'expired_warning' => 'Masa berlaku Quotation ini sudah lewat. Anda tetap bisa mengajukannya.',
+    ],
     'actions' => [
         'create_sales_order' => 'Buat Sales Order',
     ],

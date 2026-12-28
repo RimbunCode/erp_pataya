@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Asset;
 
-use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Asset\AssetServiceActivityRequest;
 use App\Http\Requests\Asset\AssetServiceRequest;
@@ -14,6 +13,7 @@ use App\Models\Inventory\Stock;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Core\BufferedAttachmentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use LogicException;
 
@@ -68,7 +68,10 @@ class AssetServiceController extends Controller {
                     // Requirement 6, spec asset-service-billing: dihitung sekali
                     // di sini (bukan Asset::$appends generik) supaya tidak
                     // membebani setiap query/listing Asset lain.
-                    'has_active_renter' => (bool) $assetService->resolvedAsset()?->activeRenter(),
+                    'active_renters' => ($assetService->resolvedAsset()?->activeRenters() ?? collect())->map(fn ($renter) => [
+                        'id'   => $renter->id,
+                        'name' => implode(' - ', array_filter([$renter->customer?->name, $renter->customerBranch?->name])),
+                    ])->values(),
                     // Requirement 5, spec asset-service-progress-workflow:
                     // gate visibilitas tombol "Mulai pekerjaan" di FE -- UX
                     // saja, startWork() TETAP validasi ulang server-side.
@@ -102,8 +105,9 @@ class AssetServiceController extends Controller {
      * Requirement 6, spec asset-service-billing: tandai servis ditagih ke
      * penyewa aktif Asset (bukan pemilik) — snapshot customer/customer_branch.
      */
-    public function billToRenter(AssetService $assetService) {
-        $assetService->billToRenter();
+    public function billToRenter(Request $request, AssetService $assetService) {
+        $data = $request->validate(['renter_id' => ['nullable', 'string']]);
+        $assetService->billToRenter($data['renter_id'] ?? null);
 
         return back();
     }
@@ -147,16 +151,10 @@ class AssetServiceController extends Controller {
     public function storeActivity(AssetServiceActivityRequest $request, AssetService $assetService) {
         $this->assertApproved($assetService);
 
-        // Requirement 9 AC9: activity tidak bisa ditambah lagi setelah
-        // AssetService mencapai COMPLETED (CREATE saja -- updateActivity()
-        // SENGAJA tidak kena guard ini, lihat requirements.md Req 9 AC9
-        // catatan cakupan).
-        if (in_array(FormStatus::COMPLETED, $assetService->status ?? [], true)) {
-            throw new LogicException(__('asset/service.activity_locked_after_completed'));
-        }
-
-        $activity = $assetService->activities()->create($request->validated());
-        BufferedAttachmentService::attach($activity, $request);
+        DB::transaction(function () use ($request, $assetService) {
+            $activity = $this->assetServiceService->saveActivity($assetService, $request->validated());
+            BufferedAttachmentService::attach($activity, $request);
+        });
 
         return back();
     }
@@ -164,7 +162,7 @@ class AssetServiceController extends Controller {
     public function updateActivity(AssetServiceActivityRequest $request, AssetServiceActivity $activity) {
         $this->assertApproved($activity->assetService);
 
-        $activity->update($request->validated());
+        $this->assetServiceService->saveActivity($activity->assetService, $request->validated(), $activity);
 
         return back();
     }
@@ -172,13 +170,13 @@ class AssetServiceController extends Controller {
     public function addActivityFile(Request $request, AssetServiceActivity $activity) {
         $this->assertApproved($activity->assetService);
 
-        File::uploadFile($request, 'AssetServiceActivity', function ($file) use ($activity) {
+        $this->assetServiceService->whileActivitiesEditable($activity->assetService, fn () => File::uploadFile($request, 'AssetServiceActivity', function ($file) use ($activity) {
             Fileable::firstOrCreate([
                 'fileable_id'   => $activity->id,
                 'fileable_type' => AssetServiceActivity::class,
                 'file_id'       => $file->id,
             ]);
-        });
+        }));
 
         return back();
     }
@@ -186,10 +184,10 @@ class AssetServiceController extends Controller {
     public function removeActivityFile(Request $request, AssetServiceActivity $activity, File $file) {
         $this->assertApproved($activity->assetService);
 
-        Fileable::where('fileable_id', $activity->id)
+        $this->assetServiceService->whileActivitiesEditable($activity->assetService, fn () => Fileable::where('fileable_id', $activity->id)
             ->where('fileable_type', AssetServiceActivity::class)
             ->where('file_id', $file->id)
-            ->delete();
+            ->delete());
 
         return back();
     }

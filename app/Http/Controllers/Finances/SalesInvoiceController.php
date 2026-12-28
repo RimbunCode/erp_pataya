@@ -107,14 +107,26 @@ class SalesInvoiceController extends Controller {
                                     ];
 
                                     if ($so->is_rent) {
-                                        $duration  = $rentalDurationService->calculateDuration($item, $rentalCutoffDate);
-                                        $totalDays = collect($duration['segments'])->sum('duration_days');
+                                        // Periode kosong paling awal; cut-off bawaan = hari ini, sama dengan yang disimpan di
+                                        // `rental_billed_until` dan diperiksa saat submit (keputusan 26 dan 27 Desember 2026).
+                                        $period   = $rentalDurationService->nextUnbilledPeriod($item, $rentalCutoffDate ?? $rentalDurationService->today());
+                                        $segments = collect($period['duration']['segments']);
+                                        $day      = fn ($date) => $date === null ? null : Carbon::parse($date)->toDateString();
 
-                                        $itemData['price']                = $rentalDurationService->calculateAmount($item->price, $totalDays);
-                                        $itemData['rental_duration_days'] = $totalDays;
-                                        $itemData['rental_shipped_date']  = collect($duration['segments'])->first()['start_date'] ?? null;
+                                        $itemData['price']                = $item->price * $rentalDurationService->billingFactor($item, $segments->all());
+                                        $itemData['rental_duration_days'] = $period['days'];
+                                        $itemData['rental_shipped_date']  = $segments->first()['start_date'] ?? null;
                                         $itemData['rental_monthly_rate']  = $item->price;
-                                        $itemData['rental_status']        = $duration['status'];
+                                        $itemData['rental_status']        = $period['duration']['status'];
+                                        $itemData['rental_billed_until']  = $period['until']->toDateString();
+                                        $itemData['rental_billed_from']   = $day($period['from'] ?? $segments->min('start_date'));
+                                        // Untuk hitung ulang di form saat cut-off diubah, sama dengan server.
+                                        $itemData['rental_period_end'] = $day($period['end']);
+                                        $itemData['rental_segments']   = $segments->map(fn (array $segment) => [
+                                            'quantity' => $rentalDurationService->segmentQuantity($item, $segment),
+                                            'start'    => $day($segment['start_date']),
+                                            'end'      => $day($segment['returned_date']),
+                                        ])->all();
                                     }
 
                                     return $itemData;

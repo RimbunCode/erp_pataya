@@ -128,4 +128,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 40 | Quotation mendapat menu di desk Sales. | Tidak ada di desk mana pun | UIX-14 | Kode belum diubah |
+| 40 | Quotation mendapat menu di desk Sales. | Tidak ada di desk mana pun | UIX-14 | Sudah diterapkan 27 Desember 2026 |

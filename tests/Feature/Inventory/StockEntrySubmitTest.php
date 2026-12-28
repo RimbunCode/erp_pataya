@@ -377,4 +377,63 @@ class StockEntrySubmitTest extends TestCase {
         $this->assertEquals(0.0, $stock->fresh()->reserved_quantity, 'Penolakan wajib membatalkan seluruh cadangan.');
         $this->assertEquals(5.0, $stock->fresh()->quantity);
     }
+
+    /** Keputusan 27 Desember 2026: kekurangan antrean FIFO tidak boleh lolos tanpa jejak saat approve. */
+    public function test_approval_is_rejected_when_the_fifo_queue_cannot_cover_the_issue(): void {
+        $branch    = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
+        $warehouse = Warehouse::create(['branch_id' => $branch->id, 'name' => 'Gudang Keluar', 'code' => 'WH-OUT']);
+        $unit      = Unit::create(['code' => 'PCS', 'name' => 'Piece']);
+        $item      = Item::create(['code' => 'ITEM-ISS', 'name' => 'Item Issue', 'default_unit_id' => $unit->id, 'type' => 'inventory']);
+
+        $itemVariant = ItemVariant::create([
+            'item_id'         => $item->id,
+            'code'            => 'ITEM-ISS-VAR',
+            'item_code'       => 'ITEM-ISS',
+            'item_name'       => 'Item Issue',
+            'type'            => 'inventory',
+            'default_unit_id' => $unit->id,
+        ]);
+        $itemUnit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'is_default' => true]);
+
+        $stock = Stock::create([
+            'item_variant_id'   => $itemVariant->id,
+            'warehouse_id'      => $warehouse->id,
+            'item_unit_id'      => $itemUnit->id,
+            'quantity'          => 5,
+            'conversion_factor' => 1,
+            'stock_queue'       => [['rate' => 1000, 'quantity' => 1, 'is_valuated' => true]],
+        ]);
+
+        $stockAccountId      = $this->makeAccountId('asset', 'stock');
+        $differenceAccountId = $this->makeAccountId('expense', 'stock_adjustment');
+
+        Auth::login($this->makeUser());
+        $this->enableEnginePosting(['stock' => $stockAccountId, 'stock_adjustment' => $differenceAccountId]);
+
+        $stockEntry = StockEntry::create([
+            'code'                  => 'SE-ISS-1',
+            'date'                  => now(),
+            'type'                  => 'item_issue',
+            'status'                => [FormStatus::DRAFT],
+            'branch_id'             => $branch->id,
+            'difference_account_id' => $differenceAccountId,
+        ]);
+        $stockEntry->items()->create([
+            'item_id'             => $itemVariant->id,
+            'source_warehouse_id' => $warehouse->id,
+            'quantity'            => 2,
+            'item_unit_id'        => $itemUnit->id,
+            'conversion_factor'   => 1,
+            'basic_rate'          => 1000,
+        ]);
+
+        try {
+            app(StockEntryService::class)->onApproved($stockEntry->fresh());
+            $this->fail('Antrean FIFO hanya 1, permintaan 2; approve wajib ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('1', collect($e->errors()['items'] ?? [])->implode(' '));
+        }
+
+        $this->assertEquals(5.0, $stock->fresh()->quantity);
+    }
 }

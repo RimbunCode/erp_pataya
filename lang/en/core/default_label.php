@@ -121,6 +121,7 @@ return [
     'purchase_settings'                                 => 'Purchase Settings',
     'purchases'                                         => 'Purchases',
     'quotation'                                         => 'Quotation',
+    'quotations'                                        => 'Quotations',
     'receivable_aging'                                  => 'Receivable Aging',
     'reports'                                           => 'Reports',
     'ringkasan_asset'                                   => 'Asset Overview',

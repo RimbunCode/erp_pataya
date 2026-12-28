@@ -29,10 +29,14 @@ export default function Form() {
   // Requirement 8: hasPassedApproval() (BUKAN cek literal "approved").
   const approved = hasPassedApproval(data?.status);
   // Requirement 6, spec asset-service-billing: checkbox hanya tersedia kalau
-  // Asset terkait sedang berstatus rental (backend expose via has_active_renter,
+  // Asset terkait sedang berstatus rental (backend expose via active_renters,
   // dihitung controller saat show — TIDAK di Asset::$appends, supaya tidak
   // menambah query di setiap listing Asset).
-  const canBillToRenter = approved && data?.has_active_renter;
+  const renters = data?.active_renters ?? [];
+  const canBillToRenter = approved && renters.length > 0;
+  // Lebih dari satu penyewa: pengguna memilih siapa yang ditagih.
+  const chooseRenter =
+    canBillToRenter && renters.length > 1 && !data?.bill_to_renter;
 
   const consumedItemColumns = useMemo(
     () => [
@@ -210,7 +214,24 @@ export default function Form() {
           />
         </FormInput>
 
-        {canBillToRenter && (
+        {chooseRenter && (
+          <FormInput
+            name="renter"
+            label={t("asset.service.columns.bill_to_renter")}
+          >
+            <Select
+              aria-label={t("asset.service.columns.bill_to_renter")}
+              options={renters.map((r) => ({ value: r.id, label: r.name }))}
+              onValueChange={(renterId) => {
+                if (!renterId) return;
+                router.post(route("assetServices.billToRenter", data.id), {
+                  renter_id: renterId,
+                });
+              }}
+            />
+          </FormInput>
+        )}
+        {canBillToRenter && !chooseRenter && (
           <FormCheckbox
             checked={data?.bill_to_renter ?? false}
             disabled={data?.bill_to_renter}

@@ -133,7 +133,7 @@ class ReportCatalogDisplayTest extends TestCase {
     #[Test]
     public function jenis_servis_dan_status_aktivitas_tampil_diterjemahkan(): void {
         $this->prepare();
-        $service = AssetServiceFactory::new()->create(['type' => 'repair']);
+        $service = AssetServiceFactory::new()->inProgress()->create(['type' => 'repair']);
         $this->reportInsertRow('asset_service_activities', [
             'id'               => (string) Str::ulid(),
             'asset_service_id' => $service->id,

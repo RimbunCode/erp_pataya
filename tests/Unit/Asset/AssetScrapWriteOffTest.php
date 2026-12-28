@@ -57,6 +57,7 @@ class AssetScrapWriteOffTest extends TestCase {
             'branch_id'                           => $asset->branch()->id,
             'fixed_asset_account_id'              => $this->account(),
             'accumulated_depreciation_account_id' => $this->account(),
+            'gain_loss_disposal_account_id'       => $this->account(),
         ]);
 
         $asset->scrap();

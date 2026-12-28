@@ -10,8 +10,11 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\Branch;
+use App\Models\Core\File;
+use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
@@ -20,8 +23,12 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
+use App\Services\Asset\AssetServiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
@@ -267,5 +274,86 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->assertCount(1, $data, 'item non-stock TIDAK boleh muncul');
         $this->assertSame($stockVariant->id, $data[0]['item_variant_id']);
         $this->assertEqualsWithDelta(7.0, (float) $data[0]['ready_quantity'], 0.001);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026, no. 19 dan 37. */
+    public function test_a_completed_activity_completes_the_service_and_locks_its_activities(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_CONFIRMATION]]);
+        $send    = fn (string $method, string $uri, array $data) => $this->actingAs($user)->withSession($this->permissions())->json($method, $uri, $data);
+
+        $send('POST', route('assetServices.activities.store', $service), ['status' => 'completed', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Selesai'])->assertRedirect();
+
+        $this->assertNotNull($service->fresh()->completion_date);
+        $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
+
+        $activity = $service->activities()->sole();
+        $send('PUT', route('assetServices.activities.update', $activity), ['status' => 'in_progress', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Buka lagi'])->assertServerError();
+
+        $this->assertSame([FormStatus::COMPLETED], $service->fresh()->status);
+        $this->assertSame('Selesai', $activity->fresh()->description);
+    }
+
+    /** Keputusan 37: `completed` pada aktivitas yang bukan paling akhir gagal pada pemeriksaan dan tidak mengubah apa pun. */
+    public function test_completing_through_an_older_activity_is_rejected_and_rolled_back(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'status' => [FormStatus::NEED_CONFIRMATION]]);
+        $older   = $service->activities()->create(['status' => FormStatus::IN_PROGRESS, 'action_date' => now()->subDays(2), 'pic_id' => $user->id, 'description' => 'Lama']);
+        $service->activities()->create(['status' => FormStatus::WAITING, 'action_date' => now()->subDay(), 'pic_id' => $user->id, 'description' => 'Baru']);
+
+        $data = ['status' => 'completed', 'action_date' => now()->subDays(2)->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Beres'];
+        $this->actingAs($user)->withSession($this->permissions())
+            ->json('PUT', route('assetServices.activities.update', $older), $data)
+            ->assertUnprocessable();
+
+        // Tanpa validasi request, pemeriksaan complete() tetap menolak dan menggulung perubahan aktivitasnya.
+        try {
+            app(AssetServiceService::class)->saveActivity($service->fresh(), $data, $older->fresh());
+            $this->fail('Harus ditolak.');
+        } catch (LogicException) {
+        }
+
+        $this->assertSame(FormStatus::IN_PROGRESS, $older->fresh()->status);
+        $this->assertSame([FormStatus::WAITING], $service->fresh()->status);
+        $this->assertNull($service->fresh()->completion_date);
+        $this->assertSame([FormStatus::OUT_OF_ORDER], $asset->fresh()->status);
+    }
+
+    /** Keputusan pemilik produk 26 Desember 2026: lampiran aktivitas servis selesai terkunci, lewat rute mana pun. */
+    public function test_attachments_of_a_completed_service_cannot_change(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $service  = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'status' => [FormStatus::COMPLETED]]);
+        $activity = AssetServiceActivity::withoutEvents(fn () => AssetServiceActivity::factory()->create(['asset_service_id' => $service->id]));
+        // Kolom infra File ditambah lewat command init di produksi, bukan migration.
+        Schema::table('files', function ($table) {
+            foreach (['user_id', 'parent_id'] as $column) {
+                $table->ulid($column)->nullable();
+            }
+            foreach (['lft', 'rgt', 'depth'] as $column) {
+                $table->unsignedBigInteger($column)->nullable();
+            }
+            $table->boolean('is_example')->default(false);
+        });
+        $folder = File::create(['name' => 'AssetServiceActivity', 'mime_type' => 'folder']);
+        $file   = File::create(['name' => 'bukti', 'mime_type' => 'text/plain', 'path' => 'files/bukti', 'extension' => 'txt', 'parent_id' => $folder->id]);
+        Fileable::create(['fileable_id' => $activity->id, 'fileable_type' => AssetServiceActivity::class, 'file_id' => $file->id]);
+        $send = fn (string $method, string $uri, array $data = []) => $this->actingAs($user)->withSession($this->permissions())->json($method, $uri, $data);
+
+        $send('POST', route('assetServices.activities.addFile', $activity), ['filesId' => [$file->id]])->assertServerError();
+        $send('DELETE', route('assetServices.activities.removeFile', [$activity, $file]))->assertServerError();
+        foreach ([$file, $folder] as $target) {
+            try {
+                $target->fresh()->delete();
+                $this->fail('Harus ditolak.');
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame(1, $activity->files()->count());
     }
 }

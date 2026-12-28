@@ -53,8 +53,8 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 
 #### Acceptance Criteria
 
-1. THE sistem SHALL menyediakan method (mis. `Asset::activeRenter()`) yang mengembalikan `AssetMovementItem` purpose `RENT_OUT` PALING BARU untuk Asset tersebut YANG BELUM ADA `AssetMovementItem` purpose `RETURN_FROM_RENT` sesudahnya.
-2. IF Asset tidak sedang disewa (tidak ada `RENT_OUT` tanpa `RETURN_FROM_RENT` pasangannya), THEN method ini SHALL mengembalikan null.
+1. THE sistem SHALL menyediakan `Asset::activeRenters()` yang mengembalikan satu `AssetMovementItem` purpose `RENT_OUT` terbaru untuk tiap pelanggan yang jumlah `RENT_OUT`-nya melebihi jumlah `RETURN_FROM_RENT`-nya (perpindahan yang dibatalkan diabaikan), terbaru lebih dulu (diubah 26 Desember 2026, keputusan 25).
+2. IF Asset tidak sedang disewa, THEN method ini SHALL mengembalikan koleksi kosong.
 3. THE resolusi ini SHALL query ke tabel `asset_movement_items`/`asset_movements`, BUKAN ke `DeliveryNoteItemAsset` atau tabel Sales manapun.
 
 ### Bagian B — Billing AssetService ke penyewa
@@ -88,8 +88,8 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 #### Acceptance Criteria
 
 1. THE AssetService SHALL memiliki field boolean baru `bill_to_renter` (default false).
-2. THE opsi `bill_to_renter` SHALL HANYA muncul/bisa diaktifkan di FE JIKA `resolvedAsset()` sedang berstatus rental (`Asset::activeRenter()` — Requirement 3 — mengembalikan hasil non-null).
-3. WHEN `bill_to_renter` diaktifkan (dicentang), THE sistem SHALL mengambil snapshot `Asset::activeRenter()` SAAT ITU JUGA dan menyimpannya sebagai kolom baru `customer_id`/`customer_branch_id` di AssetService (FK ke Customer/Branch — data master, BUKAN dokumen transaksi Sales, sehingga tidak melanggar batasan domain-independen di Requirement 8).
+2. THE opsi `bill_to_renter` SHALL HANYA muncul/bisa diaktifkan di FE JIKA `resolvedAsset()` sedang berstatus rental (`Asset::activeRenters()` — Requirement 3 — tidak kosong).
+3. WHEN `bill_to_renter` diaktifkan (dicentang), THE sistem SHALL mengambil snapshot penyewa aktif SAAT ITU JUGA dan menyimpannya sebagai kolom baru `customer_id`/`customer_branch_id` di AssetService (FK ke Customer/Branch — data master, BUKAN dokumen transaksi Sales, sehingga tidak melanggar batasan domain-independen di Requirement 8). Bila penyewa aktif (pelanggan dan cabang) lebih dari satu, pengguna SHALL memilih pelanggan yang ditagih dan server menolak tanpa pilihan yang sah (diubah 26 Desember 2026, keputusan 25: sebelumnya selalu penyewa terbaru; disetujui pemilik produk).
 4. THE nilai `customer_id`/`customer_branch_id` ini SHALL bersifat snapshot (beku) — TIDAK berubah otomatis lagi walau status rental Asset berubah setelahnya (mis. Asset sudah diretur/disewa customer lain).
 5. THE field `customer_id`/`customer_branch_id` di AssetService SHALL ditampilkan readonly di FE (informasi tambahan, bukan input manual).
 
@@ -152,4 +152,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 25 | Bila aset disewa lebih dari satu pelanggan, pengguna memilih pelanggan yang ditagih untuk perbaikan. | Kini selalu penyewa terbaru | W5C-A19 | Kode belum diubah |
+| 25 | Bila aset disewa lebih dari satu pelanggan, pengguna memilih pelanggan yang ditagih untuk perbaikan. | Kini selalu penyewa terbaru | W5C-A19 | Selesai 26 Desember 2026 |

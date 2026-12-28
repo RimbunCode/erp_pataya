@@ -2,6 +2,8 @@
 
 namespace App\Models\Core;
 
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Model;
 use App\Models\User\User;
 use App\Rules\SafeUpload;
@@ -49,6 +51,28 @@ class File extends Model {
             'ignore' => true,
         ],
     ];
+
+    protected static function boot(): void {
+        // Didaftarkan sebelum `parent::boot()`: listener hapus milik TreeView menghentikan rantai event.
+        static::deleting(function (self $file): void {
+            // Menghapus berkas atau foldernya tidak boleh mencabut lampiran aktivitas servis yang sudah selesai.
+            $locked = Fileable::query()
+                ->where('fileable_type', AssetServiceActivity::class)
+                ->whereIn('file_id', static::query()->where(fn ($query) => $query->whereKey($file->getKey())->orWhereBetween('lft', [$file->lft, $file->rgt]))->select('id'))
+                ->pluck('fileable_id');
+            if ($locked->isEmpty()) {
+                return;
+            }
+            $services = AssetService::withoutGlobalScope('branch')
+                ->whereIn('id', AssetServiceActivity::withoutGlobalScopes()->whereIn('id', $locked)->select('asset_service_id'))
+                ->get();
+            if ($services->contains(fn (AssetService $service) => $service->isActivityLocked())) {
+                throw ValidationException::withMessages(['delete' => __('asset/service.activity_locked_after_completed')]);
+            }
+        });
+
+        parent::boot();
+    }
 
     protected function getFullnameAttribute() {
         return "{$this->name}.{$this->extension}";

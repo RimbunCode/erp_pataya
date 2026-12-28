@@ -761,6 +761,8 @@ const FormPage = memo(
       className,
       children,
       submitable = false,
+      // Peringatan tambahan pada dialog konfirmasi pengajuan; pengguna tetap boleh mengajukan.
+      submitWarning,
       ignoreDraft = false,
       defaultValues,
       deleteable = true,
@@ -1380,6 +1382,11 @@ const FormPage = memo(
                   <AlertDialogDescription>
                     {t("core.form.confirmation_submit.subtitle")}
                   </AlertDialogDescription>
+                  {submitWarning && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {submitWarning}
+                    </p>
+                  )}
                   <AlertDialogFooter>
                     <AlertDialogCancel
                       className="h-8"

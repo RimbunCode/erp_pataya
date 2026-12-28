@@ -297,7 +297,8 @@ Menambahkan domain maintenance/repair ke modul Asset. Jalur maintenance: `AssetM
 - Tidak ada task optional (`[ ]*`) di spec ini â€” seluruh scope dari requirements.md bersifat wajib.
 - `AssetMaintenanceTask` SENGAJA tidak memakai `DataTable`/route sendiri (Requirement 3.2) â€” jangan tergoda menambah `resourceDetail` untuknya.
 - Listener `ReactivateAssetFromService` SYNC (bukan `ShouldQueue`) â€” konsisten keputusan Spec 4, karena hanya memanggil method status-transition ringan tanpa GL/retry-worthy work.
-- `generateForTask()` langsung memanggil `submit()` â€” AssetService type=maintenance_task TIDAK PERNAH terlihat user dalam status draft (auto-submit instan saat digenerate).
+- `generateForTask()` langsung memanggil `submit()` untuk servis pertama tiap tugas. Siklus berikutnya disimpan sebagai draft dan diajukan `assets:activate-maintenance` saat `next_due_date` tiba (diubah 26 Desember 2026, keputusan 20).
+- Diubah 28 Desember 2026 (disetujui pemilik produk), menggantikan butir di atas dan task 14.5: tidak ada draft siklus; `complete()` hanya memperbarui jadwal tugas, dan `assets:activate-maintenance` membuat serta mengajukan servis saat jatuh tempo (`requirements.md` 6.3).
 - Constraint mutual-exclusivity `asset_id` XOR `asset_maintenance_task_id` divalidasi di FormRequest/Service layer, bukan DB CHECK constraint (konsisten pola codebase).
 
 ## Task Dependency Graph

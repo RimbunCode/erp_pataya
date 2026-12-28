@@ -352,6 +352,50 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->assertSame('posted', (string) DB::table('journals')->where('id', $this->journalOf($entry)->id)->value('status'));
     }
 
+    /** Keputusan pemilik produk 26 Desember 2026, no. 4 (tanggal kartu stok) dan no. 8 (transfer tanpa jurnal). */
+    public function test_a_transfer_is_dated_on_its_document_date_and_cannot_be_canceled_in_a_hard_closed_period(): void {
+        $date    = $this->pastDate();
+        $fixture = $this->stockedVariant(100, 10);
+        $target  = Warehouse::query()->create(['name' => 'Gudang Tujuan', 'code' => 'GT-' . Str::random(4), 'branch_id' => $this->branch->id]);
+        $entry   = StockEntry::create(['code' => 'SE-TRF', 'date' => $date, 'type' => 'item_transfer', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id]);
+        $entry->items()->create([
+            'item_id'             => $fixture['variant']->id,
+            'item_unit_id'        => $fixture['itemUnit']->id,
+            'conversion_factor'   => 1,
+            'quantity'            => 3,
+            'basic_rate'          => 100,
+            'source_warehouse_id' => $fixture['warehouse']->id,
+            'target_warehouse_id' => $target->id,
+        ]);
+        app(StockEntryService::class)->onApproved($entry->fresh());
+
+        $rows = StockLedgerEntry::query()->where('referenceable_id', $entry->id)->get();
+        $this->assertCount(2, $rows);
+        $this->assertSame([$date], $rows->map(fn ($row) => $row->transaction_date->toDateString())->unique()->values()->all());
+        $this->assertSame(0, Journal::query()->where('source_id', $entry->id)->count());
+
+        $this->switchPeriodEnforcement();
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        try {
+            app(StockEntryService::class)->cancel($entry->fresh());
+            $this->fail('Pembatalan transfer pada periode hard close harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('hard closed', $e->errors()['status'][0]);
+        }
+        $this->assertCount(2, StockLedgerEntry::query()->where('referenceable_id', $entry->id)->get());
+
+        $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
+        $stale = $entry->fresh();
+        app(StockEntryService::class)->cancel($entry->fresh());
+        $this->assertContains(FormStatus::CANCELED, $entry->fresh()->status);
+
+        // Salinan yang dimuat sebelum pembatalan tidak membalik cadangan stok dua kali.
+        $reserved = fn () => (float) Stock::query()->where('item_variant_id', $fixture['variant']->id)->where('warehouse_id', $fixture['warehouse']->id)->value('reserved_quantity');
+        $once     = $reserved();
+        app(StockEntryService::class)->cancel($stale);
+        $this->assertSame($once, $reserved());
+    }
+
     public function test_cancelling_a_delivery_note_with_a_journal_in_a_hard_closed_period_is_rejected_without_side_effects(): void {
         $this->fakeStatusEvents();
         $date = $this->pastDate();
@@ -366,9 +410,8 @@ class StockDocumentBookingDateTest extends TestCase {
             app(DeliveryNoteService::class)->cancel($note->fresh());
             $this->fail('Pembatalan pada periode hard close harus ditolak.');
         } catch (ValidationException $e) {
-            // Tes regresi umum: penjaga tanggal milik DeliveryNoteCancellation (kunci `date`) berjalan lebih dulu dari JournalVoidGuard.
-            $this->assertArrayHasKey('date', $e->errors());
-            $this->assertStringContainsString('hard closed', $e->errors()['date'][0]);
+            $this->assertArrayHasKey('status', $e->errors());
+            $this->assertStringContainsString('hard closed', $e->errors()['status'][0]);
         }
 
         $this->assertSame($quantity, (string) Stock::query()->sum('quantity'));

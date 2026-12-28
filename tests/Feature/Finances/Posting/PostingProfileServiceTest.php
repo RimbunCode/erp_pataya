@@ -190,6 +190,38 @@ class PostingProfileServiceTest extends TestCase {
         $this->assertTrue($this->service->activate($draft($received))->isActive());
     }
 
+    /** Keputusan pemilik produk 26 Desember 2026, no. 21 (QA W5C-C4). */
+    public function test_activation_keeps_the_stock_received_account_for_its_own_role(): void {
+        $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
+        $bank     = $this->makeAccount('1221', 'Bank Rupiah', 'asset', 'debit', 'bank');
+        $untyped  = $this->makeAccount('2299', 'Penampung Lain', 'liability', 'credit');
+        $rules    = [['role' => 'expense', 'account_id' => $this->expense->id, 'document_type' => 'purchase_invoice', 'is_stock_item' => false]];
+        $draft    = fn (Account $srnb, array $roles = [], array $extra = []): PostingProfile => $this->service->createDraft('Profil', '2026-01-01', null, [
+            AccountRole::StockReceivedButNotBilled->value => $srnb->id,
+            AccountRole::Expense->value                   => $srnb->id,
+            ...$roles,
+        ], [...$rules, ...$extra]);
+
+        $rejected = [
+            'utang memakai 2214'                        => [$draft($received, ['payable' => $received->id]), '2214'],
+            'utang memakai akun tanpa jenis'            => [$draft($untyped, ['payable' => $untyped->id]), '2299'],
+            'utang memakai 2214 yang tak dipakai peran' => [$draft($untyped, ['payable' => $received->id]), '2214'],
+            'barang diterima memakai bank'              => [$draft($bank), '1221'],
+            'aturan persediaan memakai 2214'            => [$draft($received, [], [['role' => 'stock', 'account_id' => $received->id]]), '2214'],
+        ];
+        foreach ($rejected as $case => [$profile, $account]) {
+            try {
+                $this->service->activate($profile);
+                $this->fail("Aktivasi seharusnya ditolak: {$case}.");
+            } catch (InvalidPostingProfileException $e) {
+                $this->assertStringContainsString($account, $e->getMessage(), $case);
+            }
+            $this->assertTrue($profile->fresh()->isDraft(), $case);
+        }
+
+        $this->assertTrue($this->service->activate($draft($untyped))->isActive(), 'Akun tanpa jenis boleh untuk peran barang diterima.');
+    }
+
     public function test_activation_requires_non_stock_purchases_to_avoid_the_stock_received_account(): void {
         $received = $this->makeAccount('2214', 'Stok Diterima Belum Ditagih', 'liability', 'credit', 'stock_received_but_not_billed');
         $rule     = fn (array $conditions, ?string $accountId = null): array => ['role' => 'expense', 'account_id' => $accountId ?? $this->expense->id, 'document_type' => 'purchase_invoice', ...$conditions];

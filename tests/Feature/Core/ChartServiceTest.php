@@ -4,6 +4,7 @@ namespace Tests\Feature\Core;
 
 use App\Enums\FormStatus;
 use App\Models\Core\Chart;
+use App\Models\Core\CoreSetting;
 use App\Models\Core\Dashboard;
 use App\Models\DashboardWidget;
 use App\Models\Model as AppModel;
@@ -12,6 +13,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\ChartService;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\Setting\SettingsService;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -207,5 +209,21 @@ class ChartServiceTest extends TestCase {
         // Hasil group_by TIDAK punya struktur 'period' (ciri jalur time-series).
         $this->assertArrayHasKey('labels', $result);
         $this->assertArrayNotHasKey('period', $result);
+    }
+
+    /** Hari, bulan, dan tahun grafik mengikuti zona perusahaan (27 Desember 2026). */
+    public function test_heatmap_and_time_series_bucket_by_the_company_timezone(): void {
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'Asia/Jakarta']);
+        // 31 Desember 2025 18:00 UTC = 1 Januari 2026 01:00 WIB.
+        $record             = ChartTestRecord::create(['amount' => 10]);
+        $record->created_at = '2025-12-31 18:00:00';
+        $record->save();
+        $base = ['model_class' => ChartTestRecord::class, 'based_on' => 'created_at'];
+
+        $heatmap = $this->service()->getData(Chart::create($base + ['chart_name' => 'TzH', 'chart_source_type' => 'count', 'visual_type' => 'heatmap', 'heatmap_year' => 2026]), [], $this->noopChecker());
+        $this->assertSame([strtotime('2026-01-01') => 1], $heatmap);
+
+        $series = $this->service()->getData(Chart::create($base + ['chart_name' => 'TzS', 'chart_source_type' => 'average', 'value_based_on' => 'amount', 'visual_type' => 'table', 'time_interval' => 'month']), [], $this->noopChecker(), ['locale' => 'en']);
+        $this->assertSame([['period' => 'Jan 2026', 'average' => 10.0]], array_values($series));
     }
 }

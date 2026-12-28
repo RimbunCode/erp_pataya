@@ -39,6 +39,7 @@ return [
         'withholding_amount'            => 'Pajak Dipotong (Withholding)',
         'taxes'                         => 'Pajak',
         'taxes.placeholder'             => 'Pilih pajak',
+        'acquisition_cost'              => 'Nilai Perolehan',
         'tax_names'                     => 'Nama Pajak',
         'tax_rates'                     => 'Tarif Pajak (per pajak)',
         'total'                         => 'Total Jumlah',

@@ -25,7 +25,7 @@ flowchart TD
     end
 
     subgraph BagianB["Bagian B — Billing AssetService"]
-        AS["AssetService<br/>status=APPROVED"] -->|user centang jika sedang disewa| Checkbox["bill_to_renter=true<br/>snapshot customer_id/customer_branch_id<br/>dari Asset::activeRenter()"]
+        AS["AssetService<br/>status=APPROVED"] -->|user centang jika sedang disewa| Checkbox["bill_to_renter=true<br/>snapshot customer_id/customer_branch_id<br/>dari Asset::activeRenters()"]
         AS --> SOCreate["User buat SalesOrder"]
         Checkbox -.->|customer prefill| SOCreate
         SOCreate --> SOItemJasa["SalesOrderItem<br/>referenceable=AssetService"]
@@ -37,7 +37,7 @@ flowchart TD
         SI --> Billed["Customer ditagih<br/>jasa + part"]
     end
 
-    BagianA -.->|Asset::activeRenter\nbaca AssetMovementItem| BagianB
+    BagianA -.->|Asset::activeRenters\nbaca AssetMovementItem| BagianB
 ```
 
 ### Data Flow — Bagian A
@@ -50,7 +50,7 @@ flowchart TD
 ### Data Flow — Bagian B
 
 1. `AssetService` mencapai status `APPROVED` (existing, Spec 5).
-2. JIKA `Asset::activeRenter()` (baca dari Bagian A) mengembalikan hasil non-null, FE menampilkan checkbox `bill_to_renter`. User centang → backend snapshot `customer_id`/`customer_branch_id` ke kolom AssetService, dibekukan (tidak berubah lagi otomatis).
+2. JIKA `Asset::activeRenters()` (baca dari Bagian A) tidak kosong, FE menampilkan checkbox `bill_to_renter` (satu penyewa) atau pilihan penyewa (lebih dari satu). Saat dipilih → backend snapshot `customer_id`/`customer_branch_id` ke kolom AssetService, dibekukan (tidak berubah lagi otomatis).
 3. User membuat `SalesOrder` baru (alur normal, FE), lalu menambah baris via `LinkModel` baru `AssetServiceLinkModel`/`AssetServiceConsumedItemLinkModel` yang mengisi `referenceable`. Customer di-prefill dari `AssetService.customer_id` (jika `bill_to_renter`) atau `Asset.ownershipCustomer` (jika ownership customer) — user tetap bisa override manual.
 4. `SalesOrderRequest` divalidasi: setiap `referenceable_type=AssetService`/`AssetServiceConsumedItem` harus mengarah ke record berstatus `APPROVED`.
 5. `DeliveryNote` dibuat dari baris part (jalur stock STANDARD, bukan `is_fixed_asset`) — approve mengurangi stok seperti biasa.
@@ -145,22 +145,11 @@ Pola sama untuk `ReturnAssetFromRent` (`RETURN_FROM_RENT`) dan `MarkAssetSoldFro
 
 **`app/Models/Asset/Asset.php`** — tambah method baru:
 ```php
-public function activeRenter(): ?AssetMovementItem {
-    $lastRentOut = $this->assetMovementItems()
-        ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RENT_OUT))
-        ->latest('created_at')
-        ->first();
-
-    if (! $lastRentOut) {
-        return null;
-    }
-
-    $hasReturn = $this->assetMovementItems()
-        ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RETURN_FROM_RENT))
-        ->where('created_at', '>', $lastRentOut->created_at)
-        ->exists();
-
-    return $hasReturn ? null : $lastRentOut;
+/** Keputusan 25 (26 Desember 2026, pemilik produk): bisa ada lebih dari satu penyewa aktif. */
+public function activeRenters(): Collection {
+    // Item RENT_OUT/RETURN_FROM_RENT dari perpindahan yang tidak dibatalkan, dikelompokkan per customer_id.
+    // Pelanggan aktif bila jumlah RENT_OUT > jumlah RETURN_FROM_RENT; hasilnya item RENT_OUT terbarunya,
+    // terbaru lebih dulu.
 }
 
 public function assetMovementItems(): HasMany {
@@ -226,10 +215,14 @@ public function customerBranch(): BelongsTo {
     return $this->belongsTo(Branch::class, 'customer_branch_id');
 }
 
-public function billToRenter(): void {
-    $renter = $this->resolvedAsset()?->activeRenter();
-    if (! $renter) {
+public function billToRenter(?string $renterId = null): void {
+    $renters = $this->resolvedAsset()?->activeRenters() ?? collect();
+    if ($renters->isEmpty()) {
         throw new LogicException(__('asset/service.not_currently_rented'));
+    }
+    $renter = $renters->count() === 1 ? $renters->first() : $renters->firstWhere('customer_id', $renterId);
+    if (! $renter) {
+        throw new LogicException(__('asset/service.choose_renter')); // >1 penyewa: pengguna wajib memilih
     }
     $this->update([
         'bill_to_renter' => true,
@@ -267,11 +260,11 @@ Plus `withValidator()` closure: untuk tiap item dengan `referenceable`, resolve 
 
 ## Correctness Properties
 
-**P1 (Bagian A)**: Untuk Asset manapun yang tidak pernah punya `AssetMovementItem` purpose `RENT_OUT`, `Asset::activeRenter()` SHALL selalu mengembalikan null.
+**P1 (Bagian A)**: Untuk Asset manapun yang tidak pernah punya `AssetMovementItem` purpose `RENT_OUT`, `Asset::activeRenters()` SHALL selalu mengembalikan koleksi kosong.
 
-**P2 (Bagian A)**: Untuk Asset dengan urutan `AssetMovementItem` [RENT_OUT, RETURN_FROM_RENT], `Asset::activeRenter()` SHALL mengembalikan null (sudah diretur).
+**P2 (Bagian A)**: Untuk Asset dengan urutan `AssetMovementItem` [RENT_OUT, RETURN_FROM_RENT], `Asset::activeRenters()` SHALL mengembalikan koleksi kosong (sudah diretur).
 
-**P3 (Bagian A)**: Untuk Asset dengan urutan [RENT_OUT, RETURN_FROM_RENT, RENT_OUT lagi], `Asset::activeRenter()` SHALL mengembalikan `AssetMovementItem` RENT_OUT yang KEDUA (paling baru), bukan yang pertama.
+**P3 (Bagian A)**: Untuk Asset dengan urutan [RENT_OUT, RETURN_FROM_RENT, RENT_OUT lagi], `Asset::activeRenters()` SHALL berisi `AssetMovementItem` RENT_OUT yang KEDUA (paling baru), bukan yang pertama.
 
 **P4 (Bagian A)**: `AssetMovement` untuk rental/sale SHALL selalu dibuat dengan status `[APPROVED]` langsung (tidak pernah `DRAFT`) — konsisten "bypass approval, DeliveryNote adalah gate".
 
@@ -279,7 +272,7 @@ Plus `withValidator()` closure: untuk tiap item dengan `referenceable`, resolve 
 
 **P6 (Bagian B)**: `SalesOrderItem` dengan `referenceable` manapun yang status AssetService-nya BUKAN `[..., APPROVED, ...]` SHALL selalu ditolak validasi.
 
-**P7 (Bagian B)**: `AssetService.customer_id`/`customer_branch_id` (snapshot), setelah di-set oleh `billToRenter()`, SHALL TIDAK BERUBAH lagi walau `Asset::activeRenter()` untuk Asset yang sama berubah kemudian (mis. Asset diretur, disewa customer lain).
+**P7 (Bagian B)**: `AssetService.customer_id`/`customer_branch_id` (snapshot), setelah di-set oleh `billToRenter()`, SHALL TIDAK BERUBAH lagi walau `Asset::activeRenters()` untuk Asset yang sama berubah kemudian (mis. Asset diretur, disewa customer lain).
 
 **P8**: `SalesOrderItem` dengan `referenceable=null` (default) SHALL berperilaku identik dengan `SalesOrderItem` sebelum spec ini ada — tidak ada regresi.
 
@@ -295,7 +288,7 @@ Plus `withValidator()` closure: untuk tiap item dengan `referenceable`, resolve 
 
 ## Testing Strategy
 
-- **Unit Tests**: `Asset::activeRenter()` (P1-P3), `AssetMovementService::createFromRentalSale()` (P4), `AssetService::billToRenter()` (P7, guard "tidak sedang disewa")
+- **Unit Tests**: `Asset::activeRenters()` (P1-P3), `AssetMovementService::createFromRentalSale()` (P4), `AssetService::billToRenter()` (P7, guard "tidak sedang disewa")
 - **Integration Tests**: listener Spec 6 (SetAssetInRent dkk) sekarang JUGA membuat AssetMovement — extend test existing Spec 6, jangan buat file baru terpisah kalau bisa nempel
 - **Feature Tests**: SalesOrderRequest validasi referenceable (P5, P6), SalesOrderItem referenceable=null tidak regresi (P8), DeliveryNote approve baris part AssetService mengurangi stok standard, SalesInvoice bill baris jasa+part
 - **Regression**: full re-run test suite Spec 6 (`tests/Unit/Asset/AssetQuantityTest.php`, `tests/Unit/Listeners/Asset/Rental/*`, `tests/Feature/Inventory/DeliveryNoteServiceAssetBranchTest.php`) — pastikan +1 baris di listener tidak mengubah assertion existing manapun

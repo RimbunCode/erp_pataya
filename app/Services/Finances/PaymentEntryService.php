@@ -374,6 +374,7 @@ class PaymentEntryService implements SubmitableService {
 
             // Ditolak di sini juga agar pada skema persetujuan dokumen tidak menunggu persetujuan yang pasti gagal.
             $this->assertTransferCanBeApplied($locked);
+            $this->assertCurrencyCanBePosted($locked);
             $this->assertStoredBranchAccess($locked);
             if (app(PaymentSettlementSwitch::class)->isEnabled()) {
                 app(PaymentRateOverride::class)->assertRecorded($locked);
@@ -413,6 +414,18 @@ class PaymentEntryService implements SubmitableService {
         }
 
         app(InternalTransferAccounts::class)->assert($paymentEntry->account_paid_from_id, $paymentEntry->account_paid_to_id, $paymentEntry->currency_code, $paymentEntry->transfer_received_amount, $paymentEntry->date);
+    }
+
+    /**
+     * Draft valas ditolak saat diajukan dan disetujui selagi sakelar pelunasan mati (keputusan pemilik produk
+     * 26 Desember 2026, no. 1); mencakup draft lama dan sakelar yang dimatikan selagi draft menunggu.
+     *
+     * @throws ValidationException
+     */
+    protected function assertCurrencyCanBePosted(PaymentEntry $paymentEntry): void {
+        if (app(PaymentSettlementSwitch::class)->blocksForeignPayment($paymentEntry->payment_type, $paymentEntry->currency_code, $paymentEntry->paymentable?->currency_code)) {
+            throw ValidationException::withMessages(['currency' => __('finances/paymentEntry.errors.foreign_currency_switch_off')]);
+        }
     }
 
     /**
@@ -480,6 +493,7 @@ class PaymentEntryService implements SubmitableService {
             $this->assertPaymentableUnchanged($locked, $paymentableClass, $paymentableId);
             // Penyetuju juga dibatasi cabang (Task 10, UI-1).
             $this->assertStoredBranchAccess($locked);
+            $this->assertCurrencyCanBePosted($locked);
 
             // Draft lama tanpa pihak mengambilnya dari pemilik invoice (keputusan 4 Desember 2026, K-2), sebelum diperiksa
             // dan diposting, sehingga baris jurnalnya membawa pihak. Tergulung bersama transaksi bila persetujuan ditolak.

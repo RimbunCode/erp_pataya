@@ -82,6 +82,9 @@ return [
         'section_content' => 'Section Content',
         'created_at'      => 'Created at',
     ],
+    'messages' => [
+        'expired_warning' => 'This quotation has expired. You can still submit it.',
+    ],
     'actions' => [
         'create_sales_order' => 'Create Sales Order',
     ],

@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render as rtlRender, screen } from "@testing-library/react";
+import {
+  act,
+  render as rtlRender,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -15,7 +20,7 @@ vi.mock("@inertiajs/react", () => ({
 import DatetimePicker from "./DatetimePicker";
 import { TooltipProvider } from "./ui/tooltip";
 
-const render = (ui) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
+const render = (ui) => rtlRender(ui, { wrapper: TooltipProvider });
 
 describe("DatetimePicker", () => {
   it("render input kosong tanpa value", () => {
@@ -250,5 +255,50 @@ describe("DatetimePicker: tanggal ketikan tersimpan tanpa Enter (T-ASSET-8)", ()
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
     expect(onChange).toHaveBeenLastCalledWith("2026-12-01");
+  });
+});
+
+describe("DatetimePicker: Enter di dalam form", () => {
+  function Harness({ onSubmit, disabled }) {
+    const [value, setValue] = useState(null);
+
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(value);
+        }}
+      >
+        <DatetimePicker type="date" value={value} onValueChange={setValue} />
+        <button type="submit" disabled={disabled}>
+          Simpan
+        </button>
+      </form>
+    );
+  }
+
+  it("mengirim form dengan tanggal yang baru diketik", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onSubmit={onSubmit} />);
+
+    await user.type(screen.getByRole("textbox"), "2026-06-01{Enter}");
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith("2026-06-01");
+  });
+
+  it("tidak mengirim ketikan yang tidak terbaca atau saat tombol submit nonaktif", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<Harness onSubmit={onSubmit} />);
+
+    await user.type(screen.getByRole("textbox"), "zzz{Enter}");
+    rerender(<Harness onSubmit={onSubmit} disabled />);
+    await user.clear(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "2026-06-01{Enter}");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

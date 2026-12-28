@@ -15,9 +15,14 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Accounting\StockEntryPostingContextFactory;
+use App\Services\Inventory\Cancellation\StockEntryCancellation;
+use App\Services\Inventory\Fifo\StockQueue;
+use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -148,6 +153,7 @@ class StockEntryService implements SubmitableService {
         $defaultUnits     = $this->batchLoadDefaultUnits($data);
         $stockSourceCache = $this->preloadStockSourceCache($data, $stockEntry);
 
+        $data['items'] = Utils::numberRows($data['items']);
         $data['items'] = array_map(fn ($item) => $this->fillItemRelations($item, $stockEntry, $stockSourceCache, $units, $defaultUnits), $data['items']);
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));
@@ -204,6 +210,7 @@ class StockEntryService implements SubmitableService {
         $defaultUnits     = $this->batchLoadDefaultUnits($data);
         $stockSourceCache = $this->preloadStockSourceCache($data, $stockEntry);
 
+        $data['items'] = Utils::numberRows($data['items']);
         $data['items'] = array_map(fn ($item) => $this->fillItemRelations($item, $stockEntry, $stockSourceCache, $units, $defaultUnits), $data['items']);
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));
@@ -469,57 +476,17 @@ class StockEntryService implements SubmitableService {
 
                 // update queue fifo in source warehouse
 
-                $rentedQuantity  = $stockSource->rented_quantity ?? 0;
-                $quantityRequest = $qtyNeeded;
-
-                $queue          = $stockSource->stock_queue;
-                $remainingQueue = [];
-                $picked         = [];
-                $amountPicked   = 0;
-
-                $offset = $rentedQuantity;
-                foreach ($queue as $q) {
-                    // belum sampai batch target
-                    if ($offset >= $q['quantity']) {
-                        $offset -= $q['quantity'];
-
-                        // batch tetap ada
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        continue;
-                    }
-
-                    // batch target
-                    if ($offset >= 0) {
-                        // ambil dari batch ini
-                        $picked[] = [
-                            'quantity' => $quantityRequest,
-                            'rate'     => $q['rate'],
-                        ];
-
-                        $amountPicked += $quantityRequest * $q['rate'];
-
-                        // kurangi qty
-                        $q['quantity'] -= $quantityRequest;
-
-                        // hanya masukkan jika masih ada sisa
-                        if ($q['quantity'] > 0) {
-                            $remainingQueue[] = $q;
-                        }
-
-                        // setelah batch target, sisanya copy apa adanya
-                        $offset = -1;
-
-                        continue;
-                    }
-
-                    // batch setelah target
-                    if ($q['quantity'] > 0) {
-                        $remainingQueue[] = $q;
-                    }
+                // Pengambilan FIFO boleh melintasi beberapa layer; unit yang disewakan dilewati.
+                [$remainingQueue, $picked, $shortage] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
+                // Antrean yang kurang membuat stok keluar tanpa nilai; ditolak, transaksi approve dibatalkan seluruhnya.
+                if ($shortage > 0.000001) {
+                    throw ValidationException::withMessages(['items' => __('inventory/stockEntry.fifo_shortage', [
+                        'item'     => $item->item->item_name ?? $item->item_id,
+                        'quantity' => round($shortage, 4),
+                        'unit'     => $defaultUom->unit?->name ?? '',
+                    ])]);
                 }
+                app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
 
                 // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
                 // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
@@ -545,7 +512,7 @@ class StockEntryService implements SubmitableService {
                     'stock_queue'                => $stockSource->stock_queue,
                     'referenceable_type'         => StockEntry::class,
                     'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $stockEntry->date ?? now(),
                 ]);
             }
 
@@ -604,7 +571,7 @@ class StockEntryService implements SubmitableService {
                     'stock_queue'                => $stockTarget->stock_queue,
                     'referenceable_type'         => StockEntry::class,
                     'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => now(),
+                    'transaction_date'           => $stockEntry->date ?? now(),
                 ]);
             }
         }
@@ -669,13 +636,29 @@ class StockEntryService implements SubmitableService {
         // Transaksi tertutup agar penolakan penjaga periode (saat status diubah) membatalkan semuanya, bukan meninggalkan transaksi terbuka.
         DB::transaction(function () use ($stockEntry): void {
             ApprovalInstance::lockForDocument($stockEntry);
+            // Baris dikunci lalu dibaca ulang: persetujuan atau pembatalan lain bisa selesai sejak dokumen dimuat.
+            StockEntry::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($stockEntry->getKey());
+            $stockEntry->refresh();
+            if (\in_array(FormStatus::CANCELED, (array) $stockEntry->status, true)) {
+                return;
+            }
+            // Transfer tidak punya jurnal, jadi penjaga pada hook pembatalan jurnal tidak pernah memeriksanya.
+            if (\in_array(FormStatus::COMPLETED, (array) $stockEntry->status, true)) {
+                app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($stockEntry->date ?? now()));
+            }
+            $status = (array) $stockEntry->status;
+            // Stok dibalik sebelum status disimpan: hook `Submitable` menghapus Stock Ledger Entry yang dibaca pembalikan.
+            if (\in_array(FormStatus::COMPLETED, $status, true)) {
+                app(StockEntryCancellation::class)->reverseEffects($stockEntry);
+            } elseif (! \in_array(FormStatus::DRAFT, $status, true) && ! \in_array(FormStatus::REJECTED, $status, true)) {
+                // Cadangan hanya ada selama dokumen menunggu persetujuan.
+                $this->rolllbackItems($stockEntry);
+            }
             $stockEntry->update([
                 'status' => [
                     FormStatus::CANCELED,
                 ],
             ]);
-
-            $this->rolllbackItems($stockEntry);
         });
 
         return $stockEntry;

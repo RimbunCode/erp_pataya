@@ -16,7 +16,9 @@ use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Traits\HasDefaultDelete;
+use App\Utils;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
 
 class PurchaseRequestService implements SubmitableService {
@@ -47,7 +49,8 @@ class PurchaseRequestService implements SubmitableService {
         $data['code'] = FormatingSeries::generate(PurchaseRequest::class, $data, true);
         $pr           = PurchaseRequest::create($this->fillRelations($data));
 
-        $units = $this->batchLoadUnits($data);
+        $units         = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $units);
             $itemModel = $pr->items()->create($item);
@@ -93,7 +96,8 @@ class PurchaseRequestService implements SubmitableService {
             ->get()
             ->keyBy('id');
 
-        $units = $this->batchLoadUnits($data);
+        $units         = $this->batchLoadUnits($data);
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
 
@@ -249,6 +253,26 @@ class PurchaseRequestService implements SubmitableService {
     }
 
     public function cancel(Model $purchaseRequest): mixed {
+        // Keputusan 12: PO turunan yang belum batal/ditolak (termasuk draft, karena masih bisa diajukan) menahan pembatalan.
+        // Kunci PR dulu (PO baru dari PR ini menunggu di `PurchaseOrderService::lockSourceRequests()`), lalu baca berkunci.
+        $locked = PurchaseRequest::withoutGlobalScopes()->whereKey($purchaseRequest->getKey())->lockForUpdate()->first();
+        if ($locked === null || \in_array(FormStatus::CANCELED, (array) $locked->status, true)) {
+            throw ValidationException::withMessages(['cancel' => __('core/errors.cancel_not_allowed')]);
+        }
+
+        $hasActiveOrder = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
+            ->whereIn('referenceable_id', $purchaseRequest->items()->select('id'))
+            ->whereHas('purchaseOrder', fn ($query) => $query
+                ->withoutGlobalScopes()
+                ->whereNull('purchase_orders.deleted_at')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+                ->whereJsonDoesntContain('status', FormStatus::REJECTED->value))
+            ->lockForUpdate()
+            ->first(['id']) !== null;
+        if ($hasActiveOrder) {
+            throw ValidationException::withMessages(['cancel' => __('purchase/purchaseRequest.has_active_purchase_order')]);
+        }
+
         $purchaseRequest->update([
             'status' => FormStatus::CANCELED,
         ]);

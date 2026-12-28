@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'tax_unrecorded' => 'Belum dicatat',
+
     'issue' => [
         'subject'     => 'Laporan :report: KPI tidak cocok dengan tabel',
         'description' => "Filter aktif: :filter\nJumlah baris KPI: :kpi_rows\nJumlah baris tabel: :table_rows\nURL: :url",
@@ -689,6 +691,7 @@ return [
         'supplier'            => 'Supplier',
         'sales_value'         => 'Nilai Penjualan',
         'purchase_value'      => 'Total Nilai',
+        'tax_record'          => 'Faktur Pajak',
         'tax_value'           => 'Pajak',
         'invoice_code'        => 'Invoice',
         'payment'             => 'Status Pembayaran',

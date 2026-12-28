@@ -63,6 +63,8 @@ class SalesInvoiceReportTest extends TestCase {
             'paid_amount'            => $paid,
             'tax_invoice_dpp_amount' => $dpp,
             'tax_invoice_ppn_amount' => $ppn,
+            // PPN/DPP kolom Faktur Pajak hanya berlaku bila nomornya sudah dicatat (keputusan 6, 26 Desember 2026).
+            'tax_invoice_serial_number' => $dpp || $ppn ? (string) Str::ulid() : null,
         ]);
     }
 

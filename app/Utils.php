@@ -9,6 +9,21 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 
 class Utils {
+    /**
+     * Nomor urut baris item sesuai urutan di form (keputusan 32). Selalu dari server, bukan dari klien.
+     *
+     * @param  array<array-key, array<string, mixed>>  $rows
+     * @return array<array-key, array<string, mixed>>
+     */
+    public static function numberRows(array $rows): array {
+        $position = 0;
+        foreach ($rows as &$row) {
+            $row['position'] = $position++;
+        }
+
+        return $rows;
+    }
+
     public static function renderShow($formPathname, $name, $title, $data, $props = []) {
         return Inertia::render('ShowGeneral', array_merge([
             'name'         => $name,

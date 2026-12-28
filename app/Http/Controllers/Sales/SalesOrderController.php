@@ -14,6 +14,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\Tax\DocumentTaxRules;
+use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -199,8 +200,9 @@ class SalesOrderController extends Controller {
         $salesOrder->showDetail();
 
         return Inertia::render('Sales/SalesOrders/Show', [
-            'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
-            'salesOrder'      => function () use ($salesOrder) {
+            'hasUnbilledRentalPeriod' => fn () => app(RentalDurationService::class)->hasUnbilledPeriod($salesOrder),
+            'taxRuleVersions'         => fn () => app(DocumentTaxRules::class)->versionsForClient(),
+            'salesOrder'              => function () use ($salesOrder) {
                 $salesOrder->loadRelations();
 
                 return $salesOrder;

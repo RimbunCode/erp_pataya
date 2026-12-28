@@ -254,8 +254,9 @@ class FormatingSeries extends Model {
                 ];
             }
 
-            $refLatest   = $refKey[$selectKey];
-            $lastUpdated = Carbon::parse($refLatest['updated_at']);
+            $refLatest = $refKey[$selectKey];
+            // `updated_at` tersimpan UTC; bulan/tahunnya dibandingkan di zona yang sama dengan `$now` (GAPA-106).
+            $lastUpdated = Carbon::parse($refLatest['updated_at'])->timezone($timezone);
 
             if (\count($monthYear) > 0) {
                 if ($now->year > $lastUpdated->year || $now->year >= $lastUpdated->year && $now->month > $lastUpdated->month) {

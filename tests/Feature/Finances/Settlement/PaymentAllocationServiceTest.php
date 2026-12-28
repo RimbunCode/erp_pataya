@@ -411,7 +411,7 @@ class PaymentAllocationServiceTest extends TestCase {
         $invoice = $this->salesInvoice(1000, attributes: ['currency_code' => 'USD', 'exchange_rate' => 15500]);
         $payment = $this->receipt($invoice, 400, ['currency_code' => 'USD', 'exchange_rate' => 15800]);
 
-        $this->approve($payment);
+        $this->approveLegacy($payment);
 
         $allocation = PaymentAllocation::query()->sole();
         $this->assertSame(['15500.00000000', '15800.00000000'], [$allocation->invoice_rate, $allocation->payment_rate]);
@@ -435,7 +435,7 @@ class PaymentAllocationServiceTest extends TestCase {
         $invoice = $this->salesInvoice(1000, attributes: ['currency_code' => $invoiceCurrency, 'exchange_rate' => 15500]);
         $payment = $this->receipt($invoice, 100, ['currency_code' => $paymentCurrency, 'exchange_rate' => 15800]);
 
-        $this->assertRejected(fn () => $this->approve($payment), 'currency');
+        $this->assertRejected(fn () => $this->approveLegacy($payment), 'currency');
 
         $this->assertSame(0.0, $invoice->fresh()->paid_amount);
     }
@@ -444,7 +444,7 @@ class PaymentAllocationServiceTest extends TestCase {
         $invoice = $this->salesInvoice(1000, attributes: ['currency_code' => 'USD', 'exchange_rate' => 15500]);
         $payment = $this->receipt($invoice, 100, ['currency_code' => 'USD', 'exchange_rate' => 0]);
 
-        $this->assertRejected(fn () => $this->approve($payment), 'currency');
+        $this->assertRejected(fn () => $this->approveLegacy($payment), 'currency');
     }
 
     public function test_without_a_configured_base_currency_the_same_currency_needs_no_conversion(): void {

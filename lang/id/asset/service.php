@@ -82,4 +82,7 @@ return [
         'create_so' => 'Buat Sales Order',
         'create_io' => 'Buat Internal Order',
     ],
+    'already_closed'         => 'Servis ini sudah selesai atau dibatalkan.',
+    'start_work_not_allowed' => 'Pekerjaan hanya bisa dimulai dari status Perlu Konfirmasi.',
+    'choose_renter'          => 'Aset ini disewa lebih dari satu pelanggan. Pilih pelanggan yang ditagih.',
 ];

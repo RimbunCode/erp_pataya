@@ -82,4 +82,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 12 | Purchase Request tidak bisa dibatalkan selama Purchase Order turunannya masih aktif. | PO kehilangan dasar permintaannya | PUR-25 | Kode belum diubah |
+| 12 | Purchase Request tidak bisa dibatalkan selama Purchase Order turunannya masih aktif. | PO kehilangan dasar permintaannya | PUR-25 | Selesai 26 Desember 2026. "Aktif" = tidak batal, tidak ditolak, tidak dihapus (PO draft ikut menahan). 27 Desember 2026: PR dikunci saat dibatalkan, dan PO baru atau yang diubah menolak PR sumber yang sudah batal. |

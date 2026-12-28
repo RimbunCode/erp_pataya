@@ -180,7 +180,7 @@ class DeliveryNote extends Model {
     }
 
     public function items() {
-        return $this->hasMany(DeliveryNoteItem::class);
+        return $this->hasMany(DeliveryNoteItem::class)->orderBy('delivery_note_items.position')->orderBy('delivery_note_items.id');
     }
 
     public function referenceable() {

@@ -106,6 +106,17 @@ class PurchaseInvoiceReportRow extends Model {
         'purchase_order_id' => [
             'ignore' => true,
         ],
+        'tax_record_label' => [
+            'forceAppend' => true,
+            'sortable'    => false,
+            'searchable'  => false,
+            'show'        => true,
+            'order'       => 13,
+            'dependsOn'   => ['tax_unrecorded'],
+        ],
+        'tax_unrecorded' => [
+            'ignore' => true,
+        ],
         'item_count' => [
             'ignore' => true,
         ],
@@ -128,6 +139,11 @@ class PurchaseInvoiceReportRow extends Model {
      */
     public function getNameClass() {
         return 'purchaseInvoice';
+    }
+
+    /** Tanda PPN dan DPP yang belum dicatat pada Faktur Pajak (keputusan 6, 26 Desember 2026). */
+    public function getTaxRecordLabelAttribute(): string {
+        return $this->tax_unrecorded ? __('report.tax_unrecorded') : '';
     }
 
     /** Status pembayaran dalam bahasa Indonesia. */

@@ -580,6 +580,35 @@ describe("Show (SalesOrders)", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("SO sewa 'billed': 'Buat Sales Invoice' hanya muncul bila masih ada periode belum ditagih", async () => {
+      const user = userEvent.setup({ delay: null });
+      const salesOrder = baseSalesOrder({ id: 7, status: "billed" });
+      const { rerender } = render(
+        <Show salesOrder={salesOrder} defaultData={{}} flash={{}} />,
+      );
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+
+      rerender(
+        <Show
+          salesOrder={salesOrder}
+          defaultData={{}}
+          flash={{}}
+          hasUnbilledRentalPeriod
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: /core.form.actions/ }),
+      );
+
+      expect(
+        await screen.findByText(
+          "sales.salesOrder.actions.create_sales_invoice",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("status 'to_deliver': dropdown Actions muncul dengan opsi 'Buat Delivery Note' mengarah ke route deliveryNotes.create + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const salesOrder = baseSalesOrder({ id: 55, status: "to_deliver" });

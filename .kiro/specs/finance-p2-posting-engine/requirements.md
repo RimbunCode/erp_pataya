@@ -290,4 +290,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 21 | Posting Profile ditolak saat aktivasi bila akun penerimaan barang belum ditagih (2214) salah pemetaan. | Kesalahannya baru terlihat sesudah jurnal terbentuk | W5C-C4 | Kode belum diubah |
+| 21 | Posting Profile ditolak saat aktivasi bila akun penerimaan barang belum ditagih (2214) salah pemetaan: akun itu dipakai peran selain `stock_received_but_not_billed` dan `expense`, atau peran `stock_received_but_not_billed` menunjuk akun berjenis lain (mis. bank). Akun tanpa jenis tetap diterima untuk peran itu. | Kesalahannya baru terlihat sesudah jurnal terbentuk | W5C-C4 | Selesai 26 Desember 2026 |

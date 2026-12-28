@@ -65,6 +65,8 @@ class ReturnAssetFromRentTest extends TestCase {
 
         $movement = AssetMovement::where('purpose', AssetMovementPurpose::RETURN_FROM_RENT)->first();
         $this->assertNotNull($movement);
+        // activeRenters() mengelompokkan per pelanggan: retur wajib membawa pelanggan DN.
+        $this->assertSame($line->deliveryNote->customer_id, $movement->items()->first()->customer_id);
         $this->assertEqualsCanonicalizing([FormStatus::APPROVED], $movement->status);
     }
 }

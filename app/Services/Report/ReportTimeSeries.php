@@ -2,6 +2,7 @@
 
 namespace App\Services\Report;
 
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
  * 10.5, dan 12.5).
  *
  * Menerima builder yang sudah difilter dengan ReportFilter yang sama dengan tabel
- * dan KPI, lalu mengagregasi nilai per tanggal. Tanggal tanpa baris tidak
+ * dan KPI, lalu mengagregasi nilai per tanggal zona perusahaan. Tanggal tanpa baris tidak
  * dimunculkan, dan rentang tanpa data menghasilkan deret kosong, bukan error.
  */
 final class ReportTimeSeries {
@@ -19,12 +20,17 @@ final class ReportTimeSeries {
      * @return list<array{date: string, value: float}>
      */
     public function build(Builder $query, string $dateColumn, string $valueExpression): array {
+        $periods = app(FiscalPeriodService::class);
+
+        // Dijumlahkan per jam di SQL, lalu per hari zona perusahaan di PHP.
         return $query
-            ->selectRaw("DATE({$dateColumn}) AS period, COALESCE(SUM({$valueExpression}), 0) AS total")
+            ->selectRaw($periods->instantBucket($dateColumn) . " AS period, COALESCE(SUM({$valueExpression}), 0) AS total")
             ->groupBy('period')
             ->orderBy('period')
+            ->toBase()
             ->get()
-            ->map(fn ($row) => ['date' => (string) $row->period, 'value' => (float) $row->total])
+            ->groupBy(fn ($row) => $row->period === null ? '' : $periods->companyTime((string) $row->period)->toDateString())
+            ->map(fn ($rows, $day) => ['date' => (string) $day, 'value' => (float) $rows->sum('total')])
             ->values()
             ->all();
     }

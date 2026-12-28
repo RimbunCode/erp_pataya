@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
 use App\Http\Requests\Finances\PaymentEntryRequest;
 use App\Models\Core\CoreSetting;
+use App\Models\Core\Currency;
 use App\Models\Finances\Account;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PaymentEntry;
@@ -598,6 +599,41 @@ class PaymentEntryHttpTest extends TestCase {
      */
     private function partylessPayload(string $paymentType, string $invoiceId, array $extra = []): array {
         return ['date' => now()->toDateString(), 'payment_type' => $paymentType, 'paid_amount' => 1000, 'paymentable' => ['id' => $invoiceId], ...$extra];
+    }
+
+    /**
+     * Keputusan pemilik produk 26 Desember 2026, no. 1: sakelar alokasi mati (bawaan) = pembayaran valas ditolak.
+     */
+    #[DataProvider('paymentDirections')]
+    public function test_a_foreign_currency_payment_is_rejected_while_allocation_is_off(string $paymentType): void {
+        foreach (['IDR', 'USD'] as $code) {
+            Currency::query()->withoutGlobalScopes()->updateOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code, 'minor_unit' => 2]);
+        }
+        CoreSetting::current()->forceFill(['default_currency_id' => 'IDR'])->save();
+        [$invoice] = $this->ownedInvoice($paymentType);
+        $message   = __('finances/paymentEntry.errors.foreign_currency_switch_off', [], 'en');
+
+        $this->http()->post(route('paymentEntries.store'), $this->partylessPayload($paymentType, $invoice->id, ['currency' => ['code' => 'USD'], 'exchange_rate' => 16000]))
+            ->assertSessionHasErrors(['currency' => $message]);
+
+        // Faktur valas yang dibayar dengan angka rupiah sama kelirunya.
+        $invoice->forceFill(['currency_code' => 'USD'])->saveQuietly();
+        $this->http()->post(route('paymentEntries.store'), $this->partylessPayload($paymentType, $invoice->id, ['currency' => ['code' => 'IDR']]))
+            ->assertSessionHasErrors(['currency' => $message]);
+        $this->assertSame(0, PaymentEntry::query()->count());
+
+        // Draft lama ditolak saat diajukan dan saat disetujui, tanpa efek.
+        $payment = $this->partylessDraft($invoice, ['currency_code' => 'USD']);
+        foreach (['submit', 'onApproved'] as $action) {
+            try {
+                app(PaymentEntryService::class)->{$action}($payment->fresh());
+                $this->fail("{$action} seharusnya ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('currency', $exception->errors());
+            }
+        }
+        $this->assertSame([FormStatus::DRAFT], (array) $payment->fresh()->status);
+        $this->assertSame(0, Journal::query()->where('source_id', $payment->id)->count());
     }
 
     /**

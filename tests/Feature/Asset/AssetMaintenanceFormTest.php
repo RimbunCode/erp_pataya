@@ -69,4 +69,18 @@ class AssetMaintenanceFormTest extends TestCase {
         $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])->assertRedirect();
         $this->assertSame(0, $maintenance->tasks()->count());
     }
+
+    public function test_adding_a_task_while_the_asset_is_under_repair_keeps_it_out_of_order(): void {
+        $asset = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $team  = AssetMaintenanceTeam::factory()->create();
+
+        $this->send('POST', route('assetMaintenances.store'), [
+            'asset'            => ['id' => $asset->id],
+            'maintenance_team' => ['id' => $team->id],
+            'tasks'            => [['id' => 'abc12', 'task_name' => 'Ganti oli', 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30']],
+        ])->assertRedirect();
+
+        $this->assertSame([FormStatus::NEED_CONFIRMATION], AssetService::sole()->status);
+        $this->assertSame([FormStatus::OUT_OF_ORDER], $asset->fresh()->status);
+    }
 }

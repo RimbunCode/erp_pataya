@@ -7,6 +7,7 @@ use App\Models\Core\Chart;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -214,7 +215,8 @@ class ChartService {
             return [];
         }
 
-        $year      = $year ?? $chart->heatmap_year ?? (int) now()->format('Y');
+        // Zona perusahaan hanya dibaca bila perlu: cache hit dengan tahun tetap tidak menambah query.
+        $year      = $year ?? $chart->heatmap_year ?? (int) now(app(FiscalPeriodService::class)->companyTimezone())->format('Y');
         $dateField = $chart->based_on ?: 'created_at';
         if (LookupColumns::match($modelClass, $dateField) === null) {
             return [];
@@ -229,11 +231,26 @@ class ChartService {
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
-            $rows = $query
-                ->whereBetween($dateField, ["{$year}-01-01 00:00:00", "{$year}-12-31 23:59:59"])
-                ->selectRaw('DATE(' . $query->getQuery()->getGrammar()->wrap($dateField) . ') as day, COUNT(*) as total')
-                ->groupBy('day')
-                ->pluck('total', 'day');
+            $column = $query->getQuery()->getGrammar()->wrap($dateField);
+            if (($columns[$dateField]['type'] ?? null) === 'date') {
+                $rows = $query
+                    ->whereBetween($dateField, ["{$year}-01-01 00:00:00", "{$year}-12-31 23:59:59"])
+                    ->selectRaw("DATE({$column}) as day, COUNT(*) as total")
+                    ->groupBy('day')
+                    ->pluck('total', 'day');
+            } else {
+                // Kolom instan: tahun dan hari menurut zona waktu perusahaan.
+                $periods = app(FiscalPeriodService::class);
+                $rows    = $query
+                    ->where($dateField, '>=', $periods->storageDayStart("{$year}-01-01"))
+                    ->where($dateField, '<', $periods->storageDayStart(($year + 1) . '-01-01'))
+                    ->selectRaw($periods->instantBucket($column) . ' as instant, COUNT(*) as total')
+                    ->groupBy('instant')
+                    ->toBase()
+                    ->get()
+                    ->groupBy(fn ($row) => $periods->companyTime((string) $row->instant)->toDateString())
+                    ->map(fn ($group) => $group->sum('total'));
+            }
 
             return $rows->mapWithKeys(fn ($total, $day) => [strtotime($day) => (int) $total])->all();
         });
@@ -285,8 +302,10 @@ class ChartService {
             $columns      = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
 
+            // Kolom instan dikelompokkan per instan di SQL, lalu per periode zona perusahaan di PHP (tanpa `CONVERT_TZ`).
+            $isInstant   = ($columns[$chart->based_on]['type'] ?? null) !== 'date';
             $metricAlias = $chart->chart_source_type === 'average' ? 'average' : 'total';
-            switch ($chart->chart_source_type) {
+            switch ($isInstant ? null : $chart->chart_source_type) {
                 case 'count':
                     $query->selectRaw("{$periodExpression} as period, COUNT(*) as total");
                     break;
@@ -298,10 +317,33 @@ class ChartService {
                     break;
             }
 
-            if ($startDate && $endDate) {
-                $query->whereBetween($chart->based_on, [$startDate, $endDate]);
+            if ($isInstant) {
+                $periods = app(FiscalPeriodService::class);
+                if ($startDate && $endDate) {
+                    $query->where($chart->based_on, '>=', $periods->storageDayStart(Carbon::parse($startDate)->toDateString()))
+                        ->where($chart->based_on, '<', $periods->storageDayStart(Carbon::parse($endDate)->toDateString(), 1));
+                }
+                $measure = $valueBasedOn ?? '1';
+                $data    = $query
+                    ->selectRaw($periods->instantBucket($timeBasedOn) . " as instant, SUM({$measure}) as total, COUNT({$measure}) as counted")
+                    ->groupBy('instant')
+                    ->toBase()
+                    ->get()
+                    ->groupBy(fn ($row) => $row->instant === null ? '' : $this->resolvePeriodKey($periods->companyTime((string) $row->instant), $interval))
+                    ->sortKeys()
+                    ->map(fn ($group, $period) => (object) [
+                        'period'     => (string) $period,
+                        $metricAlias => $metricAlias === 'average'
+                            ? ($group->sum('counted') > 0 ? $group->sum('total') / $group->sum('counted') : null)
+                            : $group->sum('total'),
+                    ])
+                    ->values();
+            } else {
+                if ($startDate && $endDate) {
+                    $query->whereBetween($chart->based_on, [$startDate, $endDate]);
+                }
+                $data = $query->groupBy('period')->orderBy('period')->get();
             }
-            $data = $query->groupBy('period')->orderBy('period')->get();
 
             $shouldFillEmptyPeriods = in_array((string) $chart->visual_type, ['bar', 'line'], true);
             $periodKeys             = $shouldFillEmptyPeriods

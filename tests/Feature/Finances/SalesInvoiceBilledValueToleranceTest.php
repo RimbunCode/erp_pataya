@@ -19,10 +19,13 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\Unit;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
+use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Sales\RentalDurationService;
+use Carbon\Carbon;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -62,6 +65,10 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
             if (! Schema::hasColumn($table, 'is_example')) {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
+        }
+        // Kolom `status` dibuat saat izin model diinisialisasi, bukan oleh migrasi.
+        if (! Schema::hasColumn('delivery_notes', 'status')) {
+            Schema::table('delivery_notes', fn ($t) => $t->json('status')->nullable());
         }
         foreach ([User::class, FormatingSeries::class, SalesOrder::class, SalesInvoice::class] as $model) {
             $model::initPermissions();
@@ -452,5 +459,156 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
         app(SalesInvoiceService::class)->onApproved($invoice->fresh());
 
         $this->assertSame([false, true], $lockFlags);
+    }
+
+    // --- sewa: tagihan per periode (keputusan pemilik produk 26 Desember 2026) -----------------------------------
+
+    private function makeRentalOrder(): void {
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['is_rent' => true]);
+        // Barang dikirim 1 Januari dan belum kembali.
+        $permissionId = (string) Str::ulid();
+        DB::table('permissions')->insert(['id' => $permissionId, 'module' => 'inventory', 'name' => 'dn_test', 'model' => 'App\\Models\\Inventory\\DeliveryNote', 'created_at' => now(), 'updated_at' => now()]);
+        $deliveryId = (string) Str::ulid();
+        DB::table('delivery_notes')->insert(['id' => $deliveryId, 'delivery_date' => '2026-01-01', 'reference_to_id' => $permissionId, 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $this->salesOrderId, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('delivery_note_items')->insert(['id' => (string) Str::ulid(), 'delivery_note_id' => $deliveryId, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $this->salesOrderItemId, 'item_id' => DB::table('sales_order_items')->where('id', $this->salesOrderItemId)->value('item_id'), 'valuation_rates' => '[]', 'quantity' => 10, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function period(string $from, string $until, ?int $days = null): SalesInvoice {
+        $days ??= max(0, (int) Carbon::parse($from)->diffInDays($until) + 1);
+
+        return app(SalesInvoiceService::class)->create($this->payload(['items' => [$this->row(10, 100, ['rental_billed_from' => $from, 'rental_billed_until' => $until, 'rental_duration_days' => $days])]]));
+    }
+
+    private function approve(SalesInvoice $invoice): void {
+        app(SalesInvoiceService::class)->onApproved($invoice->fresh());
+        // Event penagihan dipalsukan: naikkan billed_quantity seperti listener aslinya.
+        DB::table('sales_order_items')->where('id', $this->salesOrderItemId)->increment('billed_quantity', 10);
+    }
+
+    private function assertRejected(callable $action, string $key): void {
+        try {
+            $action();
+            $this->fail('Ekspektasi ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertStringStartsWith(explode(':', __("finances/salesInvoice.validation.{$key}"))[0], (string) ($exception->errors()['items'][0] ?? ''));
+        }
+    }
+
+    #[Test]
+    public function a_second_rental_period_passes_the_over_billing_check(): void {
+        $this->makeRentalOrder();
+        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0]);
+
+        $this->approve($this->period('2026-01-01', '2026-01-31'));
+        $second = $this->period('2026-02-01', '2026-02-28');
+        $this->approve($second);
+
+        $this->assertContains(FormStatus::UNPAID, (array) $second->fresh()->status);
+    }
+
+    /** Tarif bulanan 100: 10 hari = 33,33. Keputusan pemilik produk 27 Desember 2026. */
+    #[Test]
+    public function rent_rate_change_compares_the_monthly_rate_not_the_billed_amount(): void {
+        $this->makeRentalOrder();
+        SalesSetting::current()->update(['rate_change_action' => 'stop']);
+
+        $period = ['rental_billed_from' => '2026-01-01', 'rental_billed_until' => '2026-01-10', 'rental_duration_days' => 10];
+        $same   = $this->validate([$this->row(10, 33.33, $period)]);
+        $this->assertFalse($same->fails(), json_encode($same->errors()->toArray()));
+        $this->assertTrue($this->validate([$this->row(10, 40, $period)])->errors()->has('items.0.price'));
+
+        $this->approve(app(SalesInvoiceService::class)->create($this->payload(['items' => [$this->row(10, 33.33, ['rental_billed_from' => '2026-01-01', 'rental_billed_until' => '2026-01-10', 'rental_duration_days' => 10])]])));
+    }
+
+    /**
+     * Isian awal per segmen (pengiriman dan retur parsial) lolos semua pemeriksaan server, dan periode faktur yang
+     * dibatalkan ditawarkan lagi sampai tidak ada sisa (keputusan 27 Desember 2026).
+     */
+    #[Test]
+    public function a_prefilled_rental_row_passes_the_server_checks_and_fills_the_gap(): void {
+        $this->makeRentalOrder();
+        SalesSetting::current()->update(['rate_change_action' => 'stop', 'over_billing_tolerance_percent' => 0]);
+        $first = DB::table('delivery_note_items')->where('referenceable_id', $this->salesOrderItemId)->first();
+        DB::table('delivery_note_items')->where('id', $first->id)->update(['quantity' => 6]);
+        foreach ([['2026-01-11', 4, null], ['2026-01-20', 2, $first->id]] as [$date, $quantity, $returnOf]) {
+            $note = (string) Str::ulid();
+            DB::table('delivery_notes')->insert(['id' => $note, 'delivery_date' => $date, 'reference_to_id' => DB::table('delivery_notes')->value('reference_to_id'), 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $this->salesOrderId, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('delivery_note_items')->insert(['id' => (string) Str::ulid(), 'delivery_note_id' => $note, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $this->salesOrderItemId, 'item_id' => $first->item_id, 'valuation_rates' => '[]', 'quantity' => $quantity, 'return_against_item_id' => $returnOf, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $service = app(RentalDurationService::class);
+        $source  = SalesOrderItem::findOrFail($this->salesOrderItemId);
+        $bill    = function (string $cutoff) use ($service, $source): SalesInvoice {
+            $period  = $service->nextUnbilledPeriod($source, Carbon::parse($cutoff));
+            $price   = 100 * $service->billingFactor($source, $period['duration']['segments']);
+            $invoice = app(SalesInvoiceService::class)->create($this->payload(['items' => [$this->row(10, $price, [
+                'rental_billed_from'   => ($period['from'] ?? Carbon::parse('2026-01-01'))->toDateString(),
+                'rental_billed_until'  => $period['until']->toDateString(),
+                'rental_duration_days' => $period['days'],
+            ])]]));
+            $this->approve($invoice);
+
+            return $invoice->fresh(['items']);
+        };
+
+        $january = $bill('2026-01-31');
+        // 2 unit x 20 hari + 4 unit x 31 hari + 4 unit x 21 hari, tarif bulanan 100 per unit.
+        $expected = 2 * $service->calculateAmount(100, 20) + 4 * $service->calculateAmount(100, 31) + 4 * $service->calculateAmount(100, 21);
+        $this->assertEqualsWithDelta($expected, (float) $january->items->sum('basic_amount'), 0.01);
+
+        $february = $bill('2026-02-28');
+        $bill('2026-03-31');
+        DB::table('sales_invoices')->where('id', $february->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $again = $bill('2026-03-31');
+        $this->assertSame(['2026-02-01', '2026-02-28'], [$again->items[0]->rental_billed_from->toDateString(), $again->items[0]->rental_billed_until->toDateString()]);
+
+        $this->travelTo('2026-03-31 12:00:00');
+        $this->assertFalse($service->hasUnbilledPeriod(SalesOrder::findOrFail($this->salesOrderId)->load('items')));
+    }
+
+    #[Test]
+    public function an_overlapping_or_already_billed_rental_period_is_rejected(): void {
+        $this->makeRentalOrder();
+        // Dua draft disiapkan bersamaan: yang kedua juga menagih Januari.
+        $first  = $this->period('2026-01-01', '2026-01-31');
+        $second = $this->period('2026-01-01', '2026-02-28');
+        $this->approve($first);
+
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($second->fresh()), 'rental_period_billed');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->submit($second->fresh()), 'rental_period_billed');
+        // Cut-off sebelum awal periode: tidak ada yang ditagih.
+        $empty = $this->period('2026-03-01', '2026-02-28');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($empty->fresh()), 'rental_period_empty');
+    }
+
+    #[Test]
+    public function a_day_count_that_does_not_match_the_period_is_rejected(): void {
+        $this->makeRentalOrder();
+        foreach ([5, 0] as $days) {
+            $invoice = $this->period('2026-01-01', '2026-01-31', $days);
+            $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($invoice->fresh()), 'rental_days_mismatch');
+            $this->assertRejected(fn () => app(SalesInvoiceService::class)->submit($invoice->fresh()), 'rental_days_mismatch');
+        }
+    }
+
+    #[Test]
+    public function a_priced_rental_row_without_an_approved_delivery_is_rejected(): void {
+        $this->makeRentalOrder();
+        DB::table('delivery_notes')->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $invoice = $this->period('2026-01-01', '2026-01-31', 0);
+
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->submit($invoice->fresh()), 'rental_period_empty');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($invoice->fresh()), 'rental_period_empty');
+    }
+
+    #[Test]
+    public function canceling_a_credit_note_is_guarded_when_the_period_was_billed_again(): void {
+        $this->makeRentalOrder();
+        $original = $this->period('2026-01-01', '2026-01-31');
+        $this->approve($original);
+        // Dikredit penuh, lalu periode yang sama ditagih ulang.
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $original->id)->update(['returned_quantity' => 10]);
+        $this->approve($this->period('2026-01-01', '2026-01-31'));
+
+        $this->assertRejected(fn () => app(RentalDurationService::class)->assertPeriodsFree($original->fresh(), $original->items()->get()), 'rental_period_billed');
     }
 }

@@ -169,9 +169,8 @@ class SalesFilter extends ReportFilter {
     ) {}
 
     public function applyTo(Builder $query): Builder {
-        return $query
-            ->when($this->dateFrom, fn ($q, $v) => $q->whereDate('date', '>=', $v))
-            ->when($this->dateTo, fn ($q, $v) => $q->whereDate('date', '<=', $v))
+        // Batas hari memakai zona waktu perusahaan (keputusan 3, 26 Desember 2026).
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->customerId, fn ($q, $v) => $q->where('customer_id', $v))
             ->when($this->itemId, fn ($q, $v) => $q->whereHas(
                 'items',

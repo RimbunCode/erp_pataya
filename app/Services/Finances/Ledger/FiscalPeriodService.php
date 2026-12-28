@@ -21,6 +21,7 @@ use App\Notifications\PeriodReopenedNotification;
 use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Closing\PeriodCloseService;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -66,6 +67,28 @@ final class FiscalPeriodService {
      */
     public function businessDay(CarbonInterface $date): string {
         return $date->copy()->setTimezone($this->companyTimezone())->toDateString();
+    }
+
+    /**
+     * Ekspresi SQL yang memotong kolom instan menjadi per jam (per menit bila selisih zona perusahaan bukan jam bulat),
+     * supaya pengelompokan per periode perusahaan tidak memuat satu baris per record. Tanpa `CONVERT_TZ`: butuh tabel
+     * zona MySQL dan tidak ada di SQLite. Hasilnya dibaca dengan `companyTime()`.
+     */
+    public function instantBucket(string $column): string {
+        $timezone = $this->companyTimezone();
+        foreach (['2026-01-01', '2026-07-01'] as $day) {
+            if (CarbonImmutable::parse($day, $timezone)->getOffset() % 3600 !== 0) {
+                return "SUBSTR({$column}, 1, 16)";
+            }
+        }
+
+        return "SUBSTR({$column}, 1, 13)";
+    }
+
+    /** Nilai `instantBucket()` (zona penyimpanan) sebagai waktu zona perusahaan. */
+    public function companyTime(string $bucket): Carbon {
+        return Carbon::parse(\strlen($bucket) === 13 ? "{$bucket}:00" : $bucket, (string) config('app.timezone'))
+            ->setTimezone($this->companyTimezone());
     }
 
     /**

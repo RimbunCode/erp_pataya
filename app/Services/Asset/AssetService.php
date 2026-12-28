@@ -10,6 +10,7 @@ use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -137,9 +138,10 @@ class AssetService implements SubmitableService {
             $invoiceItem = PurchaseInvoiceItem::with('purchaseInvoice')->find($data['purchase_invoice_item_id']);
             if ($invoiceItem) {
                 // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
-                // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur.
+                // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur. PPN yang
+                // dibukukan ke PPN Masukan tidak ikut (keputusan 26 Desember 2026, no. 2).
                 $data['net_purchase_amount']   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
-                $data['gross_purchase_amount'] = $invoiceItem->toBaseAmount($invoiceItem->amount, $invoiceItem->purchaseInvoice);
+                $data['gross_purchase_amount'] = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
                 // Tanggal Receipt lebih relevan (barang benar-benar diterima)
                 // -- hanya pakai tanggal invoice kalau belum di-set dari Receipt.
                 $data['purchase_date'] ??= $invoiceItem->purchaseInvoice?->date;

@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -227,23 +228,47 @@ export default function Form() {
 
     const recalculateRentalRows = (rows) =>
       rows.map((item) => {
-        if (
-          item.rental_status !== "running" ||
-          !item.rental_shipped_date ||
-          !item.rental_monthly_rate
-        ) {
+        // Baris tanpa rincian segmen: hanya yang masih berjalan, satu unit sejak tanggal kirim.
+        const segments =
+          item.rental_segments ??
+          (item.rental_status === "running" && item.rental_shipped_date
+            ? [{ quantity: 1, start: item.rental_shipped_date }]
+            : null);
+        if (!segments || !item.rental_monthly_rate) {
           return item;
         }
 
-        const durationDays = calculateDurationDays(
-          item.rental_shipped_date,
-          data.rental_cutoff_date,
-        );
+        // Sama dengan server: tiap segmen dihitung sampai yang paling awal dari cut-off, retur, dan batas celah.
+        const periodEnd = item.rental_period_end;
+        let durationDays = 0;
+        let billedMonths = 0;
+        for (const segment of segments) {
+          const days = Math.max(
+            0,
+            Math.min(
+              ...[data.rental_cutoff_date, segment.end, periodEnd]
+                .filter(Boolean)
+                .map((end) => calculateDurationDays(segment.start, end)),
+            ),
+          );
+          durationDays += days;
+          billedMonths += segment.quantity * calculateRentalAmount(1, days);
+        }
+        const orderedQuantity = item.rental_segments
+          ? Number(item.sales_order_item?.quantity) || 1
+          : 1;
+        const pastPeriodEnd =
+          periodEnd &&
+          calculateDurationDays(periodEnd, data.rental_cutoff_date) > 1;
 
         return {
           ...item,
-          price: calculateRentalAmount(item.rental_monthly_rate, durationDays),
+          price: (item.rental_monthly_rate * billedMonths) / orderedQuantity,
           rental_duration_days: durationDays,
+          rental_billed_until: format(
+            new Date(pastPeriodEnd ? periodEnd : data.rental_cutoff_date),
+            "yyyy-MM-dd",
+          ),
         };
       });
 

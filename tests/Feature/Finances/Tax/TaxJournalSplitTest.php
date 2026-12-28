@@ -31,6 +31,7 @@ use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Accounting\PurchaseInvoicePanelSource;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\Posting\PostingProfileService;
@@ -323,6 +324,53 @@ class TaxJournalSplitTest extends TestCase {
         $this->assertBalanced($journal);
         $storedTax = (float) $invoice->items()->sum('tax_amount');
         $this->assertEqualsWithDelta($storedTax, $journal['C:' . $this->taxOutput->id . ':' . $this->versionOf($tax)->getKey()], 0.01, 'P-1: pajak jurnal = pajak tersimpan (toleransi satu minor unit).');
+    }
+
+    /**
+     * Keputusan pemilik produk 26 Desember 2026, no. 2: nilai perolehan aset = debit akun barang pada jurnal faktur.
+     */
+    public function test_asset_acquisition_cost_equals_the_amount_the_journal_debits(): void {
+        app(SettingsService::class)->updateInternal(FinanceSetting::class, ['company_is_pkp' => true]);
+        $creditable    = $this->ppn();
+        $notCreditable = $this->ppn('PPN tidak dikreditkan', creditable: false);
+        $cost          = fn (PurchaseInvoice $invoice): float => app(PurchaseItemAcquisitionCost::class)->of($invoice->items()->firstOrFail());
+
+        $before = $this->purchaseInvoice([['tax' => $creditable, 'rate' => 12_000_000]]);
+        $this->assertEqualsWithDelta(13_320_000, $cost($before), 0.01, 'Tanpa pemisahan pajak, PPN tertanam di akun barang.');
+        $this->postPurchase($before);
+
+        $this->setCutover('today');
+        $this->assertEqualsWithDelta(13_320_000, $cost($before), 0.01, 'Mengikuti jurnal faktur yang sudah terbit, bukan tanggal hari ini.');
+
+        foreach ([[$creditable, 12_000_000], [$notCreditable, 13_320_000]] as [$tax, $expected]) {
+            $invoice = $this->purchaseInvoice([['tax' => $tax, 'rate' => 12_000_000]], ['date' => now()]);
+            $this->assertEqualsWithDelta($expected, $cost($invoice), 0.01);
+            $this->postPurchase($invoice);
+            $this->assertEqualsWithDelta($cost($invoice), $this->journalOf($invoice->id)['D:' . $this->expense->id], 0.01);
+        }
+    }
+
+    public function test_unposted_invoice_dated_before_the_cutover_keeps_tax_in_the_acquisition_cost(): void {
+        app(SettingsService::class)->updateInternal(FinanceSetting::class, ['company_is_pkp' => true]);
+        $invoice = $this->purchaseInvoice([['tax' => $this->ppn(), 'rate' => 12_000_000]]);
+        $invoice->forceFill(['date' => now()->subDays(3)])->saveQuietly();
+        $this->setCutover(now()->subDay()->toDateString());
+
+        $this->assertEqualsWithDelta(13_320_000, app(PurchaseItemAcquisitionCost::class)->of($invoice->items()->firstOrFail()), 0.01);
+    }
+
+    public function test_batched_acquisition_costs_across_invoices_match_the_single_ones(): void {
+        app(SettingsService::class)->updateInternal(FinanceSetting::class, ['company_is_pkp' => true]);
+        $tax = $this->ppn();
+        $this->setCutover('today');
+        $items = collect(range(1, 4))->map(fn () => $this->purchaseInvoice([['tax' => $tax, 'rate' => 12_000_000], ['tax' => $tax, 'rate' => 6_000_000]], ['date' => now()])->items()->get())->flatten();
+
+        $costs = app(PurchaseItemAcquisitionCost::class)->ofMany(PurchaseInvoiceItem::query()->with(['purchaseInvoice', 'taxLines'])->findMany($items->pluck('id')->all()));
+
+        foreach ($items as $item) {
+            $this->assertEqualsWithDelta(app(PurchaseItemAcquisitionCost::class)->of($item->fresh()), $costs[$item->id], 0.01);
+        }
+        $this->assertEqualsWithDelta(72_000_000, array_sum($costs), 0.01);
     }
 
     public function test_before_the_cutover_the_legacy_form_is_kept(): void {

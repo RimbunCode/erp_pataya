@@ -36,7 +36,7 @@ Selain bug ini, audit menemukan gap struktural pada data model pajak dan pihak (
 #### Acceptance Criteria
 
 1. WHEN user menerapkan Diskon Tambahan dengan basis "Total Bersih" (persentase atau nominal), THE system SHALL mengalokasikan diskon secara pro-rata ke tiap baris berdasarkan proporsi `basic_amount` baris tersebut terhadap total `basic_amount`, mengurangi `basic_amount` tiap baris, lalu menghitung ulang `tax_amount` tiap baris dari `basic_amount` yang sudah dikurangi.
-2. WHEN user menerapkan Diskon Tambahan dengan basis "Total Keseluruhan" (persentase atau nominal), THE system SHALL mengalokasikan diskon pro-rata berdasarkan proporsi (`basic_amount` + `tax_amount`) tiap baris, men-gross-down alokasi tersebut ke basis net (`alokasi / (1 + tarif efektif baris)`, tarif efektif = `tax_rate` x faktor DPP; diubah 26 Desember 2026, keputusan 9; kode belum diubah) sebelum mengurangi `basic_amount` baris, lalu menghitung ulang `tax_amount` dari `basic_amount` baru.
+2. WHEN user menerapkan Diskon Tambahan dengan basis "Total Keseluruhan" (persentase atau nominal), THE system SHALL mengalokasikan diskon pro-rata berdasarkan proporsi (`basic_amount` + `tax_amount`) tiap baris, men-gross-down alokasi tersebut ke basis net (`alokasi / (1 + tarif efektif baris)`, tarif efektif = `tax_rate` x faktor DPP; diubah 26 Desember 2026, keputusan 9) sebelum mengurangi `basic_amount` baris, lalu menghitung ulang `tax_amount` dari `basic_amount` baru.
 3. THE system SHALL memastikan `Total = Jumlah Dasar + Jumlah Pajak` selalu benar, baik ada diskon maupun tidak.
 4. THE system SHALL memastikan `Jumlah Dasar` (header) sama dengan penjumlahan `basic_amount` seluruh baris, dan `Jumlah Pajak` (header) sama dengan penjumlahan `tax_amount` seluruh baris, setelah diskon diterapkan.
 5. WHEN discount adalah persentase, THE system SHALL menghasilkan `Total` akhir yang sama baik basis "Total Bersih" maupun "Total Keseluruhan" dipilih (properti linearitas) — keduanya hanya boleh berbeda pada nilai `Jumlah Diskon Tambahan` yang ditampilkan.
@@ -130,4 +130,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 9 | Diskon basis "Total Keseluruhan" di-gross-down dengan tarif efektif (tarif x faktor DPP), jadi PPN 12% dengan DPP 11/12 dihitung 11% (Requirement 1.2 diubah; Requirement 1.5 yang berlaku). | Tarif nominal melanggar Requirement 1.5: diskon 100% masih menyisakan tagihan | GAPB-10 | Kode belum diubah |
+| 9 | Diskon basis "Total Keseluruhan" di-gross-down dengan tarif efektif (tarif x faktor DPP), jadi PPN 12% dengan DPP 11/12 dihitung 11% (Requirement 1.2 diubah; Requirement 1.5 yang berlaku). | Tarif nominal melanggar Requirement 1.5: diskon 100% masih menyisakan tagihan | GAPB-10 | Selesai 26 Desember 2026 |

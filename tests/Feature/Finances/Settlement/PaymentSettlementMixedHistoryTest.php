@@ -20,6 +20,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
@@ -118,17 +119,21 @@ class PaymentSettlementMixedHistoryTest extends TestCase {
         $this->assertTrue($this->mixed()->invoices()->isEmpty());
     }
 
-    public function test_with_the_switch_off_a_mixed_invoice_is_still_paid_with_the_phase_two_journal(): void {
+    /** Keputusan pemilik produk 26 Desember 2026, no. 1: menggantikan pembayaran dengan jurnal Fase 2. */
+    public function test_with_the_switch_off_a_mixed_invoice_cannot_be_paid(): void {
         $invoice = $this->bookedSalesInvoice(1000, '15500');
         $this->payWithTheSwitchOff($invoice, 400);
         app(PaymentSettlementSwitch::class)->disable();
+        $draft = $this->receipt($invoice->fresh(), 600, '15800');
 
-        $payment = $this->approve($this->receipt($invoice->fresh(), 600, '15800'));
+        try {
+            $this->approve($draft);
+            $this->fail('Pembayaran valas selagi sakelar mati harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame([__('finances/paymentEntry.errors.foreign_currency_switch_off')], $e->errors()['currency']);
+        }
 
-        $this->assertJournalLines([
-            [$this->cash, 600, 0],
-            [$this->receivable, 0, 600],
-        ], $this->journalOf($payment, 'default'));
+        $this->assertContains(FormStatus::DRAFT, $draft->fresh()->status);
     }
 
     public function test_a_base_currency_invoice_with_an_old_payment_can_still_be_settled(): void {
@@ -149,11 +154,11 @@ class PaymentSettlementMixedHistoryTest extends TestCase {
         $clean    = $this->bookedSalesInvoice(1000, '15500');
 
         app(PaymentSettlementSwitch::class)->disable();
-        $first  = $this->approve($this->receipt($sales, 100, '15800'));
-        $second = $this->approve($this->receipt($sales->fresh(), 100, '15800'));
-        $paid   = $this->approve($this->disbursement($purchase, 1000, '15800'));
+        $first  = $this->approveLegacy($this->receipt($sales, 100, '15800'));
+        $second = $this->approveLegacy($this->receipt($sales->fresh(), 100, '15800'));
+        $paid   = $this->approveLegacy($this->disbursement($purchase, 1000, '15800'));
         $this->approve($this->receipt($base, 1000));
-        app(PaymentEntryService::class)->cancel($this->approve($this->receipt($canceled, 100, '15800')));
+        app(PaymentEntryService::class)->cancel($this->approveLegacy($this->receipt($canceled, 100, '15800')));
         $this->enableSettlement();
         $this->approve($this->receipt($clean, 100, '15800'));
 
@@ -225,10 +230,10 @@ class PaymentSettlementMixedHistoryTest extends TestCase {
         $this->approve($this->receipt($clean, 100, '15800'));
         app(PaymentSettlementSwitch::class)->disable();
         // Pembayaran satu invoice sengaja diselingi invoice lain agar melintasi batas kelompok.
-        $a = $this->approve($this->receipt($first, 100, '15800'));
-        $b = $this->approve($this->receipt($second, 100, '15800'));
-        $c = $this->approve($this->receipt($first->fresh(), 100, '15800'));
-        $d = $this->approve($this->disbursement($purchase, 100, '15800'));
+        $a = $this->approveLegacy($this->receipt($first, 100, '15800'));
+        $b = $this->approveLegacy($this->receipt($second, 100, '15800'));
+        $c = $this->approveLegacy($this->receipt($first->fresh(), 100, '15800'));
+        $d = $this->approveLegacy($this->disbursement($purchase, 100, '15800'));
         $this->approve($this->receipt($this->bookedSalesInvoice(500_000, null, null), 100));
         $this->enableSettlement();
         $whole  = $this->mixed()->invoices();
@@ -300,7 +305,7 @@ class PaymentSettlementMixedHistoryTest extends TestCase {
     /** Pembayaran yang disetujui selagi sakelar mati (jurnal Fase 2), lalu sakelar dinyalakan lagi. */
     private function payWithTheSwitchOff(SalesInvoice $invoice, float $amount): PaymentEntry {
         app(PaymentSettlementSwitch::class)->disable();
-        $payment = $this->approve($this->receipt($invoice, $amount, $invoice->currency_code === null ? null : '15800'));
+        $payment = $this->approveLegacy($this->receipt($invoice, $amount, $invoice->currency_code === null ? null : '15800'));
         $this->assertNotNull(Journal::query()->withoutGlobalScopes()->where('posting_key', PaymentEntry::class . ":{$payment->id}:default")->first());
         $this->enableSettlement();
 

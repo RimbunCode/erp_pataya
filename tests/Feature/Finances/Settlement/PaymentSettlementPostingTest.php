@@ -434,7 +434,7 @@ class PaymentSettlementPostingTest extends TestCase {
         // Invoice yang belum diposting tidak ada di sub-ledger, jadi pembayarannya tampil sebagai uang muka (K-3).
         $invoice = $this->makeUnpaidSalesInvoice(1000);
         DB::table('sales_invoices')->where('id', $invoice->id)->update(['customer_id' => $this->customerId, 'currency_code' => 'USD', 'exchange_rate' => 15500]);
-        $this->approve($this->receipt($invoice->fresh(), 1000, '15800'));
+        $this->approveLegacy($this->receipt($invoice->fresh(), 1000, '15800'));
 
         foreach ([false, true] as $enabled) {
             if ($enabled) {
@@ -497,7 +497,7 @@ class PaymentSettlementPostingTest extends TestCase {
         app(PaymentSettlementSwitch::class)->disable();
         $invoice = $this->bookedSalesInvoice(1000, '15500');
 
-        $payment = $this->approve($this->receipt($invoice, 1000, '15800'));
+        $payment = $this->approveLegacy($this->receipt($invoice, 1000, '15800'));
 
         // F-11 apa adanya: tanpa konversi, tanpa selisih kurs, tanpa kolom asing.
         $journal = $this->journalOf($payment, 'default');
@@ -514,7 +514,7 @@ class PaymentSettlementPostingTest extends TestCase {
         $invoice = $this->makeUnpaidSalesInvoice(1000);
         DB::table('sales_invoices')->where('id', $invoice->id)->update(['customer_id' => $this->customerId, 'currency_code' => 'USD', 'exchange_rate' => 15500]);
 
-        $this->approve($this->receipt($invoice->fresh(), 1000, '15800'));
+        $this->approveLegacy($this->receipt($invoice->fresh(), 1000, '15800'));
 
         $this->assertSame('15500000.0000', PaymentAllocation::query()->sole()->base_at_invoice_rate);
     }

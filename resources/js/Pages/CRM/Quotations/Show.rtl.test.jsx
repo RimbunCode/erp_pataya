@@ -30,8 +30,9 @@ vi.mock("./Form", () => ({
 }));
 
 vi.mock("@/Pages/Core/FormPage", () => ({
-  FormPage: ({ isCreate, disabled, controls, children }) => (
+  FormPage: ({ isCreate, disabled, controls, children, submitWarning }) => (
     <div data-testid="stub-form-page">
+      <div data-testid="form-page-warning">{submitWarning}</div>
       <div data-testid="form-page-meta">
         {JSON.stringify({ isCreate: !!isCreate, disabled: !!disabled })}
       </div>
@@ -62,6 +63,16 @@ describe("Show (CRM/Quotations)", () => {
     render(<Show quotation={{ id: 1, status: "submitted" }} />);
 
     expect(screen.getByTestId("form-stub")).toBeInTheDocument();
+  });
+
+  it("memberi peringatan pengajuan hanya bila Quotation kedaluwarsa", () => {
+    const { rerender } = render(<Show quotation={{ id: 1 }} isExpired />);
+    expect(screen.getByTestId("form-page-warning")).toHaveTextContent(
+      "crm.quotation.messages.expired_warning",
+    );
+
+    rerender(<Show quotation={{ id: 1 }} isExpired={false} />);
+    expect(screen.getByTestId("form-page-warning")).toBeEmptyDOMElement();
   });
 
   it("isCreate true saat quotation tidak ada", () => {

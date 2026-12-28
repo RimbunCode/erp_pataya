@@ -306,8 +306,7 @@ final class TaxRuleVersionService {
             throw InvalidTaxRuleVersionException::invalidRate();
         }
 
-        $numerator   = $this->dppPart($attributes['dpp_numerator'] ?? 1);
-        $denominator = $this->dppPart($attributes['dpp_denominator'] ?? 1);
+        [$numerator, $denominator] = $this->dppFactor($attributes['dpp_numerator'] ?? 1, $attributes['dpp_denominator'] ?? 1);
 
         $rounding = (string) ($attributes['rounding_mode'] ?? TaxRuleVersion::ROUNDING_PER_LINE);
         if (! \in_array($rounding, TaxRuleVersion::ROUNDING_MODES, true)) {
@@ -335,8 +334,21 @@ final class TaxRuleVersionService {
      */
     private function assertValid(TaxRuleVersion $version): void {
         $this->assertRange($version->effective_from->toDateString(), $version->effective_to?->toDateString());
-        $this->dppPart($version->dpp_numerator);
-        $this->dppPart($version->dpp_denominator);
+        $this->dppFactor($version->dpp_numerator, $version->dpp_denominator);
+    }
+
+    /**
+     * Faktor DPP paling besar 1 (FIN-19, keputusan pemilik produk 26 Desember 2026).
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function dppFactor(mixed $numerator, mixed $denominator): array {
+        $factor = [$this->dppPart($numerator), $this->dppPart($denominator)];
+        if ($factor[0] > $factor[1]) {
+            throw InvalidTaxRuleVersionException::invalidDppFactor();
+        }
+
+        return $factor;
     }
 
     private function dppPart(mixed $value): int {

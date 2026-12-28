@@ -30,6 +30,7 @@ use App\Models\Core\MenuItem;
 use App\Models\Core\NumberCard;
 use App\Models\Core\PrintTemplate;
 use App\Models\Core\SavedFilter;
+use App\Models\CRM\Quotation;
 use App\Models\DashboardWidget;
 use App\Models\Finances\Account;
 use App\Models\Finances\ExchangeRate;
@@ -341,6 +342,7 @@ class DeskSeeder extends Seeder {
         // feedback user: keluarkan dari grup (relasi pelanggan beda konsep
         // dari dokumen transaksi) — juga dipakai di Finances.
         $this->menuItem('Customers', 'CustomerIcon', 'customers.*', Customer::class, [Domain::Sales, Domain::Finances], 1);
+        $this->menuItem('Quotations', 'FileText', 'quotations.*', Quotation::class, [Domain::Sales], 1, group: 'Sales');
         $this->menuItem('Sales Orders', 'Receipt', 'salesOrders.*', SalesOrder::class, [Domain::Sales], 2, group: 'Sales');
         $this->menuItem('Internal Orders', 'Receipt', 'internalOrders.*', InternalOrder::class, [Domain::Sales], 3, group: 'Sales');
 
@@ -534,6 +536,11 @@ class DeskSeeder extends Seeder {
         ]];
     }
 
+    /** Status yang tidak dihitung, sama dengan laporan; dokumen tanpa status tetap dihitung (keputusan 27 Desember 2026). */
+    private function effectiveCondition(): array {
+        return ['status', '!has', ['draft', 'need_approval', 'rejected', 'canceled']];
+    }
+
     /** Kondisi "field sebelum hari ini". */
     private function beforeTodayCondition(string $field): array {
         $condition                  = $this->todayCondition($field);
@@ -662,7 +669,7 @@ class DeskSeeder extends Seeder {
             'function'                    => 'sum',
             'aggregate_function_based_on' => 'amount',
             'model_class'                 => SalesOrder::class,
-            'filters'                     => $this->filterTree([$this->monthCondition('date')]),
+            'filters'                     => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'Total Customer',
@@ -735,7 +742,7 @@ class DeskSeeder extends Seeder {
             'function'                    => 'sum',
             'aggregate_function_based_on' => 'amount',
             'model_class'                 => PurchaseOrder::class,
-            'filters'                     => $this->filterTree([$this->monthCondition('date')]),
+            'filters'                     => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'PR Menunggu Approval',
@@ -851,7 +858,7 @@ class DeskSeeder extends Seeder {
         ], null, 1);
         $this->card($dashboard, [
             'label'   => 'Value Adjustment Bulan Ini', 'function' => 'count', 'model_class' => AssetValueAdjustment::class,
-            'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 2);
         $this->card($dashboard, [
             'label'                       => 'Total Depresiasi Terakumulasi',
@@ -909,7 +916,7 @@ class DeskSeeder extends Seeder {
         // saja, tidak lagi menampilkan WorkOrder::class secara terpisah.
         $this->card($dashboard, [
             'label'   => 'Work Order Bulan Ini', 'function' => 'count', 'model_class' => AssetService::class,
-            'filters' => $this->filterTree([$this->monthCondition('failure_date')]),
+            'filters' => $this->filterTree([$this->monthCondition('failure_date'), $this->effectiveCondition()]),
         ], null, 1);
 
         $this->chart($dashboard, [
@@ -942,11 +949,11 @@ class DeskSeeder extends Seeder {
 
         $this->card($dashboard, [
             'label'       => 'Sales Invoice Bulan Ini', 'function' => 'sum', 'aggregate_function_based_on' => 'amount',
-            'model_class' => SalesInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'model_class' => SalesInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'Purchase Invoice Bulan Ini', 'function' => 'sum', 'aggregate_function_based_on' => 'amount',
-            'model_class' => PurchaseInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'model_class' => PurchaseInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 2);
         // Kartu "Total Saldo Account" dihapus (Finance Fase 5, U-5-48): `accounts.balance_amount` kini cermin internal yang
         // memuat saldo buku besar dan tidak ditampilkan. Kartu lama dihapus migration `remove_total_saldo_account_number_card`.

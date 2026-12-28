@@ -6,6 +6,7 @@ use App\Models\Core\NumberCard;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -160,13 +161,14 @@ class NumberCardService {
     }
 
     private function resolveAsOfDate(?string $interval): Carbon {
-        $now = now();
+        // Mundur menurut kalender zona perusahaan, lalu kembali ke zona penyimpanan (dibandingkan dengan `created_at`).
+        $now = now(app(FiscalPeriodService::class)->companyTimezone());
 
-        return match ($interval) {
+        return (match ($interval) {
             'weekly'  => $now->copy()->subWeek(),
             'monthly' => $now->copy()->subMonthNoOverflow(),
             'yearly'  => $now->copy()->subYear(),
             default   => $now->copy()->subDay(), // daily
-        };
+        })->setTimezone((string) config('app.timezone'));
     }
 }

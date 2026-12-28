@@ -147,7 +147,7 @@ Kondisi nyata yang membentuk fase ini (diverifikasi di kode):
 2. THE baris pendapatan/beban/pajak dalam mata uang asing SHALL dikonversi dengan kurs yang sama; selisih pembulatan ≤ 1 minor unit diserap oleh baris pendapatan/beban (selaras Fase 3).
 3. THE kolom generated `*_base_currency` pada invoice SHALL tetap ada untuk kompatibilitas; sumber kebenaran nilai dasar untuk pelaporan keuangan adalah jurnal, bukan kolom tersebut.
 4. THE sistem SHALL mendokumentasikan bahwa `paid_amount_base_currency` (generated, kurs invoice) bukan nilai kas dasar aktual; nilai kas dasar ada pada alokasi (`base_at_payment_rate`).
-5. Transaksi mata uang asing dipakai di produksi sesudah sakelar jurnal pelunasan nyala; ini keputusan operasional. THE sistem SHALL NOT menambah penolakan selagi sakelar mati: pembayaran valas tetap diizinkan dan dijurnal seperti Fase 2 (tanpa konversi). Pengamannya Requirement 7.10 (keputusan 4 Desember 2026: A2, menutup U-7-1).
+5. Transaksi mata uang asing dipakai di produksi sesudah sakelar jurnal pelunasan nyala; ini keputusan operasional. WHILE sakelar mati, THE sistem SHALL menolak Payment Entry `receive`/`pay` yang mata uangnya, atau mata uang fakturnya, bukan mata uang dasar, saat disimpan, diajukan, dan disetujui (keputusan pemilik produk 26 Desember 2026, no. 1; menggantikan A2 tanggal 4 Desember 2026, karena jurnal Fase 2 memposting angka asing sebagai rupiah). Pembayaran lama yang sudah terposting tetap dijaga Requirement 7.10.
 6. THE nilai persediaan Purchase Invoice mata uang asing (SLE `valuation_rate`/`change_in_stock_value`, `stock_queue`, jurnal `stock` dan SRNB) dan nilai perolehan aset dari baris faktur itu (`net_purchase_amount`/`gross_purchase_amount`) SHALL dalam mata uang dasar: rate bersih/jumlah baris dikalikan kurs tersimpan faktur, sehingga jurnal faktur, stok, SRNB, dan aset cocok; faktur mata uang dasar tidak berubah (keputusan pemilik produk 13 Desember 2026, jawaban langsung di chat; menutup pertanyaan terbuka `stock_total` dan nilai aset PI valas).
 
 ### Requirement 9: Rekonsiliasi sub-ledger
@@ -248,7 +248,7 @@ Diputuskan sebelum Fase 4 dimulai (pemilik produk memutuskan atau menyerahkan pi
 
 - **Keputusan Task 7, jurnal pelunasan (4 Desember 2026, pemilik produk menyetujui A1-A6):** mengikat dan mengganti butir spek yang bertentangan.
   - **A1:** pelunasan invoice valas yang riwayatnya campuran ditolak saat sakelar nyala, lewat satu pemeriksaan bersama yang juga wajib menghalangi aktivasi sakelar. Alasan: selisih kurs dan sisa nilai dasar tidak dapat dihitung benar di atas pembayaran yang dijurnal tanpa konversi. (Requirement 7.10, 12.2)
-  - **A2 (menutup U-7-1):** tidak ada penolakan baru selagi sakelar mati; valas baru dipakai sesudah sakelar nyala. Alasan: cukup diatur secara operasional, dengan pengaman A1. (Requirement 8.5)
+  - **A2 (menutup U-7-1):** (diganti 26 Desember 2026, keputusan 1: pembayaran valas ditolak selagi sakelar mati; Requirement 8.5) semula tidak ada penolakan baru selagi sakelar mati; valas baru dipakai sesudah sakelar nyala. Alasan: cukup diatur secara operasional, dengan pengaman A1. (Requirement 8.5)
   - **A3:** daftar open item untuk uang muka dari jurnal default Fase 2 memakai rumus Task 6; uang muka berjurnal pelunasan bersumber buku besar. Alasan: jurnal Fase 2 tanpa konversi, sehingga angka buku besarnya bukan nilai uang muka. (Requirement 5.9)
   - **A4:** kelebihan receh (paling banyak 0,005) dibukukan sebagai selisih walau toleransi 0. Alasan: receh pembulatan form bukan uang muka, dan pembayaran tanpa pihak tidak boleh tertahan karenanya. Akibatnya `payment_difference` dibutuhkan selama sakelar nyala. (Requirement 5.2, 5.10, 7.8)
   - **A5:** `finance_payment_tolerance` paling banyak 1.000 mata uang dasar. Alasan: mencegah salah isi yang membuat kelebihan bayar besar hilang menjadi selisih. (Requirement 7.8)
@@ -304,4 +304,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 1 | Selama `payment_allocation_enabled` mati, Payment Entry dalam valuta asing ditolak dengan pesan yang jelas. | Nilai asing kini masuk sebagai rupiah | PUR-14, SAL-20 | Kode belum diubah |
+| 1 | Selama `payment_allocation_enabled` mati, Payment Entry dalam valuta asing, atau untuk faktur valuta asing, ditolak dengan pesan yang jelas saat disimpan, diajukan, dan disetujui. Transfer internal tidak terkena karena punya konversi sendiri. | Nilai asing kini masuk sebagai rupiah | PUR-14, SAL-20 | Selesai 26 Desember 2026 |

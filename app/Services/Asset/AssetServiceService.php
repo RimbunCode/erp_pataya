@@ -8,6 +8,7 @@ use App\Enums\FormStatus;
 use App\Events\Asset\AssetServiceCompleted;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\ApprovalInstance;
@@ -15,7 +16,10 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
+use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Core\BranchAccess;
+use App\Utils;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -97,10 +101,10 @@ class AssetServiceService implements SubmitableService {
 
         $assetService->consumedItems()->whereNotIn('id', $itemIds)->delete();
 
-        foreach ($items as $item) {
+        foreach (Utils::numberRows($items) as $item) {
             $item['item_id']      = $item['item']['id'];
             $item['item_unit_id'] = $item['unit']['id'];
-            $payload              = Arr::only($item, ['item_id', 'item_unit_id', 'quantity']);
+            $payload              = Arr::only($item, ['item_id', 'item_unit_id', 'quantity', 'position']);
             // TODO: valuation_rate di-hardcode 0 sementara -- form tidak lagi
             // minta input manual, dan AssetService belum punya konsep warehouse
             // utk auto-resolve dari Stock::valuation_rate (butuh field
@@ -123,6 +127,14 @@ class AssetServiceService implements SubmitableService {
         $model->delete();
     }
 
+    /** Status dibaca ulang berkunci: dokumen bisa sudah diajukan atau dibatalkan sejak dimuat. Urutan kunci: aset, lalu dokumen. */
+    private function assertStillDraft(AssetService $model): void {
+        $current = AssetService::withoutGlobalScope('branch')->whereKey($model->getKey())->lockForUpdate()->first();
+        if (! $current || ! \in_array(FormStatus::DRAFT, (array) $current->status, true)) {
+            throw new LogicException(__('core/errors.submit_not_draft'));
+        }
+    }
+
     public function submit(Model $model): mixed {
         /** @var AssetService $model */
         if ($model->type === AssetServiceType::REPAIR) {
@@ -133,6 +145,8 @@ class AssetServiceService implements SubmitableService {
             DB::beginTransaction();
 
             try {
+                $this->assetOf($model)->lockForUpdate()->first();
+                $this->assertStillDraft($model);
                 $model->update([
                     'code' => FormatingSeries::generate(AssetService::class, $model),
                 ]);
@@ -151,6 +165,7 @@ class AssetServiceService implements SubmitableService {
         return DB::transaction(function () use ($model) {
             // Aset dikunci sebelum dokumen, urutan yang sama dengan cancel(), agar keduanya tidak saling menunggu.
             $this->assetOf($model)->lockForUpdate()->first();
+            $this->assertStillDraft($model);
             $model->update([
                 'code'   => FormatingSeries::generate(AssetService::class, $model),
                 'status' => [FormStatus::NEED_CONFIRMATION],
@@ -201,15 +216,17 @@ class AssetServiceService implements SubmitableService {
         }
         abort_unless($current->canCancel(), 422, __('core/errors.cancel_not_allowed'));
         if ($asset && $this->holdsAsset($current)) {
-            try {
-                $asset->reactivate();
-                $this->restoreStatusFromOpenServices($asset, $model);
-            } catch (LogicException) {
-                // Asset sudah tidak di status yang di-set servis ini -- skip.
-            }
+            $this->releaseAsset($asset, $model);
         }
 
+        $wasRunning = $this->holdsAsset($current);
         $model->update(['status' => [FormStatus::CANCELED]]);
+        // Pembatalan tidak menghentikan jadwal: jatuh tempo digeser satu periode. Tidak ada pekerjaan yang selesai, jadi
+        // `last_completion_date` tidak diubah (keputusan pemilik produk 28 Desember 2026).
+        $task = $current->type === AssetServiceType::MAINTENANCE_TASK ? $current->assetMaintenanceTask : null;
+        if ($wasRunning && $task) {
+            $task->update(['next_due_date' => now(config('app.schedule_timezone'))->addDays($task->periodicityInDays())]);
+        }
 
         return $model;
     }
@@ -226,7 +243,27 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya dibatalkan.
+     * Aturan status aset sesudah satu servis selesai atau dibatalkan: aktif, kecuali servis lain masih berjalan.
+     * Pemanggil berada dalam transaksi.
+     */
+    public function releaseAssetOf(AssetService $service): void {
+        $asset = $this->assetOf($service)->lockForUpdate()->first();
+        if ($asset) {
+            $this->releaseAsset($asset, $service);
+        }
+    }
+
+    private function releaseAsset(Asset $asset, AssetService $finished): void {
+        try {
+            $asset->reactivate();
+            $this->restoreStatusFromOpenServices($asset, $finished);
+        } catch (LogicException) {
+            // Asset sudah tidak di status yang di-set servis ini -- skip.
+        }
+    }
+
+    /**
+     * Aset yang masih punya servis lain yang berjalan tidak boleh menjadi aktif karena satu servisnya selesai atau batal.
      */
     private function restoreStatusFromOpenServices(Asset $asset, AssetService $except): void {
         // Tanpa scope cabang: servis perawatan tidak bercabang, dan status aset tidak bergantung pada cabang pengguna.
@@ -266,8 +303,9 @@ class AssetServiceService implements SubmitableService {
 
             if ($model->type === AssetServiceType::REPAIR) {
                 $asset->setOutOfOrder();
-            } elseif (! \in_array(FormStatus::IN_MAINTENANCE, $asset->status ?? [], true)) {
-                // Satu aset boleh punya beberapa tugas perawatan berjalan; tugas berikutnya tidak mengubah status lagi.
+            } elseif (! array_intersect([FormStatus::IN_MAINTENANCE->value, FormStatus::OUT_OF_ORDER->value], array_column($asset->status ?? [], 'value'))) {
+                // Satu aset boleh punya beberapa servis berjalan: tugas perawatan tidak mengubah status aset yang sudah
+                // dirawat atau sedang diperbaiki. Selesainya perbaikan mengembalikan `in_maintenance`.
                 $asset->setInMaintenance();
             }
 
@@ -307,6 +345,13 @@ class AssetServiceService implements SubmitableService {
         }
 
         return DB::transaction(function () use ($assetService) {
+            // Hanya dari NEED_CONFIRMATION, dibaca ulang di bawah kunci: tanpa suku cadang tidak ada gerbang stok, dan
+            // aktivitas baru pada servis yang sudah selesai akan membukanya lagi.
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            if (! \in_array(FormStatus::NEED_CONFIRMATION, $current->status ?? [], true)) {
+                throw new LogicException(__('asset/service.start_work_not_allowed'));
+            }
+
             $assetService->update(['start_date' => now()]);
             $assetService->activities()->create([
                 'status'      => FormStatus::IN_PROGRESS,
@@ -316,6 +361,49 @@ class AssetServiceService implements SubmitableService {
             ]);
 
             return $assetService->fresh();
+        });
+    }
+
+    /** Jalankan perubahan lampiran aktivitas di bawah kunci dokumen, ditolak bila servisnya sudah selesai. */
+    public function whileActivitiesEditable(AssetService $assetService, Closure $change): void {
+        DB::transaction(function () use ($assetService, $change) {
+            if (AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey())->isActivityLocked()) {
+                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+            }
+            $change();
+        });
+    }
+
+    /**
+     * Tambah atau ubah aktivitas. Servis yang sudah selesai terkunci (keputusan 19); aktivitas berstatus `completed` dari
+     * dialog mana pun menjalankan `complete()` dalam transaksi yang sama, termasuk pemeriksaannya (keputusan 37).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function saveActivity(AssetService $assetService, array $data, ?AssetServiceActivity $activity = null): AssetServiceActivity {
+        return DB::transaction(function () use ($assetService, $data, $activity) {
+            // Aset dikunci sebelum dokumen, urutan yang sama dengan complete() dan cancel().
+            $this->assetOf($assetService)->lockForUpdate()->first();
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            if ($current->isActivityLocked()) {
+                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+            }
+            // Pembatalan bisa selesai sesudah pemeriksaan controller; aktivitas baru akan menimpa status `canceled`.
+            if (! $current->hasPassedApproval()) {
+                throw new LogicException(__('asset/service.activity_requires_approval'));
+            }
+
+            if ($activity) {
+                $activity->update($data);
+            } else {
+                $activity = $current->activities()->create($data);
+            }
+
+            if ($activity->status === FormStatus::COMPLETED) {
+                $this->complete($current->refresh());
+            }
+
+            return $activity;
         });
     }
 
@@ -334,8 +422,9 @@ class AssetServiceService implements SubmitableService {
             ->whereHas('item', fn ($q) => $q->where('is_stock_item', true))
             ->pluck('item_id');
 
+        // Tanpa suku cadang tidak ada stok yang ditunggu (keputusan 42).
         if ($itemVariantIds->isEmpty()) {
-            return false;
+            return true;
         }
 
         return Stock::whereIn('item_variant_id', $itemVariantIds)
@@ -382,6 +471,16 @@ class AssetServiceService implements SubmitableService {
         }
 
         return DB::transaction(function () use ($assetService) {
+            // Aset dikunci sebelum dokumen (urutan yang sama dengan cancel()), lalu dokumen dibaca ulang: selesai dua
+            // kali akan mengapitalisasi biaya dan membuat siklus berikutnya dua kali.
+            $asset   = $this->assetOf($assetService)->lockForUpdate()->first();
+            $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
+            abort_if(
+                $current->completion_date !== null || \in_array(FormStatus::CANCELED, $current->status ?? [], true),
+                422,
+                __('asset/service.already_closed'),
+            );
+
             // Requirement 9 AC5 (revisi): completion_date dari action_date
             // activity COMPLETED, BUKAN now() (waktu klik/submit).
             // reorder() WAJIB -- lihat catatan AssetServiceActivity::booted().
@@ -393,18 +492,18 @@ class AssetServiceService implements SubmitableService {
             $assetService->update(['completion_date' => $completedActivity->action_date]);
 
             if ($assetService->type === AssetServiceType::REPAIR && $assetService->capitalize_repair_cost) {
-                $asset                        = $assetService->asset;
                 $asset->additional_asset_cost = (float) $asset->additional_asset_cost + $assetService->totalRepairCost();
                 if ($assetService->increase_in_asset_life) {
                     $asset->increase_in_asset_life = (int) $asset->increase_in_asset_life + (int) $assetService->increase_in_asset_life;
                 }
                 $asset->save();
+                app(DepreciationScheduleGenerator::class)->recalculate($asset);
             }
 
             event(new AssetServiceCompleted($assetService));
 
             if ($assetService->type === AssetServiceType::MAINTENANCE_TASK) {
-                $this->regenerateNextTask($assetService->assetMaintenanceTask);
+                $this->scheduleNextCycle($assetService->assetMaintenanceTask);
             }
 
             return $assetService;
@@ -412,17 +511,51 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Requirement 6.3: update AssetMaintenanceTask.last_completion_date/
-     * next_due_date, lalu generate AssetService siklus berikutnya.
+     * Requirement 6.3: hanya jadwal tugas yang diperbarui. Servis berikutnya dibuat `assets:activate-maintenance` saat
+     * jatuh tempo (keputusan pemilik produk 28 Desember 2026).
      */
-    private function regenerateNextTask(AssetMaintenanceTask $task): void {
-        $lastCompletion = now();
+    private function scheduleNextCycle(AssetMaintenanceTask $task): void {
+        // Tanggal menurut zona jadwal, sama dengan yang dipakai assets:activate-maintenance.
+        $lastCompletion = now(config('app.schedule_timezone'));
         $task->update([
             'last_completion_date' => $lastCompletion,
             'next_due_date'        => $lastCompletion->clone()->addDays($task->periodicityInDays()),
         ]);
+    }
 
-        $this->generateForTask($task->fresh());
+    /**
+     * Buat dan ajukan servis untuk tugas yang jatuh tempo, atau null bila tidak berlaku: tugas atau jadwalnya sudah
+     * dihapus, belum jatuh tempo, masih punya servis terbuka (draft buatan pengguna termasuk), atau asetnya sudah dibuang
+     * atau dijual. Satu transaksi berkunci aset: dua jalan bersamaan tidak membuat dobel, dan pengajuan yang gagal tidak
+     * menyisakan draft.
+     */
+    public function generateDueTask(AssetMaintenanceTask $task, string $today): ?AssetService {
+        $assetId = $task->assetMaintenance?->asset_id;
+
+        return DB::transaction(function () use ($task, $assetId, $today) {
+            $asset = $assetId ? Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId) : null;
+            if (! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value], array_column($asset->status ?? [], 'value'))) {
+                return null;
+            }
+
+            $due = AssetMaintenanceTask::whereHas('assetMaintenance')
+                ->whereDate('next_due_date', '<=', $today)
+                ->lockForUpdate()
+                ->find($task->getKey());
+            if (! $due) {
+                return null;
+            }
+
+            $hasOpen = AssetService::withoutGlobalScope('branch')
+                ->where('asset_maintenance_task_id', $due->id)
+                ->whereNull('completion_date')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+                ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
+                ->lockForUpdate()
+                ->exists();
+
+            return $hasOpen ? null : $this->generateForTask($due);
+        });
     }
 
     /**

@@ -335,12 +335,32 @@ describe("allocateDiscount -- pajak majemuk per baris (`taxes`)", () => {
       ],
       BASIS_GRAND_TOTAL,
       0,
-      112_000,
+      111_000,
       "discount_amount",
     );
 
-    // Basis = 1.000.000 + 110.000; reduksi = 112.000 / 1,12 = 100.000 -> net 900.000; pajak 900.000 x 11/12 x 12%.
+    // Basis = 1.000.000 + 110.000; reduksi = 111.000 / 1,11 (tarif efektif 12% x 11/12) = 100.000 -> net 900.000; pajak 900.000 x 11/12 x 12%.
     expect(result.basic_amount).toBeCloseTo(900_000, 2);
     expect(result.tax_amount).toBeCloseTo(99_000, 2);
+  });
+
+  it("diskon persen pada DPP Nilai Lain: basis net dan grand menghasilkan Total yang sama, dan 100% menjadi 0", () => {
+    const lines = [
+      { basic_amount: 100_000, tax_rate: 12, dpp_factor: 11 / 12 },
+      { basic_amount: 33_333, tax_rate: 11 },
+    ];
+    const total = (basis, rate) =>
+      allocateDiscount(lines, basis, rate, 0).reduce(
+        (sum, line) => sum + line.amount,
+        0,
+      );
+
+    [10, 33.33, 100].forEach((rate) =>
+      expect(total(BASIS_GRAND_TOTAL, rate)).toBeCloseTo(
+        total(BASIS_NET_TOTAL, rate),
+        2,
+      ),
+    );
+    expect(total(BASIS_GRAND_TOTAL, 100)).toBe(0);
   });
 });

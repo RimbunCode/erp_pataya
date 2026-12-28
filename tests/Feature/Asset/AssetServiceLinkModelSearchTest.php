@@ -8,11 +8,17 @@ use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\Core\CoreSetting;
+use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
+use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use Database\Factories\Inventory\ItemFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
@@ -52,11 +58,11 @@ class AssetServiceLinkModelSearchTest extends TestCase {
         $this->affiliateWithMainBranch($this->user);
     }
 
-    private function search(string $model, array $with = []): array {
+    private function search(string $model, array $with = [], array $fields = []): array {
         $response = $this
             ->actingAs($this->user)
             ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->postJson('/model', ['model' => $model, 'with' => $with]);
+            ->postJson('/model', ['model' => $model, 'with' => $with, 'fields' => $fields]);
 
         $response->assertOk();
 
@@ -70,6 +76,48 @@ class AssetServiceLinkModelSearchTest extends TestCase {
         $data = $this->search(AssetService::class);
 
         $this->assertCount(1, $data);
+    }
+
+    /** Form Asset mengisi nilai perolehan dari baris faktur yang dipilih (keputusan 26 Desember 2026, no. 2). */
+    #[Test]
+    public function purchase_invoice_item_search_carries_the_acquisition_cost_when_requested(): void {
+        PurchaseInvoice::initPermissions();
+        foreach (['IDR' => 0, 'USD' => 2] as $code => $minorUnit) {
+            Currency::query()->withoutGlobalScopes()->updateOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code, 'minor_unit' => $minorUnit]);
+        }
+        CoreSetting::current()->forceFill(['default_currency_id' => 'IDR'])->save();
+        $variant = ItemVariant::factory()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => true])->id]);
+        $invoice = Model::withoutEvents(fn () => PurchaseInvoice::create(['code' => 'PI-1', 'date' => now(), 'currency_code' => 'USD', 'exchange_rate' => 15000, 'created_by_id' => $this->user->id, 'branch_id' => $this->user->fresh()->branches()->value('branches.id')]));
+        PurchaseInvoiceItem::create(['purchase_invoice_id' => $invoice->id, 'item_id' => $variant->id, 'quantity' => 2, 'rate' => 1000]);
+        // Baris faktur dijaga izin `select` Purchase Invoice, kolom harganya izin `write`.
+        $this->withCredentials()->withSession([
+            'permissions'         => [PurchaseInvoice::class => [0 => [['model' => PurchaseInvoice::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]],
+            'permissions_version' => '0|0|0|0',
+            'currentBranch'       => $invoice->branch_id,
+        ]);
+
+        $row = $this->search(PurchaseInvoiceItem::class, ['item.item', 'purchaseInvoice'], ['basic_amount', 'acquisition_cost'])[0];
+
+        $this->assertEquals(2000, $row['basic_amount']);
+        // Faktur valas: memakai kurs faktur, bukan jumlah mata uang dokumen.
+        $this->assertEquals(30000000, $row['acquisition_cost']);
+        $this->assertArrayNotHasKey('acquisition_cost', $this->search(PurchaseInvoiceItem::class)[0]);
+
+        // Dihitung dalam satu batch: jumlah query tidak naik bersama jumlah baris.
+        $queries = function () use (&$rows): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $rows = $this->search(PurchaseInvoiceItem::class, ['item.item', 'purchaseInvoice'], ['basic_amount', 'acquisition_cost']);
+
+            return count(DB::getQueryLog());
+        };
+        $queries();
+        $one = $queries();
+        foreach ([1, 2, 3] as $i) {
+            PurchaseInvoiceItem::create(['purchase_invoice_id' => $invoice->id, 'item_id' => $variant->id, 'quantity' => 2, 'rate' => 1000]);
+        }
+        $this->assertLessThanOrEqual($one, $queries());
+        $this->assertSame([30000000, 30000000, 30000000, 30000000], array_map(fn ($value) => (int) $value, array_column($rows, 'acquisition_cost')));
     }
 
     #[Test]
