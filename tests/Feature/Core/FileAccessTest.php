@@ -9,6 +9,9 @@ use App\Models\Core\ApprovalInstance;
 use App\Enums\DeskType;
 use App\Models\CRM\Quotation;
 use App\Models\CRM\QuotationSection;
+use App\Models\CRM\QuotationSectionTemplate;
+use App\Models\Core\Chart;
+use App\Models\Core\NumberCard;
 use App\Models\Core\Command;
 use App\Models\Core\Dashboard;
 use App\Models\Core\Desk;
@@ -31,6 +34,7 @@ use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\BufferedAttachmentService;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Desk\DeskResolverService;
 use App\Services\Core\EditorImages;
 use App\Services\Core\FileAccess;
 use App\Services\Core\Lookup\LookupGuard;
@@ -315,6 +319,108 @@ class FileAccessTest extends TestCase {
         $this->actingInBranch($viewer);
         request()->setUserResolver(fn () => $viewer);
         $this->assertTrue($this->allows($logo, $viewer));
+    }
+
+    public function test_email_and_section_template_images_open_for_those_who_may_use_the_template(): void {
+        $writer = $this->user();
+        $mail   = $this->file($writer);
+        $part   = $this->file($writer);
+        $this->actingInBranch($writer);
+        $email   = EmailTemplate::create(['name' => 'E', 'subject' => 'S', 'model' => SalesOrder::class, 'body_html' => $this->img($mail)]);
+        $section = QuotationSectionTemplate::create(['name' => 'B', 'title' => 'B', 'order' => 1, 'content' => $this->img($part)]);
+        $pdf     = $this->file($writer);
+        $pdf->forceFill(['mime_type' => 'application/pdf'])->saveQuietly();
+        $this->attach($pdf, EmailTemplate::class, $email->id);
+        $this->assertTrue($this->attachedTo($part, QuotationSectionTemplate::class, $section->id));
+
+        $viewer = $this->user(read: null);
+        foreach ([$mail, $part] as $file) {
+            $this->assertFalse($this->allows($file, $viewer));
+        }
+        app()->bind(PermissionChecker::class, fn () => new PermissionChecker([
+            SalesOrder::class => [0 => [['permissions' => ['print' => true]]]],
+            Quotation::class  => [0 => [['permissions' => ['create' => true]]]],
+        ]));
+        $this->actingInBranch($viewer);
+        request()->setUserResolver(fn () => $viewer);
+        $this->assertTrue($this->allows($mail, $viewer));
+        $this->assertTrue($this->allows($part, $viewer));
+        $this->assertFalse($this->allows($pdf, $viewer)); // pemakai template hanya melihat gambarnya
+    }
+
+    public function test_chart_and_number_card_images_follow_the_desk_and_source(): void {
+        $writer     = $this->user();
+        $permission = fn (string $class): array => [0 => [['model' => $class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true, 'select' => true]]]];
+        foreach ([NumberCard::class => ['number_card_id', 'card'], Chart::class => ['chart_id', 'chart']] as $class => [$column, $type]) {
+            $files = ['shown' => $this->file($writer), 'offDesk' => $this->file($writer), 'noSource' => $this->file($writer), 'pdf' => $this->file($writer)];
+            $files['pdf']->forceFill(['mime_type' => 'application/pdf'])->saveQuietly();
+            $dashboard = Dashboard::create(['title' => "D{$column}", 'created_by_id' => $writer->id]);
+            Desk::create(['name' => "Desk {$column}", 'icon' => 'Home', 'type' => DeskType::Custom, 'owner_id' => $writer->id, 'is_shared_all' => true, 'dashboard_id' => $dashboard->id]);
+            foreach ($files as $case => $file) {
+                $record = $class::forceCreate($this->widgetSource($class, $case === 'noSource' ? PrintTemplate::class : SalesOrder::class));
+                if ($case !== 'offDesk') {
+                    $dashboard->widgets()->create(['type' => $type, $column => $record->id, 'order' => 0, 'width' => 'full']);
+                }
+                $this->attach($file, $class, $record->id);
+            }
+
+            $viewer = $this->user(read: null);
+            app()->forgetInstance(DeskResolverService::class);
+            $this->actingAs($viewer);
+            $this->withSession(['currentBranch' => $this->branchA->id]);
+            session(['currentBranch' => $this->branchA->id, 'permissions' => [SalesOrder::class => $permission(SalesOrder::class)]]);
+            request()->setUserResolver(fn () => $viewer);
+            request()->setLaravelSession(app('session.store'));
+
+            $this->assertTrue($this->allows($files['shown'], $viewer), $class);
+            foreach (['offDesk', 'noSource', 'pdf'] as $case) {
+                $this->assertFalse($this->allows($files[$case], $viewer), "{$class} {$case}");
+            }
+        }
+    }
+
+    public function test_log_filter_matches_the_single_file_rule_with_a_fixed_number_of_queries(): void {
+        $viewer = $this->user();
+        $main   = fn (): array => [
+            $this->onOrder($this->branchA), $this->onOrder($this->branchB), $this->file($viewer), $this->file($this->uploader),
+            $this->file($this->uploader, public: true), $this->attach($this->file($viewer), SalesOrder::class, (string) Str::ulid()),
+        ];
+        $signer = $this->user();
+        $theirs = $this->file($signer);
+        $signer->forceFill(['signature_file_id' => $theirs->id])->save();
+        $main();
+        $this->actingInBranch($viewer);
+        $run = function (): array {
+            request()->attributes->remove('approvedFileIds');
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $query = Log::query()->where('loggable_type', File::class);
+            app(CommandBranchScope::class)->constrainMorphed($query, 'loggable_type', 'loggable_id');
+            $ids   = $query->pluck('loggable_id')->unique()->sort()->values()->all();
+            $count = \count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return [$ids, $count];
+        };
+        $expected = fn (): array => File::query()->whereIn('id', Log::query()->withoutGlobalScopes()->where('loggable_type', File::class)->pluck('loggable_id'))
+            ->get()->filter(fn (File $file): bool => $this->allows($file, $viewer))->pluck('id')->sort()->values()->all();
+
+        $run(); // mengisi cache izin dan cabang
+        [$ids, $few] = $run();
+        $this->assertSame($expected(), $ids);
+        $this->assertNotEmpty($ids);
+        $main();
+        $main();
+        $this->actingInBranch($viewer);
+        [$ids, $many] = $run();
+        $this->assertSame($expected(), $ids);
+        $this->assertSame($few, $many);
+    }
+
+    private function widgetSource(string $class, string $source): array {
+        return ['model_class' => $source, ...($class === Chart::class
+            ? ['chart_name' => 'C']
+            : ['label' => 'N', 'function' => 'count'])];
     }
 
     public function test_signed_link_grant_opens_only_that_documents_files_until_it_expires(): void {

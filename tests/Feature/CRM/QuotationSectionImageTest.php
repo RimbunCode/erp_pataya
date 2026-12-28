@@ -5,6 +5,9 @@ namespace Tests\Feature\CRM;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\CRM\Quotation;
+use App\Models\CRM\QuotationSectionTemplate;
+use App\Models\User\User;
+use App\Services\Core\FileAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -43,5 +46,22 @@ class QuotationSectionImageTest extends QuotationTestCase {
         $this->assertSame(1, $revision->sections()->count());
         $this->assertTrue($this->attached($inserted, $revision));
         $this->assertFalse($this->attached($planted, $revision));
+    }
+
+    /** Pemakai template tanpa izin baca template: gambarnya ikut ke Quotation; alamat yang tidak bisa dibukanya tidak. */
+    public function test_template_images_follow_into_the_quotation_without_template_read_permission(): void {
+        $author = User::factory()->create();
+        $image  = $this->image();
+        $image->forceFill(['created_by_id' => $author->id])->saveQuietly();
+        $planted = $this->image();
+        $planted->forceFill(['created_by_id' => $author->id])->saveQuietly();
+        $template = QuotationSectionTemplate::create(['name' => 'B', 'title' => 'B', 'order' => 1, 'content' => '<p>x</p>']);
+        Fileable::create(['fileable_type' => QuotationSectionTemplate::class, 'fileable_id' => $template->id, 'file_id' => $image->id]);
+
+        $quotation = $this->storeQuotation(['sections' => [['title' => 'T', 'content' => '<p><img src="/files/' . $image->id . '/preview"><img src="/files/' . $planted->id . '/preview"></p>']]]);
+
+        $this->assertTrue($this->attached($image, $quotation));
+        $this->assertFalse($this->attached($planted, $quotation));
+        $this->assertTrue(FileAccess::allows($image, $this->user, $this->branch->id));
     }
 }

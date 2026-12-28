@@ -2,6 +2,7 @@
 
 namespace App\Services\Core;
 
+use App\Models\User\User;
 use App\Models\Core\Log;
 use App\Services\Core\FileAccess;
 use Illuminate\Support\Facades\Auth;
@@ -172,49 +173,30 @@ class CommandBranchScope {
         if ($class === File::class) {
             $file = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->find($id);
 
-            return $file !== null && $this->canReadFile($file);
+            return $file !== null && ($file->mime_type === 'folder' || FileAccess::allows($file, Auth::user(), session('currentBranch')));
         }
 
         return $this->canSeeReference('record', $class, $id, true);
     }
 
     /**
-     * Log berkas hanya untuk yang boleh membuka berkasnya.
+     * Log berkas hanya untuk yang boleh membuka berkasnya (folder selalu), sebagai satu subquery `FileAccess`.
      *
      * @param  Builder<covariant EloquentModel>  $builder
      */
     public function constrainFileLogs(Builder $builder, string $typeColumn = 'loggable_type', string $idColumn = 'loggable_id'): void {
-        if (($files = $this->readableLoggedFileIds()) !== null) {
-            $builder->where(fn (Builder $logs) => $logs->whereNull($typeColumn)->orWhere($typeColumn, '!=', File::class)->orWhereIn($idColumn, $files));
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return;
         }
-    }
+        $logged = DB::table('logs')->select('loggable_id')->where('loggable_type', File::class);
+        $files  = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->select('files.id')
+            ->where(function (Builder $any) use ($user, $logged): void {
+                $any->where('mime_type', 'folder')
+                    ->orWhere(fn (Builder $file) => FileAccess::constrain($file, $user, session('currentBranch'), $logged));
+            });
 
-    private function canReadFile(File $file): bool {
-        return $file->mime_type === 'folder' || FileAccess::allows($file, Auth::user(), session('currentBranch'));
-    }
-
-    /**
-     * Id berkas berlog yang boleh dibuka pengguna; null bila tidak ada pengguna masuk. Dihitung sekali per request.
-     *
-     * @return list<string>|null
-     */
-    private function readableLoggedFileIds(): ?array {
-        $userId = Auth::id();
-        if ($userId === null) {
-            return null;
-        }
-        $key    = "readableLoggedFiles.{$userId}." . session('currentBranch');
-        $cached = request()->attributes->get($key);
-        if ($cached !== null) {
-            return $cached;
-        }
-        $logged = DB::table('logs')->where('loggable_type', File::class)->distinct()->pluck('loggable_id')->all();
-        // shortcut: dinilai per berkas; pindahkan ke query bila log berkas sudah ribuan.
-        $ids = $logged === [] ? [] : File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->whereIn('id', $logged)
-            ->get()->filter(fn (File $file): bool => $this->canReadFile($file))->modelKeys();
-        request()->attributes->set($key, $ids);
-
-        return $ids;
+        $builder->where(fn (Builder $logs) => $logs->whereNull($typeColumn)->orWhere($typeColumn, '!=', File::class)->orWhereIn($idColumn, $files));
     }
 
     /**
