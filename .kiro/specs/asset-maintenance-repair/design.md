@@ -21,7 +21,7 @@ flowchart TD
     AM --> Task["AssetMaintenanceTask<br/>(child, BUKAN DataTable,<br/>template: periodicity/next_due_date)"]
 
     Task -->|"created"| Gen1["Generate AssetService pertama<br/>type=maintenance_task"]
-    Task -.->|"completion event: draft, di-submit cron saat jatuh tempo"| GenNext["Generate AssetService siklus berikutnya"]
+    Task -.->|"cron saat next_due_date tiba: buat + submit"| GenNext["Generate AssetService siklus berikutnya"]
 
     Repair["User create AssetService<br/>type=repair, asset_id langsung"] --> Svc
 
@@ -47,11 +47,11 @@ flowchart TD
 ### Data Flow — Maintenance
 1. User buka halaman show `AssetMaintenance` (get-or-create otomatis saat pertama kali diakses/task pertama dibuat untuk Asset tsb).
 2. User tambah `AssetMaintenanceTask` inline (nested form, bukan halaman terpisah) — isi periodicity, assign_to_id, dst.
-3. `AssetMaintenanceTaskService::create()` (dipanggil dari `AssetMaintenanceService`, bukan controller/route sendiri) langsung generate `AssetService` pertama (`type=maintenance_task`, status draft) tertaut via `asset_maintenance_task_id`.
-4. User submit `AssetService` → bypass approval → `Asset::setInMaintenance()`.
+3. `AssetMaintenanceTaskService::create()` (dipanggil dari `AssetMaintenanceService`, bukan controller/route sendiri) langsung generate `AssetService` pertama (`type=maintenance_task`) tertaut via `asset_maintenance_task_id` dan mengajukannya (bypass approval).
+4. Pengajuan memanggil `Asset::setInMaintenance()`.
 5. Post-approval, tab Activity Log terbuka. PIC isi baris `AssetServiceActivity`, centang `is_done` satu-satu.
 6. Saat semua `is_done=true`, FE tampilkan dialog konfirmasi. User confirm → `AssetServiceService::complete()`.
-7. `complete()`: dispatch `AssetServiceCompleted` (sync listener → `AssetServiceService::releaseAssetOf()`), update `AssetMaintenanceTask` (`last_completion_date`, `next_due_date` += periodicity), buat `AssetService` siklus berikutnya sebagai draft. `assets:activate-maintenance` (harian) men-submit-nya saat `next_due_date` tiba (ulang dari langkah 4).
+7. `complete()`: dispatch `AssetServiceCompleted` (sync listener → `AssetServiceService::releaseAssetOf()`), update `AssetMaintenanceTask` (`last_completion_date`, `next_due_date` += periodicity). Servis siklus berikutnya tidak dibuat di sini; `assets:activate-maintenance` membuat dan mengajukannya saat jatuh tempo (28 Desember 2026, disetujui pemilik produk).
 
 ### Data Flow — Repair
 1. User create `AssetService` (`type=repair`) langsung, isi `asset_id`, `failure_date`, `description`.
@@ -218,20 +218,19 @@ class AssetServiceService implements SubmitableService {
             event(new AssetServiceCompleted($assetService));
 
             if ($assetService->type === AssetServiceType::MAINTENANCE_TASK) {
-                $this->regenerateNextTask($assetService->assetMaintenanceTask);
+                $this->scheduleNextCycle($assetService->assetMaintenanceTask);
             }
 
             return $assetService;
         });
     }
 
-    private function regenerateNextTask(AssetMaintenanceTask $task): void {
-        $task->update([
-            'last_completion_date' => now(),
-            'next_due_date' => now()->addDays($task->periodicityInDays()),
-        ]);
-        $this->createForTask($task); // draft; diajukan assets:activate-maintenance saat jatuh tempo
+    private function scheduleNextCycle(AssetMaintenanceTask $task): void {
+        // hanya last_completion_date dan next_due_date (28 Desember 2026)
     }
+
+    // assets:activate-maintenance: kunci aset, cek tugas jatuh tempo dan tanpa servis terbuka, lalu generateForTask()
+    public function generateDueTask(AssetMaintenanceTask $task, string $today): ?AssetService { /* ... */ }
 
     public function generateForTask(AssetMaintenanceTask $task): AssetService {
         $newService = AssetService::create([
@@ -303,7 +302,7 @@ Constraint penting: `asset_services.asset_id` XOR `asset_service_activities.asse
 1. **Uniqueness container**: Untuk setiap Asset, paling banyak ada 1 `AssetMaintenance` — dijamin unique index di `asset_maintenances.asset_id`.
 2. **Mutual exclusivity type field**: Untuk setiap `AssetService`, tepat satu dari (`asset_id` terisi DAN `asset_maintenance_task_id` null) atau (`asset_id` null DAN `asset_maintenance_task_id` terisi) — sesuai `type`.
 3. **Checklist-gated completion**: `AssetServiceService::complete()` SELALU menolak (LogicException) jika ada minimal satu `AssetServiceActivity.is_done = false` — tidak ada jalur bypass.
-4. **No orphan regeneration**: Regenerasi `AssetService` siklus berikutnya HANYA terjadi jika `type=maintenance_task` — repair TIDAK PERNAH memicu `generateForTask()`.
+4. **No orphan regeneration**: Regenerasi `AssetService` siklus berikutnya HANYA terjadi jika `type=maintenance_task` — repair TIDAK PERNAH memicu `generateForTask()`. Siklus berikutnya lahir dari `assets:activate-maintenance` saat jatuh tempo, bukan dari `complete()` atau `cancel()` (28 Desember 2026).
 5. **Satu aturan status aset**: selesai dan batal sama-sama lewat `releaseAsset()`; aset aktif hanya bila tidak ada servis lain yang berjalan. `LogicException` dari status aset yang sudah berubah dilewati (diubah 26 Desember 2026, keputusan 33).
 
 ## Error Handling
@@ -315,11 +314,11 @@ Constraint penting: `asset_services.asset_id` XOR `asset_service_activities.asse
 | `submit()` type=repair, Asset dalam status terminal (scrapped/sold/dst) | `LogicException`, pesan `asset/service.asset_status_terminal` (reuse pola pesan Spec 5's Requirement 4.4) |
 | Activity Log diakses sebelum AssetService approved | 403/validasi FE — tab disabled, BE juga reject create AssetServiceActivity kalau status belum sesuai (defense in depth) |
 | AssetMaintenanceTask diakses lewat route langsung (bukan nested) | Tidak ada halaman sendiri (tidak pakai `resourceDetail`); satu-satunya route, `assetMaintenanceTasks.show`, mengalihkan ke AssetMaintenance induknya (Requirement 3.2, GAPC-A11, 25 Desember 2026) |
-| `generateForTask()` gagal di tengah (mis. validasi AssetService gagal) | Seluruh `complete()` dalam 1 `DB::transaction()` — rollback total, AssetMaintenanceTask TIDAK ter-update sebagian |
+| `generateForTask()` gagal di `assets:activate-maintenance` | Transaksi per tugas di-rollback (tidak ada draft tersisa), tugas lain tetap diproses, dicoba lagi besok |
 
 ## Testing Strategy
 
 - **Unit tests**: relasi tiap model (AssetMaintenanceTeam↔Member, AssetMaintenance↔Task, AssetService↔Activity/ConsumedItem, `asset()` accessor untuk type=maintenance_task via assetMaintenanceTask chain), `isFullyChecked()` helper.
 - **Feature tests**: `AssetServiceService::submit()` tiap cabang (repair validasi status terminal, repair approval normal, maintenance_task bypass), `complete()` (checklist gate, capitalize_repair_cost effect, event dispatch, regenerasi next task), `AssetMaintenanceService` get-or-create.
 - **Listener tests**: `ReactivateAssetFromService` untuk kedua type, mirroring `UpdateAssetLocationFromMovementTest`.
-- **Integration tests**: alur end-to-end maintenance (create task → service pertama → complete → next service auto-generated → task next_due_date terupdate) dan repair (create → submit → approve → complete → capitalize).
+- **Integration tests**: alur end-to-end maintenance (create task → service pertama → complete → task next_due_date terupdate → next service dibuat cron saat jatuh tempo) dan repair (create → submit → approve → complete → capitalize).

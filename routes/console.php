@@ -33,7 +33,7 @@ Schedule::command('assets:post-depreciation')
     ->dailyAt('02:30')
     ->withoutOverlapping();
 
-// Keputusan 20 (26 Desember 2026): siklus perawatan berikutnya diajukan saat next_due_date tiba.
+// Siklus perawatan berikutnya dibuat dan diajukan saat next_due_date tiba (28 Desember 2026).
 Schedule::command('assets:activate-maintenance')
     ->timezone('Asia/Jakarta')
     ->dailyAt('00:45')

@@ -47,7 +47,6 @@ class AssetService extends Model {
         'start_date'             => 'datetime',
         'capitalize_repair_cost' => 'boolean',
         'bill_to_renter'         => 'boolean',
-        'generated_by_schedule'  => 'boolean',
     ];
 
     /**
@@ -96,9 +95,6 @@ class AssetService extends Model {
     }
 
     protected array $configColumns = [
-        'canDelete' => [
-            'dependsOn' => ['status', 'generated_by_schedule', 'amended_from_id', 'asset_maintenance_task_id'],
-        ],
         'code' => [
             'show'   => true,
             'order'  => 0,
@@ -261,21 +257,6 @@ class AssetService extends Model {
             'customer_id'        => $renter->customer_id,
             'customer_branch_id' => $renter->customer_branch_id,
         ]);
-    }
-
-    /**
-     * Draft siklus buatan jadwal tidak boleh dihapus manual selama tugasnya ada (keputusan pemilik produk 26 Desember 2026);
-     * tanpa draft itu siklus perawatan berhenti. Salinan hasil amend bukan buatan jadwal.
-     */
-    public function isProtectedScheduleDraft(): bool {
-        return $this->generated_by_schedule
-            && $this->amended_from_id === null
-            && \in_array(FormStatus::DRAFT, (array) $this->status, true)
-            && $this->assetMaintenanceTask?->assetMaintenance !== null;
-    }
-
-    public function canDelete(): bool {
-        return ! $this->isProtectedScheduleDraft();
     }
 
     /** Aktivitas dan lampirannya terkunci sesudah servis selesai (keputusan pemilik produk 26 Desember 2026). */

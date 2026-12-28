@@ -61,10 +61,6 @@ class AssetServiceService implements SubmitableService {
     public function update(Model $model, array $data): Model {
         return DB::transaction(function () use ($model, $data) {
             $data = $this->flattenRelationFields($data);
-            // Draft siklus buatan jadwal tetap milik tugasnya; tanpa ini ia bisa dilepas lalu dihapus.
-            if ($model->isProtectedScheduleDraft()) {
-                unset($data['type'], $data['asset_id'], $data['asset_maintenance_task_id']);
-            }
             $model->update(Arr::only($data, [
                 'type', 'asset_id', 'asset_maintenance_task_id', 'failure_date',
                 'capitalize_repair_cost', 'increase_in_asset_life', 'description', 'branch_id',
@@ -225,10 +221,10 @@ class AssetServiceService implements SubmitableService {
 
         $wasRunning = $this->holdsAsset($current);
         $model->update(['status' => [FormStatus::CANCELED]]);
-        // Siklus perawatan yang berjalan lalu dibatalkan tetap berlanjut (keputusan pemilik produk 26 Desember 2026). Tidak
-        // ada pekerjaan yang selesai, jadi `last_completion_date` tidak diubah.
+        // Pembatalan tidak menghentikan jadwal: jatuh tempo digeser satu periode. Tidak ada pekerjaan yang selesai, jadi
+        // `last_completion_date` tidak diubah (keputusan pemilik produk 28 Desember 2026).
         $task = $current->type === AssetServiceType::MAINTENANCE_TASK ? $current->assetMaintenanceTask : null;
-        if ($wasRunning && $task && ($next = $this->createNextCycle($task))) {
+        if ($wasRunning && $task) {
             $task->update(['next_due_date' => now(config('app.schedule_timezone'))->addDays($task->periodicityInDays())]);
         }
 
@@ -507,7 +503,7 @@ class AssetServiceService implements SubmitableService {
             event(new AssetServiceCompleted($assetService));
 
             if ($assetService->type === AssetServiceType::MAINTENANCE_TASK) {
-                $this->regenerateNextTask($assetService->assetMaintenanceTask);
+                $this->scheduleNextCycle($assetService->assetMaintenanceTask);
             }
 
             return $assetService;
@@ -515,43 +511,51 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Requirement 6.3: update AssetMaintenanceTask.last_completion_date/
-     * next_due_date, lalu buat AssetService siklus berikutnya sebagai draft. `assets:activate-maintenance`
-     * mengajukannya saat next_due_date tiba; sampai saat itu aset tetap aktif (keputusan 20).
+     * Requirement 6.3: hanya jadwal tugas yang diperbarui. Servis berikutnya dibuat `assets:activate-maintenance` saat
+     * jatuh tempo (keputusan pemilik produk 28 Desember 2026).
      */
-    private function regenerateNextTask(AssetMaintenanceTask $task): void {
+    private function scheduleNextCycle(AssetMaintenanceTask $task): void {
         // Tanggal menurut zona jadwal, sama dengan yang dipakai assets:activate-maintenance.
         $lastCompletion = now(config('app.schedule_timezone'));
         $task->update([
             'last_completion_date' => $lastCompletion,
             'next_due_date'        => $lastCompletion->clone()->addDays($task->periodicityInDays()),
         ]);
-
-        $this->createNextCycle($task);
     }
 
     /**
-     * Draft siklus berikutnya milik jadwal, kecuali tugas masih punya servis terbuka (draft atau berjalan) atau jadwalnya
-     * sudah dihapus. Pemanggil berada dalam transaksi dan memegang kunci aset.
+     * Buat dan ajukan servis untuk tugas yang jatuh tempo, atau null bila tidak berlaku: tugas atau jadwalnya sudah
+     * dihapus, belum jatuh tempo, masih punya servis terbuka (draft buatan pengguna termasuk), atau asetnya sudah dibuang
+     * atau dijual. Satu transaksi berkunci aset: dua jalan bersamaan tidak membuat dobel, dan pengajuan yang gagal tidak
+     * menyisakan draft.
      */
-    private function createNextCycle(AssetMaintenanceTask $task): ?AssetService {
-        $hasOpen = AssetService::withoutGlobalScope('branch')
-            ->where('asset_maintenance_task_id', $task->id)
-            ->whereNull('completion_date')
-            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
-            ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
-            ->lockForUpdate()
-            ->exists();
-        // Aset yang sudah dibuang atau dijual tidak mendapat draft: draftnya tidak bisa diajukan maupun dihapus.
-        $asset = $task->assetMaintenance ? Asset::withoutGlobalScope('branch')->find($task->assetMaintenance->asset_id) : null;
-        if ($hasOpen || ! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value], array_column($asset->status ?? [], 'value'))) {
-            return null;
-        }
+    public function generateDueTask(AssetMaintenanceTask $task, string $today): ?AssetService {
+        $assetId = $task->assetMaintenance?->asset_id;
 
-        $service = $this->createForTask($task);
-        $service->update(['generated_by_schedule' => true]);
+        return DB::transaction(function () use ($task, $assetId, $today) {
+            $asset = $assetId ? Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId) : null;
+            if (! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value], array_column($asset->status ?? [], 'value'))) {
+                return null;
+            }
 
-        return $service;
+            $due = AssetMaintenanceTask::whereHas('assetMaintenance')
+                ->whereDate('next_due_date', '<=', $today)
+                ->lockForUpdate()
+                ->find($task->getKey());
+            if (! $due) {
+                return null;
+            }
+
+            $hasOpen = AssetService::withoutGlobalScope('branch')
+                ->where('asset_maintenance_task_id', $due->id)
+                ->whereNull('completion_date')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+                ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
+                ->lockForUpdate()
+                ->exists();
+
+            return $hasOpen ? null : $this->generateForTask($due);
+        });
     }
 
     /**
@@ -561,19 +565,15 @@ class AssetServiceService implements SubmitableService {
      * terlihat user dalam status draft.
      */
     public function generateForTask(AssetMaintenanceTask $task): AssetService {
-        $newService = $this->createForTask($task);
-
-        $this->submit($newService);
-
-        return $newService->fresh();
-    }
-
-    private function createForTask(AssetMaintenanceTask $task): AssetService {
-        return AssetService::create([
+        $newService = AssetService::create([
             'code'                      => FormatingSeries::generate(AssetService::class, [], true),
             'type'                      => AssetServiceType::MAINTENANCE_TASK,
             'asset_maintenance_task_id' => $task->id,
         ]);
+
+        $this->submit($newService);
+
+        return $newService->fresh();
     }
 
     /**
