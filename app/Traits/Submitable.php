@@ -333,6 +333,8 @@ trait Submitable {
         $newData->code            = $newCode;
         $newData->amended_from_id = $amendedFromId;
 
+        // Baris salinan bukan sisipan baru: gambar editornya hanya ikut bila sudah terlampir di dokumen asal.
+        request()->attributes->set('editorImagesCopyOf', [static::class, $this->getKey()]);
         try {
             if ($withRelations) {
                 // save(), BUKAN push(): replicate() menyalin relasi yang sudah ter-load, dan
@@ -417,6 +419,8 @@ trait Submitable {
             DB::rollBack();
 
             throw $e;
+        } finally {
+            request()->attributes->remove('editorImagesCopyOf');
         }
 
         event(new AuditableModelSaved($this, 'amended'));

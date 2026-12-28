@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Core\EditorImages;
+use Illuminate\Support\Facades\Event;
 use App\Enums\PostingDocumentType;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Finances\PaymentEntry;
@@ -91,6 +93,10 @@ class AppServiceProvider extends ServiceProvider {
      */
     public function boot(): void {
         Vite::prefetch(concurrency: 3);
+
+        foreach (EditorImages::MODELS as $model) {
+            Event::listen("eloquent.saved: {$model}", [EditorImages::class, 'saved']);
+        }
 
         Validator::resolver(fn (Translator $translator, array $data, array $rules, array $messages, array $attributes): LabelledValidator => new LabelledValidator($translator, $data, $rules, $messages, $attributes));
 

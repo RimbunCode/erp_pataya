@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Core\FileAccess;
 use App\Events\Core\AuditableModelSaved;
 use App\Http\Requests\Core\AssigneeRequest;
 use App\Http\Requests\Core\CommentRequest;
@@ -229,6 +230,16 @@ abstract class Controller {
 
         $this->confirmDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
+        $this->grantLinkedAttachments($request);
+    }
+
+    /** Dicatat setelah penjaga cabang lolos (keputusan pemilik produk 28 Desember 2026). */
+    private function grantLinkedAttachments(Request $request): void {
+        $id = static::isValidDocumentLink($request) ? Route::getCurrentRoute()?->parameter(Str::camel(class_basename($this->model))) : null;
+        $id = $id instanceof Model ? $id->getKey() : $id;
+        if (\is_string($id) && $request->user() instanceof User) {
+            FileAccess::grantByLink($request->user(), $this->model, $id, (int) $request->query('expires'));
+        }
     }
 
     private bool $documentBranchFollowed = false;

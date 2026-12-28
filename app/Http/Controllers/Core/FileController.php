@@ -71,7 +71,7 @@ class FileController extends Controller {
         $value = request()->route()?->parameter('file');
         if ($value !== null) {
             $file = $value instanceof File ? $value : File::find($value);
-            abort_unless($file !== null && FileAccess::allows($file, request()->user(), session('currentBranch')), 404);
+            abort_unless($file !== null && FileAccess::allows($file, request()->user(), session('currentBranch'), viaLink: $method === 'preview'), 404);
         }
 
         return $this->{$method}(...array_values($parameters));

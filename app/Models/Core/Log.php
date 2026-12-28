@@ -8,8 +8,11 @@ use App\Models\Model;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\ColumnVisibility;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -67,6 +70,17 @@ class Log extends Model {
                 : __('core/form.system');
 
             return str_replace(':user', $userLabel, $content);
+        });
+    }
+
+    /**
+     * Relasi `logs` juga tercapai lewat lookup generik (`with`), jadi aturan berkas diterapkan di sana.
+     */
+    protected static function booted(): void {
+        static::addGlobalScope('lookupFileLogs', function (Builder $builder): void {
+            if (LookupGuard::isActive()) {
+                app(CommandBranchScope::class)->constrainFileLogs($builder, $builder->qualifyColumn('loggable_type'), $builder->qualifyColumn('loggable_id'));
+            }
         });
     }
 

@@ -129,6 +129,12 @@ class CommandSearchFeatureTest extends TestCase {
             $table->unique(['user_id', 'recent_key']);
         });
 
+        Schema::create('logs', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('loggable_type')->nullable();
+            $table->string('loggable_id')->nullable();
+        });
+
         Schema::create('formating_series', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('name');

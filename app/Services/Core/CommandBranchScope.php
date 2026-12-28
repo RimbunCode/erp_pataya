@@ -2,6 +2,10 @@
 
 namespace App\Services\Core;
 
+use App\Models\Core\Log;
+use App\Services\Core\FileAccess;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use App\Models\Core\File;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
@@ -54,6 +58,9 @@ class CommandBranchScope {
     public function constrainRecords(Builder $builder): void {
         // Berkas tidak punya halaman; namanya hanya untuk yang boleh membukanya (`FileAccess`), jadi tidak diindeks ke pencarian.
         $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', File::class));
+        // Log berkas juga tidak dicari sama sekali: menilainya per berkas terlalu mahal untuk tiap ketikan.
+        $fileLogs = DB::table('logs')->select('id')->where('loggable_type', File::class);
+        $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', Log::class)->orWhereNotIn('target_model_id', $fileLogs));
 
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class);
@@ -88,6 +95,11 @@ class CommandBranchScope {
      * @param  Builder<EloquentModel>  $builder
      */
     public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
+        // Sebelum jalan pintas cabang utama: log berkas mengikuti izin berkasnya untuk semua pengguna.
+        if ($typeColumn === 'loggable_type') {
+            $this->constrainFileLogs($builder, $typeColumn, $idColumn);
+        }
+
         if (! $this->constrainGuarded($builder, $typeColumn, $idColumn)) {
             return;
         }
@@ -157,7 +169,52 @@ class CommandBranchScope {
      * tanpa dokumen selalu boleh.
      */
     public function canSeeDocument(?string $class, ?string $id): bool {
+        if ($class === File::class) {
+            $file = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->find($id);
+
+            return $file !== null && $this->canReadFile($file);
+        }
+
         return $this->canSeeReference('record', $class, $id, true);
+    }
+
+    /**
+     * Log berkas hanya untuk yang boleh membuka berkasnya.
+     *
+     * @param  Builder<covariant EloquentModel>  $builder
+     */
+    public function constrainFileLogs(Builder $builder, string $typeColumn = 'loggable_type', string $idColumn = 'loggable_id'): void {
+        if (($files = $this->readableLoggedFileIds()) !== null) {
+            $builder->where(fn (Builder $logs) => $logs->whereNull($typeColumn)->orWhere($typeColumn, '!=', File::class)->orWhereIn($idColumn, $files));
+        }
+    }
+
+    private function canReadFile(File $file): bool {
+        return $file->mime_type === 'folder' || FileAccess::allows($file, Auth::user(), session('currentBranch'));
+    }
+
+    /**
+     * Id berkas berlog yang boleh dibuka pengguna; null bila tidak ada pengguna masuk. Dihitung sekali per request.
+     *
+     * @return list<string>|null
+     */
+    private function readableLoggedFileIds(): ?array {
+        $userId = Auth::id();
+        if ($userId === null) {
+            return null;
+        }
+        $key    = "readableLoggedFiles.{$userId}." . session('currentBranch');
+        $cached = request()->attributes->get($key);
+        if ($cached !== null) {
+            return $cached;
+        }
+        $logged = DB::table('logs')->where('loggable_type', File::class)->distinct()->pluck('loggable_id')->all();
+        // shortcut: dinilai per berkas; pindahkan ke query bila log berkas sudah ribuan.
+        $ids = $logged === [] ? [] : File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->whereIn('id', $logged)
+            ->get()->filter(fn (File $file): bool => $this->canReadFile($file))->modelKeys();
+        request()->attributes->set($key, $ids);
+
+        return $ids;
     }
 
     /**

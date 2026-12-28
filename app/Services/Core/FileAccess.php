@@ -2,6 +2,13 @@
 
 namespace App\Services\Core;
 
+use App\Models\Core\Chart;
+use App\Models\Core\Dashboard;
+use App\Models\Core\NumberCard;
+use App\Models\Core\PrintTemplate;
+use App\Models\DashboardWidget;
+use App\Services\Core\Desk\DeskResolverService;
+use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use App\Enums\Permission;
 use App\Http\Middleware\AppMiddleware;
 use App\Models\Asset\AssetServiceActivity;
@@ -19,11 +26,25 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Siapa yang boleh membuka isi/metadata sebuah berkas (keputusan pemilik produk 28 Desember 2026). Urutan: berkas publik
  * dan logo perusahaan; tanda tangan (aturan `user.signature.show`); lampiran dokumen (boleh melihat salah satu
- * dokumennya: izin `read`, hanya-pembuat, dan cabang); avatar (semua pengguna masuk); gambar item (izin `read`/`select`
- * Item); selain itu hanya pengunggahnya. Tidak membaca `Auth`/sesi untuk cabang supaya job antrean memakai aturan yang sama.
+ * dokumennya: izin `read`, hanya-pembuat, dan cabang); avatar dan gambar item/varian (semua pengguna
+ * masuk); selain itu hanya pengunggahnya. Tidak membaca `Auth`/sesi untuk cabang supaya job antrean memakai aturan yang sama.
  */
 final class FileAccess {
-    public static function allows(File $file, ?User $user, ?string $branchId): bool {
+    private const LINK_GRANTS = 'documentLinkGrants';
+
+    /** Tautan dokumen bertanda tangan yang sah membuka lampiran dokumen itu di sesi ini sampai tautannya kedaluwarsa. */
+    public static function grantByLink(User $user, string $class, string $id, int $expires): void {
+        $grants = array_filter((array) session(self::LINK_GRANTS, []), fn (int $until): bool => $until > now()->timestamp);
+
+        session([self::LINK_GRANTS => [...$grants, "{$user->id}|{$class}|{$id}" => $expires]]);
+    }
+
+    private static function grantedByLink(User $user, string $class, string $id): bool {
+        return (session(self::LINK_GRANTS, [])["{$user->id}|{$class}|{$id}"] ?? 0) > now()->timestamp;
+    }
+
+    /** `$viaLink` hanya untuk membuka berkas: hibah tautan tidak boleh dipakai melampirkan ulang. */
+    public static function allows(File $file, ?User $user, ?string $branchId, bool $viaLink = false): bool {
         if ($file->is_public || self::isCompanyLogo($file)) {
             return true;
         }
@@ -45,23 +66,19 @@ final class FileAccess {
         $generated = $attachments->where('is_generated_pdf', true);
         if ($generated->isNotEmpty()) {
             return $generated->contains(fn (Fileable $a): bool => PdfAttachmentService::visibleTo($permissions, $a->fileable_type)
-                && self::canViewDocument($a->fileable_type, $a->fileable_id, $user, $branchId, $permissions));
+                && self::canViewDocument($a->fileable_type, $a->fileable_id, $user, $branchId, $permissions, $viaLink));
         }
 
         if (User::query()->where('image', $file->id)->exists()) {
             return true;
         }
-        foreach ([Item::class, ItemVariant::class] as $model) {
-            // Izin Item juga membuka gambar variannya.
-            if (($permissions->canAction(Item::class, 'read') || $permissions->canAction(Item::class, 'select')
-                || $permissions->canAction($model, 'read') || $permissions->canAction($model, 'select'))
-                && $model::query()->where('image', $file->id)->exists()) {
-                return true;
-            }
+        if (\in_array($file->mime_type, File::IMAGE_MIME_TYPES, true) && (Item::query()->where('image', $file->id)->exists()
+            || ItemVariant::query()->where('image', $file->id)->exists())) {
+            return true;
         }
 
         if ($attachments->isNotEmpty()) {
-            return $attachments->contains(fn (Fileable $a): bool => self::canViewDocument($a->fileable_type, $a->fileable_id, $user, $branchId, $permissions));
+            return $attachments->contains(fn (Fileable $a): bool => self::canViewDocument($a->fileable_type, $a->fileable_id, $user, $branchId, $permissions, $viaLink));
         }
 
         return $file->created_by_id !== null && $file->created_by_id === $user->getKey();
@@ -75,11 +92,11 @@ final class FileAccess {
         return CoreSetting::query()->where('company_image_id', $file->id)->exists();
     }
 
-    private static function canViewDocument(string $class, string $id, User $user, ?string $branchId, PermissionChecker $permissions): bool {
+    private static function canViewDocument(string $class, string $id, User $user, ?string $branchId, PermissionChecker $permissions, bool $viaLink): bool {
         if ($class === AssetServiceActivity::class) {
             $service = AssetServiceActivity::query()->find($id)?->assetService;
 
-            return $service !== null && self::canViewDocument($service::class, $service->getKey(), $user, $branchId, $permissions);
+            return $service !== null && self::canViewDocument($service::class, $service->getKey(), $user, $branchId, $permissions, $viaLink);
         }
         if (! is_subclass_of($class, Model::class)) {
             return false;
@@ -91,7 +108,10 @@ final class FileAccess {
             return false;
         }
 
-        if (! (method_exists($class, 'ignoresPermission') && $class::ignoresPermission())) {
+        $open = (method_exists($class, 'ignoresPermission') && $class::ignoresPermission())
+            || ($viaLink && self::grantedByLink($user, $class, $id))
+            || self::isAudience($document, $user, $permissions);
+        if (! $open) {
             if (! $permissions->canAction($class, 'read')) {
                 return false;
             }
@@ -108,6 +128,33 @@ final class FileAccess {
         }
 
         return self::inBranch($document, $user, $branchId);
+    }
+
+    /** Pembaca isian yang melihatnya tanpa izin `read` atas dokumennya (dashboard Desk dan hasil cetak). */
+    private static function isAudience(Model $document, User $user, PermissionChecker $permissions): bool {
+        if ($document instanceof PrintTemplate) {
+            // Pengguna yang boleh mencetak dengan template ini (atau dengan template yang memakainya sebagai kop).
+            return PrintTemplate::query()->where('id', $document->id)->orWhere('letter_head_id', $document->id)->pluck('model')
+                ->contains(fn (?string $model): bool => $model !== null && $permissions->canAction($model, 'print'));
+        }
+        if ($document instanceof Dashboard) {
+            return self::onVisibleDesk([$document->id], $user, $permissions);
+        }
+        if ($document instanceof NumberCard || $document instanceof Chart) {
+            $column  = $document instanceof Chart ? 'chart_id' : 'number_card_id';
+            $source  = WidgetSourceAccess::canonical($document->model_class);
+            $widgets = DashboardWidget::query()->where($column, $document->id)->pluck('dashboard_id')->all();
+
+            return ($source === null || ($user->is(request()->user()) && WidgetSourceAccess::canUse(request(), $source)))
+                && self::onVisibleDesk($widgets, $user, $permissions);
+        }
+
+        return false;
+    }
+
+    /** @param  list<string>  $dashboardIds */
+    private static function onVisibleDesk(array $dashboardIds, User $user, PermissionChecker $permissions): bool {
+        return app(DeskResolverService::class)->visibleDesksFor($user, $permissions)->whereIn('dashboard_id', $dashboardIds)->isNotEmpty();
     }
 
     /** Aturan Cabang rincian, sama dengan `BranchAccess::assertDocumentsAccessible`. */

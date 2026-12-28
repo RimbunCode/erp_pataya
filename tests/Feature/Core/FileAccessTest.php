@@ -6,13 +6,22 @@ use App\Events\Core\ApprovalDecided;
 use App\Jobs\Core\AttachGeneratedPdfJob;
 use App\Jobs\Core\SendEmailWithPdfJob;
 use App\Models\Core\ApprovalInstance;
+use App\Enums\DeskType;
+use App\Models\CRM\Quotation;
+use App\Models\CRM\QuotationSection;
+use App\Models\Core\Command;
+use App\Models\Core\Dashboard;
+use App\Models\Core\Desk;
+use App\Models\Core\EmailTemplate;
+use App\Models\Core\Log;
+use App\Models\Helpdesk\TicketResponse;
+use Illuminate\Support\Facades\URL;
 use App\Models\Core\Branch;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
 use App\Models\Core\Todo;
 use App\Models\Inventory\Item;
-use App\Models\Inventory\ItemVariant;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
@@ -22,6 +31,7 @@ use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\BufferedAttachmentService;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\EditorImages;
 use App\Services\Core\FileAccess;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
@@ -193,21 +203,193 @@ class FileAccessTest extends TestCase {
         $this->assertSame(2, Fileable::query()->where('file_id', $draft->id)->count());
     }
 
-    public function test_item_images_need_item_permission_and_todo_follows_its_reference_branch(): void {
+    public function test_item_and_variant_images_are_open_but_other_item_attachments_are_not(): void {
+        $image   = $this->file($this->uploader);
         $variant = $this->file($this->uploader);
-        DB::table('item_variants')->insert(['id' => (string) Str::ulid(), 'code' => 'V1', 'item_code' => 'I1', 'item_name' => 'I1', 'type' => 'stock', 'item_id' => Item::factory()->create(['image' => null])->id, 'image' => $variant->id]);
+        $item    = Item::factory()->create(['image' => $image->id]);
+        DB::table('item_variants')->insert(['id' => (string) Str::ulid(), 'code' => 'V1', 'item_code' => 'I1', 'item_name' => 'I1', 'type' => 'stock', 'item_id' => $item->id, 'image' => $variant->id]);
         $viewer = $this->user(read: null);
-        $this->assertFalse($this->allows($variant, $viewer));
-        $this->app->bind(PermissionChecker::class, fn () => new PermissionChecker([ItemVariant::class => [0 => [['permissions' => ['select' => true]]]]]));
-        $this->actingAs($viewer);
-        request()->setUserResolver(fn () => $viewer);
-        $this->assertTrue($this->allows($variant, $viewer));
 
+        $this->assertTrue($this->allows($image, $viewer));
+        $this->assertTrue($this->allows($variant, $viewer));
+        $this->assertFalse($this->allows($this->attach($this->file($this->uploader), Item::class, $item->id), $viewer));
+    }
+
+    public function test_todo_attachment_follows_its_reference_branch(): void {
         foreach ([[$this->branchA, true], [$this->branchB, false]] as [$branch, $expected]) {
             $order = SalesOrderFactory::new()->create(['branch_id' => $branch->id]);
             $todo  = Todo::factory()->create(['reference_type' => SalesOrder::class, 'reference_id' => $order->id]);
             $this->assertSame($expected, $this->allows($this->attach($this->file($this->uploader), Todo::class, $todo->id), $this->user()));
         }
+    }
+
+    private function img(File ...$files): string {
+        return implode('', array_map(fn (File $file): string => '<p><img src="/files/' . $file->id . '/preview"></p>', $files));
+    }
+
+    private function comment(string $class, string $id, string $html): Log {
+        return Log::create(['user_id' => auth()->id(), 'loggable_type' => $class, 'loggable_id' => $id, 'type' => 'comment', 'activity' => $html]);
+    }
+
+    private function attachedTo(File $file, string $class, string $id): bool {
+        return Fileable::query()->where(['file_id' => $file->id, 'fileable_type' => $class, 'fileable_id' => $id])->exists();
+    }
+
+    private function actingInBranch(User $user): void {
+        $this->actingAs($user);
+        session(['currentBranch' => $this->branchA->id]);
+        request()->attributes->remove('approvedFileIds');
+    }
+
+    public function test_editor_images_are_attached_to_the_saved_document_only_when_the_saver_may_open_them(): void {
+        $writer  = $this->user();
+        $order   = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $own     = $this->file($writer);
+        $foreign = $this->file($this->uploader);
+        $outside = $this->file($writer);
+        $this->actingInBranch($writer);
+
+        $this->comment(SalesOrder::class, $order->id, $this->img($own, $foreign) . '<img src="https://luar.test/files/' . $outside->id . '/preview">');
+
+        $this->assertTrue($this->attachedTo($own, SalesOrder::class, $order->id));
+        $this->assertFalse($this->attachedTo($foreign, SalesOrder::class, $order->id));
+        $this->assertFalse($this->attachedTo($outside, SalesOrder::class, $order->id));
+        $this->assertTrue($this->allows($own, $this->user()));
+    }
+
+    public function test_a_planted_address_is_not_attached_when_someone_else_saves_again(): void {
+        $owner   = $this->user();
+        $private = $this->file($owner);
+        $this->actingInBranch($this->user(read: null));
+        $template = EmailTemplate::create(['name' => 'T', 'subject' => 'S', 'body_html' => $this->img($private)]);
+
+        $this->actingInBranch($owner);
+        $template->update(['body_html' => $this->img($private) . '<p>diubah</p>']);
+
+        $this->assertFalse($this->attachedTo($private, EmailTemplate::class, $template->id));
+    }
+
+    public function test_an_attached_file_gets_a_second_row_and_keeps_the_first(): void {
+        $writer = $this->user();
+        $shared = $this->onOrder($this->branchA);
+        $ticket = Ticket::factory()->create();
+        $this->actingInBranch($writer);
+
+        TicketResponse::create(['ticket_id' => $ticket->id, 'type' => 'comment', 'subject' => 's', 'status' => 'open', 'user_id' => $writer->id, 'content' => $this->img($shared), 'content_json' => ['content' => [['attrs' => ['src' => "/files/{$shared->id}/preview"]]]]]);
+
+        $this->assertTrue($this->attachedTo($shared, Ticket::class, $ticket->id));
+        $this->assertSame(2, Fileable::query()->where('file_id', $shared->id)->count());
+    }
+
+    public function test_todo_and_quotation_section_images_reach_their_documents(): void {
+        $writer = $this->user();
+        $first  = $this->file($writer);
+        $second = $this->file($writer);
+        $this->actingInBranch($writer);
+
+        $todo      = Todo::factory()->create(['description' => $this->img($first), 'reference_type' => null, 'reference_id' => null]);
+        $quotation = (string) Str::ulid();
+        EditorImages::saved(new QuotationSection(['quotation_id' => $quotation, 'content' => $this->img($second)]));
+
+        $this->assertTrue($this->attachedTo($first, Todo::class, $todo->id));
+        $this->assertTrue($this->attachedTo($second, Quotation::class, $quotation));
+    }
+
+    public function test_print_template_and_dashboard_images_reach_their_viewers(): void {
+        $writer = $this->user();
+        $logo   = $this->file($writer);
+        $banner = $this->file($writer);
+        $this->actingInBranch($writer);
+        $permission = Permission::where('model', SalesOrder::class)->value('id');
+        $template   = PrintTemplate::forceCreate(['name' => 'T', 'model' => SalesOrder::class, 'permission_id' => $permission, 'html' => $this->img($logo)]);
+        $dashboard  = Dashboard::create(['title' => 'D', 'created_by_id' => $writer->id]);
+        Desk::create(['name' => 'Desk', 'icon' => 'Home', 'type' => DeskType::Custom, 'owner_id' => $writer->id, 'is_shared_all' => true, 'dashboard_id' => $dashboard->id]);
+        $dashboard->widgets()->create(['type' => 'text', 'order' => 0, 'width' => 'full', 'config' => ['html' => $this->img($banner)]]);
+        $this->assertTrue($this->attachedTo($logo, PrintTemplate::class, $template->id));
+        $this->assertTrue($this->attachedTo($banner, Dashboard::class, $dashboard->id));
+
+        $viewer = $this->user(read: null);
+        $this->assertFalse($this->allows($logo, $viewer));
+        $this->assertTrue($this->allows($banner, $viewer));
+        app()->bind(PermissionChecker::class, fn () => new PermissionChecker([SalesOrder::class => [0 => [['permissions' => ['print' => true]]]]]));
+        $this->actingInBranch($viewer);
+        request()->setUserResolver(fn () => $viewer);
+        $this->assertTrue($this->allows($logo, $viewer));
+    }
+
+    public function test_signed_link_grant_opens_only_that_documents_files_until_it_expires(): void {
+        $file   = $this->onOrder($this->branchA);
+        $other  = $this->onOrder($this->branchA);
+        $order  = Fileable::query()->where('file_id', $file->id)->value('fileable_id');
+        $reader = $this->user(read: null);
+        $this->actingInBranch($reader);
+        $viaLink = fn (File $f, User $u): bool => FileAccess::allows($f, $u, $this->branchA->id, viaLink: true);
+        $this->assertFalse($viaLink($file, $reader));
+
+        FileAccess::grantByLink($reader, SalesOrder::class, $order, now()->addHour()->timestamp);
+
+        $this->assertTrue($viaLink($file, $reader));
+        $this->assertFalse($viaLink($other, $reader));
+        $this->assertFalse($viaLink($file, $this->user(read: null)));
+        $this->assertFalse($this->allows($file, $reader)); // filesId dan gambar editor tidak memakai hibah
+        $this->assertFalse(FileAccess::allows($file, $reader, $this->branchB->id, viaLink: true));
+        $this->get(route('files.preview', $file))->assertOk();
+        $this->travel(2)->hours();
+        $this->assertFalse($viaLink($file, $reader));
+    }
+
+    public function test_opening_a_signed_link_records_the_grant(): void {
+        $file    = $this->onOrder($this->branchA);
+        $order   = Fileable::query()->where('file_id', $file->id)->value('fileable_id');
+        $reader  = $this->user(read: null);
+        $expires = now()->addDay();
+        $url     = URL::temporarySignedRoute('salesOrders.show', $expires, ['salesOrder' => $order, 'u' => $reader->id]);
+        $this->actingAs($reader)->withSession(['currentBranch' => $this->branchA->id, 'permissions' => [], 'permissions_version' => '0|0|0|0']);
+        $this->get(route('files.preview', $file))->assertNotFound();
+
+        $this->withoutVite()->get($url);
+
+        $this->get(route('files.preview', $file))->assertOk();
+    }
+
+    public function test_file_logs_follow_the_file_in_lists_details_and_command_search(): void {
+        $hidden = $this->file($this->uploader);
+        $viewer = $this->user(read: null);
+        $viewer->branches()->attach([Branch::create(['name' => 'Pusat', 'code' => 'PS', 'is_main_branch' => true])->id]);
+        BranchScopeCache::forget();
+        $mine = $this->file($viewer);
+        $logs = [];
+        foreach ([$hidden, $mine] as $file) {
+            $logs[] = Log::create(['user_id' => $this->uploader->id, 'loggable_type' => File::class, 'loggable_id' => $file->id, 'activity' => 'x'])->id;
+        }
+        foreach ([[File::class, $hidden->id], [File::class, $mine->id], [Log::class, $logs[0]], [Log::class, $logs[1]]] as $n => [$type, $id]) {
+            DB::table('commands')->insert(['id' => (string) Str::ulid(), 'signature' => "s{$n}", 'type' => 'record', 'title' => "t{$n}", 'target_model_type' => $type, 'target_model_id' => $id]);
+        }
+        $other = Log::create(['user_id' => $this->uploader->id, 'loggable_type' => User::class, 'loggable_id' => $viewer->id, 'activity' => 'x'])->id;
+        DB::table('commands')->insert(['id' => (string) Str::ulid(), 'signature' => 'lain', 'type' => 'record', 'title' => 'lain', 'target_model_type' => Log::class, 'target_model_id' => $other]);
+        // Unggahan sendiri yang kini terlampir di dokumen cabang lain: lognya tidak keluar lewat relasi lookup.
+        $moved = $this->attach($this->file($viewer), Item::class, (string) Str::ulid());
+        $own   = Log::create(['user_id' => $viewer->id, 'loggable_type' => File::class, 'loggable_id' => $moved->id, 'activity' => 'rahasia-log'])->id;
+        $this->actingInBranch($viewer);
+        $scope = app(CommandBranchScope::class);
+
+        $query = Log::query()->where('loggable_type', File::class);
+        $scope->constrainMorphed($query, 'loggable_type', 'loggable_id');
+        $this->assertContains($logs[1], $query->pluck('id')->all());
+        $this->assertNotContains($logs[0], $query->pluck('id')->all());
+
+        $commands = Command::query();
+        $scope->constrainRecords($commands);
+        // Log berkas tidak dicari sama sekali; log lain tetap.
+        $this->assertSame([$other], $commands->pluck('target_model_id')->all());
+
+        $this->assertFalse($scope->canSeeDocument(File::class, $hidden->id));
+        $this->assertTrue($scope->canSeeDocument(File::class, $mine->id));
+
+        $this->withoutVite()->withSession(['currentBranch' => $this->branchA->id, 'permissions' => [Log::class => [0 => [['model' => Log::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]], 'permissions_version' => '0|0|0|0']);
+        $this->get(route('logs.show', $logs[0]))->assertNotFound();
+        $with = $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model'), ['model' => File::class, 'id' => $moved->id, 'with' => ['logs']]);
+        $this->assertStringNotContainsString($own, (string) $with->assertOk()->getContent());
     }
 
     public function test_generic_endpoint_and_library_hide_files_of_others(): void {
@@ -221,13 +403,6 @@ class FileAccessTest extends TestCase {
         }
         $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model', ['model' => File::class]))->assertOk()->assertDontSee($theirs->id);
         $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model', ['model' => Fileable::class]))->assertUnprocessable();
-    }
-
-    public function test_file_records_are_left_out_of_command_search(): void {
-        $builder = \App\Models\Core\Command::query();
-        app(CommandBranchScope::class)->constrainRecords($builder);
-
-        $this->assertContains(File::class, $builder->getBindings());
     }
 
     public function test_upload_records_the_uploader(): void {
