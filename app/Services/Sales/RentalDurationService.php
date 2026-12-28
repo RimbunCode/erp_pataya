@@ -8,6 +8,7 @@ use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -61,10 +62,15 @@ class RentalDurationService {
         return $period($cursor, null);
     }
 
+    /** Hari ini menurut zona waktu perusahaan, sebagai tanggal di zona aplikasi (sama dengan kolom tanggal). */
+    public function today(): Carbon {
+        return Carbon::parse(now(app(FiscalPeriodService::class)->companyTimezone())->toDateString());
+    }
+
     /** Masih ada hari sewa sampai hari ini yang belum ditagih pada salah satu baris SO. */
     public function hasUnbilledPeriod(SalesOrder $salesOrder): bool {
         return (bool) $salesOrder->is_rent && $salesOrder->items->contains(
-            fn (SalesOrderItem $item) => $this->nextUnbilledPeriod($item, Carbon::today())['days'] > 0,
+            fn (SalesOrderItem $item) => $this->nextUnbilledPeriod($item, $this->today())['days'] > 0,
         );
     }
 
@@ -98,7 +104,7 @@ class RentalDurationService {
             return $price;
         }
 
-        $factor = $this->billingFactor($item, $this->calculateDuration($item, $until ?? Carbon::today(), $from)['segments']);
+        $factor = $this->billingFactor($item, $this->calculateDuration($item, $until ?? $this->today(), $from)['segments']);
 
         // Tanpa pengiriman (isian manual): harga dianggap nilai `$days` hari; submit menolaknya lewat `assertDurations()`.
         return $this->monthlyRate($price, $factor > 0 ? $factor : $this->calculateAmount(1.0, $days), (float) $item->price);
@@ -194,6 +200,10 @@ class RentalDurationService {
                 $row->rental_billed_from === null ? null : Carbon::parse($row->rental_billed_from->toDateString()),
             );
             $expected = (int) collect($duration['segments'])->sum('duration_days');
+            // Harga tanpa hari sewa menurut server (mis. Delivery Note masih draft) tidak menagih apa pun.
+            if ($expected === 0) {
+                $this->rejectPeriod('rental_period_empty');
+            }
             if ((int) $row->rental_duration_days !== $expected) {
                 $this->rejectPeriod('rental_days_mismatch', ['days' => (string) $expected]);
             }
@@ -256,7 +266,7 @@ class RentalDurationService {
 
             if ($returnItems->isEmpty()) {
                 $anyRunning = true;
-                $endDate    = $cutoffDate ?? Carbon::today();
+                $endDate    = $cutoffDate ?? $this->today();
                 $segments[] = [
                     'quantity'      => $deliveryItem->quantity,
                     'unit_factor'   => (float) ($deliveryItem->conversion_factor ?: 1),
@@ -292,7 +302,7 @@ class RentalDurationService {
             $remainingQty = $deliveryItem->quantity - $returnedQty;
             if ($remainingQty > 0) {
                 $anyRunning = true;
-                $endDate    = $cutoffDate ?? Carbon::today();
+                $endDate    = $cutoffDate ?? $this->today();
                 $segments[] = [
                     'quantity'      => $remainingQty,
                     'unit_factor'   => (float) ($deliveryItem->conversion_factor ?: 1),

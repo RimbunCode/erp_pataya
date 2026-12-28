@@ -591,6 +591,16 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
     }
 
     #[Test]
+    public function a_priced_rental_row_without_an_approved_delivery_is_rejected(): void {
+        $this->makeRentalOrder();
+        DB::table('delivery_notes')->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $invoice = $this->period('2026-01-01', '2026-01-31', 0);
+
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->submit($invoice->fresh()), 'rental_period_empty');
+        $this->assertRejected(fn () => app(SalesInvoiceService::class)->onApproved($invoice->fresh()), 'rental_period_empty');
+    }
+
+    #[Test]
     public function canceling_a_credit_note_is_guarded_when_the_period_was_billed_again(): void {
         $this->makeRentalOrder();
         $original = $this->period('2026-01-01', '2026-01-31');
