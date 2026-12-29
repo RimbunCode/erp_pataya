@@ -861,6 +861,23 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function mark_done_compares_only_documents_in_effect(): void {
+        $this->approveReceipt(10);
+        $this->approveInvoice(4);
+        $this->approveInvoice(6, false)->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->save();
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        $this->approveInvoice(6);
+        app(PurchaseInvoiceService::class)->cancel($this->approveInvoice(1));
+
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
+    #[Test]
     public function partial_receipts_in_a_smaller_unit_leave_nothing_unreceived(): void {
         // PO 1 lusin diterima tiga kali 4 pcs: 0,333333 x 3 dirapatkan ke 1.
         $this->poItem->update(['quantity' => 1, 'conversion_factor' => 12]);

@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Finances\SalesInvoice;
+use App\Enums\FormStatus;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\DeliveryNote;
@@ -114,6 +117,8 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'valuation_rates'    => [],
         ]);
 
+        $deliveryNote->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
+
         // Hubungkan DeliveryNote ke SalesOrder lewat ModelConnection -- ini yg
         // dibaca markDone() utk menghitung deliveredQty (bukan referenceable
         // langsung), meniru SalesOrderService::syncItems()/markDone().
@@ -124,7 +129,12 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'reference_id'   => $deliveryNote->id,
         ]);
 
-        // Sengaja TIDAK ada SalesInvoiceItem sama sekali -> billedQty = 0,
+        // Faktur yang menunggu persetujuan atau batal tidak membuat jumlahnya cocok.
+        foreach ([FormStatus::NEED_APPROVAL, FormStatus::CANCELED] as $status) {
+            $this->connectInvoice($salesOrder, $soItem, $status);
+        }
+
+        // Tidak ada faktur yang berlaku -> billedQty = 0,
         // deliveredQty = 5 -> mismatch.
         $service = app(SalesOrderService::class);
 
@@ -155,5 +165,37 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             $this->assertEquals(5, $mismatch['delivered_qty']);
             $this->assertEquals(0, $mismatch['billed_qty']);
         }
+    }
+
+    public function test_mark_done_completes_an_order_counting_only_documents_in_effect(): void {
+        Auth::login($this->makeUser());
+        $salesOrder = SalesOrder::create(['code' => 'SO-MD-TEST-2', 'date' => now()]);
+        $soItem     = $salesOrder->items()->create(['item_id' => ItemVariantFactory::new()->create()->id, 'quantity' => 5, 'price' => 0]);
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::UNPAID);
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::NEED_APPROVAL);
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::CANCELED);
+        $permission   = Permission::create(['module' => 'inventory', 'name' => 'delivery_note_mark_done_ok', 'model' => DeliveryNote::class]);
+        $deliveryNote = DeliveryNote::create(['code' => 'DN-MD-TEST-2', 'delivery_date' => now(), 'reference_to_id' => $permission->id, 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
+        DeliveryNoteItem::create(['delivery_note_id' => $deliveryNote->id, 'item_id' => $soItem->item_id, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id, 'quantity' => 5, 'valuation_rates' => []]);
+        $deliveryNote->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
+        ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $salesOrder->id, 'reference_type' => DeliveryNote::class, 'reference_id' => $deliveryNote->id]);
+
+        $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
+
+        app(SalesOrderService::class)->markDone($salesOrder->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
+    }
+
+    private function connectInvoice(SalesOrder $salesOrder, SalesOrderItem $soItem, FormStatus $status): void {
+        $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $salesOrder->id]);
+        SalesInvoiceItem::factory()->create([
+            'sales_invoice_id'    => $invoice->id,
+            'sales_order_item_id' => $soItem->id,
+            'quantity'            => 5,
+            'discount_amount'     => 0,
+        ]);
+        $invoice->forceFill(['status' => [$status]])->saveQuietly();
+        ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $salesOrder->id, 'reference_type' => SalesInvoice::class, 'reference_id' => $invoice->id]);
     }
 }

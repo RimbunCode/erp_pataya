@@ -209,4 +209,4 @@ Kodenya sudah diubah. Data lama tidak dimigrasikan.
 
 Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Baru sebagian diterapkan**: sinkron SO dan Mark Done sudah mengonversi satuan faktur ke satuan baris SO. Approve Sales Invoice, cek toleransi tagihan, dan retur belum, karena `SalesInvoiceService` dikerjakan terpisah.
 
-Sinkron baris SO (29 Desember 2026, temuan teknis): hanya faktur dan pengiriman yang sudah disetujui yang dihitung, dikurangi retur yang disetujui; pecahan baris tidak lagi menyalin generated column dan `deleted_at` baris lama. Rincian dan batasnya di spek `purchase-dual-flow` butir 12 dan 13.
+Sinkron baris dan Mark Done SO (29 Desember 2026, temuan teknis): hanya faktur dan pengiriman yang sudah disetujui yang dihitung, dikurangi retur yang disetujui; pecahan baris tidak lagi menyalin generated column dan `deleted_at` baris lama. Rincian dan batasnya di spek `purchase-dual-flow` butir 12 dan 13.

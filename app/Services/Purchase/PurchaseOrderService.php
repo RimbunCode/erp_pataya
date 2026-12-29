@@ -783,14 +783,12 @@ class PurchaseOrderService implements SubmitableService {
             $mismatches = [];
 
             foreach ($purchaseOrder->items as $poItem) {
-                $receivedQty = PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
-                    ->where('purchase_order_item_id', $poItem->id)
-                    ->get()
+                $receivedQty = EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
+                    ->where('purchase_order_item_id', $poItem->id), 'purchaseReceipt')
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
-                $billedQty = PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
-                    ->where('purchase_order_item_id', $poItem->id)
-                    ->get()
+                $billedQty = EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
+                    ->where('purchase_order_item_id', $poItem->id), 'purchaseInvoice')
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
                 if (abs($receivedQty - $billedQty) >= 0.0001) {

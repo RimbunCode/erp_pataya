@@ -588,15 +588,13 @@ class SalesOrderService implements SubmitableService {
 
             $mismatches = [];
             foreach ($items as $soItem) {
-                $deliveredQty = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
+                $deliveredQty = EffectiveLines::of(DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
                     ->where('referenceable_type', SalesOrderItem::class)
-                    ->where('referenceable_id', $soItem->id)
-                    ->get()
+                    ->where('referenceable_id', $soItem->id), 'deliveryNote')
                     ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
 
-                $billedQty = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
-                    ->where('sales_order_item_id', $soItem->id)
-                    ->get()
+                $billedQty = EffectiveLines::of(SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
+                    ->where('sales_order_item_id', $soItem->id), 'salesInvoice')
                     ->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
 
                 if (abs($deliveredQty - $billedQty) >= 0.0001) {
