@@ -2,11 +2,11 @@
 
 namespace Tests\Feature\Sales;
 
-use App\Models\Finances\SalesInvoiceItem;
-use App\Models\Finances\SalesInvoice;
 use App\Enums\FormStatus;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Sales\SalesOrder;
