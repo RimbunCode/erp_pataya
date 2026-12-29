@@ -2,11 +2,11 @@
 
 namespace App\Http\Requests\Inventory;
 
-use App\Http\Requests\Rules\RowUnitRules;
 use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;

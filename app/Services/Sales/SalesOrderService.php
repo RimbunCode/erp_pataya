@@ -2,7 +2,6 @@
 
 namespace App\Services\Sales;
 
-use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
@@ -24,6 +23,7 @@ use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;

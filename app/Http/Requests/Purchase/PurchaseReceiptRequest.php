@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests\Purchase;
 
-use App\Http\Requests\Rules\RowUnitRules;
 use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
@@ -132,8 +132,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
         // Toleransi kosong = tidak boleh lebih dari pesanan.
-        $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
-        $calculator  = app(ToleranceCalculator::class);
+        $tolerance  = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
+        $calculator = app(ToleranceCalculator::class);
 
         $replacedSum     = [];
         $replacedFlagged = [];

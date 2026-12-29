@@ -2,8 +2,8 @@
 
 namespace App\Listeners\Purchase\Invoice;
 
-use App\Services\Core\DerivedQuantity;
 use App\Events\Purchase\Invoice\PurchaseOrderItemBillingChanged;
+use App\Services\Core\DerivedQuantity;
 
 class UpdatePurchaseOrderItemBilling {
     public function handle(PurchaseOrderItemBillingChanged $event): void {

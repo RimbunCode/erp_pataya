@@ -2,7 +2,6 @@
 
 namespace App\Services\Inventory;
 
-use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\AssetMovementPurpose;
 use App\Enums\FormStatus;
@@ -28,6 +27,7 @@ use App\Models\Model;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;

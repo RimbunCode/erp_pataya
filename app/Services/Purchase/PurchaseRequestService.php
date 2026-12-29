@@ -2,7 +2,6 @@
 
 namespace App\Services\Purchase;
 
-use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetServiceConsumedItem;
@@ -16,6 +15,7 @@ use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;

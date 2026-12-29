@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Finances;
 
-use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
@@ -10,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -341,8 +341,8 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
 
     /** @param array<int|string,mixed> $rows */
     private function validateRowUnits(Validator $validator, array $rows): void {
-        $poItems      = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->pluck('item_id', 'id')->all();
-        $receiptItems = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        $poItems                  = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        $receiptItems             = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->pluck('item_id', 'id')->all();
         [$poItems, $receiptItems] = [array_change_key_case($poItems), array_change_key_case($receiptItems)];
         RowUnitRules::validate($validator, array_map(static fn (mixed $row): array => [
             $poItems[strtolower((string) data_get($row, 'purchase_order_item.id'))]

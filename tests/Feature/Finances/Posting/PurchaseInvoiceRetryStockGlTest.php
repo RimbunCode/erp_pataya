@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Finances\Posting;
 
-use App\Models\Purchase\PurchaseSetting;
 use App\Enums\FormStatus;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
@@ -23,6 +22,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Purchase\PurchaseSetting;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Purchase\PurchaseReceiptService;

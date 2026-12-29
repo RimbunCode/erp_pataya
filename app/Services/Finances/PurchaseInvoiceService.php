@@ -2,7 +2,6 @@
 
 namespace App\Services\Finances;
 
-use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -34,6 +33,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Purchase\Supplier;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\SettingsService;
@@ -1455,8 +1455,8 @@ class PurchaseInvoiceService implements SubmitableService {
             // Retur baris item bebas tidak pernah mengurangi `billed_quantity`, jadi seluruhnya dikembalikan di sini.
             $reducedByReturn = $item && ($item->purchase_order_item_id || $item->purchase_receipt_item_id);
             $share           = $reducedByReturn && (float) $item->quantity > 0 ? max(0.0, 1 - (float) $item->returned_quantity / (float) $item->quantity) : 1.0;
-            $model = $application->target_type === 'order_item' ? PurchaseOrderItem::class : PurchaseReceiptItem::class;
-            $row   = $model::query()->whereKey($application->target_id)->first();
+            $model           = $application->target_type === 'order_item' ? PurchaseOrderItem::class : PurchaseReceiptItem::class;
+            $row             = $model::query()->whereKey($application->target_id)->first();
             if ($row) {
                 DerivedQuantity::add($row, 'billed_quantity', -(float) $application->applied_quantity * $share);
             }

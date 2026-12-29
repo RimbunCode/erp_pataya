@@ -2,8 +2,6 @@
 
 namespace App\Services\Purchase;
 
-use App\Services\Finances\Returns\ReturnedQuantityRestorer;
-use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
@@ -26,9 +24,11 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Returns\ReturnedQuantityRestorer;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
@@ -220,8 +220,8 @@ class PurchaseReceiptService implements SubmitableService {
             ? collect()
             : $items->filter(fn ($row) => $row->replaces_purchase_order_item_id)
                 ->groupBy('replaces_purchase_order_item_id');
-        $replacedErrors      = [];
-        $replacedFlagged     = [];
+        $replacedErrors  = [];
+        $replacedFlagged = [];
         // Toleransi kosong = tidak boleh lebih dari pesanan (keputusan pemilik produk 29 Desember 2026).
         $receiptTolerance    = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
         $toleranceCalculator = app(ToleranceCalculator::class);
