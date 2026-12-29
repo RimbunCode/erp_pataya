@@ -42,12 +42,12 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
-            'date'           => ['required', 'date', ...InputBounds::DATE],
+            'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; hanya Quotation yang disimpan (`SalesOrderController`).
             'referenceable_type' => ['nullable', 'string'],
             'referenceable_id'   => ['nullable', 'string'],
-            'rent_date.from' => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
-            'rent_date.to'   => [
+            'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
+            'rent_date.to'       => [
                 Rule::requiredIf($this->is_rent ?? false),
                 Rule::date()->afterOrEqual($this->start_date ?? now()),
                 'date',
