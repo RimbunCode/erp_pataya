@@ -200,6 +200,11 @@ class SalesInvoiceService implements SubmitableService {
      */
     private function applyItemTaxes(array $data, SalesInvoice $salesInvoice, Collection $items, array $taxRules, array $itemTaxIds = []): float {
         $lineRules = app(DocumentTaxRules::class)->lineParameters($taxRules, $this->batchLoadTaxes($data));
+        // Faktur (sebagian) dari SO berdiskon persen: nominal = persen x nilai baris faktur, bukan nominal SO penuh yang
+        // bisa dikirim klien (keputusan pemilik produk 29 Desember 2026). Disimpan oleh `update()` pemanggil.
+        if ($salesInvoice->sales_order_id !== null && $salesInvoice->discount_on !== null && (float) $salesInvoice->discount_rate > 0) {
+            $salesInvoice->discount_amount = round(DocumentDiscountCalculator::invoiceDiscountFromRate($salesInvoice, $items, $lineRules, $itemTaxIds), 2);
+        }
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($salesInvoice, $items, $lineRules, $itemTaxIds);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,

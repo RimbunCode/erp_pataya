@@ -232,6 +232,34 @@ export default function Form() {
     return calculateArray(taxRows, "withholding_amount", "+");
   }, [taxRows]);
 
+  // Faktur baru dari SO berdiskon persen: nominal = persen x nilai baris faktur sejak form dibuka (nominal bawaan
+  // milik SO penuh; perubahan sesudahnya ditangani AdditionalDiscount). Server menghitung hal yang sama saat simpan.
+  useEffect(() => {
+    if (data.id || !data.sales_order || !(data.discount_rate > 0)) return;
+    if (data.latestDiscountKey === "discount_amount") return;
+    const base =
+      data.discount_on === "grand_total"
+        ? rawNetAmount + rawTaxAmount
+        : data.discount_on === "net_total"
+          ? rawNetAmount
+          : null;
+    if (base === null) return;
+    const discount_amount = (base * data.discount_rate) / 100;
+    if (discount_amount !== data.discount_amount) {
+      setData((prev) => ({ ...prev, discount_amount }));
+    }
+  }, [
+    data.id,
+    data.sales_order,
+    data.discount_on,
+    data.discount_rate,
+    data.discount_amount,
+    data.latestDiscountKey,
+    rawNetAmount,
+    rawTaxAmount,
+    setData,
+  ]);
+
   // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
     return net_amount + tax_amount - withholding_amount;
