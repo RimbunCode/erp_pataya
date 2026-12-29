@@ -194,7 +194,7 @@ class TaxSchemaTest extends TestCase {
         $migration = require base_path('database/migrations/2026_11_21_100003_add_tax_snapshot_columns.php');
         // Urutan rollback sesungguhnya: view laporan (migration lebih baru) turun lebih dulu; SQLite menolak
         // menghapus kolom yang masih dirujuk view.
-        $reportView = require base_path('database/migrations/2026_12_04_100011_create_report_ledger_line_view.php');
+        $reportView   = require base_path('database/migrations/2026_12_04_100011_create_report_ledger_line_view.php');
         $invoiceViews = require base_path('database/migrations/2026_12_27_100020_show_unrecorded_tax_in_report_invoice_views.php');
         $invoiceViews->down();
         $reportView->down();
