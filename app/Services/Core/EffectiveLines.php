@@ -35,7 +35,7 @@ class EffectiveLines {
         return $rows->each(function (Model $row) use ($returns): void {
             $returned = $returns->get($row->getKey(), new Collection);
             $quantity = (float) $row->quantity - $returned->sum(
-                fn (Model $line): float => (float) $line->quantity * (float) ($line->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1)
+                fn (Model $line): float => (float) $line->quantity * (float) ($line->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1),
             );
             $row->quantity = round($quantity, 6);
             $row->setAttribute('return_row_ids', $returned->modelKeys());
@@ -44,7 +44,7 @@ class EffectiveLines {
 
     private static function inEffect(?Model $document): bool {
         return $document !== null && collect((array) $document->status)->contains(
-            fn ($status): bool => \in_array($status instanceof FormStatus ? $status : FormStatus::tryFrom((string) $status), self::IN_EFFECT, true)
+            fn ($status): bool => \in_array($status instanceof FormStatus ? $status : FormStatus::tryFrom((string) $status), self::IN_EFFECT, true),
         );
     }
 }
