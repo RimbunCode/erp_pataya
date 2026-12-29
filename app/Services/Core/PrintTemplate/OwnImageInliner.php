@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
  *
  * Izin pemicu saja tidak cukup: alamat bisa ditanam orang lain. Hanya berkas publik, logo, gambar item/varian, atau yang
  * terlampir pada `$owners` (dokumen yang dirender, template, kop) yang ditanam, dan pemicu tetap harus boleh membukanya
- * (`FileAccess`). Tanda tangan selalu ditolak (ditanam `SignatureResolverService`). Keputusan pemilik produk
+ * (`FileAccess`). Khusus surel, unggahan pengirim sendiri boleh ditanam walau tidak terlampir. Tanda tangan selalu ditolak (ditanam `SignatureResolverService`). Keputusan pemilik produk
  * 29 Desember 2026. Berkas dicari lewat id-nya; path disk tidak pernah dibentuk dari `src`.
  */
 final class OwnImageInliner {
@@ -41,7 +41,7 @@ final class OwnImageInliner {
     public function embedInMail(string $body): array {
         $embeds = [];
         $body   = preg_replace_callback('~(<img\b[^>]*?\ssrc\s*=\s*)(["\'])(.*?)\2~is', function (array $match) use (&$embeds): string {
-            $image = $this->resolve(html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5));
+            $image = $this->resolve(html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5), ownUploads: true);
             if ($image === null) {
                 return $match[0];
             }
@@ -55,7 +55,7 @@ final class OwnImageInliner {
     }
 
     /** @return array{0: File, 1: string, 2: string}|null berkas, tipe, isi */
-    private function resolve(string $src): ?array {
+    private function resolve(string $src, bool $ownUploads = false): ?array {
         if (! OwnImageGuard::allows($src)) {
             return null;
         }
@@ -64,7 +64,8 @@ final class OwnImageInliner {
             return null;
         }
         $file = File::query()->find($match[1]);
-        if ($file === null || FileAccess::isSignature($file) || ! $this->belongs($file)
+        $own  = $ownUploads && $this->user !== null && $file?->created_by_id === $this->user->id;
+        if ($file === null || FileAccess::isSignature($file) || (! $own && ! $this->belongs($file))
             || ! FileAccess::allows($file, $this->user, $this->branchId) || ! Storage::exists($file->path)) {
             return null;
         }

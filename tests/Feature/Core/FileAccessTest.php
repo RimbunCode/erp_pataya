@@ -568,6 +568,23 @@ class FileAccessTest extends TestCase {
         $this->assertNotNull($inliner->dataUri($src));
     }
 
+    public function test_mail_also_carries_the_senders_own_unattached_upload_but_pdf_does_not(): void {
+        $sender = $this->user();
+        $own    = $this->file($sender);
+        $others = $this->file($this->uploader);
+        $this->actingInBranch($sender);
+        $inliner = $this->inliner($sender, $this->branchA->id);
+
+        [$body, $embeds] = $inliner->embedInMail($this->img($own, $others));
+
+        $this->assertSame(['img-' . $own->id], array_column($embeds, 'cid'));
+        $this->assertStringContainsString('/files/' . $others->id . '/preview', $body);
+        $this->assertNull($inliner->dataUri("/files/{$own->id}/preview"));
+
+        $sender->forceFill(['signature_file_id' => $own->id])->save();
+        $this->assertSame([], $inliner->embedInMail($this->img($own))[1]);
+    }
+
     public function test_signature_is_never_embedded(): void {
         $signature = $this->file($this->uploader, public: true);
         $this->uploader->forceFill(['signature_file_id' => $signature->id])->save();

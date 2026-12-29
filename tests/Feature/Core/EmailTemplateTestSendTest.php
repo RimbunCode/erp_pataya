@@ -99,13 +99,13 @@ class EmailTemplateTestSendTest extends TestCase {
             }
         });
         $user = $this->makeUser();
-        $file = function () use ($user): File {
+        $file = function (User $owner): File {
             $path = 'files/' . Str::ulid() . '.png';
             Storage::put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'));
 
-            return File::create(['name' => 'gambar', 'path' => $path, 'extension' => 'png', 'mime_type' => 'image/png', 'created_by_id' => $user->id]);
+            return File::create(['name' => 'gambar', 'path' => $path, 'extension' => 'png', 'mime_type' => 'image/png', 'created_by_id' => $owner->id]);
         };
-        [$own, $other] = [$file(), $file()];
+        [$own, $other] = [$file($user), $file($this->makeUser())];
         TestSendDocument::create(['number' => 'SO-1', 'is_example' => true]);
         $emailTemplate = EmailTemplate::factory()->create([
             'model'     => TestSendDocument::class,
