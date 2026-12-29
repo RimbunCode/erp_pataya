@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use Symfony\Component\Mime\Email;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -15,6 +17,7 @@ class EmailTemplateSendNotification extends Notification implements ShouldQueue 
         protected string $renderedBody,
         protected array $attachments = [],
         protected ?string $fromName = null,
+        protected array $embeds = [],
     ) {}
 
     /**
@@ -28,6 +31,9 @@ class EmailTemplateSendNotification extends Notification implements ShouldQueue 
         $mail = (new MailMessage)
             ->subject($this->renderedSubject)
             ->view('mail.email-template', ['body' => $this->renderedBody]);
+
+        // `??`: notifikasi yang sudah di antrean sebelum deploy belum punya properti ini.
+        self::embed($mail, $this->embeds ?? []);
 
         if ($this->fromName) {
             // Alamat pengirim TETAP dari config, tidak pernah dari input
@@ -47,5 +53,20 @@ class EmailTemplateSendNotification extends Notification implements ShouldQueue 
         }
 
         return $mail;
+    }
+
+    /**
+     * Antrean hanya membawa path; isinya dibaca saat surel dibuat.
+     *
+     * @param  list<array{cid: string, path: string, mime: string}>  $embeds
+     */
+    public static function embed(MailMessage $mail, array $embeds): void {
+        if ($embeds !== []) {
+            $mail->withSymfonyMessage(function (Email $email) use ($embeds): void {
+                foreach ($embeds as $image) {
+                    $email->embed((string) Storage::get($image['path']), $image['cid'], $image['mime']);
+                }
+            });
+        }
     }
 }

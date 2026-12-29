@@ -8,12 +8,16 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Jobs\SendEmailNotificationJob;
 use App\Models\Core\EmailTemplate;
+use App\Models\Core\File;
+use App\Models\Core\Fileable;
 use App\Models\Model;
 use App\Models\User\User;
 use App\Traits\DataTable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class EmailTemplateTestSendTest extends TestCase {
@@ -83,6 +87,37 @@ class EmailTemplateTestSendTest extends TestCase {
             ->assertRedirect();
 
         Queue::assertPushed(SendEmailNotificationJob::class);
+    }
+
+    public function test_test_send_embeds_only_images_of_the_template(): void {
+        Storage::fake();
+        Schema::table('files', function ($t): void {
+            foreach (['is_example', 'parent_id', 'lft', 'rgt', 'depth'] as $column) {
+                if (! Schema::hasColumn('files', $column)) {
+                    $column === 'parent_id' ? $t->ulid($column)->nullable() : $t->unsignedBigInteger($column)->nullable()->default(0);
+                }
+            }
+        });
+        $user = $this->makeUser();
+        $file = function () use ($user): File {
+            $path = 'files/' . Str::ulid() . '.png';
+            Storage::put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'));
+
+            return File::create(['name' => 'gambar', 'path' => $path, 'extension' => 'png', 'mime_type' => 'image/png', 'created_by_id' => $user->id]);
+        };
+        [$own, $other] = [$file(), $file()];
+        TestSendDocument::create(['number' => 'SO-1', 'is_example' => true]);
+        $emailTemplate = EmailTemplate::factory()->create([
+            'model'     => TestSendDocument::class,
+            'body_html' => '<img src="/files/' . $own->id . '/preview"><img src="/files/' . $other->id . '/preview">',
+        ]);
+        Fileable::create(['fileable_type' => EmailTemplate::class, 'fileable_id' => $emailTemplate->id, 'file_id' => $own->id]);
+
+        $this->actingAs($user)->withSession($this->permissions())->post(route('emailTemplates.testSend', $emailTemplate))->assertRedirect();
+
+        $messages = app('mailer')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $this->assertCount(1, $messages->first()->getOriginalMessage()->getAttachments());
     }
 
     public function test_test_send_without_model_shows_error(): void {

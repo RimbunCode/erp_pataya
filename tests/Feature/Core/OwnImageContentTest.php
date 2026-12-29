@@ -7,6 +7,7 @@ use App\Http\Requests\CRM\QuotationSectionTemplateRequest;
 use App\Http\Requests\Helpdesk\TicketRequest;
 use App\Http\Requests\Helpdesk\TicketResponseRequest;
 use Illuminate\Foundation\Http\FormRequest;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -80,5 +81,31 @@ class OwnImageContentTest extends TestCase {
 
     public function test_ticket_style_that_loads_a_resource_is_rejected(): void {
         $this->assertTrue($this->submit(TicketRequest::class, false, ['content' => '<p style="background:url(https://luar.test/a.png)">x</p>'])[0]);
+    }
+
+    public function test_external_sources_on_other_elements_are_rejected(): void {
+        $rejected = [
+            '<video poster="https://luar.test/a.png"></video>',
+            '<input type="image" src="https://luar.test/a.png">',
+            '<svg><image href="https://luar.test/a.png"/></svg>',
+            '<svg><image xlink:href="https://luar.test/a.png"/></svg>',
+            '<svg><use href="https://luar.test/a.svg#x"/></svg>',
+            '<img srcset="https://luar.test/a.png 1x">',
+            '<div style="background:url(https://luar.test/a.png)">x</div>',
+            '<style>@import "https://luar.test/a.css";</style>',
+            '<!--[if mso]><img src="https://luar.test/a.png"><![endif]-->',
+            '<base href="https://luar.test/">',
+            '<table background="https://luar.test/a.png"></table>',
+        ];
+        foreach ($rejected as $html) {
+            try {
+                OwnImageGuard::assert('body', $html, null);
+                $this->fail($html);
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('body', $exception->errors());
+            }
+        }
+
+        OwnImageGuard::assert('body', '<a href="https://luar.test/">x</a><svg><rect fill="url(#g)"/></svg><div style="color:rgb(0,0,0)">x</div>', null);
     }
 }

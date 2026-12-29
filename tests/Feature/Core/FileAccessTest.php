@@ -5,6 +5,8 @@ namespace Tests\Feature\Core;
 use App\Events\Core\ApprovalDecided;
 use App\Jobs\Core\AttachGeneratedPdfJob;
 use App\Jobs\Core\SendEmailWithPdfJob;
+use App\Notifications\EmailTemplateSendNotification;
+use App\Notifications\EmailTemplateTestNotification;
 use App\Models\Core\ApprovalInstance;
 use App\Enums\DeskType;
 use App\Models\CRM\Quotation;
@@ -533,16 +535,164 @@ class FileAccessTest extends TestCase {
     }
 
     /** Job antrean: tanpa pengguna masuk maupun sesi, izin dinilai untuk pemicunya. */
+    private function inliner(?User $user, ?string $branchId, object ...$owners): OwnImageInliner {
+        return new OwnImageInliner($user, $branchId, array_map(fn (object $owner): array => [$owner::class, $owner->id], $owners));
+    }
+
     public function test_queued_pdf_embeds_private_image_only_for_an_allowed_actor(): void {
         $file    = $this->onOrder($this->branchA);
+        $order   = SalesOrder::find(Fileable::query()->where('file_id', $file->id)->value('fileable_id'));
         $src     = "/files/{$file->id}/preview";
-        $inliner = new OwnImageInliner;
         $allowed = $this->user();
 
-        $this->assertStringStartsWith('data:image/png', (string) $inliner->dataUri($src, $allowed, $this->branchA->id));
-        $this->assertNull($inliner->dataUri($src, $allowed, null));
-        $this->assertNull($inliner->dataUri($src, $this->user(read: null), $this->branchA->id));
-        $this->assertNull($inliner->dataUri($src, null, $this->branchA->id));
+        $this->assertStringStartsWith('data:image/png', (string) $this->inliner($allowed, $this->branchA->id, $order)->dataUri($src));
+        $this->assertNull($this->inliner($allowed, null, $order)->dataUri($src));
+        $this->assertNull($this->inliner($this->user(read: null), $this->branchA->id, $order)->dataUri($src));
+        $this->assertNull($this->inliner(null, $this->branchA->id, $order)->dataUri($src));
+    }
+
+    public function test_an_address_planted_elsewhere_is_not_embedded_even_for_an_allowed_actor(): void {
+        $secret  = $this->onOrder($this->branchA);
+        $planted = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $email   = EmailTemplate::create(['name' => 'E', 'subject' => 'S', 'model' => SalesOrder::class, 'body_html' => $this->img($secret)]);
+        $allowed = $this->user();
+        $src     = "/files/{$secret->id}/preview";
+        $body    = $this->img($secret);
+
+        $this->assertTrue($this->allows($secret, $allowed));
+        $inliner = $this->inliner($allowed, $this->branchA->id, $planted, $email);
+        $this->assertNull($inliner->dataUri($src));
+        $this->assertSame([$body, []], $inliner->embedInMail($body));
+
+        $this->attach($secret, SalesOrder::class, $planted->id);
+        $this->assertNotNull($inliner->dataUri($src));
+    }
+
+    public function test_signature_is_never_embedded(): void {
+        $signature = $this->file($this->uploader, public: true);
+        $this->uploader->forceFill(['signature_file_id' => $signature->id])->save();
+
+        $this->assertNull($this->inliner($this->uploader, $this->branchA->id)->dataUri("/files/{$signature->id}/preview"));
+    }
+
+    public function test_mail_carries_the_image_as_an_inline_part(): void {
+        $own  = $this->file($this->uploader, public: true);
+        $body = $this->img($own) . '<a href="/files/' . $own->id . '/preview">tautan</a>';
+
+        [$html, $embeds] = $this->inliner($this->uploader, $this->branchA->id)->embedInMail($body);
+        Notification::route('mail', 'a@example.test')->notifyNow(new EmailTemplateSendNotification('s', $html, embeds: $embeds));
+        Notification::route('mail', 'a@example.test')->notifyNow(new EmailTemplateTestNotification('s', $html, $embeds));
+
+        $messages = app('mailer')->getSymfonyTransport()->messages();
+        $this->assertCount(2, $messages);
+        foreach ($messages as $sent) {
+            $message = $sent->getOriginalMessage();
+            $raw     = quoted_printable_decode($sent->toString());
+            $parts   = $message->getAttachments();
+            $this->assertCount(1, $parts);
+            $this->assertSame('inline', $parts[0]->getDisposition());
+            $this->assertSame(base64_decode(self::PNG), $parts[0]->getBody());
+            // Symfony mengganti `cid:nama` dengan Content-ID bagiannya saat surel dirakit.
+            $this->assertStringContainsString('src="cid:' . $parts[0]->getContentId() . '"', $raw);
+            $this->assertStringContainsString('href="/files/' . $own->id . '/preview"', $raw);
+        }
+    }
+
+    public function test_email_job_embeds_the_documents_image_but_not_a_planted_one(): void {
+        $attached = $this->onOrder($this->branchA);
+        $planted  = $this->onOrder($this->branchA);
+        $order    = Fileable::query()->where('file_id', $attached->id)->value('fileable_id');
+        $sender   = $this->user();
+        $this->actingInBranch($sender);
+        $job = new SendEmailWithPdfJob(SalesOrder::class, $order, 'a@example.test', [], [], 's', $this->img($attached, $planted), [], false, null);
+
+        app()->call([$job, 'handle']);
+
+        $messages = app('mailer')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $this->assertCount(1, $messages->first()->getOriginalMessage()->getAttachments());
+        $this->assertStringContainsString('/files/' . $planted->id . '/preview', quoted_printable_decode($messages->first()->toString()));
+    }
+
+    public function test_backfill_attaches_saved_images_once(): void {
+        $owner = $this->uploader;
+        [$print, $mail, $comment, $todoImage, $widget, $response] = array_map(fn () => $this->file($owner), range(1, 6));
+        [$signature, $generated, $elsewhere, $removed, $text] = array_map(fn () => $this->file($owner), range(1, 5));
+        $owner->forceFill(['signature_file_id' => $signature->id])->save();
+        $text->forceFill(['mime_type' => 'application/pdf'])->saveQuietly();
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $this->attach($elsewhere, SalesOrder::class, $order->id);
+        Fileable::create(['fileable_type' => SalesOrder::class, 'fileable_id' => $order->id, 'file_id' => $generated->id, 'is_generated_pdf' => true]);
+        Fileable::query()->where('file_id', $generated->id)->delete();
+
+        $template = PrintTemplate::forceCreate(['name' => 'T', 'model' => SalesOrder::class, 'permission_id' => Permission::where('model', SalesOrder::class)->value('id'),
+            'html' => $this->img($print, $signature, $generated, $elsewhere, $removed, $text)]);
+        Fileable::create(['fileable_type' => PrintTemplate::class, 'fileable_id' => $template->id, 'file_id' => $removed->id]);
+        Fileable::query()->where('file_id', $removed->id)->delete();
+        $email = EmailTemplate::create(['name' => 'E', 'subject' => 'S', 'body_html' => $this->img($mail)]);
+        $this->comment(SalesOrder::class, $order->id, $this->img($comment));
+        $todo      = Todo::factory()->create(['description' => $this->img($todoImage), 'reference_type' => null, 'reference_id' => null]);
+        $dashboard = Dashboard::create(['title' => 'D', 'created_by_id' => $owner->id]);
+        $dashboard->widgets()->create(['type' => 'text', 'order' => 0, 'width' => 'full', 'config' => ['html' => $this->img($widget)]]);
+        $ticket = Ticket::factory()->create();
+        TicketResponse::create(['ticket_id' => $ticket->id, 'type' => 'comment', 'subject' => 's', 'status' => 'open', 'user_id' => $owner->id, 'content' => 'x',
+            'content_json' => ['content' => [['attrs' => ['src' => "/files/{$response->id}/preview"]]]]]);
+
+        $migration = require database_path('migrations/2026_12_29_000000_attach_embedded_editor_images.php');
+        $migration->up();
+
+        $this->assertTrue($this->attachedTo($print, PrintTemplate::class, $template->id));
+        $this->assertTrue($this->attachedTo($mail, EmailTemplate::class, $email->id));
+        $this->assertTrue($this->attachedTo($comment, SalesOrder::class, $order->id));
+        $this->assertTrue($this->attachedTo($todoImage, Todo::class, $todo->id));
+        $this->assertTrue($this->attachedTo($widget, Dashboard::class, $dashboard->id));
+        $this->assertTrue($this->attachedTo($response, Ticket::class, $ticket->id));
+        foreach (compact('signature', 'generated', 'elsewhere', 'removed', 'text') as $name => $skipped) {
+            $this->assertFalse($this->attachedTo($skipped, PrintTemplate::class, $template->id), $name);
+        }
+        $count = Fileable::withTrashed()->count();
+        $this->assertSame(0, EditorImages::backfill()['attached']);
+        $this->assertSame($count, Fileable::withTrashed()->count());
+    }
+
+    public function test_using_a_section_template_does_not_attach_an_address_planted_in_it(): void {
+        $secret = $this->onOrder($this->branchA);
+        QuotationSectionTemplate::create(['name' => 'B', 'title' => 'B', 'order' => 1, 'content' => $this->img($secret)]);
+        $this->actingInBranch($this->user());
+        $quotation = (string) Str::ulid();
+
+        EditorImages::saved(new QuotationSection(['quotation_id' => $quotation, 'content' => $this->img($secret)]));
+
+        $this->assertFalse($this->attachedTo($secret, Quotation::class, $quotation));
+    }
+
+    public function test_library_query_count_does_not_grow_with_the_number_of_files(): void {
+        $user = $this->user();
+        $this->actingInBranch($user);
+        $count = function (int $files, array $query = []) use ($user): int {
+            for ($i = 0; $i < $files; $i++) {
+                $this->file($user);
+            }
+            $this->attach($this->file($user), SalesOrder::class, SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id])->id);
+            BranchScopeCache::forget();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('files.index', $query), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+            DB::disableQueryLog();
+
+            return \count(DB::getQueryLog());
+        };
+        $count(1);
+
+        $this->assertSame($count(2), $count(8));
+        $this->assertSame($count(2, ['search' => 'gambar']), $count(8, ['search' => 'gambar']));
+
+        // Pencarian tetap hanya unggahan sendiri yang boleh dibuka (kondisi OR dikelompokkan).
+        $others = $this->file($this->uploader);
+        $closed = $this->attach($this->file($user), SalesOrder::class, SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id])->id);
+        $open   = $this->file($user);
+        $this->get(route('files.index', ['search' => 'gambar']), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertSee($open->id)->assertDontSee($others->id)->assertDontSee($closed->id);
     }
 
     public function test_jobs_pass_the_actor_and_branch_to_the_renderer(): void {
@@ -553,7 +703,8 @@ class FileAccessTest extends TestCase {
         $this->mock(PrintTemplateRenderService::class)->shouldReceive('renderDocument')->andReturn('<p></p>');
         $this->mock(PdfAttachmentService::class)->shouldReceive('attach')->andReturn($this->file($this->uploader, public: true));
         $seen = [];
-        $this->mock(PdfExportService::class)->shouldReceive('generate')->andReturnUsing(function ($html, $template, $user, $branch) use (&$seen): string {
+        $this->mock(PdfExportService::class)->shouldReceive('generate')->andReturnUsing(function ($html, $template, $user, $branch, $document) use (&$seen, $order): string {
+            $this->assertTrue($order->is($document));
             $seen[] = [$user?->id, $branch];
 
             return '%PDF';

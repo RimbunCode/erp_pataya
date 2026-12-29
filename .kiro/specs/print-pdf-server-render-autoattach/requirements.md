@@ -148,7 +148,7 @@ sebelumnya.
    dilakukan lewat unit test per-sisi terhadap nilai ekspektasi yang
    diketahui benar, bukan lewat automated parity check lintas bahasa (lihat
    design.md bagian "Keputusan yang Sudah Dikonfirmasi").
-6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, dengan izin berkas yang sama dengan pratinjau berkas (spec `file-access`), dinilai untuk pengguna pemicu dan cabang aktifnya, juga pada job approval dan email; bila pengguna tidak berhak, tidak ada, atau sudah dihapus, hanya berkas publik yang disisipkan. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk).
+6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, hanya bila gambarnya publik, logo, gambar item/varian, atau terlampir pada dokumen yang dicetak, template, atau kop-nya, DAN pengguna pemicu (dengan cabang aktifnya, juga pada job approval dan email) boleh membukanya; tanda tangan ditolak (spec `file-access` butir 17). Tanpa pemicu hanya berkas publik. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, diubah 29 Desember 2026, disetujui pemilik produk; alasan: gambar yang ikut keluar harus bagian dari dokumen atau templatenya).
 
 ## Out of Scope
 

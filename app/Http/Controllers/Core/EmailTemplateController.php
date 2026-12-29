@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Core;
 
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\EmailTemplateRequest;
 use App\Jobs\SendEmailNotificationJob;
@@ -142,10 +143,13 @@ class EmailTemplateController extends Controller {
 
         $rendered = $this->renderService->render($emailTemplate, $doc);
 
+        $owners          = [[EmailTemplate::class, $emailTemplate->id], [$doc::class, $doc->getKey()]];
+        [$body, $embeds] = (new OwnImageInliner(auth()->user(), session('currentBranch'), $owners))->embedInMail($rendered['body']);
+
         try {
             SendEmailNotificationJob::dispatch(
                 auth()->user(),
-                new EmailTemplateTestNotification($rendered['subject'], $rendered['body']),
+                new EmailTemplateTestNotification($rendered['subject'], $body, $embeds),
             );
         } catch (Throwable $e) {
             return back()->with('alert', [

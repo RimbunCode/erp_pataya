@@ -107,7 +107,7 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
 5. THE sistem SHALL tetap mengambil ulang data dokumen dan `PrintTemplate`
    dari database berdasarkan ID (bukan mempercayai data selain markup HTML
    dari client) untuk keperluan otorisasi dan penamaan file unduhan.
-6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, dengan izin berkas yang sama dengan pratinjau berkas (spec `file-access`), dinilai untuk pengguna pemicu dan cabang aktifnya, juga pada job approval dan email; bila pengguna tidak berhak, tidak ada, atau sudah dihapus, hanya berkas publik yang disisipkan. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk).
+6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, hanya bila gambarnya publik, logo, gambar item/varian, atau terlampir pada dokumen yang dicetak, template, atau kop-nya, DAN pengguna pemicu (dengan cabang aktifnya, juga pada job approval dan email) boleh membukanya; tanda tangan ditolak (spec `file-access` butir 17). Tanpa pemicu hanya berkas publik. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, diubah 29 Desember 2026, disetujui pemilik produk; alasan: gambar yang ikut keluar harus bagian dari dokumen atau templatenya).
 
 ### Requirement 4: Kompatibilitas dengan environment shared hosting
 

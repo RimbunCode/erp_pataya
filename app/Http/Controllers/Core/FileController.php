@@ -18,8 +18,8 @@ class FileController extends Controller {
         if (! Utils::isInertiaRequest($request)) {
             $files = File::query();
             if ($request->has('search')) {
-                $files->where('mime_type', 'folder')
-                    ->orWhereAny(['name', 'extension'], 'like', "%{$request->search}%");
+                $files->where(fn ($any) => $any->where('mime_type', 'folder')
+                    ->orWhereAny(['name', 'extension'], 'like', "%{$request->search}%"));
             } else {
                 $files->where('parent_id', $request->folder ?? null);
             }
@@ -30,10 +30,9 @@ class FileController extends Controller {
             // PDF hasil generate melekat ke dokumennya, bukan isi pustaka.
             $files->whereNotIn('id', Fileable::query()->where('is_generated_pdf', true)->select('file_id'));
 
-            // shortcut: dinilai per berkas; pindahkan ke query bila pustaka berisi ribuan berkas.
-            return response()->json($files->get()->filter(
-                fn (File $file): bool => $file->mime_type === 'folder' || FileAccess::allows($file, $request->user(), session('currentBranch')),
-            )->values());
+            FileAccess::constrainListing($files, $request->user(), session('currentBranch'), (clone $files)->select('files.id'));
+
+            return response()->json($files->get());
         }
 
         // Dibuka langsung dari browser: endpoint ini hanya melayani pustaka berkas di dialog (T-LANG-17).

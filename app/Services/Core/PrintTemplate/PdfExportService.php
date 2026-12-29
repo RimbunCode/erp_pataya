@@ -2,6 +2,7 @@
 
 namespace App\Services\Core\PrintTemplate;
 
+use Illuminate\Database\Eloquent\Model;
 use App\Models\Core\PrintTemplate;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -31,8 +32,13 @@ class PdfExportService {
      *                        `PrintTemplateRenderService`.
      * @param  User|null  $user  pemicu cetak; menentukan gambar privat yang boleh disisipkan (cabang aktifnya: `$branchId`)
      */
-    public function generate(string $html, PrintTemplate $template, ?User $user = null, ?string $branchId = null): string {
-        $html = $this->sanitizeRemoteUrls($html, $user, $branchId);
+    public function generate(string $html, PrintTemplate $template, ?User $user = null, ?string $branchId = null, ?Model $document = null): string {
+        // Gambar unggahan hanya ditanam bila milik dokumen yang dicetak, template, atau kopnya (`OwnImageInliner`).
+        $owners = [[PrintTemplate::class, $template->id], [PrintTemplate::class, $template->letter_head_id]];
+        if ($document !== null) {
+            $owners[] = [$document::class, $document->getKey()];
+        }
+        $html = $this->sanitizeRemoteUrls($html, new OwnImageInliner($user, $branchId, $owners));
 
         $pdf = $this->tryWkhtmltopdf($html, $template);
 
@@ -79,7 +85,7 @@ class PdfExportService {
      * `<style>` elements and inline `style="..."` attributes — a plain
      * attribute whitelist alone misses those.
      */
-    protected function sanitizeRemoteUrls(string $html, ?User $user = null, ?string $branchId = null): string {
+    protected function sanitizeRemoteUrls(string $html, ?OwnImageInliner $inliner = null): string {
         if (trim($html) === '') {
             return $html;
         }
@@ -92,9 +98,9 @@ class PdfExportService {
         libxml_clear_errors();
 
         // Gambar unggahan disisipkan sebagai `data:` sebelum disaring (lihat `OwnImageInliner`), untuk kedua renderer.
-        $inliner = new OwnImageInliner;
+        $inliner ??= new OwnImageInliner(null, null, []);
         foreach ($dom->getElementsByTagName('img') as $image) {
-            $data = $inliner->dataUri($image->getAttribute('src'), $user, $branchId);
+            $data = $inliner->dataUri($image->getAttribute('src'));
             if ($data !== null) {
                 $image->setAttribute('src', $data);
             }

@@ -53,28 +53,45 @@ final class OwnImageGuard {
         if (trim($html) === '') {
             return true;
         }
-        $dom = new \DOMDocument('1.0', 'UTF-8');
+        // Isi komentar ikut diperiksa: klien surel tertentu merender komentar bersyarat.
+        $html = str_replace(['<!--', '-->'], ' ', $html);
+        $dom  = new \DOMDocument('1.0', 'UTF-8');
         libxml_use_internal_errors(true);
         $dom->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
 
         foreach ($dom->getElementsByTagName('*') as $element) {
-            if (strtolower($element->nodeName) === 'img'
-                && (! self::allows($element->getAttribute('src')) || $element->getAttribute('srcset') !== '')) {
+            $tag = strtolower($element->nodeName);
+            if ($tag === 'base' || ($checkStyle && $tag === 'style' && self::loads($element->textContent))) {
                 return false;
             }
-            if ($checkStyle && preg_match(self::CSS_LOADERS, self::plainCss($element->getAttribute('style')))) {
-                return false;
+            foreach ($element->attributes as $attribute) {
+                $name  = strtolower($attribute->nodeName);
+                $value = (string) $attribute->nodeValue;
+                $isUrl = \in_array($name, ['src', 'poster', 'background', 'data', 'lowsrc', 'dynsrc'], true)
+                    || (\in_array($name, ['href', 'xlink:href'], true) && ! \in_array($tag, ['a', 'area'], true));
+                if (($isUrl && ! self::allows($value)) || ($name === 'srcset' && $value !== '')) {
+                    return false;
+                }
+                // `style` dan atribut SVG (`fill`, `filter`, ...) yang memuat sumber.
+                if ($checkStyle && ! $isUrl && ($name === 'style' || str_contains($value, '(')) && ! \in_array($name, ['href', 'alt', 'title'], true) && self::loads($value)) {
+                    return false;
+                }
             }
         }
 
         return true;
     }
 
+    private static function loads(string $css): bool {
+        // `url(#id)` menunjuk bagian dokumen yang sama.
+        return preg_match(self::CSS_LOADERS, (string) preg_replace('/url\(\s*["\']?#[^)]*\)/', '', self::plainCss($css))) === 1;
+    }
+
     /** @param  array<mixed>  $node */
     private static function jsonAllowed(array $node): bool {
         foreach ($node as $key => $value) {
-            if ($key === 'src' && ! self::allows($value)) {
+            if (($key === 'src' || $key === 'poster') && ! self::allows($value)) {
                 return false;
             }
             if ($key === 'srcset' && $value !== null && $value !== '') {

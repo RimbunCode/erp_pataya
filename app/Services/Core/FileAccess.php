@@ -91,6 +91,16 @@ final class FileAccess {
         });
     }
 
+    /**
+     * Folder (tanpa isi) atau berkas yang boleh dibuka; dipakai pustaka berkas dan saringan log.
+     *
+     * @param  Builder<File>  $files
+     */
+    public static function constrainListing(Builder $files, User $user, ?string $branchId, mixed $candidates): void {
+        $files->where(fn (Builder $any) => $any->where($any->qualifyColumn('mime_type'), 'folder')
+            ->orWhere(fn (Builder $file) => self::constrain($file, $user, $branchId, $candidates)));
+    }
+
     public static function isSignature(File $file): bool {
         return User::query()->where('signature_file_id', $file->id)->exists();
     }

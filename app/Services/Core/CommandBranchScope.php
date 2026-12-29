@@ -191,10 +191,7 @@ class CommandBranchScope {
         }
         $logged = DB::table('logs')->select('loggable_id')->where('loggable_type', File::class);
         $files  = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->select('files.id')
-            ->where(function (Builder $any) use ($user, $logged): void {
-                $any->where('mime_type', 'folder')
-                    ->orWhere(fn (Builder $file) => FileAccess::constrain($file, $user, session('currentBranch'), $logged));
-            });
+            ->tap(fn (Builder $query) => FileAccess::constrainListing($query, $user, session('currentBranch'), $logged));
 
         $builder->where(fn (Builder $logs) => $logs->whereNull($typeColumn)->orWhere($typeColumn, '!=', File::class)->orWhereIn($idColumn, $files));
     }

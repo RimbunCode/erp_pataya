@@ -102,9 +102,10 @@ class PrintPdfControllerTest extends TestCase {
         $html       = null;
         $salesOrder = $this->createSalesOrder();
         $template   = $this->createPrintTemplate(['html' => '<p>Nomor {{doc.code}}</p>', 'orientation' => 'portrait']);
-        $this->mock(PdfExportService::class, function ($mock) use (&$html): void {
-            $mock->shouldReceive('generate')->once()->andReturnUsing(function (string $rendered, PrintTemplate $used) use (&$html): string {
+        $this->mock(PdfExportService::class, function ($mock) use (&$html, $salesOrder): void {
+            $mock->shouldReceive('generate')->once()->andReturnUsing(function (string $rendered, PrintTemplate $used, $user, $branch, $document) use (&$html, $salesOrder): string {
                 $html = $rendered;
+                $this->assertTrue($salesOrder->is($document));
                 $this->assertSame('landscape', $used->orientation);
 
                 return '%PDF-uji';

@@ -13,6 +13,7 @@ class EmailTemplateTestNotification extends Notification implements ShouldQueue 
     public function __construct(
         protected string $renderedSubject,
         protected string $renderedBody,
+        protected array $embeds = [],
     ) {}
 
     /**
@@ -23,8 +24,11 @@ class EmailTemplateTestNotification extends Notification implements ShouldQueue 
     }
 
     public function toMail(object $notifiable): MailMessage {
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject($this->renderedSubject)
             ->view('mail.email-template', ['body' => $this->renderedBody]);
+        EmailTemplateSendNotification::embed($mail, $this->embeds ?? []);
+
+        return $mail;
     }
 }

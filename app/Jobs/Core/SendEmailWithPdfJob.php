@@ -2,6 +2,8 @@
 
 namespace App\Jobs\Core;
 
+use App\Models\Core\EmailTemplate;
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
@@ -94,7 +96,7 @@ class SendEmailWithPdfJob implements ShouldQueue {
                 // ketika diminta eksplisit harus menggagalkan seluruh job.
                 $template  = PrintTemplate::where('model', $this->modelClass)->where('is_default', true)->firstOrFail();
                 $html      = $renderService->renderDocument($document, $template);
-                $pdf       = $pdfExportService->generate($html, $template, $this->userId === null ? null : User::find($this->userId), $this->branchId);
+                $pdf       = $pdfExportService->generate($html, $template, $this->userId === null ? null : User::find($this->userId), $this->branchId, $document);
                 $file      = $attachmentService->attach($pdf, $document);
                 $fileIds[] = $file->id;
             }
@@ -105,9 +107,14 @@ class SendEmailWithPdfJob implements ShouldQueue {
             ->map(fn (File $file) => ['path' => Storage::path($file->path), 'name' => $file->fullname])
             ->toArray();
 
+        // Template yang dipakai tidak dikirim klien, jadi semua template milik model dokumen ini diperhitungkan.
+        $owners = [[$this->modelClass, $document->getKey()], ...EmailTemplate::query()->where('model', $this->modelClass)->pluck('id')
+            ->map(fn (string $id): array => [EmailTemplate::class, $id])->all()];
+        [$body, $embeds] = (new OwnImageInliner($this->userId === null ? null : User::find($this->userId), $this->branchId, $owners))->embedInMail($this->body);
+
         Notification::send(
             new AnonymousEmailNotifiable($this->to, $this->cc, $this->bcc),
-            new EmailTemplateSendNotification($this->subject, $this->body, $attachments, $this->fromName),
+            new EmailTemplateSendNotification($this->subject, $body, $attachments, $this->fromName, $embeds),
         );
     }
 
