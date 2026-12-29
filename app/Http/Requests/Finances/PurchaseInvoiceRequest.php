@@ -288,9 +288,9 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 continue;
             }
 
-            $inSourceCurrency   = $sourceInfo[$sourceId]['in_source_currency'];
+            $inSourceCurrency = $sourceInfo[$sourceId]['in_source_currency'];
             // Kuantitas dibandingkan dalam satuan baris PO, satuan `billed_quantity`.
-            $requestedQuantity  = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']
+            $requestedQuantity = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']
                 * (float) ($lineFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
             $requestedValue     = (float) $invoiceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
             $sourceExchangeRate = $inSourceCurrency ? 1.0 : $sourceInfo[$sourceId]['exchange_rate'];
