@@ -64,10 +64,10 @@ final class SourceDocumentGuard {
         $problem     = self::problem((new $type)->getTable(), $id, $isQuotation ? 'customer_id' : null, $customerId, $blocked, $lock);
 
         return match (true) {
-            $problem === null        => null,
-            $problem !== 'inactive'  => __('sales/salesOrder.source_quotation_other_customer'),
-            $isQuotation             => __('sales/salesOrder.source_quotation_not_active'),
-            default                  => __('core/errors.source_not_active'),
+            $problem === null       => null,
+            $problem !== 'inactive' => __('sales/salesOrder.source_quotation_other_customer'),
+            $isQuotation            => __('sales/salesOrder.source_quotation_not_active'),
+            default                 => __('core/errors.source_not_active'),
         };
     }
 

@@ -29,14 +29,14 @@ class InternalOrderRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'            => ['required', 'date', ...InputBounds::DATE],
+            'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `InternalOrderController`.
             'referenceable_type' => ['nullable', 'string'],
             'referenceable_id'   => ['nullable', 'string'],
-            'external_note'   => ['nullable', 'string'],
-            'items'           => ['required', 'array', 'min:1'],
-            'items.*.id'      => ['required', 'string'],
-            'items.*.item.id' => [
+            'external_note'      => ['nullable', 'string'],
+            'items'              => ['required', 'array', 'min:1'],
+            'items.*.id'         => ['required', 'string'],
+            'items.*.item.id'    => [
                 'required',
                 new ExistsExcludingTrashed('item_variants'),
                 // Requirement 4, spec asset-service-internal-order: distinct
