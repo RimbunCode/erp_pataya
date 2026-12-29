@@ -149,4 +149,15 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
 
         $this->assertSame($data, $result);
     }
+
+    public function test_keeps_compound_values_and_empty_relations_as_they_are(): void {
+        $data    = ['rent_date' => ['from' => '2026-12-01', 'to' => '2026-12-31'], 'branch' => null, 'note' => ['a']];
+        $columns = ['SalesOrder' => [
+            'rent_date' => ['type' => 'datetime'],
+            'branch'    => ['type' => 'relation', 'related' => 'Branch'],
+            'note'      => ['type' => 'string', 'valueTrans' => 'x'],
+        ]];
+
+        $this->assertSame($data, $this->formatData($data, $columns, ['model' => 'SalesOrder']));
+    }
 }

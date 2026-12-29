@@ -44,6 +44,7 @@ import { foreignImageCount, htmlHasForeignImage } from "@/lib/imageSource";
 import TextAlign from "@tiptap/extension-text-align";
 import TiptapMentionList from "./TiptapMentionList";
 import Underline from "@tiptap/extension-underline";
+import axios from "axios";
 import { cn } from "@/lib/utils";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -624,28 +625,18 @@ const TiptapEditor = forwardRef(function TiptapEditor(
     formData.append("name[0]", file.name);
     formData.append("isPublic[0]", "false");
     try {
-      const csrfToken =
-        document.querySelector('meta[name="csrf-token"]')?.content ?? "";
-      const res = await fetch(imageUploadUrl, {
-        method: "POST",
-        headers: { "X-CSRF-TOKEN": csrfToken, Accept: "application/json" },
-        body: formData,
-      });
-      const json = await res.json();
-      if (json.url) {
-        editor.chain().focus().setImage({ src: json.url }).run();
-        toast.success(t("core.upload_file.image_upload_success"));
-      } else {
-        // Pesan validasi server (tipe, ukuran) ditampilkan apa adanya; galat lain memakai pesan umum.
-        toast.error(
-          res.status === 422 && json.message
-            ? json.message
-            : t("core.upload_file.image_upload_error"),
-        );
-      }
+      // Axios membawa token CSRF (cookie XSRF-TOKEN) dan header cabang; `fetch` polos ditolak 419.
+      const { data } = await axios.post(imageUploadUrl, formData);
+      if (!data?.url) throw new Error("upload response without url");
+      editor.chain().focus().setImage({ src: data.url }).run();
+      toast.success(t("core.upload_file.image_upload_success"));
     } catch (e) {
       console.error("Image upload failed", e);
-      toast.error(t("core.upload_file.image_upload_error"));
+      // Pesan validasi server (tipe, ukuran) ditampilkan apa adanya; galat lain memakai pesan umum.
+      toast.error(
+        (e.response?.status === 422 && e.response.data?.message) ||
+          t("core.upload_file.image_upload_error"),
+      );
     }
   };
 

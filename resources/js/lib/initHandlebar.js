@@ -194,7 +194,10 @@ export function initHandlebar(trans) {
     var ret = "";
     for (var i = 0, j = context.length; i < j; i++) {
       context[i].idx = i + 1;
-      ret = ret + options.fn(context[i]);
+      // `@first`, `@last`, `@index` seperti `each` bawaan; tanpa ini `{{#if @first}}` selalu kosong.
+      const data = Handlebars.createFrame(options.data ?? {});
+      Object.assign(data, { index: i, first: i === 0, last: i === j - 1 });
+      ret = ret + options.fn(context[i], { data });
     }
 
     return ret;

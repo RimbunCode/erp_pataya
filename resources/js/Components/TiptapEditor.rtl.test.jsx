@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import axios from "axios";
 
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => key }),
@@ -57,17 +58,13 @@ describe("TiptapEditor", () => {
   });
 
   it("mengunggah gambar sebagai lampiran dan menyisipkan alamat balasannya", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        status: 200,
-        json: async () => ({ url: "/files/01abc/preview" }),
-      })
-      .mockResolvedValueOnce({
-        status: 422,
-        json: async () => ({ message: "terlalu besar" }),
+    // Harus lewat axios (membawa CSRF); `fetch` polos ditolak server dengan 419.
+    const post = vi
+      .spyOn(axios, "post")
+      .mockResolvedValueOnce({ data: { url: "/files/01abc/preview" } })
+      .mockRejectedValueOnce({
+        response: { status: 422, data: { message: "terlalu besar" } },
       });
-    vi.stubGlobal("fetch", fetchMock);
     const onValueChange = vi.fn();
     const { container } = render(
       <TiptapEditor
@@ -89,17 +86,16 @@ describe("TiptapEditor", () => {
         "/files/01abc/preview",
       ),
     );
-    const [url, options] = fetchMock.mock.calls[0];
+    const [url, body] = post.mock.calls[0];
     expect(url).toBe("/tickets/1/file");
-    expect(options.headers.Accept).toBe("application/json");
-    expect(options.body.get("files[0]").name).toBe("layar.png");
-    expect(options.body.get("name[0]")).toBe("layar.png");
-    expect(options.body.get("isPublic[0]")).toBe("false");
+    expect(body.get("files[0]").name).toBe("layar.png");
+    expect(body.get("name[0]")).toBe("layar.png");
+    expect(body.get("isPublic[0]")).toBe("false");
 
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() =>
       expect(gooeyToast.error).toHaveBeenCalledWith("terlalu besar"),
     );
-    vi.unstubAllGlobals();
+    post.mockRestore();
   });
 });

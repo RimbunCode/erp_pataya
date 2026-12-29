@@ -41,7 +41,10 @@ class PrintTemplateRenderService {
      * @param  \Closure(Model): void|null  $beforeRender  dijalankan sesudah relasi dimuat (mis. membuang kolom terbatas)
      */
     public function renderDocument(Model $doc, PrintTemplate $template, ?\Closure $beforeRender = null): string {
-        $doc->load($this->relationTracker->validateRelations($doc::class, $template->getUsedRelations()));
+        // Metadata kolom berkunci kelas, sama dengan yang dikirim `Controller::print()` ke pratinjau.
+        // `$template->columns` berbentuk list untuk editor dan tidak bisa dipakai memformat data.
+        ['relations' => $relations, 'modelColumns' => $columns] = $this->relationTracker->validateRelations($doc::class, $template->getUsedRelations(), true);
+        $doc->load($relations);
         // Tanpa ini penanda tangan memicu satu kueri per langkah. `loadMissing()` melempar untuk relasi yang tidak ada.
         if (method_exists($doc, 'approvalable')) {
             $doc->loadMissing('approvalable.steps.actedBy.signatureFile');
@@ -55,7 +58,7 @@ class PrintTemplateRenderService {
         app()->setLocale($template->default_language ?: 'en');
 
         try {
-            return $this->render($doc, $template, $template->columns, ['doc_name' => __($doc->translateKey . '.name')]);
+            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => __($doc->translateKey . '.name')]);
         } finally {
             app()->setLocale($locale);
         }
@@ -66,18 +69,20 @@ class PrintTemplateRenderService {
      * including the letter head when configured, mirroring the `html`
      * produced by `PrintPreview.jsx`.
      *
-     * @param  array<string, mixed>  $columns  Same shape as `PrintTemplate::columns` accessor.
+     * @param  array<string, mixed>  $columns  `modelColumns` dari `RelationTrackerService`: [kelas => [nama => kolom]].
      */
     public function render(Model $doc, PrintTemplate $template, array $columns, array $docInfo = []): string {
         $preferences         = $this->resolvePreferences();
         $defaultCurrencyCode = $preferences['default_currency_id'] ?? null;
 
-        $data = $this->formatData($doc->toArray(), $columns, [
+        // Bentuk JSON, sama dengan yang diterima pratinjau di browser: enum jadi nilainya, bukan objek.
+        $raw  = json_decode($doc->toJson(), true);
+        $data = $this->formatData($raw, $columns, [
             'model'               => $template->model,
             'lang'                => $template->default_language ?? 'en',
             'absoluteNumber'      => (bool) $template->show_absolute_values,
             'defaultCurrencyCode' => $defaultCurrencyCode,
-            'currencySymbols'     => $this->resolveCurrencySymbols($columns, $defaultCurrencyCode, $doc->toArray()),
+            'currencySymbols'     => $this->resolveCurrencySymbols($columns, $defaultCurrencyCode, $raw),
         ]);
 
         $context = [
@@ -87,7 +92,7 @@ class PrintTemplateRenderService {
             'company'  => $preferences,
             'docInfo'  => $docInfo,
             // Bukan objek model: template membaca lewat ArrayAccess, yang melewati `makeHidden()`.
-            'document'    => $doc->toArray(),
+            'document'    => $raw,
             'documentRef' => new PrintDocumentRef($doc),
             'doc'         => $data,
         ];
@@ -204,6 +209,7 @@ class PrintTemplateRenderService {
                     (string) $path,
                     $options['data']['root']['columns'] ?? [],
                     $options['data']['root']['lang'] ?? 'en',
+                    $options['data']['root']['modelDoc'] ?? null,
                 );
             },
             'trans' => function ($payload) {
@@ -416,8 +422,16 @@ class PrintTemplateRenderService {
                 continue;
             }
 
-            $newData[$key] = match ($col['type'] ?? null) {
-                'relation'  => $this->formatData((array) $value, $columns, [...$opts, 'model' => $col['related']]),
+            // Nilai gabungan (mis. rentang `rent_date`) dan relasi kosong dibiarkan, seperti di pratinjau.
+            $type = $col['type'] ?? null;
+            if ($type === 'relation' ? ! is_array($value) : ($type !== 'relations' && is_array($value))) {
+                $newData[$key] = $value;
+
+                continue;
+            }
+
+            $newData[$key] = match ($type) {
+                'relation'  => $this->formatData($value, $columns, [...$opts, 'model' => $col['related']]),
                 'relations' => array_values(array_map(
                     fn ($item, $index) => [
                         ...$this->formatData((array) $item, $columns, [...$opts, 'model' => $col['related']]),

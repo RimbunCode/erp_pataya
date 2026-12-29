@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\PrintTemplate;
 
+use App\Enums\FormStatus;
 use App\Models\Core\PrintTemplate;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use Illuminate\Database\Eloquent\Model;
@@ -109,6 +110,22 @@ class PrintTemplateRenderServiceHelpersTest extends TestCase {
         $this->assertStringContainsString('<td>body</td>', $html);
         $this->assertStringContainsString("font-family: 'Arial', sans-serif", $html);
         $this->assertStringContainsString('@bottom-center', $html);
+    }
+
+    public function test_render_formats_enum_cast_values(): void {
+        $document = new class extends Model
+        {
+            protected $guarded = [];
+
+            protected $casts = ['status' => FormStatus::class];
+        };
+        $document->id     = 1;
+        $document->status = FormStatus::cases()[0];
+        $template         = new PrintTemplate(['model' => $document::class, 'html' => '<p>{{doc.status}}</p>']);
+
+        $html = $this->service->render($document, $template, [$document::class => ['status' => ['type' => 'formStatus']]]);
+
+        $this->assertStringContainsString('<p>' . __('status.' . FormStatus::cases()[0]->value) . '</p>', $html);
     }
 
     /**
