@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase;
 
+use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetServiceConsumedItem;
@@ -234,14 +235,15 @@ class PurchaseRequestService implements SubmitableService {
             ->unique();
 
         foreach ($prItemIds as $prItemId) {
+            $prItem           = PurchaseRequestItem::whereKey($prItemId)->first(['quantity', 'conversion_factor']);
             $receivedQuantity = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
                 ->where('referenceable_id', $prItemId)
                 ->get(['received_quantity', 'conversion_factor'])
                 ->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity * (float) ($item->conversion_factor ?: 1))
-                / (float) (PurchaseRequestItem::whereKey($prItemId)->value('conversion_factor') ?: 1);
+                / (float) ($prItem?->conversion_factor ?: 1);
 
             PurchaseRequestItem::where('id', $prItemId)->update([
-                'received_quantity' => $receivedQuantity,
+                'received_quantity' => DerivedQuantity::normalize((float) $receivedQuantity, $prItem === null ? null : (float) $prItem->quantity),
             ]);
         }
     }

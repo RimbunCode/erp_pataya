@@ -2,6 +2,7 @@
 
 namespace App\Services\Inventory\Cancellation;
 
+use App\Services\Core\DerivedQuantity;
 use App\Enums\FormStatus;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Models\Asset\AssetService;
@@ -251,7 +252,7 @@ final class DeliveryNoteCancellation {
         foreach ($applications as $application) {
             if ($application->origin_item_id !== null && (float) $application->origin_quantity > 0) {
                 $origin = DeliveryNoteItem::query()->whereKey($application->origin_item_id)->lockForUpdate()->first();
-                $origin?->update(['returned_quantity' => max(0.0, round((float) $origin->returned_quantity - (float) $application->origin_quantity, 6))]);
+                $origin?->update(['returned_quantity' => DerivedQuantity::normalize((float) $origin->returned_quantity - (float) $application->origin_quantity, (float) $origin->quantity)]);
             }
 
             $line = $byLine->get($application->return_item_id);
@@ -308,7 +309,7 @@ final class DeliveryNoteCancellation {
         }
 
         $source = $item->referenceable::query()->whereKey($item->referenceable_id)->lockForUpdate()->first();
-        $source?->update(['delivered_quantity' => max(0.0, (float) $source->delivered_quantity + $delta)]);
+        $source?->update(['delivered_quantity' => DerivedQuantity::normalize((float) $source->delivered_quantity + $delta, (float) $source->quantity)]);
 
         return $source;
     }

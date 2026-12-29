@@ -128,6 +128,9 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
             'target_warehouse_id' => $this->warehouse->id,
             'item_unit_id'        => $this->xUnit->id,
         ]);
+
+        // Skenario di berkas ini menerima lebih dari pesanan; toleransi kosong berarti 0.
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 999]);
     }
 
     /** @return array{0: ItemVariant, 1: ItemUnit} */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Purchase;
 
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
@@ -85,9 +86,20 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateRowUnits($validator);
             $this->validateOffPoRows($validator);
             $this->validateFixedAssetQuantities($validator);
         });
+    }
+
+    private function validateRowUnits(Validator $validator): void {
+        $rows    = (array) $this->input('items', []);
+        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('item_id', 'id')->all();
+        $poItems = array_change_key_case($poItems);
+        RowUnitRules::validate($validator, array_map(static fn (array $row): array => [
+            $poItems[strtolower((string) ($row['purchase_order_item_id'] ?? ''))] ?? data_get($row, 'item.id'),
+            data_get($row, 'unit.id'),
+        ], $rows));
     }
 
     /**
@@ -119,7 +131,8 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         $replaced    = PurchaseOrderItem::with('item')->whereIn('id', $replacedIds)->get()->keyBy('id');
         $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
-        $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent;
+        // Toleransi kosong = tidak boleh lebih dari pesanan.
+        $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
         $calculator  = app(ToleranceCalculator::class);
 
         $replacedSum     = [];
@@ -164,7 +177,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                 (float) $replaced[$replacesId]->quantity,
                 (float) $replaced[$replacesId]->received_quantity,
                 $tolerance,
-            ) ?? ((float) $replaced[$replacesId]->quantity - (float) $replaced[$replacesId]->received_quantity);
+            );
             if ($replacedSum[$replacesId] - $remaining > 0.0001) {
                 $replacedFlagged[$replacesId] = true;
                 $validator->errors()->add("items.{$index}.replaced_quantity", __('purchase/purchaseReceipt.validation.replaced_exceeds_remaining', [
@@ -172,10 +185,6 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                     'remaining' => $remaining,
                 ]));
             }
-        }
-
-        if ($tolerance === null) {
-            return;
         }
 
         $unitFactors = ItemUnit::query()

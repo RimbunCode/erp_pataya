@@ -2,7 +2,7 @@
 
 ## Overview
 
-Urutan: verifikasi (1), skema dan model (2), resolver dan pengiriman `defaults` ke form (3), frontend (4), halaman setting (5), toleransi (6, GATED hasil Task 1), task opsional (7), dan checkpoint (8). Default pajak/gudang/termin berawal kosong; toleransi null berawal unrestricted, sedangkan nilai 0 berarti batas ketat. Lint/Pint dijalankan sekali di akhir.
+Urutan: verifikasi (1), skema dan model (2), resolver dan pengiriman `defaults` ke form (3), frontend (4), halaman setting (5), toleransi (6, GATED hasil Task 1), task opsional (7), dan checkpoint (8). Default pajak/gudang/termin berawal kosong; toleransi null berawal unrestricted (kecuali penerimaan, null = 0 sejak 29 Desember 2026), sedangkan nilai 0 berarti batas ketat. Lint/Pint dijalankan sekali di akhir.
 
 **Prasyarat**: `module-settings-foundation` selesai (Task 1–9 spec itu): `ModuleSetting`, `SettingsService`, `SettingsRegistry`, `ModuleSettingsPage`, menu. Branch terbaru dari remote (aturan git worktree project).
 

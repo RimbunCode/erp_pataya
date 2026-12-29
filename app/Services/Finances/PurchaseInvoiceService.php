@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances;
 
+use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -505,6 +506,9 @@ class PurchaseInvoiceService implements SubmitableService {
                         : $this->reverseReceiptBilling($item, (float) $qty);
                 }
 
+                if ($poItem && ! $returnAgainst) {
+                    app(ReturnedQuantityRestorer::class)->appendApplication($purchaseInvoice, $item->id, 'order_item', $poItem->id, (float) $orderQty);
+                }
                 if ($poItem) {
                     event(new PurchaseOrderItemBillingChanged(
                         $poItem,
@@ -515,7 +519,7 @@ class PurchaseInvoiceService implements SubmitableService {
                     ));
                 } elseif ($returnAgainst && $item->returnAgainstItem) {
                     // Retur baris off-PO: tak ada PO Item, tapi jumlah retur baris asal tetap dicatat.
-                    $item->returnAgainstItem->increment('returned_quantity', $qty);
+                    DerivedQuantity::add($item->returnAgainstItem, 'returned_quantity', (float) $qty);
                 }
 
                 if (! $returnAgainst) {
@@ -529,7 +533,7 @@ class PurchaseInvoiceService implements SubmitableService {
                         }
                         // ALUR-2: Receipt belum ada → tidak ada SLE pending, skip (nilai 0 dicatat)
                     } elseif ($item->purchase_receipt_item_id) {
-                        $lineStockGL = $this->billReceiptRow($item->purchaseReceiptItem, $qty, $rate, $purchaseInvoice, (float) ($item->conversion_factor ?: 1));
+                        $lineStockGL = $this->billReceiptRow($item, $qty, $rate, $purchaseInvoice);
                     } else {
                         $lineStockGL = $this->billFreeItem($item, $purchaseOrder, $purchaseInvoice);
                     }
@@ -884,7 +888,6 @@ class PurchaseInvoiceService implements SubmitableService {
 
         $remainingQty = $qty;
         $totalValue   = 0;
-        $returned     = $this->returnedPendingQuantities($pendingSLEs);
 
         // Pre-load stock untuk koreksi queue (keyed by item_id-warehouse_id)
         $stocks = Stock::whereIn('item_variant_id', $pendingSLEs->pluck('item_id')->unique())
@@ -892,6 +895,8 @@ class PurchaseInvoiceService implements SubmitableService {
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($s) => "{$s->item_variant_id}-{$s->warehouse_id}");
+        // Sesudah stok terkunci, supaya retur yang baru saja disetujui ikut terbaca.
+        $returned = $this->returnedPendingQuantities($pendingSLEs);
 
         foreach ($pendingSLEs as $sle) {
             if ($remainingQty <= 0) {
@@ -999,6 +1004,11 @@ class PurchaseInvoiceService implements SubmitableService {
                 'rate'   => $rate,
                 // Yang masih di stok saat dinilai; selisihnya dengan saat pembatalan sudah keluar pada harga faktur.
                 'in_queue' => $this->queuedQuantity((array) $stock?->stock_queue, $valued->id),
+                // Retur/transfer yang sudah ada sebelum penilaian ini bukan urusan pembatalan faktur ini.
+                'returned_before'    => $this->returnedPendingQuantities(collect([$valued]), pendingOnly: false)[$valued->id] ?? 0.0,
+                'transferred_before' => $this->transferredQuantity($valued->id),
+                // Baris asal pecahan: snapshot yang ditulis sebelum faktur ini masih memegang id-nya.
+                'origin_id' => $newSle ? $sle->id : null,
             ]);
 
             $totalValue += $rate * $allocateQty;
@@ -1055,6 +1065,7 @@ class PurchaseInvoiceService implements SubmitableService {
         $applications = app(StockReturnApplications::class);
         $stockDeltas  = [];
         $cogsDeltas   = [];
+        $revaluations = [];
         foreach ($applications->activeFor($purchaseInvoice)->reverse() as $application) {
             $sle = StockLedgerEntry::whereKey($application->effects['sle_id'])->lockForUpdate()->first();
             $own = $sle ? $this->ownLayer($sle) : null;
@@ -1067,15 +1078,16 @@ class PurchaseInvoiceService implements SubmitableService {
             $orderRate = $application->effects['order_rate'] ?? null;
             $inQueue   = $this->queuedQuantity((array) $stock?->stock_queue, $sle->id);
             $out       = max(0.0, (float) $application->effects['in_queue'] - $inQueue);
-            $returned  = $this->returnedPendingQuantities(collect([$sle]), valued: true)[$sle->id] ?? 0.0;
-            $issued    = max(0.0, $out - $returned - $this->transferredQuantity($sle->id));
+            $returned  = max(0.0, ($this->returnedPendingQuantities(collect([$sle]), pendingOnly: false)[$sle->id] ?? 0.0) - (float) ($application->effects['returned_before'] ?? 0));
+            $moved     = max(0.0, $this->transferredQuantity($sle->id) - (float) ($application->effects['transferred_before'] ?? 0));
+            $issued    = max(0.0, $out - $returned - $moved);
             $sleId     = $sle->id;
 
             if ($orderRate === null) {
                 $layer   = ['rate' => $own['rate'], 'is_valuated' => false];
                 $pending = (float) $sle->quantity_change - $out;
                 if ($pending > 0.000001) {
-                    $balance = $sle->balance_stock_value - $this->shiftStockBalances($sle, $rate, $pending, -1);
+                    $balance = $sle->balance_stock_value - $this->shiftStockBalances($sle, $rate, $pending, -1, $application->effects['origin_id'] ?? null);
                     if ($out > 0.000001) {
                         $gone                        = $sle->replicate();
                         $gone->quantity_change       = $out;
@@ -1092,8 +1104,10 @@ class PurchaseInvoiceService implements SubmitableService {
                     ]);
                 }
                 $stockDelta = $out * $rate;
-                // Tanpa harga pesanan (barang bebas/pengganti, rate 0) tidak ada selisih: HPP barang terpakai tidak diubah.
-                $cogsDelta = (float) $own['rate'] > 0 ? $issued * ((float) $own['rate'] - $rate) : 0.0;
+                // Hanya baris PO yang punya harga pesanan sendiri. Barang bebas (harga 0) dan pengganti (layernya membawa
+                // harga barang yang digantikan) tidak dikoreksi HPP-nya.
+                $ordered   = PurchaseReceiptItem::query()->whereKey($own['receipt_item_id'] ?? null)->value('purchase_order_item_id') !== null;
+                $cogsDelta = $ordered ? $issued * ((float) $own['rate'] - $rate) : 0.0;
             } else {
                 $layer      = ['rate' => (float) $orderRate];
                 $stockDelta = $inQueue * ((float) $orderRate - $rate);
@@ -1109,12 +1123,16 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             if ($orderRate !== null && abs($stockDelta) >= 0.000001) {
-                $this->recordRevaluation($sle, $stock, $stockDelta);
+                $revaluations[] = [$sle, $stockDelta];
             }
             $receiptId                        = $sle->referenceable_id;
             $lineId                           = $own['receipt_item_id'] ?? '';
             $stockDeltas[$receiptId][$lineId] = ($stockDeltas[$receiptId][$lineId] ?? 0.0) + $stockDelta;
             $cogsDeltas[$receiptId]           = ($cogsDeltas[$receiptId] ?? 0.0) + $cogsDelta;
+        }
+        // Sesudah semua penilaian dibalik, supaya saldo baris nilai ulang membaca antrean akhir.
+        foreach ($revaluations as [$sle, $amount]) {
+            $this->recordRevaluation($sle, Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $sle->warehouse_id)->first(), $amount);
         }
         $applications->markReversed($purchaseInvoice);
         $this->postPriceCorrections($purchaseInvoice, $stockDeltas, $cogsDeltas);
@@ -1128,11 +1146,10 @@ class PurchaseInvoiceService implements SubmitableService {
             ->where('stock_entries.type', 'item_transfer')
             ->whereNull('applications.reversed_at')
             ->where('applications.layers', 'like', "%{$sleId}%")
+            ->lockForUpdate()
             ->pluck('applications.layers');
 
         return (float) $layers->flatMap(static fn (string $json): array => (array) json_decode($json, true))
-            // Pindahan sebelum dinilai sudah di luar `in_queue`.
-            ->where('is_valuated', true)
             ->where('sle_id', $sleId)
             ->sum('quantity');
     }
@@ -1213,7 +1230,7 @@ class PurchaseInvoiceService implements SubmitableService {
      * @param  Collection<int, StockLedgerEntry>  $pendingSLEs
      * @return array<string, float>
      */
-    private function returnedPendingQuantities(Collection $pendingSLEs, bool $valued = false): array {
+    private function returnedPendingQuantities(Collection $pendingSLEs, bool $pendingOnly = true): array {
         if ($pendingSLEs->isEmpty()) {
             return [];
         }
@@ -1224,11 +1241,12 @@ class PurchaseInvoiceService implements SubmitableService {
             ->where('applications.return_type', PurchaseReceipt::class)
             ->whereNull('applications.reversed_at')
             ->whereIn('stocks.item_variant_id', $pendingSLEs->pluck('item_id')->unique()->values())
+            ->lockForUpdate()
             ->pluck('applications.layers');
         foreach ($applications as $layers) {
             foreach ((array) json_decode($layers, true) as $layer) {
                 // Retur sesudah dinilai tidak mengurangi porsi pending: pembatalan faktur sudah memecahnya keluar.
-                if (($layer['sle_id'] ?? null) !== null && ($layer['is_valuated'] ?? true) === $valued) {
+                if (($layer['sle_id'] ?? null) !== null && ! ($pendingOnly && ($layer['is_valuated'] ?? true))) {
                     $quantities[$layer['sle_id']] = ($quantities[$layer['sle_id']] ?? 0.0) + (float) $layer['quantity'];
                 }
             }
@@ -1246,7 +1264,7 @@ class PurchaseInvoiceService implements SubmitableService {
      *
      * @return float selisih untuk baris `$sle` sendiri (ditulis pemanggil)
      */
-    private function shiftStockBalances(StockLedgerEntry $sle, float $rate, float $qty, int $sign = 1): float {
+    private function shiftStockBalances(StockLedgerEntry $sle, float $rate, float $qty, int $sign = 1, ?string $originId = null): float {
         $own = $this->ownLayer($sle);
         if ($own === null) {
             return 0.0;
@@ -1259,6 +1277,7 @@ class PurchaseInvoiceService implements SubmitableService {
             ->whereKeyNot($sle->id)
             ->where(fn ($query) => $query
                 ->whereLike('stock_queue', "%{$sle->id}%")
+                ->when($originId, fn ($held) => $held->orWhereLike('stock_queue', "%{$originId}%"))
                 ->orWhere(fn ($split) => $split
                     ->where('referenceable_type', $sle->referenceable_type)
                     ->where('referenceable_id', $sle->referenceable_id)
@@ -1272,12 +1291,21 @@ class PurchaseInvoiceService implements SubmitableService {
 
         foreach ($others as $other) {
             $held = collect($other->stock_queue)->firstWhere('sle_id', $sle->id);
+            if ($held === null && $originId !== null && ! $splits->contains('id', $other->id)) {
+                // Baris sesudah penilaian yang hanya memegang baris asal tidak lagi memuat unit ini.
+                $held = $other->id < $sle->id ? collect($other->stock_queue)->firstWhere('sle_id', $originId) : false;
+                if (! $held) {
+                    continue;
+                }
+            }
             if ($held === null) {
                 $shift = $delta;
             } else {
                 // Baris yang ditulis sebelum pecahan dibuat masih menghitung unit pecahan itu di snapshot-nya.
                 $valued = $splits->filter(fn (StockLedgerEntry $split) => $split->id > $other->id)->sum('quantity_change');
-                $shift  = ($rate - (float) $held['rate']) * min($qty, max(0.0, (float) $held['quantity'] - $valued));
+                // Baris sesudah penilaian menyimpan layer ini pada harga faktur; yang dibalik tetap selisih terhadap taksiran.
+                $from  = $sign < 0 && ($held['is_valuated'] ?? false) ? (float) $own['rate'] : (float) $held['rate'];
+                $shift = ($rate - $from) * min($qty, max(0.0, (float) $held['quantity'] - $valued));
             }
             if ($shift != 0) {
                 $other->update(['balance_stock_value' => $other->balance_stock_value + $sign * $shift]);
@@ -1331,10 +1359,11 @@ class PurchaseInvoiceService implements SubmitableService {
      * Baris invoice yang menagih baris receipt di luar PO: nilai SLE pending baris itu,
      * over-bill diizinkan (sisa -> SLE pending), `billed_quantity` naik sebesar qty invoice.
      */
-    private function billReceiptRow(PurchaseReceiptItem $row, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, float $invoiceFactor = 1): float {
-        $row   = PurchaseReceiptItem::where('id', $row->id)->lockForUpdate()->first();
-        $value = $this->valueReceiptRow($row, $qty, $rate, $purchaseInvoice, true, $invoiceFactor);
-        $row->increment('billed_quantity', $qty * $invoiceFactor / ((float) ($row->conversion_factor ?: 1)));
+    private function billReceiptRow(PurchaseInvoiceItem $item, float $qty, float $rate, PurchaseInvoice $purchaseInvoice): float {
+        $invoiceFactor = (float) ($item->conversion_factor ?: 1);
+        $row           = PurchaseReceiptItem::where('id', $item->purchaseReceiptItem->id)->lockForUpdate()->first();
+        $value         = $this->valueReceiptRow($row, $qty, $rate, $purchaseInvoice, true, $invoiceFactor);
+        $this->billRow($purchaseInvoice, $item, $row, $qty * $invoiceFactor / ((float) ($row->conversion_factor ?: 1)));
 
         return $value;
     }
@@ -1383,7 +1412,7 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             $total += $this->valueReceiptRow($row, $allocate, $item->baseNetRate($purchaseInvoice), $purchaseInvoice, false, $invoiceFactor);
-            $row->increment('billed_quantity', $allocate * $invoiceFactor / $rowFactor);
+            $this->billRow($purchaseInvoice, $item, $row, $allocate * $invoiceFactor / $rowFactor);
             $remaining -= $allocate;
             $allocated += $allocate;
         }
@@ -1393,6 +1422,49 @@ class PurchaseInvoiceService implements SubmitableService {
         }
 
         return $total;
+    }
+
+    /** Naikkan `billed_quantity` baris receipt dan catat jejaknya untuk pembatalan faktur. */
+    private function billRow(PurchaseInvoice $purchaseInvoice, PurchaseInvoiceItem $item, PurchaseReceiptItem $row, float $quantity): void {
+        DerivedQuantity::add($row, 'billed_quantity', $quantity);
+        app(ReturnedQuantityRestorer::class)->appendApplication($purchaseInvoice, $item->id, 'receipt_item', $row->id, $quantity);
+    }
+
+    /**
+     * Pembatalan faktur biasa mengembalikan `billed_quantity` baris PO dan receipt sebanyak yang dicatat saat approve,
+     * dikurangi bagian yang sudah dibalik retur aktif. Faktur yang disetujui sebelum jejak ini ada tidak dibalik.
+     */
+    private function restoreInvoiceBilling(PurchaseInvoice $purchaseInvoice): void {
+        if ($purchaseInvoice->return_against_id) {
+            return;
+        }
+        // Jejak tidak ditandai sesudah dibalik: status terkini (berkunci) menjaga pembatalan kedua.
+        $status = (array) json_decode((string) DB::table('purchase_invoices')->where('id', $purchaseInvoice->id)->lockForUpdate()->value('status'), true);
+        if (\in_array(FormStatus::CANCELED->value, $status, true)) {
+            return;
+        }
+
+        $applications = DB::table('return_billing_applications')
+            ->where('return_type', $purchaseInvoice::class)
+            ->where('return_id', $purchaseInvoice->id)
+            ->orderBy('target_id')
+            ->get();
+        $items = PurchaseInvoiceItem::query()->whereKey($applications->pluck('return_item_id')->unique()->values()->all())->get()->keyBy('id');
+        foreach ($applications as $application) {
+            $item = $items->get($application->return_item_id);
+            // Retur baris item bebas tidak pernah mengurangi `billed_quantity`, jadi seluruhnya dikembalikan di sini.
+            $reducedByReturn = $item && ($item->purchase_order_item_id || $item->purchase_receipt_item_id);
+            $share           = $reducedByReturn && (float) $item->quantity > 0 ? max(0.0, 1 - (float) $item->returned_quantity / (float) $item->quantity) : 1.0;
+            $model = $application->target_type === 'order_item' ? PurchaseOrderItem::class : PurchaseReceiptItem::class;
+            $row   = $model::query()->whereKey($application->target_id)->first();
+            if ($row) {
+                DerivedQuantity::add($row, 'billed_quantity', -(float) $application->applied_quantity * $share);
+            }
+        }
+
+        if ($applications->isNotEmpty() && $purchaseInvoice->purchaseOrder) {
+            event(new PurchaseOrderBillStatusRecalculationRequested($purchaseInvoice->purchaseOrder, null));
+        }
     }
 
     /**
@@ -1414,7 +1486,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
         $before = (float) $row->billed_quantity;
         $after  = max(0, $before - $qty);
-        $row->update(['billed_quantity' => $after]);
+        $row->update(['billed_quantity' => DerivedQuantity::normalize($after, (float) $row->quantity)]);
 
         return [$item->id, 'receipt_item', $row->id, $qty, $before - $after];
     }
@@ -1512,6 +1584,7 @@ class PurchaseInvoiceService implements SubmitableService {
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
             $this->revertStockValuation($purchaseInvoice);
+            $this->restoreInvoiceBilling($purchaseInvoice);
 
             // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan PO/receipt baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.

@@ -335,6 +335,14 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
     }
 
     #[Test]
+    public function rejects_a_unit_that_belongs_to_another_item(): void {
+        $item = ItemFactory::new()->create();
+        $unit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $this->itemUnit->unit_id, 'conversion_factor' => 12, 'is_default' => true]);
+
+        $this->assertErrorOn($this->validate([$this->row(['purchase_order_item' => ['id' => $this->poItem->id]], ['unit' => ['id' => $unit->id]])]), 'items.0.unit.id');
+    }
+
+    #[Test]
     public function row_source_ids_that_are_arrays_are_validation_errors(): void {
         $ids = ['purchase_order_item' => $this->poItem->id, 'purchase_receipt_item' => $this->makeReceiptRow($this->po)->id, 'item' => $this->otherVariant->id];
         foreach ($ids as $source => $id) {

@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase;
 
+use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Inventory\StockReservationChanged;
@@ -701,8 +702,8 @@ class PurchaseOrderService implements SubmitableService {
                         $newBilled = empty($g['source_invoice_item_ids']) ? 0
                             : $invItems->whereIn('id', $g['source_invoice_item_ids'])->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
                         $newItem->update([
-                            'received_quantity' => $newReceived,
-                            'billed_quantity'   => $newBilled,
+                            'received_quantity' => DerivedQuantity::normalize((float) $newReceived, (float) $g['qty']),
+                            'billed_quantity'   => DerivedQuantity::normalize((float) $newBilled, (float) $g['qty']),
                         ]);
 
                         $syncLog[] = [

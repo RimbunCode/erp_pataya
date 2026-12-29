@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase\Cancellation;
 
+use App\Services\Core\DerivedQuantity;
 use App\Enums\FormStatus;
 use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
@@ -233,7 +234,7 @@ final class PurchaseReceiptCancellation {
             if ($item->purchase_order_item_id) {
                 $poItem        = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
                 $orderQuantity = $quantity * (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1) / (float) ($poItem?->conversion_factor ?: 1);
-                $poItem?->update(['received_quantity' => max(0.0, $poItem->received_quantity - $orderQuantity)]);
+                $poItem?->update(['received_quantity' => DerivedQuantity::normalize($poItem->received_quantity - $orderQuantity, (float) $poItem->quantity)]);
                 if ($restoreIncomings && $poItem && $stock) {
                     // Persis yang dilepas saat approve (null = dokumen lama), dibatasi sisa pesanan sesudah pembatalan.
                     $released = $item->incoming_released === null ? $quantity : (float) $item->incoming_released;
@@ -247,7 +248,7 @@ final class PurchaseReceiptCancellation {
                 $replaced = PurchaseOrderItem::query()->whereKey($item->replaces_purchase_order_item_id)->lockForUpdate()->first();
                 $back     = (float) $item->replaced_quantity;
                 if ($replaced && $back > 0) {
-                    $replaced->update(['received_quantity' => max(0.0, round((float) $replaced->received_quantity - $back, 6))]);
+                    $replaced->update(['received_quantity' => DerivedQuantity::normalize((float) $replaced->received_quantity - $back, (float) $replaced->quantity)]);
                     if ($restoreIncomings) {
                         $this->restoreIncoming($replaced, $item->incoming_released === null ? null : (float) $item->incoming_released, $purchaseOrder, null, $back);
                     }
@@ -320,20 +321,20 @@ final class PurchaseReceiptCancellation {
         foreach ($applications as $application) {
             if ($application->origin_item_id !== null && (float) $application->origin_quantity > 0) {
                 $origin = PurchaseReceiptItem::query()->whereKey($application->origin_item_id)->lockForUpdate()->first();
-                $origin?->update(['returned_quantity' => max(0.0, round((float) $origin->returned_quantity - (float) $application->origin_quantity, 6))]);
+                $origin?->update(['returned_quantity' => DerivedQuantity::normalize((float) $origin->returned_quantity - (float) $application->origin_quantity, (float) $origin->quantity)]);
             }
 
             $poItemId = $application->effects['po_item_id'] ?? null;
             if ($poItemId !== null && (float) $application->source_quantity > 0) {
                 $poItem = PurchaseOrderItem::query()->whereKey($poItemId)->lockForUpdate()->first();
-                $poItem?->update(['received_quantity' => round((float) $poItem->received_quantity + (float) $application->source_quantity, 6)]);
+                $poItem?->update(['received_quantity' => DerivedQuantity::normalize((float) $poItem->received_quantity + (float) $application->source_quantity, (float) $poItem->quantity)]);
             }
 
             $substitution = $application->effects['substitution'] ?? null;
             if (\is_array($substitution) && isset($substitution['item_id'])) {
                 $replaced = PurchaseOrderItem::query()->whereKey($substitution['item_id'])->lockForUpdate()->first();
                 if ($replaced) {
-                    $replaced->update(['received_quantity' => round((float) $replaced->received_quantity + (float) ($substitution['received_applied'] ?? 0), 6)]);
+                    $replaced->update(['received_quantity' => DerivedQuantity::normalize((float) $replaced->received_quantity + (float) ($substitution['received_applied'] ?? 0), (float) $replaced->quantity)]);
                     if ($restoreIncomings) {
                         $this->adjustIncoming($replaced, (float) ($substitution['quantity'] ?? 0), 'decrement', $purchaseOrder);
                     }

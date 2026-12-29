@@ -251,12 +251,12 @@ class PurchaseReceiptToleranceGuardTest extends TestCase {
     }
 
     #[Test]
-    public function request_with_null_tolerance_keeps_the_existing_neutral_behaviour(): void {
+    public function request_with_null_tolerance_is_treated_as_zero(): void {
         PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => null]);
 
         $validator = $this->validate([$this->normalRow(15), $this->substitutionRow(3, 3)]);
 
-        $this->assertFalse($validator->fails(), json_encode($validator->errors()->toArray()));
+        $this->assertTrue($validator->fails());
     }
 
     #[Test]

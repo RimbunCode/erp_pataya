@@ -65,7 +65,7 @@ SalesOrder mendukung dua urutan dokumen secara berdampingan:
 
 SalesOrderItem memiliki field yang diupdate otomatis (sudah ada di tabel):
 - `delivered_quantity` → ditambah saat setiap DeliveryNote approve, dalam satuan baris SO (29 Desember 2026)
-- `billed_quantity` → ditambah saat setiap SalesInvoice approve
+- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026)
 - `undelivered_quantity` = quantity - delivered_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
 
@@ -207,4 +207,4 @@ Kodenya sudah diubah. Data lama tidak dimigrasikan.
 
 ### Keputusan pemilik produk 29 Desember 2026
 
-Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Belum diterapkan di kode**: penulisnya `SalesInvoiceService`, yang sedang dikerjakan terpisah.
+Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Baru sebagian diterapkan**: sinkron SO dan Mark Done sudah mengonversi satuan faktur ke satuan baris SO. Approve Sales Invoice, cek toleransi tagihan, dan retur belum, karena `SalesInvoiceService` dikerjakan terpisah.

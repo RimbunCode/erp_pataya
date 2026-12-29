@@ -2,6 +2,7 @@
 
 namespace App\Services\Sales;
 
+use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
@@ -523,8 +524,8 @@ class SalesOrderService implements SubmitableService {
                         $newBilled = empty($g['source_invoice_item_ids']) ? 0
                             : $invItems->whereIn('id', $g['source_invoice_item_ids'])->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
                         $newItem->update([
-                            'delivered_quantity' => $newDelivered,
-                            'billed_quantity'    => $newBilled,
+                            'delivered_quantity' => DerivedQuantity::normalize((float) $newDelivered, (float) $g['qty']),
+                            'billed_quantity'    => DerivedQuantity::normalize((float) $newBilled, (float) $g['qty']),
                         ]);
 
                         $syncLog[] = [

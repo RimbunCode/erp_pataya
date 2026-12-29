@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
@@ -113,9 +114,26 @@ class DeliveryNoteRequest extends BaseFormRequest {
             OffSourceItemRules::validatePermission($validator, $this, DeliveryNote::class, $freeRows);
             OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
+            if (! $isReturn) {
+                $this->validateRowUnits($validator, $rows);
+            }
             $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
             $this->validateReturnRows($validator, $rows, $assetIds, $rentRows);
         });
+    }
+
+    /** @param  array<int|string, array<string,mixed>>  $rows */
+    private function validateRowUnits(Validator $validator, array $rows): void {
+        $sources = [];
+        foreach ([SalesOrderItem::class, InternalOrderItem::class] as $class) {
+            $ids             = collect($rows)->where('referenceable_type', $class)->pluck('referenceable_id')->filter()->all();
+            $sources[$class] = $ids === [] ? collect() : $class::query()->whereKey($ids)->pluck('item_id', 'id');
+            $sources[$class] = collect(array_change_key_case($sources[$class]->all()));
+        }
+        RowUnitRules::validate($validator, array_map(static fn (array $row): array => [
+            ($sources[$row['referenceable_type'] ?? ''] ?? collect())[strtolower((string) ($row['referenceable_id'] ?? ''))] ?? data_get($row, 'item.id'),
+            filled(data_get($row, 'asset.id')) ? null : data_get($row, 'unit.id'),
+        ], $rows));
     }
 
     /**

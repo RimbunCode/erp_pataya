@@ -352,4 +352,17 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         $this->assertArrayNotHasKey('items.0.quantity', $this->validate([$row(12)])->errors()->toArray());
         $this->assertArrayHasKey('items.0.quantity', $this->validate([$row(13)])->errors()->toArray());
     }
+
+    #[Test]
+    public function request_rejects_a_unit_that_belongs_to_another_item(): void {
+        $source = $this->plainInternalOrderItem(10);
+        $item   = Item::factory()->create();
+        $pcs    = ItemUnit::query()->firstOrFail();
+        $unit   = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $pcs->unit_id, 'conversion_factor' => 12, 'is_default' => true]);
+
+        $validator = $this->validate([[...$this->row(InternalOrderItem::class, $source->id, 1), 'unit' => ['id' => $unit->id]]]);
+        $validator->passes();
+
+        $this->assertArrayHasKey('items.0.unit.id', $validator->errors()->toArray());
+    }
 }

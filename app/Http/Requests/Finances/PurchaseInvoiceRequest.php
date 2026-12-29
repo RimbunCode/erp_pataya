@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finances;
 
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
@@ -127,6 +128,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             // Retur memakai baris invoice asal (return_against_item_id): aturan
             // baris di luar PO hanya untuk invoice biasa.
             if (! $this->input('return_against.id')) {
+                $this->validateRowUnits($validator, $rows);
                 $this->validateOffPoRows($validator);
                 InputBounds::assertWholeFixedAssets($validator, $this->rowsWithSourceItem($rows));
             }
@@ -335,6 +337,19 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 ]));
             }
         }
+    }
+
+    /** @param array<int|string,mixed> $rows */
+    private function validateRowUnits(Validator $validator, array $rows): void {
+        $poItems      = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        $receiptItems = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        [$poItems, $receiptItems] = [array_change_key_case($poItems), array_change_key_case($receiptItems)];
+        RowUnitRules::validate($validator, array_map(static fn (mixed $row): array => [
+            $poItems[strtolower((string) data_get($row, 'purchase_order_item.id'))]
+                ?? $receiptItems[strtolower((string) data_get($row, 'purchase_receipt_item.id'))]
+                ?? data_get($row, 'item.id'),
+            data_get($row, 'unit.id'),
+        ], $rows));
     }
 
     /** @param array<int|string,mixed> $rows */

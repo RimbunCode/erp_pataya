@@ -2,6 +2,8 @@
 
 namespace App\Services\Purchase;
 
+use App\Services\Finances\Returns\ReturnedQuantityRestorer;
+use App\Services\Core\DerivedQuantity;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
@@ -220,14 +222,14 @@ class PurchaseReceiptService implements SubmitableService {
                 ->groupBy('replaces_purchase_order_item_id');
         $replacedErrors      = [];
         $replacedFlagged     = [];
-        $receiptTolerance    = PurchaseSetting::current()->over_receipt_tolerance_percent;
+        // Toleransi kosong = tidak boleh lebih dari pesanan (keputusan pemilik produk 29 Desember 2026).
+        $receiptTolerance    = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
         $toleranceCalculator = app(ToleranceCalculator::class);
         foreach ($replacedByItem as $replacedId => $rows) {
             $locked    = PurchaseOrderItem::where('id', $replacedId)->lockForUpdate()->first();
             $requested = (float) $rows->sum('replaced_quantity');
             $remaining = $locked
-                ? ($toleranceCalculator->allowed((float) $locked->quantity, (float) $locked->received_quantity, $receiptTolerance)
-                    ?? ((float) $locked->quantity - (float) $locked->received_quantity))
+                ? $toleranceCalculator->allowed((float) $locked->quantity, (float) $locked->received_quantity, $receiptTolerance)
                 : 0;
             if (! $locked || $requested - $remaining > 0.0001) {
                 $replacedFlagged[$replacedId] = true;
@@ -411,11 +413,11 @@ class PurchaseReceiptService implements SubmitableService {
                 }
                 // `returned_quantity` bertambah dalam satuan baris asal (bukan satuan stok, sama dengan `unreturned_quantity`).
                 $originQuantity = $this->quantityInOriginUnit($item, $returnAgainstItem);
-                $returnAgainstItem->increment('returned_quantity', $originQuantity);
+                DerivedQuantity::add($returnAgainstItem, 'returned_quantity', $originQuantity);
                 $substitution  = null;
                 $orderQuantity = $poItem ? $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor) : 0.0;
                 if ($poItem) {
-                    $poItem->decrement('received_quantity', $orderQuantity);
+                    DerivedQuantity::add($poItem, 'received_quantity', -$orderQuantity);
                 } else {
                     $substitution = $this->reverseSubstitution($returnAgainstItem, $item, $purchaseOrder);
                 }
@@ -543,7 +545,7 @@ class PurchaseReceiptService implements SubmitableService {
                     $invoiceItem->increment('allocated_qty', $allocateQty / $toStock);
                     if ($isStandalone) {
                         // porsi baris receipt yang sudah ditagih invoice item bebas (satuan baris receipt)
-                        $item->increment('billed_quantity', $allocateQty * (float) ($stock->conversion_factor ?: 1) / (float) ($item->conversion_factor ?: 1));
+                        $this->billReceiptRow($invoiceItem, $item, $allocateQty * (float) ($stock->conversion_factor ?: 1) / (float) ($item->conversion_factor ?: 1));
                     }
                     $totalRatesForGL += $rate * $allocateQty;
                     $lineAmountsForGL[$item->id] = ($lineAmountsForGL[$item->id] ?? 0) + $rate * $allocateQty;
@@ -733,22 +735,28 @@ class PurchaseReceiptService implements SubmitableService {
                 break;
             }
             $invoiceItem->increment('allocated_qty', $allocate / $invoiceFactor);
-            $item->increment('billed_quantity', $allocate / $rowFactor);
+            $this->billReceiptRow($invoiceItem, $item, $allocate / $rowFactor);
             $remaining -= $allocate;
         }
+    }
+
+    /** Baris receipt ditagih faktur item bebas yang datang lebih dulu; dicatat di jejak faktur itu. */
+    private function billReceiptRow(PurchaseInvoiceItem $invoiceItem, PurchaseReceiptItem $row, float $quantity): void {
+        DerivedQuantity::add($row, 'billed_quantity', $quantity);
+        app(ReturnedQuantityRestorer::class)->appendApplication($invoiceItem->purchaseInvoice, $invoiceItem->id, 'receipt_item', $row->id, $quantity);
     }
 
     /** Retur baris non-stok: kuantitas retur baris asal dan pemenuhan PO dibalik, dengan jejak yang sama untuk pembatalannya. */
     private function returnNonStockItem(PurchaseReceipt $purchaseReceipt, PurchaseReceiptItem $item, PurchaseOrder $purchaseOrder, StockReturnApplications $applications): void {
         $origin         = $item->returnAgainstItem()->lockForUpdate()->first();
         $originQuantity = $this->quantityInOriginUnit($item, $origin);
-        $origin->increment('returned_quantity', $originQuantity);
+        DerivedQuantity::add($origin, 'returned_quantity', $originQuantity);
 
         $poItem       = $item->purchaseOrderItem;
         $quantity     = $poItem ? $this->toOrderUnit($poItem, $this->nonStockQuantity($item), $item->item->defaultUom?->conversion_factor) : 0.0;
         $substitution = null;
         if ($poItem) {
-            $poItem->decrement('received_quantity', $quantity);
+            DerivedQuantity::add($poItem, 'received_quantity', -$quantity);
         } else {
             $substitution = $this->reverseSubstitution($origin, $item, $purchaseOrder);
         }
@@ -900,7 +908,7 @@ class PurchaseReceiptService implements SubmitableService {
         // Pengurangan `incomings` terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar pembatalan
         // mengembalikan persis itu.
         if ($poItem && $stock === null) {
-            $poItem->increment('received_quantity', $this->toOrderUnit($poItem, $quantity, $item->item->defaultUom?->conversion_factor));
+            DerivedQuantity::add($poItem, 'received_quantity', $this->toOrderUnit($poItem, $quantity, $item->item->defaultUom?->conversion_factor));
 
             return;
         }
@@ -909,14 +917,14 @@ class PurchaseReceiptService implements SubmitableService {
             $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
             $item->update(['incoming_released' => min($quantity, $held)]);
             $stock->updateDetails('decrement', 'incomings', $purchaseOrder->code, $quantity);
-            $poItem->increment('received_quantity', $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor));
+            DerivedQuantity::add($poItem, 'received_quantity', $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor));
 
             return;
         }
 
         if ($replacedItem) {
             $replacedQuantity = (float) $item->replaced_quantity;
-            $replacedItem->increment('received_quantity', $replacedQuantity);
+            DerivedQuantity::add($replacedItem, 'received_quantity', $replacedQuantity);
             $item->update(['incoming_released' => $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder)]);
         }
     }
@@ -942,7 +950,7 @@ class PurchaseReceiptService implements SubmitableService {
 
         $back     = $replacedQuantity * ((float) $returnItem->quantity / $originalQuantity);
         $received = (float) $replacedItem->received_quantity;
-        $replacedItem->update(['received_quantity' => max(0, $received - $back)]);
+        $replacedItem->update(['received_quantity' => DerivedQuantity::normalize($received - $back, (float) $replacedItem->quantity)]);
         $this->adjustIncoming($replacedItem, $back, 'increment', $purchaseOrder);
 
         // Dicatat di jejak penerapan: pembatalan retur membalik persis selisih received_quantity yang benar-benar dikurangi

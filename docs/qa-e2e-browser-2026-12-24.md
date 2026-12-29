@@ -202,9 +202,11 @@ PUR-3, SAL-6, STK-2, W5B-11. Heuristik Data.
 - Batal Stock Entry: jurnal dan ledger dibatalkan, tetapi stok tidak dibalik dan reservasi menjadi minus.
 - Sales Invoice bisa dibatalkan saat returnya menunggu persetujuan. Retur itu lalu tetap bisa disetujui dan mengurangi piutang yang sudah tidak ada.
 
+Status 29 Desember 2026: sebagian. Batal Purchase Invoice sudah mengembalikan `billed_quantity` dan status PO. Sales Invoice, Stock Entry, dan retur yang menunggu persetujuan tidak dikerjakan di perubahan ini.
+
 ### D. Barang bersatuan selain satuan dasar dihitung salah
 
-Status 29 Desember 2026: diperbaiki (PUR-1, PUR-2, SAL-2, W11B-3). Test belum dijalankan.
+Status 29 Desember 2026: diperbaiki (PUR-1, PUR-2, SAL-2 untuk qty kirim, W11B-3). Qty tertagih Sales Order belum dikonversi.
 
 PUR-1, PUR-2. PO 2 lusin diterima sebagai 24 dibanding qty 2, sehingga PO menjadi "Over Received" dan stok dinilai 12 kali lipat. Sesudah faktur, hanya 2 dari 24 pcs yang dinilai. Penyebab: `updatePurchaseOrderReceiveStatus` dan penilaian stok menjumlah qty dengan satuan berbeda. SAL-2 (severity 3) adalah kasus serupa di sisi penjualan. W11B-3 (severity 3) ada di fungsi yang sama: faktur mencari penerimaan menurut barang, bukan menurut baris, jadi perbaiki sekaligus.
 
@@ -216,7 +218,7 @@ STK-1. `StockEntryService.php:494-505` mengurangi seluruh qty dari satu layer. A
 
 ### F. Nilai jurnal berbeda dari nilai stok
 
-Status 29 Desember 2026: diperbaiki (STK-3, PUR-21, PUR-22). Test belum dijalankan.
+Status 29 Desember 2026: diperbaiki (STK-3, PUR-21, PUR-22).
 
 STK-3, PUR-21, PUR-22.
 
@@ -288,7 +290,7 @@ W5D-4. Rincian disamarkan.
 
 ### T. Transfer ke gudang yang sama menambah stok
 
-Status 29 Desember 2026: diperbaiki (W10A-1, STK-5). Test belum dijalankan.
+Status 29 Desember 2026: diperbaiki (W10A-1, STK-5).
 
 W10A-1, STK-5. Heuristik H5, Data. Stock Entry transfer 5 pcs dengan gudang sumber sama dengan gudang tujuan menaikkan stok 5 pcs, dan bisa diulang tanpa batas. Kartu stok mencatat -5 dan +5, jadi kartu dan stok tidak lagi sama. Form sudah menyaring pilihan ini, tetapi server tidak (`StockEntryRequest.php:38-41`). Penyebab: stok sumber dan tujuan dimuat sebagai dua objek untuk baris yang sama, lalu yang kedua menimpa yang pertama. Saran: tolak di server bila keduanya sama.
 
