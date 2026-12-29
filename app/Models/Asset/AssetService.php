@@ -147,13 +147,19 @@ class AssetService extends Model {
                 return;
             }
 
-            $service->branch_id = DB::table('asset_maintenance_tasks as tasks')
-                ->join('asset_maintenances as maintenances', 'maintenances.id', '=', 'tasks.asset_maintenance_id')
-                ->join('assets', 'assets.id', '=', 'maintenances.asset_id')
-                ->join('asset_locations as locations', 'locations.id', '=', 'assets.asset_location_id')
-                ->where('tasks.id', $service->asset_maintenance_task_id)
-                ->value('locations.branch_id');
+            // Aset tanpa lokasi: cabang yang dikirim form (cabang aktif) dipakai; buatan jadwal tidak mengirimnya.
+            $service->branch_id = static::assetBranchIdOfTask($service->asset_maintenance_task_id) ?? $service->branch_id;
         });
+    }
+
+    /** Cabang lokasi aset milik tugas perawatan; null bila asetnya tanpa lokasi. */
+    public static function assetBranchIdOfTask(?string $taskId): ?string {
+        return DB::table('asset_maintenance_tasks as tasks')
+            ->join('asset_maintenances as maintenances', 'maintenances.id', '=', 'tasks.asset_maintenance_id')
+            ->join('assets', 'assets.id', '=', 'maintenances.asset_id')
+            ->join('asset_locations as locations', 'locations.id', '=', 'assets.asset_location_id')
+            ->where('tasks.id', $taskId)
+            ->value('locations.branch_id');
     }
 
     protected static function loadRelationsOnShow() {

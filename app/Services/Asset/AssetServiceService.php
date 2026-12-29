@@ -43,7 +43,8 @@ class AssetServiceService implements SubmitableService {
 
     public function create(array $data): Model {
         return DB::transaction(function () use ($data) {
-            $data         = $this->flattenRelationFields($data);
+            $data = $this->flattenRelationFields($data);
+            $this->assertMaintenanceAssetInBranch($data);
             $assetService = AssetService::create([
                 'code' => FormatingSeries::generate(AssetService::class, $data, true),
                 ...Arr::only($data, [
@@ -61,6 +62,7 @@ class AssetServiceService implements SubmitableService {
     public function update(Model $model, array $data): Model {
         return DB::transaction(function () use ($model, $data) {
             $data = $this->flattenRelationFields($data);
+            $this->assertMaintenanceAssetInBranch($data + $model->only(['type', 'asset_maintenance_task_id', 'branch_id']));
             $model->update(Arr::only($data, [
                 'type', 'asset_id', 'asset_maintenance_task_id', 'failure_date',
                 'capitalize_repair_cost', 'increase_in_asset_life', 'description', 'branch_id',
@@ -602,6 +604,25 @@ class AssetServiceService implements SubmitableService {
         $branchId = $asset?->branch()?->id;
         if ($branchId === null || $branchId !== $service->branch_id) {
             throw ValidationException::withMessages(['asset.id' => __('asset/service.asset_not_in_branch')]);
+        }
+    }
+
+    /**
+     * Menyimpan servis perawatan aset cabang lain ditolak, sama dengan aturan repair (keputusan pemilik produk 29 Desember
+     * 2026): dokumennya mengikuti cabang aset sehingga tidak bisa dibuka lagi. Pengguna cabang utama dikecualikan.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertMaintenanceAssetInBranch(array $data): void {
+        $user = Auth::user();
+        $type = $data['type'] instanceof AssetServiceType ? $data['type'] : AssetServiceType::tryFrom((string) ($data['type'] ?? ''));
+        if ($type !== AssetServiceType::MAINTENANCE_TASK || ! $user || BranchAccess::isMainBranchUser($user)) {
+            return;
+        }
+
+        $assetBranchId = AssetService::assetBranchIdOfTask($data['asset_maintenance_task_id'] ?? null);
+        if ($assetBranchId !== null && $assetBranchId !== ($data['branch_id'] ?? null)) {
+            throw ValidationException::withMessages(['asset_maintenance_task_id' => __('asset/service.asset_not_in_branch')]);
         }
     }
 
