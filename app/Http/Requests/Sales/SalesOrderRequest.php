@@ -42,7 +42,7 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
-            'date'           => ['required', 'date', ...InputBounds::DATE],
+            'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
             'referenceable_type' => ['nullable', 'string'],
             'referenceable_id'   => ['nullable', 'string'],
