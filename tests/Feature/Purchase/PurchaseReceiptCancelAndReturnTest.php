@@ -9,6 +9,8 @@ use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
+use App\Models\Finances\GeneralLedger;
+use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -54,6 +56,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     private Account $payable;
     private Account $srnb;
     private Account $stockAccount;
+    private Account $cogs;
     private Warehouse $warehouse;
     private ItemVariant $variant;
     private ItemUnit $itemUnit;
@@ -69,6 +72,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->payable      = $this->makeAccount('2000', 'Utang Usaha', 'liability', 'credit', 'accounts_payable');
         $this->srnb         = $this->makeAccount('2100', 'SRNB', 'liability', 'credit', 'stock_received_but_not_billed');
         $this->stockAccount = $this->makeAccount('1300', 'Persediaan', 'asset', 'debit', 'stock');
+        $this->cogs         = $this->makeAccount('5000', 'HPP', 'expense', 'debit', 'cost_of_goods_sold');
 
         $profiles = app(PostingProfileService::class);
         $profiles->activate($profiles->createDraft('Profil stok', '2020-01-01', null, [
@@ -76,6 +80,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
             'expense'                       => $this->srnb->id,
             'stock'                         => $this->stockAccount->id,
             'stock_received_but_not_billed' => $this->srnb->id,
+            'cost_of_goods_sold'            => $this->cogs->id,
         ], [['role' => 'expense', 'account_id' => $this->makeAccount('1110', 'Aset Tetap', 'asset')->id, 'is_stock_item' => false]]));
 
         $this->warehouse = WarehouseFactory::new()->create();
@@ -370,6 +375,8 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     public function received_quantity_is_kept_in_the_order_unit_when_the_stock_unit_differs(): void {
         // 2 lusin dipesan (stok dalam pcs): diterima 2 lusin = 24 pcs, bukan "Over Received".
         $this->poItem->update(['quantity' => 2, 'conversion_factor' => 12]);
+        // PO yang sudah disetujui berstatus "to receive"; status terima hanya mengganti status itu.
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE]])->saveQuietly();
 
         $receipt = $this->approveReceipt(2, ['conversion_factor' => 12]);
 
@@ -593,8 +600,63 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->assertEqualsWithDelta(1000.0, (float) $layer['rate'], 1e-6);
         $this->assertFalse($layer['is_valuated']);
         $this->assertEqualsWithDelta(3.0, (float) $layer['quantity'], 1e-6);
-        $sle = StockLedgerEntry::query()->where('item_id', $this->variant->id)->firstOrFail();
-        $this->assertFalse((bool) $sle->is_valuated);
-        $this->assertEqualsWithDelta(0.0, (float) $sle->change_in_stock_value, 1e-6);
+        // Kartu stok dipecah: 3 unit tersisa kembali belum dinilai, 1 unit yang keluar tetap bernilai harga faktur.
+        $entries = StockLedgerEntry::query()->where('item_id', $this->variant->id)->get();
+        $pending = $entries->where('is_valuated', false)->sole();
+        $this->assertEqualsWithDelta(3.0, (float) $pending->quantity_change, 1e-6);
+        $this->assertEqualsWithDelta(0.0, (float) $pending->change_in_stock_value, 1e-6);
+        $this->assertEqualsWithDelta(1500.0, (float) $entries->where('is_valuated', true)->sole()->change_in_stock_value, 1e-6);
+        // 1 unit sudah keluar pada harga faktur: debit stoknya dipulihkan, utang pada harga pesanan, selisih ke HPP.
+        $this->assertPriceCorrection([$this->stockAccount->id => 1500, $this->srnb->id => -1000, $this->cogs->id => -500]);
+
+        // Faktur pengganti hanya menilai 3 unit yang tersisa.
+        $this->poItem->fresh()->update(['billed_quantity' => 0]);
+        $this->approveInvoice(4, true, 1500);
+
+        $lines = GeneralLedger::query()->where('account_id', $this->stockAccount->id)->get();
+        // 1500 = pengeluaran 1 unit yang di sini disimulasikan tanpa jurnal.
+        $this->assertEqualsWithDelta(3 * 1500 + 1500, (float) ($lines->sum('debit') - $lines->sum('credit')), 0.01);
+    }
+
+    #[Test]
+    public function cancelling_an_invoice_approved_before_receipt_journals_the_price_difference(): void {
+        $invoice = $this->approveInvoice(4, true, 1500);
+        $this->approveReceipt(4);
+        $queue                = $this->stock()->stock_queue;
+        $queue[0]['quantity'] = 3;
+        $this->stock()->update(['quantity' => 3, 'stock_queue' => $queue]);
+
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+
+        $this->assertEqualsWithDelta(1000.0, (float) $this->stock()->stock_queue[0]['rate'], 1e-6);
+        $this->assertPriceCorrection([$this->srnb->id => 2000, $this->stockAccount->id => -1500, $this->cogs->id => -500]);
+    }
+
+    #[Test]
+    public function a_replacement_invoice_values_every_unit_left_after_a_return_and_a_cancellation(): void {
+        $receipt = $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(4, true, 1500);
+        $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id], $receipt);
+
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+        $this->poItem->fresh()->update(['billed_quantity' => 0]);
+        $this->approveInvoice(4, true, 1500);
+
+        $queue = collect($this->stock()->stock_queue);
+        $this->assertTrue($queue->every(fn (array $layer): bool => (bool) $layer['is_valuated']));
+        $this->assertEqualsWithDelta(4500.0, (float) $queue->sum(fn (array $layer): float => $layer['rate'] * $layer['quantity']), 1e-6);
+        $lines = GeneralLedger::query()->where('account_id', $this->stockAccount->id)->get();
+        $this->assertEqualsWithDelta(4500.0, (float) ($lines->sum('debit') - $lines->sum('credit')), 0.01);
+    }
+
+    /** @param  array<string, int>  $expected  id akun => debit - kredit */
+    private function assertPriceCorrection(array $expected): void {
+        $journal = Journal::query()->withoutGlobalScopes()->where('posting_key', 'like', '%:price_correction:%')->sole();
+        $lines   = GeneralLedger::query()->where('journal_id', $journal->id)->get();
+
+        foreach ($expected as $accountId => $amount) {
+            $own = $lines->where('account_id', $accountId);
+            $this->assertEqualsWithDelta($amount, (float) ($own->sum('debit') - $own->sum('credit')), 0.01);
+        }
     }
 }

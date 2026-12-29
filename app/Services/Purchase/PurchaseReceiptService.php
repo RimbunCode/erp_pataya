@@ -530,6 +530,16 @@ class PurchaseReceiptService implements SubmitableService {
                     $queue[array_key_last($queue)]['sle_id'] = $sle->id;
                     $stock->update(['stock_queue' => $queue]);
 
+                    // Jejak untuk pembatalan faktur: harga pesanan yang dipakai koreksi (hanya barang ber-PO Item).
+                    if ($poItem) {
+                        app(StockReturnApplications::class)->record($invoiceItem->purchaseInvoice, $sle->id, null, $stock->id, (float) $allocateQty, 0, 0, [], [
+                            'sle_id'     => $sle->id,
+                            'rate'       => $rate,
+                            'in_queue'   => (float) $allocateQty,
+                            'order_rate' => $this->baseStockRate($purchaseOrder, $poItem, $stock, net: true),
+                        ]);
+                    }
+
                     $invoiceItem->increment('allocated_qty', $allocateQty / $toStock);
                     if ($isStandalone) {
                         // porsi baris receipt yang sudah ditagih invoice item bebas (satuan baris receipt)

@@ -503,7 +503,9 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
         $source  = $this->orderItem($order, $fixture, 5);
-        $note    = $this->note($order);
+        // Baris pesanan dan baris kirim bersatuan isi 2: pesanan 10 unit stok, kirim 6.
+        $source->update(['conversion_factor' => 2]);
+        $note = $this->note($order);
         $this->line($note, $fixture, 3, $source, null, 2.0);
         $note = $this->approve($note);
         $this->assertEqualsWithDelta(14.0, (float) ($this->stockOf($fixture)->details['reservations'][$order->code] ?? 0), 0.0001);

@@ -54,8 +54,8 @@ final class PurchaseReceiptCancellation {
     /**
      * Ada Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur; termasuk yang masih menunggu persetujuan) yang
      * menyentuh PO Item atau baris receipt dokumen ini, atau, untuk baris receipt berdiri sendiri, invoice item bebas pada PO
-     * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Penilaian di queue tidak dibalik saat faktur
-     * dibatalkan, sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
+     * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Pembatalan faktur mengembalikan penilaian queue
+     * (`PurchaseInvoiceService::revertStockValuation`), sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
      * persetujuan faktur yang bersamaan menunggu (atau sudah terlihat) sebelum pembatalan berjalan.
      */
     public function hasActiveInvoice(PurchaseReceipt $receipt): bool {
