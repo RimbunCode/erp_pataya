@@ -399,7 +399,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * tidak boleh mengambil quantity melebihi part yang sebenarnya dipakai.
      */
     private function validateAssetServiceConsumedItemQuantity(Validator $validator): void {
-        $rows = array_filter((array) $this->input('items', []), fn ($row): bool => \in_array($row['referenceable_type'] ?? null, [SalesOrderItem::class, InternalOrderItem::class], true));
+        $rows    = array_filter((array) $this->input('items', []), fn ($row): bool => \in_array($row['referenceable_type'] ?? null, [SalesOrderItem::class, InternalOrderItem::class], true));
         $sources = [];
         foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
             $ids = collect($rows)->where('referenceable_type', $sourceClass)->pluck('referenceable_id')->filter()->all();

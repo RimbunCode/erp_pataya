@@ -89,7 +89,7 @@ class DeliveryNoteRequestInternalOrderConsumedItemTest extends TestCase {
         SalesOrder::initPermissions();
         $consumed = AssetServiceConsumedItem::factory()->create(['asset_service_id' => AssetService::factory()->create()->id, 'quantity' => 5]);
         $so       = SalesOrderItem::create([
-            'sales_order_id'     => SalesOrder::create([
+            'sales_order_id' => SalesOrder::create([
                 'code'          => fake()->unique()->bothify('SO-####'),
                 'date'          => now(),
                 'customer_id'   => Customer::query()->create(['name' => 'C-' . Str::random(8), 'is_disabled' => false])->id,
