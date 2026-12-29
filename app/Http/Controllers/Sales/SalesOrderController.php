@@ -180,9 +180,11 @@ class SalesOrderController extends Controller {
      */
     public function store(SalesOrderRequest $request) {
         $data = $request->validated();
-        // Hanya tautan Quotation yang disimpan; jenis sumber lain tetap tidak disimpan seperti sebelumnya.
-        if (($data['referenceable_type'] ?? null) !== Quotation::class) {
-            unset($data['referenceable_type'], $data['referenceable_id']);
+        // Sumber header hanya Quotation, Work Order, atau Asset Service yang terlihat oleh pengguna (scope cabang).
+        $sourceType = $data['referenceable_type'] ?? null;
+        if (filled($sourceType) && (! \in_array($sourceType, [Quotation::class, WorkOrder::class, AssetService::class], true)
+            || ! $sourceType::query()->whereKey($data['referenceable_id'] ?? null)->exists())) {
+            throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
         }
         DB::beginTransaction();
 
@@ -210,6 +212,8 @@ class SalesOrderController extends Controller {
             'taxRuleVersions'         => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesOrder'              => function () use ($salesOrder) {
                 $salesOrder->loadRelations();
+                // Form memfilter pilihan barang dari sparepart Asset Service sumber.
+                $salesOrder->loadMorph('referenceable', [AssetService::class => ['consumedItems.item']]);
 
                 return $salesOrder;
             },
@@ -237,8 +241,11 @@ class SalesOrderController extends Controller {
      */
     public function submit(Request $request, SalesOrder $salesOrder) {
         // Kunci Quotation dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
-        if ($salesOrder->referenceable_type === Quotation::class && SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, lock: true) !== null) {
-            throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_not_active')]);
+        if ($salesOrder->referenceable_type === Quotation::class) {
+            $problem = SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, 'customer_id', $salesOrder->customer_id, lock: true);
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_' . ($problem === 'inactive' ? 'not_active' : 'other_customer'))]);
+            }
         }
         $so = $this->service->submit($salesOrder);
 

@@ -42,8 +42,13 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
+<<<<<<< Updated upstream
             'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; hanya Quotation yang disimpan (`SalesOrderController`).
+=======
+            'date'           => ['required', 'date', ...InputBounds::DATE],
+            // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
+>>>>>>> Stashed changes
             'referenceable_type' => ['nullable', 'string'],
             'referenceable_id'   => ['nullable', 'string'],
             'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
@@ -235,8 +240,17 @@ class SalesOrderRequest extends BaseFormRequest {
         // Id dari klien (buat baru) dicari dengan scope cabang; tautan tersimpan (ubah) tidak.
         $visible = $order ? Quotation::query()->withoutGlobalScopes() : Quotation::query();
 
-        if ($type === Quotation::class && (! is_string($id) || ! $visible->whereKey($id)->exists() || SourceDocumentGuard::problem('quotations', $id) !== null)) {
+        if ($type !== Quotation::class) {
+            return;
+        }
+
+        $problem = is_string($id) && $visible->whereKey($id)->exists()
+            ? SourceDocumentGuard::problem('quotations', $id, 'customer_id', $this->input('customer.id'))
+            : 'inactive';
+        if ($problem === 'inactive') {
             $validator->errors()->add('referenceable_id', __('sales/salesOrder.source_quotation_not_active'));
+        } elseif ($problem === 'other_party') {
+            $validator->errors()->add('customer.id', __('sales/salesOrder.source_quotation_other_customer'));
         }
     }
 }

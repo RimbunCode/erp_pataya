@@ -257,7 +257,8 @@ class SalesOrderService implements SubmitableService {
                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
                 ->whereNot('created_by_id', Auth::user()->id)
                 ->update([
-                    'status'      => 'canceled',
+                    // Update lewat query builder tidak memakai cast: kolom JSON harus ditulis sebagai array.
+                    'status'      => json_encode([FormStatus::CANCELED->value]),
                     'canceled_at' => now(),
                 ]);
         }

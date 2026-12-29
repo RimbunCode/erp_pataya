@@ -26,6 +26,7 @@ return [
     'referenceable_not_approved'  => 'Baris ini merujuk ke AssetService/AssetServiceConsumedItem yang belum disetujui.',
     'referenceable_already_used'  => 'Consumed item ini sudah dirujuk oleh baris Sales Order lain.',
     'source_quotation_not_active' => 'Quotation sumber masih draft, sudah batal, atau tidak berlaku lagi.',
+    'source_quotation_other_customer' => 'Pelanggan berbeda dengan pelanggan pada Quotation sumber.',
     'source_warehouse_required'   => 'Gudang Asal wajib diisi untuk item stock.',
     'item_and_asset_exclusive'    => 'Baris tidak boleh berisi Item dan Asset sekaligus.',
     'asset_row_no_unit_warehouse' => 'Baris Asset tidak boleh memiliki Unit atau Gudang Asal.',

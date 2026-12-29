@@ -71,6 +71,9 @@ class QuotationRequest extends BaseFormRequest {
             'date'                    => ['required', 'date'],
             'valid_until'             => [Rule::requiredIf($requiredForLetterTypes), 'nullable', 'date', 'after_or_equal:date'],
             'customer.id'             => ['required', 'string', 'exists:customers,id'],
+            // Sumber header; jenis yang disimpan ditentukan `QuotationController`.
+            'referenceable_type' => ['nullable', 'string'],
+            'referenceable_id'   => ['nullable', 'string'],
             'opportunity.id'          => ['nullable', 'string', 'exists:opportunities,id'],
             'items'                   => ['required', 'array', 'min:1'],
             'items.*.id'              => ['required', 'string'],

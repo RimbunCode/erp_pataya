@@ -24,6 +24,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -649,5 +650,17 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->assertNull($line->processed_at);
         $this->assertEqualsWithDelta(0.0, (float) $line->returned_quantity, 0.0001);
         $this->assertEqualsWithDelta(4.0, (float) $line->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function submitting_cancels_drafts_of_other_users_with_a_json_status(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        $other          = $this->note($order);
+        DB::table('delivery_notes')->where('id', $other->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'created_by_id' => User::factory()->create()->id]);
+
+        $this->submitOverHttp($note)->assertRedirect();
+
+        // Nilai mentah: string polos `canceled` bukan JSON dan ditolak MySQL.
+        $this->assertSame('["canceled"]', DB::table('delivery_notes')->where('id', $other->id)->value('status'));
     }
 }

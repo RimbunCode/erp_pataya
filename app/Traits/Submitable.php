@@ -442,6 +442,10 @@ trait Submitable {
         }
 
         $sourceItem = $item->referenceable;
+        // Sumber terhapus: tidak ada lagi yang bisa dihubungkan.
+        if ($sourceItem === null) {
+            return;
+        }
         if ($mapData !== null) {
             $data = $mapData($data, $item, $sourceItem);
         }

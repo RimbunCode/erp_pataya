@@ -26,6 +26,7 @@ return [
     'referenceable_not_approved'  => 'This line references an AssetService/AssetServiceConsumedItem that is not yet approved.',
     'referenceable_already_used'  => 'This consumed item is already referenced by another Sales Order line.',
     'source_quotation_not_active' => 'The source Quotation is draft, canceled, or no longer active.',
+    'source_quotation_other_customer' => 'The customer differs from the customer of the source Quotation.',
     'source_warehouse_required'   => 'Source Warehouse is required for stock items.',
     'item_and_asset_exclusive'    => 'A line cannot contain both an Item and an Asset.',
     'asset_row_no_unit_warehouse' => 'An Asset line cannot have a Unit or Source Warehouse.',
