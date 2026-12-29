@@ -191,12 +191,12 @@ class WorkOrder extends Model {
 
         return $this->items->map(function (WorkOrderItem $item) use (&$ordered): array {
             $factor = (float) $item->conversion_factor ?: 1;
-            $taken  = min($ordered[$item->item_variant_id] ?? 0, (float) $item->remaining_quantity * $factor);
+            $taken  = min($ordered[$item->item_variant_id] ?? 0, (float) $item->quantity * $factor);
             if ($taken > 0) {
                 $ordered[$item->item_variant_id] -= $taken;
             }
 
-            return ['item' => $item, 'quantity' => round((float) $item->remaining_quantity - $taken / $factor, 6)];
+            return ['item' => $item, 'quantity' => round((float) $item->quantity - $taken / $factor, 6)];
         })->filter(fn (array $line): bool => $line['quantity'] > 0)->values()->toBase();
     }
 

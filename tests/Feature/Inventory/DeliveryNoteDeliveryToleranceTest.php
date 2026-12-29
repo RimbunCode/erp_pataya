@@ -108,7 +108,7 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
             'code'          => fake()->unique()->bothify('SO-####'),
             'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
-            'customer_id'   => Customer::query()->create(['name' => 'Z', 'is_disabled' => false])->id,
+            'customer_id'   => Customer::query()->create(['name' => 'Z-' . Str::random(8), 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,
         ]);
 

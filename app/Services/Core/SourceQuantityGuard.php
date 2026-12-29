@@ -48,9 +48,8 @@ final class SourceQuantityGuard {
                 if ($source === null) {
                     continue;
                 }
-                // Baris sumber tanpa satuan (Quotation): bandingkan angka apa adanya.
-                $raw       = $source->contains(fn (object $line): bool => $line->conversion_factor === null);
-                $sum       = fn (Collection $rows): float => $rows->sum(fn (object $line): float => (float) $line->quantity * ($raw ? 1 : ((float) $line->conversion_factor ?: 1)));
+                // Baris tanpa satuan (Quotation) dianggap faktor 1.
+                $sum       = fn (Collection $rows): float => $rows->sum(fn (object $line): float => (float) $line->quantity * ((float) $line->conversion_factor ?: 1));
                 $available = $sum($source);
                 $ordered   = $sum($lines->where('item_id', $itemId));
                 if (round($ordered - $available, 4) > 0) {
@@ -99,7 +98,7 @@ final class SourceQuantityGuard {
         return $reused ? [__('sales/salesOrder.referenceable_already_used')] : [];
     }
 
-    private static function whereSubmitted(Builder $query, string $headers): void {
+    public static function whereSubmitted(Builder $query, string $headers): void {
         $query->where(function (Builder $query) use ($headers): void {
             foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
                 $query->whereJsonDoesntContain("{$headers}.status", $inactive->value);

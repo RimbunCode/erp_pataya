@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DeliveryNoteRequest extends BaseFormRequest {
+    /** @var array<string, float>|null */
+    private ?array $unitFactorCache = null;
+
     use ValidatesDerivedBranch;
 
     /**
@@ -208,7 +211,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
         }
 
         $calculator = app(ToleranceCalculator::class);
-        $factors    = $this->unitFactors($rows);
+        $factors    = $this->unitFactors();
         foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
             $groups = collect($rows)
                 ->filter(fn (array $row): bool => ($row['referenceable_type'] ?? null) === $sourceClass && filled($row['referenceable_id'] ?? null))
@@ -396,26 +399,29 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * tidak boleh mengambil quantity melebihi part yang sebenarnya dipakai.
      */
     private function validateAssetServiceConsumedItemQuantity(Validator $validator): void {
-        foreach ((array) $this->input('items', []) as $index => $item) {
-            $referenceableType = $item['referenceable_type'] ?? null;
-            if (! in_array($referenceableType, [SalesOrderItem::class, InternalOrderItem::class], true)) {
-                continue;
+        $rows = array_filter((array) $this->input('items', []), fn ($row): bool => \in_array($row['referenceable_type'] ?? null, [SalesOrderItem::class, InternalOrderItem::class], true));
+        $sources = [];
+        foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
+            $ids = collect($rows)->where('referenceable_type', $sourceClass)->pluck('referenceable_id')->filter()->all();
+            foreach ($ids === [] ? [] : $sourceClass::whereIn('id', $ids)->where('referenceable_type', AssetServiceConsumedItem::class)->with('referenceable')->get() as $source) {
+                $sources[$source->id] = $source->referenceable;
             }
+        }
+        if (array_filter($sources) === []) {
+            return;
+        }
 
-            $sourceItem = $referenceableType === SalesOrderItem::class
-                ? SalesOrderItem::find($item['referenceable_id'] ?? null)
-                : InternalOrderItem::find($item['referenceable_id'] ?? null);
-            if (! $sourceItem || $sourceItem->referenceable_type !== AssetServiceConsumedItem::class) {
-                continue;
-            }
-
-            $consumedItem = $sourceItem->referenceable;
+        $factors         = $this->unitFactors();
+        $consumedFactors = ItemUnit::whereIn('item_units.id', collect($sources)->filter()->pluck('item_unit_id')->filter()->all())
+            ->get()->pluck('conversion_factor', 'id');
+        foreach ($rows as $index => $item) {
+            $consumedItem = $sources[$item['referenceable_id'] ?? ''] ?? null;
             if (! $consumedItem) {
                 continue;
             }
 
-            $factor         = $this->unitFactors([$item])[$item['unit']['id'] ?? ''] ?? 1.0;
-            $consumedFactor = (float) (ItemUnit::find($consumedItem->item_unit_id)?->conversion_factor ?: 1);
+            $factor         = $factors[$item['unit']['id'] ?? ''] ?? 1.0;
+            $consumedFactor = (float) ($consumedFactors[$consumedItem->item_unit_id] ?? 1) ?: 1.0;
             if (round((float) ($item['quantity'] ?? 0) * $factor / $consumedFactor - (float) $consumedItem->quantity, 4) > 0) {
                 $validator->errors()->add(
                     "items.{$index}.quantity",
@@ -426,13 +432,18 @@ class DeliveryNoteRequest extends BaseFormRequest {
     }
 
     /**
-     * @param  array<int|string, array<string,mixed>>  $rows
+     * Dimuat sekali untuk semua baris permintaan.
+     *
      * @return array<string, float> faktor konversi per id ItemUnit
      */
-    private function unitFactors(array $rows): array {
-        $ids = array_values(array_filter(array_map(fn (array $row) => $row['unit']['id'] ?? null, $rows)));
+    private function unitFactors(): array {
+        if ($this->unitFactorCache === null) {
+            $ids = array_values(array_filter(array_map(fn ($row) => $row['unit']['id'] ?? null, (array) $this->input('items', []))));
 
-        return $ids === [] ? [] : ItemUnit::whereIn('item_units.id', $ids)->get()
-            ->mapWithKeys(fn (ItemUnit $unit): array => [$unit->id => (float) ($unit->conversion_factor ?: 1)])->all();
+            $this->unitFactorCache = $ids === [] ? [] : ItemUnit::whereIn('item_units.id', $ids)->get()
+                ->mapWithKeys(fn (ItemUnit $unit): array => [$unit->id => (float) ($unit->conversion_factor ?: 1)])->all();
+        }
+
+        return $this->unitFactorCache;
     }
 }

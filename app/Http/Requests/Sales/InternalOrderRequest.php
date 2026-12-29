@@ -32,8 +32,8 @@ class InternalOrderRequest extends BaseFormRequest {
         return [
             'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `InternalOrderController`.
-            'referenceable_type' => ['nullable', 'string'],
-            'referenceable_id'   => ['nullable', 'string'],
+            'referenceable_type' => ['nullable', 'required_with:referenceable_id', 'string'],
+            'referenceable_id'   => ['nullable', 'required_with:referenceable_type', 'string'],
             'external_note'      => ['nullable', 'string'],
             'items'              => ['required', 'array', 'min:1'],
             'items.*.id'         => ['required', 'string'],

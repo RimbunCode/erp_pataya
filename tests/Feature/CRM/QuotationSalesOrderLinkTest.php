@@ -3,6 +3,9 @@
 namespace Tests\Feature\CRM;
 
 use App\Enums\FormStatus;
+use App\Http\Requests\CRM\QuotationRequest;
+use App\Http\Requests\Sales\InternalOrderRequest;
+use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Opportunity;
@@ -12,10 +15,13 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Models\Service\WorkOrderItem;
 use App\Models\User\User;
+use App\Services\Sales\SalesOrderService;
 use Database\Factories\Core\BranchFactory;
 use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -104,6 +110,64 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->actingAs($this->user)->withSession($this->bothPermissions())
             ->putJson(route('quotations.cancel', $quotation))
             ->assertRedirect();
+    }
+
+    public function test_a_submitted_sales_order_answers_status_before_field_errors(): void {
+        $this->storeSalesOrderFrom($this->quotation(FormStatus::SUBMITTED))->assertRedirect();
+        $salesOrder = SalesOrder::query()->firstOrFail();
+        $this->setStatus('sales_orders', $salesOrder->id, FormStatus::TO_DELIVER);
+
+        $this->actingAs($this->user)->withSession($this->bothPermissions())
+            ->putJson(route('salesOrders.update', $salesOrder), [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status')
+            ->assertJsonMissingValidationErrors('items');
+    }
+
+    public function test_a_source_id_without_its_type_is_rejected(): void {
+        $this->actingAs($this->user)->withSession($this->bothPermissions())
+            ->postJson(route('salesOrders.store'), ['referenceable_type' => null] + $this->salesOrderPayload(Quotation::class, $this->quotation(FormStatus::SUBMITTED)->id))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('referenceable_type');
+    }
+
+    public function test_source_type_and_id_are_required_together(): void {
+        foreach ([SalesOrderRequest::class, InternalOrderRequest::class, QuotationRequest::class] as $request) {
+            $rules = Arr::only((new $request)->rules(), ['referenceable_type', 'referenceable_id']);
+
+            $this->assertTrue(Validator::make(['referenceable_id' => 'x'], $rules)->errors()->has('referenceable_type'), $request);
+            $this->assertTrue(Validator::make(['referenceable_type' => 'x'], $rules)->errors()->has('referenceable_id'), $request);
+            $this->assertTrue(Validator::make(['referenceable_type' => null, 'referenceable_id' => null], $rules)->passes(), $request);
+        }
+    }
+
+    public function test_the_order_flag_stays_while_another_sales_order_is_submitted(): void {
+        InternalOrder::initPermissions();
+        $source = $this->source(AssetService::class, FormStatus::APPROVED);
+        $orders = [];
+        foreach ([1, 2] as $ignored) {
+            $this->storeSalesOrder(AssetService::class, $source->id)->assertRedirect();
+            $order    = SalesOrder::query()->where('referenceable_id', $source->id)->whereNotIn('id', array_column($orders, 'id'))->firstOrFail();
+            $orders[] = $order;
+            $this->setStatus('sales_orders', $order->id, FormStatus::TO_DELIVER);
+        }
+
+        foreach ([true, false] as $index => $expected) {
+            app(SalesOrderService::class)->cancel($orders[$index]->fresh());
+            $this->assertSame($expected, $source->fresh()->additional_data['order']);
+        }
+    }
+
+    public function test_a_quotation_line_without_a_unit_counts_as_factor_one(): void {
+        $this->shimJsonOverlaps();
+        $quotation = $this->quotation(FormStatus::SUBMITTED);
+        DB::table('quotation_items')->where('quotation_id', $quotation->id)->update(['item_unit_id' => null]);
+        $this->storeSalesOrderFrom($quotation)->assertRedirect();
+        $salesOrder = SalesOrder::query()->firstOrFail();
+        DB::table('sales_order_items')->where('sales_order_id', $salesOrder->id)->update(['conversion_factor' => 12]);
+
+        // Quotation 2, Sales Order 2 box = 24.
+        $this->submitSalesOrder($salesOrder)->assertStatus(422)->assertJsonValidationErrors('items');
     }
 
     public function test_a_draft_or_canceled_quotation_is_rejected_as_source(): void {
@@ -299,8 +363,10 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
     public function test_repeated_work_order_items_share_the_ordered_quantity(): void {
         $workOrder = $this->source(WorkOrder::class, FormStatus::PENDING);
         foreach ([3, 2] as $quantity) {
-            WorkOrderItem::create(['work_order_id' => $workOrder->id, 'item_variant_id' => $this->variant->id, 'quantity' => $quantity, 'conversion_factor' => 1]);
+            // Sebagian sudah dipindahkan: `remaining_quantity` (stok siap dikurangi dipindahkan) bukan sisa pesanan.
+            WorkOrderItem::create(['work_order_id' => $workOrder->id, 'item_variant_id' => $this->variant->id, 'quantity' => $quantity, 'transferred_quantity' => 1, 'conversion_factor' => 1]);
         }
+        $this->assertEqualsWithDelta(5.0, WorkOrder::findOrFail($workOrder->id)->unorderedLines()->sum('quantity'), 0.0001);
         $this->storeSalesOrder(WorkOrder::class, $workOrder->id)->assertRedirect();
         DB::table('sales_orders')->where('referenceable_id', $workOrder->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value])]);
         DB::table('sales_order_items')->update(['quantity' => 3, 'conversion_factor' => 1]);

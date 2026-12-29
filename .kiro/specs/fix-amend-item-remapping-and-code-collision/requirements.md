@@ -54,7 +54,7 @@ Root cause dan desain teknis sudah dirumuskan di `design.md` melalui pembacaan l
 
 Temuan QA e2e 24 Desember 2026, akar A dan B (dikerjakan 29 Desember 2026).
 
-1. WHEN dokumen tidak berstatus draft, THE sistem SHALL menolak `update` dan `submit` lewat HTTP dengan galat `status`, tanpa mengubah apa pun.
+1. WHEN dokumen tidak berstatus draft, THE sistem SHALL menolak `update` dan `submit` lewat HTTP dengan galat `status`, tanpa mengubah apa pun. Untuk `update` yang dijaga `Controller` dasar, galat ini muncul sebelum galat isian form (tidak termasuk dokumen modul Asset, Journal Voucher, Sales Invoice, Purchase Invoice, Payment Entry, dan Stock Entry, yang memeriksa status sendiri).
 2. WHEN dokumen tidak berstatus `canceled` atau `rejected`, THE sistem SHALL menolak `amend`.
 3. THE pemeriksaan SHALL berada di satu titik (`Controller::callAction`), mengunci baris dokumen dan membaca ulang statusnya di dalam transaksi yang membungkus seluruh aksi, sehingga dua pengajuan bersamaan hanya berefek sekali. Akibatnya submit yang gagal pada persetujuan otomatis juga menggulung efek submit-nya.
 4. Aksi Work Order `start` dan `complate` (lewat rute `update`) tidak terkena butir 1.

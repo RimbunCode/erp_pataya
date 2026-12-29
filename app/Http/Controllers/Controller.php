@@ -304,6 +304,17 @@ abstract class Controller {
     /**
      * @param  array<int, FormStatus>  $statuses
      */
+    /**
+     * Dipanggil `BaseFormRequest` sebelum validasi isian, supaya dokumen yang sudah diajukan dijawab galat `status`.
+     * Tanpa kunci; `callAction` memeriksa ulang di bawah kunci.
+     */
+    public function assertDocumentStatusBeforeValidation(string $method): void {
+        $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        if ($document instanceof Model) {
+            $this->assertStatusAllows($method, (array) $document->status);
+        }
+    }
+
     private function assertStatusAllows(string $method, array $statuses): void {
         $allowed = $method === 'amend'
             ? \in_array(FormStatus::CANCELED, $statuses, true) || \in_array(FormStatus::REJECTED, $statuses, true)

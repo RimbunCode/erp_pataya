@@ -645,7 +645,9 @@ class SalesOrderService implements SubmitableService {
     private function rollbackItems(SalesOrder $salesOrder) {
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = $salesOrder->referenceable instanceof WorkOrder && $this->isSourceFullyOrdered($salesOrder->referenceable);
+            $additionalData['order'] = $salesOrder->referenceable instanceof WorkOrder
+                ? $this->isSourceFullyOrdered($salesOrder->referenceable)
+                : $this->hasSubmittedOrder($salesOrder);
             // null bila sumber terhapus atau di luar cabang pengguna.
             $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
         }
@@ -707,6 +709,18 @@ class SalesOrderService implements SubmitableService {
         DB::commit();
 
         return $salesOrder;
+    }
+
+    /** Masih ada Sales Order lain yang diajukan dari sumber yang sama. */
+    private function hasSubmittedOrder(SalesOrder $salesOrder): bool {
+        $query = DB::table('sales_orders')
+            ->whereNull('deleted_at')
+            ->where('referenceable_type', $salesOrder->referenceable_type)
+            ->where('referenceable_id', $salesOrder->referenceable_id)
+            ->where('id', '!=', $salesOrder->id);
+        SourceQuantityGuard::whereSubmitted($query, 'sales_orders');
+
+        return $query->exists();
     }
 
     /** Work Order dianggap dipesan penuh hanya bila jumlahnya habis; sumber lain sekali pesan. */

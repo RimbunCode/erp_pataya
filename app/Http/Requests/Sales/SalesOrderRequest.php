@@ -45,8 +45,8 @@ class SalesOrderRequest extends BaseFormRequest {
         return [
             'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
-            'referenceable_type' => ['nullable', 'string'],
-            'referenceable_id'   => ['nullable', 'string'],
+            'referenceable_type' => ['nullable', 'required_with:referenceable_id', 'string'],
+            'referenceable_id'   => ['nullable', 'required_with:referenceable_type', 'string'],
             'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
             'rent_date.to'       => [
                 Rule::requiredIf($this->is_rent ?? false),

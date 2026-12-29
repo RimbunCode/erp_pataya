@@ -83,6 +83,12 @@ abstract class QuotationTestCase extends TestCase {
     }
 
     protected function prepareQuotationSchema(): void {
+        // `initPermissions()` membangun ulang tabel di SQLite; view laporan menggagalkan penggantian nama. `TestCase` baru
+        // menyalakan flag ini sesudah `parent::setUp()`, sedangkan migrasi (dan method ini) jalan di dalamnya.
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('PRAGMA legacy_alter_table = ON');
+        }
+
         foreach (Schema::getTables() as $tableInfo) {
             $table = $tableInfo['name'];
             if (! Schema::hasColumn($table, 'is_example')) {

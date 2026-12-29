@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\Controller;
 use App\Models\Core\Branch;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -11,6 +12,15 @@ abstract class BaseFormRequest extends FormRequest {
      * (mis. Country, Currency), agar `branch` dan `branch_id` tidak disisipkan.
      */
     protected bool $tagsBranch = true;
+
+    public function validateResolved(): void {
+        $route = $this->route();
+        if ($route?->getControllerClass() !== null && ($controller = $route->getController()) instanceof Controller) {
+            $controller->assertDocumentStatusBeforeValidation($route->getActionMethod());
+        }
+
+        parent::validateResolved();
+    }
 
     /**
      * Get validated data from the request.
