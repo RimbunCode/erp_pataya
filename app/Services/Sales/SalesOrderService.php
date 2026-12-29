@@ -24,6 +24,7 @@ use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
@@ -248,7 +249,7 @@ class SalesOrderService implements SubmitableService {
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             event(new DocumentSubmitted($salesOrder, $salesOrder->referenceable));
             $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = true;
+            $additionalData['order'] = $this->isSourceFullyOrdered($salesOrder->referenceable, $salesOrder->id);
             // null bila sumber terhapus atau di luar cabang pengguna.
             $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
 
@@ -342,9 +343,10 @@ class SalesOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $salesOrder): mixed {
-        // Quotation bisa dibatalkan selagi Sales Order menunggu persetujuan.
-        if ($salesOrder->referenceable_type === Quotation::class && SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
-            throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_not_active')]);
+        // Dokumen sumber bisa dibatalkan selagi Sales Order menunggu persetujuan.
+        $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, SourceDocumentGuard::VOIDED, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
         }
         $salesOrder->update([
             'status' => [
@@ -649,7 +651,7 @@ class SalesOrderService implements SubmitableService {
     private function rollbackItems(SalesOrder $salesOrder) {
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = false;
+            $additionalData['order'] = $salesOrder->referenceable instanceof WorkOrder && $this->isSourceFullyOrdered($salesOrder->referenceable);
             // null bila sumber terhapus atau di luar cabang pengguna.
             $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
         }
@@ -711,5 +713,10 @@ class SalesOrderService implements SubmitableService {
         DB::commit();
 
         return $salesOrder;
+    }
+
+    /** Work Order dianggap dipesan penuh hanya bila jumlahnya habis; sumber lain sekali pesan. */
+    private function isSourceFullyOrdered(?object $source, ?string $currentOrderId = null): bool {
+        return ! $source instanceof WorkOrder || ! $source->hasUnorderedQuantity($currentOrderId);
     }
 }

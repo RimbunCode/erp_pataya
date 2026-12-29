@@ -6,12 +6,16 @@ use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use App\Models\CRM\Opportunity;
 use App\Models\CRM\Quotation;
+use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use App\Models\User\User;
 use Database\Factories\Core\BranchFactory;
 use Database\Factories\Sales\CustomerFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -43,8 +47,12 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
     }
 
     private function storeSalesOrderFrom(Quotation $quotation): TestResponse {
+        return $this->storeSalesOrder(Quotation::class, $quotation->id);
+    }
+
+    private function storeSalesOrder(string $sourceType, string $sourceId): TestResponse {
         return $this->actingAs($this->user)->withSession($this->bothPermissions())
-            ->postJson(route('salesOrders.store'), $this->salesOrderPayload(Quotation::class, $quotation->id));
+            ->postJson(route('salesOrders.store'), $this->salesOrderPayload($sourceType, $sourceId));
     }
 
     /** @return array<string, mixed> */
@@ -157,18 +165,108 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
     }
 
     /** @param  class-string  $sourceClass */
-    #[DataProvider('otherSalesOrderSources')]
-    public function test_the_header_source_of_a_sales_order_is_saved(string $sourceClass): void {
+    private function source(string $sourceClass, FormStatus $status): Model {
         $sourceClass::initPermissions();
         $source = $sourceClass === AssetService::class
             ? AssetService::factory()->create(['branch_id' => $this->branch->id])
-            : WorkOrder::create(['code' => 'WO-LINK', 'date' => now(), 'created_by_id' => $this->user->id, 'branch_id' => $this->branch->id]);
+            : WorkOrder::create(['code' => 'WO-' . Str::random(6), 'date' => now(), 'created_by_id' => $this->user->id, 'branch_id' => $this->branch->id]);
+        $this->setStatus($source->getTable(), $source->id, $status);
 
-        $this->actingAs($this->user)->withSession($this->bothPermissions())
-            ->postJson(route('salesOrders.store'), $this->salesOrderPayload($sourceClass, $source->id))
-            ->assertRedirect();
+        return $source;
+    }
+
+    /** @param  class-string  $sourceClass */
+    #[DataProvider('otherSalesOrderSources')]
+    public function test_the_header_source_of_a_sales_order_is_saved_and_blocks_its_cancel(string $sourceClass): void {
+        InternalOrder::initPermissions();
+        $source = $this->source($sourceClass, FormStatus::APPROVED);
+
+        $this->storeSalesOrder($sourceClass, $source->id)->assertRedirect();
 
         $this->assertDatabaseHas('sales_orders', ['referenceable_type' => $sourceClass, 'referenceable_id' => $source->id]);
+        $salesOrderId = DB::table('sales_orders')->where('referenceable_id', $source->id)->value('id');
+        $this->setStatus('sales_orders', $salesOrderId, FormStatus::TO_DELIVER);
+        $this->assertTrue($source->hasActiveDownstream());
+        $session                              = $this->bothPermissions();
+        $session['permissions'][$sourceClass] = [0 => [['model' => $sourceClass, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'cancel' => true]]]];
+        $route                                = $sourceClass === AssetService::class ? 'assetServices.cancel' : 'workOrders.cancel';
+        $this->actingAs($this->user)->withSession($session)
+            ->putJson(route($route, $source->id))
+            ->assertStatus(422)
+            ->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+
+        $this->setStatus('sales_orders', $salesOrderId, FormStatus::CANCELED);
+        $this->assertFalse($source->hasActiveDownstream());
+    }
+
+    /** @param  class-string  $sourceClass */
+    #[DataProvider('otherSalesOrderSources')]
+    public function test_a_draft_or_canceled_source_is_rejected(string $sourceClass): void {
+        foreach ([FormStatus::DRAFT, FormStatus::CANCELED] as $status) {
+            $source = $this->source($sourceClass, $status);
+
+            $this->storeSalesOrder($sourceClass, $source->id)->assertStatus(422)->assertJsonValidationErrors('referenceable_id');
+        }
+    }
+
+    public function test_a_sales_order_line_alone_blocks_canceling_its_asset_service(): void {
+        InternalOrder::initPermissions();
+        $service = $this->source(AssetService::class, FormStatus::APPROVED);
+        $this->storeSalesOrder(Quotation::class, $this->quotation(FormStatus::SUBMITTED)->id)->assertRedirect();
+        $salesOrderId = DB::table('sales_orders')->value('id');
+        $this->setStatus('sales_orders', $salesOrderId, FormStatus::TO_DELIVER);
+        DB::table('sales_order_items')->where('sales_order_id', $salesOrderId)->update(['referenceable_type' => AssetService::class, 'referenceable_id' => $service->id]);
+
+        $this->assertTrue($service->hasActiveDownstream());
+    }
+
+    public function test_a_work_order_is_marked_ordered_only_when_its_quantity_is_used_up(): void {
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+        $workOrder = $this->source(WorkOrder::class, FormStatus::PENDING);
+        WorkOrderItem::create(['work_order_id' => $workOrder->id, 'item_variant_id' => $this->variant->id, 'quantity' => 4, 'conversion_factor' => 1]);
+
+        foreach ([false, true] as $usedUp) {
+            // Tiap Sales Order memuat 2 dari 4.
+            $this->storeSalesOrder(WorkOrder::class, $workOrder->id)->assertRedirect();
+            $salesOrder = SalesOrder::query()->whereJsonContains('status', FormStatus::DRAFT->value)->where('referenceable_id', $workOrder->id)->firstOrFail();
+            $this->actingAs($this->user)->withSession($this->bothPermissions())
+                ->putJson(route('salesOrders.submit', $salesOrder))
+                ->assertRedirect();
+
+            $this->assertSame($usedUp, (bool) ($workOrder->fresh()->additional_data['order'] ?? false));
+        }
+    }
+
+    public function test_repeated_work_order_items_share_the_ordered_quantity(): void {
+        $workOrder = $this->source(WorkOrder::class, FormStatus::PENDING);
+        foreach ([3, 2] as $quantity) {
+            WorkOrderItem::create(['work_order_id' => $workOrder->id, 'item_variant_id' => $this->variant->id, 'quantity' => $quantity, 'conversion_factor' => 1]);
+        }
+        $this->storeSalesOrder(WorkOrder::class, $workOrder->id)->assertRedirect();
+        DB::table('sales_orders')->where('referenceable_id', $workOrder->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value])]);
+        DB::table('sales_order_items')->update(['quantity' => 3, 'conversion_factor' => 1]);
+
+        $this->assertEqualsWithDelta(2.0, WorkOrder::findOrFail($workOrder->id)->unorderedLines()->sum('quantity'), 0.0001);
+    }
+
+    public function test_the_asset_service_source_of_an_internal_order_is_saved(): void {
+        InternalOrder::initPermissions();
+        $service = $this->source(AssetService::class, FormStatus::APPROVED);
+        $unitId  = $this->makeItemUnit()->id;
+        DB::table('item_variants')->where('id', $this->variant->id)->update(['is_stock_item' => false]);
+        $session                                      = $this->permissionSession();
+        $session['permissions'][InternalOrder::class] = [0 => [['model' => InternalOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true, 'create' => true]]]];
+
+        $this->actingAs($this->user)->withSession($session)
+            ->postJson(route('internalOrders.store'), [
+                'date'               => '2026-09-23 03:00:00',
+                'referenceable_type' => AssetService::class,
+                'referenceable_id'   => $service->id,
+                'items'              => [['id' => 'new1', 'item' => ['id' => $this->variant->id], 'unit' => ['id' => $unitId], 'quantity' => 1]],
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('internal_orders', ['referenceable_type' => AssetService::class, 'referenceable_id' => $service->id]);
     }
 
     public function test_the_opportunity_source_of_a_quotation_is_saved(): void {

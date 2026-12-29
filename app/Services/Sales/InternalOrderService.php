@@ -4,6 +4,7 @@ namespace App\Services\Sales;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Events\Core\DocumentSubmitted;
 use App\Events\Inventory\StockReservationChanged;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
@@ -11,6 +12,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Models\Sales\InternalOrder;
+use App\Services\Core\SourceDocumentGuard;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -162,6 +164,9 @@ class InternalOrderService implements SubmitableService {
         foreach ($referencedItems as $item) {
             $internalOrder->attachConnections($item, null);
         }
+        if ($internalOrder->referenceable_type && $internalOrder->referenceable_id) {
+            event(new DocumentSubmitted($internalOrder, $internalOrder->referenceable));
+        }
 
         DB::commit();
         $internalOrder->checkApproval();
@@ -200,6 +205,11 @@ class InternalOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $internalOrder): mixed {
+        // Dokumen sumber bisa dibatalkan selagi Internal Order menunggu persetujuan.
+        $problem = SourceDocumentGuard::headerProblem($internalOrder->referenceable_type, $internalOrder->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
+        }
         $internalOrder->update([
             'status' => [
                 FormStatus::TO_DELIVER,

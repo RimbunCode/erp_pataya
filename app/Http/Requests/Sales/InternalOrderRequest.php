@@ -10,6 +10,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
@@ -29,6 +30,9 @@ class InternalOrderRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'date'            => ['required', 'date', ...InputBounds::DATE],
+            // Sumber header; jenis yang disimpan ditentukan `InternalOrderController`.
+            'referenceable_type' => ['nullable', 'string'],
+            'referenceable_id'   => ['nullable', 'string'],
             'external_note'   => ['nullable', 'string'],
             'items'           => ['required', 'array', 'min:1'],
             'items.*.id'      => ['required', 'string'],
@@ -85,8 +89,26 @@ class InternalOrderRequest extends BaseFormRequest {
             }
 
             $this->validateAssetServiceReferenceables($validator);
+            $this->validateHeaderSource($validator);
             $this->validateSourceWarehouseRequired($validator);
         });
+    }
+
+    /** Asset Service sumber yang draft atau batal ditolak. Saat ubah dipakai tautan tersimpan. */
+    private function validateHeaderSource(Validator $validator): void {
+        $order = $this->route('internalOrder');
+        $type  = $order ? $order->referenceable_type : $this->input('referenceable_type');
+        $id    = $order ? $order->referenceable_id : $this->input('referenceable_id');
+
+        // Id dari klien (buat baru) yang tidak terlihat pengguna ditolak `InternalOrderController`.
+        if ($type !== AssetService::class || (! $order && ! (\is_string($id) && AssetService::query()->whereKey($id)->exists()))) {
+            return;
+        }
+
+        $problem = SourceDocumentGuard::headerProblem($type, $id);
+        if ($problem !== null) {
+            $validator->errors()->add('referenceable_id', $problem);
+        }
     }
 
     /**

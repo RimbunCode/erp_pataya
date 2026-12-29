@@ -3,6 +3,10 @@
 namespace App\Services\Core;
 
 use App\Enums\FormStatus;
+use App\Models\Asset\AssetService;
+use App\Models\CRM\Quotation;
+use App\Models\Service\WorkOrder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,20 +50,61 @@ final class SourceDocumentGuard {
     }
 
     /**
+     * Sumber header Sales Order atau Internal Order. Pelanggan hanya dibandingkan untuk Quotation.
+     *
+     * @param  list<FormStatus>  $blocked
+     * @return ?string pesan untuk pengguna; null bila sumber boleh dipakai atau jenisnya bukan sumber header
+     */
+    public static function headerProblem(?string $type, ?string $id, ?string $customerId = null, array $blocked = self::INACTIVE, bool $lock = false): ?string {
+        if (! \in_array($type, [Quotation::class, WorkOrder::class, AssetService::class], true)) {
+            return null;
+        }
+
+        $isQuotation = $type === Quotation::class;
+        $problem     = self::problem((new $type)->getTable(), $id, $isQuotation ? 'customer_id' : null, $customerId, $blocked, $lock);
+
+        return match (true) {
+            $problem === null        => null,
+            $problem !== 'inactive'  => __('sales/salesOrder.source_quotation_other_customer'),
+            $isQuotation             => __('sales/salesOrder.source_quotation_not_active'),
+            default                  => __('core/errors.source_not_active'),
+        };
+    }
+
+    /**
      * Adakah dokumen turunan yang masih berlaku (sudah disetujui dan tidak batal atau ditolak). Tanpa global scope,
      * supaya turunan di cabang lain ikut terhitung. Draft dan yang menunggu persetujuan tidak menahan pembatalan;
      * persetujuannya yang ditolak karena sumbernya batal.
      */
     public static function hasActiveDependent(string $table, string $sourceType, string $sourceId): bool {
-        $query = DB::table($table)
-            ->where('referenceable_type', $sourceType)
-            ->where('referenceable_id', $sourceId)
-            ->whereNull('deleted_at')
-            ->whereNull('canceled_at');
+        return self::active(DB::table($table), $table)
+            ->where("{$table}.referenceable_type", $sourceType)
+            ->where("{$table}.referenceable_id", $sourceId)
+            ->exists();
+    }
+
+    /**
+     * Sama, untuk tautan di baris dokumen.
+     *
+     * @param  array<class-string, list<string>>  $sources  jenis sumber => id
+     */
+    public static function hasActiveLineDependent(string $lineTable, string $headerTable, string $foreignKey, array $sources): bool {
+        return self::active(DB::table($lineTable)->join($headerTable, "{$headerTable}.id", '=', "{$lineTable}.{$foreignKey}"), $headerTable)
+            ->whereNull("{$lineTable}.deleted_at")
+            ->where(function (Builder $query) use ($lineTable, $sources): void {
+                foreach ($sources as $type => $ids) {
+                    $query->orWhere(fn (Builder $query) => $query->where("{$lineTable}.referenceable_type", $type)->whereIn("{$lineTable}.referenceable_id", $ids));
+                }
+            })
+            ->exists();
+    }
+
+    private static function active(Builder $query, string $table): Builder {
+        $query->whereNull("{$table}.deleted_at")->whereNull("{$table}.canceled_at");
         foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
-            $query->whereJsonDoesntContain('status', $inactive->value);
+            $query->whereJsonDoesntContain("{$table}.status", $inactive->value);
         }
 
-        return $query->exists();
+        return $query;
     }
 }

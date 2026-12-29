@@ -700,10 +700,14 @@ abstract class Controller {
 
     public function cancel(string $id) {
         $data = $this->model::findOrFail($id);
+        // Dibangun sebelum transaksi: lihat `AssetServiceService::cancelLockQuery()`.
+        $relatedLock = method_exists($this->service, 'cancelLockQuery') ? $this->service->cancelLockQuery($data) : null;
+
         DB::beginTransaction();
         try {
             // Urutan kunci sama dengan persetujuan (instance, lalu dokumen); status dibaca sesudah terkunci.
             ApprovalInstance::lockForDocument($data);
+            $relatedLock?->lockForUpdate()->first();
             $data = $this->model::query()->lockForUpdate()->findOrFail($id);
             abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
             abort_if(method_exists($data, 'hasActiveDownstream') && $data->hasActiveDownstream(), 422, __('core/errors.cancel_downstream_first'));

@@ -135,6 +135,7 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 2. THE AssetService model BOLEH mendapat field baru yang menunjuk ke master data lintas-domain (Customer, Branch — Requirement 6), karena itu bukan dokumen transaksi.
 3. THE AssetServiceConsumedItem model SHALL TIDAK mendapat field/relasi baru apapun ke Sales/Inventory domain (tidak ada pengecualian, berbeda dari AssetService).
 4. Semua relasi/referensi ke dokumen transaksi SHALL berasal dari sisi Sales/Inventory (SalesOrderItem, DeliveryNoteItem) menunjuk KE Asset domain, bukan sebaliknya.
+5. Pengecualian (29 Desember 2026): pembatalan AssetService SHALL membaca Sales Order dan Internal Order yang menunjuk kepadanya (tanpa field atau relasi baru) dan ditahan selama ada yang berlaku. Diminta koordinator berdasarkan arahan pemilik produk untuk ikut pola ERP lazim (batal urut dari dokumen turunan).
 
 ## Non-Goals
 

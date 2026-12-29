@@ -68,6 +68,7 @@ class SalesOrderController extends Controller {
                             if ($so) {
                                 return redirect()->route('salesOrders.show', $so);
                             }
+                            $unordered   = $wo->unorderedLines();
                             $defaultData = [
                                 'date'               => now(),
                                 'customer'           => $wo->customer,
@@ -76,11 +77,12 @@ class SalesOrderController extends Controller {
                                 'referenceable_id'   => $wo->id,
                                 'referenceable'      => $wo,
                                 'external_note'      => $wo->external_note,
-                                'items'              => $wo->items->map(fn ($item) => [
+                                // Hanya sisa yang belum dipesan lewat Sales Order lain.
+                                'items' => $unordered->map(fn (array $line): array => [
                                     'id'       => Utils::generateRandom(5),
-                                    'item'     => $item->item,
-                                    'quantity' => $item->remaining_quantity,
-                                    'unit'     => $item->unit,
+                                    'item'     => $line['item']->item,
+                                    'quantity' => $line['quantity'],
+                                    'unit'     => $line['item']->unit,
                                 ]),
                             ];
                         }
@@ -240,12 +242,10 @@ class SalesOrderController extends Controller {
      * Submit Sales Order.
      */
     public function submit(Request $request, SalesOrder $salesOrder) {
-        // Kunci Quotation dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
-        if ($salesOrder->referenceable_type === Quotation::class) {
-            $problem = SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, 'customer_id', $salesOrder->customer_id, lock: true);
-            if ($problem !== null) {
-                throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_' . ($problem === 'inactive' ? 'not_active' : 'other_customer'))]);
-            }
+        // Kunci dokumen sumber dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
+        $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
         }
         $so = $this->service->submit($salesOrder);
 

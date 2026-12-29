@@ -16,6 +16,8 @@ use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\Branch;
 use App\Models\Core\GlPostingStatus;
+use App\Models\Sales\InternalOrder;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Asset\AssetValueAdjustmentService;
@@ -39,6 +41,9 @@ class AssetDocumentCancelRouteTest extends TestCase {
         $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
         AssetService::initPermissions();
         AssetValueAdjustment::initPermissions();
+        // Pembatalan servis memeriksa pesanan turunannya (kolom status dibuat initPermissions).
+        SalesOrder::initPermissions();
+        InternalOrder::initPermissions();
         $this->user   = User::factory()->create();
         $this->branch = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_main_branch' => true]);
         $this->user->branches()->attach($this->branch->id);

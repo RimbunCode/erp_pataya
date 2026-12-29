@@ -295,6 +295,16 @@ class AssetServiceService implements SubmitableService {
         return ! array_any((array) $service->status, fn ($status) => \in_array($status, $idle, true));
     }
 
+    /**
+     * Baris yang dikunci `Controller::cancel` sebelum baris servis (urutan yang sama dengan jalur lain di sini: aset, lalu
+     * dokumen). Dipanggil sebelum transaksi, supaya pembacaan relasi tidak membuat snapshot lama.
+     *
+     * @return Builder<Asset>
+     */
+    public function cancelLockQuery(AssetService $service): Builder {
+        return $this->assetOf($service);
+    }
+
     public function amend(Model $model): mixed {
         return $model->amend();
     }

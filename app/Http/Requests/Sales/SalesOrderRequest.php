@@ -16,6 +16,7 @@ use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -102,7 +103,7 @@ class SalesOrderRequest extends BaseFormRequest {
                 return;
             }
 
-            $this->validateSourceQuotation($validator);
+            $this->validateHeaderSource($validator);
             $this->validateItemOrAsset($validator);
             $this->validateAssetServiceReferenceables($validator);
             $this->validateSourceWarehouseRequired($validator);
@@ -226,26 +227,24 @@ class SalesOrderRequest extends BaseFormRequest {
         }
     }
 
-    /** Sales Order tidak boleh bersumber dari Quotation draft, batal, atau terhapus. Saat ubah dipakai tautan tersimpan. */
-    private function validateSourceQuotation(Validator $validator): void {
+    /** Sumber header draft, batal, atau (Quotation) milik pelanggan lain ditolak. Saat ubah dipakai tautan tersimpan. */
+    private function validateHeaderSource(Validator $validator): void {
         $order = $this->route('salesOrder');
         $type  = $order ? $order->referenceable_type : $this->input('referenceable_type');
         $id    = $order ? $order->referenceable_id : $this->input('referenceable_id');
 
-        // Id dari klien (buat baru) dicari dengan scope cabang; tautan tersimpan (ubah) tidak.
-        $visible = $order ? Quotation::query()->withoutGlobalScopes() : Quotation::query();
-
-        if ($type !== Quotation::class) {
+        // Id dari klien (buat baru) yang tidak terlihat pengguna ditolak `SalesOrderController`.
+        $visible = ! $order && \is_string($id) && \in_array($type, [Quotation::class, WorkOrder::class, AssetService::class], true)
+            && $type::query()->whereKey($id)->exists();
+        if (! $order && ! $visible) {
             return;
         }
 
-        $problem = is_string($id) && $visible->whereKey($id)->exists()
-            ? SourceDocumentGuard::problem('quotations', $id, 'customer_id', $this->input('customer.id'))
-            : 'inactive';
-        if ($problem === 'inactive') {
-            $validator->errors()->add('referenceable_id', __('sales/salesOrder.source_quotation_not_active'));
-        } elseif ($problem === 'other_party') {
-            $validator->errors()->add('customer.id', __('sales/salesOrder.source_quotation_other_customer'));
+        $customerId = $this->input('customer.id');
+        $problem    = SourceDocumentGuard::headerProblem($type, $id, $customerId);
+        if ($problem !== null) {
+            $field = $problem === __('sales/salesOrder.source_quotation_other_customer') ? 'customer.id' : 'referenceable_id';
+            $validator->errors()->add($field, $problem);
         }
     }
 }

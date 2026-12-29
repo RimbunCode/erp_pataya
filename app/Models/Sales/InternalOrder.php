@@ -62,6 +62,7 @@ class InternalOrder extends Model {
             'items.item',
             'items.unit',
             'items.sourceWarehouse',
+            'referenceable',
         ];
     }
 
@@ -82,6 +83,10 @@ class InternalOrder extends Model {
         ];
     }
 
+    public function referenceable() {
+        return $this->morphTo('referenceable', 'referenceable_type', 'referenceable_id');
+    }
+
     public function items() {
         return $this->hasMany(InternalOrderItem::class)->orderBy('internal_order_items.position')->orderBy('internal_order_items.id');
     }
@@ -97,6 +102,9 @@ class InternalOrder extends Model {
     protected static array $searchScope = ['code', 'branch.name', 'created_by.name'];
 
     protected array $configColumns = [
+        'referenceable' => [
+            'show' => false,
+        ],
         'code' => [
             'isLink' => true,
             'show'   => true,
