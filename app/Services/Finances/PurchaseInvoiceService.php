@@ -844,10 +844,10 @@ class PurchaseInvoiceService implements SubmitableService {
         // Sisa porsi yang boleh dinilai per (receipt, item): null = tanpa batas (baris
         // normal); baris pengganti dibatasi `replaced_quantity` (selebihnya tetap pending).
         // Kartu stok bersatuan stok; faktur, `billed_quantity`, dan `received_quantity` bersatuan dokumen.
-        $defaultUom  = $poItem->item?->defaultUom;
-        $stockFactor = (float) ($defaultUom?->conversion_factor ?: 1);
-        $fresh       = $poItem->fresh();
-        $orderFactor = (float) ($fresh->conversion_factor ?: 1);
+        $defaultUom    = $poItem->item?->defaultUom;
+        $stockFactor   = (float) ($defaultUom?->conversion_factor ?: 1);
+        $fresh         = $poItem->fresh();
+        $orderFactor   = (float) ($fresh->conversion_factor ?: 1);
         $invoiceFactor = (float) ($invoiceItem->conversion_factor ?: 1);
         // Porsi faktur atas barang yang sudah datang (termasuk yang sudah dinilai harga PO, keputusan 30) sudah terpakai:
         // penerimaan berikutnya hanya boleh memakai sisanya. `billed_quantity` sudah memuat baris ini.
