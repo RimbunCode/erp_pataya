@@ -2,7 +2,6 @@
 
 namespace App\Services\Purchase;
 
-use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Services\Core\Setting\ToleranceCalculator;
 
@@ -14,10 +13,8 @@ use App\Services\Core\Setting\ToleranceCalculator;
  * Dua hal yang dijaga di sini:
  *  - Seluruh pemenuhan atas satu PO Item dijumlahkan dalam satu batas: kuantitas baris
  *    normal (`quantity`) ditambah porsi yang digantikan baris pengganti (`replaced_quantity`).
- *  - Satuan dinormalisasi. `PurchaseReceiptService::recordFulfilment` menaikkan
- *    `received_quantity` dalam satuan stok (qty x cf / cf stok) sedangkan `quantity` PO Item
- *    dalam satuan PO Item, jadi seluruh perbandingan dilakukan dalam satuan stok
- *    (cf = `item_units.conversion_factor` satuan default item).
+ *  - Seluruh perbandingan dalam satuan PO Item, sama dengan `quantity` dan `received_quantity`
+ *    baris PO (qty baris receipt x cf / cf PO Item).
  */
 class PurchaseReceiptToleranceGuard {
     public function __construct(private readonly ToleranceCalculator $calculator) {}
@@ -63,8 +60,6 @@ class PurchaseReceiptToleranceGuard {
             ->when($lock, fn ($query) => $query->lockForUpdate())
             ->get()
             ->keyBy('id');
-        $stockFactors = $this->stockFactors($sources->pluck('item_id')->unique()->all());
-
         $violations = [];
         foreach ($sourceIds as $sourceId) {
             $source = $sources->get($sourceId);
@@ -73,41 +68,21 @@ class PurchaseReceiptToleranceGuard {
             }
 
             $sourceFactor = (float) ($source->conversion_factor ?: 1);
-            $stockFactor  = $stockFactors[$source->item_id] ?? 1.0;
-            $requested    = (($baseQuantity[$sourceId] ?? 0) + ($replacedQuantity[$sourceId] ?? 0) * $sourceFactor) / $stockFactor;
-            $sourceTotal  = (float) $source->quantity * $sourceFactor / $stockFactor;
+            $requested    = ($baseQuantity[$sourceId] ?? 0) / $sourceFactor + ($replacedQuantity[$sourceId] ?? 0);
+            $sourceTotal  = (float) $source->quantity;
             $received     = (float) $source->received_quantity;
 
             if (! $this->calculator->exceeds($requested, $sourceTotal, $received, $tolerance)) {
                 continue;
             }
 
-            $toSourceUnit = $stockFactor / $sourceFactor;
-
             $violations[$sourceId] = [
                 'index'     => $firstIndex[$sourceId],
-                'remaining' => max(0, $sourceTotal - $received) * $toSourceUnit,
-                'limit'     => (float) $this->calculator->allowed($sourceTotal, $received, $tolerance) * $toSourceUnit,
+                'remaining' => max(0, $sourceTotal - $received),
+                'limit'     => (float) $this->calculator->allowed($sourceTotal, $received, $tolerance),
             ];
         }
 
         return $violations;
-    }
-
-    /**
-     * @param  array<int, string>  $variantIds
-     * @return array<string, float> conversion_factor satuan default per varian item
-     */
-    private function stockFactors(array $variantIds): array {
-        if ($variantIds === []) {
-            return [];
-        }
-
-        $factors = [];
-        foreach (ItemVariant::query()->with('defaultUom')->whereIn('id', $variantIds)->get() as $variant) {
-            $factors[$variant->id] = (float) ($variant->defaultUom?->conversion_factor ?: 1);
-        }
-
-        return $factors;
     }
 }

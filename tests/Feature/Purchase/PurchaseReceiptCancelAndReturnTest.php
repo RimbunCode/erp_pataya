@@ -27,6 +27,7 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Purchase\PurchaseOrderService;
 use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -365,6 +366,32 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function received_quantity_is_kept_in_the_order_unit_when_the_stock_unit_differs(): void {
+        // 2 lusin dipesan (stok dalam pcs): diterima 2 lusin = 24 pcs, bukan "Over Received".
+        $this->poItem->update(['quantity' => 2, 'conversion_factor' => 12]);
+
+        $receipt = $this->approveReceipt(2, ['conversion_factor' => 12]);
+
+        $this->assertEqualsWithDelta(24.0, (float) $this->stock()->quantity, 0.0001);
+        $this->assertEqualsWithDelta(2.0, $this->receivedQuantity(), 0.0001);
+        app(PurchaseOrderService::class)->updatePurchaseOrderReceiveStatus($this->po->fresh());
+        $this->assertContains(FormStatus::RECEIVED, $this->po->fresh()->status);
+
+        $this->service->cancel($receipt);
+        $this->assertEqualsWithDelta(0.0, $this->receivedQuantity(), 0.0001);
+    }
+
+    #[Test]
+    public function a_receipt_after_a_cancelled_invoice_is_not_valued_at_the_cancelled_price(): void {
+        $invoice = $this->approveInvoice(4);
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+
+        $this->approveReceipt(4);
+
+        $this->assertFalse($this->stock()->stock_queue[0]['is_valuated']);
+    }
+
+    #[Test]
     public function incomings_restore_limit_uses_stock_units_for_a_converted_order_unit(): void {
         $this->poItem->update(['conversion_factor' => 12]);
         $this->stock()->updateDetails('increment', 'incomings', $this->po->code, 110);
@@ -507,5 +534,33 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->assertEqualsWithDelta(4.0, (float) $queue[0]['quantity'], 0.0001);
         $this->assertSame($row->id, $queue[0]['receipt_item_id']);
         $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function an_invoice_values_only_the_receipt_line_of_the_billed_order_item(): void {
+        // Barang yang sama di dua baris PO (gudang dan harga berbeda); hanya baris kedua yang ditagih.
+        $other  = WarehouseFactory::new()->create();
+        $second = PurchaseOrderItem::create([
+            'purchase_order_id'   => $this->po->id,
+            'item_id'             => $this->variant->id,
+            'quantity'            => 5,
+            'rate'                => 2000,
+            'target_warehouse_id' => $other->id,
+            'item_unit_id'        => $this->itemUnit->id,
+        ]);
+        $receipt = BaseModel::withoutEvents(fn () => PurchaseReceipt::create(['code' => 'PR-TWO', 'date' => now(), 'purchase_order_id' => $this->po->id, 'created_by_id' => $this->user->id]));
+        ModelConnection::create(['model_type' => PurchaseOrder::class, 'model_id' => $this->po->id, 'reference_type' => PurchaseReceipt::class, 'reference_id' => $receipt->id]);
+        foreach ([$this->poItem, $second] as $poItem) {
+            PurchaseReceiptItem::create(['purchase_receipt_id' => $receipt->id, 'purchase_order_item_id' => $poItem->id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnit->id, 'quantity' => 5, 'target_warehouse_id' => $poItem->target_warehouse_id]);
+        }
+        $this->service->onApproved($receipt);
+
+        $first        = $this->poItem;
+        $this->poItem = $second;
+        $this->approveInvoice(5);
+        $this->poItem = $first;
+
+        $this->assertFalse($this->stock()->stock_queue[0]['is_valuated']);
+        $this->assertTrue(Stock::query()->where('warehouse_id', $other->id)->firstOrFail()->stock_queue[0]['is_valuated']);
     }
 }

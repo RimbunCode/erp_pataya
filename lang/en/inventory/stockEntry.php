@@ -65,4 +65,5 @@ return [
     'cancel_stock_used'     => 'This Stock Entry cannot be canceled: its stock in the target warehouse has already been used.',
     'cancel_stock_reserved' => 'This Stock Entry cannot be canceled: its stock is already reserved or rented out.',
     'fifo_shortage'         => 'The FIFO queue of item :item in the source warehouse is short by :quantity :unit. Check the stock before approving.',
+    'same_warehouse'        => 'The source and target warehouse of a transfer must be different.',
 ];

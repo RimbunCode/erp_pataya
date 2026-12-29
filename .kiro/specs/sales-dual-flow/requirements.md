@@ -64,7 +64,7 @@ SalesOrder mendukung dua urutan dokumen secara berdampingan:
 ### FR3: Tracking Quantity
 
 SalesOrderItem memiliki field yang diupdate otomatis (sudah ada di tabel):
-- `delivered_quantity` → ditambah saat setiap DeliveryNote approve
+- `delivered_quantity` → ditambah saat setiap DeliveryNote approve, dalam satuan baris SO (29 Desember 2026)
 - `billed_quantity` → ditambah saat setiap SalesInvoice approve
 - `undelivered_quantity` = quantity - delivered_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
@@ -95,7 +95,7 @@ Tombol **Sync Items** di halaman Show SO. Fungsi:
    - **Create N item baru** sesuai group:
      - qty = total dari source items di group itu
      - rate/tax/warehouse = dari group
-     - `delivered_quantity`, `billed_quantity` = sum dari `source_delivery_item_ids` / `source_invoice_item_ids` di group tersebut
+     - `delivered_quantity`, `billed_quantity` = sum dari `source_delivery_item_ids` / `source_invoice_item_ids` di group tersebut, dikonversi ke satuan baris SO
      - **`parent_item_id`** = id SO item lama (untuk audit trail)
 5. **InvoiceItems & DeliveryItems TIDAK diubah** — FK `sales_order_item_id` / referenceable tetap reference ke SO item lama (asli)
 6. Hitung ulang total amount SO
@@ -108,7 +108,7 @@ Tombol **Sync Items** di halaman Show SO. Fungsi:
 
 Tombol **Mark Done** di halaman Show SO. Fungsi:
 
-1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity`
+1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001)
 2. Jika ada mismatch → **ValidationException** (`mismatches`) daftar item yang tidak match:
    ```
    {item_name, delivered_qty, billed_qty}
@@ -198,3 +198,9 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 |---|---|---|---|---|
 | 32 | Urutan baris barang hasil geser disimpan. Berlaku untuk semua dokumen yang memakai tabel barang, termasuk pembelian. | Geser jalan di layar tetapi urutannya hilang | V-04 | Selesai 26 Desember 2026. Kolom `position` diisi server pada Sales Order, Internal Order, Quotation, Sales Invoice, Delivery Note, Purchase Request, Purchase Order, Purchase Receipt, Purchase Invoice, Stock Entry, Work Order, dan suku cadang servis aset. |
 | - | Sales Order sewa boleh ditagih berkali-kali per periode: `billed_quantity` tidak membatasi faktur sewa (lihat `asset-rental-migration` Requirement 4.3 dan 4.4). | Satu baris sewa ditagih per periode, bukan per kuantitas | laporan no. 24 | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- SAL-2: `delivered_quantity` baris Sales Order dan Internal Order disimpan dalam satuan baris pesanan. Kuantitas Delivery Note dikonversi (qty x faktor baris DN / faktor baris pesanan) saat approve, batal, retur, cek toleransi, dan sinkron SO. Stok dan reservasi tetap satuan stok.

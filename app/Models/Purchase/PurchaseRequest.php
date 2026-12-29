@@ -121,7 +121,7 @@ class PurchaseRequest extends Model {
         }
 
         return [
-            FormStatus::TO_ORDER->value => [$receivedQuantity >= $quantity ? FormStatus::COMPLETED : FormStatus::ORDERED],
+            FormStatus::TO_ORDER->value => [$receivedQuantity >= $quantity - 0.0001 ? FormStatus::COMPLETED : FormStatus::ORDERED],
         ];
     }
 

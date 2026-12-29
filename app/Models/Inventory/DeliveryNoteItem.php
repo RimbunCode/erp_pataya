@@ -139,4 +139,9 @@ class DeliveryNoteItem extends Model {
     public function returnAgainstItem() {
         return $this->belongsTo(DeliveryNoteItem::class, 'return_against_item_id');
     }
+
+    /** Kuantitas baris dalam satuan baris sumber (SO/IO), satuan `quantity` dan `delivered_quantity` sumbernya. */
+    public function quantityInSourceUnit(?Model $source): float {
+        return (float) $this->quantity * (float) ($this->conversion_factor ?: 1) / (float) ($source?->conversion_factor ?: 1);
+    }
 }

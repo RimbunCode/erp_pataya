@@ -338,4 +338,18 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         $this->expectException(ValidationException::class);
         (new DeliveryNoteService)->onApproved($dn->fresh());
     }
+
+    #[Test]
+    public function request_compares_the_tolerance_in_the_source_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => 0]);
+        // Pesanan 1 lusin, baris Delivery Note dalam pcs.
+        $variant = $this->makeItemVariantWithStock();
+        $ioItem  = $this->plainInternalOrderItem(1, 0, $variant);
+        $ioItem->update(['conversion_factor' => 12]);
+        $pcs = ItemUnit::where('item_units.item_id', $variant->item_id)->firstOrFail();
+        $row = fn (float $quantity): array => [...$this->row(InternalOrderItem::class, $ioItem->id, $quantity), 'unit' => ['id' => $pcs->id]];
+
+        $this->assertArrayNotHasKey('items.0.quantity', $this->validate([$row(12)])->errors()->toArray());
+        $this->assertArrayHasKey('items.0.quantity', $this->validate([$row(13)])->errors()->toArray());
+    }
 }

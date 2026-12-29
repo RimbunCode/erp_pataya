@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Inventory;
 
+use Illuminate\Support\Facades\Validator;
+use App\Models\Inventory\ItemUnit;
+use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Enums\FormStatus;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\FiscalPeriod;
@@ -89,6 +92,42 @@ class StockEntryCancelTest extends TestCase {
         $this->assertEqualsWithDelta(900 / 7, $this->layers($this->target->id)[0][0], 0.0001);
     }
 
+    public function test_issue_journal_uses_the_layers_taken_at_approval_not_the_draft_rate(): void {
+        // `basic_rate` draf 100; layer yang benar-benar keluar: 5 x 100 + 2 x 200 = 900.
+        $entry = $this->approved('item_issue');
+
+        $this->assertEqualsWithDelta(900.0, (float) $entry->items()->firstOrFail()->basic_amount, 1e-6);
+        $this->assertEqualsWithDelta(900.0, (float) DB::table('general_ledgers')->where('referenceable_id', $entry->id)->sum('debit'), 1e-6);
+    }
+
+    public function test_chained_transfers_in_one_entry_do_not_create_stock(): void {
+        // A ke B lalu B ke A: baris stok yang sama menjadi asal dan tujuan dalam satu dokumen.
+        Stock::create(['item_variant_id' => $this->fixture['variant']->id, 'warehouse_id' => $this->target->id, 'conversion_factor' => 1, 'item_unit_id' => $this->fixture['itemUnit']->id, 'quantity' => 2, 'stock_queue' => [['rate' => 100, 'quantity' => 2]]]);
+        $entry = StockEntry::create(['code' => 'SE-CHAIN', 'date' => now()->toDateString(), 'type' => 'item_transfer', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id]);
+        foreach ([[$this->fixture['warehouse']->id, $this->target->id, 3], [$this->target->id, $this->fixture['warehouse']->id, 2]] as [$source, $target, $quantity]) {
+            $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $this->fixture['itemUnit']->id, 'conversion_factor' => 1, 'quantity' => $quantity, 'source_warehouse_id' => $source, 'target_warehouse_id' => $target]);
+        }
+
+        app(StockEntryService::class)->onApproved($entry->fresh());
+
+        $this->assertSame(9.0, $this->stock($this->fixture['warehouse']->id)->quantity);
+        $this->assertSame(3.0, $this->stock($this->target->id)->quantity);
+    }
+
+    public function test_transfer_to_the_same_warehouse_is_rejected(): void {
+        $entry = StockEntry::create(['code' => 'SE-SAME', 'date' => now()->toDateString(), 'type' => 'item_transfer', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id]);
+        $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $this->fixture['itemUnit']->id, 'conversion_factor' => 1, 'quantity' => 5, 'source_warehouse_id' => $this->fixture['warehouse']->id, 'target_warehouse_id' => $this->fixture['warehouse']->id]);
+
+        try {
+            app(StockEntryService::class)->onApproved($entry->fresh());
+            $this->fail('Transfer ke gudang yang sama harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('items', $e->errors());
+        }
+
+        $this->assertSame(10.0, $this->stock($this->fixture['warehouse']->id)->quantity);
+    }
+
     public function test_cancelling_a_completed_entry_restores_quantities_and_fifo_layers(): void {
         foreach (['item_transfer', 'item_issue', 'item_consumption', 'item_receipt'] as $type) {
             $entry = $this->approved($type);
@@ -155,5 +194,28 @@ class StockEntryCancelTest extends TestCase {
 
         $this->assertSame(10.0, $this->stock($this->fixture['warehouse']->id)->quantity);
         $this->assertSame(1500.0, (float) array_sum(array_map(fn ($l) => $l[0] * $l[1], $this->layers($this->fixture['warehouse']->id))));
+    }
+
+    public function test_issue_in_a_bigger_unit_values_the_layers_taken_across_the_queue(): void {
+        $unit  = Unit::create(['code' => 'DZ-' . Str::random(4), 'name' => 'Lusin']);
+        $dozen = ItemUnit::create(['item_id' => $this->fixture['variant']->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 6]);
+        $entry = StockEntry::create(['code' => 'SE-DZ', 'date' => now()->toDateString(), 'type' => 'item_issue', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id, 'difference_account_id' => $this->difference->id]);
+        $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $dozen->id, 'conversion_factor' => 6, 'quantity' => 1, 'source_warehouse_id' => $this->fixture['warehouse']->id]);
+
+        app(StockEntryService::class)->onApproved($entry->fresh());
+
+        // 6 satuan dasar: 5 x 100 + 1 x 200 = 700.
+        $this->assertEqualsWithDelta(700.0, (float) $entry->items()->firstOrFail()->basic_amount, 1e-6);
+        $this->assertEqualsWithDelta(700.0, (float) DB::table('general_ledgers')->where('referenceable_id', $entry->id)->sum('debit'), 1e-6);
+        $this->assertEqualsWithDelta(-700.0, (float) StockLedgerEntry::query()->where('referenceable_id', $entry->id)->sum('change_in_stock_value'), 1e-6);
+    }
+
+    public function test_request_rejects_the_same_warehouse_only_for_transfers(): void {
+        foreach (['item_transfer' => true, 'item_issue' => false] as $type => $rejected) {
+            $data = ['type' => $type, 'items' => [['source_warehouse' => ['id' => $this->target->id], 'target_warehouse' => ['id' => $this->target->id]]]];
+            $errors = Validator::make($data, StockEntryRequest::create('/', 'POST', $data)->rules())->errors();
+
+            $this->assertSame($rejected, $errors->has('items.0.target_warehouse.id'), $type);
+        }
     }
 }

@@ -9,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
@@ -171,7 +172,9 @@ class DeliveryNoteRequest extends BaseFormRequest {
             return;
         }
 
-        $calculator = app(ToleranceCalculator::class);
+        $calculator  = app(ToleranceCalculator::class);
+        $unitFactors = ItemUnit::whereIn('item_units.id', collect($rows)->pluck('unit.id')->filter()->unique()->values())
+            ->pluck('item_units.conversion_factor', 'item_units.id');
         foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
             $groups = collect($rows)
                 ->filter(fn (array $row): bool => ($row['referenceable_type'] ?? null) === $sourceClass && filled($row['referenceable_id'] ?? null))
@@ -183,7 +186,11 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $sourceItems = $sourceClass::whereIn('id', $groups->keys())->get()->keyBy('id');
             foreach ($groups as $sourceId => $sourceRows) {
                 $source = $sourceItems->get($sourceId);
-                if (! $source || ! $calculator->exceeds((float) $sourceRows->sum('quantity'), (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+                // Kuantitas dibandingkan dalam satuan baris sumber.
+                $requested = $sourceRows->sum(fn (array $row): float => (float) ($row['quantity'] ?? 0)
+                    * (float) ($unitFactors[data_get($row, 'unit.id')] ?? $source?->conversion_factor ?: 1)
+                    / (float) ($source?->conversion_factor ?: 1));
+                if (! $source || ! $calculator->exceeds((float) $requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
                     continue;
                 }
 

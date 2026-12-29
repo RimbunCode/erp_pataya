@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inventory;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class StockEntryRequest extends BaseFormRequest {
     /**
@@ -37,7 +38,7 @@ class StockEntryRequest extends BaseFormRequest {
             'items.*.unit.*'              => ['nullable'],
             'items.*.source_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_issue,item_consumption', new ExistsExcludingTrashed('warehouses')],
             'items.*.source_warehouse.*'  => ['nullable'],
-            'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new ExistsExcludingTrashed('warehouses')],
+            'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new ExistsExcludingTrashed('warehouses'), Rule::when($this->input('type') === 'item_transfer', 'different:items.*.source_warehouse.id')],
             'items.*.target_warehouse.*'  => ['nullable'],
             'items.*.basic_rate'          => ['nullable', 'required_if:type,item_receipt', 'numeric', 'min:0', InputBounds::MONEY],
             'items.*.conversion_factor'   => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],
@@ -46,5 +47,10 @@ class StockEntryRequest extends BaseFormRequest {
             'additional_costs.*.purpose'  => ['required', 'string'],
             'additional_costs.*.amount'   => ['required', 'numeric', 'min:0', InputBounds::MONEY],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array {
+        return ['items.*.target_warehouse.id.different' => __('inventory/stockEntry.same_warehouse')];
     }
 }

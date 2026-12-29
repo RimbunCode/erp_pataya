@@ -526,8 +526,12 @@ class PurchaseOrderService implements SubmitableService {
         $items         = $purchaseOrder->items()->select('quantity', 'received_quantity')->get();
         $totalQty      = $items->sum('quantity');
         $totalReceived = $items->sum('received_quantity');
+        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
+        if (abs($totalReceived - $totalQty) < 0.0001) {
+            $totalReceived = $totalQty;
+        }
 
-        if ($totalReceived == 0) {
+        if ($totalReceived < 0.0001) {
             $newStatus      = FormStatus::TO_RECEIVE;
             $removeStatuses = [FormStatus::RECEIVED, FormStatus::PARTIALLY_RECEIVED, FormStatus::OVER_RECEIVED];
         } elseif ($totalReceived > $totalQty) {
@@ -562,6 +566,11 @@ class PurchaseOrderService implements SubmitableService {
         foreach ($purchaseOrder->paymentSchedules()->get() as $schedule) {
             $schedule->update(['payment_amount' => $purchaseOrder->amount * ($schedule->invoice_portion / 100)]);
         }
+    }
+
+    /** Kuantitas baris faktur atau penerimaan dalam satuan PO Item. */
+    private function inOrderUnit(Model $row, PurchaseOrderItem $poItem): float {
+        return (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($poItem->conversion_factor ?: 1);
     }
 
     public function syncItems(PurchaseOrder $purchaseOrder): array {
@@ -611,7 +620,7 @@ class PurchaseOrderService implements SubmitableService {
                         'source_invoice_item_ids' => [],
                         'source_receipt_item_ids' => [],
                     ]);
-                    $existing['qty'] += $ii->quantity;
+                    $existing['qty'] += $this->inOrderUnit($ii, $poItem);
                     $existing['source_invoice_item_ids'][] = $ii->id;
                     $groups->put($key, $existing);
                 }
@@ -637,7 +646,7 @@ class PurchaseOrderService implements SubmitableService {
                             'source_invoice_item_ids' => [],
                             'source_receipt_item_ids' => [],
                         ]);
-                        $existing['qty'] += $ri->quantity;
+                        $existing['qty'] += $this->inOrderUnit($ri, $poItem);
                         $existing['source_receipt_item_ids'][] = $ri->id;
                         $groups->put($key, $existing);
                     }
@@ -684,9 +693,9 @@ class PurchaseOrderService implements SubmitableService {
 
                         // Hitung qty proporsional dari source IDs group (FK tidak diubah)
                         $newReceived = empty($g['source_receipt_item_ids']) ? 0
-                            : PurchaseReceiptItem::whereIn('id', $g['source_receipt_item_ids'])->sum('quantity');
+                            : $recItems->whereIn('id', $g['source_receipt_item_ids'])->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
                         $newBilled = empty($g['source_invoice_item_ids']) ? 0
-                            : PurchaseInvoiceItem::whereIn('id', $g['source_invoice_item_ids'])->sum('quantity');
+                            : $invItems->whereIn('id', $g['source_invoice_item_ids'])->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
                         $newItem->update([
                             'received_quantity' => $newReceived,
                             'billed_quantity'   => $newBilled,
@@ -759,13 +768,15 @@ class PurchaseOrderService implements SubmitableService {
             foreach ($purchaseOrder->items as $poItem) {
                 $receivedQty = PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
                     ->where('purchase_order_item_id', $poItem->id)
-                    ->sum('quantity');
+                    ->get()
+                    ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
                 $billedQty = PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
                     ->where('purchase_order_item_id', $poItem->id)
-                    ->sum('quantity');
+                    ->get()
+                    ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
-                if ((float) $receivedQty !== (float) $billedQty) {
+                if (abs($receivedQty - $billedQty) >= 0.0001) {
                     $mismatches[] = [
                         'item_name'    => $poItem->item_name,
                         'received_qty' => $receivedQty,

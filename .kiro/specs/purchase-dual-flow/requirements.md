@@ -78,7 +78,7 @@ Allokasi ke invoice tertua dulu (FIFO by date).
 ### FR4: Tracking Quantity
 
 PurchaseOrderItem memiliki field yang diupdate otomatis:
-- `received_quantity` → ditambah saat setiap Receipt approve
+- `received_quantity` → ditambah saat setiap Receipt approve, dalam satuan baris PO (29 Desember 2026)
 - `billed_quantity` → ditambah saat setiap Invoice approve
 - `unreceived_quantity` = quantity - received_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
@@ -99,7 +99,7 @@ Tombol **Sync** di halaman Show PO. Fungsi:
    - **Create N item baru** sesuai group:
      - qty = total dari source items di group itu (proporsional per group)
      - rate/tax/warehouse = dari group
-     - `received_quantity`, `billed_quantity` = sum dari `source_receipt_item_ids` / `source_invoice_item_ids` di group tersebut
+     - `received_quantity`, `billed_quantity` = sum dari `source_receipt_item_ids` / `source_invoice_item_ids` di group tersebut, dikonversi ke satuan baris PO
      - **`parent_item_id`** = id PO item lama (untuk audit trail)
 5. **InvoiceItems & ReceiptItems TIDAK diubah** — FK `purchase_order_item_id` tetap reference ke PO item lama (asli)
 6. Hitung ulang total amount PO
@@ -112,7 +112,7 @@ Tombol **Sync** di halaman Show PO. Fungsi:
 
 Tombol **Mark Done** di halaman Show PO. Fungsi:
 
-1. **Validasi**: untuk setiap PO item, `received_quantity == billed_quantity`
+1. **Validasi**: untuk setiap PO item, `received_quantity == billed_quantity` (keduanya dalam satuan baris PO, toleransi 0,0001)
 2. Jika ada mismatch → **toast warning** daftar item yang tidak match:
    ```
    {item_name, received_qty, billed_qty}
@@ -210,3 +210,12 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 |---|---|---|---|---|
 | 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
 | I-8 | Kelebihan terima dinilai harga PO bersih (sesudah `discount_amount` baris PO), per satuan stok, sama dengan cara faktur menilai stok. Mempertegas keputusan 30. | Harga kotor membuat stok bernilai lebih tinggi daripada yang akan ditagih | temuan review | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- PUR-1: `received_quantity` baris PO disimpan dalam satuan baris PO, sama dengan `quantity` (2 lusin diterima = 2, bukan 24). Stok, kartu stok, dan `incomings` tetap satuan stok. Status terima memakai toleransi 0,0001. Sinkron PO, Mark Done, dan `received_quantity` Purchase Request mengonversi satuan yang sama. PO lama bersatuan bukan dasar masih menyimpan angka satuan stok.
+- W11B-3: Purchase Invoice hanya menilai kartu stok milik baris receipt dari PO Item yang ditagih (`receipt_item_id` pada snapshot antrean), bukan semua baris dengan barang yang sama.
+- PUR-21: penerimaan susulan hanya dinilai dari faktur yang tidak dibatalkan dan bukan retur. Bila tidak ada faktur seperti itu, penerimaan mengikuti ALUR-1 walau `billed_quantity` masih lebih dari 0.
+- PUR-22: retur Purchase Receipt hanya menjurnal nilai layer yang sudah dibukukan (`is_valuated`). Retur sebelum ditagih tidak berjurnal. Faktur sesudahnya tidak menilai kuantitas yang sudah diretur; selisihnya tetap di akun SRNB sampai ada retur faktur.

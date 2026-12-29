@@ -45,7 +45,7 @@ use Tests\TestCase;
 /**
  * Spec module-defaults-and-controls, Requirement 7.1/7.4: toleransi penerimaan berlebih per PO Item
  * dijumlahkan lintas baris normal dan baris pengganti dalam satu dokumen, dan dibandingkan dalam
- * satu satuan (received_quantity disimpan dalam satuan stok). Simpan (request) dan approve (service).
+ * satu satuan (satuan PO Item, sama dengan `received_quantity`). Simpan (request) dan approve (service).
  */
 class PurchaseReceiptToleranceGuardTest extends TestCase {
     use RefreshDatabase;
@@ -130,11 +130,11 @@ class PurchaseReceiptToleranceGuardTest extends TestCase {
         return [$variant, $itemUnit];
     }
 
-    /** PO Item X dalam satuan box (cf 12): 10 box, sudah diterima 5 box = 60 satuan stok. */
-    private function useBoxPurchaseOrderItem(float $quantity = 10, float $receivedInStockUnits = 60): void {
+    /** PO Item X dalam satuan box (cf 12): 10 box, sudah diterima 5 box (= 60 satuan stok). */
+    private function useBoxPurchaseOrderItem(float $quantity = 10, float $received = 5): void {
         $this->xItem->update([
             'quantity'          => $quantity,
-            'received_quantity' => $receivedInStockUnits,
+            'received_quantity' => $received,
             'item_unit_id'      => $this->boxUnit->id,
             'conversion_factor' => 12,
         ]);
@@ -326,10 +326,10 @@ class PurchaseReceiptToleranceGuardTest extends TestCase {
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('items', $exception->errors());
         }
-        $this->assertEquals(60, $this->xItem->fresh()->received_quantity);
+        $this->assertEquals(5, $this->xItem->fresh()->received_quantity);
 
         $fits = $this->receiptWith([$this->normalReceiptRow(5, $this->boxUnit, 12)]);
         $this->service->onApproved($fits);
-        $this->assertEquals(120, $this->xItem->fresh()->received_quantity, 'received_quantity tetap dalam satuan stok (perilaku yang ada).');
+        $this->assertEquals(10, $this->xItem->fresh()->received_quantity, 'received_quantity disimpan dalam satuan PO Item.');
     }
 }

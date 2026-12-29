@@ -160,7 +160,7 @@ class PurchaseReceiptRetryGlValueTest extends TestCase {
             'expanse_head_account_id' => $expense->id,
             'created_by_id'           => $this->user->id,
         ]));
-        $invoice->forceFill(['submitted_at' => now()])->save();
+        $invoice->forceFill(['submitted_at' => now(), 'status' => [FormStatus::UNPAID]])->save();
         ModelConnection::create([
             'model_type'     => PurchaseOrder::class,
             'model_id'       => $this->po->id,

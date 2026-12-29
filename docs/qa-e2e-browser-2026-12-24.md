@@ -204,13 +204,19 @@ PUR-3, SAL-6, STK-2, W5B-11. Heuristik Data.
 
 ### D. Barang bersatuan selain satuan dasar dihitung salah
 
+Status 29 Desember 2026: diperbaiki (PUR-1, PUR-2, SAL-2, W11B-3). Test belum dijalankan.
+
 PUR-1, PUR-2. PO 2 lusin diterima sebagai 24 dibanding qty 2, sehingga PO menjadi "Over Received" dan stok dinilai 12 kali lipat. Sesudah faktur, hanya 2 dari 24 pcs yang dinilai. Penyebab: `updatePurchaseOrderReceiveStatus` dan penilaian stok menjumlah qty dengan satuan berbeda. SAL-2 (severity 3) adalah kasus serupa di sisi penjualan. W11B-3 (severity 3) ada di fungsi yang sama: faktur mencari penerimaan menurut barang, bukan menurut baris, jadi perbaiki sekaligus.
 
 ### E. FIFO rusak bila pengeluaran memakan lebih dari satu layer
 
+Status 29 Desember 2026: sudah beres sebelumnya (STK-1).
+
 STK-1. `StockEntryService.php:494-505` mengurangi seluruh qty dari satu layer. Antrean stok dan nilai ledger menjadi salah.
 
 ### F. Nilai jurnal berbeda dari nilai stok
+
+Status 29 Desember 2026: diperbaiki (STK-3, PUR-21, PUR-22). Test belum dijalankan.
 
 STK-3, PUR-21, PUR-22.
 
@@ -281,6 +287,8 @@ W5B-30, W5B-32.
 W5D-4. Rincian disamarkan.
 
 ### T. Transfer ke gudang yang sama menambah stok
+
+Status 29 Desember 2026: diperbaiki (W10A-1, STK-5). Test belum dijalankan.
 
 W10A-1, STK-5. Heuristik H5, Data. Stock Entry transfer 5 pcs dengan gudang sumber sama dengan gudang tujuan menaikkan stok 5 pcs, dan bisa diulang tanpa batas. Kartu stok mencatat -5 dan +5, jadi kartu dan stok tidak lagi sama. Form sudah menyaring pilihan ini, tetapi server tidak (`StockEntryRequest.php:38-41`). Penyebab: stok sumber dan tujuan dimuat sebagai dua objek untuk baris yang sama, lalu yang kedua menimpa yang pertama. Saran: tolak di server bila keduanya sama.
 

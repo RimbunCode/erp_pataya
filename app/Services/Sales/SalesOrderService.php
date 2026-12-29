@@ -354,9 +354,13 @@ class SalesOrderService implements SubmitableService {
         $totalQty       = $salesOrder->items->sum('quantity');
         $totalDelivered = $salesOrder->items->sum('delivered_quantity');
         $totalBilled    = $salesOrder->items->sum('billed_quantity');
+        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
+        if (abs($totalDelivered - $totalQty) < 0.0001) {
+            $totalDelivered = $totalQty;
+        }
 
         $deliverStatus = FormStatus::TO_DELIVER;
-        if ($totalDelivered > 0) {
+        if ($totalDelivered >= 0.0001) {
             if ($totalDelivered > $totalQty) {
                 $deliverStatus = FormStatus::OVER_DELIVERED;
             } elseif ($totalDelivered < $totalQty) {
@@ -449,7 +453,7 @@ class SalesOrderService implements SubmitableService {
                         'source_invoice_item_ids'  => [],
                         'source_delivery_item_ids' => [],
                     ]);
-                    $existing['qty'] += $ii->quantity;
+                    $existing['qty'] += $ii->quantity * ($ii->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1);
                     $existing['source_invoice_item_ids'][] = $ii->id;
                     $groups->put($key, $existing);
                 }
@@ -468,7 +472,7 @@ class SalesOrderService implements SubmitableService {
                         'source_invoice_item_ids'  => [],
                         'source_delivery_item_ids' => [],
                     ]);
-                    $existing['qty'] += $di->quantity;
+                    $existing['qty'] += $di->quantityInSourceUnit($soItem);
                     $existing['source_delivery_item_ids'][] = $di->id;
                     $groups->put($key, $existing);
                 }
@@ -515,9 +519,9 @@ class SalesOrderService implements SubmitableService {
                         $changedItemIds[] = (string) $newItem->id;
 
                         $newDelivered = empty($g['source_delivery_item_ids']) ? 0
-                            : DeliveryNoteItem::whereIn('id', $g['source_delivery_item_ids'])->sum('quantity');
+                            : $delItems->whereIn('id', $g['source_delivery_item_ids'])->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
                         $newBilled = empty($g['source_invoice_item_ids']) ? 0
-                            : SalesInvoiceItem::whereIn('id', $g['source_invoice_item_ids'])->sum('quantity');
+                            : $invItems->whereIn('id', $g['source_invoice_item_ids'])->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
                         $newItem->update([
                             'delivered_quantity' => $newDelivered,
                             'billed_quantity'    => $newBilled,
@@ -582,13 +586,15 @@ class SalesOrderService implements SubmitableService {
                 $deliveredQty = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
                     ->where('referenceable_type', SalesOrderItem::class)
                     ->where('referenceable_id', $soItem->id)
-                    ->sum('quantity');
+                    ->get()
+                    ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
 
                 $billedQty = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
                     ->where('sales_order_item_id', $soItem->id)
-                    ->sum('quantity');
+                    ->get()
+                    ->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
 
-                if ((float) $deliveredQty !== (float) $billedQty) {
+                if (abs($deliveredQty - $billedQty) >= 0.0001) {
                     // sales_order_items TIDAK punya kolom snapshot `item_name` (beda dgn
                     // purchase_order_items->item_name) -- pakai pola $itemLabel spt
                     // SalesOrderService::submit() di atas, bukan $soItem->item?->name yg

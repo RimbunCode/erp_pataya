@@ -277,7 +277,7 @@ class ForeignPurchaseStockBaseValuationTest extends TestCase {
         $original = $receipt->items()->firstOrFail();
         $return   = $this->approveReceipt(1, ['return_against_item_id' => $original->id], $receipt);
 
-        $this->assertSame(['1300' => [0.0, 1500000.0], '2100' => [1500000.0, 0.0]], $this->linesOf($this->journalSignature($return), 'default'), 'retur sebelum tagihan dalam nilai dasar');
+        $this->assertSame([], $this->journalSignature($return), 'penerimaan belum ditagih tidak berjurnal, jadi returnya juga tidak');
     }
 
     public function test_receipt_return_after_foreign_billing_credits_stock_at_the_base_rate(): void {

@@ -156,7 +156,7 @@ Setiap entry di `stock_queue` (JSON di tabel `stocks`) kini menyimpan metadata t
 **PurchaseOrderItem** (existing):
 
 - `quantity` — qty PO asli
-- `received_quantity` — sum dari semua receipt items
+- `received_quantity` — sum dari semua receipt items, dalam satuan baris PO
 - `billed_quantity` — sum dari semua invoice items
 - `unreceived_quantity` = quantity - received_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
@@ -363,7 +363,8 @@ public function onApproved(PurchaseReceipt $purchaseReceipt): void
             if (!$poItem) continue;
 
             $qty = $item->quantity * $item->conversion_factor;
-            $isAlreadyBilled = $poItem->billed_quantity > 0;
+            // Faktur disetujui, belum batal, bukan retur (29 Desember 2026); `billed_quantity` saja tidak cukup.
+            $isAlreadyBilled = $invoiceItems->isNotEmpty();
 
             if ($isAlreadyBilled && !$isReturn) {
                 // === ALUR-2: Invoice sudah approve duluan ===
@@ -413,7 +414,7 @@ public function onApproved(PurchaseReceipt $purchaseReceipt): void
             }
 
             // Update received_qty di PO item (selalu, untuk kedua alur)
-            $poItem->increment('received_quantity', $item->quantity);
+            $poItem->increment('received_quantity', $quantityInPoUnit);
         }
 
         if ($totalRates > 0) {

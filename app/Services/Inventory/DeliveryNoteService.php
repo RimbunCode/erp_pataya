@@ -244,7 +244,7 @@ class DeliveryNoteService implements SubmitableService {
             foreach ($sourceRows as $group) {
                 $sourceClass = $group->first()->referenceable::class;
                 $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
-                $requested   = (float) $group->sum('quantity');
+                $requested   = (float) $group->sum(fn (DeliveryNoteItem $item): float => $item->quantityInSourceUnit($source));
                 if (! $source || ! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $deliveryTolerance)) {
                     continue;
                 }
@@ -332,7 +332,7 @@ class DeliveryNoteService implements SubmitableService {
             // menyentuh logic Stock/StockLedgerEntry apapun, di-skip total dari loop lama.
             if ($item->asset_id) {
                 if (! $isFree) {
-                    $item->referenceable->increment('delivered_quantity', $item->quantity);
+                    $item->referenceable->increment('delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
 
                 // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
@@ -359,7 +359,7 @@ class DeliveryNoteService implements SubmitableService {
             // InternalOrderItem — baris jasa dari InternalOrder juga harus skip.
             if (($item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
                 && $item->referenceable->referenceable_type === AssetService::class) {
-                $item->referenceable->increment('delivered_quantity', $item->quantity);
+                $item->referenceable->increment('delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
 
                 continue;
             }
@@ -369,9 +369,9 @@ class DeliveryNoteService implements SubmitableService {
             // sekarang murni ditentukan Item.is_fixed_asset (branch di atas).
             if (! $isFree) {
                 if ($returnAgainst) {
-                    $item->referenceable->decrement('delivered_quantity', $item->quantity);
+                    $item->referenceable->decrement('delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 } else {
-                    $item->referenceable->increment('delivered_quantity', $item->quantity);
+                    $item->referenceable->increment('delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
             }
 
@@ -389,7 +389,7 @@ class DeliveryNoteService implements SubmitableService {
 
             if (! $item->item->is_stock_item) {
                 if ($returnAgainst) {
-                    $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, null, 0.0, $originQuantity, $isFree ? 0.0 : (float) $item->quantity);
+                    $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, null, 0.0, $originQuantity, $isFree ? 0.0 : $item->quantityInSourceUnit($item->referenceable));
                 }
 
                 continue;
@@ -445,7 +445,7 @@ class DeliveryNoteService implements SubmitableService {
                     'referenceable_id'           => $deliveryNote->id,
                     'transaction_date'           => $deliveryNote->delivery_date,
                 ]);
-                $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $isFree ? 0.0 : (float) $item->quantity, $layers);
+                $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $isFree ? 0.0 : $item->quantityInSourceUnit($item->referenceable), $layers);
             } else {
                 // FIFO melintasi batas layer: pengambilan melebihi satu layer dilanjutkan ke layer berikutnya.
                 [$remainingQueue, $picked] = StockQueue::pick($queue, (float) $quantity, (float) $rentedQuantity);

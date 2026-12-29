@@ -236,7 +236,9 @@ class PurchaseRequestService implements SubmitableService {
         foreach ($prItemIds as $prItemId) {
             $receivedQuantity = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
                 ->where('referenceable_id', $prItemId)
-                ->sum('received_quantity');
+                ->get(['received_quantity', 'conversion_factor'])
+                ->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity * (float) ($item->conversion_factor ?: 1))
+                / (float) (PurchaseRequestItem::whereKey($prItemId)->value('conversion_factor') ?: 1);
 
             PurchaseRequestItem::where('id', $prItemId)->update([
                 'received_quantity' => $receivedQuantity,
