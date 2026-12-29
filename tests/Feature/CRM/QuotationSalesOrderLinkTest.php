@@ -125,8 +125,11 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
     }
 
     public function test_a_source_id_without_its_type_is_rejected(): void {
+        // Dibuat lebih dulu: `storeQuotation()` mengirim permintaan dengan sesi tanpa izin Sales Order.
+        $quotation = $this->quotation(FormStatus::SUBMITTED);
+
         $this->actingAs($this->user)->withSession($this->bothPermissions())
-            ->postJson(route('salesOrders.store'), ['referenceable_type' => null] + $this->salesOrderPayload(Quotation::class, $this->quotation(FormStatus::SUBMITTED)->id))
+            ->postJson(route('salesOrders.store'), ['referenceable_type' => null] + $this->salesOrderPayload(Quotation::class, $quotation->id))
             ->assertStatus(422)
             ->assertJsonValidationErrors('referenceable_type');
     }
