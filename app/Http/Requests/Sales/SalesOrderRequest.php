@@ -42,13 +42,8 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
-<<<<<<< Updated upstream
-            'date' => ['required', 'date', ...InputBounds::DATE],
-            // Sumber header; hanya Quotation yang disimpan (`SalesOrderController`).
-=======
             'date'           => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
->>>>>>> Stashed changes
             'referenceable_type' => ['nullable', 'string'],
             'referenceable_id'   => ['nullable', 'string'],
             'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
