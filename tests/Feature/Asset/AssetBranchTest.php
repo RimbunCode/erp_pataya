@@ -38,6 +38,7 @@ use App\Models\Core\PrintTemplate;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use App\Services\Asset\AssetServiceService;
 use Illuminate\Validation\ValidationException;
+use App\Services\Asset\MovedAssetNames;
 use Tests\TestCase;
 
 /** Cabang aset = cabang lokasi asetnya (keputusan pemilik produk 29 Desember 2026). */
@@ -257,6 +258,34 @@ class AssetBranchTest extends TestCase {
 
         $this->assertStringContainsString("[{$mine->asset_name}|{$this->here->id}]", $html);
         $this->assertStringContainsString("[{$moved->asset_name}|]", $html);
+    }
+
+    /** Job antrean: tanpa pengguna login, patokannya cabang dokumen. */
+    public function test_queued_pdf_shows_only_code_and_name_of_assets_outside_the_document_branch(): void {
+        $mine  = $this->asset($this->here);
+        $moved = $this->asset($this->here);
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->own->id]);
+        foreach ([$mine, $moved] as $asset) {
+            $order->items()->create(['asset_id' => $asset->id, 'quantity' => 1, 'price' => 1]);
+        }
+        $task    = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => AssetMaintenance::factory()->create(['asset_id' => $moved->id])->id]);
+        $service = AssetServiceDocument::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id]);
+        $moved->update(['asset_location_id' => $this->there->id]);
+        DB::table('asset_services')->where('id', $service->id)->update(['branch_id' => $this->own->id]);
+        $this->assertGuest();
+        $template                 = new PrintTemplate(['model' => SalesOrder::class, 'html' => '{{#each doc.items}}[{{this.asset.asset_name}}|{{this.asset.asset_location_id}}]{{/each}}']);
+        $template->used_relations = ['items', 'items.asset'];
+
+        $html = app(PrintTemplateRenderService::class)->renderDocument($order->fresh(), $template);
+
+        $this->assertStringContainsString("[{$mine->asset_name}|{$this->here->id}]", $html);
+        $this->assertStringContainsString("[{$moved->asset_name}|]", $html);
+
+        $planned = AssetServiceDocument::withoutGlobalScope('branch')->findOrFail($service->id);
+        $planned->load('assetMaintenanceTask.assetMaintenance.asset');
+        MovedAssetNames::apply($planned);
+        $shown = $planned->assetMaintenanceTask->assetMaintenance->asset;
+        $this->assertSame([$moved->code, $moved->asset_name, null], [$shown->code, $shown->asset_name, $shown->asset_location_id]);
     }
 
     public function test_repair_uses_the_asset_branch_even_without_a_location(): void {

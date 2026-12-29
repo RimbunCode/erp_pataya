@@ -42,7 +42,7 @@ class AssetValueAdjustmentController extends Controller {
             $id    = $request->query('book_value_asset');
             $asset = \is_string($id) ? Asset::find($id) : null;
             $user  = $request->user();
-            if ($asset === null || ! (BranchAccess::isMainBranchUser($user) || BranchAccess::owns($user, $asset->branch()?->id))) {
+            if ($asset === null || ! (BranchAccess::isMainBranchUser($user) || BranchAccess::owns($user, $asset->branch_id))) {
                 return null;
             }
 
