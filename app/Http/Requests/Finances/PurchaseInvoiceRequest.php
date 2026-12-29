@@ -278,6 +278,8 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 ];
             }
         }
+        $lineFactors = ItemUnit::whereIn('item_units.id', collect($rows)->pluck('unit.id')->filter()->unique()->values())
+            ->pluck('item_units.conversion_factor', 'item_units.id');
         $billedValues = $resolver->billedValues(PurchaseInvoiceItem::class, 'purchaseInvoice', 'purchase_order_item_id', $sourceInfo);
 
         foreach ($poRows as $sourceId => $invoiceRows) {
@@ -287,7 +289,9 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             }
 
             $inSourceCurrency   = $sourceInfo[$sourceId]['in_source_currency'];
-            $requestedQuantity  = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']);
+            // Kuantitas dibandingkan dalam satuan baris PO, satuan `billed_quantity`.
+            $requestedQuantity  = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']
+                * (float) ($lineFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
             $requestedValue     = (float) $invoiceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
             $sourceExchangeRate = $inSourceCurrency ? 1.0 : $sourceInfo[$sourceId]['exchange_rate'];
             $sourceValue        = ((float) $source->basic_amount - (float) $source->discount_amount) * $sourceExchangeRate;

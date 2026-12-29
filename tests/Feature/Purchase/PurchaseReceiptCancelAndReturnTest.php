@@ -142,7 +142,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         return $receipt->fresh();
     }
 
-    private function approveInvoice(float $quantity = 4, bool $approve = true): PurchaseInvoice {
+    private function approveInvoice(float $quantity = 4, bool $approve = true, float $rate = 1000, array $itemAttributes = []): PurchaseInvoice {
         $invoice = PurchaseInvoice::create([
             'date'                    => now(),
             'expanse_head_account_id' => $this->srnb->id,
@@ -163,9 +163,10 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
             'purchase_order_item_id' => $this->poItem->id,
             'item_id'                => $this->variant->id,
             'quantity'               => $quantity,
-            'rate'                   => 1000,
+            'rate'                   => $rate,
             'tax_rate'               => 0,
             'discount_amount'        => 0,
+            ...$itemAttributes,
         ]);
         if ($approve) {
             app(PurchaseInvoiceService::class)->onApproved($invoice);
@@ -562,5 +563,38 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
         $this->assertFalse($this->stock()->stock_queue[0]['is_valuated']);
         $this->assertTrue(Stock::query()->where('warehouse_id', $other->id)->firstOrFail()->stock_queue[0]['is_valuated']);
+    }
+
+    #[Test]
+    public function billed_quantity_is_kept_in_the_order_unit(): void {
+        // PO 2 lusin; faktur dalam lusin dan dalam pcs sama-sama tercatat dalam lusin.
+        $this->poItem->update(['quantity' => 2, 'conversion_factor' => 12]);
+        $this->approveReceipt(2, ['conversion_factor' => 12]);
+
+        $this->approveInvoice(1, true, 1000, ['conversion_factor' => 12]);
+        $this->assertEqualsWithDelta(1.0, (float) $this->poItem->fresh()->billed_quantity, 0.0001);
+
+        $this->approveInvoice(12, true, 1000 / 12, ['conversion_factor' => 1]);
+        $this->assertEqualsWithDelta(2.0, (float) $this->poItem->fresh()->billed_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancelling_an_invoice_returns_the_remaining_stock_to_the_receipt_price(): void {
+        $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(4, true, 1500);
+        // 1 unit sudah keluar sesudah dinilai.
+        $queue                = $this->stock()->stock_queue;
+        $queue[0]['quantity'] = 3;
+        $this->stock()->update(['quantity' => 3, 'stock_queue' => $queue]);
+
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+
+        $layer = $this->stock()->stock_queue[0];
+        $this->assertEqualsWithDelta(1000.0, (float) $layer['rate'], 1e-6);
+        $this->assertFalse($layer['is_valuated']);
+        $this->assertEqualsWithDelta(3.0, (float) $layer['quantity'], 1e-6);
+        $sle = StockLedgerEntry::query()->where('item_id', $this->variant->id)->firstOrFail();
+        $this->assertFalse((bool) $sle->is_valuated);
+        $this->assertEqualsWithDelta(0.0, (float) $sle->change_in_stock_value, 1e-6);
     }
 }

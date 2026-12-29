@@ -50,6 +50,7 @@ use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Inventory\Fifo\StockQueue;
+use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
@@ -485,6 +486,8 @@ class PurchaseInvoiceService implements SubmitableService {
 
                 $poItem = $item->purchaseOrderItem;
                 $qty    = $item->quantity;
+                // `billed_quantity` baris PO bersatuan baris PO, sama dengan qty terima (keputusan 29 Desember 2026).
+                $orderQty = $poItem ? $qty * (float) ($item->conversion_factor ?: 1) / (float) ($poItem->conversion_factor ?: 1) : 0.0;
                 // Nilai persediaan memakai rate bersih setelah diskon baris (keputusan 22 November 2026, Req 14.3), dalam
                 // mata uang DASAR: faktur valas dikalikan kurs faktur (keputusan pemilik produk 13 Desember 2026).
                 $rate = $item->baseNetRate($purchaseInvoice);
@@ -494,16 +497,17 @@ class PurchaseInvoiceService implements SubmitableService {
                 if ($returnAgainst) {
                     // Jejak penerapan tagihan untuk pembatalan retur (B-2): jalur dan selisih yang benar-benar diterapkan.
                     $applications[] = $poItem
-                        ? [$item->id, 'order_item', $poItem->id, (float) $qty, (float) $qty]
+                        ? [$item->id, 'order_item', $poItem->id, (float) $orderQty, (float) $orderQty]
                         : $this->reverseReceiptBilling($item, (float) $qty);
                 }
 
                 if ($poItem) {
                     event(new PurchaseOrderItemBillingChanged(
                         $poItem,
-                        $qty,
+                        $orderQty,
                         $returnAgainst ? 'decrement' : 'increment',
                         $returnAgainst ? $item->returnAgainstItem : null,
+                        (float) $qty,
                     ));
                 } elseif ($returnAgainst && $item->returnAgainstItem) {
                     // Retur baris off-PO: tak ada PO Item, tapi jumlah retur baris asal tetap dicatat.
@@ -672,7 +676,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 continue;
             }
 
-            $requestedQuantity  = (float) $invoiceItems->sum('quantity');
+            $requestedQuantity  = (float) $invoiceItems->sum(fn ($item) => $item->quantity * ($item->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
             $inSourceCurrency   = $sourceInfo[$sourceId]['in_source_currency'];
             $requestedValue     = (float) $invoiceItems->sum(fn ($item) => ($item->basic_amount - $item->discount_amount) * ($inSourceCurrency ? 1 : (float) ($purchaseInvoice->exchange_rate ?: 1)));
             $sourceExchangeRate = $inSourceCurrency ? 1.0 : $sourceInfo[$sourceId]['exchange_rate'];
@@ -983,6 +987,10 @@ class PurchaseInvoiceService implements SubmitableService {
                 }
             }
 
+            // Jejak untuk pembatalan faktur: kartu stok mana yang dinilai, pada harga berapa.
+            $valued = $newSle ?? $sle;
+            app(StockReturnApplications::class)->record($purchaseInvoice, $valued->id, null, $stock?->id, (float) $allocateQty, 0, 0, [], ['sle_id' => $valued->id, 'rate' => $rate]);
+
             $totalValue += $rate * $allocateQty;
             $remainingQty -= $allocateQty;
             if ($eligible !== null) {
@@ -1020,15 +1028,57 @@ class PurchaseInvoiceService implements SubmitableService {
         return $totalValue;
     }
 
-    /** Baris receipt pemilik kartu stok, dibaca dari layer miliknya di snapshot antrean; null bila tidak tercatat. */
-    private function receiptRowId(StockLedgerEntry $sle): ?string {
-        $own = collect($sle->stock_queue)->last(fn ($entry) => \in_array($entry['sle_id'] ?? null, [null, $sle->id], true));
+    /**
+     * Keputusan pemilik produk 29 Desember 2026: pembatalan faktur mengembalikan kartu stok yang dinilainya ke harga
+     * penerimaan (belum dinilai), sehingga sisa stoknya kembali ke harga itu. Barang yang sudah keluar tidak diubah.
+     * Jurnal stok faktur di-void hook `Submitable`. Faktur yang disetujui sebelum jejak ini ada tidak dibalik.
+     */
+    private function revertStockValuation(PurchaseInvoice $purchaseInvoice): void {
+        $applications = app(StockReturnApplications::class);
+        foreach ($applications->activeFor($purchaseInvoice)->reverse() as $application) {
+            $sle = StockLedgerEntry::whereKey($application->effects['sle_id'])->lockForUpdate()->first();
+            $own = $sle ? $this->ownLayer($sle) : null;
+            if ($own === null) {
+                continue;
+            }
 
-        return $own['receipt_item_id'] ?? null;
+            $stock   = Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $sle->warehouse_id)->lockForUpdate()->first();
+            $balance = $sle->balance_stock_value - $this->shiftStockBalances($sle, (float) $application->effects['rate'], (float) $sle->quantity_change, -1);
+            $sle->update([
+                'change_in_stock_value' => 0,
+                'valuation_rate'        => 0,
+                'balance_stock_value'   => $balance,
+                'is_valuated'           => false,
+            ]);
+
+            if ($stock) {
+                $stock->update(['stock_queue' => array_map(
+                    static fn (array $entry): array => ($entry['sle_id'] ?? null) === $sle->id
+                        ? [...$entry, 'rate' => $own['rate'], 'is_valuated' => false]
+                        : $entry,
+                    (array) $stock->stock_queue,
+                )]);
+            }
+        }
+        $applications->markReversed($purchaseInvoice);
     }
 
     /**
-     * Kuantitas belum dinilai yang sudah keluar lewat retur Purchase Receipt yang masih berlaku, per id kartu stok.
+     * Layer milik kartu stok ini pada snapshot antreannya (dibuat sebelum `sle_id` diisi: entri terakhir tanpa id).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function ownLayer(StockLedgerEntry $sle): ?array {
+        return collect($sle->stock_queue)->last(fn ($entry) => \in_array($entry['sle_id'] ?? null, [null, $sle->id], true));
+    }
+
+    /** Baris receipt pemilik kartu stok, dibaca dari layer miliknya di snapshot antrean; null bila tidak tercatat. */
+    private function receiptRowId(StockLedgerEntry $sle): ?string {
+        return $this->ownLayer($sle)['receipt_item_id'] ?? null;
+    }
+
+    /**
+     * Kuantitas yang sudah keluar lewat retur Purchase Receipt yang masih berlaku, per id kartu stok.
      *
      * @param  Collection<int, StockLedgerEntry>  $pendingSLEs
      * @return array<string, float>
@@ -1047,7 +1097,8 @@ class PurchaseInvoiceService implements SubmitableService {
             ->pluck('applications.layers');
         foreach ($applications as $layers) {
             foreach ((array) json_decode($layers, true) as $layer) {
-                if (($layer['sle_id'] ?? null) !== null && ! ($layer['is_valuated'] ?? true)) {
+                // Termasuk yang saat diretur sudah dinilai: kartu stoknya bisa kembali pending lewat pembatalan faktur.
+                if (($layer['sle_id'] ?? null) !== null) {
                     $quantities[$layer['sle_id']] = ($quantities[$layer['sle_id']] ?? 0.0) + (float) $layer['quantity'];
                 }
             }
@@ -1061,11 +1112,12 @@ class PurchaseInvoiceService implements SubmitableService {
      * taksiran. Penilaian faktur hanya menggeser selisih (rate faktur - taksiran): pada baris-baris sesudahnya yang
      * masih memegang layer ini dan pada pecahan baris yang sama. Snapshot `stock_queue` tidak diubah (dipakai retry GL).
      *
+     * `$sign` -1 membalik geseran itu (pembatalan faktur); nilai kembalian tetap selisih tanpa tanda.
+     *
      * @return float selisih untuk baris `$sle` sendiri (ditulis pemanggil)
      */
-    private function shiftStockBalances(StockLedgerEntry $sle, float $rate, float $qty): float {
-        // Snapshot baris sendiri dibuat sebelum `sle_id` diisi: layer miliknya entri terakhir tanpa id.
-        $own = collect($sle->stock_queue)->last(fn ($entry) => \in_array($entry['sle_id'] ?? null, [null, $sle->id], true));
+    private function shiftStockBalances(StockLedgerEntry $sle, float $rate, float $qty, int $sign = 1): float {
+        $own = $this->ownLayer($sle);
         if ($own === null) {
             return 0.0;
         }
@@ -1098,7 +1150,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 $shift  = ($rate - (float) $held['rate']) * min($qty, max(0.0, (float) $held['quantity'] - $valued));
             }
             if ($shift != 0) {
-                $other->update(['balance_stock_value' => $other->balance_stock_value + $shift]);
+                $other->update(['balance_stock_value' => $other->balance_stock_value + $sign * $shift]);
             }
         }
 
@@ -1329,6 +1381,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
+            $this->revertStockValuation($purchaseInvoice);
 
             // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan PO/receipt baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.

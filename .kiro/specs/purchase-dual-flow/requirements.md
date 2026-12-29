@@ -219,3 +219,11 @@ Kodenya sudah diubah. Data lama tidak dimigrasikan.
 - W11B-3: Purchase Invoice hanya menilai kartu stok milik baris receipt dari PO Item yang ditagih (`receipt_item_id` pada snapshot antrean), bukan semua baris dengan barang yang sama.
 - PUR-21: penerimaan susulan hanya dinilai dari faktur yang tidak dibatalkan dan bukan retur. Bila tidak ada faktur seperti itu, penerimaan mengikuti ALUR-1 walau `billed_quantity` masih lebih dari 0.
 - PUR-22: retur Purchase Receipt hanya menjurnal nilai layer yang sudah dibukukan (`is_valuated`). Retur sebelum ditagih tidak berjurnal. Faktur sesudahnya tidak menilai kuantitas yang sudah diretur; selisihnya tetap di akun SRNB sampai ada retur faktur.
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Disetujui pemilik produk.
+
+1. `billed_quantity` baris PO disimpan dalam satuan baris PO, sama dengan qty terima. Alasan: status dan sisa tagih membandingkannya dengan `quantity`. Cek toleransi (simpan dan approve) membandingkan dalam satuan yang sama. Data lama tidak dimigrasikan.
+2. Pembatalan Purchase Invoice mengembalikan kartu stok yang dinilainya ke harga penerimaan (`is_valuated` false), jadi sisa stoknya kembali ke harga itu; barang yang sudah keluar tidak diubah. Berlaku untuk penerimaan yang mendahului faktur. Jejaknya di `stock_return_applications`; faktur yang disetujui sebelum 29 Desember 2026 tidak dibalik. Penerimaan yang datang sesudah faktur sudah menjurnal sendiri pada harga faktur dan tidak diubah.
+3. Retur Purchase Receipt atas stok yang layer asalnya sudah habis dibiarkan seperti sekarang (dinilai harga PO dan dijurnal).

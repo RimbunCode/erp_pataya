@@ -502,8 +502,12 @@ class PurchaseOrderService implements SubmitableService {
         $unbilledItems = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->get();
         $totalQty      = $unbilledItems->sum('quantity');
         $totalBilled   = $unbilledItems->sum('billed_quantity');
+        // Hasil konversi satuan tidak persis sama dengan kuantitas pesanan.
+        if (abs($totalBilled - $totalQty) < 0.0001) {
+            $totalBilled = $totalQty;
+        }
 
-        if ($totalBilled == 0) {
+        if ($totalBilled < 0.0001) {
             $newStatus      = FormStatus::TO_BILL;
             $removeStatuses = [FormStatus::BILLED, FormStatus::PARTIALLY_BILLED, FormStatus::OVER_BILLED];
         } elseif ($totalBilled > $totalQty) {

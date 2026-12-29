@@ -204,3 +204,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 Kodenya sudah diubah. Data lama tidak dimigrasikan.
 
 - SAL-2: `delivered_quantity` baris Sales Order dan Internal Order disimpan dalam satuan baris pesanan. Kuantitas Delivery Note dikonversi (qty x faktor baris DN / faktor baris pesanan) saat approve, batal, retur, cek toleransi, dan sinkron SO. Stok dan reservasi tetap satuan stok.
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Belum diterapkan di kode**: penulisnya `SalesInvoiceService`, yang sedang dikerjakan terpisah.
