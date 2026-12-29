@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Asset;
 
+use App\Models\Core\Branch;
 use App\Enums\FormStatus;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
@@ -24,6 +25,10 @@ class AssetSellActionTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+
+        // Aset dijaga menurut cabang (29 Desember 2026); skenario di sini bukan soal cabang, jadi penggunanya cabang utama.
+        $main = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
+        User::created(fn (User $user) => $user->branches()->attach($main->id));
 
         $this->withoutMiddleware([
             AppMiddleware::class,

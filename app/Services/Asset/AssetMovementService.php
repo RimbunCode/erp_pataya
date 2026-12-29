@@ -243,7 +243,8 @@ class AssetMovementService implements SubmitableService {
         }
 
         foreach ($model->items as $item) {
-            $asset = $item->asset;
+            // Sengaja bukan `$item->asset`: aset yang dipindahkan harus masih terjangkau cabang pengguna.
+            $asset = Asset::find($item->asset_id);
 
             if (! $asset || ! in_array(FormStatus::ACTIVE, $asset->status ?? [], true)) {
                 throw new LogicException(__('asset/movement.asset_must_be_active', ['code' => $asset?->code]));

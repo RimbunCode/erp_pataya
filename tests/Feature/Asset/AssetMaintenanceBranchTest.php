@@ -42,10 +42,6 @@ class AssetMaintenanceBranchTest extends TestCase {
                 Schema::table($table['name'], fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
-        // Kolom ini ada di MySQL (ditambah otomatis untuk model submitable) tetapi tidak di SQLite; isinya selalu kosong.
-        if (! Schema::hasColumn('assets', 'branch_id')) {
-            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
-        }
         DB::table('preferences')->insert(['key' => 'timezone', 'value' => json_encode('UTC'), 'is_example' => false, 'created_at' => now(), 'updated_at' => now()]);
 
         $this->own       = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);

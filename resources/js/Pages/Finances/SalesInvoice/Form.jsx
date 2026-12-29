@@ -116,28 +116,11 @@ export default function Form() {
     defaults.payment_term_template,
     setData,
   ]);
-  // basic_amount adalah generated column KOTOR (quantity * price), belum dikurangi
-  // Baris hasil impor SO membawa basic_amount SO (bukan harga faktur, mis. sewa), jadi
-  // quantity * price didahulukan.
-  // diskon dokumen -- net_amount (label "Jumlah Dasar") harus mengurangi
-  // discount_amount per item (ditulis backend saat create/update, lihat
-  // DocumentDiscountCalculator::invoiceItemDiscounts()). Item hasil
-  // carry-over dari SalesOrder (mode create) belum punya discount_amount --
-  // default 0 sampai backend menghitung ulang saat disimpan.
+  // basic_amount adalah generated column KOTOR (quantity * price), belum dikurangi diskon dokumen -- net_amount
+  // (label "Jumlah Dasar") mengurangi diskon tiap baris (lihat `taxRows`). Baris hasil impor SO membawa
+  // basic_amount SO (bukan harga faktur, mis. sewa), jadi quantity * price didahulukan.
   // `items` berisi baris SO, ItemVariant bebas, dan Asset (satu sales_invoice_items).
   const allItems = useMemo(() => data.items ?? [], [data.items]);
-
-  const net_amount = useMemo(() => {
-    return allItems.reduce(
-      (sum, item) =>
-        sum +
-        ((item?.quantity != null && item?.price != null
-          ? item.quantity * item.price
-          : (item?.basic_amount ?? 0)) -
-          (item?.discount_amount ?? 0)),
-      0,
-    );
-  }, [allItems]);
 
   // DPP hanya dijumlahkan dari baris yang SALAH SATU pajak penambahnya berfaktor selain 1/1 (Requirement 12.8, 10.3):
   // baris tanpa pajak atau tanpa pajak berfaktor tidak punya angka DPP. Nilai item = `dpp_amount` (DPP pajak
@@ -184,6 +167,9 @@ export default function Form() {
             : item;
 
         return {
+          discount_amount: own
+            ? (own.discount_amount ?? 0)
+            : (previews[i]?.discount_amount ?? 0),
           dpp_amount: own?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
           tax_amount: own?.tax_amount ?? previews[i]?.tax_amount ?? 0,
           withholding_amount:
@@ -193,6 +179,18 @@ export default function Form() {
       }),
     [allItems, previews],
   );
+
+  const net_amount = useMemo(() => {
+    return allItems.reduce(
+      (sum, item, i) =>
+        sum +
+        ((item?.quantity != null && item?.price != null
+          ? item.quantity * item.price
+          : (item?.basic_amount ?? 0)) -
+          taxRows[i].discount_amount),
+      0,
+    );
+  }, [allItems, taxRows]);
 
   const dpp_amount = useMemo(() => {
     return taxRows.reduce(
@@ -217,14 +215,10 @@ export default function Form() {
     return calculateArray(taxRows, "withholding_amount", "+");
   }, [taxRows]);
 
+  // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
-    return (
-      net_amount +
-      tax_amount -
-      withholding_amount -
-      (data?.discount_amount ?? 0)
-    );
-  }, [net_amount, tax_amount, withholding_amount, data.discount_amount]);
+    return net_amount + tax_amount - withholding_amount;
+  }, [net_amount, tax_amount, withholding_amount]);
 
   // Rental: kalkulasi ulang price item yang masih "running" (belum dikembalikan)
   // saat tanggal cut-off billing diubah user. Item berstatus "completed" tidak

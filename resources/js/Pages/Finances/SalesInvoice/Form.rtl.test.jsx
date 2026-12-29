@@ -803,10 +803,10 @@ describe("SalesInvoice Form", () => {
       expect(screen.getAllByDisplayValue("165").length).toBeGreaterThan(0); // tax 110+55
     });
 
-    it("amount = net_amount + tax_amount - discount_amount dokumen (diteruskan ke additionalData PaymentSchedule)", () => {
+    it("amount untuk PaymentSchedule memotong diskon dokumen sekali saja (lewat diskon baris)", () => {
       formPageState = makeFormPageState({
         data: {
-          items: [{ basic_amount: 1000, discount_amount: 0, tax_amount: 110 }],
+          items: [{ basic_amount: 1000, discount_amount: 50, tax_amount: 110 }],
           discount_amount: 50,
         },
       });
@@ -819,6 +819,29 @@ describe("SalesInvoice Form", () => {
       const result = additionalData([{ id: "row1", invoice_portion: 50 }]);
       expect(result.row1.payment_amount).toBe(530); // 1060 * 50 / 100
       expect(result.row1.outstanding_amount).toBe(530);
+    });
+
+    it("baris SO berdiskon yang belum dihitung mapItem memakai pratinjau diskon faktur, bukan diskon baris SO", () => {
+      formPageState = makeFormPageState({
+        data: {
+          // Baris sewa sebagian: diskon SO (100) berlaku untuk nilai SO penuh, harga faktur 500.
+          items: [
+            {
+              sales_order_item: { id: "so1" },
+              quantity: 1,
+              price: 500,
+              discount_amount: 100,
+            },
+          ],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100,
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("450").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("400")).toBeNull();
     });
 
     it("data.items undefined tidak crash -- net_amount/dpp_amount/tax_amount default ke 0", () => {

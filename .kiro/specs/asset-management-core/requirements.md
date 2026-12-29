@@ -181,3 +181,10 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 4. THE `Asset/Assets/Form.jsx` SHALL menampilkan input kondisional untuk field ownership (`ownership_company_id`/`ownership_supplier_id`/`ownership_customer_id`) berdasarkan `ownership_type` yang dipilih, mengikuti pola `depends_on` ERPNext yang sudah diverifikasi pada riset sebelumnya — HANYA satu field ownership yang ditampilkan sesuai `ownership_type` aktif.
 5. THE `Asset/Assets/Index.jsx` SHALL menampilkan `status` Asset menggunakan label terjemahan (Requirement 11.6), BUKAN value mentah enum.
 6. THE system SHALL TIDAK menampilkan tombol atau UI untuk aksi `sell()` pada fase ini (Requirement 9.5 — method masih placeholder), TETAPI SHALL menampilkan tombol untuk `submit()`, `scrap()`, `setInMaintenance()`, `setOutOfOrder()`, dan `reactivate()` sesuai status Asset saat ini.
+
+## Keputusan 29 Desember 2026: cabang aset (disetujui pemilik produk, "Perbaiki di PR")
+
+- `assets.branch_id` SHALL sama dengan cabang lokasi asetnya: diisi saat aset dibuat, diubah, dipindah lokasi (termasuk Asset Movement dan pembatalannya), dipecah, dan saat cabang lokasi diubah; data lama diisi migrasi `2026_12_29_100003`. Alasan: kolom itu selalu kosong padahal disaring per cabang, sehingga pengguna cabang tidak melihat aset apa pun.
+- Aset tanpa lokasi tidak bercabang: hanya pengguna cabang utama yang melihatnya, termasuk aset baru dari Purchase Receipt/Invoice sebelum lokasinya dilengkapi.
+- Aset mengikuti Aturan Cabang (`CLAUDE.md`) untuk daftar, lookup, rincian (konfirmasi pindah cabang atau 404), dan aksi ubah. Aset yang dipilih pada Asset Movement harus berada di cabang aktif pengguna; dokumen perpindahan tetap menampilkan asetnya sesudah pindah cabang.
+

@@ -65,7 +65,7 @@ class AssetMaintenance extends Model {
     }
 
     public function asset(): BelongsTo {
-        // Cabang dijaga pada maintenance-nya; scope cabang Aset (kolom `assets.branch_id` kosong) akan menyembunyikan asetnya.
+        // Cabang dijaga pada maintenance-nya (cabang yang sama dengan asetnya).
         return $this->belongsTo(Asset::class)->withoutGlobalScope('branch');
     }
 
