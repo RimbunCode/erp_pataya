@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\FileAccess;
 use App\Events\Core\AuditableModelSaved;
 use App\Http\Requests\Core\AssigneeRequest;
@@ -472,6 +473,7 @@ abstract class Controller {
         $relationTracker                                             = app(RelationTrackerService::class);
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
+        MovedAssetNames::apply($data);
         $this->hideRestrictedColumns($data);
 
         $printTemplate->loadRelations();

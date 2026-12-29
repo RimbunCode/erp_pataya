@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Services\Asset\MovedAssetNames;
 use App\Events\Core\AuditableModelSaved;
 use App\Models\Core\EmailTemplate;
 use App\Models\Core\File;
@@ -430,6 +431,7 @@ trait DataTable {
 
         if (! $withTrashed) {
             $this->load($toLoad);
+            MovedAssetNames::apply($this);
 
             return;
         }
@@ -456,6 +458,7 @@ trait DataTable {
                 }
             }]);
         }
+        MovedAssetNames::apply($this);
     }
 
     /**

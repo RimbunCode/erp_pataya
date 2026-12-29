@@ -22,7 +22,7 @@ class AssetMaintenance extends Model {
     public string $translateKey  = 'asset.maintenance';
     protected $guarded           = ['id'];
 
-    /** `branch_id` selalu salinan cabang lokasi aset (Aturan Cabang), bukan nilai dari klien. */
+    /** `branch_id` selalu salinan cabang asetnya (Aturan Cabang), bukan nilai dari klien. */
     protected static function booted(): void {
         static::saving(function (self $maintenance) {
             $maintenance->branch_id = static::branchIdOfAsset($maintenance->asset_id);
@@ -30,10 +30,7 @@ class AssetMaintenance extends Model {
     }
 
     public static function branchIdOfAsset(?string $assetId): ?string {
-        return DB::table('assets')
-            ->join('asset_locations as locations', 'locations.id', '=', 'assets.asset_location_id')
-            ->where('assets.id', $assetId)
-            ->value('locations.branch_id');
+        return DB::table('assets')->where('id', $assetId)->value('branch_id');
     }
 
     public static function templateLink() {

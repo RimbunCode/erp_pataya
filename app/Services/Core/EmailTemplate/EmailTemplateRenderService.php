@@ -2,6 +2,7 @@
 
 namespace App\Services\Core\EmailTemplate;
 
+use App\Services\Asset\MovedAssetNames;
 use App\Models\Core\EmailTemplate;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
@@ -39,6 +40,7 @@ class EmailTemplateRenderService {
         if ($relations !== [] && $emailTemplate->model) {
             $validRelations = $this->relationTracker->validateRelations($emailTemplate->model, $relations);
             $doc->loadMissing($validRelations);
+            MovedAssetNames::apply($doc);
         }
 
         $data = [

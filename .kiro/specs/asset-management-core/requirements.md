@@ -185,6 +185,8 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 ## Keputusan 29 Desember 2026: cabang aset (disetujui pemilik produk, "Perbaiki di PR")
 
 - `assets.branch_id` SHALL sama dengan cabang lokasi asetnya: diisi saat aset dibuat, diubah, dipindah lokasi (termasuk Asset Movement dan pembatalannya), dipecah, dan saat cabang lokasi diubah; data lama diisi migrasi `2026_12_29_100003`. Alasan: kolom itu selalu kosong padahal disaring per cabang, sehingga pengguna cabang tidak melihat aset apa pun.
-- Aset tanpa lokasi tidak bercabang: hanya pengguna cabang utama yang melihatnya, termasuk aset baru dari Purchase Receipt/Invoice sebelum lokasinya dilengkapi.
+- Aset tanpa lokasi memakai cabang dokumen pembeliannya (Purchase Receipt lebih dulu, lalu Purchase Invoice), sehingga cabang itu bisa melihat dan melengkapinya; sesudah punya lokasi ikut cabang lokasi ("Cabang dokumen"; migrasi `2026_12_29_100004`). Aset tanpa lokasi dan tanpa dokumen asal hanya terlihat pengguna cabang utama.
+- Pengguna bukan cabang utama yang menyimpan aset (buat, ubah, lengkapi data) ke lokasi milik cabang lain ditolak 422 ("Tolak").
+- DN, SO, SI, servis, dan perpindahan lama untuk aset yang sudah pindah cabang tetap menampilkan kode dan nama aset bagi pengguna cabang asal, tanpa field lain; rincian aset tetap 404 ("Tampilkan nama", `MovedAssetNames`).
 - Aset mengikuti Aturan Cabang (`CLAUDE.md`) untuk daftar, lookup, rincian (konfirmasi pindah cabang atau 404), dan aksi ubah. Aset yang dipilih pada Asset Movement harus berada di cabang aktif pengguna; dokumen perpindahan tetap menampilkan asetnya sesudah pindah cabang.
 

@@ -85,7 +85,7 @@ class MaintenanceTeamMember extends Model {
 }
 
 // AssetMaintenance.php — container, NOT Submitable
-// Aturan Cabang (29 Desember 2026): HasBranch; `branch_id` = salinan cabang lokasi aset (hook saving, Asset,
+// Aturan Cabang (29 Desember 2026): HasBranch; `branch_id` = salinan cabang aset (hook saving, Asset,
 // AssetLocation). Tugas tanpa kolom cabang, dinilai lewat maintenance induknya.
 class AssetMaintenance extends Model {
     use DataTable, HasUlids, SoftDeletes;

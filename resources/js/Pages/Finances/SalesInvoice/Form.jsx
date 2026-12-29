@@ -132,12 +132,29 @@ export default function Form() {
     () => allItems.map((item) => entriesOf(item)),
     [allItems, entriesOf],
   );
+  const grossAmounts = useMemo(
+    () => allItems.map((item) => (item?.quantity ?? 0) * (item?.price ?? 0)),
+    [allItems],
+  );
+  // Basis MENTAH (sebelum diskon) untuk AdditionalDiscount menghitung nominal dari persen: tanpa ini panel memakai
+  // basic_amount baris (nilai SO, atau kosong pada baris baru), padahal server menyimpan memakai nominal itu.
+  const rawNetAmount = useMemo(
+    () => grossAmounts.reduce((sum, gross) => sum + gross, 0),
+    [grossAmounts],
+  );
+  const rawTaxAmount = useMemo(
+    () =>
+      previewInvoiceLines({
+        grossAmounts,
+        entriesList,
+        discount: { on: null },
+      }).reduce((sum, line) => sum + line.tax_amount, 0),
+    [grossAmounts, entriesList],
+  );
   const previews = useMemo(
     () =>
       previewInvoiceLines({
-        grossAmounts: allItems.map(
-          (item) => (item?.quantity ?? 0) * (item?.price ?? 0),
-        ),
+        grossAmounts,
         entriesList,
         discount: {
           on: data.discount_on,
@@ -147,7 +164,7 @@ export default function Form() {
         },
       }),
     [
-      allItems,
+      grossAmounts,
       entriesList,
       data.discount_on,
       data.discount_rate,
@@ -1134,6 +1151,8 @@ export default function Form() {
         setData={setData}
         netAmount={net_amount}
         taxAmount={tax_amount}
+        rawNetAmount={rawNetAmount}
+        rawTaxAmount={rawTaxAmount}
       />
       <FormPageContent
         value="detail"
