@@ -578,12 +578,13 @@ class AssetServiceService implements SubmitableService {
      * checkApproval()) — AssetService type=maintenance_task tidak pernah
      * terlihat user dalam status draft.
      */
-    public function generateForTask(AssetMaintenanceTask $task, ?string $creatorId = null): AssetService {
+    public function generateForTask(AssetMaintenanceTask $task, ?string $creatorId = null, ?string $branchId = null): AssetService {
         $newService = AssetService::create([
             'code'                      => FormatingSeries::generate(AssetService::class, [], true),
             'type'                      => AssetServiceType::MAINTENANCE_TASK,
             'asset_maintenance_task_id' => $task->id,
             'created_by_id'             => $creatorId,
+            'branch_id'                 => $branchId,
         ]);
 
         $this->submit($newService);

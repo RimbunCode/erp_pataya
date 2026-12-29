@@ -3,12 +3,16 @@
 namespace App\Services\Asset\Maintenance;
 
 use App\Contracts\CrudService;
+use App\Models\Asset\AssetService;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Model;
 use App\Services\Asset\AssetServiceService;
+use App\Services\Core\BranchAccess;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AssetMaintenanceService implements CrudService {
     /**
@@ -69,7 +73,16 @@ class AssetMaintenanceService implements CrudService {
                 'assign_to_id', 'certificate_required', 'description',
             ]));
 
-            app(AssetServiceService::class)->generateForTask($task);
+            // Menambah tugas untuk aset cabang lain ditolak (keputusan pemilik produk 29 Desember 2026); baris tugas ikut
+            // dibatalkan transaksi. Aset tanpa lokasi: servis pertama memakai cabang aktif.
+            $branchId    = session('currentBranch');
+            $user        = Auth::user();
+            $assetBranch = AssetService::assetBranchIdOfTask($task->id);
+            if ($assetBranch !== null && $assetBranch !== $branchId && $user && ! BranchAccess::isMainBranchUser($user)) {
+                throw ValidationException::withMessages(['asset.id' => __('asset/service.asset_not_in_branch')]);
+            }
+
+            app(AssetServiceService::class)->generateForTask($task, branchId: $branchId);
 
             return $task;
         });
