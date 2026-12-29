@@ -887,6 +887,36 @@ describe("SalesInvoice Form", () => {
       expect(updater(formPageState.data).discount_amount).toBe(100000);
     });
 
+    it("mode edit: mengubah atau menghapus diskon header ikut mengubah total", () => {
+      // Baris tersimpan membawa diskon lama (10%).
+      const data = {
+        id: "si1",
+        items: [
+          { quantity: 1, price: 1000, discount_amount: 100, tax_lines: [] },
+        ],
+        discount_on: "net_total",
+        discount_rate: 10,
+        discount_amount: 100,
+      };
+      formPageState = makeFormPageState({ data });
+      const { rerender } = render(<Form />);
+      expect(screen.getAllByDisplayValue("900").length).toBeGreaterThan(0);
+
+      formPageState = makeFormPageState({
+        data: { ...data, discount_rate: 20, discount_amount: 200 },
+      });
+      rerender(<Form />);
+      expect(screen.getAllByDisplayValue("800").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("900")).toBeNull();
+
+      formPageState = makeFormPageState({
+        data: { ...data, discount_on: undefined },
+      });
+      rerender(<Form />);
+      expect(screen.getAllByDisplayValue("1000").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("900")).toBeNull();
+    });
+
     it("form baru dari SO berdiskon persen menghitung nominal dari nilai baris faktur", () => {
       const setData = vi.fn();
       formPageState = makeFormPageState({

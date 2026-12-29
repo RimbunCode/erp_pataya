@@ -153,3 +153,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 25 | Bila aset disewa lebih dari satu pelanggan, pengguna memilih pelanggan yang ditagih untuk perbaikan. | Kini selalu penyewa terbaru | W5C-A19 | Selesai 26 Desember 2026 |
+
+## Keputusan pemilik produk 29 Desember 2026 (disetujui pemilik produk)
+
+- **Disengaja ("Biarkan"):** `billToRenter` pada servis lama tetap membaca penyewa aktif aset walau aset itu sudah pindah ke cabang lain. Kode tidak diubah.

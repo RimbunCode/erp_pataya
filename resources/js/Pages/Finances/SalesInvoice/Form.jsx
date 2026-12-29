@@ -175,11 +175,17 @@ export default function Form() {
   // Baris impor Sales Order (`sales_order_item`) yang belum dihitung ulang mapItem (belum punya `tax_lines`) masih
   // membawa kolom pajak SO yang dihitung dengan versi aturan SO; untuk baris itu dipakai pratinjau menurut tanggal
   // faktur (temuan verifikasi 45).
+  // Mengubah diskon header tidak menghitung ulang baris (`mapItem` hanya jalan bila `items` berubah), jadi selama form
+  // bisa diubah dan pernah berdiskon, diskon dan pajak baris diambil dari pratinjau, sama dengan hitungan server.
+  const discounted = useRef(false);
+  if (data.discount_on) discounted.current = true;
+  const useDiscountPreview = !disabled && discounted.current;
   const taxRows = useMemo(
     () =>
       allItems.map((item, i) => {
         const own =
-          item?.sales_order_item && !Array.isArray(item?.tax_lines)
+          useDiscountPreview ||
+          (item?.sales_order_item && !Array.isArray(item?.tax_lines))
             ? null
             : item;
 
@@ -194,7 +200,7 @@ export default function Form() {
           tax_lines: own?.tax_lines ?? previews[i]?.tax_lines ?? [],
         };
       }),
-    [allItems, previews],
+    [allItems, previews, useDiscountPreview],
   );
 
   const net_amount = useMemo(() => {

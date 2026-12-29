@@ -593,8 +593,8 @@ class AssetServiceService implements SubmitableService {
     }
 
     /**
-     * Mengajukan perbaikan mengubah status aset, jadi asetnya harus berada di cabang dokumen (Requirement 6b,
-     * menunggu konfirmasi pemilik produk). Pengguna cabang utama dikecualikan.
+     * Mengajukan perbaikan mengubah status aset, jadi cabang aset (`assets.branch_id`) harus sama dengan cabang dokumen
+     * (Requirement 6b). Pengguna cabang utama dikecualikan.
      */
     private function assertAssetInDocumentBranch(AssetService $service, ?Asset $asset): void {
         $user = Auth::user();
@@ -602,8 +602,7 @@ class AssetServiceService implements SubmitableService {
             return;
         }
 
-        $branchId = $asset?->branch()?->id;
-        if ($branchId === null || $branchId !== $service->branch_id) {
+        if ($asset?->branch_id === null || $asset->branch_id !== $service->branch_id) {
             throw ValidationException::withMessages(['asset.id' => __('asset/service.asset_not_in_branch')]);
         }
     }

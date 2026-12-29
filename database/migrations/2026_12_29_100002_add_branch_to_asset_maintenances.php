@@ -28,9 +28,6 @@ return new class extends Migration
             SQL);
     }
 
-    public function down(): void {
-        Schema::table('asset_maintenances', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('branch_id');
-        });
-    }
+    /** Tidak dikembalikan: `up()` tidak selalu membuat kolomnya (bisa sudah ada). */
+    public function down(): void {}
 };

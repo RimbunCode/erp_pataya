@@ -34,6 +34,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use App\Models\Core\PrintTemplate;
+use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
+use App\Services\Asset\AssetServiceService;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /** Cabang aset = cabang lokasi asetnya (keputusan pemilik produk 29 Desember 2026). */
@@ -235,6 +239,37 @@ class AssetBranchTest extends TestCase {
         $this->assertArrayHasKey('asset_location_id', $order->items->firstWhere('asset_id', $mine->id)->asset->toArray());
         $this->expectException(NotFoundHttpException::class);
         BranchAccess::assertDocumentsAccessible($this->user, Asset::class, [$moved->id]);
+    }
+
+    public function test_server_pdf_shows_only_code_and_name_of_a_moved_asset(): void {
+        $mine  = $this->asset($this->here);
+        $moved = $this->asset($this->here);
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->own->id]);
+        foreach ([$mine, $moved] as $asset) {
+            $order->items()->create(['asset_id' => $asset->id, 'quantity' => 1, 'price' => 1]);
+        }
+        $moved->update(['asset_location_id' => $this->there->id]);
+        $this->asLimitedUser();
+        $template                 = new PrintTemplate(['model' => SalesOrder::class, 'html' => '{{#each doc.items}}[{{this.asset.asset_name}}|{{this.asset.asset_location_id}}]{{/each}}']);
+        $template->used_relations = ['items', 'items.asset'];
+
+        $html = app(PrintTemplateRenderService::class)->renderDocument($order->fresh(), $template);
+
+        $this->assertStringContainsString("[{$mine->asset_name}|{$this->here->id}]", $html);
+        $this->assertStringContainsString("[{$moved->asset_name}|]", $html);
+    }
+
+    public function test_repair_uses_the_asset_branch_even_without_a_location(): void {
+        $asset   = Asset::factory()->create(['asset_location_id' => null, 'purchase_receipt_id' => $this->purchaseReceipt($this->own)]);
+        $service = AssetServiceDocument::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id, 'branch_id' => $this->own->id]);
+        $this->asLimitedUser();
+        $check = new \ReflectionMethod(AssetServiceService::class, 'assertAssetInDocumentBranch');
+
+        $check->invoke(app(AssetServiceService::class), $service, $asset->fresh());
+
+        $service->branch_id = $this->other->id;
+        $this->expectException(ValidationException::class);
+        $check->invoke(app(AssetServiceService::class), $service, $asset->fresh());
     }
 
     private function purchaseReceipt(Branch $branch): string {

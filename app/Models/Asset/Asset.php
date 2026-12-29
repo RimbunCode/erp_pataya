@@ -266,8 +266,8 @@ class Asset extends Model {
     }
 
     /**
-     * Cabang Asset diturunkan dari AssetLocation.branch_id.
-     * Asset TIDAK punya kolom branch_id sendiri — ini accessor delegasi.
+     * Cabang LOKASI aset (dipakai akun kategori). Untuk Aturan Cabang pakai kolom `branch_id`: sama dengan cabang lokasi,
+     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya.
      */
     public function branch(): ?Branch {
         return $this->assetLocation?->branch;
