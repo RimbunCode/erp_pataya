@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Tax;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Purchase\PurchaseOrderRequest;
 use App\Models\Core\Branch;
@@ -309,6 +310,7 @@ class MultiTaxOrderTest extends TestCase {
         $soItem = $order->items->first();
 
         $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $order->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = SalesInvoiceItem::factory()->create([
             'sales_invoice_id'    => $invoice->id,
             'sales_order_item_id' => $soItem->id,
@@ -338,6 +340,7 @@ class MultiTaxOrderTest extends TestCase {
      */
     private function connectInvoiceTo(SalesOrder $order, SalesOrderItem $soItem, float $price, array $taxes): void {
         $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $order->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = SalesInvoiceItem::factory()->create([
             'sales_invoice_id'    => $invoice->id,
             'sales_order_item_id' => $soItem->id,
@@ -498,12 +501,31 @@ class MultiTaxOrderTest extends TestCase {
     /**
      * @param  list<Tax>  $taxes
      */
+    public function test_syncing_splits_a_sales_order_row_and_ignores_canceled_invoices(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $soItem = $order->items->first();
+        $this->connectInvoiceTo($order, $soItem, 100_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 80_000, [$ppn]);
+        SalesInvoiceItem::query()->where('price', 80_000)->firstOrFail()->salesInvoice->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $rows = SalesOrderItem::query()->where('parent_item_id', $soItem->id)->get()
+            ->mapWithKeys(fn (SalesOrderItem $row) => [(int) $row->price => [(float) $row->quantity, (float) $row->billed_quantity]])
+            ->all();
+        ksort($rows);
+        $this->assertSame([90_000 => [10.0, 10.0], 100_000 => [10.0, 10.0]], $rows);
+    }
+
     private function connectPurchaseInvoiceTo(PurchaseOrder $order, PurchaseOrderItem $poItem, float $rate, array $taxes): void {
         $invoice = BaseModel::withoutEvents(fn () => PurchaseInvoice::create([
             'code'              => 'PI-MT-' . Str::random(6),
             'date'              => now(),
             'purchase_order_id' => $order->id,
         ]));
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = BaseModel::withoutEvents(fn () => PurchaseInvoiceItem::create([
             'purchase_invoice_id'    => $invoice->id,
             'purchase_order_item_id' => $poItem->id,

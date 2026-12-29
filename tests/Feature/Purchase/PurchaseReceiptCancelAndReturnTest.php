@@ -829,6 +829,38 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function splitting_an_order_row_counts_only_invoices_in_effect_net_of_returns(): void {
+        $this->approveInvoice(2, true, 1000);
+        $returned = $this->approveInvoice(2, true, 1500);
+        app(PurchaseInvoiceService::class)->cancel($this->approveInvoice(2, true, 1000));
+        $this->approveInvoice(2, false, 1000)->forceFill(['status' => [FormStatus::DRAFT]])->save();
+        $this->approveInvoice(2, false, 1000)->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->save();
+        $return = $this->approveInvoice(1, false, 1500, ['return_against_item_id' => $returned->items()->firstOrFail()->id]);
+        $return->forceFill(['return_against_id' => $returned->id, 'status' => [FormStatus::RETURNED]])->save();
+
+        app(PurchaseOrderService::class)->syncItems($this->po->fresh());
+
+        $rows = PurchaseOrderItem::query()->where('parent_item_id', $this->poItem->id)->get()
+            ->mapWithKeys(fn (PurchaseOrderItem $row) => [(int) $row->rate => [(float) $row->quantity, (float) $row->billed_quantity]])
+            ->all();
+        ksort($rows);
+        $this->assertSame([1000 => [2.0, 2.0], 1500 => [1.0, 1.0]], $rows);
+    }
+
+    #[Test]
+    public function amending_a_canceled_invoice_starts_with_nothing_allocated(): void {
+        $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(4);
+        $this->assertSame(4.0, (float) $invoice->items()->firstOrFail()->allocated_qty);
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+
+        $invoice->fresh()->amend();
+
+        $amended = PurchaseInvoice::query()->where('amended_from_id', $invoice->id)->firstOrFail();
+        $this->assertSame(0.0, (float) $amended->items()->firstOrFail()->allocated_qty);
+    }
+
+    #[Test]
     public function partial_receipts_in_a_smaller_unit_leave_nothing_unreceived(): void {
         // PO 1 lusin diterima tiga kali 4 pcs: 0,333333 x 3 dirapatkan ke 1.
         $this->poItem->update(['quantity' => 1, 'conversion_factor' => 12]);

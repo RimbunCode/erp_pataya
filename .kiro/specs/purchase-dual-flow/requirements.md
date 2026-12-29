@@ -247,6 +247,9 @@ Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, b
 
 10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
 11. Saat baris PO dipecah sinkron, jejak tagihan (`return_billing_applications`) pindah ke baris pecahan faktur itu, sehingga batal faktur mengurangi `billed_quantity` di sana.
-12. Pecah baris PO saat sinkron tidak menyalin generated column dan `deleted_at` baris lama. Sebelum 29 Desember 2026 pecahan gagal disimpan atau lahir terhapus.
+12. Pecah baris PO dan SO saat sinkron tidak menyalin generated column dan `deleted_at` baris lama. Sebelum 29 Desember 2026 pecahan gagal disimpan atau lahir terhapus.
+13. Sinkron baris PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Jejak tagihan retur PO ikut pindah bersama baris asalnya. Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
 
 Batas butir 10 dan 11: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO; sesudah PO dipecah, baris faktur tetap menunjuk baris lama sehingga penerimaan baris pecahan tidak menemukan faktur itu; baris yang dipecah sebelum 29 Desember 2026 tidak dipindahkan jejaknya.
+
+Batas butir 13: draft yang disetujui sesudah baris dipecah masih menunjuk baris lama, sehingga qty-nya tidak masuk baris pecahan; faktur yang diretur penuh tidak ikut dipecah, sehingga jejaknya tinggal di baris lama.

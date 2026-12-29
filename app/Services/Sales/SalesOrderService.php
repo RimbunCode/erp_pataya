@@ -24,6 +24,7 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\DerivedQuantity;
+use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -33,6 +34,7 @@ use App\Utils;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -427,12 +429,12 @@ class SalesOrderService implements SubmitableService {
             $syncLog = [];
 
             foreach ($salesOrder->items as $soItem) {
-                $invItems = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
-                    ->where('sales_order_item_id', $soItem->id)->with('taxLines')->get();
+                $invItems = EffectiveLines::of(SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
+                    ->where('sales_order_item_id', $soItem->id)->with('taxLines'), 'salesInvoice');
 
-                $delItems = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
+                $delItems = EffectiveLines::of(DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
                     ->where('referenceable_type', SalesOrderItem::class)
-                    ->where('referenceable_id', $soItem->id)->get();
+                    ->where('referenceable_id', $soItem->id), 'deliveryNote');
 
                 if ($invItems->isEmpty() && $delItems->isEmpty()) {
                     continue;
@@ -503,7 +505,9 @@ class SalesOrderService implements SubmitableService {
                     $soItem->delete();
 
                     foreach ($groups as $g) {
-                        $newItem = $soItem->replicate()->fill([
+                        // Generated column tidak bisa di-INSERT; `deleted_at` baris lama (baru dihapus) tidak boleh ikut.
+                        $generated = collect(Schema::getColumns($soItem->getTable()))->whereNotNull('generation')->pluck('name')->all();
+                        $newItem   = $soItem->replicate([...$generated, 'deleted_at'])->fill([
                             'quantity'            => $g['qty'],
                             'price'               => $g['price'],
                             'tax_id'              => $g['tax_id'],

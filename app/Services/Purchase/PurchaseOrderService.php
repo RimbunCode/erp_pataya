@@ -28,6 +28,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
 use App\Services\Core\DerivedQuantity;
+use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -597,14 +598,12 @@ class PurchaseOrderService implements SubmitableService {
             $syncLog = [];
 
             foreach ($purchaseOrder->items as $poItem) {
-                $invItems = PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
+                $invItems = EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
                     ->where('purchase_order_item_id', $poItem->id)
-                    ->with('taxLines')
-                    ->get();
+                    ->with('taxLines'), 'purchaseInvoice');
 
-                $recItems = PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
-                    ->where('purchase_order_item_id', $poItem->id)
-                    ->get();
+                $recItems = EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
+                    ->where('purchase_order_item_id', $poItem->id), 'purchaseReceipt');
 
                 if ($invItems->isEmpty() && $recItems->isEmpty()) {
                     continue;
@@ -713,7 +712,10 @@ class PurchaseOrderService implements SubmitableService {
                         DB::table('return_billing_applications')
                             ->where('target_type', 'order_item')
                             ->where('target_id', $parentId)
-                            ->whereIn('return_item_id', $g['source_invoice_item_ids'])
+                            ->whereIn('return_item_id', [
+                                ...$g['source_invoice_item_ids'],
+                                ...$invItems->whereIn('id', $g['source_invoice_item_ids'])->pluck('return_row_ids')->flatten()->all(),
+                            ])
                             ->update(['target_id' => $newItem->id]);
 
                         $syncLog[] = [
