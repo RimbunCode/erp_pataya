@@ -529,7 +529,7 @@ class PurchaseInvoiceService implements SubmitableService {
                         $isAlreadyReceived = $poItem->received_quantity > 0;
 
                         if ($isAlreadyReceived) {
-                            $lineStockGL = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice, (float) ($item->conversion_factor ?: 1));
+                            $lineStockGL = $this->updatePendingSLEs($poItem, $purchaseOrder, $qty, $rate, $purchaseInvoice, $item);
                         }
                         // ALUR-2: Receipt belum ada → tidak ada SLE pending, skip (nilai 0 dicatat)
                     } elseif ($item->purchase_receipt_item_id) {
@@ -797,7 +797,7 @@ class PurchaseInvoiceService implements SubmitableService {
      * Pecah SLE jika qty invoice < qty SLE, isi change_in_stock_value dan valuation_rate.
      * Return total nilai untuk GL Stock/SRNB.
      */
-    private function updatePendingSLEs($poItem, PurchaseOrder $purchaseOrder, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, float $invoiceFactor): float {
+    private function updatePendingSLEs($poItem, PurchaseOrder $purchaseOrder, float $qty, float $rate, PurchaseInvoice $purchaseInvoice, PurchaseInvoiceItem $invoiceItem): float {
         // Barang non-stok (aset tetap, jasa) tidak punya nilai persediaan: biayanya didebit jurnal `expense` lewat aturan akun.
         if ($poItem->item?->is_stock_item === false) {
             return 0.0;
@@ -848,6 +848,14 @@ class PurchaseInvoiceService implements SubmitableService {
         $stockFactor = (float) ($defaultUom?->conversion_factor ?: 1);
         $fresh       = $poItem->fresh();
         $orderFactor = (float) ($fresh->conversion_factor ?: 1);
+        $invoiceFactor = (float) ($invoiceItem->conversion_factor ?: 1);
+        // Porsi faktur atas barang yang sudah datang (termasuk yang sudah dinilai harga PO, keputusan 30) sudah terpakai:
+        // penerimaan berikutnya hanya boleh memakai sisanya. `billed_quantity` sudah memuat baris ini.
+        $uncovered = max(0.0, (float) $fresh->billed_quantity - (float) $fresh->received_quantity) * $orderFactor / $invoiceFactor;
+        $covered   = round($qty - min($qty, $uncovered), 6);
+        if ($covered > 0) {
+            $invoiceItem->increment('allocated_qty', $covered);
+        }
         // PO Item yang digantikan barang lain tidak dikonversi: `replaced_quantity` bersatuan PO dan stoknya milik barang
         // lain, sama dengan sisi penerimaan.
         if (PurchaseReceiptItem::where('replaces_purchase_order_item_id', $poItem->id)->exists()) {

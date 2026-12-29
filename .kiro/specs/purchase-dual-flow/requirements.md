@@ -208,7 +208,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
+| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Faktur yang disetujui sesudah barang datang menaikkan `allocated_qty` sebesar porsi atas barang yang sudah datang, sehingga penerimaan berikutnya hanya memakai harga faktur untuk porsi yang belum datang (29 Desember 2026, mengikuti keputusan ini). Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
 | I-8 | Kelebihan terima dinilai harga PO bersih (sesudah `discount_amount` baris PO), per satuan stok, sama dengan cara faktur menilai stok. Mempertegas keputusan 30. | Harga kotor membuat stok bernilai lebih tinggi daripada yang akan ditagih | temuan review | Selesai 26 Desember 2026 |
 
 ## Perbaikan temuan QA e2e, 29 Desember 2026
@@ -242,3 +242,11 @@ Pola ERP yang diikuti: SAP MR8M (pembalikan hanya menyentuh stok sebesar yang ma
 Batasan yang diterima (keputusan pemilik produk 29 Desember 2026, disetujui pemilik produk): PO lama bersatuan bukan dasar masih menyimpan qty terima dalam satuan stok dan tidak dimigrasikan, karena data produksi belum ada.
 
 Batasan lain: bila harga faktur pengganti berbeda dari harga pesanan, selisihnya tertinggal di SRNB; barang yang dipindah gudang tetap pada harga faktur; taksiran ALUR-1 memakai harga PO kotor, sehingga selisih HPP memuat diskon baris faktur.
+
+Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, bukan keputusan pemilik produk baru):
+
+10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
+11. Saat baris PO dipecah sinkron, jejak tagihan (`return_billing_applications`) pindah ke baris pecahan faktur itu, sehingga batal faktur mengurangi `billed_quantity` di sana.
+12. Pecah baris PO saat sinkron tidak menyalin generated column dan `deleted_at` baris lama. Sebelum 29 Desember 2026 pecahan gagal disimpan atau lahir terhapus.
+
+Batas butir 10 dan 11: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO; sesudah PO dipecah, baris faktur tetap menunjuk baris lama sehingga penerimaan baris pecahan tidak menemukan faktur itu; baris yang dipecah sebelum 29 Desember 2026 tidak dipindahkan jejaknya.

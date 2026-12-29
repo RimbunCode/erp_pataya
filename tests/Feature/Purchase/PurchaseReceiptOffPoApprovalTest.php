@@ -470,6 +470,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
 
     #[Test]
     public function substitution_exceeding_remaining_of_x_aborts_approval_with_validation_error(): void {
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 0]);
         $this->xItem->update(['received_quantity' => 8]); // sisa 2
         $receipt = $this->makeReceipt();
         $this->makeRow($receipt, [

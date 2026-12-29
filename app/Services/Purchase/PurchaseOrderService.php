@@ -36,6 +36,7 @@ use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -680,7 +681,9 @@ class PurchaseOrderService implements SubmitableService {
                     $poItem->delete();
 
                     foreach ($groups as $g) {
-                        $newItem = $poItem->replicate()->fill([
+                        // Generated column tidak bisa di-INSERT; `deleted_at` baris lama (baru dihapus) tidak boleh ikut.
+                        $generated = collect(Schema::getColumns($poItem->getTable()))->whereNotNull('generation')->pluck('name')->all();
+                        $newItem   = $poItem->replicate([...$generated, 'deleted_at'])->fill([
                             'quantity'            => $g['qty'],
                             'rate'                => $g['rate'],
                             'tax_id'              => $g['tax_id'],
@@ -705,6 +708,13 @@ class PurchaseOrderService implements SubmitableService {
                             'received_quantity' => DerivedQuantity::normalize((float) $newReceived, (float) $g['qty']),
                             'billed_quantity'   => DerivedQuantity::normalize((float) $newBilled, (float) $g['qty']),
                         ]);
+
+                        // Jejak tagihan ikut pindah ke baris pecahannya, agar batal faktur mengurangi `billed_quantity` di sana.
+                        DB::table('return_billing_applications')
+                            ->where('target_type', 'order_item')
+                            ->where('target_id', $parentId)
+                            ->whereIn('return_item_id', $g['source_invoice_item_ids'])
+                            ->update(['target_id' => $newItem->id]);
 
                         $syncLog[] = [
                             'action'              => 'split',

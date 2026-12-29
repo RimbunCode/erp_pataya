@@ -357,8 +357,8 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
     public function request_rejects_a_unit_that_belongs_to_another_item(): void {
         $source = $this->plainInternalOrderItem(10);
         $item   = Item::factory()->create();
-        $pcs    = ItemUnit::query()->firstOrFail();
-        $unit   = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $pcs->unit_id, 'conversion_factor' => 12, 'is_default' => true]);
+        $pcs    = Unit::create(['code' => 'PCS-' . fake()->unique()->numerify('####'), 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $unit   = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $pcs->id, 'conversion_factor' => 12, 'is_default' => true]);
 
         $validator = $this->validate([[...$this->row(InternalOrderItem::class, $source->id, 1), 'unit' => ['id' => $unit->id]]]);
         $validator->passes();

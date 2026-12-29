@@ -29,6 +29,7 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Purchase\PurchaseOrderService;
 use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
@@ -182,6 +183,13 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
     private function stock(): Stock {
         return Stock::query()->where('item_variant_id', $this->variant->id)->where('warehouse_id', $this->warehouse->id)->firstOrFail();
+    }
+
+    /** Harga penilaian penerimaan terakhir = layer FIFO terakhir. */
+    private function lastLayerRate(): float {
+        $queue = $this->stock()->stock_queue;
+
+        return (float) end($queue)['rate'];
     }
 
     private function incomings(): float {
@@ -763,6 +771,61 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         }
         $last = StockLedgerEntry::query()->where('item_id', $this->variant->id)->latest('id')->firstOrFail();
         $this->assertEqualsWithDelta(7 * 1000.0, (float) $last->balance_stock_value, 1e-6);
+    }
+
+    #[Test]
+    public function an_invoice_approved_after_the_receipt_is_not_reused_by_the_next_receipt(): void {
+        $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(4, true, 1500);
+
+        $this->approveReceipt(2);
+
+        $this->assertSame(4.0, (float) $invoice->items()->firstOrFail()->allocated_qty);
+        $this->assertEqualsWithDelta(1000.0, $this->lastLayerRate(), 1e-6);
+        $this->assertEqualsWithDelta(4 * 1500.0 + 2 * 1000.0, StockQueue::value($this->stock()->stock_queue), 1e-6);
+    }
+
+    #[Test]
+    public function an_invoice_for_goods_already_valued_at_the_order_price_is_used_up(): void {
+        $first = $this->approveInvoice(2, true, 1500);
+        $this->approveReceipt(4);
+        $second = $this->approveInvoice(2, true, 1100);
+
+        $this->approveReceipt(1);
+
+        $this->assertSame(2.0, (float) $first->items()->firstOrFail()->allocated_qty);
+        $this->assertSame(2.0, (float) $second->items()->firstOrFail()->allocated_qty);
+        $this->assertEqualsWithDelta(1000.0, $this->lastLayerRate(), 1e-6);
+    }
+
+    #[Test]
+    public function the_unreceived_part_of_a_later_invoice_still_prices_the_next_receipt(): void {
+        $this->approveReceipt(4);
+        $invoice = $this->approveInvoice(6, true, 1500);
+        $this->assertSame(4.0, (float) $invoice->items()->firstOrFail()->allocated_qty);
+
+        $this->approveReceipt(2);
+        $this->assertEqualsWithDelta(1500.0, $this->lastLayerRate(), 1e-6);
+
+        app(PurchaseInvoiceService::class)->cancel($invoice);
+
+        $last = StockLedgerEntry::query()->where('item_id', $this->variant->id)->latest('id')->firstOrFail();
+        $this->assertEqualsWithDelta(6 * 1000.0, (float) $last->balance_stock_value, 1e-6);
+    }
+
+    #[Test]
+    public function cancelling_an_invoice_after_the_order_row_was_split_lowers_the_billed_quantity_of_its_part(): void {
+        $this->approveInvoice(2, true, 1000);
+        $second = $this->approveInvoice(2, true, 1500);
+        app(PurchaseOrderService::class)->syncItems($this->po->fresh());
+
+        app(PurchaseInvoiceService::class)->cancel($second);
+
+        $billed = PurchaseOrderItem::query()->where('parent_item_id', $this->poItem->id)->get()
+            ->mapWithKeys(fn (PurchaseOrderItem $row) => [(int) $row->rate => (float) $row->billed_quantity])
+            ->all();
+        ksort($billed);
+        $this->assertSame([1000 => 2.0, 1500 => 0.0], $billed);
     }
 
     #[Test]

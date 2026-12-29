@@ -369,6 +369,8 @@ trait Submitable {
                                 'gl_value',
                                 // Nilai jurnal stok per baris (Purchase Invoice): dihitung ulang saat approve draft hasil amend.
                                 'stock_gl_value',
+                                // Porsi faktur yang sudah terpakai penerimaan (Purchase Invoice): revisi mulai dari nol.
+                                'allocated_qty',
                                 $foreignKey,
                             ]);
                             $newItem->$foreignKey = $newData->id;
