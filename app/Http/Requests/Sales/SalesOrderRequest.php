@@ -12,10 +12,12 @@ use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -41,6 +43,9 @@ class SalesOrderRequest extends BaseFormRequest {
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
             'date'           => ['required', 'date', ...InputBounds::DATE],
+            // Sumber header; hanya Quotation yang disimpan (`SalesOrderController`).
+            'referenceable_type' => ['nullable', 'string'],
+            'referenceable_id'   => ['nullable', 'string'],
             'rent_date.from' => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
             'rent_date.to'   => [
                 Rule::requiredIf($this->is_rent ?? false),
@@ -97,6 +102,7 @@ class SalesOrderRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateSourceQuotation($validator);
             $this->validateItemOrAsset($validator);
             $this->validateAssetServiceReferenceables($validator);
             $this->validateSourceWarehouseRequired($validator);
@@ -217,6 +223,20 @@ class SalesOrderRequest extends BaseFormRequest {
                     }
                 }
             }
+        }
+    }
+
+    /** Sales Order tidak boleh bersumber dari Quotation draft, batal, atau terhapus. Saat ubah dipakai tautan tersimpan. */
+    private function validateSourceQuotation(Validator $validator): void {
+        $order = $this->route('salesOrder');
+        $type  = $order ? $order->referenceable_type : $this->input('referenceable_type');
+        $id    = $order ? $order->referenceable_id : $this->input('referenceable_id');
+
+        // Id dari klien (buat baru) dicari dengan scope cabang; tautan tersimpan (ubah) tidak.
+        $visible = $order ? Quotation::query()->withoutGlobalScopes() : Quotation::query();
+
+        if ($type === Quotation::class && (! is_string($id) || ! $visible->whereKey($id)->exists() || SourceDocumentGuard::problem('quotations', $id) !== null)) {
+            $validator->errors()->add('referenceable_id', __('sales/salesOrder.source_quotation_not_active'));
         }
     }
 }

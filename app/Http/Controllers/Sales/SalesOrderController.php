@@ -13,12 +13,14 @@ use App\Models\CRM\Quotation;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class SalesOrderController extends Controller {
@@ -178,6 +180,10 @@ class SalesOrderController extends Controller {
      */
     public function store(SalesOrderRequest $request) {
         $data = $request->validated();
+        // Hanya tautan Quotation yang disimpan; jenis sumber lain tetap tidak disimpan seperti sebelumnya.
+        if (($data['referenceable_type'] ?? null) !== Quotation::class) {
+            unset($data['referenceable_type'], $data['referenceable_id']);
+        }
         DB::beginTransaction();
 
         // branch dari session
@@ -215,6 +221,8 @@ class SalesOrderController extends Controller {
      */
     public function update(SalesOrderRequest $request, SalesOrder $salesOrder) {
         $data = $request->validated();
+        // Sumber dokumen tidak bisa diganti lewat ubah.
+        unset($data['referenceable_type'], $data['referenceable_id']);
         DB::beginTransaction();
 
         $so = $this->service->update($salesOrder, $data);
@@ -228,6 +236,10 @@ class SalesOrderController extends Controller {
      * Submit Sales Order.
      */
     public function submit(Request $request, SalesOrder $salesOrder) {
+        // Kunci Quotation dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
+        if ($salesOrder->referenceable_type === Quotation::class && SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, lock: true) !== null) {
+            throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_not_active')]);
+        }
         $so = $this->service->submit($salesOrder);
 
         return redirect()->back();

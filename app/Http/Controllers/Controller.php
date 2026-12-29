@@ -9,6 +9,7 @@ use App\Http\Requests\Core\CommentRequest;
 use App\Http\Requests\Core\EmailTemplateSendRequest;
 use App\Http\Requests\Core\TagRequest;
 use App\Jobs\Core\SendEmailWithPdfJob;
+use App\Models\Core\ApprovalInstance;
 use App\Models\Core\EmailTemplate;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
@@ -699,10 +700,14 @@ abstract class Controller {
 
     public function cancel(string $id) {
         $data = $this->model::findOrFail($id);
-        abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
-
         DB::beginTransaction();
         try {
+            // Urutan kunci sama dengan persetujuan (instance, lalu dokumen); status dibaca sesudah terkunci.
+            ApprovalInstance::lockForDocument($data);
+            $data = $this->model::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
+            abort_if(method_exists($data, 'hasActiveDownstream') && $data->hasActiveDownstream(), 422, __('core/errors.cancel_downstream_first'));
+
             $this->service->cancel($data);
             event(new AuditableModelSaved($data, 'cancelled'));
             DB::commit();

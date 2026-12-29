@@ -60,7 +60,9 @@ Temuan QA e2e 24 Desember 2026, akar A dan B (dikerjakan 29 Desember 2026).
 4. Aksi Work Order `start` dan `complate` (lewat rute `update`) tidak terkena butir 1.
 5. Di luar titik ini: modul Asset (belum dijaga); Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya sendiri (hanya butir 2 yang dari titik ini); Stock Entry hanya butir 2; Journal Voucher memeriksa semuanya sendiri.
 
-6. THE revisi hasil amend SHALL tidak menyalin turunan pembayaran, retur, dan posting dokumen asal (`processed_at` baris Sales Invoice termasuk): `paid_amount` dan `credited_amount` header Sales/Purchase Invoice, `returned_quantity` baris faktur, `allocated_qty` baris Purchase Invoice, serta `paid_amount`, `credited_amount`, dan `logs` jadwal pembayaran (termasuk jadwal SO/PO). Diatur di model (`amendExcludedColumns()` dan `replicate()`).
+6. THE revisi hasil amend SHALL tidak menyalin turunan pembayaran, retur, dan posting dokumen asal (`processed_at` baris Sales Invoice termasuk): `paid_amount` dan `credited_amount` header Sales/Purchase Invoice, `returned_quantity` baris faktur, `allocated_qty` baris Purchase Invoice, serta `paid_amount`, `credited_amount`, dan `logs` jadwal pembayaran (termasuk jadwal SO/PO). Kolom header diatur di `amendExcludedColumns()`; `allocated_qty` dan jadwal pembayaran di `replicate()` model; kolom baris di butir 7 di `Submitable::amend()`.
+
+7. THE revisi hasil amend SHALL memulai dari nol pada kolom baris `delivered_quantity`, `received_quantity`, `billed_quantity`, `returned_quantity`, dan `processed_at`, pada semua dokumen (SO, PO, Internal Order, Delivery Note, Purchase Receipt, faktur) (29 Desember 2026).
 
 ### Keputusan pemilik produk 29 Desember 2026
 

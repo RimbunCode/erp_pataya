@@ -44,4 +44,22 @@ final class SourceDocumentGuard {
 
         return $party !== null && strcasecmp($party, (string) $partyId) !== 0 ? 'other_party' : null;
     }
+
+    /**
+     * Adakah dokumen turunan yang masih berlaku (sudah disetujui dan tidak batal atau ditolak). Tanpa global scope,
+     * supaya turunan di cabang lain ikut terhitung. Draft dan yang menunggu persetujuan tidak menahan pembatalan;
+     * persetujuannya yang ditolak karena sumbernya batal.
+     */
+    public static function hasActiveDependent(string $table, string $sourceType, string $sourceId): bool {
+        $query = DB::table($table)
+            ->where('referenceable_type', $sourceType)
+            ->where('referenceable_id', $sourceId)
+            ->whereNull('deleted_at')
+            ->whereNull('canceled_at');
+        foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+            $query->whereJsonDoesntContain('status', $inactive->value);
+        }
+
+        return $query->exists();
+    }
 }

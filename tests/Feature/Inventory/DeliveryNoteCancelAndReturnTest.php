@@ -613,4 +613,41 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->assertArrayNotHasKey('items.0.quantity', $validate([$row(4)])->errors()->toArray());
         $this->assertArrayHasKey('items.0.quantity', $validate([$row(5)])->errors()->toArray());
     }
+
+    private function cancelInternalOrderOverHttp(InternalOrder $order): TestResponse {
+        $permissions = [InternalOrder::class => [0 => [['model' => InternalOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'cancel' => true]]]]];
+
+        return $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->putJson(route('internalOrders.cancel', $order->id));
+    }
+
+    #[Test]
+    public function an_internal_order_with_an_active_delivery_note_cannot_be_canceled(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['branch_id' => $this->branch->id]);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DELIVERED->value])]);
+
+        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+        $this->assertContains(FormStatus::TO_DELIVER, (array) $order->fresh()->status);
+
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->cancelInternalOrderOverHttp($order)->assertRedirect();
+        $this->assertContains(FormStatus::CANCELED, (array) $order->fresh()->status);
+    }
+
+    #[Test]
+    public function amending_a_delivery_note_does_not_copy_processing_markers(): void {
+        [$note] = $this->draftNoteForSubmit();
+        DB::table('delivery_note_items')->where('delivery_note_id', $note->id)->update(['processed_at' => now(), 'returned_quantity' => 1]);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $revision = DeliveryNote::findOrFail($note->id)->amend();
+
+        $line = DB::table('delivery_note_items')->where('delivery_note_id', $revision->id)->first();
+        $this->assertNull($line->processed_at);
+        $this->assertEqualsWithDelta(0.0, (float) $line->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) $line->quantity, 0.0001);
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Models\Sales;
 use App\Models\Core\Branch;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Sales\InternalOrderService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
@@ -115,4 +116,17 @@ class InternalOrder extends Model {
             'order' => 10,
         ],
     ];
+
+    /**
+     * Kueri turunan hanya saat halaman rincian, supaya daftar tidak N+1; jalur batal memanggil
+     * `hasActiveDownstream()` sendiri di bawah kunci baris.
+     */
+    public function canCancel(): bool {
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Delivery Note yang berlaku. */
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::hasActiveDependent('delivery_notes', self::class, $this->id);
+    }
 }

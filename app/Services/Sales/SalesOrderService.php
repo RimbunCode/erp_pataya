@@ -11,6 +11,7 @@ use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
+use App\Models\CRM\Quotation;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Finances\Tax;
@@ -24,6 +25,7 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
@@ -247,7 +249,8 @@ class SalesOrderService implements SubmitableService {
             event(new DocumentSubmitted($salesOrder, $salesOrder->referenceable));
             $additionalData          = $salesOrder->referenceable->additional_data ?? [];
             $additionalData['order'] = true;
-            $salesOrder->referenceable->update(['additional_data' => $additionalData]);
+            // null bila sumber terhapus atau di luar cabang pengguna.
+            $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
 
             SalesOrder::where('referenceable_type', $salesOrder->referenceable_type)
                 ->where('referenceable_id', $salesOrder->referenceable_id)
@@ -338,6 +341,10 @@ class SalesOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $salesOrder): mixed {
+        // Quotation bisa dibatalkan selagi Sales Order menunggu persetujuan.
+        if ($salesOrder->referenceable_type === Quotation::class && SourceDocumentGuard::problem('quotations', $salesOrder->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+            throw ValidationException::withMessages(['status' => __('sales/salesOrder.source_quotation_not_active')]);
+        }
         $salesOrder->update([
             'status' => [
                 FormStatus::TO_DELIVER,
@@ -642,7 +649,8 @@ class SalesOrderService implements SubmitableService {
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             $additionalData          = $salesOrder->referenceable->additional_data ?? [];
             $additionalData['order'] = false;
-            $salesOrder->referenceable->update(['additional_data' => $additionalData]);
+            // null bila sumber terhapus atau di luar cabang pengguna.
+            $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
         }
         $items = $salesOrder->items()
             ->get();

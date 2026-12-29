@@ -22,6 +22,7 @@ return [
         'description' => 'Tidak dapat menghubungi server. Periksa koneksi Anda.',
     ],
     'cancel_not_allowed' => 'Dokumen ini tidak dapat dibatalkan pada statusnya saat ini.',
+    'cancel_downstream_first' => 'Batalkan dulu dokumen turunan dari dokumen ini.',
     'fetch_failed'       => 'Gagal memuat data. Silakan coba lagi.',
     'submit_not_draft'   => 'Dokumen yang bukan draft tidak dapat diajukan.',
     'update_not_draft'   => 'Dokumen yang bukan draft tidak dapat diubah.',

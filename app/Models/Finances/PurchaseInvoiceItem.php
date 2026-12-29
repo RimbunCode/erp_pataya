@@ -402,9 +402,9 @@ class PurchaseInvoiceItem extends Model {
     }
 
     /**
-     * Jumlah diretur dan jumlah yang sudah dialokasikan ke penerimaan milik dokumen asal; salinan (amend) mulai dari nol.
+     * Jumlah yang sudah dialokasikan ke penerimaan milik dokumen asal; salinan (amend) mulai dari nol.
      */
     public function replicate(?array $except = null) {
-        return parent::replicate([...($except ?? []), 'returned_quantity', 'allocated_qty']);
+        return parent::replicate([...($except ?? []), 'allocated_qty']);
     }
 }
