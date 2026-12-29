@@ -12,6 +12,10 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\User\User;
+use App\Models\Asset\AssetLocation;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Core\Branch;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -37,7 +41,7 @@ class AssetMaintenanceFormTest extends TestCase {
     }
 
     public function test_ui_payload_creates_updates_and_removes_tasks(): void {
-        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => null]);
         $team  = AssetMaintenanceTeam::factory()->create();
         $task  = ['id' => 'abc12', 'task_name' => 'Ganti oli', 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30', 'description' => 'Oli mesin', 'assign_to' => ['id' => $this->user->id]];
 
@@ -71,7 +75,7 @@ class AssetMaintenanceFormTest extends TestCase {
     }
 
     public function test_adding_a_task_while_the_asset_is_under_repair_keeps_it_out_of_order(): void {
-        $asset = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
+        $asset = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER], 'asset_location_id' => null]);
         $team  = AssetMaintenanceTeam::factory()->create();
 
         $this->send('POST', route('assetMaintenances.store'), [
@@ -82,5 +86,30 @@ class AssetMaintenanceFormTest extends TestCase {
 
         $this->assertSame([FormStatus::NEED_CONFIRMATION], AssetService::sole()->status);
         $this->assertSame([FormStatus::OUT_OF_ORDER], $asset->fresh()->status);
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: pengguna cabang ditolak menambah tugas untuk aset cabang lain. */
+    public function test_a_branch_user_cannot_add_a_task_for_an_asset_in_another_branch(): void {
+        $branch = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $other  = Branch::create(['name' => 'Lain', 'code' => 'LN']);
+        $this->user->branches()->attach($branch->id);
+        // Kolom ini ada di MySQL (ditambah migrasi transaksi) tetapi tidak di SQLite; isinya selalu kosong.
+        if (! Schema::hasColumn('assets', 'branch_id')) {
+            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
+        }
+        $asset = fn (?string $branchId) => Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $branchId ? AssetLocation::factory()->create(['branch_id' => $branchId])->id : null]);
+        $team  = AssetMaintenanceTeam::factory()->create();
+        $store = fn (Asset $target) => $this->withSession(['currentBranch' => $branch->id])->send('POST', route('assetMaintenances.store'), [
+            'asset'            => ['id' => $target->id],
+            'maintenance_team' => ['id' => $team->id],
+            'tasks'            => [['id' => 'abc12', 'task_name' => 'Ganti oli', 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30']],
+        ]);
+
+        $store($asset($other->id))->assertUnprocessable()->assertJsonValidationErrors(['asset.id' => __('asset/service.asset_not_in_branch')]);
+        $this->assertSame([0, 0, 0], [AssetMaintenance::count(), AssetMaintenanceTask::count(), AssetService::withoutGlobalScope('branch')->count()]);
+
+        $store($asset($branch->id))->assertRedirect();
+        $store($asset(null))->assertRedirect();
+        $this->assertSame([$branch->id, $branch->id], AssetService::withoutGlobalScope('branch')->pluck('branch_id')->all());
     }
 }

@@ -19,8 +19,13 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Services\Asset\AssetServiceService;
+use App\Models\Asset\AssetLocation;
+use App\Models\User\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -530,5 +535,82 @@ class AssetServiceServiceTest extends TestCase {
         $service->refresh();
         $this->assertNotNull($service->completion_date);
         $this->assertTrue($service->completion_date->equalTo($backdatedActionDate));
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: cabang dari lokasi aset, pembuat dari penanggung jawab tugas. */
+    #[Test]
+    public function maintenance_services_take_the_asset_branch_and_a_creator_from_the_schedule(): void {
+        $branch   = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $other    = Branch::create(['name' => 'Lain', 'code' => 'LN']);
+        $assignee = User::factory()->create();
+        $previous = User::factory()->create();
+        $make     = function (array $asset, array $task = []): AssetMaintenanceTask {
+            $maintenance = AssetMaintenance::factory()->create(['asset_id' => Asset::factory()->create(['status' => [FormStatus::ACTIVE], ...$asset])->id]);
+
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay(), ...$task]);
+        };
+        $located   = ['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branch->id])->id];
+        $assigned  = $make($located, ['assign_to_id' => $assignee->id]);
+        $inherited = $make($located, ['assign_to_id' => null]);
+        $nowhere   = $make(['asset_location_id' => null]);
+        $old       = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $inherited->id, 'status' => [FormStatus::COMPLETED], 'created_by_id' => $previous->id]);
+        // Cabang yang dikirim form (cabang aktif) kalah oleh cabang aset.
+        $this->assertSame($branch->id, $old->branch_id);
+        $old->update(['branch_id' => $other->id]);
+        $this->assertSame($branch->id, $old->fresh()->branch_id);
+
+        $this->artisan('assets:activate-maintenance')->assertSuccessful();
+
+        $first = $assigned->services()->sole();
+        $this->assertSame([$branch->id, $assignee->id], [$first->branch_id, $first->created_by_id]);
+        $this->assertSame($previous->id, $inherited->services()->whereKeyNot($old->id)->sole()->created_by_id);
+        $this->assertNull($nowhere->services()->sole()->branch_id);
+
+        // Migrasi mengisi data lama, aman diulang.
+        DB::table('asset_services')->update(['branch_id' => null]);
+        $migration = require database_path('migrations/2026_12_29_100001_fill_branch_on_maintenance_asset_services.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame($branch->id, $first->fresh()->branch_id);
+        $this->assertNull($nowhere->services()->sole()->branch_id);
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: simpan servis perawatan aset cabang lain ditolak; tanpa lokasi ikut cabang aktif. */
+    #[Test]
+    public function a_branch_user_cannot_save_a_maintenance_service_for_an_asset_in_another_branch(): void {
+        $branch = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $other  = Branch::create(['name' => 'Lain', 'code' => 'LN']);
+        $task   = function (?string $branchId): AssetMaintenanceTask {
+            $asset       = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $branchId ? AssetLocation::factory()->create(['branch_id' => $branchId])->id : null]);
+            $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+        };
+        // Kolom ini ada di MySQL (ditambah migrasi transaksi) tetapi tidak di SQLite; isinya selalu kosong.
+        if (! Schema::hasColumn('assets', 'branch_id')) {
+            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
+        }
+        [$own, $foreign, $nowhere] = [$task($branch->id), $task($other->id), $task(null)];
+        $data                      = fn (AssetMaintenanceTask $task) => ['type' => 'maintenance_task', 'asset_maintenance_task_id' => $task->id, 'branch_id' => $branch->id];
+        $rejected                  = function (\Closure $save): void {
+            try {
+                $save();
+                $this->fail('Aset cabang lain harus ditolak.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('asset_maintenance_task_id', $e->errors());
+            }
+        };
+        $user = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        $this->actingAs($user)->withSession(['currentBranch' => $branch->id]);
+        $service = new AssetServiceService;
+
+        $rejected(fn () => $service->create($data($foreign)));
+        $saved = $service->create($data($own));
+        $rejected(fn () => $service->update($saved, $data($foreign)));
+        $this->assertSame($own->id, $saved->fresh()->asset_maintenance_task_id);
+        $this->assertSame($branch->id, $service->create($data($nowhere))->branch_id);
+        // Buatan jadwal untuk aset tanpa lokasi tetap tanpa cabang.
+        $this->assertNull($service->generateForTask($task(null))->branch_id);
     }
 }
