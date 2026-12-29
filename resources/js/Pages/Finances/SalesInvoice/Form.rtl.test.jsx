@@ -887,6 +887,47 @@ describe("SalesInvoice Form", () => {
       expect(updater(formPageState.data).discount_amount).toBe(100000);
     });
 
+    it("form baru dari SO berdiskon persen menghitung nominal dari nilai baris faktur", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 500000 }],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100000,
+        },
+      });
+      render(<Form />);
+
+      const results = setData.mock.calls
+        .filter(([updater]) => typeof updater === "function")
+        .map(([updater]) => updater(formPageState.data).discount_amount);
+      expect(results).toContain(50000);
+    });
+
+    it("faktur tersimpan tidak dihitung ulang saat dibuka", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          id: "si1",
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 500000 }],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100000,
+        },
+      });
+      render(<Form />);
+
+      const amounts = setData.mock.calls
+        .filter(([updater]) => typeof updater === "function")
+        .map(([updater]) => updater(formPageState.data).discount_amount);
+      expect(amounts).not.toContain(50000);
+    });
+
     it("data.items undefined tidak crash -- net_amount/dpp_amount/tax_amount default ke 0", () => {
       formPageState = makeFormPageState({ data: { items: undefined } });
       expect(() => render(<Form />)).not.toThrow();

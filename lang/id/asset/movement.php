@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'target_not_in_branch' => 'Lokasi tujuan harus berada di cabang yang boleh Anda pakai.',
     'title'              => 'Perpindahan Aset',
     'add'                => 'Tambah Perpindahan',
     'new'                => 'Perpindahan Baru',

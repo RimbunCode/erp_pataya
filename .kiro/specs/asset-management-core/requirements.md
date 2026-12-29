@@ -189,4 +189,4 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 - Pengguna bukan cabang utama yang menyimpan aset (buat, ubah, lengkapi data) ke lokasi milik cabang lain ditolak 422 ("Tolak").
 - DN, SO, SI, servis, dan perpindahan lama untuk aset yang sudah pindah cabang tetap menampilkan kode dan nama aset bagi pengguna cabang asal, tanpa field lain; rincian aset tetap 404 ("Tampilkan nama", `MovedAssetNames`).
 - Aset mengikuti Aturan Cabang (`CLAUDE.md`) untuk daftar, lookup, rincian (konfirmasi pindah cabang atau 404), dan aksi ubah. Aset yang dipilih pada Asset Movement harus berada di cabang aktif pengguna; dokumen perpindahan tetap menampilkan asetnya sesudah pindah cabang.
-
+- Lokasi tujuan Asset Movement SHALL berada di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas), selain itu ditolak 422 ("Sesuai izin cabang", 29 Desember 2026).

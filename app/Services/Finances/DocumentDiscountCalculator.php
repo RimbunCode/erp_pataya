@@ -82,6 +82,42 @@ class DocumentDiscountCalculator {
      * @return array<int, float> diskon per baris (2 desimal), terurut seperti `$items->values()`
      */
     public static function invoiceItemDiscounts(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): array {
+        $lines = self::invoiceLines($items, $lineRules, $itemTaxIds);
+
+        $allocated = self::allocate(
+            $lines,
+            $document->discount_on,
+            $document->discount_rate ?? 0,
+            $document->discount_amount ?? 0,
+            'discount_amount',
+            1.0,
+        );
+
+        $discounts = [];
+        foreach ($lines as $index => $line) {
+            $discounts[$index] = round($line['basic_amount'] - $allocated[$index]['basic_amount'], 2);
+        }
+
+        return $discounts;
+    }
+
+    /**
+     * Nominal diskon dokumen dari persennya atas nilai baris invoice itu sendiri (`net_total`: jumlah kotor;
+     * `grand_total`: ditambah pajak penambah).
+     *
+     * @param  Collection<int, Model>  $items
+     * @param  array<string, array{rate: float, dpp_factor: float, additive: bool}>  $lineRules
+     * @param  array<string, list<string>>  $itemTaxIds
+     */
+    public static function invoiceDiscountFromRate(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): float {
+        $lines = self::allocate(self::invoiceLines($items, $lineRules, $itemTaxIds), null, 0, 0, 'discount_amount', 1.0);
+        $basis = array_sum(array_column($lines, $document->discount_on === self::BASIS_GRAND_TOTAL ? 'amount' : 'basic_amount'));
+
+        return $basis * (float) $document->discount_rate / 100;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function invoiceLines(Collection $items, array $lineRules, array $itemTaxIds): array {
         $lines = [];
         foreach ($items->values() as $item) {
             $ids = $itemTaxIds[(string) $item->getKey()] ?? (filled($item->tax_id) ? [(string) $item->tax_id] : []);
@@ -109,21 +145,7 @@ class DocumentDiscountCalculator {
             ];
         }
 
-        $allocated = self::allocate(
-            $lines,
-            $document->discount_on,
-            $document->discount_rate ?? 0,
-            $document->discount_amount ?? 0,
-            'discount_amount',
-            1.0,
-        );
-
-        $discounts = [];
-        foreach ($lines as $index => $line) {
-            $discounts[$index] = round($line['basic_amount'] - $allocated[$index]['basic_amount'], 2);
-        }
-
-        return $discounts;
+        return $lines;
     }
 
     /**

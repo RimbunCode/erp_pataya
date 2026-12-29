@@ -131,3 +131,8 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 9 | Diskon basis "Total Keseluruhan" di-gross-down dengan tarif efektif (tarif x faktor DPP), jadi PPN 12% dengan DPP 11/12 dihitung 11% (Requirement 1.2 diubah; Requirement 1.5 yang berlaku). | Tarif nominal melanggar Requirement 1.5: diskon 100% masih menyisakan tagihan | GAPB-10 | Selesai 26 Desember 2026 |
+
+## Keputusan 29 Desember 2026: diskon persen pada faktur dari SO ("Hitung ulang", disetujui pemilik produk)
+
+- WHEN faktur penjualan (juga sebagian) dibuat dari SO berdiskon persen, nominal diskon SHALL = persen x nilai baris yang difakturkan (`net_total`: nilai baris; `grand_total`: ditambah pajak penambah), sejak form dibuka dan saat disimpan. Server tidak menyimpan nominal diskon SO penuh yang dikirim klien, dan pemeriksaan toleransi tagihan memakai hitungan yang sama.
+- Batasan: SO tidak menyimpan apakah diskonnya diketik sebagai persen atau nominal (keduanya punya persen turunan), jadi diskon nominal SO juga dibagi sebanding pada faktur sebagian.

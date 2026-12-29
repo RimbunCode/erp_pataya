@@ -242,4 +242,30 @@ class AssetBranchTest extends TestCase {
 
         return Model::withoutEvents(fn () => PurchaseReceipt::create(['code' => 'PR-1', 'date' => now(), 'created_by_id' => $this->user->id, 'branch_id' => $branch->id]))->id;
     }
+
+    public function test_maintenance_service_follows_the_asset_branch_even_without_a_location(): void {
+        $asset   = Asset::factory()->create(['asset_location_id' => null, 'purchase_receipt_id' => $this->purchaseReceipt($this->own)]);
+        $task    = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => AssetMaintenance::factory()->create(['asset_id' => $asset->id])->id]);
+        $service = AssetServiceDocument::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id, 'branch_id' => null]);
+        $this->assertSame($this->own->id, $service->branch_id);
+
+        DB::table('asset_services')->update(['branch_id' => null]);
+        $migration = require database_path('migrations/2026_12_29_100005_fill_branch_on_maintenance_services_from_assets.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame($this->own->id, DB::table('asset_services')->value('branch_id'));
+    }
+
+    public function test_movement_target_must_be_in_a_usable_branch(): void {
+        $this->asLimitedUser();
+        $rules  = (new AssetMovementRequest)->rules()['items.*.target_location.id'];
+        $errors = fn (AssetLocation $location) => Validator::make(['items' => [['target_location' => ['id' => $location->id]]]], ['items.*.target_location.id' => $rules])->errors()->all();
+
+        $this->assertSame([], $errors($this->here));
+        $this->assertSame([__('asset/movement.target_not_in_branch')], $errors($this->there));
+
+        $this->user->branches()->attach($this->other->id);
+        BranchScopeCache::forget();
+        $this->assertSame([], $errors($this->there));
+    }
 }
