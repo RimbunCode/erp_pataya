@@ -147,6 +147,29 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
     }
 
     #[Test]
+    public function rejects_a_draft_or_canceled_purchase_order(): void {
+        foreach ([FormStatus::DRAFT, FormStatus::CANCELED] as $status) {
+            DB::table('purchase_orders')->where('id', $this->po->id)->update(['status' => json_encode([$status->value])]);
+
+            $this->assertErrorOn($this->validate([$this->normalRow()]), 'purchase_order.id');
+        }
+    }
+
+    #[Test]
+    public function rejects_another_suppliers_purchase_order(): void {
+        DB::table('purchase_orders')->where('id', $this->po->id)->update(['supplier_id' => SupplierFactory::new()->create()->id]);
+
+        $this->assertErrorOn($this->validate([$this->normalRow()]), 'supplier.id');
+    }
+
+    #[Test]
+    public function rejects_a_line_that_belongs_to_another_purchase_order(): void {
+        $foreign = $this->makePoItem($this->makePo(), $this->poVariant, 10);
+
+        $this->assertErrorOn($this->validate([$this->normalRow(['purchase_order_item_id' => $foreign->id])]), 'items.0.purchase_order_item_id');
+    }
+
+    #[Test]
     public function accepts_normal_row_unchanged(): void {
         $validator = $this->validate([$this->normalRow()]);
 

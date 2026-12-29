@@ -58,6 +58,7 @@ Diturunkan dari [design.md](design.md) (`design-first`). Menyatukan section Asse
 1. WHEN payload memuat baris bebas, THE request SHALL menolaknya kecuali user memiliki izin `manage_off_source_items` pada model dokumen (DN atau SI); form SHALL tidak menawarkan sub model ItemVariant/Asset tanpa izin itu.
 2. Asset bebas SHALL berstatus `active` dan SHALL belum ada di dokumen submitted sejenis lain (bukan retur, belum dibatalkan).
 3. Setiap baris sumber SHALL milik dokumen header (SO/IO pada DN, SO pada SI).
+4. Pada DN selain retur, pesanan sumber SHALL sudah diajukan dan tidak berstatus draft, menunggu persetujuan, batal, ditolak, ditutup, nonaktif, atau terhapus, dan pelanggan Sales Order SHALL sama dengan pelanggan DN. Diperiksa saat simpan dan saat submit; saat approve pesanan yang sudah batal atau ditolak menggagalkan persetujuan (temuan QA SAL-11, 29 Desember 2026). Sales Invoice belum diperiksa.
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 

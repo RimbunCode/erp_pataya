@@ -12,12 +12,14 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class DeliveryNoteController extends Controller {
@@ -260,6 +262,15 @@ class DeliveryNoteController extends Controller {
     }
 
     public function submit(DeliveryNote $deliveryNote) {
+        // Pesanan sumber bisa batal sesudah draft disimpan. Retur dinilai lewat dokumen asalnya.
+        $isSalesOrder = $deliveryNote->referenceable_type === SalesOrder::class;
+        if ($deliveryNote->return_against_id === null && $deliveryNote->referenceable_id !== null) {
+            $problem = SourceDocumentGuard::problem($isSalesOrder ? 'sales_orders' : 'internal_orders', $deliveryNote->referenceable_id, $isSalesOrder ? 'customer_id' : null, $deliveryNote->customer_id, lock: true);
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['status' => __($problem === 'inactive' ? 'inventory/deliveryNote.source_order_not_active' : 'inventory/deliveryNote.source_order_other_customer')]);
+            }
+        }
+
         $this->service->submit($deliveryNote);
 
         return redirect()->back();

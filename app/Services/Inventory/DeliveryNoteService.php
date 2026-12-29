@@ -25,9 +25,11 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
@@ -215,6 +217,13 @@ class DeliveryNoteService implements SubmitableService {
 
         DB::beginTransaction();
         $returnAgainst = $deliveryNote->returnAgainst;
+        // Pesanan bisa dibatalkan selagi Delivery Note menunggu persetujuan.
+        $orderTable = $deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders';
+        if (! $returnAgainst && SourceDocumentGuard::problem($orderTable, $deliveryNote->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);
+        }
         $deliveryNote->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::DELIVERED,
         ]);

@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
@@ -171,6 +172,55 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey($key, $exception->errors());
         }
+    }
+
+    /**
+     * Draft Delivery Note atas Internal Order yang sudah diajukan, siap diajukan lewat HTTP.
+     *
+     * @return array{0: DeliveryNote, 1: InternalOrder, 2: array<string, mixed>}
+     */
+    private function draftNoteForSubmit(): array {
+        // SQLite tidak punya `json_overlaps`, dipakai `DeliveryNoteService::submit()`.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
+        $source  = $this->orderItem($order, $fixture, 10);
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value])]);
+        $note = $this->note($order);
+        $this->line($note, $fixture, 4, $source);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'branch_id' => $this->branch->id]);
+
+        return [$note, $order, $fixture];
+    }
+
+    private function submitOverHttp(DeliveryNote $note): TestResponse {
+        $permissions = [DeliveryNote::class => [0 => [['model' => DeliveryNote::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true, 'submit' => true]]]]];
+
+        return $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->putJson(route('deliveryNotes.submit', $note->id));
+    }
+
+    #[Test]
+    public function submitting_the_same_delivery_note_twice_moves_stock_once(): void {
+        [$note, , $fixture] = $this->draftNoteForSubmit();
+
+        $this->submitOverHttp($note)->assertRedirect();
+        $this->submitOverHttp($note)->assertStatus(422)->assertJsonValidationErrors('status');
+
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function a_draft_whose_order_was_canceled_is_neither_submitted_nor_approved(): void {
+        [$note, $order, $fixture] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->submitOverHttp($note)->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->assertMessage('status', fn () => $this->service->onApproved($note->fresh()));
+
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
     }
 
     #[Test]

@@ -16,6 +16,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,11 @@ class DeliveryNoteRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateSourceOrder($validator);
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
             $rows      = (array) $this->input('items', []);
             $assetIds  = $this->sourceAssetIdsOf($rows);
             $isReturn  = filled($this->input('return_against.id'));
@@ -115,6 +121,28 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
             $this->validateReturnRows($validator, $rows, $assetIds, $rentRows);
         });
+    }
+
+    /**
+     * Pesanan sumber harus aktif, dan Sales Order harus milik pelanggan yang sama. Retur dinilai lewat dokumen asalnya.
+     */
+    private function validateSourceOrder(Validator $validator): void {
+        if (filled($this->input('return_against.id'))) {
+            return;
+        }
+
+        $isSalesOrder = $this->input('referenceable_type') === SalesOrder::class;
+        $problem      = SourceDocumentGuard::problem(
+            $isSalesOrder ? 'sales_orders' : 'internal_orders',
+            $this->input('referenceable_id'),
+            $isSalesOrder ? 'customer_id' : null,
+            $this->input('customer.id'),
+        );
+        if ($problem === 'inactive') {
+            $validator->errors()->add('referenceable_id', __('inventory/deliveryNote.source_order_not_active'));
+        } elseif ($problem === 'other_party') {
+            $validator->errors()->add('customer.id', __('inventory/deliveryNote.source_order_other_customer'));
+        }
     }
 
     /**

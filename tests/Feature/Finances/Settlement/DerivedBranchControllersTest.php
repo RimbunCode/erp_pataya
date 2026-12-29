@@ -103,7 +103,7 @@ class DerivedBranchControllersTest extends TestCase {
         $models      = [SalesInvoice::class, PurchaseInvoice::class, DeliveryNote::class, PaymentEntry::class, PurchaseOrder::class];
         $permissions = [];
         foreach ($models as $model) {
-            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true]]]];
+            $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true, 'submit' => true]]]];
         }
         foreach (Route::getRoutes() as $r) {
             $r->flushController();
@@ -379,6 +379,19 @@ class DerivedBranchControllersTest extends TestCase {
 
         $response->assertStatus(422);
         $this->assertSame(['referenceable_id' => [__('validation.exists', ['attribute' => 'referenceable id'])]], $response->json('errors'));
+        $this->assertSame([], $recorder->calls);
+    }
+
+    public function test_a_delivered_delivery_note_is_neither_updated_nor_submitted_again(): void {
+        $recorder = $this->stub(DeliveryNoteService::class, DeliveryNote::class);
+        $note     = $this->deliveryNote($this->branchA);
+        $so       = $this->document('sales_orders', $this->branchA);
+        DB::table('delivery_notes')->where('id', $note)->update(['status' => json_encode(['delivered'])]);
+
+        foreach (['deliveryNotes.update', 'deliveryNotes.submit'] as $route) {
+            $response = $this->send('PUT', $route, $note, $this->mainUser(), $this->branchA->id, ['referenceable_type' => SalesOrder::class, 'referenceable_id' => $so]);
+            $response->assertStatus(422)->assertJsonValidationErrors('status');
+        }
         $this->assertSame([], $recorder->calls);
     }
 

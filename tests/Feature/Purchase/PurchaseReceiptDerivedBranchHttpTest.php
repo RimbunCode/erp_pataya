@@ -156,6 +156,24 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
             ->putJson(route('purchaseReceipts.update', $receipt->id), $payload);
     }
 
+    public function test_a_receipt_waiting_for_approval_is_not_updated_and_a_canceled_order_blocks_submit(): void {
+        [$po, $line] = $this->orderIn($this->branchA);
+        $user        = $this->mainUser();
+        $this->store($user, $this->branchA->id, $this->payload($po, [$line]))->assertRedirect();
+        $receipt = PurchaseReceipt::withoutGlobalScopes()->firstOrFail();
+
+        DB::table('purchase_receipts')->where('id', $receipt->id)->update(['status' => json_encode([FormStatus::NEED_APPROVAL->value])]);
+        $this->update($user, $this->branchA->id, $receipt, $this->payload($po, [$line]))
+            ->assertStatus(422)->assertJsonValidationErrors('status');
+
+        DB::table('purchase_receipts')->where('id', $receipt->id)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        DB::table('purchase_orders')->where('id', $po->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $permissions = [PurchaseReceipt::class => [0 => [['model' => PurchaseReceipt::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'submit' => true]]]]];
+        $this->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branchA->id])
+            ->putJson(route('purchaseReceipts.submit', $receipt->id))
+            ->assertStatus(422)->assertJsonValidationErrors('status');
+    }
+
     public function test_the_receipt_takes_the_branch_of_its_purchase_order(): void {
         [$po, $line] = $this->orderIn($this->branchA);
 

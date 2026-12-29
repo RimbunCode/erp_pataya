@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
 use App\Http\Requests\Core\AssigneeRequest;
 use App\Http\Requests\Core\CommentRequest;
@@ -16,6 +17,12 @@ use App\Models\Core\PrintTemplate;
 use App\Models\Core\Tag;
 use App\Models\Core\Taggable;
 use App\Models\Core\Todo;
+use App\Models\Finances\JournalVoucher;
+use App\Models\Finances\PaymentEntry;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Inventory\StockEntry;
+use App\Models\Service\WorkOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\Approval\SignatureResolverService;
@@ -29,6 +36,7 @@ use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\TodoService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
+use App\Traits\Submitable;
 use App\Utils;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
@@ -226,6 +234,85 @@ abstract class Controller {
 
         $this->confirmDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
+    }
+
+    /**
+     * Penjaga status dokumen final, satu titik untuk semua dokumen submitable (temuan QA akar A dan B): ubah dan ajukan
+     * hanya untuk draft, revisi hanya dari dokumen batal atau ditolak. Baris dokumen dikunci dan statusnya dibaca ulang di
+     * dalam transaksi yang membungkus seluruh aksi, jadi pengajuan kedua yang bersamaan menunggu lalu ditolak.
+     *
+     * @param  string  $method
+     * @param  array<string, mixed>  $parameters
+     */
+    public function callAction($method, $parameters): mixed {
+        $run      = fn (): mixed => $this->{$method}(...array_values($parameters));
+        $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        if ($document === null) {
+            return $run();
+        }
+
+        $id    = $document instanceof Model ? $document->getKey() : $document;
+        $level = DB::transactionLevel();
+        DB::beginTransaction();
+        try {
+            $locked = $this->model::query()->withoutGlobalScopes()->whereKey($id)->lockForUpdate()->first();
+            if ($locked !== null) {
+                $this->assertStatusAllows($method, (array) $locked->status);
+                // Model hasil route binding dibaca sebelum kunci didapat.
+                if ($document instanceof Model) {
+                    $document->refresh();
+                }
+            }
+
+            $response = $run();
+            // `Submitable::checkApproval` dapat sudah meng-commit tingkat ini.
+            while (DB::transactionLevel() > $level) {
+                DB::commit();
+            }
+
+            return $response;
+        } catch (\Throwable $e) {
+            // `rollBack($level)` juga menutup transaksi service/controller yang belum ditutup.
+            DB::rollBack($level);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Modul Asset tidak dijaga di sini. Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya
+     * sendiri; Journal Voucher memeriksa semuanya sendiri; Stock Entry punya pekerjaan terpisah untuk ubah dan ajukan.
+     */
+    private function guardsDocumentStatus(string $method): bool {
+        if (! \in_array($method, ['update', 'submit', 'amend'], true) || ! isset($this->model)
+            || str_starts_with($this->model, 'App\\Models\\Asset\\') || $this->model === JournalVoucher::class
+            || ! \in_array(Submitable::class, class_uses_recursive($this->model), true)) {
+            return false;
+        }
+
+        if ($method === 'amend') {
+            return true;
+        }
+
+        // `update` dengan level `start`/`complate` (Work Order) adalah aksi atas dokumen yang sudah diajukan.
+        return ! \in_array($this->model, [SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class, StockEntry::class], true)
+            && ! ($this->model === WorkOrder::class && \in_array(request()->route('level'), ['start', 'complate'], true));
+    }
+
+    /**
+     * @param  array<int, FormStatus>  $statuses
+     */
+    private function assertStatusAllows(string $method, array $statuses): void {
+        $allowed = $method === 'amend'
+            ? \in_array(FormStatus::CANCELED, $statuses, true) || \in_array(FormStatus::REJECTED, $statuses, true)
+            : \in_array(FormStatus::DRAFT, $statuses, true);
+        if ($allowed) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'status' => __('core/errors.' . ['update' => 'update_not_draft', 'submit' => 'submit_not_draft', 'amend' => 'amend_not_allowed'][$method]),
+        ]);
     }
 
     private bool $documentBranchFollowed = false;

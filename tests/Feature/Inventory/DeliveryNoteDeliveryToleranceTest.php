@@ -86,6 +86,7 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
 
         return InternalOrder::create([
             'code'          => fake()->unique()->bothify('IO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'created_by_id' => User::factory()->create()->id,
         ]);
@@ -105,6 +106,7 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         SalesOrder::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'Z', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,

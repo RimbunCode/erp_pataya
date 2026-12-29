@@ -25,6 +25,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\Returns\StockReturnApplications;
@@ -175,6 +176,12 @@ class PurchaseReceiptService implements SubmitableService {
 
         DB::beginTransaction();
         $returnAgainst = $purchaseReceipt->returnAgainst;
+        // PO bisa dibatalkan selagi Purchase Receipt menunggu persetujuan.
+        if (! $returnAgainst && SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.source_order_not_active')]);
+        }
         $purchaseReceipt->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::RECEIVED,
         ]);

@@ -50,6 +50,16 @@ Root cause dan desain teknis sudah dirumuskan di `design.md` melalui pembacaan l
 3. WHEN submit dokumen hasil amend terjadi, THE sistem SHALL tidak menaikkan counter internal (`logs`) milik `FormatingSeries` untuk model tersebut, karena kode tidak benar-benar di-generate ulang.
 4. THE sistem SHALL menerapkan perbaikan ini pada satu titik terpusat (`FormatingSeries::generate()`) sehingga otomatis berlaku untuk seluruh modul submitable saat ini (12 modul) maupun modul baru di masa depan, tanpa perlu mengubah kode di setiap service satu per satu.
 
+### Requirement 4: Status dokumen menjaga ubah, ajukan, dan revisi
+
+Temuan QA e2e 24 Desember 2026, akar A dan B (dikerjakan 29 Desember 2026).
+
+1. WHEN dokumen tidak berstatus draft, THE sistem SHALL menolak `update` dan `submit` lewat HTTP dengan galat `status`, tanpa mengubah apa pun.
+2. WHEN dokumen tidak berstatus `canceled` atau `rejected`, THE sistem SHALL menolak `amend`.
+3. THE pemeriksaan SHALL berada di satu titik (`Controller::callAction`), mengunci baris dokumen dan membaca ulang statusnya di dalam transaksi yang membungkus seluruh aksi, sehingga dua pengajuan bersamaan hanya berefek sekali. Akibatnya submit yang gagal pada persetujuan otomatis juga menggulung efek submit-nya.
+4. Aksi Work Order `start` dan `complate` (lewat rute `update`) tidak terkena butir 1.
+5. Di luar titik ini: modul Asset (belum dijaga); Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya sendiri (hanya butir 2 yang dari titik ini); Stock Entry hanya butir 2; Journal Voucher memeriksa semuanya sendiri.
+
 ## Out of Scope
 
 Ditegaskan dari `design.md`, TIDAK termasuk requirement di atas (butuh keputusan produk terpisah):
