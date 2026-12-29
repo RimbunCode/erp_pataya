@@ -2,6 +2,8 @@
 
 namespace App\Services\Core;
 
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
@@ -98,6 +100,11 @@ class CommandBranchScope {
         if ($payments !== null) {
             $visible[PaymentAllocation::class]->where(fn (Builder $paid) => $paid->whereNull('payment_entry_id')->orWhereIn('payment_entry_id', $payments));
         }
+        // Tugas perawatan tidak punya kolom cabang: dinilai lewat maintenance induknya.
+        $maintenances = $this->isGuarded(AssetMaintenance::class) ? $this->listingIdQuery(AssetMaintenance::class, true) : null;
+        if ($maintenances !== null) {
+            $visible[AssetMaintenanceTask::class] = AssetMaintenanceTask::withTrashed()->select('id')->whereIn('asset_maintenance_id', $maintenances);
+        }
         $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
             ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
 
@@ -118,6 +125,9 @@ class CommandBranchScope {
     public function loggedDocument(?string $class, ?string $id): array {
         if ($class === ApprovalInstanceStep::class) {
             [$class, $id] = [ApprovalInstance::class, ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id')];
+        }
+        if ($class === AssetMaintenanceTask::class) {
+            return [AssetMaintenance::class, AssetMaintenanceTask::withTrashed()->whereKey($id)->value('asset_maintenance_id')];
         }
         $morph = self::CHILD_DOCUMENTS[$class] ?? null;
         $row   = $morph === null ? null : $class::query()->withoutGlobalScopes()->whereKey($id)->toBase()->first(["{$morph}_type as type", "{$morph}_id as id"]);

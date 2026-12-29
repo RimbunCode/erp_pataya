@@ -7,6 +7,7 @@ use App\Enums\AssetOwnershipType;
 use App\Enums\AssetType;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetScrapped;
+use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
@@ -572,6 +573,12 @@ class Asset extends Model {
     // ─── Boot hooks ────────────────────────────────────────────────────────
 
     protected static function booted(): void {
+        static::saved(function (self $asset) {
+            if ($asset->wasChanged('asset_location_id')) {
+                DB::table('asset_maintenances')->where('asset_id', $asset->id)->update(['branch_id' => AssetMaintenance::branchIdOfAsset($asset->id)]);
+            }
+        });
+
         static::saving(function (self $asset) {
             // Auto-false is_depreciable for non-company ownership (unless explicit override)
             if (

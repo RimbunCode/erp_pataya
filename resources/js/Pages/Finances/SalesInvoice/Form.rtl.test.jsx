@@ -755,6 +755,27 @@ describe("SalesInvoice Form", () => {
       expect(screen.getAllByDisplayValue("750").length).toBeGreaterThan(0);
     });
 
+    it("net_amount memakai quantity * price faktur, bukan basic_amount bawaan SO (sewa)", () => {
+      formPageState = makeFormPageState({
+        data: {
+          items: [{ quantity: 1, price: 1450000, basic_amount: 1500000 }],
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("1450000").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("1500000")).toBeNull();
+    });
+
+    it("harga 0 (SO sewa tanpa hari) menghasilkan 0, bukan basic_amount SO", () => {
+      formPageState = makeFormPageState({
+        data: { items: [{ quantity: 1, price: 0, basic_amount: 1500000 }] },
+      });
+      render(<Form />);
+
+      expect(screen.queryByDisplayValue("1500000")).toBeNull();
+    });
+
     it("dpp_amount & tax_amount dijumlahkan dari kolom dpp_amount/tax_amount tiap item (calculateArray)", () => {
       formPageState = makeFormPageState({
         data: {

@@ -117,6 +117,8 @@ export default function Form() {
     setData,
   ]);
   // basic_amount adalah generated column KOTOR (quantity * price), belum dikurangi
+  // Baris hasil impor SO membawa basic_amount SO (bukan harga faktur, mis. sewa), jadi
+  // quantity * price didahulukan.
   // diskon dokumen -- net_amount (label "Jumlah Dasar") harus mengurangi
   // discount_amount per item (ditulis backend saat create/update, lihat
   // DocumentDiscountCalculator::invoiceItemDiscounts()). Item hasil
@@ -128,7 +130,11 @@ export default function Form() {
   const net_amount = useMemo(() => {
     return allItems.reduce(
       (sum, item) =>
-        sum + ((item?.basic_amount ?? 0) - (item?.discount_amount ?? 0)),
+        sum +
+        ((item?.quantity != null && item?.price != null
+          ? item.quantity * item.price
+          : (item?.basic_amount ?? 0)) -
+          (item?.discount_amount ?? 0)),
       0,
     );
   }, [allItems]);
