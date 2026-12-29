@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class AssetLocation extends Model {
     use DataTable, HasBranch, HasFactory, HasUlids, SoftDeletes, TreeView;
@@ -61,6 +62,14 @@ class AssetLocation extends Model {
     protected static function boot(): void {
         // Registered BEFORE parent::boot() so it runs BEFORE TreeView's deleting handler
         // (TreeView returns false for soft-deletes, which would block this guard)
+        static::saved(function (self $location) {
+            if ($location->wasChanged('branch_id')) {
+                DB::table('asset_maintenances')
+                    ->whereIn('asset_id', DB::table('assets')->where('asset_location_id', $location->id)->select('id'))
+                    ->update(['branch_id' => $location->branch_id]);
+            }
+        });
+
         static::deleting(function (self $location) {
             // ponytail: subtree Asset check via single query — add per-location caching if N+1
             $descendantIds = static::query()

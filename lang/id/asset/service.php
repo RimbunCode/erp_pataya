@@ -8,7 +8,7 @@ return [
     'delete.description' => 'Apakah Anda yakin ingin menghapus work order ini?',
     'delete.confirm'     => 'Hapus',
     'cancel'             => 'Batal',
-    'confirm'            => 'Confirm',
+    'confirm'            => 'Konfirmasi',
 
     'checklist_not_complete'               => 'Semua item checklist aktivitas harus ditandai selesai sebelum menyelesaikan servis ini.',
     'asset_not_in_branch'                  => 'Aset tidak ditemukan di cabang dokumen ini.',

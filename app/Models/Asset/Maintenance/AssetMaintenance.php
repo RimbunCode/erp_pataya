@@ -6,19 +6,35 @@ use App\Models\Asset\Asset;
 use App\Models\Model;
 use App\Services\Asset\Maintenance\AssetMaintenanceService;
 use App\Traits\DataTable;
+use App\Traits\HasBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class AssetMaintenance extends Model {
-    use DataTable, HasFactory, HasUlids, SoftDeletes;
+    use DataTable, HasBranch, HasFactory, HasUlids, SoftDeletes;
 
     protected static $service    = AssetMaintenanceService::class;
     public string $formComponent = 'Asset/Maintenances/Show';
     public string $translateKey  = 'asset.maintenance';
     protected $guarded           = ['id'];
+
+    /** `branch_id` selalu salinan cabang lokasi aset (Aturan Cabang), bukan nilai dari klien. */
+    protected static function booted(): void {
+        static::saving(function (self $maintenance) {
+            $maintenance->branch_id = static::branchIdOfAsset($maintenance->asset_id);
+        });
+    }
+
+    public static function branchIdOfAsset(?string $assetId): ?string {
+        return DB::table('assets')
+            ->join('asset_locations as locations', 'locations.id', '=', 'assets.asset_location_id')
+            ->where('assets.id', $assetId)
+            ->value('locations.branch_id');
+    }
 
     public static function templateLink() {
         return ':asset';
@@ -49,7 +65,8 @@ class AssetMaintenance extends Model {
     }
 
     public function asset(): BelongsTo {
-        return $this->belongsTo(Asset::class);
+        // Cabang dijaga pada maintenance-nya; scope cabang Aset (kolom `assets.branch_id` kosong) akan menyembunyikan asetnya.
+        return $this->belongsTo(Asset::class)->withoutGlobalScope('branch');
     }
 
     public function maintenanceTeam(): BelongsTo {

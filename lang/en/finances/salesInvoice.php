@@ -17,7 +17,7 @@ return [
     'free_asset_cannot_be_returned'                    => 'An Asset outside the Sales Order cannot be returned.',
     'validation.rental_period_billed'                  => 'This rental period has already been billed (until :until). Create the invoice again from the Sales Order for the next period.',
     'validation.rental_days_mismatch'                  => 'The rental day count does not match the period (expected :days). Create the invoice again from the Sales Order.',
-    'validation.rental_period_empty'                   => 'This invoice has no unbilled rental period.',
+    'validation.rental_period_empty'                   => 'This invoice has no unbilled rental period. Make sure the rental Delivery Note has been approved.',
     'validation.over_billing_tolerance_exceeded'       => 'The quantity exceeds the source item remaining quantity plus the :tolerance% tolerance (remaining: :remaining).',
     'validation.over_billing_value_tolerance_exceeded' => 'The line value exceeds the source item remaining value plus the :tolerance% tolerance (remaining value: :remaining).',
     'validation.rate_changed'                          => 'Sales Order rate :source differs from this invoice rate :document.',

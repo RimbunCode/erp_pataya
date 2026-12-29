@@ -41,6 +41,8 @@ class AssetMaintenanceFormTest extends TestCase {
     }
 
     public function test_ui_payload_creates_updates_and_removes_tasks(): void {
+        // Rincian dijaga menurut cabang; aset di sini tanpa lokasi, jadi hanya pengguna cabang utama yang bisa membukanya.
+        $this->user->branches()->attach(Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true])->id);
         $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => null]);
         $team  = AssetMaintenanceTeam::factory()->create();
         $task  = ['id' => 'abc12', 'task_name' => 'Ganti oli', 'maintenance_type' => 'preventive', 'periodicity' => 30, 'next_due_date' => '2026-12-30', 'description' => 'Oli mesin', 'assign_to' => ['id' => $this->user->id]];

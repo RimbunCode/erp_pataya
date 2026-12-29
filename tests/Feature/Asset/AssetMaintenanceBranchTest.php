@@ -1,0 +1,160 @@
+<?php
+
+namespace Tests\Feature\Asset;
+
+use App\Enums\FormStatus;
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Core\Branch;
+use App\Models\Core\Log;
+use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Lookup\LookupGuard;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/** Jadwal perawatan mengikuti Aturan Cabang lewat cabang lokasi asetnya (keputusan pemilik produk 29 Desember 2026). */
+class AssetMaintenanceBranchTest extends TestCase {
+    use RefreshDatabase;
+
+    private Branch $own;
+    private Branch $reachable;
+    private Branch $foreign;
+    private User $user;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->withoutMiddleware([EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
+        AssetService::initPermissions();
+        AssetMaintenance::initPermissions();
+        foreach (Schema::getTables() as $table) {
+            if (! Schema::hasColumn($table['name'], 'is_example')) {
+                Schema::table($table['name'], fn ($t) => $t->boolean('is_example')->default(false));
+            }
+        }
+        // Kolom ini ada di MySQL (ditambah otomatis untuk model submitable) tetapi tidak di SQLite; isinya selalu kosong.
+        if (! Schema::hasColumn('assets', 'branch_id')) {
+            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
+        }
+        DB::table('preferences')->insert(['key' => 'timezone', 'value' => json_encode('UTC'), 'is_example' => false, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->own       = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $this->reachable = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $this->foreign   = Branch::create(['name' => 'Cabang C', 'code' => 'CC']);
+        $this->user      = User::factory()->create();
+        $this->user->branches()->attach([$this->own->id, $this->reachable->id]);
+        $this->user->forceFill(['default_branch_id' => $this->own->id])->save();
+        BranchScopeCache::forget();
+    }
+
+    private function maintenanceIn(?Branch $branch): AssetMaintenance {
+        $location = $branch ? AssetLocation::factory()->create(['branch_id' => $branch->id])->id : null;
+        $asset    = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $location]);
+
+        return AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+    }
+
+    private function send(string $method, string $uri, array $data = [], ?User $user = null) {
+        $all = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true];
+
+        // Route menyimpan instance controller antar request dalam satu proses tes; di server dibangun baru tiap request.
+        foreach (Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+
+        return $this->actingAs($user ?? $this->user)
+            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => $all]]]]])
+            ->json($method, $uri, $data);
+    }
+
+    public function test_detail_follows_the_branch_of_the_asset_location(): void {
+        $task = fn (AssetMaintenance $maintenance) => AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+        $mine = $this->maintenanceIn($this->own);
+        $this->assertSame($this->own->id, $mine->branch_id);
+        $this->send('GET', route('assetMaintenances.show', $mine))->assertOk();
+        $this->send('GET', route('assetMaintenanceTasks.show', $task($mine)))->assertRedirect();
+
+        $other = $this->maintenanceIn($this->reachable);
+        $this->send('GET', route('assetMaintenances.show', $other))->assertConflict()->assertJsonPath('documentBranch.id', $this->reachable->id);
+        $this->send('GET', route('assetMaintenanceTasks.show', $task($other)))->assertConflict();
+
+        foreach ([$this->maintenanceIn($this->foreign), $this->maintenanceIn(null)] as $hidden) {
+            $this->send('GET', route('assetMaintenances.show', $hidden))->assertNotFound();
+            $this->send('GET', route('assetMaintenanceTasks.show', $task($hidden)))->assertNotFound();
+        }
+    }
+
+    public function test_writes_on_another_branch_are_404_except_for_main_branch_users(): void {
+        $other = $this->maintenanceIn($this->reachable);
+        $task  = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $other->id]);
+        $calls = [
+            ['PUT', route('assetMaintenances.update', $other)],
+            ['POST', route('assetMaintenances.tasks.store', $other)],
+            ['PUT', route('assetMaintenances.tasks.update', $task)],
+            ['DELETE', route('assetMaintenances.tasks.destroy', $task)],
+        ];
+        foreach ($calls as [$method, $uri]) {
+            $this->send($method, $uri)->assertNotFound();
+        }
+        $this->assertNotSoftDeleted($task);
+
+        $main  = User::factory()->create();
+        $head  = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
+        $main->branches()->attach([$head->id, $this->own->id]);
+        BranchScopeCache::forget();
+        $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), [], $main)->assertRedirect();
+        $this->assertSoftDeleted($task);
+    }
+
+    public function test_listing_and_log_rules_hide_other_branches(): void {
+        $mine   = $this->maintenanceIn($this->own);
+        $other  = $this->maintenanceIn($this->reachable);
+        $mineT  = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $mine->id]);
+        $otherT = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $other->id]);
+        $this->actingAs($this->user);
+        session(['currentBranch' => $this->own->id]);
+
+        $this->assertSame([$mine->id], AssetMaintenance::pluck('id')->all());
+        $scope = app(CommandBranchScope::class);
+        $this->assertFalse($scope->canSeeDocument(AssetMaintenance::class, $other->id));
+        $this->assertTrue($scope->canSeeDocument(...$scope->loggedDocument(AssetMaintenanceTask::class, $mineT->id)));
+        $this->assertFalse($scope->canSeeDocument(...$scope->loggedDocument(AssetMaintenanceTask::class, $otherT->id)));
+        // Relasi tugas tetap membaca induknya: servis lama bisa diproses sesudah asetnya pindah cabang.
+        $this->assertSame($other->id, $otherT->assetMaintenance->id);
+        $this->assertNotNull($mine->asset);
+
+        $log = fn (AssetMaintenanceTask $task) => Log::create(['user_id' => $this->user->id, 'loggable_type' => AssetMaintenanceTask::class, 'loggable_id' => $task->id, 'action' => 'created', 'activity' => ['en' => 'Dibuat']]);
+        $ids = [$log($mineT)->id, $log($otherT)->id];
+        $query = Log::query()->whereIn('id', $ids);
+        $scope->constrainMorphed($query, 'loggable_type', 'loggable_id');
+        $this->assertSame([$ids[0]], $query->pluck('id')->all());
+
+        LookupGuard::activate(request());
+        $this->assertSame([$mineT->id], AssetMaintenanceTask::pluck('id')->all());
+
+        $this->assertArrayNotHasKey('branch_id', AssetMaintenance::getColumns(1));
+    }
+
+    public function test_branch_follows_asset_and_location_changes(): void {
+        $maintenance = $this->maintenanceIn($this->own);
+        $asset       = Asset::withoutGlobalScope('branch')->findOrFail($maintenance->asset_id);
+        $branchOf    = fn () => DB::table('asset_maintenances')->where('id', $maintenance->id)->value('branch_id');
+
+        $target = AssetLocation::factory()->create(['branch_id' => $this->reachable->id]);
+        $asset->update(['asset_location_id' => $target->id]);
+        $this->assertSame($this->reachable->id, $branchOf());
+
+        $target->update(['branch_id' => $this->foreign->id]);
+        $this->assertSame($this->foreign->id, $branchOf());
+    }
+}
