@@ -65,12 +65,18 @@ final class OwnImageGuard {
             if ($tag === 'base' || ($checkStyle && $tag === 'style' && self::loads($element->textContent))) {
                 return false;
             }
+            // Pengalihan otomatis, dan animasi SVG yang mengganti `href` sesudah halaman tampil.
+            if (($tag === 'meta' && strtolower(trim($element->getAttribute('http-equiv'))) === 'refresh')
+                || (\in_array($tag, ['set', 'animate'], true) && \in_array(strtolower(trim($element->getAttribute('attributename'))), ['href', 'xlink:href'], true))
+                || ($element->hasAttribute('srcdoc') && ! self::htmlAllowed($element->getAttribute('srcdoc'), $checkStyle))) {
+                return false;
+            }
             foreach ($element->attributes as $attribute) {
                 $name  = strtolower($attribute->nodeName);
                 $value = (string) $attribute->nodeValue;
                 $isUrl = \in_array($name, ['src', 'poster', 'background', 'data', 'lowsrc', 'dynsrc'], true)
                     || (\in_array($name, ['href', 'xlink:href'], true) && ! \in_array($tag, ['a', 'area'], true));
-                if (($isUrl && ! self::allows($value)) || ($name === 'srcset' && $value !== '')) {
+                if (($isUrl && ! self::allows($value)) || (\in_array($name, ['srcset', 'imagesrcset'], true) && $value !== '')) {
                     return false;
                 }
                 // `style` dan atribut SVG (`fill`, `filter`, ...) yang memuat sumber.
@@ -94,7 +100,7 @@ final class OwnImageGuard {
             if (($key === 'src' || $key === 'poster') && ! self::allows($value)) {
                 return false;
             }
-            if ($key === 'srcset' && $value !== null && $value !== '') {
+            if (\in_array($key, ['srcset', 'imagesrcset'], true) && $value !== null && $value !== '') {
                 return false;
             }
             if (\is_array($value) && ! self::jsonAllowed($value)) {

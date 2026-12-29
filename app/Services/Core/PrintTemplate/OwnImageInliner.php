@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Storage;
 final class OwnImageInliner {
     private const MAX_BYTES = 10 * 1024 * 1024;
 
+    /** @var array<string, array{0: File, 1: string}|null> per id berkas; gambar berulang cukup diperiksa sekali */
+    private array $resolved = [];
+
     /** @param  list<array{0: string, 1: ?string}>  $owners  [kelas, id] yang lampirannya boleh ditanam */
     public function __construct(private ?User $user, private ?string $branchId, private array $owners) {}
 
@@ -30,7 +33,7 @@ final class OwnImageInliner {
     public function dataUri(string $src): ?string {
         $image = $this->resolve($src);
 
-        return $image === null ? null : 'data:' . $image[1] . ';base64,' . base64_encode($image[2]);
+        return $image === null ? null : 'data:' . $image[1] . ';base64,' . base64_encode((string) Storage::get($image[0]->path));
     }
 
     /**
@@ -54,7 +57,7 @@ final class OwnImageInliner {
         return [$body, array_values($embeds)];
     }
 
-    /** @return array{0: File, 1: string, 2: string}|null berkas, tipe, isi */
+    /** @return array{0: File, 1: string}|null berkas, tipe */
     private function resolve(string $src, bool $ownUploads = false): ?array {
         if (! OwnImageGuard::allows($src)) {
             return null;
@@ -63,7 +66,17 @@ final class OwnImageInliner {
         if (preg_match('~(?:^|/)files/([0-9a-z]{26})/preview$~i', $path, $match) !== 1) {
             return null;
         }
-        $file = File::query()->find($match[1]);
+        $key = (int) $ownUploads . strtolower($match[1]);
+        if (! \array_key_exists($key, $this->resolved)) {
+            $this->resolved[$key] = $this->check($match[1], $ownUploads);
+        }
+
+        return $this->resolved[$key];
+    }
+
+    /** @return array{0: File, 1: string}|null */
+    private function check(string $id, bool $ownUploads): ?array {
+        $file = File::query()->find($id);
         $own  = $ownUploads && $this->user !== null && $file?->created_by_id === $this->user->id;
         if ($file === null || FileAccess::isSignature($file) || (! $own && ! $this->belongs($file))
             || ! FileAccess::allows($file, $this->user, $this->branchId) || ! Storage::exists($file->path)) {
@@ -73,10 +86,9 @@ final class OwnImageInliner {
             return null;
         }
         // Tipe dibaca dari isinya: `Storage::mimeType()` jatuh ke ekstensi bila isinya teks biasa.
-        $bytes = (string) Storage::get($file->path);
-        $mime  = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer((string) Storage::get($file->path));
 
-        return \in_array($mime, File::IMAGE_MIME_TYPES, true) ? [$file, $mime, $bytes] : null;
+        return \in_array($mime, File::IMAGE_MIME_TYPES, true) ? [$file, $mime] : null;
     }
 
     private function belongs(File $file): bool {

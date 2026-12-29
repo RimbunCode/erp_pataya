@@ -565,7 +565,7 @@ class FileAccessTest extends TestCase {
         $this->assertSame([$body, []], $inliner->embedInMail($body));
 
         $this->attach($secret, SalesOrder::class, $planted->id);
-        $this->assertNotNull($inliner->dataUri($src));
+        $this->assertNotNull($this->inliner($allowed, $this->branchA->id, $planted)->dataUri($src));
     }
 
     public function test_mail_also_carries_the_senders_own_unattached_upload_but_pdf_does_not(): void {
@@ -582,7 +582,19 @@ class FileAccessTest extends TestCase {
         $this->assertNull($inliner->dataUri("/files/{$own->id}/preview"));
 
         $sender->forceFill(['signature_file_id' => $own->id])->save();
-        $this->assertSame([], $inliner->embedInMail($this->img($own))[1]);
+        $this->assertSame([], $this->inliner($sender, $this->branchA->id)->embedInMail($this->img($own))[1]);
+    }
+
+    public function test_repeated_image_is_one_part_and_a_file_gone_by_send_time_is_skipped(): void {
+        $image = $this->file($this->uploader, public: true);
+        [$html, $embeds] = $this->inliner($this->uploader, $this->branchA->id)->embedInMail($this->img($image, $image));
+        $this->assertCount(1, $embeds);
+        $this->assertSame(2, substr_count($html, 'cid:img-' . $image->id));
+
+        Storage::delete($image->path);
+        Notification::route('mail', 'a@example.test')->notifyNow(new EmailTemplateSendNotification('s', $html, embeds: $embeds));
+
+        $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages()->first()->getOriginalMessage()->getAttachments());
     }
 
     public function test_signature_is_never_embedded(): void {

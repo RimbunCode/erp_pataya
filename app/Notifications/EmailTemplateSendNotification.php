@@ -64,7 +64,11 @@ class EmailTemplateSendNotification extends Notification implements ShouldQueue 
         if ($embeds !== []) {
             $mail->withSymfonyMessage(function (Email $email) use ($embeds): void {
                 foreach ($embeds as $image) {
-                    $email->embed((string) Storage::get($image['path']), $image['cid'], $image['mime']);
+                    // Berkas yang sudah hilang dilewati, bukan jadi bagian kosong.
+                    $bytes = Storage::get($image['path']);
+                    if ($bytes !== null) {
+                        $email->embed($bytes, $image['cid'], $image['mime']);
+                    }
                 }
             });
         }

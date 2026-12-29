@@ -96,6 +96,11 @@ class OwnImageContentTest extends TestCase {
             '<!--[if mso]><img src="https://luar.test/a.png"><![endif]-->',
             '<base href="https://luar.test/">',
             '<table background="https://luar.test/a.png"></table>',
+            '<link rel="preload" as="image" imagesrcset="https://luar.test/a.png 1x">',
+            '<svg><image href="/a.png"><set attributeName="href" to="https://luar.test/a.png"/></image></svg>',
+            '<svg><image href="/a.png"><animate attributeName="xlink:href" values="https://luar.test/a.png"/></image></svg>',
+            '<meta http-equiv="Refresh" content="0;url=https://luar.test/">',
+            '<iframe srcdoc="&lt;img src=&quot;https://luar.test/a.png&quot;&gt;"></iframe>',
         ];
         foreach ($rejected as $html) {
             try {
@@ -106,6 +111,7 @@ class OwnImageContentTest extends TestCase {
             }
         }
 
-        OwnImageGuard::assert('body', '<a href="https://luar.test/">x</a><svg><rect fill="url(#g)"/></svg><div style="color:rgb(0,0,0)">x</div>', null);
+        OwnImageGuard::assert('body', '<a href="https://luar.test/">x</a><svg><rect fill="url(#g)"/></svg><div style="color:rgb(0,0,0)">x</div>'
+            . '<svg><rect><animate attributeName="x" to="1"/></rect></svg><iframe srcdoc="&lt;img src=&quot;/a.png&quot;&gt;"></iframe>', null);
     }
 }
