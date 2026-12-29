@@ -136,3 +136,8 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 Keputusan 28 Desember 2026 ("buat saat jatuh tempo", disetujui pemilik produk), menggantikan draft siklus buatan jadwal (26 Desember) dan penanda `generated_by_schedule` (27 Desember): tidak ada draft siklus; `assets:activate-maintenance` membuat dan mengajukan servis saat tugas jatuh tempo (Requirement 6.3). Alasan: draft yang menunggu memerlukan aturan perlindungan hapus/ubah dan bisa tertinggal. Draft buatan pengguna tetap tidak diajukan otomatis. Pengajuan servis tetap memeriksa ulang status draf di bawah kunci.
 
 Keputusan 28 Desember 2026 (disetujui pemilik produk): bila aset tidak bisa masuk perawatan saat jatuh tempo (mis. disewa penuh), kegagalan cukup dicatat di log dan dicoba lagi tiap hari; tidak ada notifikasi ke pengguna. Alasan: servis dibuat otomatis begitu aset bisa masuk perawatan, dan tanggal jatuh tempo tugas tetap terlihat lewat.
+
+Keputusan 29 Desember 2026 (disetujui pemilik produk):
+
+- AssetService `maintenance_task`, dari mana pun dibuat, SHALL memakai cabang lokasi asetnya (mengalahkan cabang aktif yang dikirim form). Asset tanpa lokasi: cabang kosong. Servis lama yang kosong diisi migrasi `2026_12_29_100001`. Alasan: tanpa cabang, pengguna selain cabang utama mendapat 404. Pemeriksaan cabang pada pengajuan `repair` (Requirement 6b) tidak berubah.
+- Servis buatan `assets:activate-maintenance` SHALL mengisi `created_by_id` dengan `assign_to_id` tugas, bila kosong pembuat servis terakhir tugas itu. Alasan: di console tidak ada pengguna login.

@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 class AssetService extends Model {
@@ -137,6 +138,23 @@ class AssetService extends Model {
             'valueTrans' => 'status',
         ],
     ];
+
+    /** Servis perawatan memakai cabang lokasi asetnya, bukan cabang aktif pembuat (keputusan 29 Desember 2026). */
+    protected static function booted(): void {
+        static::saving(function (self $service): void {
+            if ($service->type !== AssetServiceType::MAINTENANCE_TASK
+                || ($service->exists && ! $service->isDirty(['type', 'asset_maintenance_task_id', 'branch_id']))) {
+                return;
+            }
+
+            $service->branch_id = DB::table('asset_maintenance_tasks as tasks')
+                ->join('asset_maintenances as maintenances', 'maintenances.id', '=', 'tasks.asset_maintenance_id')
+                ->join('assets', 'assets.id', '=', 'maintenances.asset_id')
+                ->join('asset_locations as locations', 'locations.id', '=', 'assets.asset_location_id')
+                ->where('tasks.id', $service->asset_maintenance_task_id)
+                ->value('locations.branch_id');
+        });
+    }
 
     protected static function loadRelationsOnShow() {
         return [

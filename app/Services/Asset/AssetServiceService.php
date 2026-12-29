@@ -554,7 +554,19 @@ class AssetServiceService implements SubmitableService {
                 ->lockForUpdate()
                 ->exists();
 
-            return $hasOpen ? null : $this->generateForTask($due);
+            if ($hasOpen) {
+                return null;
+            }
+
+            // Di console tidak ada pengguna login: penanggung jawab tugas, bila kosong pembuat servis terakhirnya.
+            $creatorId = $due->assign_to_id ?? AssetService::withoutGlobalScope('branch')
+                ->where('asset_maintenance_task_id', $due->id)
+                ->whereNotNull('created_by_id')
+                ->latest()
+                ->latest('id')
+                ->value('created_by_id');
+
+            return $this->generateForTask($due, $creatorId);
         });
     }
 
@@ -564,11 +576,12 @@ class AssetServiceService implements SubmitableService {
      * checkApproval()) — AssetService type=maintenance_task tidak pernah
      * terlihat user dalam status draft.
      */
-    public function generateForTask(AssetMaintenanceTask $task): AssetService {
+    public function generateForTask(AssetMaintenanceTask $task, ?string $creatorId = null): AssetService {
         $newService = AssetService::create([
             'code'                      => FormatingSeries::generate(AssetService::class, [], true),
             'type'                      => AssetServiceType::MAINTENANCE_TASK,
             'asset_maintenance_task_id' => $task->id,
+            'created_by_id'             => $creatorId,
         ]);
 
         $this->submit($newService);
