@@ -9,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
@@ -207,6 +208,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
         }
 
         $calculator = app(ToleranceCalculator::class);
+        $factors    = $this->unitFactors($rows);
         foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
             $groups = collect($rows)
                 ->filter(fn (array $row): bool => ($row['referenceable_type'] ?? null) === $sourceClass && filled($row['referenceable_id'] ?? null))
@@ -218,7 +220,12 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $sourceItems = $sourceClass::whereIn('id', $groups->keys())->get()->keyBy('id');
             foreach ($groups as $sourceId => $sourceRows) {
                 $source = $sourceItems->get($sourceId);
-                if (! $source || ! $calculator->exceeds((float) $sourceRows->sum('quantity'), (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+                if (! $source) {
+                    continue;
+                }
+                // Dibandingkan dalam satuan baris pesanan.
+                $requested = (float) $sourceRows->sum(fn (array $row): float => (float) ($row['quantity'] ?? 0) * ($factors[$row['unit']['id'] ?? ''] ?? 1.0) / (float) ($source->conversion_factor ?: 1));
+                if (! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
                     continue;
                 }
 
@@ -407,12 +414,25 @@ class DeliveryNoteRequest extends BaseFormRequest {
                 continue;
             }
 
-            if ((float) ($item['quantity'] ?? 0) > (float) $consumedItem->quantity) {
+            $factor         = $this->unitFactors([$item])[$item['unit']['id'] ?? ''] ?? 1.0;
+            $consumedFactor = (float) (ItemUnit::find($consumedItem->item_unit_id)?->conversion_factor ?: 1);
+            if (round((float) ($item['quantity'] ?? 0) * $factor / $consumedFactor - (float) $consumedItem->quantity, 4) > 0) {
                 $validator->errors()->add(
                     "items.{$index}.quantity",
                     __('asset/service.consumed_item_quantity_exceeded'),
                 );
             }
         }
+    }
+
+    /**
+     * @param  array<int|string, array<string,mixed>>  $rows
+     * @return array<string, float> faktor konversi per id ItemUnit
+     */
+    private function unitFactors(array $rows): array {
+        $ids = array_values(array_filter(array_map(fn (array $row) => $row['unit']['id'] ?? null, $rows)));
+
+        return $ids === [] ? [] : ItemUnit::whereIn('item_units.id', $ids)->get()
+            ->mapWithKeys(fn (ItemUnit $unit): array => [$unit->id => (float) ($unit->conversion_factor ?: 1)])->all();
     }
 }

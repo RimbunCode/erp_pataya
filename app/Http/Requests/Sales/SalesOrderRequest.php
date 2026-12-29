@@ -14,11 +14,11 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
-use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -174,6 +174,7 @@ class SalesOrderRequest extends BaseFormRequest {
      * hanya boleh dipakai SATU baris SalesOrderItem (1:1, tidak boleh dobel).
      */
     private function validateAssetServiceReferenceables(Validator $validator): void {
+        $usedInPayload = [];
         foreach ([(array) $this->input('items', [])] as $rows) {
             foreach ($rows as $index => $item) {
                 $type = $item['referenceable']['type'] ?? null;
@@ -206,15 +207,11 @@ class SalesOrderRequest extends BaseFormRequest {
                         continue;
                     }
 
-                    // Requirement 2.3, spec asset-service-internal-order: 1:1 harus
-                    // dicek LINTAS SalesOrderItem DAN InternalOrderItem sekaligus.
-                    $alreadyUsed = SalesOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                        ->where('referenceable_id', $id)
-                        ->where('id', '!=', $item['id'] ?? null)
-                        ->exists()
-                        || InternalOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                            ->where('referenceable_id', $id)
-                            ->exists();
+                    // Requirement 2.3, spec asset-service-internal-order: 1:1 lintas Sales Order dan Internal Order, di antara
+                    // pesanan yang diajukan, dan di dalam dokumen yang sama.
+                    $alreadyUsed = \in_array($id, $usedInPayload, true)
+                        || SourceQuantityGuard::consumedItemInUse($id, $item['id'] ?? null);
+                    $usedInPayload[] = $id;
 
                     if ($alreadyUsed) {
                         $validator->errors()->add(

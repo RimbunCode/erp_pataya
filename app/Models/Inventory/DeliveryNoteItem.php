@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class DeliveryNoteItem extends Model {
     use HasFactory, HasUlids, SoftDeletes;
@@ -97,6 +98,24 @@ class DeliveryNoteItem extends Model {
         'conversion_factor'   => 'float',
         'valuation_rates'     => 'array',
     ];
+
+    /** Jumlah baris ini dalam satuan baris `$source` (baris pesanan, atau baris Delivery Note asal). */
+    public function quantityInSourceUnit(\Illuminate\Database\Eloquent\Model $source): float {
+        return (float) $this->quantity * (float) ($this->conversion_factor ?: 1) / (float) ($source->conversion_factor ?: 1);
+    }
+
+    /**
+     * Ubah `delivered_quantity` baris pesanan sumber, dalam satuan baris sumber. Sisa pembulatan konversi (tiga kali 4 pcs
+     * untuk 1 box) dibulatkan ke jumlah pesanan supaya pesanan bisa selesai.
+     */
+    public function addDelivered(int $sign): void {
+        $source = $this->referenceable;
+        $source->increment('delivered_quantity', $sign * $this->quantityInSourceUnit($source));
+        $source->newQuery()
+            ->whereKey($source->getKey())
+            ->whereRaw('abs(delivered_quantity - quantity) < 0.0001')
+            ->update(['delivered_quantity' => DB::raw('quantity')]);
+    }
 
     public function referenceable() {
         return $this->morphTo('referenceable', 'referenceable_type', 'referenceable_id');

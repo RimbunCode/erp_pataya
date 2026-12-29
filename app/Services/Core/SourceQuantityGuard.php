@@ -31,10 +31,13 @@ final class SourceQuantityGuard {
      * @return list<string> pesan per barang yang melebihi sumber
      */
     public static function errors(SalesOrder|InternalOrder $order): array {
-        $errors = [];
-        foreach (self::sourcesOf($order) as [$type, $id]) {
+        $errors  = [];
+        $sources = self::sourcesOf($order);
+        // Semua sumber dikunci sebelum pembacaan biasa pertama (snapshot MariaDB).
+        foreach ($sources as [$type, $id]) {
             DB::table((new $type)->getTable())->where('id', $id)->lockForUpdate()->value('id');
-
+        }
+        foreach ($sources as [$type, $id]) {
             $required = self::sourceLines($type, $id)->groupBy('item_id');
             if ($required->isEmpty()) {
                 continue;
@@ -59,7 +62,49 @@ final class SourceQuantityGuard {
             }
         }
 
-        return $errors;
+        return [...$errors, ...self::reusedConsumedItemErrors($order)];
+    }
+
+    /**
+     * Sparepart Asset Service sudah dipakai pesanan lain yang diajukan (bukan draft, ditolak, atau batal). Draft diabaikan.
+     */
+    public static function consumedItemInUse(string $consumedId, ?string $exceptLineId = null, ?string $exceptOrderId = null): bool {
+        foreach (self::ORDERS as [$lines, $headers, $key]) {
+            $query = DB::table($lines)
+                ->join($headers, "{$headers}.id", '=', "{$lines}.{$key}")
+                ->whereNull("{$headers}.deleted_at")
+                ->whereNull("{$lines}.deleted_at")
+                ->where("{$lines}.referenceable_type", AssetServiceConsumedItem::class)
+                ->where("{$lines}.referenceable_id", $consumedId)
+                ->when($exceptLineId !== null, fn (Builder $query) => $query->where("{$lines}.id", '!=', $exceptLineId))
+                ->when($exceptOrderId !== null, fn (Builder $query) => $query->where("{$headers}.id", '!=', $exceptOrderId));
+            self::whereSubmitted($query, $headers);
+            if ($query->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Dua draft boleh memuat sparepart yang sama, jadi aturan satu kali pakai diperiksa lagi saat ajukan dan setujui. */
+    private static function reusedConsumedItemErrors(SalesOrder|InternalOrder $order): array {
+        [$lines, , $key] = self::ORDERS[$order::class];
+        $ids             = DB::table($lines)->where($key, $order->id)->whereNull('deleted_at')
+            ->where('referenceable_type', AssetServiceConsumedItem::class)
+            ->pluck('referenceable_id');
+        $reused = $ids->duplicates()->isNotEmpty()
+            || $ids->contains(fn (string $id): bool => self::consumedItemInUse($id, exceptOrderId: $order->id));
+
+        return $reused ? [__('sales/salesOrder.referenceable_already_used')] : [];
+    }
+
+    private static function whereSubmitted(Builder $query, string $headers): void {
+        $query->where(function (Builder $query) use ($headers): void {
+            foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+                $query->whereJsonDoesntContain("{$headers}.status", $inactive->value);
+            }
+        });
     }
 
     /**
@@ -88,11 +133,8 @@ final class SourceQuantityGuard {
                     }
                 })
                 ->where(function (Builder $query) use ($headers, $currentOrderId): void {
-                    $query->where(function (Builder $query) use ($headers): void {
-                        foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
-                            $query->whereJsonDoesntContain("{$headers}.status", $inactive->value);
-                        }
-                    })->orWhere("{$headers}.id", $currentOrderId);
+                    $query->where(fn (Builder $query) => self::whereSubmitted($query, $headers))
+                        ->orWhere("{$headers}.id", $currentOrderId);
                 })
                 ->get(["{$headers}.id as order_id", "{$lines}.item_id", "{$lines}.quantity", "{$lines}.conversion_factor"]);
         });

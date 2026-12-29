@@ -342,17 +342,20 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     public function returned_quantity_is_kept_in_the_origin_line_unit_not_the_stock_unit(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]]);
-        $source  = $this->orderItem($order, $fixture, 5);
+        $source  = $this->orderItem($order, $fixture, 10);
         $note    = $this->note($order);
         $origin  = $this->line($note, $fixture, 3, $source, null, 2.0);
         $note    = $this->approve($note);
         $this->assertEqualsWithDelta(14.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+
+        $this->assertEqualsWithDelta(6.0, (float) $source->fresh()->delivered_quantity, 0.0001);
 
         $this->giveBack($order, $note, $fixture, $source, $origin->fresh(), 1, 2.0);
 
         $this->assertEqualsWithDelta(1.0, (float) $origin->fresh()->returned_quantity, 0.0001);
         $this->assertEqualsWithDelta(2.0, (float) $origin->fresh()->unreturned_quantity, 0.0001);
         $this->assertEqualsWithDelta(16.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) $source->fresh()->delivered_quantity, 0.0001);
     }
 
     #[Test]
@@ -536,7 +539,7 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     public function reservation_restore_converts_the_line_unit_to_the_stock_unit(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
-        $source  = $this->orderItem($order, $fixture, 5);
+        $source  = $this->orderItem($order, $fixture, 10);
         $note    = $this->note($order);
         $this->line($note, $fixture, 3, $source, null, 2.0);
         $note = $this->approve($note);
@@ -545,6 +548,27 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->service->cancel($note->fresh());
 
         $this->assertEqualsWithDelta(20.0, (float) $this->stockOf($fixture)->details['reservations'][$order->code], 0.0001);
+    }
+
+    #[Test]
+    public function delivered_quantity_follows_the_order_line_unit_across_delivery_and_cancel(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 30]]);
+        $source  = $this->orderItem($order, $fixture, 1);
+        DB::table('internal_order_items')->where('id', $source->id)->update(['conversion_factor' => 12]);
+        $source = $source->fresh();
+
+        $notes = [];
+        foreach ([1, 2, 3] as $ignored) {
+            $note = $this->note($order);
+            $this->line($note, $fixture, 4, $source);
+            $notes[] = $this->approve($note);
+        }
+        // Tiga kali 4 pcs = tepat 1 box.
+        $this->assertSame(1.0, (float) $source->fresh()->delivered_quantity);
+
+        $this->service->cancel($notes[0]->fresh());
+        $this->assertEqualsWithDelta(2 / 3, (float) $source->fresh()->delivered_quantity, 0.0001);
     }
 
     #[Test]

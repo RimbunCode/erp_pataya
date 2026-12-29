@@ -139,12 +139,12 @@ final class DeliveryNoteCancellation {
         foreach ($items as $item) {
             if ($item->asset_id) {
                 // Penjualan aset: `sold_quantity` dibalik `reverseAssetSales`; baris sewa sudah ditolak `assertNoAssetEffects`.
-                $this->adjustSource($item, -(float) $item->quantity);
+                $this->adjustSource($item, -$this->quantityInOrderUnit($item));
 
                 continue;
             }
 
-            $source = $this->adjustSource($item, -(float) $item->quantity);
+            $source = $this->adjustSource($item, -$this->quantityInOrderUnit($item));
             if (! $this->movesStock($item)) {
                 continue;
             }
@@ -165,7 +165,7 @@ final class DeliveryNoteCancellation {
                 // Persis jumlah reservasi yang dilepas saat approve (null = dokumen lama: seluruh kuantitas), dibatasi sisa
                 // pesanan sesudah pembatalan ini supaya reservasi tidak melebihi yang masih harus dikirim.
                 $released  = $item->reservation_released === null ? $quantity : (float) $item->reservation_released;
-                $remaining = max(0.0, (float) $source->quantity - (float) $source->delivered_quantity) * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+                $remaining = max(0.0, (float) $source->quantity - (float) $source->delivered_quantity) * (float) ($source->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
                 $restore   = min($released, $remaining);
             }
             if ($restore > 0) {
@@ -308,9 +308,17 @@ final class DeliveryNoteCancellation {
         }
 
         $source = $item->referenceable::query()->whereKey($item->referenceable_id)->lockForUpdate()->first();
-        $source?->update(['delivered_quantity' => max(0.0, round((float) $source->delivered_quantity + $delta, 6))]);
+        if ($source !== null) {
+            $delivered = max(0.0, round((float) $source->delivered_quantity + $delta, 6));
+            // Sisa pembulatan konversi satuan.
+            $source->update(['delivered_quantity' => abs($delivered - (float) $source->quantity) < 0.0001 ? (float) $source->quantity : ($delivered < 0.0001 ? 0.0 : $delivered)]);
+        }
 
         return $source;
+    }
+
+    private function quantityInOrderUnit(DeliveryNoteItem $item): float {
+        return filled($item->referenceable_id) && $item->referenceable ? $item->quantityInSourceUnit($item->referenceable) : (float) $item->quantity;
     }
 
     /**

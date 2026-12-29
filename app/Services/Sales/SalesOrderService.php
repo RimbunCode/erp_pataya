@@ -471,7 +471,7 @@ class SalesOrderService implements SubmitableService {
                         'source_invoice_item_ids'  => [],
                         'source_delivery_item_ids' => [],
                     ]);
-                    $existing['qty'] += $di->quantity;
+                    $existing['qty'] += $di->quantityInSourceUnit($soItem);
                     $existing['source_delivery_item_ids'][] = $di->id;
                     $groups->put($key, $existing);
                 }
@@ -518,7 +518,8 @@ class SalesOrderService implements SubmitableService {
                         $changedItemIds[] = (string) $newItem->id;
 
                         $newDelivered = empty($g['source_delivery_item_ids']) ? 0
-                            : DeliveryNoteItem::whereIn('id', $g['source_delivery_item_ids'])->sum('quantity');
+                            : DeliveryNoteItem::whereIn('id', $g['source_delivery_item_ids'])->get()
+                                ->sum(fn (DeliveryNoteItem $line): float => $line->quantityInSourceUnit($newItem));
                         $newBilled = empty($g['source_invoice_item_ids']) ? 0
                             : SalesInvoiceItem::whereIn('id', $g['source_invoice_item_ids'])->sum('quantity');
                         $newItem->update([

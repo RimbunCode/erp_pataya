@@ -176,6 +176,23 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->submitSalesOrder($other)->assertRedirect();
     }
 
+    public function test_a_consumed_item_held_by_two_drafts_is_rejected_for_the_second_submit(): void {
+        $this->shimJsonOverlaps();
+        InternalOrder::initPermissions();
+        $service  = $this->source(AssetService::class, FormStatus::APPROVED);
+        $consumed = AssetServiceConsumedItem::create(['asset_service_id' => $service->id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnitId ??= $this->makeItemUnit()->id, 'quantity' => 100, 'valuation_rate' => 1]);
+        $orders   = [];
+        foreach ([1, 2] as $ignored) {
+            $this->storeSalesOrder(AssetService::class, $service->id)->assertRedirect();
+            $order = SalesOrder::query()->where('referenceable_id', $service->id)->whereNotIn('id', array_column($orders, 'id'))->firstOrFail();
+            $orders[] = $order;
+            DB::table('sales_order_items')->where('sales_order_id', $order->id)->update(['referenceable_type' => AssetServiceConsumedItem::class, 'referenceable_id' => $consumed->id]);
+        }
+
+        $this->submitSalesOrder($orders[0])->assertRedirect();
+        $this->submitSalesOrder($orders[1])->assertStatus(422)->assertJsonValidationErrors('items');
+    }
+
     public function test_work_order_quantity_limits_the_sales_orders_together(): void {
         $this->shimJsonOverlaps();
         $workOrder = $this->source(WorkOrder::class, FormStatus::PENDING);

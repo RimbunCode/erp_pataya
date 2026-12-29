@@ -251,13 +251,43 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
         // Sesudah satu kirim dan satu retur, `delivered_quantity` baris sewa sudah 2 dari 1.
         $soItem = $this->makeSalesOrderItem(1, 2);
-        $line   = (new DeliveryNoteItem)->forceFill(['asset_id' => (string) Str::ulid(), 'quantity' => 1]);
+        $line   = (new DeliveryNoteItem)->forceFill(['asset_id' => (string) Str::ulid(), 'quantity' => 1, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id]);
         $line->setRelation('referenceable', $soItem->load('salesOrder'));
 
         $this->assertNotEmpty((new DeliveryNoteService)->overDeliveryErrors(collect([$line])));
 
         $soItem->salesOrder->forceFill(['is_rent' => true]);
         $this->assertSame([], (new DeliveryNoteService)->overDeliveryErrors(collect([$line])));
+    }
+
+    #[Test]
+    public function quantities_are_compared_in_the_order_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
+        $box = $this->makeSalesOrderItem(1);
+        $box->forceFill(['conversion_factor' => 12])->save();
+        $line = fn (float $quantity, float $factor, ?SalesOrderItem $source = null): DeliveryNoteItem => (new DeliveryNoteItem)
+            ->forceFill(['quantity' => $quantity, 'conversion_factor' => $factor, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => ($source ?? $box)->id])
+            ->setRelation('referenceable', $source ?? $box);
+        $errors = fn (DeliveryNoteItem $item): array => (new DeliveryNoteService)->overDeliveryErrors(collect([$item]));
+
+        $this->assertSame([], $errors($line(12, 1)));
+        $this->assertNotEmpty($errors($line(13, 1)));
+
+        $pieces = $this->makeSalesOrderItem(10);
+        $this->assertNotEmpty($errors($line(1, 12, $pieces)));
+    }
+
+    #[Test]
+    public function request_compares_the_row_unit_with_the_order_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
+        $box = $this->makeSalesOrderItem(1);
+        $box->forceFill(['conversion_factor' => 12])->save();
+        $unit   = Unit::create(['code' => 'PCS-' . Str::random(5), 'name' => 'Pcs', 'conversion_factor' => 1, 'is_default' => true]);
+        $pieces = ItemUnit::create(['item_id' => ItemVariant::findOrFail($box->item_id)->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1]);
+        $row    = fn (float $quantity): array => array_merge($this->row(SalesOrderItem::class, $box->id, $quantity), ['unit' => ['id' => $pieces->id]]);
+
+        $this->assertArrayNotHasKey('items.0.quantity', $this->validate([$row(12)])->errors()->toArray());
+        $this->assertArrayHasKey('items.0.quantity', $this->validate([$row(13)])->errors()->toArray());
     }
 
     // --- approve --------------------------------------------------------------------

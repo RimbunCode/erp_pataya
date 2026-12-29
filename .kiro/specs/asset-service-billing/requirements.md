@@ -67,7 +67,7 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 
 1. THE SalesOrderItem SHALL memiliki kolom nullable `referenceable_type` dan `referenceable_id` (morph generik).
 2. WHEN `referenceable_type` diisi `App\Models\Asset\AssetService`, THE SalesOrderItem SHALL dianggap sebagai baris jasa servis.
-3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE SalesOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` (tidak boleh dua SalesOrderItem menunjuk ke `AssetServiceConsumedItem` yang sama).
+3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE SalesOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` (tidak boleh dua SalesOrderItem menunjuk ke `AssetServiceConsumedItem` yang sama). (29 Desember 2026, disetujui pemilik produk: yang dihitung hanya pesanan yang tidak draft, ditolak, atau batal; diperiksa saat simpan, ajukan, dan approve.)
 4. IF `referenceable_type` kosong (null), THEN THE SalesOrderItem SHALL berperilaku persis seperti SalesOrderItem biasa sekarang (item-based, tidak ada perubahan perilaku existing).
 5. THE SalesOrderItem.item_id SHALL tetap wajib diisi meskipun `referenceable` terisi. Untuk baris jasa, user memilih ItemVariant apapun secara manual (TIDAK ada Item/ItemVariant "jasa servis" khusus yang di-seed oleh spec ini). Untuk baris part, ItemVariant SHALL diturunkan otomatis dari `AssetServiceConsumedItem.item`.
 
