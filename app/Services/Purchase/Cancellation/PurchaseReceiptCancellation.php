@@ -231,7 +231,7 @@ final class PurchaseReceiptCancellation {
             $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1);
 
             if ($item->purchase_order_item_id) {
-                $poItem = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
+                $poItem        = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
                 $orderQuantity = $quantity * (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1) / (float) ($poItem?->conversion_factor ?: 1);
                 $poItem?->update(['received_quantity' => max(0.0, $poItem->received_quantity - $orderQuantity)]);
                 if ($restoreIncomings && $poItem && $stock) {
@@ -273,7 +273,7 @@ final class PurchaseReceiptCancellation {
         $factor = (float) ($poItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
         $released ??= $orderQuantity * $factor;
         $remaining = max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
-        $restore = min($released, $remaining);
+        $restore   = min($released, $remaining);
         if ($restore > 0) {
             $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $restore);
         }

@@ -2,15 +2,14 @@
 
 namespace Tests\Feature\Inventory;
 
-use Illuminate\Support\Facades\Validator;
-use App\Models\Inventory\ItemUnit;
-use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Enums\FormStatus;
+use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\PostingProfile;
 use App\Models\Inventory\Item;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
@@ -21,6 +20,7 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\StockEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\BuildsFinanceFixtures;
@@ -212,7 +212,7 @@ class StockEntryCancelTest extends TestCase {
 
     public function test_request_rejects_the_same_warehouse_only_for_transfers(): void {
         foreach (['item_transfer' => true, 'item_issue' => false] as $type => $rejected) {
-            $data = ['type' => $type, 'items' => [['source_warehouse' => ['id' => $this->target->id], 'target_warehouse' => ['id' => $this->target->id]]]];
+            $data   = ['type' => $type, 'items' => [['source_warehouse' => ['id' => $this->target->id], 'target_warehouse' => ['id' => $this->target->id]]]];
             $errors = Validator::make($data, StockEntryRequest::create('/', 'POST', $data)->rules())->errors();
 
             $this->assertSame($rejected, $errors->has('items.0.target_warehouse.id'), $type);

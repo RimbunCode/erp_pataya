@@ -412,7 +412,7 @@ class PurchaseReceiptService implements SubmitableService {
                 // `returned_quantity` bertambah dalam satuan baris asal (bukan satuan stok, sama dengan `unreturned_quantity`).
                 $originQuantity = $this->quantityInOriginUnit($item, $returnAgainstItem);
                 $returnAgainstItem->increment('returned_quantity', $originQuantity);
-                $substitution = null;
+                $substitution  = null;
                 $orderQuantity = $poItem ? $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor) : 0.0;
                 if ($poItem) {
                     $poItem->decrement('received_quantity', $orderQuantity);
