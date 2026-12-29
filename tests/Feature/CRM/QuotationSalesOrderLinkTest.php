@@ -184,7 +184,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $orders   = [];
         foreach ([1, 2] as $ignored) {
             $this->storeSalesOrder(AssetService::class, $service->id)->assertRedirect();
-            $order = SalesOrder::query()->where('referenceable_id', $service->id)->whereNotIn('id', array_column($orders, 'id'))->firstOrFail();
+            $order    = SalesOrder::query()->where('referenceable_id', $service->id)->whereNotIn('id', array_column($orders, 'id'))->firstOrFail();
             $orders[] = $order;
             DB::table('sales_order_items')->where('sales_order_id', $order->id)->update(['referenceable_type' => AssetServiceConsumedItem::class, 'referenceable_id' => $consumed->id]);
         }
