@@ -9,6 +9,7 @@ use App\Models\Core\ModelConnection;
 use App\Models\Inventory\Stock;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Sales\InternalOrderService;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -23,6 +24,8 @@ class InternalOrderSubmitConnectionTest extends TestCase {
     use RefreshDatabase;
 
     private function makeInternalOrder(): InternalOrder {
+        // Submit memeriksa jumlah lintas Sales Order dan Internal Order.
+        SalesOrder::initPermissions();
         InternalOrder::initPermissions();
 
         // Kode IO dibentuk FormatingSeries dari @[branch.code], jadi cabang wajib ada.

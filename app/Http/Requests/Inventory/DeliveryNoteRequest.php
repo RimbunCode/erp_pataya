@@ -118,7 +118,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             OffSourceItemRules::validatePermission($validator, $this, DeliveryNote::class, $freeRows);
             OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
-            $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
+            $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn, $rentRows);
             $this->validateReturnRows($validator, $rows, $assetIds, $rentRows);
         });
     }
@@ -192,11 +192,18 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * batas keras consumed item (validateAssetServiceConsumedItemQuantity) berjalan terpisah.
      *
      * @param  array<int|string, array<string,mixed>>  $rows
+     * @param  array<int|string, true>  $rentRows
      */
-    private function validateSalesOrderDeliveryTolerance(Validator $validator, array $rows, bool $isReturn): void {
-        $tolerance = SalesSetting::current()->over_delivery_tolerance_percent;
-        if ($isReturn || $tolerance === null) {
+    private function validateSalesOrderDeliveryTolerance(Validator $validator, array $rows, bool $isReturn, array $rentRows): void {
+        // Toleransi kosong = tidak boleh lebih dari sisa pesanan.
+        $configured = SalesSetting::current()->over_delivery_tolerance_percent;
+        $tolerance  = $configured ?? 0;
+        if ($isReturn) {
             return;
+        }
+        // Baris sewa tanpa toleransi tidak dibatasi (lihat `DeliveryNoteService::overDeliveryErrors()`).
+        if ($configured === null) {
+            $rows = array_diff_key($rows, $rentRows);
         }
 
         $calculator = app(ToleranceCalculator::class);

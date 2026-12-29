@@ -26,6 +26,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
@@ -251,16 +252,6 @@ class SalesOrderService implements SubmitableService {
             $additionalData['order'] = $this->isSourceFullyOrdered($salesOrder->referenceable, $salesOrder->id);
             // null bila sumber terhapus atau di luar cabang pengguna.
             $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
-
-            SalesOrder::where('referenceable_type', $salesOrder->referenceable_type)
-                ->where('referenceable_id', $salesOrder->referenceable_id)
-                ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
-                ->whereNot('created_by_id', Auth::user()->id)
-                ->update([
-                    // Update lewat query builder tidak memakai cast: kolom JSON harus ditulis sebagai array.
-                    'status'      => json_encode([FormStatus::CANCELED->value]),
-                    'canceled_at' => now(),
-                ]);
         }
         $items = $salesOrder->items()
             ->with(['item', 'asset', 'sourceWarehouse', 'unit'])
@@ -346,6 +337,10 @@ class SalesOrderService implements SubmitableService {
         $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, SourceDocumentGuard::VOIDED, lock: true);
         if ($problem !== null) {
             throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($salesOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
         }
         $salesOrder->update([
             'status' => [

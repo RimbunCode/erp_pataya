@@ -14,6 +14,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
@@ -246,6 +247,10 @@ class SalesOrderController extends Controller {
         $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, lock: true);
         if ($problem !== null) {
             throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($salesOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
         }
         $so = $this->service->submit($salesOrder);
 

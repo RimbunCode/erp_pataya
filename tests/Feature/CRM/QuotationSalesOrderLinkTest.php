@@ -4,6 +4,7 @@ namespace Tests\Feature\CRM;
 
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Opportunity;
 use App\Models\CRM\Quotation;
 use App\Models\Sales\InternalOrder;
@@ -25,6 +26,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class QuotationSalesOrderLinkTest extends QuotationTestCase {
     private ?string $itemUnitId = null;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        // Barang jasa: payload Sales Order di sini tanpa gudang asal.
+        DB::table('item_variants')->where('id', $this->variant->id)->update(['is_stock_item' => false]);
+    }
 
     private function setStatus(string $table, string $id, FormStatus $status): void {
         DB::table($table)->where('id', $id)->update(['status' => json_encode([$status->value])]);
@@ -50,6 +58,15 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         return $this->storeSalesOrder(Quotation::class, $quotation->id);
     }
 
+    /** SQLite tidak punya `json_overlaps`, dipakai halaman Sales Order. */
+    private function shimJsonOverlaps(): void {
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+    }
+
+    private function submitSalesOrder(SalesOrder $salesOrder): TestResponse {
+        return $this->actingAs($this->user)->withSession($this->bothPermissions())->putJson(route('salesOrders.submit', $salesOrder));
+    }
+
     private function storeSalesOrder(string $sourceType, string $sourceId): TestResponse {
         return $this->actingAs($this->user)->withSession($this->bothPermissions())
             ->postJson(route('salesOrders.store'), $this->salesOrderPayload($sourceType, $sourceId));
@@ -63,7 +80,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
             'customer_branch'    => ['id' => $this->branch->id],
             'referenceable_type' => $sourceType,
             'referenceable_id'   => $sourceId,
-            'items'              => [['id' => 'new1', 'item' => ['id' => $this->variant->id], 'unit' => ['id' => $this->itemUnitId ??= $this->makeItemUnit()->id], 'quantity' => 2, 'price' => 100]],
+            'items'              => [['id' => 'new1', 'item' => ['id' => $this->variant->id], 'unit' => ['id' => $this->itemUnitId ??= $this->makeItemUnit()->id], 'tax' => ['id' => $this->taxIdForPayload()], 'quantity' => 2, 'price' => 100]],
         ];
     }
 
@@ -141,9 +158,8 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
             ->assertJsonValidationErrors('status');
     }
 
-    public function test_submit_cancels_drafts_of_other_users_with_a_json_status(): void {
-        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
-
+    public function test_submit_keeps_other_drafts_and_rejects_the_next_one_beyond_the_quotation(): void {
+        $this->shimJsonOverlaps();
         $quotation = $this->quotation(FormStatus::SUBMITTED);
         $this->storeSalesOrderFrom($quotation)->assertRedirect();
         $other = SalesOrder::query()->where('referenceable_id', $quotation->id)->firstOrFail();
@@ -151,12 +167,38 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->storeSalesOrderFrom($quotation)->assertRedirect();
         $mine = SalesOrder::query()->where('referenceable_id', $quotation->id)->whereKeyNot($other->id)->firstOrFail();
 
-        $this->actingAs($this->user)->withSession($this->bothPermissions())
-            ->putJson(route('salesOrders.submit', $mine))
-            ->assertRedirect();
+        $this->submitSalesOrder($mine)->assertRedirect();
+        $this->assertSame('["draft"]', DB::table('sales_orders')->where('id', $other->id)->value('status'));
+        // Quotation 2, sudah dipesan 2.
+        $this->submitSalesOrder($other)->assertStatus(422)->assertJsonValidationErrors('items');
 
-        // Nilai mentah: string polos `canceled` bukan JSON dan ditolak MySQL.
-        $this->assertSame('["canceled"]', DB::table('sales_orders')->where('id', $other->id)->value('status'));
+        $this->setStatus('sales_orders', $mine->id, FormStatus::CANCELED);
+        $this->submitSalesOrder($other)->assertRedirect();
+    }
+
+    public function test_work_order_quantity_limits_the_sales_orders_together(): void {
+        $this->shimJsonOverlaps();
+        $workOrder = $this->source(WorkOrder::class, FormStatus::PENDING);
+        WorkOrderItem::create(['work_order_id' => $workOrder->id, 'item_variant_id' => $this->variant->id, 'quantity' => 3, 'conversion_factor' => 1]);
+        $this->storeSalesOrder(WorkOrder::class, $workOrder->id)->assertRedirect();
+        $first = SalesOrder::query()->where('referenceable_id', $workOrder->id)->firstOrFail();
+        $this->storeSalesOrder(WorkOrder::class, $workOrder->id)->assertRedirect();
+        $second = SalesOrder::query()->where('referenceable_id', $workOrder->id)->whereKeyNot($first->id)->firstOrFail();
+
+        // Sebagian (2 dari 3) lolos, 2 berikutnya berlebih.
+        $this->submitSalesOrder($first)->assertRedirect();
+        $this->submitSalesOrder($second)->assertStatus(422)->assertJsonValidationErrors('items');
+    }
+
+    public function test_asset_service_spare_parts_limit_the_sales_order(): void {
+        $this->shimJsonOverlaps();
+        InternalOrder::initPermissions();
+        $service = $this->source(AssetService::class, FormStatus::APPROVED);
+        AssetServiceConsumedItem::create(['asset_service_id' => $service->id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnitId ??= $this->makeItemUnit()->id, 'quantity' => 1, 'valuation_rate' => 1]);
+        $this->storeSalesOrder(AssetService::class, $service->id)->assertRedirect();
+        $salesOrder = SalesOrder::query()->where('referenceable_id', $service->id)->firstOrFail();
+
+        $this->submitSalesOrder($salesOrder)->assertStatus(422)->assertJsonValidationErrors('items');
     }
 
     /** @return array<string, array{0: class-string}> */

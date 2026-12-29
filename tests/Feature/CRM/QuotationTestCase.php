@@ -14,6 +14,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
 use App\Models\Sales\Customer;
+use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
@@ -89,7 +90,7 @@ abstract class QuotationTestCase extends TestCase {
             }
         }
 
-        foreach ([User::class, FormatingSeries::class, Customer::class, Quotation::class, SalesOrder::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, Customer::class, Quotation::class, SalesOrder::class, InternalOrder::class] as $model) {
             $model::initPermissions();
         }
     }

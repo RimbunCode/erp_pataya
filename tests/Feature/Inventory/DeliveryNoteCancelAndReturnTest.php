@@ -653,14 +653,18 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
-    public function submitting_cancels_drafts_of_other_users_with_a_json_status(): void {
-        [$note, $order] = $this->draftNoteForSubmit();
-        $other          = $this->note($order);
-        DB::table('delivery_notes')->where('id', $other->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'created_by_id' => User::factory()->create()->id]);
+    public function submitting_keeps_other_users_drafts_and_rejects_the_one_that_exceeds_the_order(): void {
+        [$note, $order, $fixture] = $this->draftNoteForSubmit();
+        $source                   = InternalOrderItem::query()->where('internal_order_id', $order->id)->firstOrFail();
+        $other                    = $this->note($order);
+        $this->line($other, $fixture, 8, $source);
+        DB::table('delivery_notes')->where('id', $other->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'branch_id' => $this->branch->id, 'created_by_id' => User::factory()->create()->id]);
 
         $this->submitOverHttp($note)->assertRedirect();
+        $this->assertSame('["draft"]', DB::table('delivery_notes')->where('id', $other->id)->value('status'));
 
-        // Nilai mentah: string polos `canceled` bukan JSON dan ditolak MySQL.
-        $this->assertSame('["canceled"]', DB::table('delivery_notes')->where('id', $other->id)->value('status'));
+        // Pesanan 10, sudah terkirim 4: 8 berikutnya berlebih.
+        $this->submitOverHttp($other)->assertStatus(422)->assertJsonValidationErrors('items');
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
     }
 }

@@ -256,12 +256,13 @@ abstract class Controller {
         $level = DB::transactionLevel();
         DB::beginTransaction();
         try {
-            $locked = $this->model::query()->withoutGlobalScopes()->whereKey($id)->lockForUpdate()->first();
+            $locked = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($id)->lockForUpdate()->first();
             if ($locked !== null) {
                 $this->assertStatusAllows($method, (array) $locked->status);
-                // Model hasil route binding dibaca sebelum kunci didapat.
+                // Model hasil route binding dibaca sebelum kunci didapat. Disalin dari baris terkunci, bukan `refresh()`:
+                // pembacaan biasa di sini membuat snapshot MariaDB sebelum dokumen sumber terkunci.
                 if ($document instanceof Model) {
-                    $document->refresh();
+                    $document->setRawAttributes($locked->getAttributes(), true)->unsetRelations();
                 }
             }
 

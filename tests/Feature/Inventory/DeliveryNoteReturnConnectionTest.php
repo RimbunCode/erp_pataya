@@ -41,8 +41,7 @@ class DeliveryNoteReturnConnectionTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
 
-        // SQLite test tidak punya json_overlaps (fungsi MySQL). Dipakai DeliveryNoteService::submit()
-        // untuk membatalkan draft lain; shim ini meniru irisan dua array JSON.
+        // SQLite test tidak punya json_overlaps (fungsi MySQL); shim ini meniru irisan dua array JSON.
         DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', function (?string $a, ?string $b): int {
             $left  = json_decode($a ?? '[]', true) ?? [];
             $right = json_decode($b ?? '[]', true) ?? [];

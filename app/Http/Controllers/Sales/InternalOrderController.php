@@ -8,6 +8,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Sales\InternalOrder;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Sales\InternalOrderService;
 use App\Utils;
 use Illuminate\Http\Request;
@@ -158,6 +159,10 @@ class InternalOrderController extends Controller {
         $problem = SourceDocumentGuard::headerProblem($internalOrder->referenceable_type, $internalOrder->referenceable_id, lock: true);
         if ($problem !== null) {
             throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($internalOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
         }
         $so = $this->service->submit($internalOrder);
 

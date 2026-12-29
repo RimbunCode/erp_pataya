@@ -13,6 +13,7 @@ use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Models\Sales\InternalOrder;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -209,6 +210,10 @@ class InternalOrderService implements SubmitableService {
         $problem = SourceDocumentGuard::headerProblem($internalOrder->referenceable_type, $internalOrder->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
         if ($problem !== null) {
             throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($internalOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
         }
         $internalOrder->update([
             'status' => [

@@ -9,15 +9,14 @@ use App\Models\Model;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Sales\Customer;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Service\WorkOrderService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class WorkOrder extends Model {
     use DataTable, HasUlids, SoftDeletes, Submitable;
@@ -175,11 +174,9 @@ class WorkOrder extends Model {
      * @return array<string, float>
      */
     public function orderedQuantities(?string $currentOrderId = null): array {
-        return $this->orderedLines($currentOrderId)
-            ->groupBy('sales_order_items.item_id')
-            ->selectRaw('sales_order_items.item_id as item_id, sum(sales_order_items.quantity * sales_order_items.conversion_factor) as ordered')
-            ->pluck('ordered', 'item_id')
-            ->map(fn ($quantity) => (float) $quantity)
+        return SourceQuantityGuard::orderedLines(self::class, $this->id, $currentOrderId)
+            ->groupBy('item_id')
+            ->map(fn ($lines) => (float) $lines->sum(fn (object $line): float => (float) $line->quantity * ((float) $line->conversion_factor ?: 1)))
             ->all();
     }
 
@@ -210,26 +207,10 @@ class WorkOrder extends Model {
             ->map(fn ($rows) => $rows->sum(fn ($row) => (float) $row->quantity * ((float) $row->conversion_factor ?: 1)));
         // Tanpa baris barang yang bisa dihitung: satu Sales Order dianggap menghabiskan.
         if ($required->isEmpty()) {
-            return ! $this->orderedLines($currentOrderId)->exists();
+            return SourceQuantityGuard::orderedLines(self::class, $this->id, $currentOrderId)->isEmpty();
         }
         $ordered = $this->orderedQuantities($currentOrderId);
 
         return $required->contains(fn (float $quantity, string $itemId): bool => round($quantity - ($ordered[$itemId] ?? 0), 6) > 0);
-    }
-
-    private function orderedLines(?string $currentOrderId): Builder {
-        return DB::table('sales_order_items')
-            ->join('sales_orders', 'sales_orders.id', '=', 'sales_order_items.sales_order_id')
-            ->where('sales_orders.referenceable_type', self::class)
-            ->where('sales_orders.referenceable_id', $this->id)
-            ->whereNull('sales_orders.deleted_at')
-            ->whereNull('sales_order_items.deleted_at')
-            ->where(function (Builder $query) use ($currentOrderId): void {
-                $query->where(function (Builder $query): void {
-                    foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
-                        $query->whereJsonDoesntContain('sales_orders.status', $inactive->value);
-                    }
-                })->orWhere('sales_orders.id', $currentOrderId);
-            });
     }
 }

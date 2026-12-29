@@ -271,6 +271,12 @@ class DeliveryNoteController extends Controller {
             }
         }
 
+        if ($deliveryNote->return_against_id === null) {
+            $errors = $this->service->overDeliveryErrors($deliveryNote->items()->with('referenceable')->get());
+            if ($errors !== []) {
+                throw ValidationException::withMessages(['items' => $errors]);
+            }
+        }
         $this->service->submit($deliveryNote);
 
         return redirect()->back();
