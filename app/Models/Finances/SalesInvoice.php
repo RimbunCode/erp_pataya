@@ -364,7 +364,7 @@ class SalesInvoice extends Model {
      */
     protected function amendExcludedColumns(): array {
         return [
-            'tax_breakdown', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id',
+            'tax_breakdown', 'paid_amount', 'credited_amount', 'exchange_rate_override_reason', 'exchange_rate_override_by_id',
             // Faktur Pajak dibuat di Coretax untuk dokumen asal; revisi tidak membawanya (nomor unik; spek finance-tax-invoice-issue, Requirement 4.9).
             'tax_invoice_transaction_code', 'tax_invoice_serial_number', 'tax_invoice_date',
             'tax_invoice_dpp_amount', 'tax_invoice_ppn_amount', 'tax_invoice_ppnbm_amount',

@@ -203,4 +203,11 @@ class PaymentSchedule extends Model {
             'accountBank'   => $paymentMethod?->defaultAccount ?? null,
         ];
     }
+
+    /**
+     * Pembayaran, kredit retur, dan riwayatnya milik dokumen asal; salinan (amend faktur atau pesanan) mulai dari nol.
+     */
+    public function replicate(?array $except = null) {
+        return parent::replicate([...($except ?? []), 'paid_amount', 'credited_amount', 'logs']);
+    }
 }

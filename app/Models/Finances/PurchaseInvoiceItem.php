@@ -400,4 +400,11 @@ class PurchaseInvoiceItem extends Model {
                 fn ($q2) => $q2->where('name', 'like', "%{$search}%"),
             ));
     }
+
+    /**
+     * Jumlah diretur dan jumlah yang sudah dialokasikan ke penerimaan milik dokumen asal; salinan (amend) mulai dari nol.
+     */
+    public function replicate(?array $except = null) {
+        return parent::replicate([...($except ?? []), 'returned_quantity', 'allocated_qty']);
+    }
 }

@@ -22,12 +22,13 @@ trait GuardsWidgetSourceRoutes {
         'addAssignee', 'removeAssignee',
     ];
 
-    public function callAction($method, $parameters) {
+    public function callAction($method, $parameters): mixed {
         if (\in_array($method, self::WIDGET_RECORD_ACTIONS, true)) {
             $this->assertRecordSourcesReadable(request());
         }
 
-        return $this->{$method}(...array_values($parameters));
+        // Tetap lewat induk: penjaga status dokumen ada di `Controller::callAction`.
+        return parent::callAction($method, $parameters);
     }
 
     private function assertRecordSourcesReadable(Request $request): void {

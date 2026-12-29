@@ -60,6 +60,12 @@ Temuan QA e2e 24 Desember 2026, akar A dan B (dikerjakan 29 Desember 2026).
 4. Aksi Work Order `start` dan `complate` (lewat rute `update`) tidak terkena butir 1.
 5. Di luar titik ini: modul Asset (belum dijaga); Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya sendiri (hanya butir 2 yang dari titik ini); Stock Entry hanya butir 2; Journal Voucher memeriksa semuanya sendiri.
 
+6. THE revisi hasil amend SHALL tidak menyalin turunan pembayaran, retur, dan posting dokumen asal (`processed_at` baris Sales Invoice termasuk): `paid_amount` dan `credited_amount` header Sales/Purchase Invoice, `returned_quantity` baris faktur, `allocated_qty` baris Purchase Invoice, serta `paid_amount`, `credited_amount`, dan `logs` jadwal pembayaran (termasuk jadwal SO/PO). Diatur di model (`amendExcludedColumns()` dan `replicate()`).
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Perbaikan temuan QA mengikuti pola ERP lazim (Odoo, ERPNext, SAP): dokumen final tidak diubah (koreksi lewat batal lalu amend), pembatalan urut dari dokumen turunan, dan dokumen sumber draft atau batal tidak bisa dipakai. Disetujui pemilik produk; alasan: perilaku yang dikenal pengguna ERP. Perbedaan yang masih ada dengan pola itu dilaporkan dan menunggu keputusan, tidak diubah tanpa persetujuan.
+
 ## Out of Scope
 
 Ditegaskan dari `design.md`, TIDAK termasuk requirement di atas (butuh keputusan produk terpisah):

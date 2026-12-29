@@ -259,4 +259,11 @@ class SalesInvoiceItem extends Model {
     public function asset(): BelongsTo {
         return $this->belongsTo(Asset::class);
     }
+
+    /**
+     * Jumlah yang sudah diretur dan penanda posting aset (`processed_at`) milik dokumen asal; salinan (amend) mulai dari nol.
+     */
+    public function replicate(?array $except = null) {
+        return parent::replicate([...($except ?? []), 'returned_quantity', 'processed_at']);
+    }
 }

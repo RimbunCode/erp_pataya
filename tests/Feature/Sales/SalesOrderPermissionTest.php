@@ -3,14 +3,18 @@
 namespace Tests\Feature\Sales;
 
 use App\Enums\FormStatus;
+use App\Http\Controllers\Controller;
 use App\Models\Core\FormatingSeries;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Sales\SalesOrderService;
+use App\Traits\GuardsWidgetSourceRoutes;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -266,6 +270,25 @@ class SalesOrderPermissionTest extends TestCase {
             'selesai'              => [FormStatus::COMPLETED],
             'batal'                => [FormStatus::CANCELED],
         ];
+    }
+
+    /** `GuardsWidgetSourceRoutes` menimpa `callAction`; penjaga status induk harus tetap jalan. */
+    public function test_a_controller_using_the_widget_trait_keeps_the_status_guard(): void {
+        $salesOrder = SalesOrderFactory::new()->create();
+        $route      = new RoutingRoute('PUT', 'salesOrders/{salesOrder}/amend', []);
+        $route->bind(Request::create("salesOrders/{$salesOrder->id}/amend", 'PUT'));
+        request()->setRouteResolver(fn () => $route);
+        $controller = new class(request()) extends Controller {
+            use GuardsWidgetSourceRoutes;
+
+            public function useModel(string $model): void {
+                $this->model = $model;
+            }
+        };
+        $controller->useModel(SalesOrder::class);
+
+        $this->expectException(ValidationException::class);
+        $controller->callAction('amend', ['id' => $salesOrder->id]);
     }
 
     public function test_amend_still_blocked_when_permission_missing(): void {
