@@ -278,7 +278,8 @@ class SalesOrderPermissionTest extends TestCase {
         $route      = new RoutingRoute('PUT', 'salesOrders/{salesOrder}/amend', []);
         $route->bind(Request::create("salesOrders/{$salesOrder->id}/amend", 'PUT'));
         request()->setRouteResolver(fn () => $route);
-        $controller = new class(request()) extends Controller {
+        $controller = new class(request()) extends Controller
+        {
             use GuardsWidgetSourceRoutes;
 
             public function useModel(string $model): void {
