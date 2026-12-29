@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceiptItem;
@@ -39,7 +40,7 @@ class AssetRequest extends FormRequest {
             'asset_name'                       => ['required', 'string', 'max:255'],
             'asset_category.id'                => ['required', 'string', 'exists:asset_categories,id'],
             'asset_category.*'                 => ['nullable'],
-            'asset_location.id'                => ['required', 'string', 'exists:asset_locations,id'],
+            'asset_location.id'                => ['required', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
             'asset_location.*'                 => ['nullable'],
             'asset_type'                       => ['string', Rule::in(['existing_asset', 'composite_asset', 'composite_component'])],
             'item_id'                          => ['required', 'string', 'exists:items,id'],

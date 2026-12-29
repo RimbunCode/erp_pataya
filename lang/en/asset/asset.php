@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'location_not_in_branch' => 'The asset location must belong to your active branch.',
     'title'              => 'Asset',
     'add'                => 'Add Asset',
     'new'                => 'New Asset',

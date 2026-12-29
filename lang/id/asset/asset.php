@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'location_not_in_branch' => 'Lokasi aset harus berada di cabang aktif Anda.',
     'title'              => 'Aset',
     'add'                => 'Tambah Aset',
     'new'                => 'Aset Baru',

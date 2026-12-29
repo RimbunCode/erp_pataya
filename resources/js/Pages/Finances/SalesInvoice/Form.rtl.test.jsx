@@ -2,12 +2,14 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import axios from "axios";
 
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
@@ -315,12 +317,21 @@ vi.mock("../Components/PaymentSchedule", () => ({
 }));
 
 const additionalDiscountPropsSpy = vi.fn();
-vi.mock("../Components/AdditionalDiscount", () => ({
-  default: (props) => {
-    additionalDiscountPropsSpy(props);
-    return <div data-testid="additional-discount-stub" />;
-  },
-}));
+// Test basis diskon persen memakai panel asli; selain itu stub.
+let useRealDiscountPanel = false;
+vi.mock("../Components/AdditionalDiscount", async (importOriginal) => {
+  const { default: Panel } = await importOriginal();
+  return {
+    default: (props) => {
+      additionalDiscountPropsSpy(props);
+      return useRealDiscountPanel ? (
+        <Panel {...props} />
+      ) : (
+        <div data-testid="additional-discount-stub" />
+      );
+    },
+  };
+});
 
 import Form from "./Form";
 
@@ -398,6 +409,7 @@ const TAX_RULE_VERSIONS = [
 
 describe("SalesInvoice Form", () => {
   beforeEach(() => {
+    useRealDiscountPanel = false;
     vi.clearAllMocks();
     conditionalDefaultsMode = false;
     globalThis.__linkModelPayloads = {};
@@ -842,6 +854,37 @@ describe("SalesInvoice Form", () => {
 
       expect(screen.getAllByDisplayValue("450").length).toBeGreaterThan(0);
       expect(screen.queryByDisplayValue("400")).toBeNull();
+    });
+
+    it.each([
+      [
+        "baris SO dengan basic_amount SO berbeda (sewa sebagian)",
+        { sales_order_item: { id: "so1" }, basic_amount: 1500000 },
+      ],
+      ["baris baru tanpa basic_amount", {}],
+    ])("diskon persen dihitung dari quantity * price: %s", (_name, extra) => {
+      useRealDiscountPanel = true;
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          items: [{ quantity: 1, price: 1000000, ...extra }],
+          discount_on: "net_total",
+        },
+      });
+      render(
+        <TooltipProvider>
+          <Form />
+        </TooltipProvider>,
+      );
+      setData.mockClear();
+
+      fireEvent.change(document.querySelector('input[suffix="%"]'), {
+        target: { value: "10" },
+      });
+
+      const updater = setData.mock.calls.at(-1)[0];
+      expect(updater(formPageState.data).discount_amount).toBe(100000);
     });
 
     it("data.items undefined tidak crash -- net_amount/dpp_amount/tax_amount default ke 0", () => {

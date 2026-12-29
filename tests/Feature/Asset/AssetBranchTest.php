@@ -3,6 +3,15 @@
 namespace Tests\Feature\Asset;
 
 use App\Enums\AssetMovementPurpose;
+use App\Enums\AssetServiceType;
+use App\Http\Requests\Asset\AssetRequest;
+use App\Http\Requests\Asset\CompleteAssetDataRequest;
+use App\Models\Asset\AssetService as AssetServiceDocument;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Model;
+use App\Models\Purchase\PurchaseReceipt;
+use Database\Factories\Sales\SalesOrderFactory;
 use App\Enums\FormStatus;
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\LanguageMiddleware;
@@ -15,6 +24,7 @@ use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetMovement;
 use App\Models\Asset\AssetMovementItem;
 use App\Models\Core\Branch;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Asset\AssetMovementService;
 use App\Services\Asset\AssetService;
@@ -40,6 +50,7 @@ class AssetBranchTest extends TestCase {
         parent::setUp();
         Asset::getColumns(1);
         Asset::initPermissions();
+        SalesOrder::initPermissions();
         $this->own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
         $this->other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
         $this->here  = AssetLocation::factory()->create(['branch_id' => $this->own->id]);
@@ -124,7 +135,8 @@ class AssetBranchTest extends TestCase {
 
         $this->assertSame($this->other->id, $this->branchOf($mine));
         $this->assertNull(Asset::find($mine->id));
-        $this->assertSame($mine->id, $item->fresh()->asset?->id);
+        $movement->loadRelations(['items.asset']);
+        $this->assertSame($mine->code, $movement->items->firstWhere('id', $item->id)->asset?->code);
 
         app(AssetMovementService::class)->cancel($movement->fresh());
         $this->assertSame($this->own->id, $this->branchOf($mine));
@@ -155,5 +167,79 @@ class AssetBranchTest extends TestCase {
         $open($reachable)->assertConflict()->assertJsonPath('documentBranch.id', $second->id);
         $open($this->asset($this->there))->assertNotFound();
         $open($this->asset(null))->assertNotFound();
+    }
+
+    public function test_an_asset_without_location_takes_the_branch_of_its_purchase_document(): void {
+        $receipt = $this->purchaseReceipt($this->own);
+        $asset   = Asset::factory()->create(['asset_location_id' => null, 'purchase_receipt_id' => $receipt]);
+        $this->assertSame($this->own->id, $this->branchOf($asset));
+        $this->assertSame($this->own->id, AssetMaintenance::factory()->create(['asset_id' => $asset->id])->branch_id);
+
+        $asset->update(['asset_location_id' => $this->there->id]);
+        $this->assertSame($this->other->id, $this->branchOf($asset));
+        $this->assertSame($this->other->id, DB::table('asset_maintenances')->value('branch_id'));
+
+        $asset->update(['asset_location_id' => null]);
+        $this->assertSame($this->own->id, $this->branchOf($asset));
+
+        DB::table('assets')->update(['branch_id' => null]);
+        DB::table('asset_maintenances')->update(['branch_id' => null]);
+        $migration = require database_path('migrations/2026_12_29_100004_fill_branch_on_assets_from_purchase_documents.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame($this->own->id, $this->branchOf($asset));
+        $this->assertSame($this->own->id, DB::table('asset_maintenances')->value('branch_id'));
+    }
+
+    public function test_a_branch_user_cannot_save_an_asset_to_a_location_of_another_branch(): void {
+        $this->asLimitedUser();
+        $fields = [
+            [AssetRequest::class, 'asset_location.id', fn (string $id) => ['asset_location' => ['id' => $id]]],
+            [CompleteAssetDataRequest::class, 'asset_location_id', fn (string $id) => ['asset_location_id' => $id]],
+            [CompleteAssetDataRequest::class, 'rows.*.asset_location_id', fn (string $id) => ['rows' => [['asset_location_id' => $id]]]],
+        ];
+
+        foreach ($fields as [$request, $field, $payload]) {
+            $rule = [$field => (new $request)->rules()[$field]];
+            $this->assertTrue(Validator::make($payload($this->here->id), $rule)->passes(), $field);
+            $this->assertSame(__('asset/asset.location_not_in_branch'), Validator::make($payload($this->there->id), $rule)->errors()->first(), $field);
+        }
+    }
+
+    public function test_old_documents_show_only_code_and_name_of_a_moved_asset(): void {
+        $mine  = $this->asset($this->here);
+        $moved = $this->asset($this->here);
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->own->id]);
+        foreach ([$mine, $moved] as $asset) {
+            $order->items()->create(['asset_id' => $asset->id, 'quantity' => 1, 'price' => 1]);
+        }
+        $service = AssetServiceDocument::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $moved->id, 'branch_id' => $this->own->id]);
+        $task    = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => AssetMaintenance::factory()->create(['asset_id' => $moved->id])->id]);
+        $planned = AssetServiceDocument::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id]);
+        $moved->update(['asset_location_id' => $this->there->id]);
+        $this->asLimitedUser();
+
+        $order->loadRelations(['items.asset']);
+        $service->loadRelations(['asset']);
+        $planned->loadRelations(['assetMaintenanceTask.assetMaintenance.asset']);
+        $shown = [
+            $order->items->firstWhere('asset_id', $moved->id)->asset,
+            $service->asset,
+            $planned->assetMaintenanceTask->assetMaintenance->asset,
+        ];
+        foreach ($shown as $asset) {
+            $this->assertSame([$moved->code, $moved->asset_name], [$asset->code, $asset->asset_name]);
+            $this->assertEqualsCanonicalizing(['id', 'code', 'asset_name', 'keyModel', 'templateLink', 'thisModel'], array_keys($asset->toArray()));
+            $this->assertCount(0, $asset->activeRenters());
+        }
+        $this->assertArrayHasKey('asset_location_id', $order->items->firstWhere('asset_id', $mine->id)->asset->toArray());
+        $this->expectException(NotFoundHttpException::class);
+        BranchAccess::assertDocumentsAccessible($this->user, Asset::class, [$moved->id]);
+    }
+
+    private function purchaseReceipt(Branch $branch): string {
+        PurchaseReceipt::initPermissions();
+
+        return Model::withoutEvents(fn () => PurchaseReceipt::create(['code' => 'PR-1', 'date' => now(), 'created_by_id' => $this->user->id, 'branch_id' => $branch->id]))->id;
     }
 }

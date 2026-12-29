@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Asset\MovedAssetNames;
 use App\Events\Core\AuditableModelSaved;
 use App\Http\Requests\Core\AssigneeRequest;
 use App\Http\Requests\Core\CommentRequest;
@@ -457,6 +458,7 @@ abstract class Controller {
         $relationTracker                                             = app(RelationTrackerService::class);
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
+        MovedAssetNames::apply($data);
 
         $printTemplate->loadRelations();
 

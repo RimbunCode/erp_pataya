@@ -7,6 +7,7 @@ use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\HasBranch;
 use App\Traits\TreeView;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,6 +58,14 @@ class AssetLocation extends Model {
 
     public function branch(): BelongsTo {
         return $this->belongsTo(Branch::class);
+    }
+
+    /**
+     * Aturan validasi penyimpanan aset: lokasinya harus terjangkau cabang pengguna (scope cabang; pengguna cabang utama
+     * bebas). Keputusan pemilik produk 29 Desember 2026.
+     */
+    public static function inUserBranch(): Closure {
+        return fn (string $attribute, mixed $value, Closure $fail) => static::whereKey($value)->exists() || $fail(__('asset/asset.location_not_in_branch'));
     }
 
     protected static function boot(): void {
