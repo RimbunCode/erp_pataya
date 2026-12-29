@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Models\Asset\Asset;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssetMovementRequest extends FormRequest {
@@ -13,7 +15,8 @@ class AssetMovementRequest extends FormRequest {
             'reference_type'             => ['nullable', 'string'],
             'reference_id'               => ['nullable', 'string'],
             'items'                      => ['required', 'array', 'min:1'],
-            'items.*.asset.id'           => ['required', 'string', 'distinct', 'exists:assets,id'],
+            // Aset harus terjangkau cabang pengguna (scope cabang `Asset`); tanpa ini draft bisa menampilkan aset cabang lain.
+            'items.*.asset.id'           => ['required', 'string', 'distinct', fn (string $attribute, mixed $value, Closure $fail) => Asset::whereKey($value)->exists() || $fail(__('asset/service.asset_not_in_branch'))],
             'items.*.asset.*'            => ['nullable'],
             'items.*.source_location.id' => ['nullable', 'string', 'exists:asset_locations,id'],
             'items.*.source_location.*'  => ['nullable'],

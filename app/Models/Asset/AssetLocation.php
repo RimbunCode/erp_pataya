@@ -64,6 +64,7 @@ class AssetLocation extends Model {
         // (TreeView returns false for soft-deletes, which would block this guard)
         static::saved(function (self $location) {
             if ($location->wasChanged('branch_id')) {
+                DB::table('assets')->where('asset_location_id', $location->id)->update(['branch_id' => $location->branch_id]);
                 DB::table('asset_maintenances')
                     ->whereIn('asset_id', DB::table('assets')->where('asset_location_id', $location->id)->select('id'))
                     ->update(['branch_id' => $location->branch_id]);
@@ -77,7 +78,7 @@ class AssetLocation extends Model {
                 ->where('rgt', '<=', $location->rgt)
                 ->pluck('id');
 
-            $exists = Asset::query()
+            $exists = Asset::withoutGlobalScope('branch')
                 ->whereIn('asset_location_id', $descendantIds)
                 ->exists();
 

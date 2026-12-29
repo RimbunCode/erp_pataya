@@ -142,12 +142,12 @@ class AssetRequest extends FormRequest {
             ? PurchaseInvoiceItem::with('item.item')->find($this->input('purchase_invoice_item_id'))
             : null;
 
-        if ($receiptItem && Asset::where('purchase_receipt_item_id', $receiptItem->id)
+        if ($receiptItem && Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id)
             ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
             ->exists()) {
             $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_already_converted'));
         }
-        if ($invoiceItem && Asset::where('purchase_invoice_item_id', $invoiceItem->id)
+        if ($invoiceItem && Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id)
             ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
             ->exists()) {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));

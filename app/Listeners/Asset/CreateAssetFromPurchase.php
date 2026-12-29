@@ -52,7 +52,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
 
     private function createAssetFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
         // Guard idempoten: cek apakah Asset untuk receipt item ini sudah ada
-        if (Asset::where('purchase_receipt_item_id', $receiptItem->id)->exists()) {
+        if (Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id)->exists()) {
             return;
         }
 
@@ -84,7 +84,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
     }
 
     private function createFromInvoice(PurchaseInvoiceItem $invoiceItem, Item $item): void {
-        if (Asset::where('purchase_invoice_item_id', $invoiceItem->id)->exists()) {
+        if (Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id)->exists()) {
             return;
         }
 
@@ -108,7 +108,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
     private function findAssetFromRelatedReceipt(PurchaseInvoiceItem $invoiceItem): ?Asset {
         // Baris invoice yang menagih baris receipt tertentu: pakai Asset baris itu lebih dulu.
         if ($invoiceItem->purchase_receipt_item_id) {
-            return Asset::whereNull('purchase_invoice_id')
+            return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
                 ->where('purchase_receipt_item_id', $invoiceItem->purchase_receipt_item_id)
                 ->first();
         }
@@ -118,7 +118,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return null;
         }
 
-        return Asset::whereNull('purchase_invoice_id')
+        return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
             ->whereHas('purchaseReceiptItem', fn ($q) => $q->where(function ($match) use ($poItem) {
                 // baris normal ATAU baris pengganti di luar PO (purchase-receipt-off-po-items)
                 $match->where('purchase_order_item_id', $poItem->id)

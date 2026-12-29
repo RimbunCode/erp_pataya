@@ -52,7 +52,9 @@ class AssetMovementItem extends Model {
     }
 
     public function asset(): BelongsTo {
-        return $this->belongsTo(Asset::class);
+        // Sesudah perpindahan antar cabang, asetnya sudah di cabang tujuan tetapi dokumennya tetap harus menampilkannya.
+        // Pemilihan aset tetap dibatasi cabang (`AssetMovementRequest`, `AssetMovementService::validateItems`).
+        return $this->belongsTo(Asset::class)->withoutGlobalScope('branch');
     }
 
     public function sourceLocation(): BelongsTo {

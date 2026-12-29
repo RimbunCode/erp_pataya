@@ -573,6 +573,13 @@ class Asset extends Model {
     // ─── Boot hooks ────────────────────────────────────────────────────────
 
     protected static function booted(): void {
+        // Cabang aset selalu cabang lokasinya (Aturan Cabang); tanpa lokasi tetap kosong.
+        static::saving(function (self $asset) {
+            if (! $asset->exists || $asset->isDirty(['asset_location_id', 'branch_id'])) {
+                $asset->branch_id = $asset->asset_location_id === null ? null : DB::table('asset_locations')->where('id', $asset->asset_location_id)->value('branch_id');
+            }
+        });
+
         static::saved(function (self $asset) {
             if ($asset->wasChanged('asset_location_id')) {
                 DB::table('asset_maintenances')->where('asset_id', $asset->id)->update(['branch_id' => AssetMaintenance::branchIdOfAsset($asset->id)]);
