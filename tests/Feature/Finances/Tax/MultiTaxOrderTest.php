@@ -390,7 +390,7 @@ class MultiTaxOrderTest extends TestCase {
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $changed = SalesOrderItem::query()->with('taxLines')->findOrFail($first->id);
-        $tax = 110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $tax     = 110_000 + 1_000_000 * 11 / 12 * 0.10;
         $this->assertEqualsWithDelta(100_000, (float) $changed->price, 0.001, 'Harga pesanan tidak ditimpa harga faktur.');
         $this->assertEqualsWithDelta($tax, (float) $changed->tax_amount, 0.02);
         $this->assertEqualsWithDelta(6_000, (float) SalesOrderItem::query()->findOrFail($second->id)->tax_amount, 0.001, 'Item lain tidak disentuh.');

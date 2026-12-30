@@ -182,7 +182,7 @@ class PurchaseOrderController extends Controller {
         $purchaseOrder->showDetail();
 
         return Inertia::render('Purchase/PurchaseOrders/Show', [
-            'invoicePrices' => fn () => $this->service->invoicePriceDifferences($purchaseOrder),
+            'invoicePrices'   => fn () => $this->service->invoicePriceDifferences($purchaseOrder),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'purchaseOrder'   => function () use ($purchaseOrder) {
                 $purchaseOrder->loadRelations();

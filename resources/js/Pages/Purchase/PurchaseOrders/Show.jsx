@@ -112,11 +112,7 @@ function ItemsQtyTable({ items, invoicePrices }) {
   );
 }
 
-export default function Show({
-  purchaseOrder,
-  defaultData,
-  invoicePrices,
-}) {
+export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
 
@@ -247,7 +243,10 @@ export default function Show({
 
         {/* Tabel tracking qty per item */}
         {purchaseOrder?.submitted_at && (
-          <ItemsQtyTable invoicePrices={invoicePrices} items={purchaseOrder.items} />
+          <ItemsQtyTable
+            invoicePrices={invoicePrices}
+            items={purchaseOrder.items}
+          />
         )}
 
         {purchaseOrder?.submitted_at && <RelationPanels />}
@@ -263,7 +262,10 @@ export default function Show({
             </DialogDescription>
           </DialogHeader>
 
-          <ItemsQtyTable invoicePrices={invoicePrices} items={purchaseOrder?.items} />
+          <ItemsQtyTable
+            invoicePrices={invoicePrices}
+            items={purchaseOrder?.items}
+          />
 
           <DialogFooter>
             <Button

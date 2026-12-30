@@ -368,7 +368,9 @@ export default function Show({
         <Form />
 
         {/* Tabel tracking qty per item */}
-        {salesOrder?.submitted_at && <ItemsQtyTable invoicePrices={invoicePrices} items={allItems} />}
+        {salesOrder?.submitted_at && (
+          <ItemsQtyTable invoicePrices={invoicePrices} items={allItems} />
+        )}
 
         {/* Tabel durasi & status sewa rental */}
         {salesOrder?.is_rent && salesOrder?.submitted_at && (
