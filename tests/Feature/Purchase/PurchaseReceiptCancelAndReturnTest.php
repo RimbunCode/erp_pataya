@@ -1183,6 +1183,78 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function alur2_return_approved_before_the_invoice_was_cancelled_can_still_be_cancelled(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(2);
+        $return           = $this->giveBack($note, 1);
+        $this->cancelInvoice($invoice);
+        $this->cancelNote($return);
+        // Sama dengan urutan batal retur dulu baru batal faktur: 3 unit keluar pada harga pesanan.
+        $this->assertLedger(700.0, 300.0, [7.0, 700.0, 0.0]);
+        $this->cancelNote($note);
+        $this->assertLedger(1000.0, 0.0, [10.0, 1000.0, 0.0]);
+    }
+
+    #[Test]
+    public function alur1_return_approved_before_the_invoice_was_cancelled_can_still_be_cancelled(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(1);
+        $return           = $this->giveBack($note, 1);
+        $this->cancelInvoice($invoice);
+        $this->cancelNote($return);
+        $this->assertLedger(0.0, 300.0, [0.0, 0.0, 7.0]);
+        // Sama dengan urutan batal retur dulu: SRNB 3 unit keluar, dan faktur pengganti hanya menilai 7 unit sisanya.
+        $this->assertSame(-300.0, $this->balance($this->srnb));
+        $this->assertEqualsWithDelta(7.0, (float) StockLedgerEntry::query()->where('referenceable_type', PurchaseReceipt::class)->where('is_valuated', false)->sum('quantity_change'), 1e-6);
+        $this->cancelNote($note);
+        $this->assertLedger(300.0, 0.0, [3.0, 300.0, 7.0]);
+    }
+
+    #[Test]
+    public function alur1_return_cancel_waits_for_the_replacement_invoice_to_be_cancelled(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(1);
+        $return           = $this->giveBack($note, 1);
+        $this->cancelInvoice($invoice);
+        $replacement = $this->approveInvoice(10, true, 120);
+        $before      = [$this->balance($this->stockAccount), $this->balance($this->cogs), $this->card()];
+
+        $this->assertRejected(fn () => $this->cancelNote($return));
+        $this->assertSame($before, [$this->balance($this->stockAccount), $this->balance($this->cogs), $this->card()]);
+
+        $this->cancelInvoice($replacement);
+        $this->cancelNote($return);
+        $this->assertLedger(0.0, 300.0, [0.0, 0.0, 7.0]);
+        $this->cancelNote($note);
+        $this->assertLedger(300.0, 0.0, [3.0, 300.0, 7.0]);
+    }
+
+    /** Terima 3, keluar 3, retur 3, faktur batal, retur batal: kartu stok belum dinilai habis (kuantitas 0). */
+    private function everythingIssuedAgainAfterTheInvoiceWasCancelled(): DeliveryNote {
+        $this->poItem->update(['rate' => 100]);
+        $this->approveReceipt(3);
+        $invoice = $this->approveInvoice(3, true, 120);
+        $note    = $this->deliver(3);
+        $return  = $this->giveBack($note, 3);
+        $this->cancelInvoice($invoice);
+        $this->cancelNote($return);
+        $this->assertLedger(0.0, 300.0, [0.0, 0.0, 0.0]);
+
+        return $note;
+    }
+
+    #[Test]
+    public function a_replacement_invoice_values_nothing_once_everything_was_issued_again(): void {
+        $this->everythingIssuedAgainAfterTheInvoiceWasCancelled();
+        $this->approveInvoice(3, true, 120);
+        $this->assertLedger(0.0, 300.0, [0.0, 0.0, 0.0]);
+    }
+
+    #[Test]
+    public function cancelling_the_delivery_and_receipt_after_a_full_return_cancellation_leaves_nothing(): void {
+        $this->cancelNote($this->everythingIssuedAgainAfterTheInvoiceWasCancelled());
+        $this->service->cancel(PurchaseReceipt::query()->firstOrFail());
+        $this->assertSame([0.0, 0.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs), $this->balance($this->srnb)]);
+    }
+
+    #[Test]
     public function a_cancelled_stock_issue_takes_its_price_correction_back(): void {
         $this->poItem->update(['rate' => 100]);
         $invoice = $this->approveInvoice(10, true, 120);

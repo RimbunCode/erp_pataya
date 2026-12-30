@@ -238,6 +238,7 @@ Batasan lain: bila harga faktur pengganti berbeda dari harga pesanan, selisihnya
 Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, bukan keputusan pemilik produk baru):
 
 10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
+12. Penilaian faktur menilai semua entri antrean belum dinilai milik kartu stok itu, termasuk yang terpisah karena retur (30 Desember 2026, perbaikan bug).
 11. Sinkron dan Mark Done PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
 
 Batas butir 10: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO.
@@ -257,3 +258,5 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
    - ALUR-1, faktur dibatalkan lebih dulu: unit yang kembali tercatat bernilai harga pesanan (lawan SRNB), bukan belum dinilai, karena faktur pengganti bisa sudah disetujui. Bila pengeluaran dibatalkan lebih dulu, unit itu kembali belum dinilai. HPP sama pada kedua urutan.
    - Retur tidak membuat jurnal `price_correction` atau baris nilai ulang: layer kembali pada harga pesanan, dan jurnal retur memakai harga layer itu. Pembatalan retur membalik jurnal itu.
    - Retur yang dibuat sebelum faktur dibatalkan memakai harga faktur; pembatalan faktur memperlakukannya sebagai sisa stok (ALUR-2: dinilai ulang ke harga pesanan; ALUR-1: kembali belum dinilai).
+   - Membatalkan retur seperti itu sesudah faktur dibatalkan tetap bisa: unitnya keluar lagi dengan koreksi `price_correction:{id faktur}:{id retur}` (ALUR-2: stok lawan HPP sebesar selisih; ALUR-1: porsi itu pindah dari kartu stok belum dinilai ke kartu stok harga faktur, SRNB pada harga pesanan). Hasilnya sama dengan membatalkan retur lebih dulu.
+   - Batas teknis, **menunggu konfirmasi pemilik produk** (bukan bagian keputusan): membatalkan retur tetap ditolak untuk (a) barang bebas dan barang pengganti ALUR-1, karena tidak punya harga pesanan, dan (b) unit yang sudah dinilai faktur pengganti; batalkan faktur pengganti lebih dulu.

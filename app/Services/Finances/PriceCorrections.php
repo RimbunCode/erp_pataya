@@ -11,6 +11,7 @@ use App\Services\Finances\Posting\Exceptions\UnresolvedAccountRoleException;
 use App\Services\Finances\Posting\PostingGateway;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Purchase\Accounting\PurchaseReceiptPostingContextFactory;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -71,9 +72,10 @@ class PriceCorrections {
      *
      * @param  list<array<string, mixed>>  $layers
      * @param  string  $issuedRowId  id kartu stok dokumen keluar: hanya faktur yang menilai sebelum barang keluar dan dibatalkan sesudahnya
-     * @return array{0: list<array<string, mixed>>, 1: list<array{sle: StockLedgerEntry, invoice: string, line: string, amount: float}>}
+     * @param  bool  $asQueued  batal retur: layer disamakan dengan yang kini ada di antrean (ALUR-1 kembali belum dinilai)
+     * @return array{0: list<array<string, mixed>>, 1: list<array{sle: StockLedgerEntry, invoice: string, line: string, amount: float, rate: float, quantity: float, pending: bool}>}
      */
-    public function repriceIssued(array $layers, string $warehouseId, string $issuedRowId): array {
+    public function repriceIssued(array $layers, string $warehouseId, string $issuedRowId, bool $asQueued = false): array {
         $corrections = [];
         foreach ($layers as $index => $layer) {
             if (($layer['sle_id'] ?? null) === null || ($layer['corrected'] ?? false) || ! ($layer['is_valuated'] ?? true)) {
@@ -102,13 +104,21 @@ class PriceCorrections {
                 continue;
             }
 
+            $pending       = ! isset($effects['order_rate']);
             $corrections[] = [
-                'sle'     => $sle,
-                'invoice' => $application->return_id,
-                'line'    => $layer['receipt_item_id'] ?? '',
-                'amount'  => ((float) $layer['rate'] - (float) $corrected) * (float) $layer['quantity'],
+                'sle'      => $sle,
+                'invoice'  => $application->return_id,
+                'line'     => $layer['receipt_item_id'] ?? '',
+                'amount'   => ((float) $layer['rate'] - (float) $corrected) * (float) $layer['quantity'],
+                'rate'     => (float) $layer['rate'],
+                'quantity' => (float) $layer['quantity'],
+                'pending'  => $pending,
             ];
-            $layers[$index] = [...$layer, 'rate' => (float) $corrected, 'corrected' => true];
+            $layers[$index] = [...$layer, 'rate' => (float) $corrected, ...match (true) {
+                ! $asQueued => ['corrected' => true],
+                $pending    => ['is_valuated' => false],
+                default     => [],
+            }];
         }
 
         return [array_values($layers), $corrections];
@@ -121,17 +131,58 @@ class PriceCorrections {
      * @param  list<array{sle: StockLedgerEntry, invoice: string, line: string, amount: float}>  $corrections
      */
     public function reverseIssued(array $corrections, string $documentId): void {
-        foreach (collect($corrections)->groupBy(fn (array $c): string => "{$c['sle']->referenceable_id}|{$c['invoice']}") as $key => $group) {
+        foreach ($this->grouped($corrections) as $key => $group) {
             [$receiptId, $invoiceId] = explode('|', $key);
             $lines                   = [];
             foreach ($group as $correction) {
                 $lines[$correction['line']] = ($lines[$correction['line']] ?? 0.0) - $correction['amount'];
-                if (abs($correction['amount']) >= 0.000001) {
-                    $sle = $correction['sle'];
-                    $this->revaluation($sle, Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $sle->warehouse_id)->first(), -$correction['amount']);
-                }
+                $this->revalueRow($correction['sle'], -$correction['amount']);
             }
             $this->post($receiptId, $lines, (float) $group->sum('amount'), "{$invoiceId}:{$documentId}");
+        }
+    }
+
+    /**
+     * Batal retur sesudah faktur batal: unitnya keluar lagi, jadi dikoreksi seperti barang keluar saat faktur dibatalkan.
+     * ALUR-2: stok sebesar selisih, lawan HPP. ALUR-1: porsi itu pindah dari kartu stok belum dinilai ke kartu stok
+     * bernilai harga faktur, stok didebit penuh, SRNB pada harga pesanan.
+     *
+     * @param  list<array{sle: StockLedgerEntry, invoice: string, line: string, amount: float, rate: float, quantity: float, pending: bool}>  $corrections
+     */
+    public function reissue(array $corrections, string $documentId): void {
+        foreach ($this->grouped($corrections) as $key => $group) {
+            [$receiptId, $invoiceId] = explode('|', $key);
+            $lines                   = [];
+            foreach ($group as $correction) {
+                ['sle' => $sle, 'rate' => $rate, 'quantity' => $quantity, 'amount' => $amount] = $correction;
+                $delta                                                                         = $correction['pending'] ? $rate * $quantity : $amount;
+                $lines[$correction['line']]                                                    = ($lines[$correction['line']] ?? 0.0) + $delta;
+                if (! $correction['pending']) {
+                    $this->revalueRow($sle, $amount);
+
+                    continue;
+                }
+                $pending                     = StockLedgerEntry::query()->whereKey($sle->id)->lockForUpdate()->firstOrFail();
+                $gone                        = $pending->replicate();
+                $gone->quantity_change       = $quantity;
+                $gone->change_in_stock_value = $delta;
+                $gone->valuation_rate        = $rate;
+                $gone->is_valuated           = true;
+                $gone->save();
+                $pending->update(['quantity_change' => (float) $pending->quantity_change - $quantity]);
+            }
+            $this->post($receiptId, $lines, -(float) $group->sum('amount'), "{$invoiceId}:{$documentId}");
+        }
+    }
+
+    /** @param  list<array<string, mixed>>  $corrections */
+    private function grouped(array $corrections): Collection {
+        return collect($corrections)->groupBy(fn (array $c): string => "{$c['sle']->referenceable_id}|{$c['invoice']}");
+    }
+
+    private function revalueRow(StockLedgerEntry $sle, float $amount): void {
+        if (abs($amount) >= 0.000001) {
+            $this->revaluation($sle, Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $sle->warehouse_id)->first(), $amount);
         }
     }
 }

@@ -202,8 +202,11 @@ final class DeliveryNoteCancellation {
         $byLine      = $items->keyBy('id');
 
         // Pemeriksaan dulu di memori (stok dan layer retur masih ada), baru penulisan.
-        $state  = [];
-        $errors = [];
+        $state       = [];
+        $errors      = [];
+        $prices      = app(PriceCorrections::class);
+        $corrections = [];
+        $returnRowId = (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $deliveryNote->getKey())->min('id');
         foreach ($applications as $application) {
             if ($application->stock_id === null) {
                 continue;
@@ -222,6 +225,9 @@ final class DeliveryNoteCancellation {
 
                 return $layer;
             }, $application->layers);
+            // Faktur yang menilai layer ini batal sesudah retur disetujui: antrean kini memegang harga koreksinya.
+            [$layers, $repriced] = $prices->repriceIssued($layers, $stock->warehouse_id, $returnRowId, asQueued: true);
+            $corrections         = [...$corrections, ...$repriced];
 
             // Hanya layer asal yang sama (SLE dan baris receipt, tanpa melihat rate/penanda nilai) yang dihitung ada.
             $identity  = static fn (array $layer): string => ($layer['sle_id'] ?? '') . '|' . ($layer['receipt_item_id'] ?? '');
@@ -270,6 +276,7 @@ final class DeliveryNoteCancellation {
             }
         }
 
+        $prices->reissue($corrections, (string) $deliveryNote->getKey());
         $this->applications->markReversed($deliveryNote);
     }
 

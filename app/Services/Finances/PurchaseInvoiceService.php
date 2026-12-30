@@ -999,40 +999,35 @@ class PurchaseInvoiceService implements SubmitableService {
             $stockKey = "{$sle->item_id}-{$sle->warehouse_id}";
             $stock    = $stocks->get($stockKey);
             if ($stock) {
-                $queue   = $stock->stock_queue ?? [];
+                // Semua entri pending id ini, bukan hanya yang pertama: retur menambah entri terpisah di ujung antrean.
+                $queue   = [];
+                $left    = (float) $allocateQty;
                 $updated = false;
 
-                foreach ($queue as $index => $entry) {
+                foreach ($stock->stock_queue ?? [] as $entry) {
                     // Layer bernilai dengan id yang sama (porsi keluar yang dikembalikan) bukan bagian yang pending.
-                    if (($entry['sle_id'] ?? null) !== $sle->id || ($entry['is_valuated'] ?? false)) {
+                    if (($entry['sle_id'] ?? null) !== $sle->id || ($entry['is_valuated'] ?? false) || ($newSle !== null && $left <= 0.000001)) {
+                        $queue[] = $entry;
+
                         continue;
                     }
 
+                    $updated     = true;
+                    $valuedEntry = [...$entry, 'rate' => $rate, 'is_valuated' => true];
                     if ($newSle === null) {
-                        $queue[$index]['rate']        = $rate;
-                        $queue[$index]['is_valuated'] = true;
-                    } else {
-                        // Bagian entri yang sudah terkonsumsi (mis. FIFO Delivery Note) tak lagi ada di queue:
-                        // hanya yang tersisa yang dinilai, kuantitas tak pernah menjadi negatif.
-                        $entryQuantity = (float) $entry['quantity'];
-                        $valued        = min($allocateQty, $entryQuantity);
-                        if ($valued >= $entryQuantity) {
-                            $queue[$index]['rate']        = $rate;
-                            $queue[$index]['is_valuated'] = true;
-                            $queue[$index]['sle_id']      = $newSle->id;
-                        } elseif ($valued > 0) {
-                            $queue[$index]['quantity'] = $entryQuantity - $valued;
-                            array_splice($queue, $index, 0, [[
-                                ...$entry,
-                                'rate'        => $rate,
-                                'quantity'    => $valued,
-                                'is_valuated' => true,
-                                'sle_id'      => $newSle->id,
-                            ]]);
-                        }
+                        $queue[] = $valuedEntry;
+
+                        continue;
                     }
-                    $updated = true;
-                    break;
+                    // Bagian entri yang sudah terkonsumsi (mis. FIFO Delivery Note) tak lagi ada di queue:
+                    // hanya yang tersisa yang dinilai, kuantitas tak pernah menjadi negatif.
+                    $entryQuantity = (float) $entry['quantity'];
+                    $valued        = min($left, $entryQuantity);
+                    $left -= $valued;
+                    $queue[] = [...$valuedEntry, 'quantity' => $valued, 'sle_id' => $newSle->id];
+                    if ($entryQuantity - $valued > 0.000001) {
+                        $queue[] = [...$entry, 'quantity' => $entryQuantity - $valued];
+                    }
                 }
 
                 if ($updated) {
