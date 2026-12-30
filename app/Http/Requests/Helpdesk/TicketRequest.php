@@ -4,6 +4,7 @@ namespace App\Http\Requests\Helpdesk;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
 
 class TicketRequest extends BaseFormRequest {
@@ -12,6 +13,8 @@ class TicketRequest extends BaseFormRequest {
     }
 
     protected function prepareForValidation(): void {
+        OwnImageGuard::assert('content', $this->input('content'), $this->input('content_json'));
+
         $html = $this->input('content');
         if (\is_array($html)) {
             $this->merge(['content' => null]);

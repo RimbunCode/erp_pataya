@@ -15,6 +15,15 @@ import WarehouseLinkModel from "../Warehouses/WarehouseLinkModel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 
+// Harga pokok tidak dikirim server ke pengguna yang tidak boleh melihatnya (`canSeeRates`), jadi kolomnya ikut disembunyikan.
+const RATE_COLUMNS = [
+  "basic_rate",
+  "basic_amount",
+  "additional_cost",
+  "valuation_rate",
+  "amount",
+];
+
 export default function Form() {
   // Akun pencatatan (akun selisih dan akun biaya tambahan) ditentukan engine
   // saat posting (Finance Fase 2, Task 12.3, Q-P2-23), jadi form tidak meminta
@@ -23,7 +32,8 @@ export default function Form() {
 
   const { defaultData, data, setData, disabled, dataBefore } =
     useFormPage(defaultValue);
-  const { currentBranch } = usePage().props.branchSettings;
+  const { branchSettings, canSeeRates = true } = usePage().props;
+  const { currentBranch } = branchSettings;
   const { t } = useLaravelReactI18n();
   const itemsTableRef = useRef();
 
@@ -351,8 +361,8 @@ export default function Form() {
             },
           ]
         : []),
-    ];
-  }, [data, currentBranch]);
+    ].filter((column) => canSeeRates || !RATE_COLUMNS.includes(column?.name));
+  }, [data, currentBranch, canSeeRates]);
 
   const additionalCostColumns = useMemo(() => {
     return [
@@ -514,9 +524,11 @@ export default function Form() {
           <FormInput label={t("inventory.stockEntry.columns.total_quantity")}>
             <NumberInput readOnly decimalScale={2} value={totalQty} />
           </FormInput>
-          <FormInput label={t("inventory.stockEntry.columns.total_amount")}>
-            <NumberInput readOnly decimalScale={2} value={totalAmount} />
-          </FormInput>
+          {canSeeRates && (
+            <FormInput label={t("inventory.stockEntry.columns.total_amount")}>
+              <NumberInput readOnly decimalScale={2} value={totalAmount} />
+            </FormInput>
+          )}
         </div>
       </FormPageContent>
 
@@ -537,6 +549,7 @@ export default function Form() {
         title={t("inventory.stockEntry.additional_costs")}
         value="additional_costs"
         show={
+          canSeeRates &&
           !(
             data.type == null ||
             data.type == "item_issue" ||

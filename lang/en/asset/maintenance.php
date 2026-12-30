@@ -16,6 +16,7 @@ return [
     ],
 
     'task' => [
+        'title'   => 'Asset Maintenance Task',
         'columns' => [
             'task_name'            => 'Task Name',
             'maintenance_type'     => 'Maintenance Type',

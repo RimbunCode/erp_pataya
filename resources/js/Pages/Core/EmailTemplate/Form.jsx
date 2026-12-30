@@ -16,7 +16,7 @@ import { router } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function Form() {
-  const { data, setData } = useFormPage();
+  const { data, setData, errors } = useFormPage();
   const { t } = useLaravelReactI18n();
   const editorRef = useRef();
 
@@ -173,6 +173,11 @@ export default function Form() {
             {t("core.emailTemplate.testSend.button")}
           </Button>
         </div>
+        {errors?.body_html && (
+          <p role="alert" className="mb-2 text-sm text-destructive">
+            {errors.body_html}
+          </p>
+        )}
         {data?.permission?.model ? (
           <TiptapEditor
             ref={editorRef}

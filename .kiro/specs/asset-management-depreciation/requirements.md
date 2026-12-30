@@ -81,7 +81,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 #### Acceptance Criteria
 
-1. THE system SHALL menyediakan model `AssetValueAdjustment` submittable dengan field: `asset_id`, `date`, `current_asset_value` (read-only, snapshot saat draft dibuat), `new_asset_value`, `difference_amount` (computed = `new_asset_value - current_asset_value`), `difference_account_id`, `journal_entry_id` (read-only), `branch_id`.
+1. THE system SHALL menyediakan model `AssetValueAdjustment` submittable dengan field: `asset_id`, `date`, `current_asset_value` (read-only, snapshot saat draft dibuat), `new_asset_value`, `difference_amount` (computed = `new_asset_value - current_asset_value`), `difference_account_id`, `journal_entry_id` (read-only), `branch_id`. `new_asset_value` wajib diisi dan tidak negatif; nilai 0 diterima sebagai penurunan nilai penuh (30 Desember 2026, disetujui pemilik produk; alasan: aset dapat kehilangan seluruh nilainya).
 2. WHEN `AssetValueAdjustment.submit()` dipanggil, THE system SHALL memposting 1 pasang jurnal (`difference_amount` antara `difference_account_id` dan akun nilai Asset terkait) DAN mengisi `journal_entry_id`.
 3. WHEN `AssetValueAdjustment` berhasil submit, THE system SHALL memperbarui nilai buku Asset terkait sesuai `new_asset_value` DAN menghitung ulang baris jadwal penyusutan yang belum diposting dari nilai buku itu (diubah 26 Desember 2026, keputusan 29).
 3a. WHEN `AssetValueAdjustment` yang sudah diposting dibatalkan, THE system SHALL mengurangi kembali `gross_purchase_amount` Asset sebesar `difference_amount` dalam transaksi yang sama dengan pembatalan jurnalnya, sekali saja; penyesuaian yang belum diposting tidak mengubah nilai Asset (temuan QA AST-8 dan W11A-3, disetujui pemilik produk 25 Desember 2026). Jadwal yang belum diposting dihitung ulang juga sesudah pembatalan.
@@ -108,7 +108,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 
-Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|

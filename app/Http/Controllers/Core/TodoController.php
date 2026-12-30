@@ -7,8 +7,11 @@ use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\TodoRequest;
 use App\Models\Core\Todo;
+use App\Services\Core\BranchAccess;
+use App\Services\Core\CommandBranchScope;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\TodoService;
+use App\Traits\GuardsRecordChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +19,12 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class TodoController extends Controller {
+    use GuardsRecordChanges;
+
     public function __construct(Request $request, TodoService $service) {
         $this->service = $service;
         parent::__construct($request, Todo::class);
+        $this->guardReferenceBranch($request);
     }
 
     private function authorizeOwnTodoOrPermission(Todo $todo, Permission $action): void {
@@ -38,6 +44,32 @@ class TodoController extends Controller {
         abort(403);
     }
 
+    /**
+     * ToDo pada dokumen mengikuti cabang dokumennya untuk semua route per ToDo (rincian, ubah, hapus, komentar, tag, berkas),
+     * sama dengan penjaga dokumen di `Controller`: rincian dokumen cabang lain meminta konfirmasi pindah, selain itu 404.
+     */
+    private function guardReferenceBranch(Request $request): void {
+        $todo = $request->route('todo');
+        $todo = \is_string($todo) ? Todo::withTrashed()->find($todo) : $todo;
+        if (! $todo instanceof Todo || $request->user() === null) {
+            return;
+        }
+        BranchAccess::confirmLoggedDocumentBranch($request, $request->user(), $todo->reference_type, $todo->reference_id);
+        $this->assertReferenceAccessible($todo->reference_type, $todo->reference_id);
+    }
+
+    /** ToDo tanpa dokumen, atau pada dokumen tanpa cabang, tidak dibatasi. */
+    private function assertReferenceAccessible(?string $class, ?string $id): void {
+        if (\is_string($class) && \is_string($id) && \class_exists($class)) {
+            BranchAccess::assertDocumentsAccessible(request()->user(), $class, [$id]);
+        }
+    }
+
+    protected function authorizeRecordChange(Model $record): void {
+        \assert($record instanceof Todo);
+        $this->authorizeOwnTodoOrPermission($record, Permission::Write);
+    }
+
     public function index(Request $request) {
         $this->setBreadcrumbs();
 
@@ -45,6 +77,8 @@ class TodoController extends Controller {
             ? Todo::query()
             : Todo::assignedToMe($request->user());
 
+        // Aturan daftar: ToDo pada dokumen cabang lain tidak tampil, sama dengan log aktivitas.
+        app(CommandBranchScope::class)->constrainMorphed($query, 'reference_type', 'reference_id');
         $query->dataTable($request);
 
         return Inertia::render('Core/Todos/Index');
@@ -67,6 +101,7 @@ class TodoController extends Controller {
     }
 
     public function store(TodoRequest $request) {
+        $this->assertReferenceAccessible($request->validated('reference_type'), $request->validated('reference_id'));
         DB::beginTransaction();
         $todo = $this->service->create($request->validated());
         DB::commit();
@@ -92,7 +127,8 @@ class TodoController extends Controller {
     }
 
     public function update(TodoRequest $request, Todo $todo) {
-        $this->authorizeOwnTodoOrPermission($todo, Permission::Write);
+        $this->authorizeRecordChange($todo);
+        $this->assertReferenceAccessible($request->validated('reference_type'), $request->validated('reference_id'));
 
         DB::beginTransaction();
         try {
@@ -109,6 +145,7 @@ class TodoController extends Controller {
 
     protected function beforeDestroy(Model $data): void {
         \assert($data instanceof Todo);
+        $this->assertReferenceAccessible($data->reference_type, $data->reference_id);
         $this->authorizeOwnTodoOrPermission($data, Permission::Delete);
     }
 }

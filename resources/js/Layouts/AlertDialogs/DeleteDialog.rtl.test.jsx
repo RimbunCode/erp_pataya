@@ -3,7 +3,9 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // t stabil TR:<key> -- pola acuan dari BadgeStatus.rtl.test.jsx/Tags.rtl.test.jsx.
-const stableT = (key) => `TR:${key}`;
+// Kunci di `missingKeys` dikembalikan apa adanya, seperti t() untuk terjemahan yang tidak ada.
+const missingKeys = new Set();
+const stableT = (key) => (missingKeys.has(key) ? key : `TR:${key}`);
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT }),
 }));
@@ -41,6 +43,7 @@ function resetStore() {
 }
 
 beforeEach(() => {
+  missingKeys.clear();
   usePageMock.mockReset();
   usePageMock.mockReturnValue({ props: { translateKey: "items" } });
   routerDelete.mockReset();
@@ -73,6 +76,25 @@ describe("DeleteDialog — render dasar (terbuka)", () => {
       screen.getByRole("alertdialog", { name: "TR:items.delete" }),
     ).toBeInTheDocument();
     expect(screen.getByText("TR:items.delete.description")).toBeInTheDocument();
+  });
+
+  it("kunci yang tidak ada memakai teks hapus umum, bukan kunci mentah", () => {
+    [
+      "items.delete",
+      "items.delete.description",
+      "items.delete.confirm",
+    ].forEach((key) => missingKeys.add(key));
+    render(<DeleteDialog />);
+
+    expect(
+      screen.getByRole("alertdialog", { name: "TR:core.common.delete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("TR:core.common.delete.description"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "TR:core.common.delete.confirm" }),
+    ).toBeInTheDocument();
   });
 
   it("tombol Cancel & Confirm menampilkan label terjemahan yang benar", () => {

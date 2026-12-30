@@ -2,12 +2,14 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import axios from "axios";
 
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
@@ -315,12 +317,21 @@ vi.mock("../Components/PaymentSchedule", () => ({
 }));
 
 const additionalDiscountPropsSpy = vi.fn();
-vi.mock("../Components/AdditionalDiscount", () => ({
-  default: (props) => {
-    additionalDiscountPropsSpy(props);
-    return <div data-testid="additional-discount-stub" />;
-  },
-}));
+// Test basis diskon persen memakai panel asli; selain itu stub.
+let useRealDiscountPanel = false;
+vi.mock("../Components/AdditionalDiscount", async (importOriginal) => {
+  const { default: Panel } = await importOriginal();
+  return {
+    default: (props) => {
+      additionalDiscountPropsSpy(props);
+      return useRealDiscountPanel ? (
+        <Panel {...props} />
+      ) : (
+        <div data-testid="additional-discount-stub" />
+      );
+    },
+  };
+});
 
 import Form from "./Form";
 
@@ -398,6 +409,7 @@ const TAX_RULE_VERSIONS = [
 
 describe("SalesInvoice Form", () => {
   beforeEach(() => {
+    useRealDiscountPanel = false;
     vi.clearAllMocks();
     conditionalDefaultsMode = false;
     globalThis.__linkModelPayloads = {};
@@ -755,6 +767,27 @@ describe("SalesInvoice Form", () => {
       expect(screen.getAllByDisplayValue("750").length).toBeGreaterThan(0);
     });
 
+    it("net_amount memakai quantity * price faktur, bukan basic_amount bawaan SO (sewa)", () => {
+      formPageState = makeFormPageState({
+        data: {
+          items: [{ quantity: 1, price: 1450000, basic_amount: 1500000 }],
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("1450000").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("1500000")).toBeNull();
+    });
+
+    it("harga 0 (SO sewa tanpa hari) menghasilkan 0, bukan basic_amount SO", () => {
+      formPageState = makeFormPageState({
+        data: { items: [{ quantity: 1, price: 0, basic_amount: 1500000 }] },
+      });
+      render(<Form />);
+
+      expect(screen.queryByDisplayValue("1500000")).toBeNull();
+    });
+
     it("dpp_amount & tax_amount dijumlahkan dari kolom dpp_amount/tax_amount tiap item (calculateArray)", () => {
       formPageState = makeFormPageState({
         data: {
@@ -782,10 +815,10 @@ describe("SalesInvoice Form", () => {
       expect(screen.getAllByDisplayValue("165").length).toBeGreaterThan(0); // tax 110+55
     });
 
-    it("amount = net_amount + tax_amount - discount_amount dokumen (diteruskan ke additionalData PaymentSchedule)", () => {
+    it("amount untuk PaymentSchedule memotong diskon dokumen sekali saja (lewat diskon baris)", () => {
       formPageState = makeFormPageState({
         data: {
-          items: [{ basic_amount: 1000, discount_amount: 0, tax_amount: 110 }],
+          items: [{ basic_amount: 1000, discount_amount: 50, tax_amount: 110 }],
           discount_amount: 50,
         },
       });
@@ -798,6 +831,152 @@ describe("SalesInvoice Form", () => {
       const result = additionalData([{ id: "row1", invoice_portion: 50 }]);
       expect(result.row1.payment_amount).toBe(530); // 1060 * 50 / 100
       expect(result.row1.outstanding_amount).toBe(530);
+    });
+
+    it("baris SO berdiskon yang belum dihitung mapItem memakai pratinjau diskon faktur, bukan diskon baris SO", () => {
+      formPageState = makeFormPageState({
+        data: {
+          sales_order: { id: "so1" },
+          // Baris sewa sebagian: diskon SO (100) berlaku untuk nilai SO penuh, harga faktur 500.
+          items: [
+            {
+              sales_order_item: { id: "so1" },
+              quantity: 1,
+              price: 500,
+              discount_amount: 100,
+            },
+          ],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100,
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("450").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("400")).toBeNull();
+    });
+
+    it.each([
+      [
+        "baris SO dengan basic_amount SO berbeda (sewa sebagian)",
+        { sales_order_item: { id: "so1" }, basic_amount: 1500000 },
+      ],
+      ["baris baru tanpa basic_amount", {}],
+    ])("diskon persen dihitung dari quantity * price: %s", (_name, extra) => {
+      useRealDiscountPanel = true;
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          items: [{ quantity: 1, price: 1000000, ...extra }],
+          discount_on: "net_total",
+        },
+      });
+      render(
+        <TooltipProvider>
+          <Form />
+        </TooltipProvider>,
+      );
+      setData.mockClear();
+
+      fireEvent.change(document.querySelector('input[suffix="%"]'), {
+        target: { value: "10" },
+      });
+
+      const updater = setData.mock.calls.at(-1)[0];
+      expect(updater(formPageState.data).discount_amount).toBe(100000);
+    });
+
+    it.each([
+      ["form baru", {}],
+      ["draft dibuka ulang", { id: "si1" }],
+    ])("diskon header nominal ikut memotong total: %s", (_name, extra) => {
+      // Tanpa `latestDiscountKey` (tidak disimpan) dan persen 0, sama dengan server: nominal yang dipakai.
+      formPageState = makeFormPageState({
+        data: {
+          ...extra,
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 1000 }],
+          discount_on: "net_total",
+          discount_rate: 0,
+          discount_amount: 100,
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("900").length).toBeGreaterThan(0);
+    });
+
+    it("mode edit: mengubah atau menghapus diskon header ikut mengubah total", () => {
+      // Baris tersimpan membawa diskon lama (10%).
+      const data = {
+        id: "si1",
+        items: [
+          { quantity: 1, price: 1000, discount_amount: 100, tax_lines: [] },
+        ],
+        discount_on: "net_total",
+        discount_rate: 10,
+        discount_amount: 100,
+      };
+      formPageState = makeFormPageState({ data });
+      const { rerender } = render(<Form />);
+      expect(screen.getAllByDisplayValue("900").length).toBeGreaterThan(0);
+
+      formPageState = makeFormPageState({
+        data: { ...data, discount_rate: 20, discount_amount: 200 },
+      });
+      rerender(<Form />);
+      expect(screen.getAllByDisplayValue("800").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("900")).toBeNull();
+
+      formPageState = makeFormPageState({
+        data: { ...data, discount_on: undefined },
+      });
+      rerender(<Form />);
+      expect(screen.getAllByDisplayValue("1000").length).toBeGreaterThan(0);
+      expect(screen.queryByDisplayValue("900")).toBeNull();
+    });
+
+    it("form baru dari SO berdiskon persen menghitung nominal dari nilai baris faktur", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 500000 }],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100000,
+        },
+      });
+      render(<Form />);
+
+      const results = setData.mock.calls
+        .filter(([updater]) => typeof updater === "function")
+        .map(([updater]) => updater(formPageState.data).discount_amount);
+      expect(results).toContain(50000);
+    });
+
+    it("faktur tersimpan tidak dihitung ulang saat dibuka", () => {
+      const setData = vi.fn();
+      formPageState = makeFormPageState({
+        setData,
+        data: {
+          id: "si1",
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 500000 }],
+          discount_on: "net_total",
+          discount_rate: 10,
+          discount_amount: 100000,
+        },
+      });
+      render(<Form />);
+
+      const amounts = setData.mock.calls
+        .filter(([updater]) => typeof updater === "function")
+        .map(([updater]) => updater(formPageState.data).discount_amount);
+      expect(amounts).not.toContain(50000);
     });
 
     it("data.items undefined tidak crash -- net_amount/dpp_amount/tax_amount default ke 0", () => {

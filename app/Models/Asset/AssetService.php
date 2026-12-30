@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 class AssetService extends Model {
@@ -36,7 +37,7 @@ class AssetService extends Model {
     // Format "WO-@[iiii]/@[yy]" tetap mirip WorkOrder tanpa butuh resolusi
     // relasi apa pun (placeholder bawaan doang).
     protected static string $defaultFormatCode = 'WO-@[iiii]/@[yy]';
-    protected static $service                  = AssetServiceService::class;
+    public static string $service              = AssetServiceService::class;
     public string $formComponent               = 'Asset/Services/Form';
     public string $translateKey                = 'asset.service';
     protected $guarded                         = ['id'];
@@ -47,7 +48,6 @@ class AssetService extends Model {
         'start_date'             => 'datetime',
         'capitalize_repair_cost' => 'boolean',
         'bill_to_renter'         => 'boolean',
-        'generated_by_schedule'  => 'boolean',
     ];
 
     /**
@@ -96,9 +96,6 @@ class AssetService extends Model {
     }
 
     protected array $configColumns = [
-        'canDelete' => [
-            'dependsOn' => ['status', 'generated_by_schedule', 'amended_from_id', 'asset_maintenance_task_id'],
-        ],
         'code' => [
             'show'   => true,
             'order'  => 0,
@@ -141,6 +138,28 @@ class AssetService extends Model {
             'valueTrans' => 'status',
         ],
     ];
+
+    /** Servis perawatan memakai cabang lokasi asetnya, bukan cabang aktif pembuat (keputusan 29 Desember 2026). */
+    protected static function booted(): void {
+        static::saving(function (self $service): void {
+            if ($service->type !== AssetServiceType::MAINTENANCE_TASK
+                || ($service->exists && ! $service->isDirty(['type', 'asset_maintenance_task_id', 'branch_id']))) {
+                return;
+            }
+
+            // Aset tanpa lokasi: cabang yang dikirim form (cabang aktif) dipakai; buatan jadwal tidak mengirimnya.
+            $service->branch_id = static::assetBranchIdOfTask($service->asset_maintenance_task_id) ?? $service->branch_id;
+        });
+    }
+
+    /** Cabang lokasi aset milik tugas perawatan; null bila asetnya tanpa lokasi. */
+    public static function assetBranchIdOfTask(?string $taskId): ?string {
+        return DB::table('asset_maintenance_tasks as tasks')
+            ->join('asset_maintenances as maintenances', 'maintenances.id', '=', 'tasks.asset_maintenance_id')
+            ->join('assets', 'assets.id', '=', 'maintenances.asset_id')
+            ->where('tasks.id', $taskId)
+            ->value('assets.branch_id');
+    }
 
     protected static function loadRelationsOnShow() {
         return [
@@ -205,7 +224,7 @@ class AssetService extends Model {
      * tahap approval" — dipakai ulang di 5 titik consumer yang sebelumnya
      * cek literal FormStatus::APPROVED (AssetServiceController::assertApproved(),
      * SalesOrderRequest, InternalOrderRequest, Show.jsx, Form.jsx). Status
-     * apapun selain draft/need_approval/canceled dianggap sudah lewat approval.
+     * apapun selain draft/need_approval/rejected/canceled dianggap sudah lewat approval.
      */
     public function hasPassedApproval(): bool {
         // Status kosong/null (belum pernah di-set) BUKAN "sudah lewat
@@ -217,7 +236,7 @@ class AssetService extends Model {
 
         return array_intersect(
             array_map(fn (FormStatus $s) => $s->value, $this->status),
-            [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::CANCELED->value],
+            [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::REJECTED->value, FormStatus::CANCELED->value],
         ) === [];
     }
 
@@ -261,21 +280,6 @@ class AssetService extends Model {
             'customer_id'        => $renter->customer_id,
             'customer_branch_id' => $renter->customer_branch_id,
         ]);
-    }
-
-    /**
-     * Draft siklus buatan jadwal tidak boleh dihapus manual selama tugasnya ada (keputusan pemilik produk 26 Desember 2026);
-     * tanpa draft itu siklus perawatan berhenti. Salinan hasil amend bukan buatan jadwal.
-     */
-    public function isProtectedScheduleDraft(): bool {
-        return $this->generated_by_schedule
-            && $this->amended_from_id === null
-            && \in_array(FormStatus::DRAFT, (array) $this->status, true)
-            && $this->assetMaintenanceTask?->assetMaintenance !== null;
-    }
-
-    public function canDelete(): bool {
-        return ! $this->isProtectedScheduleDraft();
     }
 
     /** Aktivitas dan lampirannya terkunci sesudah servis selesai (keputusan pemilik produk 26 Desember 2026). */

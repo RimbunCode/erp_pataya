@@ -10,6 +10,7 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetLocation;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseReceipt;
@@ -23,6 +24,10 @@ class AssetCompleteDataControllerTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+
+        // Aset dijaga menurut cabang (29 Desember 2026); skenario di sini bukan soal cabang, jadi penggunanya cabang utama.
+        $main = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
+        User::created(fn (User $user) => $user->branches()->attach($main->id));
 
         $this->withoutMiddleware([
             AppMiddleware::class,
@@ -152,7 +157,8 @@ class AssetCompleteDataControllerTest extends TestCase {
                 'asset_category'       => ['id' => $category->id],
                 'asset_location'       => ['id' => $location->id],
             ])
-            ->assertStatus(422);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['status' => __('asset/asset.cannot_complete_after_submit')]);
     }
 
     public function test_rejects_split_rows_quantity_mismatch(): void {

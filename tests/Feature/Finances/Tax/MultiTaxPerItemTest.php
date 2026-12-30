@@ -894,6 +894,7 @@ class MultiTaxPerItemTest extends TestCase {
             ['taxes' => [$ppn->getKey(), $pph->getKey()], 'price' => 1_000_000],
             ['taxes' => [$ppn->getKey()], 'price' => 500_000],
         ]));
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
 
         $this->assertNotSame($original->id, $revision->id);
@@ -921,6 +922,7 @@ class MultiTaxPerItemTest extends TestCase {
         $pph = $this->pph();
 
         $original = $this->approvePurchase($this->createPurchaseInvoice([['taxes' => [$ppn->getKey(), $pph->getKey()], 'price' => 1_000_000]]));
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
 
         $item = $revision->items()->firstOrFail();

@@ -4,6 +4,7 @@ namespace App\Services\Core\PrintTemplate;
 
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,14 @@ use Illuminate\Support\Str;
  * as separate attachments.
  */
 class PdfAttachmentService {
+    /**
+     * PDF tersimpan memuat isi dokumen secara lengkap. Untuk model yang membatasi sebagian kolomnya
+     * (`generatedPdfVisibility()`), PDF itu hanya boleh dibuka, dikirim, atau dibuat oleh yang boleh melihat kolom tersebut.
+     */
+    public static function visibleTo(PermissionChecker $permissions, string $modelClass): bool {
+        return ! method_exists($modelClass, 'generatedPdfVisibility') || $permissions->satisfies($modelClass::generatedPdfVisibility());
+    }
+
     public function attach(string $pdfBytes, Model $document, ?string $userId = null): File {
         // Storage::put() menerima path LENGKAP dan mengembalikan bool, bukan path.
         $path = 'files/' . Str::ulid() . '.pdf';

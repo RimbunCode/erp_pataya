@@ -3,6 +3,7 @@
 namespace Tests\Feature\Helpdesk;
 
 use App\Models\Core\File as FileModel;
+use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
 use App\Models\Core\Todo;
@@ -10,10 +11,13 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Helpdesk\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -382,13 +386,13 @@ class TicketTest extends TestCase {
     public function test_update_ticket_attaches_uploaded_file_via_files_id(): void {
         $ticket = Ticket::factory()->create();
         $file   = FileModel::create([
-            'name'      => 'doc',
-            'path'      => 'files/doc.pdf',
-            'extension' => 'pdf',
-            'mime_type' => 'application/pdf',
-            'is_public' => false,
-            'is_draft'  => true,
-            'user_id'   => $this->user->id,
+            'name'          => 'doc',
+            'path'          => 'files/doc.pdf',
+            'extension'     => 'pdf',
+            'mime_type'     => 'application/pdf',
+            'is_public'     => false,
+            'is_draft'      => true,
+            'created_by_id' => $this->user->id,
         ]);
 
         $response = $this->authenticatedRequest()
@@ -450,6 +454,59 @@ class TicketTest extends TestCase {
             ->actingAs($this->user)
             ->get(route('tickets.show', $ticket))
             ->assertOk();
+    }
+
+    private function withoutPermissions(User $user): static {
+        return $this->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+            ->withCookie('lang', 'en')->actingAs($user);
+    }
+
+    /** @return array<string, mixed> */
+    private function changePayload(): array {
+        return [
+            'type'      => 'task', 'priority' => 'medium', 'subject' => 'Diubah', 'status' => 'in_progress', 'progress' => 50,
+            'assign_to' => ['id' => $this->user->id, 'type' => 'user'], 'start_date' => now()->toDateTimeString(),
+        ];
+    }
+
+    public function test_creator_assignee_and_role_member_can_change_a_ticket(): void {
+        Notification::fake();
+        $role   = Role::create(['name' => 'Penangan']);
+        $member = User::factory()->create();
+        $member->roles()->attach($role->id);
+        $creator = User::factory()->create();
+
+        foreach ([
+            [$creator, Ticket::factory()->create(['created_by_id' => $creator->id])],
+            [$this->user, Ticket::factory()->assignedToUser($this->user)->create()],
+            [$member, Ticket::factory()->assignedToRole($role->id)->create()],
+        ] as [$user, $ticket]) {
+            $this->withoutPermissions($user)->get(route('tickets.show', $ticket))
+                ->assertOk()->assertInertia(fn ($page) => $page->where('canChange', true));
+            $this->withoutPermissions($user)->put(route('tickets.update', $ticket), $this->changePayload())->assertRedirect();
+            $this->assertSame('Diubah', $ticket->refresh()->subject);
+        }
+    }
+
+    public function test_other_users_can_read_but_not_change_a_ticket(): void {
+        $ticket = Ticket::factory()->assignedToUser(User::factory()->create())->create(['created_by_id' => User::factory()->create()->id]);
+        $tag    = Tag::create(['name' => 'penting']);
+        $ticket->tags()->attach($tag->id);
+        $todo   = Todo::factory()->create(['reference_type' => Ticket::class, 'reference_id' => $ticket->id]);
+        $before = $ticket->refresh()->getAttributes();
+        $as     = fn () => $this->withoutPermissions($this->user);
+
+        $as()->get(route('tickets.show', $ticket))->assertOk()->assertInertia(fn ($page) => $page->where('canChange', false));
+        $as()->put(route('tickets.update', $ticket), $this->changePayload())->assertForbidden();
+        $as()->put(route('tickets.updateTicket', $ticket), $this->changePayload())->assertForbidden();
+        $as()->put(route('tickets.markDone', $ticket))->assertForbidden();
+        $as()->delete(route('tickets.destroy', $ticket))->assertForbidden();
+        $as()->delete(route('tickets.removeTag', [$ticket, $tag]))->assertForbidden();
+        $as()->delete(route('tickets.removeAssignee', [$ticket, $todo]))->assertForbidden();
+
+        $this->assertSame($before, $ticket->refresh()->getAttributes());
+        $this->assertCount(1, $ticket->tags);
+        $this->assertNotSoftDeleted('todos', ['id' => $todo->id]);
     }
 
     public function test_can_create_ticket_assigned_to_role(): void {
@@ -546,5 +603,37 @@ class TicketTest extends TestCase {
         $ticket->refresh();
 
         $this->assertSame('Soon To Be Deleted', $ticket->assignTo->name);
+    }
+
+    public function test_editor_image_upload_returns_an_address_that_loads_and_can_be_saved(): void {
+        Storage::fake();
+        config(['app.url' => 'https://erp.test']);
+        $ticket = Ticket::factory()->create();
+        $upload = fn (UploadedFile $file) => $this->authenticatedRequest()->withHeaders(['Accept' => 'application/json'])
+            ->post(route('tickets.addFile', $ticket), ['files' => [$file], 'name' => [$file->getClientOriginalName()], 'isPublic' => ['false']]);
+
+        $url = $upload(UploadedFile::fake()->image('layar.png'))->assertOk()->json('url');
+
+        $this->assertMatchesRegularExpression('~^/files/[0-9a-z]{26}/preview$~i', $url);
+        $this->assertSame(1, Fileable::where('fileable_type', Ticket::class)->where('fileable_id', $ticket->id)->count());
+        $this->authenticatedRequest()->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertTrue(OwnImageGuard::allows($url));
+
+        $upload(UploadedFile::fake()->createWithContent('a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'))->assertUnprocessable();
+        $upload(UploadedFile::fake()->image('besar.png')->size(10241))->assertUnprocessable();
+        $upload(UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'))->assertUnprocessable();
+        $this->authenticatedRequest()->withHeaders(['Accept' => 'application/json'])
+            ->post(route('tickets.addFile', $ticket), ['filesId' => [Fileable::first()->file_id]])->assertUnprocessable();
+        $this->assertSame(1, Fileable::count());
+    }
+
+    public function test_attachment_panel_upload_still_redirects(): void {
+        Storage::fake();
+        $ticket = Ticket::factory()->create();
+
+        $this->authenticatedRequest()->post(route('tickets.addFile', $ticket), [
+            'files' => [UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')], 'name' => ['a'], 'isPublic' => ['false'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, Fileable::count());
     }
 }

@@ -16,6 +16,7 @@ return [
     ],
 
     'task' => [
+        'title'   => 'Tugas Maintenance Aset',
         'columns' => [
             'task_name'            => 'Nama Tugas',
             'maintenance_type'     => 'Jenis Maintenance',

@@ -140,16 +140,11 @@ class PurchaseOrderController extends Controller {
      */
     public function store(PurchaseOrderRequest $request) {
         $data = $request->validated();
-        DB::beginTransaction();
-
         // branch dari session
         $data['branch_id']     = $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
 
-        // create PO
-        $po = $this->service->create($data);
-
-        DB::commit();
+        $po = DB::transaction(fn () => $this->service->create($data));
 
         $this->noticeRequestFromOtherBranch($po, $data['items'] ?? []);
 
@@ -197,11 +192,7 @@ class PurchaseOrderController extends Controller {
      */
     public function update(PurchaseOrderRequest $request, PurchaseOrder $purchaseOrder) {
         $data = $request->validated();
-        DB::beginTransaction();
-
-        $po = $this->service->update($purchaseOrder, $data);
-
-        DB::commit();
+        DB::transaction(fn () => $this->service->update($purchaseOrder, $data));
 
         return redirect()->back();
     }

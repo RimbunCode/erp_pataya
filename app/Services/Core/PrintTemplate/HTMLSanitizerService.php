@@ -82,9 +82,12 @@ class HTMLSanitizerService {
      *                                                   div/table/img/a yang ada di whitelist default Print Template).
      *                                                   Default null = perilaku existing Print Template TIDAK berubah sama
      *                                                   sekali.
+     * @param  array<string>|null  $allowedAttributesOverride  Jika diisi, GANTI whitelist atribut default.
+     * @param  bool  $filterStyle  Saring isi `style` dengan `InlineStyleFilter` (blok teks Quotation).
      */
-    public function __construct(array $extraAllowedTags = [], ?array $allowedTagsOverride = null) {
-        $this->allowedTags = $allowedTagsOverride !== null
+    public function __construct(array $extraAllowedTags = [], ?array $allowedTagsOverride = null, ?array $allowedAttributesOverride = null, private bool $filterStyle = false) {
+        $this->allowedAttributes = $allowedAttributesOverride ?? $this->allowedAttributes;
+        $this->allowedTags       = $allowedTagsOverride !== null
             ? \array_values(\array_unique($allowedTagsOverride))
             : \array_values(\array_unique([...$this->allowedTags, ...$extraAllowedTags]));
     }
@@ -96,13 +99,29 @@ class HTMLSanitizerService {
      * @return array<mixed>
      */
     public function sanitizeEditorJson(array $document): array {
-        array_walk_recursive($document, static function (mixed &$value, int|string $key): void {
-            // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
-            if (\in_array($key, ['href', 'src'], true) && \is_string($value)
-                && preg_match('/^(javascript|vbscript|data:text)/i', (string) preg_replace('/[\x00-\x20]+/', '', $value))) {
+        foreach ($document as $key => &$value) {
+            // `href`/`src` hanya boleh string (atau kosong): bentuk lain tidak bisa diperiksa skemanya.
+            if (\in_array($key, ['href', 'src'], true) && $value !== null && ! \is_string($value)) {
+                $value = '';
+            } elseif (\is_array($value)) {
+                $value = $this->sanitizeEditorJson($value);
+            } elseif (! \is_string($value)) {
+                continue;
+            } elseif ($key === 'href' && ! $this->isValidUrl($value)) {
+                // Tautan hanya skema yang diizinkan.
+                $value = '';
+            } elseif ($key === 'src' && preg_match('/^(javascript|vbscript|data:text)/i', (string) preg_replace('/[\x00-\x20]+/', '', $value))) {
+                // `src` gambar editor boleh `data:` selain `data:text`.
+                $value = '';
+            } elseif ($this->filterStyle && $key === 'style') {
+                $value = InlineStyleFilter::filter($value);
+            } elseif ($this->filterStyle && $key === 'fontFamily') {
+                $value = '';
+            } elseif ($this->filterStyle && $key === 'textAlign' && ! \in_array($value, ['left', 'center', 'right', 'justify'], true)) {
+                // TipTap menulis nilai ini apa adanya ke `style`.
                 $value = '';
             }
-        });
+        }
 
         return $document;
     }
@@ -281,6 +300,15 @@ class HTMLSanitizerService {
                     }
                 }
 
+                if ($this->filterStyle && $node->hasAttribute('style')) {
+                    $style = InlineStyleFilter::filter($node->getAttribute('style'));
+                    if ($style === '') {
+                        $attributesToRemove[] = 'style';
+                    } else {
+                        $node->setAttribute('style', $style);
+                    }
+                }
+
                 // Remove dangerous attributes
                 foreach ($attributesToRemove as $attrName) {
                     $node->removeAttribute($attrName);
@@ -311,31 +339,14 @@ class HTMLSanitizerService {
      * @return bool True if URL is valid and safe
      */
     protected function isValidUrl(string $url): bool {
-        // Empty URLs are allowed (for relative paths)
-        if (empty($url)) {
-            return true;
+        // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
+        $url = (string) preg_replace('/[\x00-\x20]+/', '', $url);
+
+        // Berskema: hanya http, https, mailto, dan tel. Tanpa skema berarti URL relatif (atau kosong).
+        if (\preg_match('/^([a-z][a-z0-9+.\-]*):/i', $url, $match)) {
+            return \in_array(\strtolower($match[1]), ['http', 'https', 'mailto', 'tel'], true);
         }
 
-        // Check for javascript: protocol
-        if (\preg_match('/^\s*javascript:/i', $url)) {
-            return false;
-        }
-
-        // Check for data: protocol with script content
-        if (\preg_match('/^\s*data:.*script/i', $url)) {
-            return false;
-        }
-
-        // Allow relative URLs, http, https, mailto, tel
-        if (\preg_match('/^(https?:\/\/|mailto:|tel:|\/|\.\/|\.\.\/|#)/i', $url)) {
-            return true;
-        }
-
-        // Allow URLs without protocol (relative paths)
-        if (! \preg_match('/^[a-z]+:/i', $url)) {
-            return true;
-        }
-
-        return false;
+        return true;
     }
 }

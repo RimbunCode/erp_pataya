@@ -137,6 +137,12 @@ describe("Helpdesk Tickets Show", () => {
       expect(controlsBox).toBeEmptyDOMElement();
     });
 
+    it("canChange false: tombol ubah dan tandai selesai tidak tampil", () => {
+      renderShow({ ticket: baseTicket(), canChange: false });
+
+      expect(screen.getByTestId("form-page-controls")).toBeEmptyDOMElement();
+    });
+
     it("ticket status done: controls() mengembalikan null (tidak ada tombol)", () => {
       renderShow({ ticket: baseTicket({ status: "done" }) });
 

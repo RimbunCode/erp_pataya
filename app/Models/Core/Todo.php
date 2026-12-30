@@ -2,11 +2,16 @@
 
 namespace App\Models\Core;
 
+use App\Enums\Permission;
 use App\Enums\TodoType;
 use App\Models\Model;
 use App\Models\User\Assignable;
 use App\Models\User\User;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +39,20 @@ class Todo extends Model {
     protected static string $defaultFormatCode = 'TODO/@[yy]-@[mm]/@[iiii]';
     protected static $generateCodeSeries       = true;
     protected static bool $ignorePermission    = true;
+
+    /** Di endpoint lookup umum, batas baris ToDo sama dengan daftarnya: cabang dokumen rujukan, dan tanpa izin `select` hanya tugas sendiri. */
+    protected static function booted(): void {
+        static::addGlobalScope('lookup_visibility', static function (Builder $query): void {
+            if (! LookupGuard::isActive()) {
+                return;
+            }
+            app(CommandBranchScope::class)->constrainMorphed($query, 'reference_type', 'reference_id');
+            $user = request()->user();
+            if ($user !== null && ! PermissionChecker::forUser(request())->can(self::class, Permission::Select)) {
+                $query->assignedToMe($user);
+            }
+        });
+    }
 
     public static function templateLink() {
         return ':code';

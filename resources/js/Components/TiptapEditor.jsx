@@ -39,9 +39,12 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Mention from "@tiptap/extension-mention";
 import StarterKit from "@tiptap/starter-kit";
+import { Plugin } from "@tiptap/pm/state";
+import { foreignImageCount, htmlHasForeignImage } from "@/lib/imageSource";
 import TextAlign from "@tiptap/extension-text-align";
 import TiptapMentionList from "./TiptapMentionList";
 import Underline from "@tiptap/extension-underline";
+import axios from "axios";
 import { cn } from "@/lib/utils";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -499,6 +502,16 @@ const TiptapEditor = forwardRef(function TiptapEditor(
     mentionSourceRef.current = mentionSource;
   }, [mentionSource]);
 
+  const rejectImageRef = useRef(null);
+  rejectImageRef.current = () => {
+    toast.error(t("core.upload_file.external_image"));
+    return true;
+  };
+  // Menolak tempel/jatuhkan yang membawa gambar luar (termasuk `data:`, yang kalau tidak hilang diam-diam).
+  const rejectForeignTransfer = (transfer) =>
+    htmlHasForeignImage(transfer?.getData("text/html")) &&
+    rejectImageRef.current();
+
   const editor = useEditor({
     editable: !isReadOnly,
     extensions: minimal
@@ -523,7 +536,21 @@ const TiptapEditor = forwardRef(function TiptapEditor(
       : [
           StarterKit,
           Underline,
-          Image.configure({ inline: false, allowBase64: false }),
+          Image.configure({ inline: false, allowBase64: false }).extend({
+            // Jalur lain (sisip, aturan ketik `![](url)`): transaksi yang menambah gambar luar dibatalkan.
+            // Isi yang dimuat dari server tidak disaring di sini supaya tidak hilang dari editor.
+            addProseMirrorPlugins() {
+              return [
+                new Plugin({
+                  filterTransaction: (tr, state) =>
+                    !tr.docChanged ||
+                    isUpdatingRef.current ||
+                    foreignImageCount(tr.doc) <= foreignImageCount(state.doc) ||
+                    !rejectImageRef.current(),
+                }),
+              ];
+            },
+          }),
           TextAlign.configure({
             types: ["heading", "paragraph"],
             alignments: ["left", "center", "right", "justify"],
@@ -573,6 +600,8 @@ const TiptapEditor = forwardRef(function TiptapEditor(
         class: "outline-none min-h-[100px] p-3",
         ...(placeholder ? { "data-placeholder": placeholder } : {}),
       },
+      handlePaste: (_view, event) => rejectForeignTransfer(event.clipboardData),
+      handleDrop: (_view, event) => rejectForeignTransfer(event.dataTransfer),
     },
     onUpdate({ editor }) {
       if (isUpdatingRef.current) return;
@@ -592,25 +621,22 @@ const TiptapEditor = forwardRef(function TiptapEditor(
   const handleImageUpload = async (file) => {
     if (!imageUploadUrl || !file) return;
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("files[0]", file);
+    formData.append("name[0]", file.name);
+    formData.append("isPublic[0]", "false");
     try {
-      const csrfToken =
-        document.querySelector('meta[name="csrf-token"]')?.content ?? "";
-      const res = await fetch(imageUploadUrl, {
-        method: "POST",
-        headers: { "X-CSRF-TOKEN": csrfToken },
-        body: formData,
-      });
-      const json = await res.json();
-      if (json.url) {
-        editor.chain().focus().setImage({ src: json.url }).run();
-        toast.success(t("core.upload_file.image_upload_success"));
-      } else {
-        toast.error(t("core.upload_file.image_upload_error"));
-      }
+      // Axios membawa token CSRF (cookie XSRF-TOKEN) dan header cabang; `fetch` polos ditolak 419.
+      const { data } = await axios.post(imageUploadUrl, formData);
+      if (!data?.url) throw new Error("upload response without url");
+      editor.chain().focus().setImage({ src: data.url }).run();
+      toast.success(t("core.upload_file.image_upload_success"));
     } catch (e) {
       console.error("Image upload failed", e);
-      toast.error(t("core.upload_file.image_upload_error"));
+      // Pesan validasi server (tipe, ukuran) ditampilkan apa adanya; galat lain memakai pesan umum.
+      toast.error(
+        (e.response?.status === 422 && e.response.data?.message) ||
+          t("core.upload_file.image_upload_error"),
+      );
     }
   };
 

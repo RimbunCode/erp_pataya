@@ -2,8 +2,11 @@
 
 namespace Tests\Unit\Services\Core\PrintTemplate;
 
+use App\Http\Requests\CRM\QuotationSectionContent;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\PrintTemplate\InlineStyleFilter;
 use App\Services\Core\PrintTemplate\SanitizationResult;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class HTMLSanitizerServiceTest extends TestCase {
@@ -527,5 +530,79 @@ class HTMLSanitizerServiceTest extends TestCase {
         $this->assertStringContainsString('<ol>', $result->sanitizedHTML);
         $this->assertStringContainsString('<li>', $result->sanitizedHTML);
         $this->assertEmpty($result->removedTags);
+    }
+
+    public function test_quotation_section_keeps_headings_links_blockquote_and_safe_style(): void {
+        $clean = QuotationSectionContent::clean(
+            '<blockquote style="color:red"><h2>Judul</h2></blockquote><p><a href="https://example.test" onclick="x()" style="font-family:X">aman</a>'
+            . '<a href="javascript:alert(1)">satu</a><a href="java&#9;script:alert(1)">dua</a></p>',
+        );
+
+        $this->assertSame('<blockquote style="color:red"><h2>Judul</h2></blockquote><p><a href="https://example.test">aman</a><a>satu</a><a>dua</a></p>', $clean);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function inlineStyles(): iterable {
+        yield 'properti biasa' => ['color: red; text-align:center', 'color: red; text-align:center'];
+        yield 'titik koma dalam string' => ['content:";"; color:red', 'content:";"; color:red'];
+        yield 'font-family' => ['color:red; FONT-FAMILY: Arial', 'color:red'];
+        yield 'font-family di-escape' => ['font-\66 amily: Arial', ''];
+        yield 'font-family berkomentar' => ['font/**/-family: Arial', ''];
+        yield 'url' => ['background: url(https://x.test/a.png); color:red', 'color:red'];
+        yield 'url di-escape' => ['background: \75 rl(x); color:red', 'color:red'];
+        yield 'url berkomentar' => ['background: ur/**/l(x)', ''];
+        yield 'expression' => ['width: EXPRESSION(alert(1))', ''];
+        yield 'import' => ['a: @import "x"', ''];
+        yield 'binding' => ['-moz-binding: none', ''];
+        yield 'string tak tertutup' => ['color:red; content:"; background:url(x)', 'color:red'];
+        yield 'komentar tak tertutup' => ['color:red; /* ; background:url(x)', 'color:red'];
+        foreach (['image-set("x.png" 1x)', '-webkit-image-set("x.png" 1x)', 'image("x.png")', 'cross-fade("a.png", "b.png", 50%)', '-moz-element(#a)', 'src("x.png")', 'ima\67 e-set("x.png" 1x)'] as $value) {
+            yield $value => ['color:red; background-image: ' . $value, 'color:red'];
+        }
+        yield 'shorthand font' => ['font: 12px Arial; font-size: 12px; FONT : bold 1em serif', 'font-size: 12px'];
+        yield 'kurung berlebih' => ['a: ); background:url(x)', ''];
+        yield 'komentar palsu di string' => ['color:red; background-image: image-set("/*" 1x, url(x.png) 1x, "*/" 2x)', 'color:red'];
+        yield 'baris baru di string' => ["content:\"\n; font-family:Arial; x:\"", 'content:" ; font-family:Arial; x:"'];
+    }
+
+    #[DataProvider('inlineStyles')]
+    public function test_inline_style_filter(string $input, string $expected): void {
+        $this->assertSame($expected, InlineStyleFilter::filter($input));
+    }
+
+    public function test_quotation_editor_json_follows_the_same_style_and_link_rules(): void {
+        $clean = QuotationSectionContent::sanitizer()->sanitizeEditorJson(['content' => [['attrs' => [
+            'style' => 'color:red; font-family:X', 'fontFamily' => 'X', 'href' => 'search-ms:query=x', 'src' => 'data:image/png;base64,AAAA', 'textAlign' => 'left; x:y',
+        ]]]]);
+
+        $this->assertSame(['style' => 'color:red', 'fontFamily' => '', 'href' => '', 'src' => 'data:image/png;base64,AAAA', 'textAlign' => ''], $clean['content'][0]['attrs']);
+    }
+
+    public function test_quotation_section_keeps_images_even_without_text(): void {
+        $this->assertSame('<p><img src="/files/1/preview" alt="a"></p>', QuotationSectionContent::clean('<p><img src="/files/1/preview" alt="a" onerror="x()"></p>'));
+    }
+
+    public function test_editor_json_empties_non_string_links(): void {
+        $clean = QuotationSectionContent::sanitizer()->sanitizeEditorJson(['attrs' => ['href' => ['javascript:alert(1)'], 'src' => 1, 'class' => null]]);
+
+        $this->assertSame(['href' => '', 'src' => '', 'class' => null], $clean['attrs']);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function urls(): iterable {
+        foreach (['ms-msdt:x', 'search-ms:query=x', 'vnd.ms-excel:x', 'web+x:y', "java\nscript:alert(1)", 'data:image/png;base64,AA', 'file:///etc/passwd'] as $url) {
+            // Nama data set tanpa baris baru: paratest mengirim satu test per baris lewat STDIN.
+            yield str_replace("\n", '\\n', $url) => [$url, false];
+        }
+        foreach (['https://x.test', 'HTTP://x.test', 'mailto:a@x.test', 'tel:+62', '/a:b', 'halaman?x=a:b', '#a:b', 'gambar.png', '{{doc.url}}', ''] as $url) {
+            yield 'ok ' . $url => [$url, true];
+        }
+    }
+
+    #[DataProvider('urls')]
+    public function test_only_known_url_schemes_survive(string $url, bool $kept): void {
+        $html = $this->service->sanitize('<a href="' . htmlspecialchars($url) . '">t</a>')->sanitizedHTML;
+
+        $this->assertSame($kept, str_contains($html, 'href='), $html);
     }
 }

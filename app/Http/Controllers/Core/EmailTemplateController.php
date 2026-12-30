@@ -10,6 +10,7 @@ use App\Models\User\Permission;
 use App\Notifications\EmailTemplateTestNotification;
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -142,10 +143,13 @@ class EmailTemplateController extends Controller {
 
         $rendered = $this->renderService->render($emailTemplate, $doc);
 
+        $owners          = [[EmailTemplate::class, $emailTemplate->id], [$doc::class, $doc->getKey()]];
+        [$body, $embeds] = (new OwnImageInliner(auth()->user(), session('currentBranch'), $owners))->embedInMail($rendered['body']);
+
         try {
             SendEmailNotificationJob::dispatch(
                 auth()->user(),
-                new EmailTemplateTestNotification($rendered['subject'], $rendered['body']),
+                new EmailTemplateTestNotification($rendered['subject'], $body, $embeds),
             );
         } catch (Throwable $e) {
             return back()->with('alert', [

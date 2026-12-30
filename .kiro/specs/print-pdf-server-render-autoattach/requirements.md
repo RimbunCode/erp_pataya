@@ -79,10 +79,19 @@ dihasilkan, konsisten dengan PDF yang di-generate otomatis saat approval.
 
 #### Acceptance Criteria
 
-1. WHEN pengguna menekan tombol "Download PDF" pada halaman print dan PDF
-   berhasil dihasilkan, THE sistem SHALL menyimpan PDF tersebut sebagai
+1. WHEN pengguna menekan tombol "Download PDF" pada halaman print, THE server
+   SHALL merender PDF dari template tersimpan dan data dokumen
+   (`PrintTemplateRenderService::renderDocument`, sama dengan lampiran saat
+   approval dan surel). THE request SHALL hanya boleh membawa pengaturan
+   tampilan yang divalidasi (bahasa, kop surat, orientasi, ukuran, margin,
+   font, nomor halaman, nilai absolut); isi dokumen dari browser tidak
+   diterima. Template milik model lain dijawab 404. Pengaturan itu tidak
+   mengubah template tersimpan.
+   WHEN PDF berhasil dihasilkan, THE sistem SHALL menyimpannya sebagai
    lampiran (`Fileable`) pada dokumen yang sedang di-print, selain tetap
-   mengirimkan PDF sebagai unduhan ke browser pengguna.
+   mengirimkan PDF sebagai unduhan ke browser pengguna. Pengecualian: PDF
+   yang sebagian kolomnya disembunyikan dari pengunduh tidak disimpan
+   (`linkmodel-column-security` Requirement 9.4).
 2. THE proses attach pada trigger manual SHALL menggunakan mekanisme
    penyimpanan (`PdfAttachmentService`) yang sama dengan trigger approval
    pada Requirement 1, agar tidak ada duplikasi logic penyimpanan file.
@@ -139,6 +148,7 @@ sebelumnya.
    dilakukan lewat unit test per-sisi terhadap nilai ekspektasi yang
    diketahui benar, bukan lewat automated parity check lintas bahasa (lihat
    design.md bagian "Keputusan yang Sudah Dikonfirmasi").
+6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, hanya bila gambarnya publik, logo, gambar item/varian, atau terlampir pada dokumen yang dicetak, template, atau kop-nya, DAN pengguna pemicu (dengan cabang aktifnya, juga pada job approval dan email) boleh membukanya; tanda tangan ditolak (spec `file-access` butir 17). Tanpa pemicu hanya berkas publik. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, diubah 29 Desember 2026, disetujui pemilik produk; alasan: gambar yang ikut keluar harus bagian dari dokumen atau templatenya).
 
 ## Out of Scope
 
@@ -150,3 +160,11 @@ sebelumnya.
   di log server (lihat Requirement 1.4, 1.5).
 - Mengubah endpoint/route yang sudah ada di [[print-template-pdf-export]]
   selain menambahkan langkah attach di dalamnya.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 27 | PDF lampiran dibuat server, bukan dari HTML browser (Requirement 2.1 diubah). | Isi PDF resmi dokumen bisa diganti lewat request buatan | W5D-4 | Selesai 26 Desember 2026 |

@@ -6,17 +6,25 @@ use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
+use App\Models\Purchase\PurchaseOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Core\PrintTemplate\PdfExportService;
+use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class PrintPdfControllerTest extends TestCase {
+    use AffiliatesWithMainBranch, RefreshDatabase;
+
     protected function setUp(): void {
         parent::setUp();
 
@@ -27,177 +35,40 @@ class PrintPdfControllerTest extends TestCase {
             LanguageMiddleware::class,
         ]);
 
-        if (! Schema::hasTable('print_templates')) {
-            Schema::create('print_templates', function (Blueprint $table): void {
-                $table->char('id', 26)->primary();
-                $table->string('name');
-                $table->char('permission_id', 26)->nullable();
-                $table->boolean('is_letter_head')->default(false);
-                $table->char('letter_head_id', 26)->nullable();
-                $table->string('name_model')->nullable();
-                $table->string('model')->nullable();
-                $table->longText('html')->nullable();
-                $table->longText('css')->nullable();
-                $table->json('template')->nullable();
-                $table->json('used_relations')->nullable();
-                $table->boolean('is_default')->default(false);
-                $table->boolean('is_example')->default(false);
-                $table->string('default_language')->nullable();
-                $table->string('font_family')->nullable();
-                $table->string('paper')->nullable();
-                $table->string('page_number')->nullable();
-                $table->string('orientation')->default('portrait');
-                $table->double('width')->nullable();
-                $table->double('height')->nullable();
-                $table->double('margin_top')->nullable();
-                $table->double('margin_bottom')->nullable();
-                $table->double('margin_left')->nullable();
-                $table->double('margin_right')->nullable();
-                $table->boolean('show_absolute_values')->default(false);
-                $table->string('unit')->nullable();
-                $table->timestamps();
-                $table->softDeletes();
-            });
+        foreach (Schema::getTables() as $tableInfo) {
+            if (! Schema::hasColumn($tableInfo['name'], 'is_example')) {
+                Schema::table($tableInfo['name'], fn (Blueprint $table) => $table->boolean('is_example')->default(false));
+            }
         }
-
-        if (! Schema::hasTable('sales_orders')) {
-            Schema::create('sales_orders', function (Blueprint $table): void {
-                $table->ulid('id')->primary();
-                $table->string('code')->nullable();
-                $table->char('created_by_id', 26)->nullable();
-                $table->timestamp('date')->nullable();
-                $table->json('status')->nullable();
-                $table->boolean('is_example')->default(false);
-                $table->softDeletes();
-                $table->timestamps();
-            });
-        }
-
-        if (! Schema::hasTable('users')) {
-            Schema::create('users', function (Blueprint $table): void {
-                $table->char('id', 26)->primary();
-                $table->string('name');
-                $table->string('username')->nullable();
-                $table->string('email')->unique();
-                $table->timestamp('email_verified_at')->nullable();
-                $table->string('password')->nullable();
-                $table->string('remember_token', 100)->nullable();
-                $table->string('status')->default('pending');
-                $table->string('image')->nullable();
-                $table->char('default_branch_id', 26)->nullable();
-                $table->timestamps();
-                $table->softDeletes();
-            });
-        }
-
-        if (! Schema::hasTable('permissions')) {
-            Schema::create('permissions', function (Blueprint $table): void {
-                $table->char('id', 26)->primary();
-                $table->string('name');
-                $table->string('model')->nullable();
-                $table->string('module')->nullable();
-                $table->json('permissions')->nullable();
-                $table->boolean('is_submitable')->default(false);
-                $table->boolean('allow_only_creator')->default(false);
-                $table->timestamps();
-                $table->softDeletes();
-            });
-        }
-
-        if (! Schema::hasTable('files')) {
-            Schema::create('files', function (Blueprint $table): void {
-                $table->ulid('id')->primary();
-                $table->string('name');
-                $table->text('path')->nullable();
-                $table->string('extension')->nullable();
-                $table->string('mime_type');
-                $table->boolean('is_public')->default(false);
-                $table->boolean('is_draft')->default(false);
-                $table->boolean('is_example')->default(false);
-                $table->char('created_by_id', 26)->nullable();
-                $table->integer('lft')->nullable();
-                $table->integer('rgt')->nullable();
-                $table->integer('depth')->nullable();
-                $table->char('parent_id', 26)->nullable();
-                $table->timestamps();
-                $table->softDeletes();
-            });
-        }
-
-        if (! Schema::hasTable('fileables')) {
-            Schema::create('fileables', function (Blueprint $table): void {
-                $table->char('file_id', 26);
-                $table->ulidMorphs('fileable');
-                $table->boolean('is_generated_pdf')->default(false);
-                $table->timestamps();
-                $table->softDeletes();
-            });
-        }
-
-        if (! Schema::hasTable('logs')) {
-            Schema::create('logs', function (Blueprint $table): void {
-                $table->ulid('id')->primary();
-                $table->longText('activity');
-                $table->json('comment_json')->nullable();
-                $table->text('notes')->nullable();
-                $table->string('type')->default('log');
-                $table->string('action')->nullable();
-                $table->json('data_before')->nullable();
-                $table->json('data_after')->nullable();
-                $table->ulidMorphs('loggable');
-                $table->char('user_id', 26)->nullable();
-                $table->timestamps();
-                $table->softDeletes();
-            });
-        }
-
-        if (! Schema::hasTable('branches')) {
-            Schema::create('branches', function (Blueprint $table): void {
-                $table->ulid('id')->primary();
-                $table->string('name')->nullable();
-                $table->string('code')->nullable();
-                $table->nullableUlidMorphs('branchable');
-                $table->boolean('is_main_branch')->default(false);
-                $table->boolean('is_example')->default(false);
-                $table->softDeletes();
-                $table->timestamps();
-            });
-        }
-
-        if (! Schema::hasTable('user_branch')) {
-            Schema::create('user_branch', function (Blueprint $table): void {
-                $table->char('user_id', 26);
-                $table->char('branch_id', 26);
-            });
+        foreach ([User::class, File::class, SalesOrder::class] as $model) {
+            $model::initPermissions();
         }
 
         config(['pdf.wkhtmltopdf_binary' => storage_path('app/bin/does-not-exist-binary')]);
     }
 
     public function test_user_without_print_permission_is_forbidden(): void {
-        $user          = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $printTemplate = $this->createPrintTemplate();
         $salesOrder    = $this->createSalesOrder();
 
         $response = $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions(canPrint: false)])
-            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]), [
-                'html' => '<html><body>Test</body></html>',
-            ]);
+            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]));
 
         $response->assertForbidden();
     }
 
     public function test_user_with_print_permission_receives_pdf_binary(): void {
-        $user          = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $printTemplate = $this->createPrintTemplate();
         $salesOrder    = $this->createSalesOrder();
 
         $response = $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions(canPrint: true)])
-            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]), [
-                'html' => '<html><body><h1>Invoice</h1></body></html>',
-            ]);
+            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]));
 
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/pdf');
@@ -205,15 +76,14 @@ class PrintPdfControllerTest extends TestCase {
     }
 
     public function test_manual_download_also_attaches_pdf_to_document(): void {
-        $user          = User::factory()->create();
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
         $printTemplate = $this->createPrintTemplate();
         $salesOrder    = $this->createSalesOrder();
 
         $response = $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions(canPrint: true)])
-            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]), [
-                'html' => '<html><body><h1>Invoice</h1></body></html>',
-            ]);
+            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]));
 
         $response->assertOk();
         $this->assertStringStartsWith('%PDF-', $response->getContent());
@@ -227,18 +97,75 @@ class PrintPdfControllerTest extends TestCase {
         $this->assertTrue($fileable->is_generated_pdf);
     }
 
-    public function test_html_payload_exceeding_size_limit_is_rejected(): void {
-        $user          = User::factory()->create();
-        $printTemplate = $this->createPrintTemplate();
-        $salesOrder    = $this->createSalesOrder();
+    /** Isi PDF berasal dari template dan data dokumen; `html` kiriman browser tidak pernah dipakai. */
+    public function test_html_from_the_browser_is_ignored(): void {
+        $html       = null;
+        $salesOrder = $this->createSalesOrder();
+        $template   = $this->createPrintTemplate(['html' => '<p>Nomor {{doc.code}}</p>', 'orientation' => 'portrait']);
+        $this->mock(PdfExportService::class, function ($mock) use (&$html, $salesOrder): void {
+            $mock->shouldReceive('generate')->once()->andReturnUsing(function (string $rendered, PrintTemplate $used, $user, $branch, $document) use (&$html, $salesOrder): string {
+                $html = $rendered;
+                $this->assertTrue($salesOrder->is($document));
+                $this->assertSame('landscape', $used->orientation);
 
-        $response = $this->actingAs($user)
+                return '%PDF-uji';
+            });
+        });
+
+        $this->download($salesOrder, $template, ['html' => '<h1>FAKTUR PALSU</h1>', 'orientation' => 'landscape', 'name' => 'diganti'])->assertOk();
+
+        $this->assertStringContainsString('SO-TEST-001', $html);
+        $this->assertStringNotContainsString('PALSU', $html);
+        $this->assertSame(['portrait', 'Test Print Template'], [$template->fresh()->orientation, $template->fresh()->name]);
+    }
+
+    public function test_template_of_another_model_is_not_found(): void {
+        $this->download($this->createSalesOrder(), $this->createPrintTemplate(['model' => PurchaseOrder::class]))->assertNotFound();
+        $this->assertSame(0, Fileable::count());
+    }
+
+    /** @return array<string, array{0: array<string, mixed>}> */
+    public static function invalidSettings(): array {
+        return [
+            'orientasi'     => [['orientation' => 'miring']],
+            'ukuran'        => [['width' => -1]],
+            'bahasa'        => [['default_language' => '../en']],
+            'kop tidak ada' => [['letter_head_id' => 'tidak-ada']],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $settings */
+    #[DataProvider('invalidSettings')]
+    public function test_invalid_display_settings_are_rejected(array $settings): void {
+        $this->download($this->createSalesOrder(), $this->createPrintTemplate(), $settings)->assertUnprocessable();
+    }
+
+    /** Nilai yang sah di form template juga sah saat mencetak; karakter pemutus string CSS di-escape, bukan ditolak. */
+    public function test_free_text_settings_are_accepted_and_escaped(): void {
+        $html = '';
+        $this->mock(PdfExportService::class, function ($mock) use (&$html): void {
+            $mock->shouldReceive('generate')->once()->andReturnUsing(function (string $rendered) use (&$html): string {
+                $html = $rendered;
+
+                return '%PDF-uji';
+            });
+        });
+
+        $this->download($this->createSalesOrder(), $this->createPrintTemplate(['page_number' => 'bottom_center']), [
+            'page_number_format' => "Hal. \"a' </style> :page dari :total", 'default_language' => 'en_US', 'font_family' => '"Times New Roman", serif',
+        ])->assertOk();
+
+        $this->assertStringContainsString("content: 'Hal. \\22 a\\27  \\3c /style\\3e  ' counter(page) ' dari ' counter(pages) ''", $html);
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function download(SalesOrder $salesOrder, PrintTemplate $template, array $body = []): TestResponse {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+
+        return $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions(canPrint: true)])
-            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $printTemplate->id]), [
-                'html' => str_repeat('a', 6 * 1024 * 1024),
-            ]);
-
-        $response->assertStatus(422);
+            ->postJson(route('salesOrders.print.pdf', ['salesOrder' => $salesOrder->id, 'printTemplate' => $template->id]), $body);
     }
 
     private function createPrintTemplate(array $overrides = []): PrintTemplate {
@@ -255,20 +182,8 @@ class PrintPdfControllerTest extends TestCase {
         ], $overrides));
     }
 
-    private function createSalesOrder(array $overrides = []): SalesOrder {
-        $id   = (string) Str::ulid();
-        $data = array_merge([
-            'id'         => $id,
-            'code'       => 'SO-TEST-001',
-            'date'       => now(),
-            'status'     => json_encode(['draft']),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ], $overrides);
-
-        DB::table('sales_orders')->insert($data);
-
-        return SalesOrder::withoutGlobalScopes()->find($id);
+    private function createSalesOrder(): SalesOrder {
+        return SalesOrderFactory::new()->create(['code' => 'SO-TEST-001']);
     }
 
     /**

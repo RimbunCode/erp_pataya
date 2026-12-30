@@ -362,22 +362,40 @@ describe("Print - handleDownloadPdf", () => {
     expect(button).not.toBeDisabled();
   });
 
-  it("klik tombol download TIDAK memanggil axios saat iframe belum ready (frame.current bukan iframe asli, contentDocument undefined)", async () => {
+  it("mengirim pengaturan tampilan saja; isi PDF dibuat server", async () => {
     const user = userEvent.setup({ delay: null });
-    await render(<Print printTemplate={{ id: 1 }} lang="en" />);
+    window.axios.post.mockResolvedValue({ data: new Blob(["%PDF-"]) });
+    window.route = (name) =>
+      name === undefined
+        ? { current: () => "salesOrders.print", params: { salesOrder: "so-1" } }
+        : name;
+    window.URL.createObjectURL = vi.fn(() => "blob:uji");
+    window.URL.revokeObjectURL = vi.fn();
+    await render(
+      <Print
+        printTemplate={{
+          id: 1,
+          orientation: "landscape",
+          html: "<p>isi template</p>",
+          letter_head: { id: "kop-1" },
+        }}
+        lang="en"
+      />,
+    );
 
-    const button = screen
-      .getByText("TR:core.form.download_pdf")
-      .closest("button");
-    await user.click(button);
+    await user.click(
+      screen.getByText("TR:core.form.download_pdf").closest("button"),
+    );
 
-    // handleDownloadPdf early-return karena frame.current?.contentDocument
-    // falsy pada stub div -- axios.post tidak boleh terpanggil, dan tombol
-    // tidak masuk mode "generating_pdf".
-    expect(window.axios.post).not.toHaveBeenCalled();
-    expect(
-      screen.queryByText("TR:core.form.generating_pdf"),
-    ).not.toBeInTheDocument();
+    expect(window.axios.post).toHaveBeenCalledTimes(1);
+    const [url, body] = window.axios.post.mock.calls[0];
+    expect(url).toBe("salesOrders.print.pdf");
+    expect(body).toMatchObject({
+      orientation: "landscape",
+      letter_head_id: "kop-1",
+    });
+    expect(body).not.toHaveProperty("html");
+    expect(body).not.toHaveProperty("template");
   });
 });
 

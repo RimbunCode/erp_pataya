@@ -1,5 +1,13 @@
 # Design Document: Print Template PDF Export
 
+
+> Diubah 26 Desember 2026 (keputusan pemilik produk no. 27, alasan di
+> `print-pdf-server-render-autoattach/requirements.md` Requirement 2): client
+> tidak lagi mengirim `html`. `Controller::printPdf()` merender lewat
+> `PrintTemplateRenderService::renderDocument()` dan hanya menerima pengaturan
+> tampilan (`PrintPdfRequest`). Langkah di bawah yang menyebut `outerHTML`,
+> `{ html }`, atau batas ukuran payload adalah rancangan awal dan tidak berlaku lagi.
+
 ## Overview
 
 Menambahkan kemampuan export dokumen print (halaman `Core/Print`) menjadi file

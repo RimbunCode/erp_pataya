@@ -17,4 +17,5 @@ return [
     'search'                    => 'Search by filename or extension',
     'image_upload_success'      => 'Image uploaded successfully',
     'image_upload_error'        => 'Failed to upload image',
+    'external_image'            => 'Images from other websites are not allowed',
 ];

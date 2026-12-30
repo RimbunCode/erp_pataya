@@ -4,6 +4,7 @@ namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class EmailTemplateSendRequest extends BaseFormRequest {
@@ -12,6 +13,12 @@ class EmailTemplateSendRequest extends BaseFormRequest {
      */
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        OwnImageGuard::assert('body', $this->input('body'), null);
     }
 
     /**

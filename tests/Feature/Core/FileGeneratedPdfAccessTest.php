@@ -16,7 +16,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class GeneratedPdfTestDocument extends AppModel {
@@ -85,13 +84,7 @@ class FileGeneratedPdfAccessTest extends TestCase {
     }
 
     private function preview(User $user, File $file): int {
-        $this->actingAs($user);
-
-        try {
-            return app(FileController::class)->preview($this->request($user), $file)->getStatusCode();
-        } catch (HttpException $e) {
-            return $e->getStatusCode();
-        }
+        return $this->actingAs($user)->get(route('files.preview', $file))->getStatusCode();
     }
 
     public function test_user_who_can_read_the_document_may_open_its_generated_pdf(): void {
@@ -105,14 +98,14 @@ class FileGeneratedPdfAccessTest extends TestCase {
         [$file] = $this->makeGeneratedPdf();
         Session::put('permissions', $this->permissions(read: false));
 
-        $this->assertSame(403, $this->preview(User::factory()->create(), $file));
+        $this->assertSame(404, $this->preview(User::factory()->create(), $file));
     }
 
     public function test_user_without_any_permission_entry_is_denied(): void {
         [$file] = $this->makeGeneratedPdf();
         Session::put('permissions', []);
 
-        $this->assertSame(403, $this->preview(User::factory()->create(), $file));
+        $this->assertSame(404, $this->preview(User::factory()->create(), $file));
     }
 
     public function test_only_creator_permission_restricts_to_documents_created_by_user(): void {
@@ -122,7 +115,7 @@ class FileGeneratedPdfAccessTest extends TestCase {
         Session::put('permissions', $this->permissions(read: true, onlyCreator: true));
 
         $this->assertSame(200, $this->preview($owner, $file));
-        $this->assertSame(403, $this->preview($other, $file));
+        $this->assertSame(404, $this->preview($other, $file));
     }
 
     public function test_generated_pdf_of_missing_document_is_denied(): void {
@@ -130,21 +123,22 @@ class FileGeneratedPdfAccessTest extends TestCase {
         DB::table('generated_pdf_test_documents')->where('id', $document->id)->delete();
         Session::put('permissions', $this->permissions(read: true));
 
-        $this->assertSame(403, $this->preview(User::factory()->create(), $file));
+        $this->assertSame(404, $this->preview(User::factory()->create(), $file));
     }
 
-    public function test_regular_file_without_attachment_keeps_login_only_behaviour(): void {
+    public function test_unattached_file_is_only_for_its_uploader(): void {
         Storage::put('files/plain.txt', 'hello');
-        $file = File::create(['name' => 'plain', 'path' => 'files/plain.txt', 'extension' => 'txt', 'mime_type' => 'text/plain', 'is_public' => false, 'created_by_id' => null]);
+        $file = File::create(['name' => 'plain', 'path' => 'files/plain.txt', 'extension' => 'txt', 'mime_type' => 'text/plain', 'is_public' => false, 'created_by_id' => ($owner = User::factory()->create())->id]);
         Session::put('permissions', []);
 
-        $this->assertSame(200, $this->preview(User::factory()->create(), $file));
+        $this->assertSame(200, $this->preview($owner, $file));
+        $this->assertSame(404, $this->preview(User::factory()->create(), $file));
     }
 
     public function test_generated_pdf_is_excluded_from_global_file_library(): void {
         $user        = User::factory()->create();
         [$generated] = $this->makeGeneratedPdf();
-        $plain       = File::create(['name' => 'plain', 'path' => 'files/plain.txt', 'extension' => 'txt', 'mime_type' => 'text/plain', 'is_public' => false, 'created_by_id' => null]);
+        $plain       = File::create(['name' => 'plain', 'path' => 'files/plain.txt', 'extension' => 'txt', 'mime_type' => 'text/plain', 'is_public' => false, 'created_by_id' => $user->id]);
         $this->actingAs($user);
 
         $response = app(FileController::class)->index($this->request($user));

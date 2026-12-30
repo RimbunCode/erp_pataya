@@ -97,6 +97,17 @@ class SendEmailWithPdfJobTest extends TestCase {
             });
         }
 
+        // Lampiran template email ikut menentukan gambar yang ditanam ke surel.
+        if (! Schema::hasTable('email_templates')) {
+            Schema::create('email_templates', function ($table): void {
+                $table->ulid('id')->primary();
+                $table->string('name');
+                $table->string('model')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
         if (! Schema::hasTable('files')) {
             Schema::create('files', function ($table): void {
                 $table->ulid('id')->primary();
@@ -303,7 +314,7 @@ class SendEmailWithPdfJobTest extends TestCase {
         ]);
 
         $failingRenderService = Mockery::mock(PrintTemplateRenderService::class);
-        $failingRenderService->shouldReceive('render')->andThrow(new RuntimeException('render gagal'));
+        $failingRenderService->shouldReceive('renderDocument')->andThrow(new RuntimeException('render gagal'));
 
         $this->expectException(RuntimeException::class);
 

@@ -109,7 +109,7 @@ class SalesInvoiceController extends Controller {
                                     if ($so->is_rent) {
                                         // Periode kosong paling awal; cut-off bawaan = hari ini, sama dengan yang disimpan di
                                         // `rental_billed_until` dan diperiksa saat submit (keputusan 26 dan 27 Desember 2026).
-                                        $period   = $rentalDurationService->nextUnbilledPeriod($item, $rentalCutoffDate ?? Carbon::today());
+                                        $period   = $rentalDurationService->nextUnbilledPeriod($item, $rentalCutoffDate ?? $rentalDurationService->today());
                                         $segments = collect($period['duration']['segments']);
                                         $day      = fn ($date) => $date === null ? null : Carbon::parse($date)->toDateString();
 

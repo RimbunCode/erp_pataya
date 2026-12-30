@@ -44,6 +44,7 @@ class AssetValueAdjustmentService implements SubmitableService {
         DB::beginTransaction();
 
         try {
+            $model->lockDraft('core/errors.update_not_draft');
             $data = $this->flattenRelationFields($data);
             // Ganti aset pada draft: snapshot nilai saat ini mengikuti aset baru.
             if (isset($data['asset_id']) && $data['asset_id'] !== $model->asset_id) {
@@ -86,22 +87,16 @@ class AssetValueAdjustmentService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        $this->assertAccounts($model);
+        return DB::transaction(function () use ($model) {
+            $model->lockDraft();
+            // Draft bisa berumur lama atau diajukan ulang sesudah ditolak: selisih dihitung dari nilai buku saat ini.
+            $model->update(['current_asset_value' => Asset::withoutGlobalScope('branch')->findOrFail($model->asset_id)->bookValue()]);
+            $this->assertAccounts($model);
+            $model->update(['code' => FormatingSeries::generate(AssetValueAdjustment::class, $model)]);
 
-        DB::beginTransaction();
-
-        try {
-            $model->update([
-                'code' => FormatingSeries::generate(AssetValueAdjustment::class, $model),
-            ]);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $model->checkApproval();
+            // Harus terakhir: `checkApproval` melakukan commit sendiri.
+            return $model->checkApproval(['asset_state' => SubmittedAssetState::capture([$model->asset_id], true)]);
+        });
     }
 
     /**
@@ -148,8 +143,10 @@ class AssetValueAdjustmentService implements SubmitableService {
         $this->assertAccounts($model);
 
         DB::transaction(function () use ($model, $bookingDate) {
+            // Selisih dihitung dari nilai buku saat diajukan; nilai atau status yang berubah membuatnya basi.
+            SubmittedAssetState::assertUnchanged($model, [$model->asset_id], true);
             $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
-            $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
+            $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
             $statusValues[] = FormStatus::SUBMITTED->value;
 
             $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);
@@ -174,7 +171,7 @@ class AssetValueAdjustmentService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        $model->update(['status' => [FormStatus::DRAFT]]);
+        $model->update(['status' => [FormStatus::REJECTED]]);
 
         return $model;
     }

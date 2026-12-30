@@ -31,6 +31,7 @@ Data existing di tabel `widgets` (6 baris dev, `type` tidak cocok pilihan form s
 2. WHEN `source_type=document_type` DAN `function!=count`, THE sistem SHALL mewajibkan `aggregate_function_based_on` terisi (validasi form, sebelum simpan).
 3. THE sistem SHALL menghitung nilai NumberCard lewat SATU query agregat langsung atas seluruh filter yang berlaku — TIDAK boleh berupa agregasi-dari-agregasi (mis. rata-rata dari beberapa rata-rata per periode).
 4. WHEN `model_id` menunjuk model yang sudah tidak ada (`class_exists` false), THE sistem SHALL mengembalikan state kosong, BUKAN error 500.
+5. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi Number Card dan Chart.
 
 ### Requirement 2: Delta persentase NumberCard
 
@@ -103,6 +104,7 @@ Data existing di tabel `widgets` (6 baris dev, `type` tidak cocok pilihan form s
 3. THE `created_by_id`/`owner` SHALL TIDAK ikut jadi bagian gate visibilitas (beda dari pola `Desk` yang `owner_id`-restrictive).
 4. WHEN endpoint nilai/data (`getValue`/`getPercentageDifference`/`getData`) dipanggil, THE sistem SHALL mengecek ulang gate ini PER REQUEST (bukan percaya konfigurasi block yang sudah tersimpan), karena permission user bisa berubah sejak block ditempel di Desk.
 5. THE sharing target (assignable) SHALL menggunakan pola pivot yang sama dengan `DeskAssignable` (`assignable_id`+`assignable_type` user/role, resolve lewat view `Assignable` yang sudah ada).
+6. WHEN kolom agregat, grup, tanggal, atau filter kartu/chart ber-`visibleFor` yang gagal bagi pemirsa, THE endpoint nilai/data SHALL menjawab 403 sebelum membaca cache, dan form SHALL menolak menyimpan kolom itu (keputusan pemilik produk 27 Desember 2026: angka agregat tidak boleh mengungkap kolom terbatas).
 
 ### Requirement 9: Integrasi Desk block
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core\PrintTemplate;
 
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
+use App\Utils;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -148,5 +149,42 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $result = $this->formatData($data, [], ['model' => 'Unknown']);
 
         $this->assertSame($data, $result);
+    }
+
+    public function test_keeps_compound_values_and_empty_relations_as_they_are(): void {
+        $data    = ['rent_date' => ['from' => '2026-12-01', 'to' => '2026-12-31'], 'branch' => null, 'note' => ['a']];
+        $columns = ['SalesOrder' => [
+            'rent_date' => ['type' => 'datetime'],
+            'branch'    => ['type' => 'relation', 'related' => 'Branch'],
+            'note'      => ['type' => 'string', 'valueTrans' => 'x'],
+        ]];
+
+        $this->assertSame($data, $this->formatData($data, $columns, ['model' => 'SalesOrder']));
+    }
+
+    public function test_translates_values_from_nested_language_files(): void {
+        app()->setLocale('id');
+
+        $result = $this->formatData(
+            ['purpose' => 'transfer', 'other' => 'x'],
+            ['Movement' => [
+                'purpose' => ['type' => 'string', 'valueTrans' => 'asset.movement.purpose'],
+                'other'   => ['type' => 'string', 'valueTrans' => 'tidak.ada'],
+            ]],
+            ['model' => 'Movement'],
+        );
+
+        $this->assertSame(__('asset/movement.purpose.transfer'), $result['purpose']);
+        $this->assertNotSame('asset/movement.purpose.transfer', $result['purpose']);
+        $this->assertSame('tidak.ada.x', $result['other']);
+        // Kunci bertitik di dalam array berkas bahasa, dan awalan yang sudah benar.
+        $this->assertSame('Aset Existing', Utils::translate('asset.asset.columns.asset_type.options.existing_asset'));
+        $this->assertSame(__('status.draft'), Utils::translate('status.draft'));
+
+        // Bahasa aktif punya berkasnya tetapi tidak kuncinya: ambil bahasa cadangan.
+        app('translator')->addLines(['cadangan.ada' => 'x'], 'id');
+        app('translator')->addLines(['cadangan.daftar' => ['a.options' => ['b' => 'Fallback']]], 'en');
+        app()->setFallbackLocale('en');
+        $this->assertSame('Fallback', Utils::translate('cadangan.daftar.a.options.b', 'id'));
     }
 }

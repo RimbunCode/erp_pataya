@@ -421,7 +421,8 @@ class QuotationSectionTest extends QuotationTestCase {
         $this->assertStringContainsString('Aman', $content);
         $this->assertStringNotContainsString('onerror', $content);
         $this->assertStringNotContainsString('<script', $content);
-        $this->assertStringNotContainsString('<img', $content);
+        // Gambar dari alamat sendiri dipertahankan (keputusan pemilik produk 28 Desember 2026); atribut berbahayanya tidak.
+        $this->assertStringContainsString('<img src="x">', $content);
     }
 
     public function test_membersihkan_html_berbahaya_pada_template_blok_baru(): void {
@@ -441,7 +442,8 @@ class QuotationSectionTest extends QuotationTestCase {
         $this->assertStringContainsString('Aman', $content);
         $this->assertStringNotContainsString('onerror', $content);
         $this->assertStringNotContainsString('<script', $content);
-        $this->assertStringNotContainsString('<img', $content);
+        // Gambar dari alamat sendiri dipertahankan (keputusan pemilik produk 28 Desember 2026); atribut berbahayanya tidak.
+        $this->assertStringContainsString('<img src="x">', $content);
     }
 
     /**

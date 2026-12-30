@@ -353,6 +353,7 @@ class PurchaseInvoiceRetryStockGlTest extends TestCase {
         $invoice = $this->approveInvoice();
         $this->assertNotNull($invoice->items()->sole()->stock_gl_value);
 
+        $invoice->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $invoice->fresh()->amend();
 
         $this->assertNotSame($invoice->id, $revision->id);

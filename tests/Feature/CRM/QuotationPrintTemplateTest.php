@@ -90,6 +90,24 @@ class QuotationPrintTemplateTest extends QuotationTestCase {
         return app(RenderServiceWithFunctionHelpers::class)->render($quotation, $template, $columns);
     }
 
+    public function test_pdf_server_memformat_data_dan_label_seperti_pratinjau(): void {
+        $this->seedTemplates();
+        $quotation = $this->quotationOfType('spare_part', [
+            'items' => [[
+                'id'        => 'a', 'item' => ['id' => $this->variant->id], 'tax' => ['id' => $this->taxIdForPayload()],
+                'item_unit' => ['id' => $this->makeItemUnit()->id], 'quantity' => 2, 'price' => 1000,
+            ]],
+        ]);
+        $template = $this->template('spare_part');
+        $template->html .= '<i>{{#each doc.items}}[idx={{this.idx}}]{{/each}}|{{label "doc.items.item"}}|{{doc.date}}</i>';
+
+        $html = app(RenderServiceWithFunctionHelpers::class)->renderDocument($quotation, $template);
+
+        $this->assertStringContainsString('[idx=1]', $html);
+        $this->assertStringNotContainsString('doc.items.item', $html);
+        $this->assertStringNotContainsString($quotation->date->format('Y-m-d'), $html);
+    }
+
     // ---- Penyediaan template (AC8.1, AC8.12) ----------------------------------
 
     public function test_seeder_membuat_tiga_template_dengan_bahasa_masing_masing(): void {

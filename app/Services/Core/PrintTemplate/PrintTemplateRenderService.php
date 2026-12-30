@@ -4,6 +4,7 @@ namespace App\Services\Core\PrintTemplate;
 
 use App\Models\Core\Currency;
 use App\Models\Core\PrintTemplate;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
 use App\Services\Handlebar\ArithmeticHelperService;
@@ -31,25 +32,60 @@ class PrintTemplateRenderService {
         protected FormatHelperService $formatHelper,
         protected ArithmeticHelperService $arithmeticHelper,
         protected PrintTemplateSourceScoper $sourceScoper,
+        protected RelationTrackerService $relationTracker,
     ) {}
+
+    /**
+     * Render dokumen seperti yang tampil di halaman cetak: relasi yang dipakai template dimuat lebih dulu, dan label
+     * mengikuti bahasa template. Dipakai unduhan PDF, surel, dan lampiran otomatis saat disetujui.
+     *
+     * @param  \Closure(Model): void|null  $beforeRender  dijalankan sesudah relasi dimuat (mis. membuang kolom terbatas)
+     */
+    public function renderDocument(Model $doc, PrintTemplate $template, ?\Closure $beforeRender = null): string {
+        // Metadata kolom berkunci kelas, sama dengan yang dikirim `Controller::print()` ke pratinjau.
+        // `$template->columns` berbentuk list untuk editor dan tidak bisa dipakai memformat data.
+        ['relations' => $relations, 'modelColumns' => $columns] = $this->relationTracker->validateRelations($doc::class, $template->getUsedRelations(), true);
+        $doc->load($relations);
+        MovedAssetNames::apply($doc);
+        MovedAssetNames::fillAssetLineItems($doc);
+        // Tanpa ini penanda tangan memicu satu kueri per langkah. `loadMissing()` melempar untuk relasi yang tidak ada.
+        if (method_exists($doc, 'approvalable')) {
+            $doc->loadMissing('approvalable.steps.actedBy.signatureFile');
+        }
+        if (method_exists($doc, 'createdBy')) {
+            $doc->loadMissing('createdBy.signatureFile');
+        }
+        $beforeRender?->__invoke($doc);
+
+        $locale = app()->getLocale();
+        app()->setLocale($template->default_language ?: 'en');
+
+        try {
+            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => Utils::documentName($doc->translateKey)]);
+        } finally {
+            app()->setLocale($locale);
+        }
+    }
 
     /**
      * Render a document + its print template into a full HTML string,
      * including the letter head when configured, mirroring the `html`
      * produced by `PrintPreview.jsx`.
      *
-     * @param  array<string, mixed>  $columns  Same shape as `PrintTemplate::columns` accessor.
+     * @param  array<string, mixed>  $columns  `modelColumns` dari `RelationTrackerService`: [kelas => [nama => kolom]].
      */
     public function render(Model $doc, PrintTemplate $template, array $columns, array $docInfo = []): string {
         $preferences         = $this->resolvePreferences();
         $defaultCurrencyCode = $preferences['default_currency_id'] ?? null;
 
-        $data = $this->formatData($doc->toArray(), $columns, [
+        // Bentuk JSON, sama dengan yang diterima pratinjau di browser: enum jadi nilainya, bukan objek.
+        $raw  = json_decode($doc->toJson(), true);
+        $data = $this->formatData($raw, $columns, [
             'model'               => $template->model,
             'lang'                => $template->default_language ?? 'en',
             'absoluteNumber'      => (bool) $template->show_absolute_values,
             'defaultCurrencyCode' => $defaultCurrencyCode,
-            'currencySymbols'     => $this->resolveCurrencySymbols($columns, $defaultCurrencyCode, $doc->toArray()),
+            'currencySymbols'     => $this->resolveCurrencySymbols($columns, $defaultCurrencyCode, $raw),
         ]);
 
         $context = [
@@ -58,8 +94,10 @@ class PrintTemplateRenderService {
             'columns'  => $columns,
             'company'  => $preferences,
             'docInfo'  => $docInfo,
-            'document' => $doc,
-            'doc'      => $data,
+            // Bukan objek model: template membaca lewat ArrayAccess, yang melewati `makeHidden()`.
+            'document'    => $raw,
+            'documentRef' => new PrintDocumentRef($doc),
+            'doc'         => $data,
         ];
 
         $html = '';
@@ -174,12 +212,13 @@ class PrintTemplateRenderService {
                     (string) $path,
                     $options['data']['root']['columns'] ?? [],
                     $options['data']['root']['lang'] ?? 'en',
+                    $options['data']['root']['modelDoc'] ?? null,
                 );
             },
             'trans' => function ($payload) {
                 return is_string($payload)
-                    ? __($payload)
-                    : ($payload['title'] ?? __($payload['titleTrans'] ?? '') ?? $payload['name'] ?? '');
+                    ? \call_user_func(['App\Utils', 'translate'], $payload)
+                    : ($payload['title'] ?? \call_user_func(['App\Utils', 'translate'], $payload['titleTrans'] ?? '') ?? $payload['name'] ?? '');
             },
             'companyDetail' => function ($key, $options) {
                 return $options['data']['root']['company'][$key] ?? '';
@@ -280,9 +319,10 @@ class PrintTemplateRenderService {
             return '';
         }
 
-        $document = $options['data']['root']['document'] ?? null;
+        $ref      = $options['data']['root']['documentRef'] ?? null;
+        $document = $ref instanceof PrintDocumentRef ? $ref->model() : null;
 
-        if (! $document instanceof Model) {
+        if ($document === null) {
             return '';
         }
 
@@ -385,8 +425,16 @@ class PrintTemplateRenderService {
                 continue;
             }
 
-            $newData[$key] = match ($col['type'] ?? null) {
-                'relation'  => $this->formatData((array) $value, $columns, [...$opts, 'model' => $col['related']]),
+            // Nilai gabungan (mis. rentang `rent_date`) dan relasi kosong dibiarkan, seperti di pratinjau.
+            $type = $col['type'] ?? null;
+            if ($type === 'relation' ? ! is_array($value) : ($type !== 'relations' && is_array($value))) {
+                $newData[$key] = $value;
+
+                continue;
+            }
+
+            $newData[$key] = match ($type) {
+                'relation'  => $this->formatData($value, $columns, [...$opts, 'model' => $col['related']]),
                 'relations' => array_values(array_map(
                     fn ($item, $index) => [
                         ...$this->formatData((array) $item, $columns, [...$opts, 'model' => $col['related']]),
@@ -425,8 +473,9 @@ class PrintTemplateRenderService {
      * @param  array<string, mixed>  $col
      */
     protected function formatStringValue(mixed $value, array $col): mixed {
-        if (isset($col['valueTrans'])) {
-            return __("{$col['valueTrans']}.{$value}");
+        // Isian kosong tetap kosong, bukan kunci bahasa (dan baris bersyarat di template tetap tersembunyi).
+        if (isset($col['valueTrans']) && $value !== null && $value !== '') {
+            return Utils::translate("{$col['valueTrans']}.{$value}");
         }
         if (isset($col['parse'])) {
             return $col['parse'][(string) $value] ?? '';

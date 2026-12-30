@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class CommentRequest extends BaseFormRequest {
@@ -11,6 +12,12 @@ class CommentRequest extends BaseFormRequest {
      */
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        OwnImageGuard::assert('comment', $this->input('comment'), $this->input('comment_json'));
     }
 
     /**

@@ -313,6 +313,52 @@ describe("Inventory/StockEntries Form", () => {
     setPageProps();
   });
 
+  describe("harga pokok (canSeeRates)", () => {
+    const rateCells = [
+      "basic_rate",
+      "basic_amount",
+      "additional_cost",
+      "valuation_rate",
+      "amount",
+    ].map((name) => `cell-${name}-StockEntryItems-0`);
+    const seed = {
+      type: "item_receipt",
+      items: [{ id: "i1", quantity: 2, conversion_factor: 1 }],
+    };
+
+    it("menyembunyikan kolom harga, total, dan biaya tambahan bila tidak boleh melihatnya", () => {
+      setPageProps({ canSeeRates: false });
+      formPageSeed = seed;
+      formPageDisabled = true;
+      render(<Form />);
+
+      rateCells.forEach((id) =>
+        expect(screen.queryByTestId(id)).not.toBeInTheDocument(),
+      );
+      expect(
+        screen.queryByText("inventory.stockEntry.columns.total_amount"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("form-table-StockEntryAdditionalCosts"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("cell-quantity-StockEntryItems-0"),
+      ).toBeInTheDocument();
+    });
+
+    it("menampilkannya bila boleh, juga di halaman buat baru yang tidak membawa prop itu", () => {
+      formPageSeed = seed;
+      render(<Form />);
+
+      rateCells.forEach((id) =>
+        expect(screen.getByTestId(id)).toBeInTheDocument(),
+      );
+      expect(
+        screen.getByText("inventory.stockEntry.columns.total_amount"),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("akun dikelola engine (Q-P2-23, Task 12.3)", () => {
     it("tidak mengambil default akun selisih dan menyembunyikan seksi akun", async () => {
       formPageSeed = { type: "item_receipt", items: [] };

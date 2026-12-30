@@ -4,10 +4,12 @@ namespace App\Models\Helpdesk;
 
 use App\Casts\FormStatusCast;
 use App\Enums\FormStatus;
+use App\Enums\Permission;
 use App\Models\Core\Branch;
 use App\Models\Model;
 use App\Models\User\Assignable;
 use App\Models\User\User;
+use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -122,6 +124,13 @@ class Ticket extends Model {
 
     public function responses(): HasMany {
         return $this->hasMany(TicketResponse::class)->orderByDesc('created_at');
+    }
+
+    /** Pembuat, penerima tugas (langsung atau lewat peran), dan pemegang izin `write` atas tiket (spec helpdesk-tiket Req 8). */
+    public function canBeChangedBy(User $user, PermissionChecker $permissions): bool {
+        return $this->created_by_id === $user->id
+            || $permissions->can(self::class, Permission::Write)
+            || $this->assignedUsers()->contains('id', $user->id);
     }
 
     /**
