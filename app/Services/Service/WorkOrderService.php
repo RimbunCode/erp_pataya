@@ -14,6 +14,7 @@ use App\Models\Service\WorkOrder;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
 
 class WorkOrderService implements SubmitableService {
@@ -147,25 +148,28 @@ class WorkOrderService implements SubmitableService {
     }
 
     public function start(WorkOrder $workOrder) {
-        $status = Utils::replaceStatus($workOrder->status, FormStatus::PENDING, FormStatus::IN_PROGRESS);
-
-        $workOrder->fillForUpdate([
-            'status'     => $status,
-            'started_at' => now(),
-        ]);
-
-        return $workOrder;
+        return $this->advance($workOrder, FormStatus::PENDING, FormStatus::IN_PROGRESS, 'started_at', 'not_startable');
     }
 
     public function complate(WorkOrder $workOrder) {
-        $status = Utils::replaceStatus($workOrder->status, FormStatus::IN_PROGRESS, FormStatus::COMPLETED);
+        return $this->advance($workOrder, FormStatus::IN_PROGRESS, FormStatus::COMPLETED, 'completed_at', 'not_completable');
+    }
 
-        $workOrder->fillForUpdate([
-            'status'       => $status,
-            'completed_at' => now(),
-        ]);
+    /** Status diperiksa di bawah kunci baris, supaya klik ganda ditolak dan tidak menimpa waktu yang sudah tercatat. */
+    private function advance(WorkOrder $workOrder, FormStatus $from, FormStatus $to, string $timestamp, string $error): WorkOrder {
+        return DB::transaction(function () use ($workOrder, $from, $to, $timestamp, $error): WorkOrder {
+            $locked = WorkOrder::withoutGlobalScopes()->whereKey($workOrder->getKey())->lockForUpdate()->firstOrFail();
+            if (! \in_array($from, (array) $locked->status, true)) {
+                throw ValidationException::withMessages(['status' => __("service/workOrder.{$error}")]);
+            }
 
-        return $workOrder;
+            $locked->fillForUpdate([
+                'status'   => Utils::replaceStatus($locked->status, $from, $to),
+                $timestamp => now(),
+            ]);
+
+            return $locked;
+        });
     }
 
     public function cancel(Model $workOrder): mixed {

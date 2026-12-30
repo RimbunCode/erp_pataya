@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'not_startable'      => 'The Work Order cannot be started: its status has changed.',
+    'not_completable'    => 'The Work Order cannot be completed: its status has changed.',
     'title'              => 'Work Orders',
     'add'                => 'Add Work Order',
     'work_orders'        => 'Work Order',
