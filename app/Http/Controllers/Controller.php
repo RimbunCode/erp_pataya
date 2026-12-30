@@ -516,7 +516,7 @@ abstract class Controller {
 
         $html     = app(PrintTemplateRenderService::class)->renderDocument($data, $printTemplate, $this->hideRestrictedColumns(...));
         $pdf      = app(PdfExportService::class)->generate($html, $printTemplate, $request->user(), session('currentBranch'), $data);
-        $filename = Str::slug(Utils::translate($docInfo['doc_name']) . '-' . $data->id);
+        $filename = Str::slug(Utils::documentName($data->translateKey) . '-' . $data->id);
 
         try {
             // PDF yang sebagian kolomnya disembunyikan tidak disimpan: lampiran ini dipakai surel sebagai PDF resmi dokumen.

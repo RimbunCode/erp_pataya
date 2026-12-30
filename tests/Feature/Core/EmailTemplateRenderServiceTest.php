@@ -103,6 +103,23 @@ class EmailTemplateRenderServiceTest extends TestCase {
         $this->assertEquals('<p>Nomor: SO-001</p>', $result['body']);
     }
 
+    public function test_doc_name_is_translated_in_the_template_language(): void {
+        $doc               = $this->makeDoc();
+        $doc->translateKey = 'asset.movement';
+        $template          = EmailTemplate::factory()->make([
+            'model'            => RenderTestDocument::class,
+            'subject'          => '{{ $docInfo->doc_name }}',
+            'body_html'        => '<p>{{ $docInfo->doc_name }}</p>',
+            'default_language' => 'id',
+        ]);
+        app()->setLocale('en');
+
+        $result = app(EmailTemplateRenderService::class)->render($template, $doc);
+
+        $name = __('asset/movement.title', [], 'id'); // tanpa kunci `.name`
+        $this->assertSame([$name, "<p>{$name}</p>"], [$result['subject'], $result['body']]);
+    }
+
     public function test_renders_nested_relation_token(): void {
         $template = EmailTemplate::factory()->make([
             'model'     => RenderTestDocument::class,

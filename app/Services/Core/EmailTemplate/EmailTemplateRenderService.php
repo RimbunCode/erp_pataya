@@ -3,6 +3,7 @@
 namespace App\Services\Core\EmailTemplate;
 
 use App\Services\Asset\MovedAssetNames;
+use App\Utils;
 use App\Models\Core\EmailTemplate;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
@@ -46,7 +47,7 @@ class EmailTemplateRenderService {
         $data = [
             'doc'     => $doc,
             'docInfo' => [
-                'doc_name' => $doc->translateKey . '.name',
+                'doc_name' => Utils::documentName($doc->translateKey, $emailTemplate->default_language),
             ],
             'company' => $this->resolveCompanyDetails(),
         ];

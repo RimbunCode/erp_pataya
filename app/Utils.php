@@ -38,6 +38,16 @@ class Utils {
         return is_string($value) ? $value : $key;
     }
 
+    /** Nama jenis dokumen (`docInfo->doc_name`); kebanyakan berkas bahasa hanya punya `.title`. */
+    public static function documentName(?string $translateKey, ?string $locale = null): string {
+        if ($translateKey === null) {
+            return '';
+        }
+        $name = self::translate("{$translateKey}.name", $locale);
+
+        return $name === "{$translateKey}.name" ? self::translate("{$translateKey}.title", $locale) : $name;
+    }
+
     public static function numberRows(array $rows): array {
         $position = 0;
         foreach ($rows as &$row) {

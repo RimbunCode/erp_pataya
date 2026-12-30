@@ -60,7 +60,7 @@ class PrintTemplateRenderService {
         app()->setLocale($template->default_language ?: 'en');
 
         try {
-            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => Utils::translate($doc->translateKey . '.name')]);
+            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => Utils::documentName($doc->translateKey)]);
         } finally {
             app()->setLocale($locale);
         }
