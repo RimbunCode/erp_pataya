@@ -386,14 +386,16 @@ class MultiTaxOrderTest extends TestCase {
         $order->update(['amount' => (float) $order->amount + 56_000]);
         $beforeTotal = (float) $order->fresh()->amount;
 
-        $this->connectInvoiceTo($order, $first, 120_000, [$ppn]);
+        $this->connectInvoiceTo($order, $first, 120_000, [$ppn, $this->luxury()]);
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $changed = SalesOrderItem::query()->with('taxLines')->findOrFail($first->id);
-        $this->assertEqualsWithDelta(132_000, (float) $changed->tax_amount, 0.02, '10 x 120.000 x 11/12 x 12%.');
+        $tax = 110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $this->assertEqualsWithDelta(100_000, (float) $changed->price, 0.001, 'Harga pesanan tidak ditimpa harga faktur.');
+        $this->assertEqualsWithDelta($tax, (float) $changed->tax_amount, 0.02);
         $this->assertEqualsWithDelta(6_000, (float) SalesOrderItem::query()->findOrFail($second->id)->tax_amount, 0.001, 'Item lain tidak disentuh.');
 
-        $expectedTotal = 1_200_000 + 132_000 + 56_000;
+        $expectedTotal = 1_000_000 + $tax + 56_000;
         $fresh         = $order->fresh();
         $this->assertNotEqualsWithDelta($beforeTotal, (float) $fresh->amount, 1.0);
         $this->assertEqualsWithDelta($expectedTotal, (float) $fresh->amount, 0.02);
@@ -407,7 +409,7 @@ class MultiTaxOrderTest extends TestCase {
 
         DB::table('tax_rule_versions')->where('tax_id', $ppn->getKey())->delete();
         app(TaxRuleResolver::class)->flush();
-        $this->connectInvoiceTo($order, $soItem, 120_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 120_000, [$ppn, $this->luxury()]);
 
         try {
             app(SalesOrderService::class)->syncItems($order->fresh());
@@ -501,22 +503,32 @@ class MultiTaxOrderTest extends TestCase {
     /**
      * @param  list<Tax>  $taxes
      */
-    public function test_syncing_splits_a_sales_order_row_and_ignores_canceled_invoices(): void {
+    public function test_syncing_other_prices_keeps_the_sales_order_row_and_ignores_canceled_invoices(): void {
         $ppn    = $this->ppn();
         $order  = $this->createSalesOrder([$ppn]);
         $soItem = $order->items->first();
-        $this->connectInvoiceTo($order, $soItem, 100_000, [$ppn]);
         $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
-        $this->connectInvoiceTo($order, $soItem, 80_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 80_000, [$this->luxury()]);
         SalesInvoiceItem::query()->where('price', 80_000)->firstOrFail()->salesInvoice->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
 
         app(SalesOrderService::class)->syncItems($order->fresh());
 
-        $rows = SalesOrderItem::query()->where('parent_item_id', $soItem->id)->get()
-            ->mapWithKeys(fn (SalesOrderItem $row) => [(int) $row->price => [(float) $row->quantity, (float) $row->billed_quantity]])
-            ->all();
-        ksort($rows);
-        $this->assertSame([90_000 => [10.0, 10.0], 100_000 => [10.0, 10.0]], $rows);
+        $rows = SalesOrderItem::query()->where('sales_order_id', $order->id)->get();
+        $this->assertSame([$soItem->id], $rows->pluck('id')->all());
+        $this->assertSame([100_000.0, 10.0, $ppn->getKey()], [(float) $rows[0]->price, (float) $rows[0]->quantity, $rows[0]->tax_id]);
+    }
+
+    public function test_syncing_leaves_the_tax_when_invoices_differ_and_reports_their_prices(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $soItem = $order->items->first();
+        $this->connectInvoiceTo($order, $soItem, 100_000, [$this->luxury()]);
+        $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
+
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $this->assertSame($ppn->getKey(), $soItem->fresh()->tax_id);
+        $this->assertSame([$soItem->id => [90_000.0]], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
     }
 
     private function connectPurchaseInvoiceTo(PurchaseOrder $order, PurchaseOrderItem $poItem, float $rate, array $taxes): void {
@@ -565,12 +577,14 @@ class MultiTaxOrderTest extends TestCase {
         $poItem = $order->items->first();
         $order->paymentSchedules()->create(['invoice_portion' => 40, 'payment_amount' => (float) $order->amount * 0.4, 'due_date' => now()->addMonth(), 'for_internal' => true]);
 
-        $this->connectPurchaseInvoiceTo($order, $poItem, 120_000, [$ppn]);
+        $this->connectPurchaseInvoiceTo($order, $poItem, 120_000, [$ppn, $this->luxury()]);
         app(PurchaseOrderService::class)->syncItems($order->fresh());
 
-        $expected = 1_200_000 + 132_000;
+        $tax      = 110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $expected = 1_000_000 + $tax;
         $fresh    = $order->fresh();
-        $this->assertEqualsWithDelta(132_000, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->tax_amount, 0.02);
+        $this->assertEqualsWithDelta($tax, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->tax_amount, 0.02);
+        $this->assertEqualsWithDelta(100_000, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->rate, 0.001);
         $this->assertEqualsWithDelta($expected, (float) $fresh->amount, 0.02);
         $this->assertEqualsWithDelta($expected * ($fresh->exchange_rate ?? 1), (float) $fresh->amount_base_currency, 0.02);
         $this->assertEqualsWithDelta($expected * 0.4, (float) $fresh->paymentSchedules()->firstOrFail()->payment_amount, 0.02);

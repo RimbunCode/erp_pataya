@@ -27,7 +27,6 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
-use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
@@ -37,7 +36,6 @@ use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
@@ -580,6 +578,27 @@ class PurchaseOrderService implements SubmitableService {
         return (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($poItem->conversion_factor ?: 1);
     }
 
+    /**
+     * Harga faktur berlaku yang berbeda dari harga pesanan, per satuan baris pesanan. Hanya untuk ditampilkan; harga
+     * pesanan tidak diubah. Faktur bermata uang lain tidak dibandingkan.
+     *
+     * @return array<string, list<float>> id baris pesanan => harga
+     */
+    public function invoicePriceDifferences(PurchaseOrder $purchaseOrder): array {
+        $invoiceIds = ModelConnection::where('model_type', PurchaseOrder::class)
+            ->where('model_id', $purchaseOrder->id)
+            ->where('reference_type', PurchaseInvoice::class)
+            ->pluck('reference_id');
+
+        return $purchaseOrder->items->mapWithKeys(fn (Model $item): array => [
+            $item->id => EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)->where('purchase_order_item_id', $item->id), 'purchaseInvoice')
+                ->reject(fn (Model $row): bool => ($row->purchaseInvoice->currency_code ?? $purchaseOrder->currency_code) !== $purchaseOrder->currency_code)
+                ->map(fn (Model $row): float => round((float) $row->rate * (float) ($item->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1), 6))
+                ->filter(fn (float $value): bool => abs($value - (float) $item->rate) >= 0.0001)
+                ->unique()->values()->all(),
+        ])->filter()->all();
+    }
+
     public function syncItems(PurchaseOrder $purchaseOrder): array {
         return DB::transaction(function () use ($purchaseOrder) {
             $purchaseOrder->loadMissing('items', 'items.taxLines');
@@ -609,124 +628,37 @@ class PurchaseOrderService implements SubmitableService {
                     continue;
                 }
 
-                // Build groups: key = "rate|himpunan terurut tax_id|tax_rate|warehouse_id" (pajak majemuk)
-                $groups = collect();
+                // Qty dan harga pesanan tidak diubah, baris tidak dipecah (keputusan pemilik produk 30 Desember 2026).
+                // Pajak dan gudang mengikuti dokumen hanya bila semua dokumennya sama.
+                $taxSets = $invItems
+                    ->map(fn (Model $row): array => [
+                        'ids'      => array_column(InvoiceItemTaxLines::of($row), 'tax_id'),
+                        'tax_id'   => $row->tax_id,
+                        'tax_rate' => $row->tax_rate,
+                    ])
+                    ->unique(fn (array $set): string => implode(',', $set['ids']) . "|{$set['tax_rate']}");
+                $warehouses = $recItems->map(fn (Model $row) => $row->target_warehouse_id ?? $poItem->target_warehouse_id)->unique();
 
-                foreach ($invItems as $ii) {
-                    $taxIds   = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($ii));
-                    $key      = "{$ii->rate}|" . implode(',', $taxIds) . "|{$ii->tax_rate}|{$poItem->target_warehouse_id}";
-                    $existing = $groups->get($key, [
-                        'qty'                     => 0,
-                        'rate'                    => $ii->rate,
-                        'tax_ids'                 => $taxIds,
-                        'tax_id'                  => $ii->tax_id,
-                        'tax_rate'                => $ii->tax_rate,
-                        'warehouse_id'            => $poItem->target_warehouse_id,
-                        'source_invoice_item_ids' => [],
-                        'source_receipt_item_ids' => [],
-                    ]);
-                    $existing['qty'] += $this->inOrderUnit($ii, $poItem);
-                    $existing['source_invoice_item_ids'][] = $ii->id;
-                    $groups->put($key, $existing);
+                $taxSet  = $taxSets->count() === 1 ? $taxSets->first() : null;
+                $changes = $taxSet ? ['tax_id' => $taxSet['tax_id'], 'tax_rate' => $taxSet['tax_rate']] : [];
+                if ($warehouses->count() === 1) {
+                    $changes['target_warehouse_id'] = $warehouses->first();
+                }
+                if ($changes === []) {
+                    continue;
                 }
 
-                foreach ($recItems as $ri) {
-                    $wh     = $ri->target_warehouse_id ?? $poItem->target_warehouse_id;
-                    $taxIds = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($poItem));
-                    $key    = "{$poItem->rate}|" . implode(',', $taxIds) . "|{$poItem->tax_rate}|{$wh}";
-
-                    if ($groups->has($key)) {
-                        // Merge qty ke group yang sudah ada dari invoice
-                        $existing                              = $groups->get($key);
-                        $existing['source_receipt_item_ids'][] = $ri->id;
-                        $groups->put($key, $existing);
-                    } else {
-                        $existing = $groups->get($key, [
-                            'qty'                     => 0,
-                            'rate'                    => $poItem->rate,
-                            'tax_ids'                 => $taxIds,
-                            'tax_id'                  => $poItem->tax_id,
-                            'tax_rate'                => $poItem->tax_rate,
-                            'warehouse_id'            => $wh,
-                            'source_invoice_item_ids' => [],
-                            'source_receipt_item_ids' => [],
-                        ]);
-                        $existing['qty'] += $this->inOrderUnit($ri, $poItem);
-                        $existing['source_receipt_item_ids'][] = $ri->id;
-                        $groups->put($key, $existing);
-                    }
-                }
-
-                if ($groups->count() === 1) {
-                    // Satu group → update PO item langsung
-                    $g         = $groups->first();
-                    $oldTaxIds = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($poItem));
-                    $poItem->update([
-                        'rate'                => $g['rate'],
-                        'tax_id'              => $g['tax_id'],
-                        'tax_rate'            => $g['tax_rate'],
-                        'target_warehouse_id' => $g['warehouse_id'],
-                    ]);
-                    // Item yang harga/pajaknya tidak berubah tidak dihitung ulang (Q-MT-12: dokumen lama tetap pada angka tersimpan).
-                    if ($poItem->wasChanged(['rate', 'tax_id', 'tax_rate']) || $oldTaxIds !== $g['tax_ids']) {
+                $oldTaxIds = array_column(InvoiceItemTaxLines::of($poItem), 'tax_id');
+                $poItem->update($changes);
+                if ($taxSet) {
+                    // Item yang pajaknya tidak berubah tidak dihitung ulang (Q-MT-12: dokumen lama tetap pada angka tersimpan).
+                    if ($poItem->wasChanged(['tax_id', 'tax_rate']) || $oldTaxIds !== $taxSet['ids']) {
                         $changedItemIds[] = (string) $poItem->id;
                     }
                     $poItem->refresh();
-                    app(OrderTaxApplier::class)->setItemTaxSet($poItem, $g['tax_ids']);
-                    $syncLog[] = ['action' => 'update', 'po_item_id' => $poItem->id, 'rate' => $g['rate']];
-                } else {
-                    // Banyak group → split: soft-delete item lama, buat item baru
-                    $parentId = $poItem->id;
-                    $poItem->delete();
-
-                    foreach ($groups as $g) {
-                        // Generated column tidak bisa di-INSERT; `deleted_at` baris lama (baru dihapus) tidak boleh ikut.
-                        $generated = collect(Schema::getColumns($poItem->getTable()))->whereNotNull('generation')->pluck('name')->all();
-                        $newItem   = $poItem->replicate([...$generated, 'deleted_at'])->fill([
-                            'quantity'            => $g['qty'],
-                            'rate'                => $g['rate'],
-                            'tax_id'              => $g['tax_id'],
-                            'tax_rate'            => $g['tax_rate'],
-                            'target_warehouse_id' => $g['warehouse_id'],
-                            'received_quantity'   => 0,
-                            'billed_quantity'     => 0,
-                            'parent_item_id'      => $parentId,
-                        ]);
-                        $newItem->id = (string) Str::ulid();
-                        $newItem->save();
-                        $newItem->refresh();
-                        app(OrderTaxApplier::class)->setItemTaxSet($newItem, $g['tax_ids']);
-                        $changedItemIds[] = (string) $newItem->id;
-
-                        // Hitung qty proporsional dari source IDs group (FK tidak diubah)
-                        $newReceived = empty($g['source_receipt_item_ids']) ? 0
-                            : $recItems->whereIn('id', $g['source_receipt_item_ids'])->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
-                        $newBilled = empty($g['source_invoice_item_ids']) ? 0
-                            : $invItems->whereIn('id', $g['source_invoice_item_ids'])->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
-                        $newItem->update([
-                            'received_quantity' => DerivedQuantity::normalize((float) $newReceived, (float) $g['qty']),
-                            'billed_quantity'   => DerivedQuantity::normalize((float) $newBilled, (float) $g['qty']),
-                        ]);
-
-                        // Jejak tagihan ikut pindah ke baris pecahannya, agar batal faktur mengurangi `billed_quantity` di sana.
-                        DB::table('return_billing_applications')
-                            ->where('target_type', 'order_item')
-                            ->where('target_id', $parentId)
-                            ->whereIn('return_item_id', [
-                                ...$g['source_invoice_item_ids'],
-                                ...$invItems->whereIn('id', $g['source_invoice_item_ids'])->pluck('return_row_ids')->flatten()->all(),
-                            ])
-                            ->update(['target_id' => $newItem->id]);
-
-                        $syncLog[] = [
-                            'action'              => 'split',
-                            'original_po_item_id' => $parentId,
-                            'new_po_item_id'      => $newItem->id,
-                            'rate'                => $g['rate'],
-                            'qty'                 => $g['qty'],
-                        ];
-                    }
+                    app(OrderTaxApplier::class)->setItemTaxSet($poItem, $taxSet['ids']);
                 }
+                $syncLog[] = ['action' => 'update', 'po_item_id' => $poItem->id, ...$changes];
             }
 
             // Rekalkulasi hanya bila ada item yang berubah (semua item bila ada diskon dokumen, karena alokasinya lintas item).
@@ -755,7 +687,7 @@ class PurchaseOrderService implements SubmitableService {
                 'data'           => [
                     'type'      => 'items_sync',
                     'timestamp' => now()->toISOString(),
-                    'splits'    => $syncLog,
+                    'items'     => $syncLog,
                 ],
             ]);
 

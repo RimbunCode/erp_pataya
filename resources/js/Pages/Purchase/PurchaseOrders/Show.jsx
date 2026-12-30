@@ -19,7 +19,8 @@ import { FormPage } from "@/Pages/Core/FormPage";
 import RelationPanels from "@/Pages/Core/Components/RelationPanels";
 import Link from "@/Components/Link";
 import { useLaravelReactI18n } from "laravel-react-i18n";
-import { router } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
+import { formatNumber } from "@/Components/NumberInput/formatNumber";
 import { useState } from "react";
 
 function QtyBadge({ delta }) {
@@ -44,8 +45,9 @@ function QtyBadge({ delta }) {
   );
 }
 
-function ItemsQtyTable({ items }) {
+function ItemsQtyTable({ items, invoicePrices }) {
   const { t } = useLaravelReactI18n();
+  const numberFormat = usePage().props.preferences?.default_number_format;
   if (!items?.length) return null;
 
   return (
@@ -68,6 +70,9 @@ function ItemsQtyTable({ items }) {
             </th>
             <th className="px-3 py-2 text-right">
               {t("core.reconcile.delta_bill")}
+            </th>
+            <th className="px-3 py-2 text-right">
+              {t("core.reconcile.invoice_price")}
             </th>
           </tr>
         </thead>
@@ -93,6 +98,11 @@ function ItemsQtyTable({ items }) {
                 <td className="px-3 py-2 text-right">
                   <QtyBadge delta={deltaBill} />
                 </td>
+                <td className="px-3 py-2 text-right text-amber-600">
+                  {invoicePrices?.[item.id]
+                    ?.map((price) => formatNumber(price, { numberFormat }))
+                    .join(", ") ?? "-"}
+                </td>
               </tr>
             );
           })}
@@ -102,7 +112,11 @@ function ItemsQtyTable({ items }) {
   );
 }
 
-export default function Show({ purchaseOrder, defaultData }) {
+export default function Show({
+  purchaseOrder,
+  defaultData,
+  invoicePrices,
+}) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
 
@@ -233,7 +247,7 @@ export default function Show({ purchaseOrder, defaultData }) {
 
         {/* Tabel tracking qty per item */}
         {purchaseOrder?.submitted_at && (
-          <ItemsQtyTable items={purchaseOrder.items} />
+          <ItemsQtyTable invoicePrices={invoicePrices} items={purchaseOrder.items} />
         )}
 
         {purchaseOrder?.submitted_at && <RelationPanels />}
@@ -249,7 +263,7 @@ export default function Show({ purchaseOrder, defaultData }) {
             </DialogDescription>
           </DialogHeader>
 
-          <ItemsQtyTable items={purchaseOrder?.items} />
+          <ItemsQtyTable invoicePrices={invoicePrices} items={purchaseOrder?.items} />
 
           <DialogFooter>
             <Button

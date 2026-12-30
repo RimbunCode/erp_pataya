@@ -89,3 +89,5 @@
 - [x] 58. `PurchaseReceiptService.onApproved()`: setiap queue entry tambah `sle_id`, `is_valuated`, `receipt_item_id` — pakai pola 4-langkah (push null → update Stock → buat SLE → patch sle_id)
 - [x] 59. `PurchaseInvoiceService.updatePendingSLEs()`: koreksi queue via lookup `sle_id` (bukan heuristik by rate) → update `rate` + `is_valuated=true` pada entry yang tepat
 - [x] 60. `PurchaseInvoiceService`: tambah update `stock_queue` di Stock saat valuasi ALUR-1 — sebelumnya tidak ada update sama sekali
+
+> 30 Desember 2026 (keputusan pemilik produk): butir pengelompokan dan pecah baris pada Sync di atas tidak berlaku lagi; sinkron tidak memecah baris (`requirements.md` FR5).

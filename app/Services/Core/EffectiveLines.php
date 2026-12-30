@@ -7,7 +7,7 @@ use App\Models\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
-/** Baris dokumen turunan yang berlaku, untuk sinkron baris pesanan. */
+/** Baris dokumen turunan yang berlaku, untuk sinkron dan Mark Done pesanan. */
 class EffectiveLines {
     /** Status dokumen yang sudah disetujui. Daftar sah, supaya draft dan `need_approval` tidak ikut terhitung. */
     private const IN_EFFECT = [
@@ -17,7 +17,7 @@ class EffectiveLines {
 
     /**
      * Baris milik dokumen yang berlaku (sudah disetujui, tidak batal), bukan retur, dengan `quantity`
-     * (hanya di memori) bersih dari retur yang berlaku. `return_row_ids` memuat baris retur yang mengurangi.
+     * (hanya di memori) bersih dari retur yang berlaku.
      *
      * @param  string  $parent  nama relasi header, mis. `purchaseInvoice`
      */
@@ -38,7 +38,6 @@ class EffectiveLines {
                 fn (Model $line): float => (float) $line->quantity * (float) ($line->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1),
             );
             $row->quantity = round($quantity, 6);
-            $row->setAttribute('return_row_ids', $returned->modelKeys());
         })->filter(fn (Model $row): bool => (float) $row->quantity > 0);
     }
 

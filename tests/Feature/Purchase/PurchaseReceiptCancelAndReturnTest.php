@@ -814,37 +814,29 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
-    public function cancelling_an_invoice_after_the_order_row_was_split_lowers_the_billed_quantity_of_its_part(): void {
-        $this->approveInvoice(2, true, 1000);
-        $second = $this->approveInvoice(2, true, 1500);
+    public function sync_keeps_one_order_row_with_its_quantity_and_price(): void {
+        $this->approveReceipt(10);
+        $this->approveInvoice(6, true, 1500);
+        $this->approveInvoice(4, true, 1000);
+
         app(PurchaseOrderService::class)->syncItems($this->po->fresh());
 
-        app(PurchaseInvoiceService::class)->cancel($second);
-
-        $billed = PurchaseOrderItem::query()->where('parent_item_id', $this->poItem->id)->get()
-            ->mapWithKeys(fn (PurchaseOrderItem $row) => [(int) $row->rate => (float) $row->billed_quantity])
+        $rows = PurchaseOrderItem::query()->where('purchase_order_id', $this->po->id)->get()
+            ->map(fn (PurchaseOrderItem $row) => [$row->id, (float) $row->rate, (float) $row->quantity, (float) $row->received_quantity, (float) $row->billed_quantity])
             ->all();
-        ksort($billed);
-        $this->assertSame([1000 => 2.0, 1500 => 0.0], $billed);
+        $this->assertSame([[$this->poItem->id, 1000.0, 10.0, 10.0, 10.0]], $rows);
+        $this->assertSame([$this->poItem->id => [1500.0]], app(PurchaseOrderService::class)->invoicePriceDifferences($this->po->fresh()));
     }
 
     #[Test]
-    public function splitting_an_order_row_counts_only_invoices_in_effect_net_of_returns(): void {
-        $this->approveInvoice(2, true, 1000);
-        $returned = $this->approveInvoice(2, true, 1500);
-        app(PurchaseInvoiceService::class)->cancel($this->approveInvoice(2, true, 1000));
-        $this->approveInvoice(2, false, 1000)->forceFill(['status' => [FormStatus::DRAFT]])->save();
-        $this->approveInvoice(2, false, 1000)->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->save();
-        $return = $this->approveInvoice(1, false, 1500, ['return_against_item_id' => $returned->items()->firstOrFail()->id]);
-        $return->forceFill(['return_against_id' => $returned->id, 'status' => [FormStatus::RETURNED]])->save();
+    public function sync_leaves_the_warehouse_when_receipts_differ(): void {
+        $other = WarehouseFactory::new()->create(['branch_id' => $this->branch->id]);
+        $this->approveReceipt(4);
+        $this->approveReceipt(2, ['target_warehouse_id' => $other->id]);
 
         app(PurchaseOrderService::class)->syncItems($this->po->fresh());
 
-        $rows = PurchaseOrderItem::query()->where('parent_item_id', $this->poItem->id)->get()
-            ->mapWithKeys(fn (PurchaseOrderItem $row) => [(int) $row->rate => [(float) $row->quantity, (float) $row->billed_quantity]])
-            ->all();
-        ksort($rows);
-        $this->assertSame([1000 => [2.0, 2.0], 1500 => [1.0, 1.0]], $rows);
+        $this->assertSame($this->warehouse->id, $this->poItem->fresh()->target_warehouse_id);
     }
 
     #[Test]

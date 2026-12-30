@@ -86,27 +86,19 @@ PurchaseOrderItem memiliki field yang diupdate otomatis:
 Field computed BOLEH negatif (over-bill diizinkan; over-receipt hanya dalam `over_receipt_tolerance_percent`, kosong = 0, diubah 29 Desember 2026).
 Penambahan kumulatif — jika receipt=55 di PO qty=50, received=55.
 
-### FR5: Sync Items dengan Split
+### FR5: Sync Items
 
-Tombol **Sync** di halaman Show PO. Fungsi:
+Tombol **Sync** di halaman Show PO. Sinkron **tidak memecah baris** dan tidak mengubah qty atau harga pesanan (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim):
 
-1. Kumpulkan semua InvoiceItems & ReceiptItems terkait
-2. **Grouping per** `[rate, tax_id, tax_rate, target_warehouse_id]`
-3. Jika hanya 1 group:
-   - Update PO item dengan rate/tax/warehouse dari group
-4. Jika >1 group (perbedaan source):
-   - **Soft-delete** PO item lama
-   - **Create N item baru** sesuai group:
-     - qty = total dari source items di group itu (proporsional per group)
-     - rate/tax/warehouse = dari group
-     - `received_quantity`, `billed_quantity` = sum dari `source_receipt_item_ids` / `source_invoice_item_ids` di group tersebut, dikonversi ke satuan baris PO
-     - **`parent_item_id`** = id PO item lama (untuk audit trail)
-5. **InvoiceItems & ReceiptItems TIDAK diubah** — FK `purchase_order_item_id` tetap reference ke PO item lama (asli)
-6. Hitung ulang total amount PO
+1. Yang dibaca hanya faktur dan penerimaan yang berlaku (lihat "Perbaikan temuan QA e2e")
+2. Baris PO, `received_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
+3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan)
+4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`target_warehouse_id`) mengikuti penerimaan bila semuanya sama. Bila berbeda-beda, tidak diubah. Ini perilaku lama yang dipertahankan; keputusan 30 Desember 2026 hanya mengatur qty dan harga, pajak/gudang menunggu keputusan pemilik produk
+5. Total PO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
-**Tujuan `parent_item_id`:** User dapat melihat history — PO item asli (soft-deleted) dan item-item hasil pecahan setelah sync, beserta hubungan parent-child di antara keduanya.
+**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", items: [...]}`
 
-**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", splits: [...]}`
+Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 ### FR6: Mark Done
 
@@ -168,8 +160,8 @@ Tambah status untuk PurchaseOrder:
 | AC4 | Receipt approve setelah invoice: SLE+GL Stock/SRNB dibuat dengan rate invoice |
 | AC5 | >1 invoice per PO item: SLE split per rate invoice |
 | AC6 | >1 receipt per PO item: received_quantity akumulasi |
-| AC7 | Sync: item PO dipecah sesuai group [rate, tax, warehouse] |
-| AC8 | Sync: PO item baru menyimpan `parent_item_id` ke item lama; FK di InvoiceItems/ReceiptItems TIDAK berubah |
+| AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
+| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (perilaku lama, menunggu keputusan pemilik produk); FK dokumen turunan tidak berubah |
 | AC9 | Mark Done: validasi gagal → toast warning |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
 | AC11 | Over-receipt hanya dalam toleransi (kosong = 0): status OVER_RECEIVED; di atas toleransi ditolak (diubah 29 Desember 2026, disetujui pemilik produk) |
@@ -246,12 +238,13 @@ Batasan lain: bila harga faktur pengganti berbeda dari harga pesanan, selisihnya
 Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, bukan keputusan pemilik produk baru):
 
 10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
-11. Saat baris PO dipecah sinkron, jejak tagihan (`return_billing_applications`) pindah ke baris pecahan faktur itu, sehingga batal faktur mengurangi `billed_quantity` di sana.
-12. Pecah baris PO dan SO saat sinkron tidak menyalin generated column dan `deleted_at` baris lama. Sebelum 29 Desember 2026 pecahan gagal disimpan atau lahir terhapus.
-13. Sinkron baris dan Mark Done PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Jejak tagihan retur PO ikut pindah bersama baris asalnya. Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
+11. Sinkron dan Mark Done PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
 
-Batas butir 10 dan 11: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO; sesudah PO dipecah, baris faktur tetap menunjuk baris lama sehingga penerimaan baris pecahan tidak menemukan faktur itu; baris yang dipecah sebelum 29 Desember 2026 tidak dipindahkan jejaknya.
+Batas butir 10: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO.
 
-**Pertanyaan terbuka (29 Desember 2026, menunggu pemilik produk):** pecahan baris PO/SO menghasilkan qty yang salah. Penerimaan/pengiriman dan faktur atas barang yang sama masuk grup terpisah, sehingga total qty bisa dobel (diuji di PO: pesan 10, terima 10, tagih 10 di harga lain menjadi 20), dan sisa pesanan yang belum ada dokumennya hilang. Memperbaikinya menyentuh AC7/AC8 (FK dokumen tidak diubah).
+### Keputusan pemilik produk 30 Desember 2026
 
-Batas butir 13: draft yang disetujui sesudah baris dipecah masih menunjuk baris lama, sehingga qty-nya tidak masuk baris pecahan; faktur yang diretur penuh tidak ikut dipecah, sehingga jejaknya tinggal di baris lama.
+Disetujui pemilik produk, alasan: pola ERP lazim.
+
+1. Sinkron PO dan SO tidak memecah baris pesanan. Qty dan harga pesanan tetap; qty terima, kirim, dan tagih tetap di baris itu. Selisih harga hanya ditampilkan.
+2. Harga pesanan juga tidak ditimpa bila hanya ada satu harga faktur yang berbeda.

@@ -101,69 +101,13 @@ SalesInvoiceService.onApproved():  (existing + 1 baris tambahan opsional)
 - `undelivered_quantity` = quantity - delivered_quantity (computed, stored)
 - `unbilled_quantity` = quantity - billed_quantity (computed, stored)
 
-**Field baru:** `parent_item_id` (nullable ULID FK self-referencing ke `sales_order_items.id`, `nullOnDelete()`) — audit trail parent-child setelah sync split.
+**Field baru:** `parent_item_id` (nullable ULID FK self-referencing ke `sales_order_items.id`, `nullOnDelete()`) — tidak lagi diisi sejak 30 Desember 2026.
 
 **Aturan**: Boleh mismatch. Over/under deliver/bill bukan error — indikator visual saja.
 
-### 4d. Sync SO Items — Split per Source (Tombol Manual)
+### 4d. Sync SO Items (Tombol Manual)
 
-**Prinsip**: Saat sync, SO items **dipecah (split)** sesuai data dari tiap source dokumen (Invoice/Delivery) yang memiliki perbedaan.
-
-**Contoh:**
-```
-SO Item #1: Item A, qty=50, price=5000
-
-  Invoice #1: Item A qty=30 price=4500
-  Invoice #2: Item A qty=20 price=6500
-
-  → Setelah sync, SO Item #1 dipecah:
-    SO Item #1.1: Item A, qty=30, price=4500  (dari Invoice #1)
-    SO Item #1.2: Item A, qty=20, price=6500  (dari Invoice #2)
-```
-
-**Skenario Split:**
-1. **Rate/price berbeda** antara Invoice → split per batch rate
-2. **Tax berbeda** antara Invoice → split per batch tax
-3. **Warehouse berbeda** antara Delivery → split per `source_warehouse_id`
-4. **Qty over** → qty sisa yang tidak ter-cover source jadi item terpisah dengan price SO
-
-**Prinsip FK tidak berubah:**
-- Setelah split, `SalesInvoiceItem` (`sales_order_item_id`) dan `DeliveryNoteItem` (referenceable ke SalesOrderItem) **tetap** reference ke SO item lama (yang sudah di-soft-delete)
-- Item SO baru menyimpan `parent_item_id` → id SO item asli
-- `delivered_quantity` dan `billed_quantity` per item baru dihitung dari `source_delivery_item_ids` / `source_invoice_item_ids` masing-masing group
-
-**SalesOrderService.syncItems():**
-
-```
-1. Kumpulkan semua DeliveryNote terkait (via ModelConnection)
-2. Kumpulkan semua SalesInvoice terkait (via ModelConnection)
-3. Untuk setiap SO Item:
-   a. Kumpulkan source items (SalesInvoiceItems + DeliveryNoteItems)
-      - Group by [rate/price, tax_id, tax_rate, source_warehouse_id]
-      - Setiap group: {qty, rate, tax_id, tax_rate, warehouse_id,
-                       source_invoice_item_ids[], source_delivery_item_ids[]}
-   b. Jika 1 group → update SO item biasa (rate/tax/warehouse sesuai group)
-   c. Jika >1 group → PECAH SO ITEM:
-      - Soft-delete SO item lama
-      - Buat N SO item baru:
-        * qty = sum qty dari source items di group
-        * price/tax/warehouse = dari group
-        * parent_item_id = id SO item lama
-        * delivered_quantity = SUM qty dari source_delivery_item_ids
-        * billed_quantity = SUM qty dari source_invoice_item_ids
-      - FK di InvoiceItems & DeliveryItems TIDAK diubah
-4. Hitung ulang amount per item & total SO header
-5. updateSalesOrderStatus(SO)  (termasuk OVER_DELIVERED / OVER_BILLED)
-6. ModelConnection audit trail {type:"items_sync", splits:[...]}
-```
-
-**Trigger**: Tombol "Sync Items" di halaman Show SalesOrder.
-
-**Syarat muncul tombol:**
-- Ada mismatch calculated vs actual qty
-- ATAU ada invoice/delivery dengan rate/tax/warehouse berbeda dari SO
-
-> **Note**: Split bersifat **destruktif** — SO item lama di-soft-delete, diganti item baru. Pastikan ada konfirmasi user. Sync tetap manual.
+Sinkron tidak memecah baris dan tidak mengubah qty atau harga pesanan (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim). Menggantikan rancangan pecah per sumber: rancangan itu menghitung pengiriman dan faktur atas barang yang sama sebagai dua grup (qty dobel) dan menghilangkan sisa pesanan. Perilaku lengkap di `requirements.md` FR5.
 
 ### 4e. Mark Done — Finalisasi SO
 
@@ -234,7 +178,7 @@ Field baru digabung langsung ke migration `create_*` (tidak ada `add_*` terpisah
 
 | Tabel (migration create)              | Field yang ditambah                                                                                              |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `create_sales_order_items_table`      | `parent_item_id` nullable ULID FK self-referencing + `nullOnDelete()` — audit trail parent-child setelah sync split |
+| `create_sales_order_items_table`      | `parent_item_id` nullable ULID FK self-referencing + `nullOnDelete()` — tidak lagi diisi sejak 30 Desember 2026 |
 
 ### Enum
 
@@ -246,7 +190,7 @@ Field baru digabung langsung ke migration `create_*` (tidak ada `add_*` terpisah
 
 | File                                              | Perubahan                                                                                                       |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `app/Services/Sales/SalesOrderService.php`        | Method baru `syncItems()` (split per group source), `markDone()` (validasi + sync + COMPLETED), `updateSalesOrderStatus()` (deliver & bill dim) |
+| `app/Services/Sales/SalesOrderService.php`        | Method baru `syncItems()` (sinkron pajak dan gudang), `markDone()` (validasi + sync + COMPLETED), `updateSalesOrderStatus()` (deliver & bill dim) |
 | `app/Models/Sales/SalesOrderItem.php`             | Tambah relasi `parentItem()` (belongsTo self) dan `childItems()` (hasMany self)                                |
 
 ### Controllers & Routes
@@ -273,127 +217,9 @@ Field baru digabung langsung ke migration `create_*` (tidak ada `add_*` terpisah
 
 ## 6. Detail Service Logic
 
-### SalesOrderService.syncItems() — Rekonsiliasi
+### SalesOrderService.syncItems()
 
-```php
-public function syncItems(SalesOrder $salesOrder): array
-{
-    return DB::transaction(function () use ($salesOrder) {
-        $salesOrder->loadMissing('items');
-
-        $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
-            ->where('model_id', $salesOrder->id)
-            ->where('reference_type', DeliveryNote::class)
-            ->pluck('reference_id');
-
-        $invoiceIds = ModelConnection::where('model_type', SalesOrder::class)
-            ->where('model_id', $salesOrder->id)
-            ->where('reference_type', SalesInvoice::class)
-            ->pluck('reference_id');
-
-        $syncLog = [];
-
-        foreach ($salesOrder->items as $soItem) {
-            $invItems = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
-                ->where('sales_order_item_id', $soItem->id)->get();
-
-            // DeliveryNoteItem referenceable → SalesOrderItem
-            $delItems = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
-                ->where('referenceable_type', SalesOrderItem::class)
-                ->where('referenceable_id', $soItem->id)->get();
-
-            if ($invItems->isEmpty() && $delItems->isEmpty()) {
-                continue;
-            }
-
-            // Group: key = "price|tax_id|tax_rate|warehouse_id"
-            $groups = collect();
-
-            foreach ($invItems as $ii) {
-                $key      = "{$ii->price}|{$ii->tax_id}|{$ii->tax_rate}|{$soItem->source_warehouse_id}";
-                $existing = $groups->get($key, [
-                    'qty' => 0, 'price' => $ii->price, 'tax_id' => $ii->tax_id,
-                    'tax_rate' => $ii->tax_rate, 'warehouse_id' => $soItem->source_warehouse_id,
-                    'source_invoice_item_ids' => [], 'source_delivery_item_ids' => [],
-                ]);
-                $existing['qty'] += $ii->quantity;
-                $existing['source_invoice_item_ids'][] = $ii->id;
-                $groups->put($key, $existing);
-            }
-
-            foreach ($delItems as $di) {
-                $wh  = $di->source_warehouse_id ?? $soItem->source_warehouse_id;
-                $key = "{$soItem->price}|{$soItem->tax_id}|{$soItem->tax_rate}|{$wh}";
-                $existing = $groups->get($key, [
-                    'qty' => 0, 'price' => $soItem->price, 'tax_id' => $soItem->tax_id,
-                    'tax_rate' => $soItem->tax_rate, 'warehouse_id' => $wh,
-                    'source_invoice_item_ids' => [], 'source_delivery_item_ids' => [],
-                ]);
-                $existing['qty'] += $di->quantity;
-                $existing['source_delivery_item_ids'][] = $di->id;
-                $groups->put($key, $existing);
-            }
-
-            if ($groups->count() === 1) {
-                $g = $groups->first();
-                $soItem->update([
-                    'price' => $g['price'], 'tax_id' => $g['tax_id'],
-                    'tax_rate' => $g['tax_rate'], 'source_warehouse_id' => $g['warehouse_id'],
-                ]);
-                $syncLog[] = ['action' => 'update', 'so_item_id' => $soItem->id, 'price' => $g['price']];
-            } else {
-                $parentId = $soItem->id;
-                $soItem->delete(); // soft delete
-
-                foreach ($groups as $g) {
-                    $newItem = $soItem->replicate()->fill([
-                        'quantity' => $g['qty'], 'price' => $g['price'],
-                        'tax_id' => $g['tax_id'], 'tax_rate' => $g['tax_rate'],
-                        'source_warehouse_id' => $g['warehouse_id'],
-                        'delivered_quantity' => 0, 'billed_quantity' => 0,
-                        'parent_item_id' => $parentId,
-                    ]);
-                    $newItem->id = (string) Str::ulid();
-                    $newItem->save();
-
-                    $newDelivered = empty($g['source_delivery_item_ids']) ? 0
-                        : DeliveryNoteItem::whereIn('id', $g['source_delivery_item_ids'])->sum('quantity');
-                    $newBilled = empty($g['source_invoice_item_ids']) ? 0
-                        : SalesInvoiceItem::whereIn('id', $g['source_invoice_item_ids'])->sum('quantity');
-                    $newItem->update([
-                        'delivered_quantity' => $newDelivered,
-                        'billed_quantity'    => $newBilled,
-                    ]);
-
-                    $syncLog[] = [
-                        'action' => 'split', 'original_so_item_id' => $parentId,
-                        'new_so_item_id' => $newItem->id, 'price' => $g['price'], 'qty' => $g['qty'],
-                    ];
-                }
-            }
-        }
-
-        // Rekalkulasi total SO
-        $salesOrder->load('items');
-        $basicAmount = $salesOrder->items->sum('basic_amount');
-        $taxAmount   = $salesOrder->items->sum('tax_amount');
-        $salesOrder->update([
-            'amount' => Utils::countAmount($basicAmount, $taxAmount,
-                $salesOrder->discount_on, $salesOrder->discount_amount),
-        ]);
-
-        $this->updateSalesOrderStatus($salesOrder);
-
-        ModelConnection::create([
-            'model_type' => SalesOrder::class, 'model_id' => $salesOrder->id,
-            'reference_type' => 'sync', 'reference_id' => (string) Str::ulid(),
-            'data' => ['type' => 'items_sync', 'timestamp' => now()->toISOString(), 'splits' => $syncLog],
-        ]);
-
-        return $syncLog;
-    });
-}
-```
+Per baris SO: baca faktur dan pengiriman berlaku (`EffectiveLines`), lalu ubah hanya pajak dan `source_warehouse_id` bila semua dokumennya sama (`requirements.md` FR5). Perubahan pajak dihitung ulang lewat `OrderTaxApplier`; status SO diperbarui; audit `items_sync` disimpan.
 
 ### SalesOrderService.markDone() — Validasi + Sync + Finalisasi
 
@@ -460,7 +286,7 @@ public function markDone(SalesOrder $salesOrder): array
 | 3   | `allocated_qty` di SalesInvoiceItem       | **Tidak ditambah** — tidak relevan karena Invoice tak memvaluasi SLE.                                          |
 | 4   | Status SO over-deliver/bill               | Tambah `OVER_DELIVERED` ke `FormStatus` enum; `OVER_BILLED` sudah ada.                                         |
 | 5   | Validasi Mark Done                        | `delivered_quantity === billed_quantity` per item; mismatch → `ValidationException(['mismatches'])`           |
-| 6   | FK InvoiceItem/DeliveryItem setelah sync  | **Tidak diubah** — tetap ke SO item lama (soft-deleted); item baru simpan `parent_item_id`; qty dihitung dari `source_*_item_ids` per group |
+| 6   | FK InvoiceItem/DeliveryItem setelah sync  | Tidak diubah; baris pesanan tidak dipecah |
 | 7   | Migration strategy                        | Gabung `parent_item_id` ke `create_sales_order_items_table` (bukan `add_*`); status baru enum-only            |
 | 8   | Workflow spec                             | design-first (mirror purchase-dual-flow)                                                                       |
 
@@ -469,9 +295,6 @@ public function markDone(SalesOrder $salesOrder): array
 | Risiko | Mitigasi |
 |---|---|
 | Sync race condition | DB transaction + lockForUpdate |
-| **Sync mengubah price/pecah item** — GL sudah final berdasarkan dokumen lama | GL & SLE tetap pakai nilai saat approval; split hanya untuk administrasi SO, tidak retroaktif ke GL/SLE |
-| **Multiple source conflict** | Split items per group [price, tax, warehouse]; setiap group jadi SO item terpisah |
-| **Soft-delete SO item saat split** — item baru perlu tahu asal-usulnya | Item baru menyimpan `parent_item_id` → id item lama; FK di Invoice/Delivery items TIDAK diubah; qty dihitung dari `source_*_item_ids` per group |
-| **Warehouse mismatch** | Delivery dengan `source_warehouse_id` berbeda → group terpisah → split SO item |
-| **Tax/price mismatch** | Invoice dengan tax/price berbeda → group terpisah → split SO item |
+| **Sync mengubah pajak item** | GL tetap memakai nilai saat approval; harga dan qty pesanan tidak diubah |
+| **Sumber berbeda-beda** | Pajak atau gudang tidak diubah |
 | **Tidak sengaja menyentuh SLE/GL existing** | Constraint eksplisit: DeliveryNoteService & SalesInvoiceService `onApproved()` TIDAK diubah; hanya tambah panggilan `updateSalesOrderStatus()` jika perlu |
