@@ -68,7 +68,7 @@ class PurchaseReceiptController extends Controller {
                                         'purchase_order_item'    => $item,
                                         'purchase_order_item_id' => $item->id,
                                         'description'            => $item->description,
-                                        'quantity'               => $item->unreceived_quantity,
+                                        'quantity'               => round((float) $item->unreceived_quantity, 6),
                                         'unit'                   => $item->unit,
                                         'conversion_factor'      => $item->conversion_factor,
                                         'target_warehouse'       => $item->targetWarehouse,

@@ -48,12 +48,13 @@ final class StockReturnApplications {
      *
      * @return Collection<int, object>
      */
-    public function activeFor(Model $return): Collection {
+    public function activeFor(Model $return, bool $lock = false): Collection {
         return DB::table('stock_return_applications')
             ->where('return_type', $return::class)
             ->where('return_id', $return->getKey())
             ->whereNull('reversed_at')
             ->orderBy('id')
+            ->when($lock, static fn ($query) => $query->lockForUpdate())
             ->get()
             ->map(function (object $row): object {
                 $row->layers  = (array) json_decode((string) $row->layers, true);

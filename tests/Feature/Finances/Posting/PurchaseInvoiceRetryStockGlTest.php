@@ -22,6 +22,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Purchase\PurchaseSetting;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Purchase\PurchaseReceiptService;
@@ -106,6 +107,9 @@ class PurchaseInvoiceRetryStockGlTest extends TestCase {
             'stock_queue'       => [],
         ]);
         $stock->updateDetails('increment', 'incomings', $this->po->code, 2);
+
+        // Skenario di berkas ini menerima lebih dari pesanan; toleransi kosong berarti 0.
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 999]);
     }
 
     /**

@@ -28,9 +28,11 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
@@ -211,7 +213,8 @@ class DeliveryNoteService implements SubmitableService {
         $sourceRows = $items
             ->filter(fn (DeliveryNoteItem $item): bool => $item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
             ->reject(fn (DeliveryNoteItem $item): bool => $configured === null && $this->isRentalLine($item))
-            ->groupBy(fn (DeliveryNoteItem $item): string => $item->referenceable::class . '|' . $item->referenceable_id);
+            ->groupBy(fn (DeliveryNoteItem $item): string => $item->referenceable::class . '|' . $item->referenceable_id)
+            ->sortKeys(); // urutan kunci baris sumber tetap
         foreach ($sourceRows as $group) {
             $sourceClass = $group->first()->referenceable::class;
             $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
@@ -290,6 +293,7 @@ class DeliveryNoteService implements SubmitableService {
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
             ->with(['unit'])
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -344,13 +348,13 @@ class DeliveryNoteService implements SubmitableService {
             // menyentuh logic Stock/StockLedgerEntry apapun, di-skip total dari loop lama.
             if ($item->asset_id) {
                 if (! $isFree) {
-                    $item->addDelivered(1);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
 
                 // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
                 if ($returnAgainst && $this->isRentalLine($item)) {
                     $origin = $item->returnAgainstItem()->lockForUpdate()->first();
-                    $origin->update(['returned_quantity' => $origin->returned_quantity + $item->quantityInSourceUnit($origin)]);
+                    DerivedQuantity::add($origin, 'returned_quantity', $item->quantityInSourceUnit($origin));
                 }
 
                 try {
@@ -371,7 +375,7 @@ class DeliveryNoteService implements SubmitableService {
             // InternalOrderItem — baris jasa dari InternalOrder juga harus skip.
             if (($item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
                 && $item->referenceable->referenceable_type === AssetService::class) {
-                $item->addDelivered(1);
+                DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
 
                 continue;
             }
@@ -381,9 +385,9 @@ class DeliveryNoteService implements SubmitableService {
             // sekarang murni ditentukan Item.is_fixed_asset (branch di atas).
             if (! $isFree) {
                 if ($returnAgainst) {
-                    $item->addDelivered(-1);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', -$item->quantityInSourceUnit($item->referenceable));
                 } else {
-                    $item->addDelivered(1);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
             }
 
@@ -395,7 +399,7 @@ class DeliveryNoteService implements SubmitableService {
                 $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
                 $originQuantity    = $item->quantityInSourceUnit($returnAgainstItem);
                 $returnAgainstItem->update([
-                    'returned_quantity' => $returnAgainstItem->returned_quantity + $originQuantity,
+                    'returned_quantity' => DerivedQuantity::normalize($returnAgainstItem->returned_quantity + $originQuantity, (float) $returnAgainstItem->quantity),
                 ]);
             }
 
@@ -420,7 +424,14 @@ class DeliveryNoteService implements SubmitableService {
             if ($returnAgainst) {
                 // Layer yang kembali ke queue hanya porsi yang diretur dari layer baris asal (bukan seluruh layer asal),
                 // dan hanya sebesar kapasitas yang belum dipakai retur aktif lain atas baris asal yang sama.
-                $layers       = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                $layers = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                // Faktur yang menilai barang ini batal sesudah barang keluar: kembali pada harga koreksinya. Jurnal retur
+                // memakai harga layer, jadi porsi HPP ikut terbalik tanpa jurnal koreksi tersendiri.
+                [$layers] = app(PriceCorrections::class)->repriceIssued(
+                    $layers,
+                    (string) $item->source_warehouse_id,
+                    (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $returnAgainst->getKey())->min('id'),
+                );
                 $amountPicked = StockQueue::value($layers);
                 $totalPicked += $amountPicked;
                 $item->update(['valuation_rates' => $layers]);

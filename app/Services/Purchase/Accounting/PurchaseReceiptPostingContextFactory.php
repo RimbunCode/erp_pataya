@@ -23,7 +23,7 @@ final class PurchaseReceiptPostingContextFactory {
     /**
      * @param  array<string, float>  $lineAmounts  nilai GL per baris receipt (id baris => nilai)
      */
-    public function forPosting(PurchaseReceipt $purchaseReceipt, float $totalRatesForGl, bool $isReturn, CarbonInterface $transactionDate, array $lineAmounts = []): PostingContext {
+    public function forPosting(PurchaseReceipt $purchaseReceipt, float $totalRatesForGl, bool $isReturn, CarbonInterface $transactionDate, array $lineAmounts = [], string $purpose = 'default', float $cogs = 0.0): PostingContext {
         $lines = [];
         if ($lineAmounts !== []) {
             $items = $purchaseReceipt->items()->with('item')->whereIn('id', array_keys($lineAmounts))->get();
@@ -49,8 +49,8 @@ final class PurchaseReceiptPostingContextFactory {
             sourceId: (string) $purchaseReceipt->getKey(),
             transactionDate: $transactionDate,
             branchId: ($this->branches ?? app(SourceBranchRegistry::class))->branchIdFor($purchaseReceipt, $transactionDate),
-            amounts: ['total' => $totalRatesForGl],
-            flags: ['is_return' => $isReturn],
+            amounts: ['total' => $totalRatesForGl, 'cogs' => $cogs],
+            flags: ['is_return' => $isReturn, 'purpose' => $purpose],
             lines: $lines,
         );
     }

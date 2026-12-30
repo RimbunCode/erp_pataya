@@ -24,15 +24,19 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
+use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
+use App\Services\Inventory\OrderStockHold;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -355,9 +359,13 @@ class SalesOrderService implements SubmitableService {
         $totalQty       = $salesOrder->items->sum('quantity');
         $totalDelivered = $salesOrder->items->sum('delivered_quantity');
         $totalBilled    = $salesOrder->items->sum('billed_quantity');
+        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
+        if (abs($totalDelivered - $totalQty) < 0.0001) {
+            $totalDelivered = $totalQty;
+        }
 
         $deliverStatus = FormStatus::TO_DELIVER;
-        if ($totalDelivered > 0) {
+        if ($totalDelivered >= 0.0001) {
             if ($totalDelivered > $totalQty) {
                 $deliverStatus = FormStatus::OVER_DELIVERED;
             } elseif ($totalDelivered < $totalQty) {
@@ -405,9 +413,48 @@ class SalesOrderService implements SubmitableService {
         }
     }
 
+    /**
+     * Harga faktur berlaku yang berbeda dari harga pesanan, per satuan baris pesanan. Hanya untuk ditampilkan; harga
+     * pesanan tidak diubah. Faktur bermata uang lain tidak dibandingkan.
+     *
+     * @return array<string, list<float>> id baris pesanan => harga
+     */
+    public function invoicePriceDifferences(SalesOrder $salesOrder): array {
+        // Harga faktur hanya untuk pembaca faktur, dengan aturan daftar faktur (hanya milik sendiri dan cabang).
+        $onlyCreator = FinancePermission::onlyCreator(SalesInvoice::class, 'read');
+        if ($onlyCreator === null) {
+            return [];
+        }
+
+        $invoices = SalesInvoice::query()
+            ->whereIn('id', ModelConnection::where('model_type', SalesOrder::class)
+                ->where('model_id', $salesOrder->id)
+                ->where('reference_type', SalesInvoice::class)
+                ->pluck('reference_id'))
+            ->when($onlyCreator, fn ($query) => $query->where('created_by_id', Auth::id()));
+        SalesInvoice::constrainFinanceBranch($invoices);
+
+        $rows = EffectiveLines::of(
+            SalesInvoiceItem::whereIn('sales_invoice_id', $invoices->pluck('id'))->whereIn('sales_order_item_id', $salesOrder->items->modelKeys()),
+            'salesInvoice',
+        )->groupBy('sales_order_item_id');
+
+        return $salesOrder->items->mapWithKeys(fn (Model $item): array => [
+            $item->id => $rows->get($item->id, collect())
+                ->reject(fn (Model $row): bool => ($row->salesInvoice->currency_code ?? $salesOrder->currency_code) !== $salesOrder->currency_code)
+                ->map(fn (Model $row): float => round((float) $row->price * (float) ($item->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1), 6))
+                ->filter(fn (float $value): bool => abs($value - (float) $item->price) >= 0.0001)
+                ->unique()->values()->all(),
+        ])->filter()->all();
+    }
+
     public function syncItems(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
-            $salesOrder->loadMissing('items', 'items.taxLines');
+            // Header dulu, baru baris: urutan yang sama dengan approve dokumen turunan.
+            DB::table('sales_orders')->where('id', $salesOrder->id)->lockForUpdate()->value('id');
+            // Kunci baris dulu: sisa qty untuk `reservations` dibaca dari baris ini (NFR2).
+            $salesOrder->items()->lockForUpdate()->get();
+            $salesOrder->load('items', 'items.taxLines');
             $changedItemIds = [];
 
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
@@ -423,117 +470,50 @@ class SalesOrderService implements SubmitableService {
             $syncLog = [];
 
             foreach ($salesOrder->items as $soItem) {
-                $invItems = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
-                    ->where('sales_order_item_id', $soItem->id)->with('taxLines')->get();
+                $invItems = EffectiveLines::of(SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
+                    ->where('sales_order_item_id', $soItem->id)->with('taxLines'), 'salesInvoice');
 
-                $delItems = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
+                $delItems = EffectiveLines::of(DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
                     ->where('referenceable_type', SalesOrderItem::class)
-                    ->where('referenceable_id', $soItem->id)->get();
+                    ->where('referenceable_id', $soItem->id), 'deliveryNote');
 
                 if ($invItems->isEmpty() && $delItems->isEmpty()) {
                     continue;
                 }
 
-                $groups = collect();
+                // Qty dan harga pesanan tidak diubah, baris tidak dipecah (keputusan pemilik produk 30 Desember 2026).
+                // Pajak dan gudang mengikuti dokumen hanya bila semua dokumennya sama.
+                $taxSets = $invItems
+                    ->map(fn (Model $row): array => [
+                        'ids'      => array_column(InvoiceItemTaxLines::of($row), 'tax_id'),
+                        'tax_id'   => $row->tax_id,
+                        'tax_rate' => $row->tax_rate,
+                    ])
+                    ->unique(fn (array $set): string => implode(',', $set['ids']) . "|{$set['tax_rate']}");
+                $warehouses = $delItems->map(fn (Model $row) => $row->source_warehouse_id ?? $soItem->source_warehouse_id)->unique();
 
-                // Kunci pengelompokan memakai himpunan terurut `tax_id` (pajak majemuk), bukan `tax_id` tunggal.
-                foreach ($invItems as $ii) {
-                    $taxIds   = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($ii));
-                    $key      = "{$ii->price}|" . implode(',', $taxIds) . "|{$ii->tax_rate}|{$soItem->source_warehouse_id}";
-                    $existing = $groups->get($key, [
-                        'qty'                      => 0,
-                        'price'                    => $ii->price,
-                        'tax_ids'                  => $taxIds,
-                        'tax_id'                   => $ii->tax_id,
-                        'tax_rate'                 => $ii->tax_rate,
-                        'warehouse_id'             => $soItem->source_warehouse_id,
-                        'source_invoice_item_ids'  => [],
-                        'source_delivery_item_ids' => [],
-                    ]);
-                    $existing['qty'] += $ii->quantity;
-                    $existing['source_invoice_item_ids'][] = $ii->id;
-                    $groups->put($key, $existing);
+                $taxSet  = $taxSets->count() === 1 ? $taxSets->first() : null;
+                $changes = $taxSet ? ['tax_id' => $taxSet['tax_id'], 'tax_rate' => $taxSet['tax_rate']] : [];
+                if ($warehouses->count() === 1) {
+                    $changes['source_warehouse_id'] = $warehouses->first();
                 }
-
-                foreach ($delItems as $di) {
-                    $wh       = $di->source_warehouse_id ?? $soItem->source_warehouse_id;
-                    $taxIds   = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($soItem));
-                    $key      = "{$soItem->price}|" . implode(',', $taxIds) . "|{$soItem->tax_rate}|{$wh}";
-                    $existing = $groups->get($key, [
-                        'qty'                      => 0,
-                        'price'                    => $soItem->price,
-                        'tax_ids'                  => $taxIds,
-                        'tax_id'                   => $soItem->tax_id,
-                        'tax_rate'                 => $soItem->tax_rate,
-                        'warehouse_id'             => $wh,
-                        'source_invoice_item_ids'  => [],
-                        'source_delivery_item_ids' => [],
-                    ]);
-                    $existing['qty'] += $di->quantityInSourceUnit($soItem);
-                    $existing['source_delivery_item_ids'][] = $di->id;
-                    $groups->put($key, $existing);
-                }
-
-                if ($groups->isEmpty()) {
+                if ($changes === []) {
                     continue;
                 }
 
-                if ($groups->count() === 1) {
-                    $g         = $groups->first();
-                    $oldTaxIds = array_map(fn (array $line): string => $line['tax_id'], InvoiceItemTaxLines::of($soItem));
-                    $soItem->update([
-                        'price'               => $g['price'],
-                        'tax_id'              => $g['tax_id'],
-                        'tax_rate'            => $g['tax_rate'],
-                        'source_warehouse_id' => $g['warehouse_id'],
-                    ]);
-                    // Item yang harga/pajaknya tidak berubah tidak dihitung ulang (Q-MT-12: dokumen lama tetap pada angka tersimpan).
-                    if ($soItem->wasChanged(['price', 'tax_id', 'tax_rate']) || $oldTaxIds !== $g['tax_ids']) {
+                $oldTaxIds       = array_column(InvoiceItemTaxLines::of($soItem), 'tax_id');
+                $fromWarehouseId = $soItem->source_warehouse_id;
+                $soItem->update($changes);
+                OrderStockHold::move($salesOrder, $soItem, 'reservations', 'source_warehouse_id', $fromWarehouseId, 'delivered_quantity', $delItems, 'reservation_released');
+                if ($taxSet) {
+                    // Item yang pajaknya tidak berubah tidak dihitung ulang (Q-MT-12: dokumen lama tetap pada angka tersimpan).
+                    if ($soItem->wasChanged(['tax_id', 'tax_rate']) || $oldTaxIds !== $taxSet['ids']) {
                         $changedItemIds[] = (string) $soItem->id;
                     }
                     $soItem->refresh();
-                    app(OrderTaxApplier::class)->setItemTaxSet($soItem, $g['tax_ids']);
-                    $syncLog[] = ['action' => 'update', 'so_item_id' => $soItem->id, 'price' => $g['price']];
-                } else {
-                    $parentId = $soItem->id;
-                    $soItem->delete();
-
-                    foreach ($groups as $g) {
-                        $newItem = $soItem->replicate()->fill([
-                            'quantity'            => $g['qty'],
-                            'price'               => $g['price'],
-                            'tax_id'              => $g['tax_id'],
-                            'tax_rate'            => $g['tax_rate'],
-                            'source_warehouse_id' => $g['warehouse_id'],
-                            'delivered_quantity'  => 0,
-                            'billed_quantity'     => 0,
-                            'parent_item_id'      => $parentId,
-                        ]);
-                        $newItem->id = (string) Str::ulid();
-                        $newItem->save();
-                        $newItem->refresh();
-                        app(OrderTaxApplier::class)->setItemTaxSet($newItem, $g['tax_ids']);
-                        $changedItemIds[] = (string) $newItem->id;
-
-                        $newDelivered = empty($g['source_delivery_item_ids']) ? 0
-                            : DeliveryNoteItem::whereIn('id', $g['source_delivery_item_ids'])->get()
-                                ->sum(fn (DeliveryNoteItem $line): float => $line->quantityInSourceUnit($newItem));
-                        $newBilled = empty($g['source_invoice_item_ids']) ? 0
-                            : SalesInvoiceItem::whereIn('id', $g['source_invoice_item_ids'])->sum('quantity');
-                        $newItem->update([
-                            'delivered_quantity' => $newDelivered,
-                            'billed_quantity'    => $newBilled,
-                        ]);
-
-                        $syncLog[] = [
-                            'action'              => 'split',
-                            'original_so_item_id' => $parentId,
-                            'new_so_item_id'      => $newItem->id,
-                            'price'               => $g['price'],
-                            'qty'                 => $g['qty'],
-                        ];
-                    }
+                    app(OrderTaxApplier::class)->setItemTaxSet($soItem, $taxSet['ids']);
                 }
+                $syncLog[] = ['action' => 'update', 'so_item_id' => $soItem->id, ...$changes];
             }
 
             if ($changedItemIds !== []) {
@@ -557,7 +537,7 @@ class SalesOrderService implements SubmitableService {
                 'data'           => [
                     'type'      => 'items_sync',
                     'timestamp' => now()->toISOString(),
-                    'splits'    => $syncLog,
+                    'items'     => $syncLog,
                 ],
             ]);
 
@@ -581,16 +561,16 @@ class SalesOrderService implements SubmitableService {
 
             $mismatches = [];
             foreach ($items as $soItem) {
-                $deliveredQty = DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
+                $deliveredQty = EffectiveLines::of(DeliveryNoteItem::whereIn('delivery_note_id', $deliveryIds)
                     ->where('referenceable_type', SalesOrderItem::class)
-                    ->where('referenceable_id', $soItem->id)
-                    ->sum('quantity');
+                    ->where('referenceable_id', $soItem->id), 'deliveryNote')
+                    ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
 
-                $billedQty = SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
-                    ->where('sales_order_item_id', $soItem->id)
-                    ->sum('quantity');
+                $billedQty = EffectiveLines::of(SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)
+                    ->where('sales_order_item_id', $soItem->id), 'salesInvoice')
+                    ->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
 
-                if ((float) $deliveredQty !== (float) $billedQty) {
+                if (abs($deliveredQty - $billedQty) >= 0.0001) {
                     // sales_order_items TIDAK punya kolom snapshot `item_name` (beda dgn
                     // purchase_order_items->item_name) -- pakai pola $itemLabel spt
                     // SalesOrderService::submit() di atas, bukan $soItem->item?->name yg

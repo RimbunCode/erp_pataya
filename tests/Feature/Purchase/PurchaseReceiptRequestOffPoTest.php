@@ -195,12 +195,20 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
     }
 
     #[Test]
-    public function null_receipt_tolerance_does_not_add_a_source_quantity_limit(): void {
+    public function null_receipt_tolerance_is_treated_as_zero(): void {
         PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => null]);
 
         $validator = $this->validate([$this->normalRow(['quantity' => 11])]);
 
-        $this->assertFalse($validator->fails(), json_encode($validator->errors()->toArray()));
+        $this->assertErrorOn($validator, 'items.0.quantity');
+    }
+
+    #[Test]
+    public function rejects_a_unit_that_belongs_to_another_item(): void {
+        $item = ItemFactory::new()->create();
+        $unit = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $this->itemUnit->unit_id, 'conversion_factor' => 12, 'is_default' => true]);
+
+        $this->assertErrorOn($this->validate([$this->normalRow(['unit' => ['id' => $unit->id]])]), 'items.0.unit.id');
     }
 
     #[Test]

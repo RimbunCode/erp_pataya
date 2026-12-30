@@ -181,8 +181,6 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
      * @return array{0: DeliveryNote, 1: InternalOrder, 2: array<string, mixed>}
      */
     private function draftNoteForSubmit(): array {
-        // SQLite tidak punya `json_overlaps`, dipakai `DeliveryNoteService::submit()`.
-        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
 
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
@@ -305,6 +303,23 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->service->cancel($note->fresh());
         $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function delivered_quantity_is_kept_in_the_source_line_unit(): void {
+        // Pesanan 1 lusin, baris Delivery Note diganti ke 1 pcs: baru 1/12 lusin terkirim.
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 12]], $order->code);
+        $source  = $this->orderItem($order, $fixture, 1);
+        $source->update(['conversion_factor' => 12]);
+
+        [$note] = $this->deliver($order, $fixture, $source, 1);
+
+        $this->assertEqualsWithDelta(1 / 12, (float) $source->fresh()->delivered_quantity, 0.0001);
+        $this->assertEqualsWithDelta(11.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+
+        $this->service->cancel($note->fresh());
+        $this->assertEqualsWithDelta(0.0, (float) $source->fresh()->delivered_quantity, 0.0001);
     }
 
     #[Test]
@@ -539,8 +554,10 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     public function reservation_restore_converts_the_line_unit_to_the_stock_unit(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
-        $source  = $this->orderItem($order, $fixture, 10);
-        $note    = $this->note($order);
+        $source  = $this->orderItem($order, $fixture, 5);
+        // Baris pesanan dan baris kirim bersatuan isi 2: pesanan 10 unit stok, kirim 6.
+        $source->update(['conversion_factor' => 2]);
+        $note = $this->note($order);
         $this->line($note, $fixture, 3, $source, null, 2.0);
         $note = $this->approve($note);
         $this->assertEqualsWithDelta(14.0, (float) ($this->stockOf($fixture)->details['reservations'][$order->code] ?? 0), 0.0001);

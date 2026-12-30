@@ -76,3 +76,9 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Receipt hanya 
 ### Requirement 10: Kompatibilitas
 
 1. Baris normal, retur normal, dan alur ALUR-1/ALUR-2 yang ada SHALL berperilaku identik; test PurchaseReceipt yang ada SHALL tetap lulus.
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- `received_quantity` X untuk baris biasa dan baris pengganti sama-sama dalam satuan baris PO X (sebelumnya baris biasa satuan stok, pengganti satuan PO).

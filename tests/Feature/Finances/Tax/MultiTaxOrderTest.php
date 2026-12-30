@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use ReflectionMethod;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -54,6 +55,7 @@ use Tests\TestCase;
  * pajak potong terpisah, gagal tertutup, sinkronisasi baris dari invoice, backfill berparitas, dan kontrak props/request.
  */
 class MultiTaxOrderTest extends TestCase {
+    use AffiliatesWithMainBranch;
     use RefreshDatabase;
 
     protected function setUp(): void {
@@ -310,6 +312,7 @@ class MultiTaxOrderTest extends TestCase {
         $soItem = $order->items->first();
 
         $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $order->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = SalesInvoiceItem::factory()->create([
             'sales_invoice_id'    => $invoice->id,
             'sales_order_item_id' => $soItem->id,
@@ -339,6 +342,7 @@ class MultiTaxOrderTest extends TestCase {
      */
     private function connectInvoiceTo(SalesOrder $order, SalesOrderItem $soItem, float $price, array $taxes): void {
         $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $order->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = SalesInvoiceItem::factory()->create([
             'sales_invoice_id'    => $invoice->id,
             'sales_order_item_id' => $soItem->id,
@@ -384,14 +388,16 @@ class MultiTaxOrderTest extends TestCase {
         $order->update(['amount' => (float) $order->amount + 56_000]);
         $beforeTotal = (float) $order->fresh()->amount;
 
-        $this->connectInvoiceTo($order, $first, 120_000, [$ppn]);
+        $this->connectInvoiceTo($order, $first, 120_000, [$ppn, $this->luxury()]);
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $changed = SalesOrderItem::query()->with('taxLines')->findOrFail($first->id);
-        $this->assertEqualsWithDelta(132_000, (float) $changed->tax_amount, 0.02, '10 x 120.000 x 11/12 x 12%.');
+        $tax     = 110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $this->assertEqualsWithDelta(100_000, (float) $changed->price, 0.001, 'Harga pesanan tidak ditimpa harga faktur.');
+        $this->assertEqualsWithDelta($tax, (float) $changed->tax_amount, 0.02);
         $this->assertEqualsWithDelta(6_000, (float) SalesOrderItem::query()->findOrFail($second->id)->tax_amount, 0.001, 'Item lain tidak disentuh.');
 
-        $expectedTotal = 1_200_000 + 132_000 + 56_000;
+        $expectedTotal = 1_000_000 + $tax + 56_000;
         $fresh         = $order->fresh();
         $this->assertNotEqualsWithDelta($beforeTotal, (float) $fresh->amount, 1.0);
         $this->assertEqualsWithDelta($expectedTotal, (float) $fresh->amount, 0.02);
@@ -405,7 +411,7 @@ class MultiTaxOrderTest extends TestCase {
 
         DB::table('tax_rule_versions')->where('tax_id', $ppn->getKey())->delete();
         app(TaxRuleResolver::class)->flush();
-        $this->connectInvoiceTo($order, $soItem, 120_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 120_000, [$ppn, $this->luxury()]);
 
         try {
             app(SalesOrderService::class)->syncItems($order->fresh());
@@ -500,12 +506,79 @@ class MultiTaxOrderTest extends TestCase {
     /**
      * @param  list<Tax>  $taxes
      */
+    public function test_syncing_other_prices_keeps_the_sales_order_row_and_ignores_canceled_invoices(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $soItem = $order->items->first();
+        $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
+        $this->connectInvoiceTo($order, $soItem, 80_000, [$this->luxury()]);
+        SalesInvoiceItem::query()->where('price', 80_000)->firstOrFail()->salesInvoice->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $rows = SalesOrderItem::query()->where('sales_order_id', $order->id)->get();
+        $this->assertSame([$soItem->id], $rows->pluck('id')->all());
+        $this->assertSame([100_000.0, 10.0, $ppn->getKey()], [(float) $rows[0]->price, (float) $rows[0]->quantity, $rows[0]->tax_id]);
+    }
+
+    public function test_syncing_leaves_the_tax_when_invoices_differ_and_reports_their_prices(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $soItem = $order->items->first();
+        $this->connectInvoiceTo($order, $soItem, 100_000, [$this->luxury()]);
+        $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
+
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $this->assertSame($ppn->getKey(), $soItem->fresh()->tax_id);
+        $this->assertSame([], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()), 'Tanpa izin baca faktur.');
+
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => false, 'permissions' => ['read' => true]]]]]]);
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
+        $this->assertSame([$soItem->id => [90_000.0]], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
+    }
+
+    public function test_invoice_prices_are_limited_to_own_invoices_for_only_creator_readers(): void {
+        $ppn   = $this->ppn();
+        $order = $this->createSalesOrder([$ppn]);
+        $this->connectInvoiceTo($order, $order->items->first(), 90_000, [$ppn]);
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => true, 'permissions' => ['read' => true]]]]]]);
+        $this->actingAs(User::factory()->create());
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
+
+        $this->assertSame([], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
+    }
+
+    public function test_invoice_prices_are_mapped_per_sales_order_row_with_one_fetch(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $first  = $order->items->first();
+        $second = $order->items()->create($first->only(['item_id', 'item_unit_id', 'source_warehouse_id']) + ['quantity' => 1, 'price' => 50_000, 'tax_id' => $ppn->getKey(), 'tax_rate' => 12]);
+        $this->connectInvoiceTo($order, $first, 90_000, [$ppn]);
+        $this->connectInvoiceTo($order, $second, 60_000, [$ppn]);
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => false, 'permissions' => ['read' => true]]]]]]);
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            $queries += (int) str_contains($query->sql, 'from "sales_invoice_items"');
+        });
+
+        $prices = app(SalesOrderService::class)->invoicePriceDifferences($order->fresh());
+
+        $this->assertEquals([$first->id => [90_000.0], $second->id => [60_000.0]], $prices);
+        $this->assertSame(2, $queries, 'Baris dan retur, berapa pun jumlah baris pesanan.');
+    }
+
     private function connectPurchaseInvoiceTo(PurchaseOrder $order, PurchaseOrderItem $poItem, float $rate, array $taxes): void {
         $invoice = BaseModel::withoutEvents(fn () => PurchaseInvoice::create([
             'code'              => 'PI-MT-' . Str::random(6),
             'date'              => now(),
             'purchase_order_id' => $order->id,
         ]));
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
         $invItem = BaseModel::withoutEvents(fn () => PurchaseInvoiceItem::create([
             'purchase_invoice_id'    => $invoice->id,
             'purchase_order_item_id' => $poItem->id,
@@ -545,12 +618,14 @@ class MultiTaxOrderTest extends TestCase {
         $poItem = $order->items->first();
         $order->paymentSchedules()->create(['invoice_portion' => 40, 'payment_amount' => (float) $order->amount * 0.4, 'due_date' => now()->addMonth(), 'for_internal' => true]);
 
-        $this->connectPurchaseInvoiceTo($order, $poItem, 120_000, [$ppn]);
+        $this->connectPurchaseInvoiceTo($order, $poItem, 120_000, [$ppn, $this->luxury()]);
         app(PurchaseOrderService::class)->syncItems($order->fresh());
 
-        $expected = 1_200_000 + 132_000;
+        $tax      = 110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $expected = 1_000_000 + $tax;
         $fresh    = $order->fresh();
-        $this->assertEqualsWithDelta(132_000, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->tax_amount, 0.02);
+        $this->assertEqualsWithDelta($tax, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->tax_amount, 0.02);
+        $this->assertEqualsWithDelta(100_000, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->rate, 0.001);
         $this->assertEqualsWithDelta($expected, (float) $fresh->amount, 0.02);
         $this->assertEqualsWithDelta($expected * ($fresh->exchange_rate ?? 1), (float) $fresh->amount_base_currency, 0.02);
         $this->assertEqualsWithDelta($expected * 0.4, (float) $fresh->paymentSchedules()->firstOrFail()->payment_amount, 0.02);

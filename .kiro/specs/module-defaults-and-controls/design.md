@@ -121,9 +121,9 @@ Peringatan inline bila referensi default nonaktif/terhapus. Pemetaan desk mengik
 ## Correctness Properties
 
 - **P-D1 Default tidak menimpa:** pada baris yang berasal dari dokumen sumber atau yang sudah berisi nilai, pajak/gudang tidak berubah oleh default.
-- **P-D2 Netral:** dengan seluruh setting toleransi null, batas baru tidak membatasi transaksi; setting `0` menolak kelebihan.
+- **P-D2 Netral:** dengan setting toleransi null, batas baru tidak membatasi transaksi, kecuali penerimaan (null = 0, keputusan pemilik produk 29 Desember 2026); setting `0` menolak kelebihan.
 - **P-D3 Item non-stok:** default gudang tidak pernah mengisi baris item non-stok.
-- **P-D4 Toleransi:** null tidak membatasi; `percent = 0` memberi batas ketat sisa source; `percent > 0` menaikkan batas sesuai persentase.
+- **P-D4 Toleransi:** null tidak membatasi (pemanggil penerimaan mengirim 0 untuk null); `percent = 0` memberi batas ketat sisa source; `percent > 0` menaikkan batas sesuai persentase.
 - **P-D5 Referensi nonaktif:** default yang menunjuk pajak/gudang nonaktif/terhapus tidak mengisi apa pun.
 - **P-D8 Hanya dokumen baru:** `defaults` tidak dikirim pada edit/show dan tidak mengubah dokumen tersimpan.
 
@@ -133,7 +133,7 @@ Peringatan inline bila referensi default nonaktif/terhapus. Pemetaan desk mengik
 |---|---|
 | Toleransi terlampaui | `ValidationException` menyebut sisa dan toleransi |
 | Referensi default tidak valid | Tidak diisi; peringatan di halaman setting |
-| Setting tidak dapat dibaca | Default tak diisi; toleransi dianggap null/unrestricted dan dicatat log |
+| Setting tidak dapat dibaca | Default tak diisi; toleransi dianggap null dan dicatat log (penerimaan: 0) |
 
 ## Testing Strategy
 

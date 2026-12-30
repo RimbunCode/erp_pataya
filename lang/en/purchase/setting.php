@@ -9,7 +9,7 @@ return [
     'default_payment_term_template'  => 'Default Payment Term Template',
     'over_receipt_tolerance_percent' => 'Over-receipt Tolerance',
     'over_billing_tolerance_percent' => 'Over-billing Tolerance',
-    'over_receipt_tolerance_help'    => 'Allows receiving up to this percentage above the remaining quantity on a Purchase Order item.',
+    'over_receipt_tolerance_help'    => 'Allows receiving up to this percentage above the remaining quantity on a Purchase Order item. Empty means 0 (no over-receipt).',
     'over_billing_tolerance_help'    => 'Allows billing up to this percentage above the remaining quantity or value on a source item.',
     'reference_unavailable'          => 'The selected default is no longer active. Choose an active record or clear this setting.',
     'rate_change_action'             => 'Rate Change Between Documents',

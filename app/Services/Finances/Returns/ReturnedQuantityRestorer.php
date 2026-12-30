@@ -196,7 +196,12 @@ final class ReturnedQuantityRestorer {
             ]);
         }
 
-        $this->restoreBilling($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        // Purchase Invoice asal yang sudah dibatalkan telah mengembalikan tagihannya (`restoreInvoiceBilling`, dikurangi
+        // bagian retur ini), jadi tidak ditambahkan lagi.
+        $originStatus = $reverseReceiptRows ? DB::table($return->getTable())->where('id', $originId)->value('status') : null;
+        if (! \in_array(FormStatus::CANCELED->value, (array) json_decode((string) $originStatus, true), true)) {
+            $this->restoreBilling($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
+        }
         $this->recalculateOriginStatus($return, (string) $originId, $itemsTable, $documentKey);
 
         return true;
@@ -259,6 +264,24 @@ final class ReturnedQuantityRestorer {
                 'updated_at'         => $now,
             ]);
         }
+    }
+
+    /**
+     * Jejak tagihan faktur biasa (tanpa hapus catatan lama): juga ditambah oleh Purchase Receipt yang datang sesudah faktur.
+     */
+    public function appendApplication(Model $invoice, string $itemId, string $kind, string $targetId, float $quantity): void {
+        DB::table('return_billing_applications')->insert([
+            'id'                 => (string) Str::ulid(),
+            'return_type'        => $invoice::class,
+            'return_id'          => $invoice->getKey(),
+            'return_item_id'     => $itemId,
+            'target_type'        => $kind,
+            'target_id'          => $targetId,
+            'requested_quantity' => round($quantity, 6),
+            'applied_quantity'   => round($quantity, 6),
+            'created_at'         => now(),
+            'updated_at'         => now(),
+        ]);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
@@ -87,9 +88,20 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             }
 
             $this->validateSourceOrder($validator);
+            $this->validateRowUnits($validator);
             $this->validateOffPoRows($validator);
             $this->validateFixedAssetQuantities($validator);
         });
+    }
+
+    private function validateRowUnits(Validator $validator): void {
+        $rows    = (array) $this->input('items', []);
+        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('item_id', 'id')->all();
+        $poItems = array_change_key_case($poItems);
+        RowUnitRules::validate($validator, array_map(static fn (array $row): array => [
+            $poItems[strtolower((string) ($row['purchase_order_item_id'] ?? ''))] ?? data_get($row, 'item.id'),
+            data_get($row, 'unit.id'),
+        ], $rows));
     }
 
     /**
@@ -105,9 +117,10 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         }
 
         $rows   = (array) $this->input('items', []);
-        $owners = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('purchase_order_id', 'id');
+        $owners = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('purchase_order_id', 'id')->all();
+        $owners = array_change_key_case($owners);
         foreach ($rows as $index => $row) {
-            $owner = $owners->get(strtolower((string) ($row['purchase_order_item_id'] ?? '')));
+            $owner = $owners[strtolower((string) ($row['purchase_order_item_id'] ?? ''))] ?? null;
             if ($owner !== null && strcasecmp($owner, $purchaseOrderId) !== 0) {
                 $validator->errors()->add("items.{$index}.purchase_order_item_id", __('purchase/purchaseReceipt.validation.line_of_other_order'));
             }
@@ -143,8 +156,9 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         $replaced    = PurchaseOrderItem::with('item')->whereIn('id', $replacedIds)->get()->keyBy('id');
         $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
-        $tolerance   = PurchaseSetting::current()->over_receipt_tolerance_percent;
-        $calculator  = app(ToleranceCalculator::class);
+        // Toleransi kosong = tidak boleh lebih dari pesanan.
+        $tolerance  = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;
+        $calculator = app(ToleranceCalculator::class);
 
         $replacedSum     = [];
         $replacedFlagged = [];
@@ -188,7 +202,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                 (float) $replaced[$replacesId]->quantity,
                 (float) $replaced[$replacesId]->received_quantity,
                 $tolerance,
-            ) ?? ((float) $replaced[$replacesId]->quantity - (float) $replaced[$replacesId]->received_quantity);
+            );
             if ($replacedSum[$replacesId] - $remaining > 0.0001) {
                 $replacedFlagged[$replacesId] = true;
                 $validator->errors()->add("items.{$index}.replaced_quantity", __('purchase/purchaseReceipt.validation.replaced_exceeds_remaining', [
@@ -196,10 +210,6 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                     'remaining' => $remaining,
                 ]));
             }
-        }
-
-        if ($tolerance === null) {
-            return;
         }
 
         $unitFactors = ItemUnit::query()

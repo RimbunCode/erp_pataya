@@ -78,41 +78,33 @@ Allokasi ke invoice tertua dulu (FIFO by date).
 ### FR4: Tracking Quantity
 
 PurchaseOrderItem memiliki field yang diupdate otomatis:
-- `received_quantity` → ditambah saat setiap Receipt approve
+- `received_quantity` → ditambah saat setiap Receipt approve, dalam satuan baris PO (29 Desember 2026)
 - `billed_quantity` → ditambah saat setiap Invoice approve
 - `unreceived_quantity` = quantity - received_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
 
-Field computed BOLEH negatif (over-receipt/bill diizinkan).
+Field computed BOLEH negatif (over-bill diizinkan; over-receipt hanya dalam `over_receipt_tolerance_percent`, kosong = 0, diubah 29 Desember 2026).
 Penambahan kumulatif — jika receipt=55 di PO qty=50, received=55.
 
-### FR5: Sync Items dengan Split
+### FR5: Sync Items
 
-Tombol **Sync** di halaman Show PO. Fungsi:
+Tombol **Sync** di halaman Show PO. Sinkron **tidak memecah baris** dan tidak mengubah qty atau harga pesanan (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim):
 
-1. Kumpulkan semua InvoiceItems & ReceiptItems terkait
-2. **Grouping per** `[rate, tax_id, tax_rate, target_warehouse_id]`
-3. Jika hanya 1 group:
-   - Update PO item dengan rate/tax/warehouse dari group
-4. Jika >1 group (perbedaan source):
-   - **Soft-delete** PO item lama
-   - **Create N item baru** sesuai group:
-     - qty = total dari source items di group itu (proporsional per group)
-     - rate/tax/warehouse = dari group
-     - `received_quantity`, `billed_quantity` = sum dari `source_receipt_item_ids` / `source_invoice_item_ids` di group tersebut
-     - **`parent_item_id`** = id PO item lama (untuk audit trail)
-5. **InvoiceItems & ReceiptItems TIDAK diubah** — FK `purchase_order_item_id` tetap reference ke PO item lama (asli)
-6. Hitung ulang total amount PO
+1. Yang dibaca hanya faktur dan penerimaan yang berlaku (lihat "Perbaikan temuan QA e2e")
+2. Baris PO, `received_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
+3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan). Harga faktur hanya diisi bagi pengguna yang berizin baca Purchase Invoice (bila izinnya hanya milik sendiri, hanya faktur buatannya) dan hanya dari faktur yang lolos aturan cabang daftar faktur; selain itu kolomnya menampilkan `-`, sama seperti bila tidak ada selisih
+4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`target_warehouse_id`) mengikuti penerimaan bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `incomings` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru
+5. Total PO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
-**Tujuan `parent_item_id`:** User dapat melihat history — PO item asli (soft-deleted) dan item-item hasil pecahan setelah sync, beserta hubungan parent-child di antara keduanya.
+**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", items: [...]}`
 
-**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", splits: [...]}`
+Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 ### FR6: Mark Done
 
 Tombol **Mark Done** di halaman Show PO. Fungsi:
 
-1. **Validasi**: untuk setiap PO item, `received_quantity == billed_quantity`
+1. **Validasi**: untuk setiap PO item, `received_quantity == billed_quantity` (keduanya dalam satuan baris PO, toleransi 0,0001)
 2. Jika ada mismatch → **toast warning** daftar item yang tidak match:
    ```
    {item_name, received_qty, billed_qty}
@@ -168,11 +160,11 @@ Tambah status untuk PurchaseOrder:
 | AC4 | Receipt approve setelah invoice: SLE+GL Stock/SRNB dibuat dengan rate invoice |
 | AC5 | >1 invoice per PO item: SLE split per rate invoice |
 | AC6 | >1 receipt per PO item: received_quantity akumulasi |
-| AC7 | Sync: item PO dipecah sesuai group [rate, tax, warehouse] |
-| AC8 | Sync: PO item baru menyimpan `parent_item_id` ke item lama; FK di InvoiceItems/ReceiptItems TIDAK berubah |
+| AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
+| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); FK dokumen turunan tidak berubah |
 | AC9 | Mark Done: validasi gagal → toast warning |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
-| AC11 | Over-receipt: status OVER_RECEIVED, tidak ada error |
+| AC11 | Over-receipt hanya dalam toleransi (kosong = 0): status OVER_RECEIVED; di atas toleransi ditolak (diubah 29 Desember 2026, disetujui pemilik produk) |
 | AC12 | Over-bill: status OVER_BILLED, tidak ada error |
 
 ## 5. Constraints
@@ -208,5 +200,64 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
+| 30 | Barang diterima yang melebihi faktur dinilai dengan harga PO bersih sesudah diskon baris (diubah 26 Desember 2026, I-8). `requirements.md` FR2 dan `design.md` berlaku; `tasks.md` butir 11 diubah. Faktur susulan atas kelebihan itu tidak menulis kartu stok atau jurnal stok lagi; selisih harga faktur dan harga PO tetap di akun SRNB. Faktur yang disetujui sesudah barang datang menaikkan `allocated_qty` sebesar porsi atas barang yang sudah datang, sehingga penerimaan berikutnya hanya memakai harga faktur untuk porsi yang belum datang (29 Desember 2026, mengikuti keputusan ini). Kartu stok selalu bersatuan stok: qty faktur dan PO dikali faktor konversinya dan harganya dibagi faktor yang sama (temuan review, 26 Desember 2026). | Tiga dokumen saling bertentangan | catatan QA W10A | Selesai 26 Desember 2026 |
 | I-8 | Kelebihan terima dinilai harga PO bersih (sesudah `discount_amount` baris PO), per satuan stok, sama dengan cara faktur menilai stok. Mempertegas keputusan 30. | Harga kotor membuat stok bernilai lebih tinggi daripada yang akan ditagih | temuan review | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- PUR-1: `received_quantity` baris PO disimpan dalam satuan baris PO, sama dengan `quantity` (2 lusin diterima = 2, bukan 24). Stok, kartu stok, dan `incomings` tetap satuan stok. Status terima memakai toleransi 0,0001. Sinkron PO, Mark Done, dan `received_quantity` Purchase Request mengonversi satuan yang sama. PO lama bersatuan bukan dasar masih menyimpan angka satuan stok.
+- W11B-3: Purchase Invoice hanya menilai kartu stok milik baris receipt dari PO Item yang ditagih (`receipt_item_id` pada snapshot antrean), bukan semua baris dengan barang yang sama.
+- PUR-21: penerimaan susulan hanya dinilai dari faktur yang tidak dibatalkan dan bukan retur. Bila tidak ada faktur seperti itu, penerimaan mengikuti ALUR-1 walau `billed_quantity` masih lebih dari 0.
+- PUR-22: retur Purchase Receipt hanya menjurnal nilai layer yang sudah dibukukan (`is_valuated`). Retur sebelum ditagih tidak berjurnal. Faktur sesudahnya tidak menilai kuantitas yang sudah diretur; selisihnya tetap di akun SRNB sampai ada retur faktur.
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Disetujui pemilik produk.
+
+1. `billed_quantity` baris PO disimpan dalam satuan baris PO, sama dengan qty terima. Alasan: status dan sisa tagih membandingkannya dengan `quantity`. Cek toleransi (simpan dan approve) membandingkan dalam satuan yang sama. Data lama tidak dimigrasikan.
+2. Pembatalan Purchase Invoice mengembalikan kartu stok yang dinilainya ke harga penerimaan (`is_valuated` false), jadi sisa stoknya kembali ke harga itu; barang yang sudah keluar tidak diubah saat faktur dibatalkan (bila pengeluarannya kemudian dibatalkan atau diretur, lihat keputusan 30 Desember 2026 butir 5). Berlaku untuk penerimaan yang mendahului faktur. Jejaknya di `stock_return_applications`; faktur yang disetujui sebelum 29 Desember 2026 tidak dibalik. Penerimaan yang datang sesudah faktur: lihat butir 4.
+3. Retur Purchase Receipt atas stok yang layer asalnya sudah habis dibiarkan seperti sekarang (dinilai harga PO dan dijurnal).
+4. Penerimaan yang datang sesudah faktur (ALUR-2): pembatalan faktur menilai ulang sisa stok penerimaan itu dari harga faktur ke harga pesanan (neto diskon baris, mata uang dasar). Barang yang sudah keluar tidak diubah saat faktur dibatalkan (lihat keputusan 30 Desember 2026 butir 5). Barang pengganti dan barang bebas tidak punya harga pesanan, jadi tidak diubah.
+5. Koreksi nilai dijurnal otomatis lewat Posting Engine (aturan Purchase Receipt), akun peran `stock`, `cost_of_goods_sold`, dan `stock_received_but_not_billed`, bersumber penerimaannya, `posting_key` berakhiran `price_correction:{id faktur}`, bertanggal hari pembatalan; periode tertutup menolak pembatalan. Selisih harga atas barang yang sudah terpakai/terjual masuk HPP, tidak tertinggal di persediaan atau SRNB; barang yang diretur ke pemasok atau dipindah gudang tidak dihitung terpakai.
+   - ALUR-2: stok sebesar selisih sisa, HPP sebesar selisih barang terpakai, lawan SRNB. Nilai ulang dicatat sebagai baris kartu stok baru tanpa kuantitas.
+   - ALUR-1: porsi yang sudah keluar tetap kartu stok bernilai harga faktur (baris dipecah); stok didebit lagi sebesar itu karena void jurnal faktur menghapus debitnya, SRNB dikredit pada harga pesanan, selisih ke HPP. Barang bebas dan barang pengganti tidak dikoreksi HPP-nya (tidak punya harga pesanan sendiri). Porsi yang tersisa kembali belum dinilai dan dinilai faktur pengganti.
+
+Pola ERP yang diikuti: SAP MR8M (pembalikan hanya menyentuh stok sebesar yang masih tersedia; nilai barang yang sudah keluar tidak masuk persediaan) dan ERPNext (nilai ulang lewat entri baru). Barang yang sudah keluar tetap di HPP selama dokumen pengeluarannya berlaku. Berbeda dari pola itu: jurnal faktur yang dibatalkan tetap di-void, bukan dibalik (D-13), dan kartu stok ALUR-1 diubah di tempat.
+
+6. Pembatalan Purchase Invoice (bukan retur) mengembalikan `billed_quantity` baris PO dan baris receipt sebanyak yang dicatat saat approve (`return_billing_applications`, termasuk yang ditambah penerimaan susulan untuk item bebas), dikurangi bagian yang sudah dibalik retur aktif. Faktur yang disetujui sebelum 29 Desember 2026 tidak punya jejak.
+7. Retur dan transfer yang sudah ada saat faktur menilai stok tidak dihitung lagi saat faktur itu dibatalkan.
+8. `received`/`billed`/`delivered`/`returned_quantity` ditulis dengan 6 desimal dan dirapatkan ke 0 atau `quantity` bila selisihnya di bawah 0,0001.
+9. `items.*.unit.id` pada Purchase Invoice, Purchase Receipt, dan Delivery Note harus satuan milik barang barisnya.
+
+Batasan yang diterima (keputusan pemilik produk 29 Desember 2026, disetujui pemilik produk): PO lama bersatuan bukan dasar masih menyimpan qty terima dalam satuan stok dan tidak dimigrasikan, karena data produksi belum ada.
+
+Batasan lain: bila harga faktur pengganti berbeda dari harga pesanan, selisihnya tertinggal di SRNB; barang yang dipindah gudang tetap pada harga faktur; taksiran ALUR-1 memakai harga PO kotor, sehingga selisih HPP memuat diskon baris faktur.
+
+Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, bukan keputusan pemilik produk baru):
+
+10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
+11. Sinkron dan Mark Done PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
+12. Penilaian dan pembatalan faktur menghitung semua entri antrean milik kartu stok itu di semua gudang, termasuk yang terpisah atau pindah gudang karena retur Delivery Note (30 Desember 2026, perbaikan bug). Stok sisa di gudang lain dinilai ulang dan tidak dihitung terpakai. Transfer gudang tidak membawa layer itu (butir 5).
+13. Saldo kartu stok (`balance_stock_value`) ikut bergeser pada setiap putaran batal faktur lalu faktur pengganti (30 Desember 2026, perbaikan bug). Batas yang diketahui: snapshot yang memuat entri belum dinilai dan sudah dinilai sekaligus untuk satu kartu stok (mis. pengeluaran atas barang belum dinilai yang dibatalkan sesudah faktur) tidak dijamin; antrean dan jurnal tidak terpengaruh.
+
+Batas butir 10: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO.
+
+### Keputusan pemilik produk 30 Desember 2026
+
+Disetujui pemilik produk, alasan: pola ERP lazim.
+
+1. Sinkron PO dan SO tidak memecah baris pesanan. Qty dan harga pesanan tetap; qty terima, kirim, dan tagih tetap di baris itu. Selisih harga hanya ditampilkan.
+2. Harga pesanan juga tidak ditimpa bila hanya ada satu harga faktur yang berbeda.
+3. Sinkron tetap mengubah pajak dan gudang pesanan bila semua dokumennya sama (FR5 langkah 4).
+4. Sinkron SO tetap memindahkan reservasi walau stok bebas gudang tujuan tidak cukup. Sengaja berbeda dari cek stok saat pengajuan SO (spek `sales-dual-flow` FR5 langkah 4).
+5. Pembatalan Delivery Note atau Stock Entry keluar (`item_issue`, `item_consumption`), dan retur Delivery Note (juga pembatalan retur itu), ikut membalik porsi koreksi HPP (`price_correction`) miliknya, sehingga urutan batal (faktur dulu atau pengeluaran dulu) tidak mengubah HPP dan nilai kartu stok. Retur hanya membalik porsi qty yang diretur. Berlaku hanya bila faktur yang menilai barang itu sudah dibatalkan sesudah barangnya keluar.
+   - Layer yang kembali memakai harga hasil koreksi (harga pesanan), bukan harga faktur yang batal.
+   - Jurnal: stok dikredit dan HPP didebit sebesar (harga faktur - harga pesanan) x qty yang kembali; SRNB tidak berubah. Bersumber penerimaannya, `posting_key` berakhiran `price_correction:{id faktur}:{id dokumen keluar}`, bertanggal hari pembatalan; periode tertutup menolak pembatalan. Kartu stok mendapat baris nilai ulang tanpa kuantitas.
+   - `item_transfer` tidak termasuk: barang yang dipindah tidak pernah dihitung terpakai.
+   - ALUR-1, faktur dibatalkan lebih dulu: unit yang kembali tercatat bernilai harga pesanan (lawan SRNB), bukan belum dinilai, karena faktur pengganti bisa sudah disetujui. Bila pengeluaran dibatalkan lebih dulu, unit itu kembali belum dinilai. HPP sama pada kedua urutan.
+   - Retur tidak membuat jurnal `price_correction` atau baris nilai ulang: layer kembali pada harga pesanan, dan jurnal retur memakai harga layer itu. Pembatalan retur membalik jurnal itu.
+   - Retur yang dibuat sebelum faktur dibatalkan memakai harga faktur; pembatalan faktur memperlakukannya sebagai sisa stok (ALUR-2: dinilai ulang ke harga pesanan; ALUR-1: kembali belum dinilai).
+   - Membatalkan retur seperti itu sesudah faktur dibatalkan tetap bisa: unitnya keluar lagi dengan koreksi `price_correction:{id faktur}:{id retur}` (ALUR-2: stok lawan HPP sebesar selisih; ALUR-1: porsi itu pindah dari kartu stok belum dinilai ke kartu stok harga faktur, SRNB pada harga pesanan). Hasilnya sama dengan membatalkan retur lebih dulu.
+   - Pengecualian (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk): membatalkan retur tetap ditolak untuk (a) barang bebas dan barang pengganti ALUR-1, karena tidak punya harga pesanan, dan (b) unit yang sudah dinilai faktur pengganti; batalkan faktur pengganti lebih dulu.

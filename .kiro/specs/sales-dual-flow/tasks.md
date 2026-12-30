@@ -71,3 +71,5 @@
 - [x] 56. Unit test: markDone success (delivered==billed) → status COMPLETED
 - [x] 57. Unit test: markDone mismatch → ValidationException + detail mismatches
 - [x] 58. Unit test regresi: pastikan DeliveryNoteService & SalesInvoiceService onApproved output SLE/GL identik dengan sebelum fitur (tidak berubah)
+
+> 30 Desember 2026 (keputusan pemilik produk): butir pengelompokan dan pecah baris pada Sync di atas tidak berlaku lagi; sinkron tidak memecah baris (`requirements.md` FR5).

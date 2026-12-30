@@ -8,11 +8,14 @@ use App\Models\Asset\AssetService;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Stock;
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Database\Eloquent\Model;
@@ -135,16 +138,19 @@ final class DeliveryNoteCancellation {
         $this->lockSources($items);
         $stocks      = $this->lockStocks($items);
         $reservation = $this->shouldRestoreReservation($header);
+        $prices      = app(PriceCorrections::class);
+        $corrections = [];
+        $issuedRowId = (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $deliveryNote->getKey())->min('id');
 
         foreach ($items as $item) {
             if ($item->asset_id) {
                 // Penjualan aset: `sold_quantity` dibalik `reverseAssetSales`; baris sewa sudah ditolak `assertNoAssetEffects`.
-                $this->adjustSource($item, -$this->quantityInOrderUnit($item));
+                $this->adjustSource($item, -$item->quantityInSourceUnit($item->referenceable));
 
                 continue;
             }
 
-            $source = $this->adjustSource($item, -$this->quantityInOrderUnit($item));
+            $source = $this->adjustSource($item, -$item->quantityInSourceUnit($item->referenceable));
             if (! $this->movesStock($item)) {
                 continue;
             }
@@ -155,10 +161,12 @@ final class DeliveryNoteCancellation {
                 continue;
             }
 
-            $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+            $quantity            = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+            [$layers, $repriced] = $prices->repriceIssued(array_values((array) ($item->valuation_rates ?? [])), $stock->warehouse_id, $issuedRowId);
+            $corrections         = [...$corrections, ...$repriced];
             $stock->fill([
                 'quantity'    => $stock->quantity + $quantity,
-                'stock_queue' => StockQueue::restore((array) ($stock->stock_queue ?? []), array_values((array) ($item->valuation_rates ?? [])), (float) ($stock->rented_quantity ?? 0)),
+                'stock_queue' => StockQueue::restore((array) ($stock->stock_queue ?? []), $layers, (float) ($stock->rented_quantity ?? 0)),
             ]);
             $restore = 0.0;
             if ($reservation && $source !== null) {
@@ -174,6 +182,8 @@ final class DeliveryNoteCancellation {
                 $stock->save();
             }
         }
+
+        $prices->reverseIssued($corrections, (string) $deliveryNote->getKey());
     }
 
     /**
@@ -192,8 +202,11 @@ final class DeliveryNoteCancellation {
         $byLine      = $items->keyBy('id');
 
         // Pemeriksaan dulu di memori (stok dan layer retur masih ada), baru penulisan.
-        $state  = [];
-        $errors = [];
+        $state       = [];
+        $errors      = [];
+        $prices      = app(PriceCorrections::class);
+        $corrections = [];
+        $returnRowId = (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $deliveryNote->getKey())->min('id');
         foreach ($applications as $application) {
             if ($application->stock_id === null) {
                 continue;
@@ -212,6 +225,9 @@ final class DeliveryNoteCancellation {
 
                 return $layer;
             }, $application->layers);
+            // Faktur yang menilai layer ini batal sesudah retur disetujui: antrean kini memegang harga koreksinya.
+            [$layers, $repriced] = $prices->repriceIssued($layers, $stock->warehouse_id, $returnRowId, asQueued: true);
+            $corrections         = [...$corrections, ...$repriced];
 
             // Hanya layer asal yang sama (SLE dan baris receipt, tanpa melihat rate/penanda nilai) yang dihitung ada.
             $identity  = static fn (array $layer): string => ($layer['sle_id'] ?? '') . '|' . ($layer['receipt_item_id'] ?? '');
@@ -251,7 +267,7 @@ final class DeliveryNoteCancellation {
         foreach ($applications as $application) {
             if ($application->origin_item_id !== null && (float) $application->origin_quantity > 0) {
                 $origin = DeliveryNoteItem::query()->whereKey($application->origin_item_id)->lockForUpdate()->first();
-                $origin?->update(['returned_quantity' => max(0.0, round((float) $origin->returned_quantity - (float) $application->origin_quantity, 6))]);
+                $origin?->update(['returned_quantity' => DerivedQuantity::normalize((float) $origin->returned_quantity - (float) $application->origin_quantity, (float) $origin->quantity)]);
             }
 
             $line = $byLine->get($application->return_item_id);
@@ -260,6 +276,7 @@ final class DeliveryNoteCancellation {
             }
         }
 
+        $prices->reissue($corrections, (string) $deliveryNote->getKey());
         $this->applications->markReversed($deliveryNote);
     }
 
@@ -308,17 +325,9 @@ final class DeliveryNoteCancellation {
         }
 
         $source = $item->referenceable::query()->whereKey($item->referenceable_id)->lockForUpdate()->first();
-        if ($source !== null) {
-            $delivered = max(0.0, round((float) $source->delivered_quantity + $delta, 6));
-            // Sisa pembulatan konversi satuan.
-            $source->update(['delivered_quantity' => abs($delivered - (float) $source->quantity) < 0.0001 ? (float) $source->quantity : ($delivered < 0.0001 ? 0.0 : $delivered)]);
-        }
+        $source?->update(['delivered_quantity' => DerivedQuantity::normalize((float) $source->delivered_quantity + $delta, (float) $source->quantity)]);
 
         return $source;
-    }
-
-    private function quantityInOrderUnit(DeliveryNoteItem $item): float {
-        return filled($item->referenceable_id) && $item->referenceable ? $item->quantityInSourceUnit($item->referenceable) : (float) $item->quantity;
     }
 
     /**

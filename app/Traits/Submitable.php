@@ -395,6 +395,8 @@ trait Submitable {
                                 'billed_quantity',
                                 'returned_quantity',
                                 'processed_at',
+                                // Porsi faktur yang sudah terpakai penerimaan (Purchase Invoice): revisi mulai dari nol.
+                                'allocated_qty',
                                 $foreignKey,
                             ]);
                             $newItem->$foreignKey = $newData->id;

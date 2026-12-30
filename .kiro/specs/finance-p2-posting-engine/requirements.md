@@ -291,3 +291,14 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 21 | Posting Profile ditolak saat aktivasi bila akun penerimaan barang belum ditagih (2214) salah pemetaan: akun itu dipakai peran selain `stock_received_but_not_billed` dan `expense`, atau peran `stock_received_but_not_billed` menunjuk akun berjenis lain (mis. bank). Akun tanpa jenis tetap diterima untuk peran itu. | Kesalahannya baru terlihat sesudah jurnal terbentuk | W5C-C4 | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- STK-3: nilai jurnal Stock Entry keluar (issue, consumption, transfer) dihitung dari layer FIFO yang diambil saat disetujui. `basic_rate`, `additional_cost`, dan `valuation_rate` baris ditulis ulang saat itu; angka di draf hanya taksiran.
+- W10A-1 / STK-5: transfer dengan gudang asal = gudang tujuan ditolak saat simpan, submit, dan approve. Asal dan tujuan memakai satu baris stok yang sama di memori, jadi transfer berantai dalam satu dokumen tidak menambah stok.
+
+### Koreksi harga saat Purchase Invoice dibatalkan (29 Desember 2026)
+
+Disetujui pemilik produk. Aturan Purchase Receipt juga membentuk jurnal koreksi (`purpose` `price_correction:{id faktur}`): `stock` dan `cost_of_goods_sold` lawan `stock_received_but_not_billed`, sisi mengikuti tanda, bukan varian retur. Rincian di spek `purchase-dual-flow`.

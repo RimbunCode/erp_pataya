@@ -389,4 +389,31 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         $this->expectException(ValidationException::class);
         (new DeliveryNoteService)->onApproved($dn->fresh());
     }
+
+    #[Test]
+    public function request_compares_the_tolerance_in_the_source_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => 0]);
+        // Pesanan 1 lusin, baris Delivery Note dalam pcs.
+        $variant = $this->makeItemVariantWithStock();
+        $ioItem  = $this->plainInternalOrderItem(1, 0, $variant);
+        $ioItem->update(['conversion_factor' => 12]);
+        $pcs = ItemUnit::where('item_units.item_id', $variant->item_id)->firstOrFail();
+        $row = fn (float $quantity): array => [...$this->row(InternalOrderItem::class, $ioItem->id, $quantity), 'unit' => ['id' => $pcs->id]];
+
+        $this->assertArrayNotHasKey('items.0.quantity', $this->validate([$row(12)])->errors()->toArray());
+        $this->assertArrayHasKey('items.0.quantity', $this->validate([$row(13)])->errors()->toArray());
+    }
+
+    #[Test]
+    public function request_rejects_a_unit_that_belongs_to_another_item(): void {
+        $source = $this->plainInternalOrderItem(10);
+        $item   = Item::factory()->create();
+        $pcs    = Unit::create(['code' => 'PCS-' . fake()->unique()->numerify('####'), 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $unit   = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $pcs->id, 'conversion_factor' => 12, 'is_default' => true]);
+
+        $validator = $this->validate([[...$this->row(InternalOrderItem::class, $source->id, 1), 'unit' => ['id' => $unit->id]]]);
+        $validator->passes();
+
+        $this->assertArrayHasKey('items.0.unit.id', $validator->errors()->toArray());
+    }
 }

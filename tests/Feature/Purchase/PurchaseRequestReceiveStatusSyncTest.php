@@ -101,4 +101,14 @@ class PurchaseRequestReceiveStatusSyncTest extends TestCase {
         $this->assertTrue($purchaseRequest->append_status->contains(FormStatus::ORDERED->value));
         $this->assertFalse($purchaseRequest->append_status->contains(FormStatus::COMPLETED->value));
     }
+
+    public function test_received_quantity_is_converted_to_the_purchase_request_unit(): void {
+        $prItem = $this->makePurchaseRequestItem(quantity: 24.0);
+        $poItem = $this->makePurchaseOrderItem($prItem, quantity: 2.0, receivedQuantity: 2.0);
+        $poItem->update(['conversion_factor' => 12]);
+
+        app(PurchaseRequestService::class)->updatePurchaseRequestReceiveStatus($poItem->purchaseOrder);
+
+        $this->assertEquals(24.0, $prItem->fresh()->received_quantity);
+    }
 }
