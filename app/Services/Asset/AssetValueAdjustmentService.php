@@ -86,24 +86,16 @@ class AssetValueAdjustmentService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        // Draft bisa berumur lama atau diajukan ulang sesudah ditolak: selisih dihitung dari nilai buku saat ini.
-        $model->update(['current_asset_value' => Asset::withoutGlobalScope('branch')->findOrFail($model->asset_id)->bookValue()]);
-        $this->assertAccounts($model);
+        return DB::transaction(function () use ($model) {
+            $model->lockDraftForSubmit();
+            // Draft bisa berumur lama atau diajukan ulang sesudah ditolak: selisih dihitung dari nilai buku saat ini.
+            $model->update(['current_asset_value' => Asset::withoutGlobalScope('branch')->findOrFail($model->asset_id)->bookValue()]);
+            $this->assertAccounts($model);
+            $model->update(['code' => FormatingSeries::generate(AssetValueAdjustment::class, $model)]);
 
-        DB::beginTransaction();
-
-        try {
-            $model->update([
-                'code' => FormatingSeries::generate(AssetValueAdjustment::class, $model),
-            ]);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $model->checkApproval(['asset_state' => SubmittedAssetState::capture([$model->asset_id], true)]);
+            // Harus terakhir: `checkApproval` melakukan commit sendiri.
+            return $model->checkApproval(['asset_state' => SubmittedAssetState::capture([$model->asset_id], true)]);
+        });
     }
 
     /**
@@ -178,7 +170,7 @@ class AssetValueAdjustmentService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        $model->update(['status' => [FormStatus::DRAFT]]);
+        $model->update(['status' => [FormStatus::REJECTED]]);
 
         return $model;
     }

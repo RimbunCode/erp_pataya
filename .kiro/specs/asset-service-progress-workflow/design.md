@@ -20,7 +20,7 @@ stateDiagram-v2
     draft --> need_approval: submit()<br/>[ada ApprovalScheme]
     draft --> need_confirmation: submit()<br/>[tanpa scheme]
     need_approval --> need_confirmation: approval disetujui
-    need_approval --> draft: ditolak (onRejected)
+    need_approval --> rejected: ditolak (onRejected), perbaikan lewat amend
 
     need_confirmation --> waiting_parts: Option Create PR/PO<br/>PR/PO berhasil dibuat
     need_confirmation --> Working: Option Hold /<br/>Option "Mulai pekerjaan"
@@ -139,7 +139,7 @@ protected $casts = [
 /**
  * Requirement 8 AC6: satu-satunya definisi "AssetService sudah lewat
  * tahap approval" — dipakai ulang di 5 titik consumer FormStatus::APPROVED
- * literal (lihat §9). Status APAPUN selain draft/need_approval/canceled
+ * literal (lihat §9). Status APAPUN selain draft/need_approval/rejected/canceled
  * dianggap sudah lewat approval (need_confirmation, on_hold, waiting_parts,
  * in_progress, resolved, waiting, completed).
  */
@@ -498,7 +498,7 @@ protected function enforcePermission(string $method) {
 **`Form.jsx` — beda pola dari `Show.jsx`**: `data` di `Form.jsx` berasal dari `useFormPage()` (draft/local form state via `FormPage`), BUKAN langsung prop `show()` — `has_passed_approval` tidak otomatis tersedia di `data` kecuali diteruskan lewat `defaultData`. Dua opsi: (a) pastikan `defaultData` yang dikirim `FormPage`/`Show.jsx` MENYERTAKAN `has_passed_approval` dari payload `show()` (butuh cross-check `FormPage.jsx` meneruskan field ini apa adanya — kemungkinan besar YA karena `defaultData` biasanya spread dari props), atau (b) definisikan helper FE kecil yang mirror logic backend:
 ```js
 // resources/js/Pages/Asset/Services/statusUtils.js (BARU)
-const PRE_APPROVAL_STATUSES = ["draft", "need_approval", "canceled"];
+const PRE_APPROVAL_STATUSES = ["draft", "need_approval", "rejected", "canceled"];
 export function hasPassedApproval(status) {
   return !(status ?? []).some((s) => PRE_APPROVAL_STATUSES.includes(s));
 }
@@ -653,7 +653,7 @@ _For any_ kumpulan `AssetServiceActivity` milik satu `AssetService`, SETELAH ope
 **Validates: Requirement 9 AC1, AC4**
 
 **Property 2 — `hasPassedApproval()` konsisten 5 consumer**
-_For any_ `AssetService` dengan `status` tertentu, hasil `AssetService::hasPassedApproval()` (backend) SHALL sama dengan hasil helper FE `hasPassedApproval()` (§9) untuk `status` array yang sama — kedua sisi HARUS dijaga pakai daftar 3 status (`draft`/`need_approval`/`canceled`) yang identik.
+_For any_ `AssetService` dengan `status` tertentu, hasil `AssetService::hasPassedApproval()` (backend) SHALL sama dengan hasil helper FE `hasPassedApproval()` (§9) untuk `status` array yang sama — kedua sisi HARUS dijaga pakai daftar status (`draft`/`need_approval`/`rejected`/`canceled`) yang identik.
 
 **Validates: Requirement 8 AC1-6**
 
@@ -677,7 +677,7 @@ _For any_ pemanggilan `markWaitingPartsForConsumedItems()`, AssetService yang st
 | Scenario | Behavior |
 |---|---|
 | `startWork()` dipanggil tapi stok nihil (race — tombol sempat tampil, stok habis sebelum klik diproses) | `LogicException` (`asset/service.no_stock_available`), transaksi rollback, tidak ada activity/status berubah |
-| `storeActivity`/`updateActivity` dipanggil saat `AssetService.status` masih `draft`/`need_approval`/`canceled` | `hasPassedApproval()` `false` → `LogicException` (`asset/service.activity_requires_approval`, pesan TIDAK berubah) — sama seperti guard existing, cuma implementasi internalnya beda |
+| `storeActivity`/`updateActivity` dipanggil saat `AssetService.status` masih `draft`/`need_approval`/`rejected`/`canceled` | `hasPassedApproval()` `false` → `LogicException` (`asset/service.activity_requires_approval`, pesan TIDAK berubah) — sama seperti guard existing, cuma implementasi internalnya beda |
 | `AssetServiceActivity` lama (`status = NULL`, tidak ter-backfill) dibaca `booted()` `saved()` (mis. hasil `touch()`/update field lain tanpa ganti status) | Sync SKIP (guard `if ($activity->status === null) return;`) — AssetService.status TIDAK berubah jadi `null` |
 | `complete()` dipanggil manual (API/tinker) tanpa activity `COMPLETED` sebagai activity terakhir | `LogicException` (`asset/service.checklist_not_complete`, message existing tidak berubah) — `isFullyChecked()` `false` |
 | User buka dialog Tambah Aktivitas biasa saat BELUM ada activity sama sekali (skenario harusnya mustahil pasca `startWork()`, tapi data lama/edge case) | `lastActivityStatus` `null` → `status` prefill `null` → validasi `required` `Rule::in` MENOLAK submit kosong — user WAJIB pilih status manual di skenario ini |
@@ -700,12 +700,12 @@ _For any_ pemanggilan `markWaitingPartsForConsumedItems()`, AssetService yang st
 
 ## Testing Strategy
 
-- **Unit**: `AssetService::hasPassedApproval()` — semua kombinasi status (draft/need_approval/canceled → false; sisanya → true).
+- **Unit**: `AssetService::hasPassedApproval()` — semua kombinasi status (draft/need_approval/rejected/canceled → false; sisanya → true).
 - **Unit**: `AssetService::isFullyChecked()` — `status` mengandung `COMPLETED` → true; status lain → false.
 - **Unit**: `AssetServiceActivity::booted()` `saved()`, kasus INTI backdate (Property 1) — buat activity A (`action_date`=hari ini, status=`in_progress`), lalu activity B (`action_date`=KEMARIN, status=`waiting`, disimpan SETELAH A) → assert `AssetService.status` TETAP `[in_progress]` (activity A, `action_date` terbesar, BUKAN activity B yang barusan disimpan). Lalu edit activity A ubah `action_date` jadi BESOK → assert `AssetService.status` masih ikut A (tetap terbesar). Tie-break: 2 activity `action_date` PERSIS sama → assert yang menang `id` terbesar.
 - **Feature**: `AssetServiceService::startWork()` — stok ada (1 item cukup) → sukses, `start_date` terisi, 1 activity baru `IN_PROGRESS`, `AssetService.status = [IN_PROGRESS]`. Stok nihil semua item → `LogicException`, tidak ada perubahan (assert DB unchanged).
 - **Feature**: `AssetServiceService::markWaitingPartsForConsumedItems()` — AssetService `NEED_CONFIRMATION` → jadi `WAITING_PARTS`. AssetService SUDAH `IN_PROGRESS` (Property 5) → TIDAK berubah.
-- **Feature**: `storeActivity`/`updateActivity` ditolak saat `status` masih `draft`/`need_approval`/`canceled`, DITERIMA saat `need_confirmation`/`on_hold`/`waiting_parts`/`in_progress`/dst (regression utk 5 titik Requirement 8 — termasuk test `SalesOrderRequest`/`InternalOrderRequest` existing TETAP hijau pasca refactor `hasPassedApproval()`).
+- **Feature**: `storeActivity`/`updateActivity` ditolak saat `status` masih `draft`/`need_approval`/`rejected`/`canceled`, DITERIMA saat `need_confirmation`/`on_hold`/`waiting_parts`/`in_progress`/dst (regression utk 5 titik Requirement 8 — termasuk test `SalesOrderRequest`/`InternalOrderRequest` existing TETAP hijau pasca refactor `hasPassedApproval()`).
 - **Feature**: `AssetServiceActivityRequest` — `action_date` SEBELUM activity pertama → `ValidationException` (AC8). Activity `status=completed` dengan `action_date` <= activity terbesar yang sudah ada → `ValidationException` (AC10); `action_date` SETELAH → lolos.
 - **Feature**: `storeActivity` ditolak (AC9) WHEN `AssetService.status` sudah `COMPLETED` — assert activity TIDAK dibuat, count activities tidak bertambah.
 - **Feature**: `complete()` — ditolak kalau `isFullyChecked()` false; sukses kalau activity `COMPLETED` ada, assert `completion_date` SAMA DENGAN `action_date` activity `COMPLETED` tersebut (BUKAN `now()` saat `complete()` dipanggil — test dgn `action_date` di-backdate dari waktu request, assert `completion_date` ikut `action_date`, bukan waktu request).

@@ -18,7 +18,6 @@ use App\Models\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 class AssetMovementService implements SubmitableService {
     public function create(array $data): Model {
@@ -102,22 +101,14 @@ class AssetMovementService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        $this->validateItems($model);
+        return DB::transaction(function () use ($model) {
+            $model->lockDraftForSubmit();
+            $this->validateItems($model);
+            $model->update(['code' => FormatingSeries::generate(AssetMovement::class, $model)]);
 
-        DB::beginTransaction();
-
-        try {
-            $model->update([
-                'code' => FormatingSeries::generate(AssetMovement::class, $model),
-            ]);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $model->checkApproval(['asset_state' => SubmittedAssetState::capture($model->items->pluck('asset_id'))]);
+            // Harus terakhir: `checkApproval` melakukan commit sendiri.
+            return $model->checkApproval(['asset_state' => SubmittedAssetState::capture($model->items->pluck('asset_id'))]);
+        });
     }
 
     /**
@@ -191,7 +182,7 @@ class AssetMovementService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        $model->update(['status' => [FormStatus::DRAFT]]);
+        $model->update(['status' => [FormStatus::REJECTED]]);
 
         return $model;
     }
@@ -240,7 +231,7 @@ class AssetMovementService implements SubmitableService {
         $purpose = $model->purpose;
 
         if ($model->items->pluck('asset_id')->duplicates()->isNotEmpty()) {
-            throw new LogicException(__('asset/movement.duplicate_asset'));
+            throw ValidationException::withMessages(['items' => __('asset/movement.duplicate_asset')]);
         }
 
         foreach ($model->items as $item) {
@@ -248,29 +239,29 @@ class AssetMovementService implements SubmitableService {
             $asset = Asset::find($item->asset_id);
 
             if (! $asset || ! in_array(FormStatus::ACTIVE, $asset->status ?? [], true)) {
-                throw new LogicException(__('asset/movement.asset_must_be_active', ['code' => $asset?->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.asset_must_be_active', ['code' => $asset?->code])]);
             }
 
             if (in_array($purpose, [AssetMovementPurpose::TRANSFER, AssetMovementPurpose::TRANSFER_AND_ISSUE], true)) {
                 if (! $item->source_location_id || ! $item->target_location_id) {
-                    throw new LogicException(__('asset/movement.transfer_requires_both_locations'));
+                    throw ValidationException::withMessages(['items' => __('asset/movement.transfer_requires_both_locations')]);
                 }
             }
 
             if ($item->source_location_id && $item->source_location_id === $item->target_location_id) {
-                throw new LogicException(__('asset/movement.same_source_and_target', ['code' => $asset->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.same_source_and_target', ['code' => $asset->code])]);
             }
 
             if ($purpose === AssetMovementPurpose::ISSUE && ! $item->target_location_id) {
-                throw new LogicException(__('asset/movement.issue_requires_target_location'));
+                throw ValidationException::withMessages(['items' => __('asset/movement.issue_requires_target_location')]);
             }
 
             if ($purpose === AssetMovementPurpose::RECEIPT && ! $item->source_location_id) {
-                throw new LogicException(__('asset/movement.receipt_requires_source_location'));
+                throw ValidationException::withMessages(['items' => __('asset/movement.receipt_requires_source_location')]);
             }
 
             if ($item->source_location_id && $item->source_location_id !== $asset->asset_location_id) {
-                throw new LogicException(__('asset/movement.source_location_mismatch', ['code' => $asset->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.source_location_mismatch', ['code' => $asset->code])]);
             }
         }
     }

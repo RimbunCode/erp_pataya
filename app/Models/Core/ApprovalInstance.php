@@ -22,7 +22,6 @@ class ApprovalInstance extends Model {
         'status'  => FormStatusCast::class,
         'options' => Json::class,
     ];
-    protected $hidden = ['open_marker'];
     // protected $appends = ['signed_url'];
 
     // protected function getSignedUrlAttribute() {
@@ -39,8 +38,6 @@ class ApprovalInstance extends Model {
             'show'   => true,
             'order'  => 0,
         ],
-        // Kolom virtual penjaga unique, bukan data.
-        'open_marker' => ['ignore' => true],
     ];
 
     public static function templateLink() {
@@ -104,22 +101,15 @@ class ApprovalInstance extends Model {
             return null;
         }
         $schemeSteps = $scheme->steps()->with('approvers')->get();
-        $attributes  = [
+        $instance    = static::firstOrCreate([
             'approval_scheme_id' => $scheme->id,
             'document_type'      => $model,
             'document_id'        => $data->id,
             'trigger_on'         => $triggerOn,
-        ];
-        // Dua pengajuan bersamaan dicegah unique `open_marker` (satu instance belum ditolak per dokumen), tanpa kunci.
-        $instance = static::where($attributes)->latest('id')->first();
-        // Ditolak = selesai: pengajuan berikutnya memakai instance baru (keputusan pemilik produk 30 Desember 2026).
-        if (! $instance || $instance->status === FormStatus::REJECTED) {
-            $instance = static::create([
-                ...$attributes,
-                'options' => $options,
-                'status'  => $schemeSteps->count() > 0 ? FormStatus::PENDING : FormStatus::APPROVED,
-            ]);
-        }
+        ], [
+            'options' => $options,
+            'status'  => $schemeSteps->count() > 0 ? FormStatus::PENDING : FormStatus::APPROVED,
+        ]);
 
         if ($instance->wasRecentlyCreated) {
             $instanceSteps = [];

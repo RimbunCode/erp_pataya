@@ -164,6 +164,20 @@ trait Submitable {
         });
     }
 
+    /**
+     * Kunci baris dokumen lalu tolak bila bukan draft lagi: submit ganda, atau submit atas dokumen yang sudah diajukan,
+     * tidak boleh menulis ulang isinya. Panggil di dalam transaksi; model dimuat ulang dari baris terkunci.
+     *
+     * @throws ValidationException
+     */
+    public function lockDraftForSubmit(): void {
+        $current = static::query()->withoutGlobalScope('branch')->whereKey($this->getKey())->lockForUpdate()->first();
+        if (! $current || ! \in_array(FormStatus::DRAFT, (array) $current->status, true)) {
+            throw ValidationException::withMessages(['status' => __('core/errors.submit_not_draft')]);
+        }
+        $this->refresh();
+    }
+
     public function createdBy() {
         return $this->belongsTo(User::class, 'created_by_id');
     }
@@ -172,9 +186,8 @@ trait Submitable {
         return $this->belongsTo(Branch::class);
     }
 
-    /** Instance terbaru: ajukan ulang sesudah ditolak membuat instance baru, yang lama tetap sebagai riwayat. */
     public function approvalable() {
-        return $this->morphOne(ApprovalInstance::class, 'document', 'document_type', 'document_id')->latestOfMany();
+        return $this->morphOne(ApprovalInstance::class, 'document', 'document_type', 'document_id');
     }
 
     protected function getCanCancelAttribute(): bool {

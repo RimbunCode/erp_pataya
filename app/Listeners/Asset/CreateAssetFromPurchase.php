@@ -110,6 +110,8 @@ class CreateAssetFromPurchase implements ShouldQueue {
         if ($invoiceItem->purchase_receipt_item_id) {
             return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
                 ->where('purchase_receipt_item_id', $invoiceItem->purchase_receipt_item_id)
+                // Yang terbaru: revisi (amend) mendahului dokumen asalnya yang ditolak.
+                ->latest()->orderByDesc('id')
                 ->first();
         }
 

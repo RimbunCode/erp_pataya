@@ -9,6 +9,7 @@ use App\Http\Requests\Core\ApprovalDecisionRequest;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Model;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\Approval\ApprovalAccessService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
@@ -177,7 +178,7 @@ class ApprovalInstanceController extends Controller {
             ]);
             $approval->save();
 
-            $document     = $approval->document;
+            $document     = $this->documentOf($approval);
             $serviceClass = $document::$service ?? null;
             $result       = null;
 
@@ -217,6 +218,17 @@ class ApprovalInstanceController extends Controller {
      */
     private function asInertiaResponse(mixed $result): mixed {
         return $result instanceof SymfonyResponse ? $result : back();
+    }
+
+    /**
+     * Dokumen tanpa scope cabang: cabangnya sudah diperiksa di `decision()`, dan pengguna cabang utama boleh memutuskan
+     * dokumen cabang yang tidak masuk daftarnya. Dipasang sebagai relasi supaya listener melihat dokumen yang sama.
+     */
+    private function documentOf(ApprovalInstance $approval): Model {
+        $document = $approval->document()->withoutGlobalScope('branch')->firstOrFail();
+        $approval->setRelation('document', $document);
+
+        return $document;
     }
 
     private function recordApproverChildDecision(ApprovalInstanceStep $step, FormStatus $status): void {
@@ -287,7 +299,7 @@ class ApprovalInstanceController extends Controller {
             ]);
             $approval->save();
 
-            $document     = $approval->document;
+            $document     = $this->documentOf($approval);
             $serviceClass = $document::$service ?? null;
             $result       = null;
 
@@ -324,6 +336,10 @@ class ApprovalInstanceController extends Controller {
         // terakhir, dari kolom tersimpan sebelum langkah mana pun berubah.
         $instance = $approvalInstanceStep->approvalInstance;
         app(FinanceBranchAccess::class)->assertApprovalDocumentAccessible($instance?->document_type, $instance?->document_id);
+        // Aturan Cabang butir 3, semua jenis dokumen: 404 seragam kecuali cabang aktif sama atau pengguna cabang utama.
+        if ($instance && class_exists($instance->document_type)) {
+            BranchAccess::assertDocumentsAccessible($request->user(), $instance->document_type, [$instance->document_id]);
+        }
 
         if (! $approvalInstanceStep->canBeDecidedBy($request->user())) {
             // Bukan kandidat sama sekali: tolak. Kandidat yang mengklik ulang / membuka halaman

@@ -175,12 +175,12 @@ Membangun domain `Asset` baru: model `AssetCategory` (flat), `AssetLocation` (tr
 
   - [x] 10.3 Implementasi `onApproved()` dan `onRejected()`
     - `onApproved()`: set status Active jika `available_for_use_date <= now()`, else tetap Submitted
-    - `onRejected()`: kembalikan status ke Draft
+    - `onRejected()`: status Rejected, perbaikan lewat amend (diubah 30 Desember 2026, pemilik produk; semula kembali ke Draft)
     - _Requirements: 8.4_
 
   - [x] 10.4 Write integration test for approval flow (Submit-Approval Cycle)
     - **Submit-Approval Cycle: onApproved()/onRejected() mengubah status Asset dengan benar**
-    - Implemented: `AssetApprovalFlowTest.php` — test `onApproved()` set Active jika `available_for_use_date` sudah lewat, tetap Submitted jika belum, `onRejected()` kembali ke Draft.
+    - Implemented: `AssetApprovalFlowTest.php` — test `onApproved()` set Active jika `available_for_use_date` sudah lewat, tetap Submitted jika belum, `onRejected()` menjadi Rejected (sejak 30 Desember 2026).
     - **GAP DIKETAHUI**: test ini panggil `onApproved()`/`onRejected()` langsung (unit-level), BELUM menguji full siklus `submit() → checkApproval() → ApprovalInstance dibuat → approve via ApprovalService → onApproved() terpanggil otomatis` (integration-level). Deskripsi task asli minta yang kedua — dicentang selesai untuk cakupan yang ADA, gap integration penuh dicatat sebagai technical debt, bukan diabaikan.
     - **Validates: Requirements 8.3, 8.4 (parsial — lihat gap di atas)**
 

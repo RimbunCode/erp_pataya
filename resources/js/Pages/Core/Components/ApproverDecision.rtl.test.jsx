@@ -327,20 +327,10 @@ describe("ApproverDecision", () => {
     expect(useFormReturn.reset).toHaveBeenCalled();
   });
 
-  it("menampilkan toast galat saat server menolak approve dengan galat validasi (peran akun belum ter-resolve)", async () => {
+  it("tidak menoast galat validasi sendiri: toast Inertia global sudah menampilkannya", async () => {
     const options = await submitAndGetOptions();
 
-    act(() => {
-      options.onError({
-        status: [
-          "Dokumen tidak dapat disetujui: peran stock belum ter-resolve.",
-        ],
-      });
-    });
-
-    expect(toastMock.error).toHaveBeenCalledWith(
-      "Dokumen tidak dapat disetujui: peran stock belum ter-resolve.",
-    );
+    expect(options.onError).toBeUndefined();
   });
 
   it("klik cancel menutup dialog tanpa memanggil post", async () => {

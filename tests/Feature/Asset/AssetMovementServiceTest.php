@@ -16,7 +16,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -39,7 +38,7 @@ class AssetMovementServiceTest extends TestCase {
             'target_location_id' => AssetLocation::factory()->create()->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetMovementService)->submit($movement->fresh(['items']));
     }
 
@@ -54,7 +53,7 @@ class AssetMovementServiceTest extends TestCase {
             'target_location_id' => AssetLocation::factory()->create()->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetMovementService)->submit($movement->fresh(['items']));
     }
 
@@ -69,7 +68,7 @@ class AssetMovementServiceTest extends TestCase {
             'target_location_id' => null,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetMovementService)->submit($movement->fresh(['items']));
     }
 
@@ -83,7 +82,7 @@ class AssetMovementServiceTest extends TestCase {
             'target_location_id' => null,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetMovementService)->submit($movement->fresh(['items']));
     }
 
@@ -97,7 +96,7 @@ class AssetMovementServiceTest extends TestCase {
             'source_location_id' => null,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetMovementService)->submit($movement->fresh(['items']));
     }
 
@@ -218,7 +217,7 @@ class AssetMovementServiceTest extends TestCase {
             try {
                 (new AssetMovementService)->submit($movement->fresh(['items']));
                 $this->fail("Harus ditolak: {$message}.");
-            } catch (LogicException $exception) {
+            } catch (ValidationException $exception) {
                 $this->assertSame(__("asset/movement.{$message}", ['code' => $asset->fresh()->code]), $exception->getMessage());
             }
         }

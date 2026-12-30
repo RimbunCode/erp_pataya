@@ -133,7 +133,7 @@ class AssetServiceService implements SubmitableService {
     private function assertStillDraft(AssetService $model): void {
         $current = AssetService::withoutGlobalScope('branch')->whereKey($model->getKey())->lockForUpdate()->first();
         if (! $current || ! \in_array(FormStatus::DRAFT, (array) $current->status, true)) {
-            throw new LogicException(__('core/errors.submit_not_draft'));
+            throw ValidationException::withMessages(['status' => __('core/errors.submit_not_draft')]);
         }
     }
 
@@ -144,23 +144,17 @@ class AssetServiceService implements SubmitableService {
             $this->assertAssetInDocumentBranch($model, $asset);
             $this->validateAssetNotTerminal($asset);
 
-            DB::beginTransaction();
-
-            try {
+            return DB::transaction(function () use ($model) {
                 $this->assetOf($model)->lockForUpdate()->first();
                 $this->assertStillDraft($model);
                 $model->update([
                     'code' => FormatingSeries::generate(AssetService::class, $model),
                 ]);
                 $this->attachMaintenanceTaskConnection($model);
-                DB::commit();
-            } catch (\Throwable $e) {
-                DB::rollBack();
 
-                throw $e;
-            }
-
-            return $model->checkApproval();
+                // Harus terakhir: `checkApproval` melakukan commit sendiri.
+                return $model->checkApproval();
+            });
         }
 
         // type=maintenance_task: bypass checkApproval() sepenuhnya (Requirement 4.6)
@@ -288,7 +282,7 @@ class AssetServiceService implements SubmitableService {
 
     /** Servis yang berjalan: sudah mengubah status Asset lewat `onApproved()` dan belum selesai atau dibatalkan. */
     private function holdsAsset(AssetService $service): bool {
-        $idle = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::CANCELED, FormStatus::COMPLETED];
+        $idle = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED, FormStatus::COMPLETED];
 
         return ! array_any((array) $service->status, fn ($status) => \in_array($status, $idle, true));
     }
@@ -308,7 +302,12 @@ class AssetServiceService implements SubmitableService {
                 if (array_intersect(array_column($asset->status ?? [], 'value'), array_column(self::TERMINAL_ASSET_STATUSES, 'value')) !== []) {
                     throw ValidationException::withMessages(['status' => __('asset/service.asset_status_terminal')]);
                 }
-                $asset->setOutOfOrder();
+                try {
+                    $asset->setOutOfOrder();
+                } catch (LogicException $e) {
+                    // Aset belum/bukan siap pakai: galat untuk pengguna, bukan 500.
+                    throw ValidationException::withMessages(['status' => $e->getMessage()]);
+                }
             } elseif (! array_intersect([FormStatus::IN_MAINTENANCE->value, FormStatus::OUT_OF_ORDER->value], array_column($asset->status ?? [], 'value'))) {
                 // Satu aset boleh punya beberapa servis berjalan: tugas perawatan tidak mengubah status aset yang sudah
                 // dirawat atau sedang diperbaiki. Selesainya perbaikan mengembalikan `in_maintenance`.
@@ -332,7 +331,7 @@ class AssetServiceService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        $model->update(['status' => [FormStatus::DRAFT]]);
+        $model->update(['status' => [FormStatus::REJECTED]]);
 
         return $model;
     }
@@ -557,6 +556,7 @@ class AssetServiceService implements SubmitableService {
                 ->whereNull('completion_date')
                 ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
                 ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
+                ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
                 ->lockForUpdate()
                 ->exists();
 
@@ -639,7 +639,7 @@ class AssetServiceService implements SubmitableService {
         $terminal     = array_map(fn (FormStatus $s) => $s->value, self::TERMINAL_ASSET_STATUSES);
 
         if (array_intersect($statusValues, $terminal) !== []) {
-            throw new LogicException(__('asset/service.asset_status_terminal'));
+            throw ValidationException::withMessages(['status' => __('asset/service.asset_status_terminal')]);
         }
     }
 }

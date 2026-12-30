@@ -49,9 +49,8 @@ class SubmittedAssetState {
      * @throws ValidationException
      */
     public static function assertUnchanged(Model $document, iterable $assetIds, bool $withBookValue = false): void {
-        // Kueri baru, bukan relasi yang mungkin sudah termuat. Instance `rejected` berarti pengajuan ini tanpa instance.
-        $instance  = $document->approvalable()->first();
-        $submitted = $instance?->status === FormStatus::REJECTED ? null : data_get($instance?->options, 'options.asset_state');
+        // Kueri baru, bukan relasi yang mungkin sudah termuat.
+        $submitted = data_get($document->approvalable()->first()?->options, 'options.asset_state');
         if ($submitted === null) {
             return;
         }

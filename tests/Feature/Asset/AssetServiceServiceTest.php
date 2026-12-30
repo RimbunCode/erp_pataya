@@ -47,7 +47,7 @@ class AssetServiceServiceTest extends TestCase {
             'asset_id' => $asset->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetServiceService)->submit($service);
     }
 
@@ -90,7 +90,7 @@ class AssetServiceServiceTest extends TestCase {
             'asset_id' => $asset->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
 
         (new AssetServiceService)->submit($service);
     }
@@ -306,11 +306,15 @@ class AssetServiceServiceTest extends TestCase {
         $drafted = $make([FormStatus::ACTIVE]);
         $manual  = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $drafted->id]);
         $due     = $make([FormStatus::ACTIVE]);
+        // Perbaikan yang ditolak bukan servis terbuka.
+        $rejected = $make([FormStatus::ACTIVE]);
+        AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => null, 'asset_maintenance_task_id' => $rejected->id, 'status' => [FormStatus::REJECTED]]);
 
         $this->artisan('assets:activate-maintenance')->assertSuccessful();
 
         $this->assertSame([FormStatus::NEED_CONFIRMATION], $due->services()->sole()->status);
         $this->assertSame([FormStatus::DRAFT], $manual->fresh()->status);
+        $this->assertSame(2, $rejected->services()->count());
         $this->assertSame(1, $drafted->services()->count());
         foreach ([$scrapped, $sold, $notDue, $deleted, $unplanned] as $skipped) {
             $this->assertSame(0, AssetService::where('asset_maintenance_task_id', $skipped->id)->count());

@@ -81,8 +81,9 @@ Migrasi ini menggantikan pola tersebut dengan resolusi eksplisit lewat property 
 
 ## Keputusan pemilik produk 30 Desember 2026
 
-Disetujui pemilik produk. Alasan: pola ERP lazim (riwayat persetujuan tidak ditimpa).
+Disetujui pemilik produk. Alasan: pola ERP lazim (pengajuan ulang lewat amend; nomor tetap dengan nomor versi).
 
-1. Mengajukan ulang dokumen yang ditolak membuat instance persetujuan **baru**; instance lama beserta langkahnya tetap tersimpan sebagai riwayat. Berlaku untuk semua dokumen yang bisa diajukan.
-2. Relasi `approvalable` sebuah dokumen selalu menunjuk instance **terbaru**. Satu dokumen boleh punya banyak instance (unique `document_type` + `document_id` dilepas).
+1. Dokumen yang ditolak berstatus `rejected` dan tidak diajukan ulang, termasuk dokumen aset (Asset, Asset Movement, Asset Value Adjustment, Asset Service). Perbaikan lewat amend: draft baru bernomor `kode-N` dengan instance persetujuannya sendiri; dokumen lama tetap `rejected`.
+2. Submit dokumen aset mengunci dokumen dan hanya menerima status draft.
 3. Keputusan manual mengeksekusi Service dokumen: properti `$service` pada model wajib publik (Requirement 4).
+4. Keputusan persetujuan mengikuti Aturan Cabang butir 3: cabang aktif wajib sama dengan cabang dokumen (404 seragam); pengguna cabang utama boleh memutuskan dokumen cabang lain.

@@ -135,6 +135,12 @@ class AssetRequest extends FormRequest {
      */
     private function validatePurchaseLinkConsistency(Validator $validator): void {
         $currentAssetId = $this->route('asset')?->id;
+        // Revisi (amend) membawa tautan pembelian dokumen asalnya yang ditolak; keduanya satu aset yang sama.
+        $rootId = $this->route('asset')?->amended_from_id;
+        $others = fn ($query) => $query
+            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+            ->when($rootId, fn ($q) => $q->where('id', '!=', $rootId)
+                ->where(fn ($w) => $w->whereNull('amended_from_id')->orWhere('amended_from_id', '!=', $rootId)));
 
         $receiptItem = $this->filled('purchase_receipt_item_id')
             ? PurchaseReceiptItem::with('item.item')->find($this->input('purchase_receipt_item_id'))
@@ -143,13 +149,11 @@ class AssetRequest extends FormRequest {
             ? PurchaseInvoiceItem::with('item.item')->find($this->input('purchase_invoice_item_id'))
             : null;
 
-        if ($receiptItem && Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id)
-            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+        if ($receiptItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id))
             ->exists()) {
             $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_already_converted'));
         }
-        if ($invoiceItem && Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id)
-            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+        if ($invoiceItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id))
             ->exists()) {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));
         }

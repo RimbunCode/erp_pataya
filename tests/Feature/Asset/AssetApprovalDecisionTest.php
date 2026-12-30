@@ -24,7 +24,6 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -33,11 +32,17 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use App\Models\Inventory\Item;
+use App\Services\Asset\AssetValueAdjustmentService;
+use App\Services\Core\BranchScopeCache;
+use Illuminate\Validation\ValidationException;
+use Tests\Support\AffiliatesWithMainBranch;
+use App\Models\Asset\AssetServiceConsumedItem;
 use Tests\TestCase;
 
 /** Keputusan persetujuan manual harus mengeksekusi dokumen aset (approve) atau mengembalikannya ke draft (reject). */
 class AssetApprovalDecisionTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $approver;
 
@@ -45,6 +50,8 @@ class AssetApprovalDecisionTest extends TestCase {
         parent::setUp();
         Event::fake([ApprovalDecided::class, AssetValueAdjustmentApproved::class]);
         $this->approver = User::factory()->create();
+        $main           = $this->affiliateWithMainBranch($this->approver);
+        session(['currentBranch' => $main->id]);
     }
 
     #[Test]
@@ -81,7 +88,7 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->decideTwice($movement, $decision);
 
         $approved = $decision === 'approve';
-        $this->assertStatus($approved ? [FormStatus::SUBMITTED] : [FormStatus::DRAFT], $movement);
+        $this->assertStatus($approved ? [FormStatus::SUBMITTED] : [FormStatus::REJECTED], $movement);
         $this->assertSame($approved ? $target : $source, $asset->refresh()->asset_location_id);
         $this->assertSame($approved ? 1 : 0, (int) data_get($movement->items()->first()->applied_state, 'sequence', 0));
     }
@@ -95,7 +102,7 @@ class AssetApprovalDecisionTest extends TestCase {
 
         $this->decideTwice($asset, $decision);
 
-        $this->assertStatus($decision === 'approve' ? [FormStatus::ACTIVE] : [FormStatus::DRAFT], $asset);
+        $this->assertStatus($decision === 'approve' ? [FormStatus::ACTIVE] : [FormStatus::REJECTED], $asset);
     }
 
     #[Test]
@@ -107,7 +114,7 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->decideTwice($service, $decision);
 
         $approved = $decision === 'approve';
-        $this->assertStatus($approved ? [FormStatus::NEED_CONFIRMATION] : [FormStatus::DRAFT], $service);
+        $this->assertStatus($approved ? [FormStatus::NEED_CONFIRMATION] : [FormStatus::REJECTED], $service);
         $this->assertSame($approved, \in_array(FormStatus::OUT_OF_ORDER, $asset->refresh()->status, true));
     }
 
@@ -134,39 +141,152 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->decideTwice($adjustment, $decision);
 
         $approved = $decision === 'approve';
-        $this->assertStatus($approved ? [FormStatus::SUBMITTED] : [FormStatus::DRAFT], $adjustment);
+        $this->assertStatus($approved ? [FormStatus::SUBMITTED] : [FormStatus::REJECTED], $adjustment);
         Event::assertDispatchedTimes(AssetValueAdjustmentApproved::class, $approved ? 1 : 0);
         $this->assertSame($approved ? 1 : 0, DB::table('gl_posting_statuses')->where('referenceable_id', $adjustment->id)->count());
     }
 
     #[Test]
-    public function resubmitting_a_rejected_document_opens_a_new_instance_and_keeps_the_history(): void {
-        [$movement, $asset, $target] = $this->draftMovement();
-        $this->scheme($movement);
+    #[DataProvider('assetDocuments')]
+    public function a_rejected_document_is_revised_by_amend_and_cannot_be_submitted_again(string $type): void {
+        [$document, $asset] = $this->draft($type);
+        $this->scheme($document);
+        $before = $asset->fresh()->only(['status', 'asset_location_id', 'custodian_id', 'gross_purchase_amount']);
+        $this->decide($this->submit($document), 'reject')->assertRedirect();
+        $this->assertStatus([FormStatus::REJECTED], $document);
 
-        $first = $this->submit($movement);
-        $this->decide($first, 'reject')->assertRedirect();
-        $this->assertStatus([FormStatus::DRAFT], $movement);
-
-        $second = $this->submit($movement);
-        $this->assertNotSame($first->approval_instance_id, $second->approval_instance_id);
-        $this->assertStatus([FormStatus::NEED_APPROVAL], $movement);
-        $this->assertSame($second->approval_instance_id, $movement->fresh()->approvalable->id);
-        $this->assertSame(
-            ['rejected', 'pending'],
-            ApprovalInstance::where('document_id', $movement->id)->orderBy('id')->get()->map(fn ($instance) => $instance->status->value)->all(),
-        );
-
-        // Hanya satu instance yang belum ditolak per dokumen, dijaga database.
         try {
-            ApprovalInstance::findOrFail($second->approval_instance_id)->replicate(['open_marker'])->save();
-            $this->fail('Instance kedua yang belum ditolak seharusnya ditolak database.');
-        } catch (UniqueConstraintViolationException) {
+            app($document::$service)->submit($document->fresh());
+            $this->fail('Dokumen ditolak tidak boleh diajukan lagi.');
+        } catch (ValidationException $e) {
+            $this->assertSame(__('core/errors.submit_not_draft'), $e->validator->errors()->first());
         }
 
-        $this->decide($second, 'approve')->assertRedirect();
+        $code    = $document->fresh()->code;
+        $rows    = $type === 'movement' ? $document->items()->count() : 0;
+        $consumed = $type === 'repair' ? AssetServiceConsumedItem::factory()->create(['asset_service_id' => $document->id]) : null;
+
+        // Lewat route amend sungguhan.
+        $class = $document::class;
+        $flags = [['model' => $class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true, 'write' => true, 'create' => true, 'amend' => true]]];
+        $route = \Illuminate\Support\Str::camel(class_basename($class));
+        $this->actingAs($this->approver)
+            ->withSession(['currentBranch' => session('currentBranch'), 'permissions' => [$class => [0 => $flags]]])
+            ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
+            ->put(route(\Illuminate\Support\Str::plural($route) . '.amend', $document->id))
+            ->assertRedirect();
+        $revised = $class::withoutGlobalScope('branch')->where('amended_from_id', $document->id)->firstOrFail();
+        if ($consumed) {
+            $copy = $revised->consumedItems()->firstOrFail();
+            $this->assertSame([$consumed->item_id, (float) $consumed->quantity], [$copy->item_id, (float) $copy->quantity]);
+        }
+
+        $this->assertStatus([FormStatus::DRAFT], $revised);
+        $this->assertSame("{$code}-1", $revised->code);
+        $this->assertSame($document->id, $revised->amended_from_id);
+        $this->assertNull($revised->submitted_at);
+        $this->assertStatus([FormStatus::REJECTED], $document);
+        // Pada dokumen Asset, asetnya adalah dokumennya sendiri.
+        if ($type !== 'asset') {
+            $this->assertEquals($before, $asset->fresh()->only(array_keys($before)), 'tolak dan amend tidak mengubah aset');
+        }
+        if ($type === 'movement') {
+            $this->assertSame($rows, $revised->items()->count());
+            $this->assertSame($rows, $document->items()->count());
+            $this->assertNull($revised->items()->first()->applied_state);
+        }
+
+        // Revisinya berjalan normal: diajukan (instance sendiri) dan disetujui.
+        $this->decide($this->submit($revised), 'approve')->assertRedirect();
+        $this->assertSame("{$code}-1", $revised->refresh()->code, 'nomor tetap, hanya bertambah nomor versi');
+        $this->assertNotContains(FormStatus::NEED_APPROVAL, $revised->refresh()->status);
+        $this->assertNotContains(FormStatus::DRAFT, $revised->status);
+    }
+
+    public static function assetDocuments(): array {
+        return ['movement' => ['movement'], 'penyesuaian nilai' => ['adjustment'], 'perbaikan' => ['repair'], 'aset' => ['asset']];
+    }
+
+    /** @return array{Model, Asset} */
+    private function draft(string $type): array {
+        if ($type === 'movement') {
+            [$movement, $asset] = $this->draftMovement();
+
+            return [$movement, $asset];
+        }
+        $branch = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $asset  = Asset::factory()->create([
+            'status'                => $type === 'asset' ? [FormStatus::DRAFT] : [FormStatus::ACTIVE],
+            'asset_location_id'     => AssetLocation::factory()->create(['branch_id' => $branch->id])->id,
+            'item_id'               => $type === 'asset' ? Item::factory()->create()->id : null,
+            'gross_purchase_amount' => 5000,
+            'net_purchase_amount'   => 5000,
+        ]);
+
+        return [match ($type) {
+            'asset'      => $asset,
+            'repair'     => AssetService::factory()->create(['asset_id' => $asset->id, 'type' => AssetServiceType::REPAIR, 'branch_id' => $branch->id]),
+            'adjustment' => AssetValueAdjustment::factory()->create(['asset_id' => $asset->id, 'current_asset_value' => $asset->fresh()->bookValue(), 'new_asset_value' => $asset->fresh()->bookValue()]),
+        }, $asset];
+    }
+
+    #[Test]
+    public function a_submitted_value_adjustment_cannot_be_submitted_again(): void {
+        [$adjustment, $asset] = $this->draft('adjustment');
+        app(AssetValueAdjustmentService::class)->submit($this->numbered($adjustment));
+        $value = $adjustment->fresh()->current_asset_value;
+        $asset->update(['gross_purchase_amount' => 9000, 'net_purchase_amount' => 9000, 'additional_asset_cost' => 4000]);
+
+        try {
+            app(AssetValueAdjustmentService::class)->submit($adjustment->fresh());
+            $this->fail('Submit ulang harus ditolak.');
+        } catch (ValidationException) {
+        }
+
+        $this->assertEquals($value, $adjustment->fresh()->current_asset_value);
+    }
+
+    #[Test]
+    public function submitting_a_movement_of_an_inactive_asset_is_a_validation_error_not_a_server_error(): void {
+        [$movement, $asset] = $this->draftMovement();
+        $this->numbered($movement);
+        $asset->update(['status' => [FormStatus::SUBMITTED]]);
+
+        $flags = [['model' => AssetMovement::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true, 'write' => true, 'submit' => true]]];
+        $this->actingAs($this->approver)
+            ->withSession(['currentBranch' => session('currentBranch'), 'permissions' => [AssetMovement::class => [0 => $flags]]])
+            ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
+            ->putJson(route('assetMovements.submit', $movement->id))
+            ->assertUnprocessable()->assertJsonValidationErrors(['items' => __('asset/movement.asset_must_be_active', ['code' => $asset->code])]);
+        $this->assertStatus([FormStatus::DRAFT], $movement);
+    }
+
+    #[Test]
+    public function a_user_outside_the_document_branch_gets_404_and_a_main_branch_user_can_decide(): void {
+        $main = $this->approver->branches()->firstOrFail();
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        [$movement] = $this->draftMovement();
+        $movement->forceFill(['branch_id' => $other->id])->saveQuietly();
+        $this->scheme($movement);
+        $step = $this->submit($movement);
+        $own  = Branch::create(['name' => 'Cabang C', 'code' => 'CC']);
+        $this->approver->branches()->sync([$own->id]);
+        BranchScopeCache::forget();
+        session(['currentBranch' => $own->id]);
+
+        $this->decide($step, 'approve')->assertNotFound();
+        $this->assertSame('pending', $step->refresh()->status->value);
+
+        $this->approver->branches()->attach($main->id);
+        BranchScopeCache::forget();
+        $this->decide($step, 'approve')->assertRedirect();
         $this->assertStatus([FormStatus::SUBMITTED], $movement);
-        $this->assertSame($target, $asset->refresh()->asset_location_id);
+    }
+
+    private function numbered(Model $document): Model {
+        $document::initPermissions();
+
+        return $document->fresh();
     }
 
     #[Test]
@@ -192,7 +312,7 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->assertSame('pending', $step->approvalInstance->status->value);
         // Jalan keluarnya: tolak.
         $this->decide($step, 'reject')->assertRedirect();
-        $this->assertStatus([FormStatus::DRAFT], $movement);
+        $this->assertStatus([FormStatus::REJECTED], $movement);
     }
 
     public static function assetChanges(): array {
@@ -211,14 +331,8 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->decide($step, 'approve')->assertUnprocessable()->assertJsonValidationErrors('status');
         $this->assertStatus([FormStatus::NEED_APPROVAL], $adjustment);
 
-        // Ajukan ulang memakai nilai buku yang baru, jadi selisihnya tidak basi.
         $this->decide($step, 'reject')->assertRedirect();
-        $adjustment->refresh()->forceFill(['new_asset_value' => $asset->fresh()->bookValue()])->saveQuietly();
-        $second = $this->submit($adjustment);
-        $this->assertSame((float) $asset->fresh()->bookValue(), (float) $adjustment->refresh()->current_asset_value);
-        $this->assertNotSame(5000.0, (float) $adjustment->current_asset_value);
-        $this->decide($second, 'approve')->assertRedirect();
-        $this->assertStatus([FormStatus::SUBMITTED], $adjustment);
+        $this->assertStatus([FormStatus::REJECTED], $adjustment);
     }
 
     #[Test]
@@ -315,8 +429,10 @@ class AssetApprovalDecisionTest extends TestCase {
 
     /** Ajukan lewat Service sungguhan (snapshot aset ikut tersimpan), lalu kembalikan step yang menunggu. */
     private function submit(Model $document): ApprovalInstanceStep {
-        $this->actingAs(User::factory()->create());
-        $document->forceFill(['created_by_id' => auth()->id()])->saveQuietly();
+        $submitter = User::factory()->create();
+        $this->affiliateWithMainBranch($submitter);
+        $this->actingAs($submitter);
+        $document->forceFill(['created_by_id' => $submitter->id])->saveQuietly();
         $document::initPermissions();
         app($document::$service)->submit($document->fresh());
 

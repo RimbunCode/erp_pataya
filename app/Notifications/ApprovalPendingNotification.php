@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstanceStep;
 use Illuminate\Bus\Queueable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -28,7 +29,7 @@ class ApprovalPendingNotification extends Notification {
     }
 
     public function toArray(object $notifiable): array {
-        $document = $this->step->approvalInstance->document;
+        $document = $this->document();
         $label    = $document->code ?? $document->name ?? '';
 
         return [
@@ -40,12 +41,17 @@ class ApprovalPendingNotification extends Notification {
     }
 
     public function toMail(object $notifiable): MailMessage {
-        $document = $this->step->approvalInstance->document;
+        $document = $this->document();
         $label    = $document->code ?? $document->name ?? '';
 
         return (new MailMessage)
             ->subject(__('notification.approval.pending.title'))
             ->line(__('notification.approval.pending.message', ['document' => $label]));
+    }
+
+    /** Tanpa scope cabang: pengirim (mis. penyetuju cabang utama) belum tentu punya cabang dokumen di daftarnya. */
+    private function document(): Model {
+        return $this->step->approvalInstance->document()->withoutGlobalScope('branch')->firstOrFail();
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {

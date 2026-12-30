@@ -224,7 +224,7 @@ class AssetService extends Model {
      * tahap approval" — dipakai ulang di 5 titik consumer yang sebelumnya
      * cek literal FormStatus::APPROVED (AssetServiceController::assertApproved(),
      * SalesOrderRequest, InternalOrderRequest, Show.jsx, Form.jsx). Status
-     * apapun selain draft/need_approval/canceled dianggap sudah lewat approval.
+     * apapun selain draft/need_approval/rejected/canceled dianggap sudah lewat approval.
      */
     public function hasPassedApproval(): bool {
         // Status kosong/null (belum pernah di-set) BUKAN "sudah lewat
@@ -236,7 +236,7 @@ class AssetService extends Model {
 
         return array_intersect(
             array_map(fn (FormStatus $s) => $s->value, $this->status),
-            [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::CANCELED->value],
+            [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::REJECTED->value, FormStatus::CANCELED->value],
         ) === [];
     }
 

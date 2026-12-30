@@ -336,6 +336,11 @@ class Asset extends Model {
 
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
 
+    /** Jadwal penyusutan dan riwayat perpindahan milik aset asal, tidak disalin saat amend. */
+    protected function amendExcludedRelations(): array {
+        return ['depreciationSchedules', 'assetMovementItems'];
+    }
+
     public function canCancel(): bool {
         return false;
     }

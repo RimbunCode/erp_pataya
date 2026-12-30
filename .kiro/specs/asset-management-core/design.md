@@ -249,7 +249,7 @@ class AssetService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        // kembalikan ke Draft
+        // status Rejected; perbaikan lewat amend (keputusan pemilik produk 30 Desember 2026)
     }
 }
 ```
