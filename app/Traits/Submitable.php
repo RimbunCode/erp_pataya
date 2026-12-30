@@ -172,8 +172,9 @@ trait Submitable {
         return $this->belongsTo(Branch::class);
     }
 
+    /** Instance terbaru: ajukan ulang sesudah ditolak membuat instance baru, yang lama tetap sebagai riwayat. */
     public function approvalable() {
-        return $this->morphOne(ApprovalInstance::class, 'document', 'document_type', 'document_id');
+        return $this->morphOne(ApprovalInstance::class, 'document', 'document_type', 'document_id')->latestOfMany();
     }
 
     protected function getCanCancelAttribute(): bool {

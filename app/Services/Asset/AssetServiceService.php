@@ -304,6 +304,10 @@ class AssetServiceService implements SubmitableService {
             $asset = $this->assetOf($model)->lockForUpdate()->firstOrFail();
 
             if ($model->type === AssetServiceType::REPAIR) {
+                // Aset bisa terjual atau dibuang selagi dokumen menunggu persetujuan.
+                if (array_intersect(array_column($asset->status ?? [], 'value'), array_column(self::TERMINAL_ASSET_STATUSES, 'value')) !== []) {
+                    throw ValidationException::withMessages(['status' => __('asset/service.asset_status_terminal')]);
+                }
                 $asset->setOutOfOrder();
             } elseif (! array_intersect([FormStatus::IN_MAINTENANCE->value, FormStatus::OUT_OF_ORDER->value], array_column($asset->status ?? [], 'value'))) {
                 // Satu aset boleh punya beberapa servis berjalan: tugas perawatan tidak mengubah status aset yang sudah

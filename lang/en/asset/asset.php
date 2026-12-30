@@ -15,6 +15,7 @@ return [
     'available_before_purchase'              => 'The available for use date cannot be before the purchase date.',
     'insurance_ends_before_start'            => 'The insurance end date cannot be before the start date.',
     'cannot_cancel'                          => 'Asset cannot be cancelled.',
+    'changed_since_submit'                     => 'Asset :code has changed (location, custodian, status, or value) since the document was submitted. Reject this document, then submit it again.',
     'cannot_submit_incomplete'               => 'Asset cannot be submitted because :fields has not been filled in. Please complete the data first.',
     'cannot_complete_after_submit'           => 'Asset data cannot be completed after the asset has been submitted.',
     'source_document_mismatch'               => 'This asset does not originate from the document currently open.',

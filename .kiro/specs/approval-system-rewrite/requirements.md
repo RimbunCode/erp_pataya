@@ -62,10 +62,10 @@ Migrasi ini menggantikan pola tersebut dengan resolusi eksplisit lewat property 
 
 #### Acceptance Criteria
 
-1. WHEN `ApprovalInstanceController::approve()` mencapai kondisi fully-approved (setelah `DB::commit()`), THE sistem SHALL me-resolve Service lewat `$approval->document::$service` dan memanggil `onApproved($document)` secara langsung (pemanggilan method biasa, BUKAN lewat `event()`/listener), menggunakan return value method tersebut sebagai bagian dari response HTTP, setara dengan perilaku `callDocumentCallback()` saat ini.
+1. WHEN `ApprovalInstanceController::approve()` mencapai kondisi fully-approved (di dalam transaksi keputusan, sebelum `DB::commit()`), THE sistem SHALL me-resolve Service lewat `$approval->document::$service` dan memanggil `onApproved($document)` secara langsung (pemanggilan method biasa, BUKAN lewat `event()`/listener), menggunakan return value method tersebut sebagai bagian dari response HTTP, setara dengan perilaku `callDocumentCallback()` saat ini.
 2. WHEN `ApprovalInstanceController::reject()` mencapai kondisi rejected, THE sistem SHALL melakukan hal yang setara untuk `onRejected($document)`.
 3. THE pemanggilan `onApproved()`/`onRejected()` SHALL TETAP sinkron (direct method call) karena return value-nya dipakai langsung untuk response HTTP — TIDAK dipindah ke pola Event/Listener, karena `event()` di Laravel tidak menyediakan mekanisme resmi untuk mengambil return value dari listener.
-4. IF `onApproved()`/`onRejected()` melempar exception, THEN THE exception SHALL propagate apa adanya ke pemanggil (tidak ditangkap/di-suppress oleh `ApprovalService` atau `ApprovalInstanceController`) — perilaku ini setara dengan kondisi saat ini, dan `ApprovalInstance`/`ApprovalInstanceStep` yang sudah di-commit sebelumnya TETAP tersimpan sebagai APPROVED/REJECTED meskipun efek samping (`onApproved`) gagal.
+4. IF `onApproved()`/`onRejected()` melempar exception, THEN seluruh keputusan digulung (instance dan step kembali pending, dokumen tetap `need_approval`) dan exception diteruskan ke pengguna (diubah dari rancangan awal; lihat Q-P2-40 dan keputusan 30 Desember 2026).
 5. THE Controller dokumen (mis. `SalesOrderController`) SHALL TIDAK LAGI diwajibkan memiliki method `onApproved()`/`onRejected()` — method tersebut sepenuhnya pindah ke Service.
 
 ### Requirement 5: Non-regresi dan verifikasi kontrak
@@ -78,3 +78,11 @@ Migrasi ini menggantikan pola tersebut dengan resolusi eksplisit lewat property 
 2. THE migrasi SHALL menyertakan test kontrak (contract test) yang memverifikasi seluruh 12 Service dokumen submitable benar-benar implement interface `SubmitableService`.
 3. THE migrasi SHALL menyertakan test yang memverifikasi `\LogicException` dilempar sesuai Requirement 2.3 dan 2.4 pada kondisi yang sesuai.
 4. THE migrasi SHALL menyertakan test yang memverifikasi response HTTP `approve()`/`reject()` tetap mengarah ke tujuan yang sama (redirect/response) seperti sebelum migrasi, untuk minimal satu dokumen yang `onApproved()`-nya membuat resource baru (mis. alur yang menghasilkan dokumen turunan).
+
+## Keputusan pemilik produk 30 Desember 2026
+
+Disetujui pemilik produk. Alasan: pola ERP lazim (riwayat persetujuan tidak ditimpa).
+
+1. Mengajukan ulang dokumen yang ditolak membuat instance persetujuan **baru**; instance lama beserta langkahnya tetap tersimpan sebagai riwayat. Berlaku untuk semua dokumen yang bisa diajukan.
+2. Relasi `approvalable` sebuah dokumen selalu menunjuk instance **terbaru**. Satu dokumen boleh punya banyak instance (unique `document_type` + `document_id` dilepas).
+3. Keputusan manual mengeksekusi Service dokumen: properti `$service` pada model wajib publik (Requirement 4).

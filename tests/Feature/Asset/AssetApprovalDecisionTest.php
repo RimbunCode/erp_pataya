@@ -19,10 +19,12 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
+use App\Models\Core\Branch;
 use App\Models\User\Role;
 use App\Models\User\User;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -137,6 +139,131 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->assertSame($approved ? 1 : 0, DB::table('gl_posting_statuses')->where('referenceable_id', $adjustment->id)->count());
     }
 
+    #[Test]
+    public function resubmitting_a_rejected_document_opens_a_new_instance_and_keeps_the_history(): void {
+        [$movement, $asset, $target] = $this->draftMovement();
+        $this->scheme($movement);
+
+        $first = $this->submit($movement);
+        $this->decide($first, 'reject')->assertRedirect();
+        $this->assertStatus([FormStatus::DRAFT], $movement);
+
+        $second = $this->submit($movement);
+        $this->assertNotSame($first->approval_instance_id, $second->approval_instance_id);
+        $this->assertStatus([FormStatus::NEED_APPROVAL], $movement);
+        $this->assertSame($second->approval_instance_id, $movement->fresh()->approvalable->id);
+        $this->assertSame(
+            ['rejected', 'pending'],
+            ApprovalInstance::where('document_id', $movement->id)->orderBy('id')->get()->map(fn ($instance) => $instance->status->value)->all(),
+        );
+
+        // Hanya satu instance yang belum ditolak per dokumen, dijaga database.
+        try {
+            ApprovalInstance::findOrFail($second->approval_instance_id)->replicate(['open_marker'])->save();
+            $this->fail('Instance kedua yang belum ditolak seharusnya ditolak database.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        $this->decide($second, 'approve')->assertRedirect();
+        $this->assertStatus([FormStatus::SUBMITTED], $movement);
+        $this->assertSame($target, $asset->refresh()->asset_location_id);
+    }
+
+    #[Test]
+    #[DataProvider('assetChanges')]
+    public function a_movement_is_not_approved_when_the_asset_changed_after_submit(string $change): void {
+        [$movement, $asset] = $this->draftMovement();
+        $this->scheme($movement);
+        $step = $this->submit($movement);
+
+        match ($change) {
+            'location'  => $asset->update(['asset_location_id' => AssetLocation::factory()->create()->id]),
+            'status'    => $asset->update(['status' => [FormStatus::SCRAPPED]]),
+            'custodian' => $asset->forceFill(['custodian_id' => User::factory()->create()->id])->saveQuietly(),
+        };
+        $location = $asset->fresh()->asset_location_id;
+
+        $this->decide($step, 'approve')->assertUnprocessable()
+            ->assertJsonValidationErrors(['status' => __('asset/asset.changed_since_submit', ['code' => $asset->code])]);
+
+        $this->assertStatus([FormStatus::NEED_APPROVAL], $movement);
+        $this->assertSame($location, $asset->refresh()->asset_location_id);
+        $this->assertSame('pending', $step->refresh()->status->value);
+        $this->assertSame('pending', $step->approvalInstance->status->value);
+        // Jalan keluarnya: tolak.
+        $this->decide($step, 'reject')->assertRedirect();
+        $this->assertStatus([FormStatus::DRAFT], $movement);
+    }
+
+    public static function assetChanges(): array {
+        return ['lokasi' => ['location'], 'status' => ['status'], 'pemegang' => ['custodian']];
+    }
+
+    #[Test]
+    public function a_value_adjustment_is_not_approved_when_the_book_value_changed_after_submit(): void {
+        $asset      = Asset::factory()->create(['gross_purchase_amount' => 5000, 'net_purchase_amount' => 5000]);
+        $adjustment = AssetValueAdjustment::factory()->create(['asset_id' => $asset->id, 'current_asset_value' => $asset->fresh()->bookValue(), 'new_asset_value' => $asset->fresh()->bookValue()]);
+        $this->scheme($adjustment);
+        $step = $this->submit($adjustment);
+
+        $asset->update(['gross_purchase_amount' => 7000, 'net_purchase_amount' => 7000, 'additional_asset_cost' => 2000]);
+
+        $this->decide($step, 'approve')->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertStatus([FormStatus::NEED_APPROVAL], $adjustment);
+
+        // Ajukan ulang memakai nilai buku yang baru, jadi selisihnya tidak basi.
+        $this->decide($step, 'reject')->assertRedirect();
+        $adjustment->refresh()->forceFill(['new_asset_value' => $asset->fresh()->bookValue()])->saveQuietly();
+        $second = $this->submit($adjustment);
+        $this->assertSame((float) $asset->fresh()->bookValue(), (float) $adjustment->refresh()->current_asset_value);
+        $this->assertNotSame(5000.0, (float) $adjustment->current_asset_value);
+        $this->decide($second, 'approve')->assertRedirect();
+        $this->assertStatus([FormStatus::SUBMITTED], $adjustment);
+    }
+
+    #[Test]
+    public function a_depreciation_status_added_while_waiting_does_not_block_approval(): void {
+        [$movement, $asset] = $this->draftMovement();
+        $this->scheme($movement);
+        $step = $this->submit($movement);
+
+        // Listener penyusutan menambahkan status, tidak mengganti `active`.
+        $asset->update(['status' => [...$asset->fresh()->status, FormStatus::FULLY_DEPRECIATED]]);
+
+        $this->decide($step, 'approve')->assertRedirect();
+        $this->assertStatus([FormStatus::SUBMITTED], $movement);
+    }
+
+    #[Test]
+    public function a_repair_is_not_approved_when_the_asset_was_scrapped_meanwhile(): void {
+        $branch  = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branch->id])->id]);
+        $service = AssetService::factory()->create(['asset_id' => $asset->id, 'type' => AssetServiceType::REPAIR, 'branch_id' => $branch->id]);
+        $this->scheme($service);
+        $step = $this->submit($service);
+
+        $asset->update(['status' => [FormStatus::SCRAPPED]]);
+
+        $this->decide($step, 'approve')->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertStatus([FormStatus::NEED_APPROVAL], $service);
+        $this->assertSame([FormStatus::SCRAPPED], array_values($asset->refresh()->status));
+    }
+
+    /** @return array{AssetMovement, Asset, string} */
+    private function draftMovement(): array {
+        $asset    = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $target   = AssetLocation::factory()->create()->id;
+        $movement = AssetMovement::factory()->create();
+        AssetMovementItem::factory()->create([
+            'asset_movement_id'  => $movement->id,
+            'asset_id'           => $asset->id,
+            'source_location_id' => $asset->asset_location_id,
+            'target_location_id' => $target,
+        ]);
+
+        return [$movement, $asset, $target];
+    }
+
     public static function decisions(): array {
         return ['approve' => ['approve'], 'reject' => ['reject']];
     }
@@ -145,8 +272,20 @@ class AssetApprovalDecisionTest extends TestCase {
         $this->assertSame($expected, array_values($document->refresh()->status));
     }
 
-    /** Skema satu langkah, dokumen menunggu persetujuan, lalu keputusan yang sama dikirim dua kali. */
     private function decideTwice(Model $document, string $decision): void {
+        $this->scheme($document);
+        $document->forceFill(['created_by_id' => User::factory()->create()->id])->saveQuietly();
+        $instance = ApprovalInstance::makeInstance($document);
+        $document->update(['status' => FormStatus::NEED_APPROVAL]);
+        $step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
+
+        $this->decide($step, $decision)->assertRedirect();
+        $this->decide($step, $decision);
+        Event::assertDispatchedTimes(ApprovalDecided::class, 1);
+    }
+
+    /** Skema satu langkah untuk jenis dokumen ini. */
+    private function scheme(Model $document): void {
         $role = Role::create(['name' => 'Approver Aset', 'description' => '']);
         DB::table('user_role')->insert(['user_id' => $this->approver->id, 'role_id' => $role->id, 'created_at' => now(), 'updated_at' => now()]);
 
@@ -166,18 +305,21 @@ class AssetApprovalDecisionTest extends TestCase {
             'approverable_type' => Role::class, 'approverable_id' => $role->id, 'is_advanced' => 0,
             'created_at'        => now(), 'updated_at' => now(),
         ]);
+    }
 
-        $document->forceFill(['created_by_id' => User::factory()->create()->id])->saveQuietly();
-        $instance = ApprovalInstance::makeInstance($document);
-        $document->update(['status' => FormStatus::NEED_APPROVAL]);
-        $step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
-
-        $send = fn (): TestResponse => $this->actingAs($this->approver)
+    private function decide(ApprovalInstanceStep $step, string $decision): TestResponse {
+        return $this->actingAs($this->approver)
             ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
             ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision, 'notes' => 'ok']);
+    }
 
-        $send()->assertRedirect();
-        $send();
-        Event::assertDispatchedTimes(ApprovalDecided::class, 1);
+    /** Ajukan lewat Service sungguhan (snapshot aset ikut tersimpan), lalu kembalikan step yang menunggu. */
+    private function submit(Model $document): ApprovalInstanceStep {
+        $this->actingAs(User::factory()->create());
+        $document->forceFill(['created_by_id' => auth()->id()])->saveQuietly();
+        $document::initPermissions();
+        app($document::$service)->submit($document->fresh());
+
+        return $document->fresh()->approvalable->steps()->firstOrFail();
     }
 }

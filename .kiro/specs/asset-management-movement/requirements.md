@@ -92,3 +92,11 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 26 | Satu Asset Movement menolak aset yang sama dua kali dan tujuan yang sama dengan asal. | Baris seperti itu tidak punya arti | W5C-A6 | Selesai 26 Desember 2026 |
 | 41 | Pengembalian aset mengosongkan pemegangnya. | Aset yang sudah kembali masih tercatat dipegang seseorang | GAPC-A5 | Selesai 26 Desember 2026 |
 | I-5 | Pembatalan Asset Movement ditolak bila aset sudah tidak aktif atau diserahkan (Requirement di atas diubah). | Dokumen lama tidak boleh memindahkan aset yang sudah dibuang, dijual, atau disewakan | temuan review | Selesai 26 Desember 2026 |
+
+## Keputusan pemilik produk 30 Desember 2026
+
+Disetujui pemilik produk. Alasan: pola ERP lazim (dokumen basi tidak boleh diterapkan).
+
+1. Persetujuan Asset Movement ditolak dengan pesan jelas bila lokasi, pemegang, atau status aset sudah berubah sejak dokumen diajukan; keputusan digulung seluruhnya (dokumen tetap menunggu persetujuan). Jalan keluarnya: tolak, lalu ajukan ulang. Status penyusutan tidak dihitung sebagai perubahan.
+2. Pola yang sama untuk Asset Value Adjustment (termasuk nilai buku yang berubah); nilai buku saat ini dibaca ulang setiap kali diajukan, jadi selisih bisa berbeda dari yang terlihat di draft. Asset Service tipe Repair ditolak disetujui bila asetnya sudah berstatus terminal.
+3. Dokumen yang macet `need_approval` sebelum perbaikan ini tidak di-backfill (belum ada data produksi).

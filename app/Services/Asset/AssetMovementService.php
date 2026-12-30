@@ -117,7 +117,7 @@ class AssetMovementService implements SubmitableService {
             throw $e;
         }
 
-        return $model->checkApproval();
+        return $model->checkApproval(['asset_state' => SubmittedAssetState::capture($model->items->pluck('asset_id'))]);
     }
 
     /**
@@ -173,6 +173,7 @@ class AssetMovementService implements SubmitableService {
     public function onApproved(Model $model): mixed {
         // Status dokumen dan perubahan aset disimpan bersama; kunci aset di listener bertahan sampai selesai.
         return DB::transaction(function () use ($model) {
+            SubmittedAssetState::assertUnchanged($model, $model->items->pluck('asset_id'));
             $this->approve($model);
 
             return null;
