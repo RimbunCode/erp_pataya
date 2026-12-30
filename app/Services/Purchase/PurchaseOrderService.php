@@ -503,7 +503,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function updatePurchaseOrderBillStatus(PurchaseOrder $purchaseOrder, $returnAgainst): void {
-        $unbilledItems = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->get();
+        $unbilledItems = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->lockForUpdate()->get();
         $totalQty      = $unbilledItems->sum('quantity');
         $totalBilled   = $unbilledItems->sum('billed_quantity');
         // Hasil konversi satuan tidak persis sama dengan kuantitas pesanan.
@@ -531,7 +531,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function updatePurchaseOrderReceiveStatus(PurchaseOrder $purchaseOrder): void {
-        $items         = $purchaseOrder->items()->select('quantity', 'received_quantity')->get();
+        $items         = $purchaseOrder->items()->select('quantity', 'received_quantity')->lockForUpdate()->get();
         $totalQty      = $items->sum('quantity');
         $totalReceived = $items->sum('received_quantity');
         // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.

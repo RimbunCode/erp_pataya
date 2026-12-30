@@ -34,15 +34,22 @@ final class SourceDocumentGuard {
      * @param  iterable<?string>  $ids
      */
     public static function lockOrders(string $table, iterable $ids): void {
-        $ids = collect($ids)->filter()->unique()->sort()->values()->all();
-        if ($ids !== []) {
-            DB::table($table)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
-        }
+        self::orderLockQuery($table, $ids)->lockForUpdate()->get(['id']);
     }
 
     /**
-     * Pesanan yang ditunjuk faktur dan faktur asalnya (retur), lewat header maupun baris. Dibaca sebelum transaksi supaya
-     * snapshot MariaDB tidak terbentuk sebelum menunggu kunci.
+     * Kueri yang sama untuk `cancelLockQuery` service: `Controller::cancel` menguncinya sebelum baris dokumen.
+     *
+     * @param  iterable<?string>  $ids
+     */
+    public static function orderLockQuery(string $table, iterable $ids): Builder {
+        return DB::table($table)->whereIn('id', collect($ids)->filter()->unique()->sort()->values()->all())->orderBy('id')->select('id');
+    }
+
+    /**
+     * Pesanan yang ditunjuk faktur dan faktur asalnya (retur), lewat header maupun baris. Di dalam transaksi luar
+     * (persetujuan lewat `checkApproval`) snapshot MariaDB sudah terbentuk sebelum kunci, jadi nilai baris pesanan yang
+     * dipakai berhitung sesudah kunci harus dibaca berkunci.
      *
      * @param  'sales'|'purchase'  $side
      * @return list<?string>

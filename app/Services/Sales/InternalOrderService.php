@@ -179,7 +179,7 @@ class InternalOrderService implements SubmitableService {
         $undeliveredItems = $internalOrder->items()
             ->leftJoin('item_variants', 'item_variants.id', '=', 'internal_order_items.item_id')
             ->where('is_stock_item', true)
-            ->select(['undelivered_quantity', 'quantity'])->get();
+            ->select(['undelivered_quantity', 'quantity'])->lockForUpdate()->get();
         $countUndeliveredItems = $undeliveredItems->sum('undelivered_quantity');
         $sumQuantity           = $undeliveredItems->sum('quantity');
         // Hasil konversi satuan (mis. 12 x 1/12) tidak persis nol atau sama dengan kuantitas pesanan.

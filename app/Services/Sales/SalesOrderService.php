@@ -355,7 +355,8 @@ class SalesOrderService implements SubmitableService {
 
     public function updateSalesOrderStatus(SalesOrder $salesOrder): void {
         $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
-        $salesOrder->loadMissing('items', 'items.taxLines');
+        // Dibaca berkunci: snapshot bisa lebih lama daripada kunci header.
+        $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines']);
         $totalQty       = $salesOrder->items->sum('quantity');
         $totalDelivered = $salesOrder->items->sum('delivered_quantity');
         $totalBilled    = $salesOrder->items->sum('billed_quantity');

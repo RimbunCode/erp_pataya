@@ -753,7 +753,7 @@ abstract class Controller {
         try {
             // Urutan kunci sama dengan persetujuan (instance, lalu dokumen); status dibaca sesudah terkunci.
             ApprovalInstance::lockForDocument($data);
-            $relatedLock?->lockForUpdate()->first();
+            $relatedLock?->lockForUpdate()->get();
             $data = $this->model::query()->lockForUpdate()->findOrFail($id);
             abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
             abort_if(method_exists($data, 'hasActiveDownstream') && $data->hasActiveDownstream(), 422, __('core/errors.cancel_downstream_first'));

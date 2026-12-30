@@ -2,6 +2,7 @@
 
 namespace App\Services\Inventory;
 
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use App\Contracts\SubmitableService;
 use App\Enums\AssetMovementPurpose;
 use App\Enums\FormStatus;
@@ -746,6 +747,11 @@ class DeliveryNoteService implements SubmitableService {
         ]);
 
         return $deliveryNote;
+    }
+
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(DeliveryNote $deliveryNote): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery($deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders', [$deliveryNote->referenceable_id]);
     }
 
     public function cancel(Model $deliveryNote): mixed {

@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase;
 
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
@@ -1050,6 +1051,11 @@ class PurchaseReceiptService implements SubmitableService {
         ]);
 
         return $purchaseReceipt;
+    }
+
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(PurchaseReceipt $purchaseReceipt): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery('purchase_orders', [$purchaseReceipt->purchase_order_id]);
     }
 
     public function cancel(Model $purchaseReceipt): mixed {

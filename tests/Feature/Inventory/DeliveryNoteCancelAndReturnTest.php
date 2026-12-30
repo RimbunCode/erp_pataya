@@ -36,6 +36,7 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\RecordsRowLocks;
 use Tests\Support\GrantsFiscalPeriodPermissions;
 use Tests\TestCase;
 
@@ -45,7 +46,7 @@ use Tests\TestCase;
  * terpakai. Perbaikan retur: batas jumlah di server, satuan returned_quantity, layer retur sebagian, FIFO lintas layer.
  */
 class DeliveryNoteCancelAndReturnTest extends TestCase {
-    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RecordsRowLocks, RefreshDatabase;
 
     private DeliveryNoteService $service;
 
@@ -707,5 +708,15 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         // Pesanan 10, sudah terkirim 4: 8 berikutnya berlebih.
         $this->submitOverHttp($other)->assertStatus(422)->assertJsonValidationErrors('items');
         $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function the_cancel_route_locks_the_order_header_before_the_delivery_note(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        $this->submitOverHttp($note)->assertRedirect();
+
+        $log = $this->recordRowLocks(fn () => $this->cancelOverHttp(DeliveryNote::class, 'deliveryNotes', $note->id)->assertRedirect());
+
+        $this->assertLessThan($this->firstTouch($log, 'delivery_notes', $note->id), $this->firstTouch($log, 'internal_orders', $order->id));
     }
 }

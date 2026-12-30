@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances;
 
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -1579,6 +1580,11 @@ class PurchaseInvoiceService implements SubmitableService {
         });
 
         return $purchaseInvoice;
+    }
+
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(PurchaseInvoice $purchaseInvoice): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery('purchase_orders', SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase'));
     }
 
     public function cancel(Model $purchaseInvoice): mixed {

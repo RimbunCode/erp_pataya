@@ -52,6 +52,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
 /**
@@ -61,7 +62,7 @@ use Tests\TestCase;
  * tanggal SLE retur.
  */
 class PurchaseReceiptCancelAndReturnTest extends TestCase {
-    use BuildsFinanceFixtures, RefreshDatabase;
+    use BuildsFinanceFixtures, RecordsRowLocks, RefreshDatabase;
 
     private Account $payable;
     private Account $srnb;
@@ -1465,5 +1466,14 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
             $own = $lines->where('account_id', $accountId);
             $this->assertEqualsWithDelta($amount, (float) ($own->sum('debit') - $own->sum('credit')), 0.01);
         }
+    }
+
+    #[Test]
+    public function the_cancel_route_locks_the_order_header_before_the_receipt(): void {
+        $receipt = $this->approveReceipt();
+
+        $log = $this->recordRowLocks(fn () => $this->cancelOverHttp(PurchaseReceipt::class, 'purchaseReceipts', $receipt->id)->assertRedirect());
+
+        $this->assertLessThan($this->firstTouch($log, 'purchase_receipts', $receipt->id), $this->firstTouch($log, 'purchase_orders', $this->po->id));
     }
 }
