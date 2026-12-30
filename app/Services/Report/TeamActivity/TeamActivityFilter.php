@@ -4,7 +4,6 @@ namespace App\Services\Report\TeamActivity;
 
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 /**
  * Filter dasar Laporan Anggota Tim (Req 16.2): rentang tanggal aktivitas, PIC, dan status
@@ -34,9 +33,7 @@ final class TeamActivityFilter extends ReportFilter {
     }
 
     public function applyTo(Builder $query): Builder {
-        return $query
-            ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
-            ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->picId, fn (Builder $q, string $value) => $q->where('pic_id', $value))
             ->when($this->activityStatus, fn (Builder $q, string $value) => $q->where('activity_status', $value));
     }

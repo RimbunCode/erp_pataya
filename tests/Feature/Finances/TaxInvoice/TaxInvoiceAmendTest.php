@@ -42,6 +42,7 @@ class TaxInvoiceAmendTest extends TestCase {
      * Revisi hasil amend yang sudah disetujui (draft hasil amend dinaikkan ke UNPAID seperti faktur terbit).
      */
     private function approvedRevision(SalesInvoice $source): SalesInvoice {
+        $source->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $source->amend();
         DB::table('sales_invoices')->where('id', $revision->id)->update(['status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00']);
 
@@ -61,6 +62,7 @@ class TaxInvoiceAmendTest extends TestCase {
         $original = $this->recorded($this->taxSalesInvoice(), 1);
         $before   = $this->taxColumns('sales_invoices', $original->id);
 
+        $original->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->amend();
 
         $this->assertTaxColumnsEmpty('sales_invoices', $revision->id);

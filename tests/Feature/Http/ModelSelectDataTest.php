@@ -6,6 +6,7 @@ use App\Models\Core\Currency;
 use App\Models\Core\SavedFilter;
 use App\Models\Model;
 use App\Models\User\User;
+use App\Services\Core\PermissionChecker;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +22,8 @@ class ModelSelectDataTest extends TestCase {
         // Fokus pada logika endpoint; auth/app/csrf middleware di luar scope test ini
         // (resolusi roles user menyentuh global scope is_example yang butuh seeding penuh).
         $this->withoutMiddleware();
+        // Kolom teks bebas (`symbol`) hanya boleh menyaring dengan izin `select` atas modelnya (`LookupFilterGate`).
+        $this->app->instance(PermissionChecker::class, new PermissionChecker([Currency::class => [0 => [['permissions' => ['select' => true]]]]]));
 
         // Tabel stub khusus test untuk menguji jalur per-item (select valid) tanpa
         // bergantung pada model produksi yang memicu global scope is_example.
@@ -654,6 +657,10 @@ class SelectStubParent extends Model {
     public string $translateKey    = 'stub.parent';
     protected $guarded             = ['id'];
     protected array $configColumns = ['children', 'childrenNoParent'];
+
+    public static function templateLink() {
+        return ':code';
+    }
 
     public function children(): HasMany {
         return $this->hasMany(SelectStubChild::class, 'select_stub_parent_id');

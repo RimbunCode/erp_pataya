@@ -15,7 +15,7 @@ Fitur **Item Request** mendeteksi otomatis kebutuhan Item yang tidak tersedia (s
 | Item Request | Baris kebutuhan item yang terdeteksi shortage, ditampilkan di halaman Item Request |
 | Shortage | Selisih quantity dibutuhkan dokumen sumber vs quantity tersedia di Stock warehouse target |
 | Source Document | Dokumen yang memicu kebutuhan: SalesOrderItem, InternalOrderItem, AssetServiceConsumedItem |
-| Covered Quantity | Quantity dari suatu Item Request yang sudah dibuatkan PR/PO (terlepas dari status approval PR/PO tsb) |
+| Covered Quantity | Quantity dari suatu Item Request yang sudah dibuatkan PR/PO (PR/PO `draft`, batal, atau ditolak tidak dihitung; Requirement 4.1) |
 | Desk | Pengelompokan menu per domain kerja (existing — `app/Models/Core/Desk.php`) |
 
 ## Requirements
@@ -64,7 +64,7 @@ Fitur **Item Request** mendeteksi otomatis kebutuhan Item yang tidak tersedia (s
 
 #### Acceptance Criteria
 
-1. WHEN PR atau PO berhasil dibuat dari baris Item Request terpilih, THE System SHALL mencatat quantity yang di-cover pada baris Item Request tersebut, terlepas dari status approval PR/PO itu (Draft/Diajukan/Disetujui semua dihitung sebagai "sudah di-cover").
+1. WHEN PR atau PO berhasil dibuat dari baris Item Request terpilih, atau dari menu servis untuk suku cadang yang sama (diubah 26 Desember 2026, keputusan 18), THE System SHALL mencatat quantity yang di-cover pada baris Item Request tersebut, terlepas dari status approval PR/PO itu. PR/PO yang masih `draft`, dibatalkan, atau ditolak TIDAK dihitung sebagai "sudah di-cover" karena belum menjadi komitmen (diubah 27 Desember 2026: kriteria lama menghitung draft, bertentangan dengan kode sejak umpan balik yang tercatat di tasks.md butir 8; pemilik produk memutuskan mengikuti kode).
 2. WHEN total covered quantity suatu baris Item Request mencapai atau melebihi shortage quantity-nya, THE System SHALL menghilangkan baris tersebut dari daftar.
 3. WHEN covered quantity kurang dari shortage quantity, THE System SHALL tetap menampilkan baris tersebut dengan quantity tersisa (shortage dikurangi covered).
 4. **[DIPUTUSKAN di design.md]** Struktur penyimpanan covered quantity: tabel log terpisah `item_request_coverages` (morphTo `source` ke Source Document item, morphTo `covering` ke `PurchaseRequestItem`/`PurchaseOrderItem`) — TIDAK menambah kolom ke Source Document item existing, mendukung audit trail multi-PR per baris.
@@ -92,3 +92,11 @@ Fitur **Item Request** mendeteksi otomatis kebutuhan Item yang tidak tersedia (s
 - Notifikasi otomatis/reminder ke Purchasing saat shortage baru terdeteksi (murni halaman on-demand di v1).
 - Shortage pada SalesOrder/InternalOrder yang SUDAH berstatus `submitted` (mis. stock ikut diserobot dokumen lain setelah submit-nya lolos) — v1 fokus ke dokumen `draft` yang gagal submit karena shortage (skenario utama, lihat Requirement 1.0). Re-validasi shortage pada dokumen submitted adalah perluasan terpisah.
 - Row Item Request yang hilang dari daftar TIDAK berarti SO/IO sumbernya otomatis bisa disubmit — itu baru terjadi setelah PurchaseReceipt benar-benar menambah `actual_quantity` (PR/PO yang baru dibuat/di-approve belum menyentuh stock fisik). Menghilang dari daftar murni mencegah pembuatan PR/PO duplikat untuk kebutuhan yang sama.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 18 | Purchase Request yang dibuat dari menu servis ikut dihitung "Covered" (Requirement 4.1 diubah). | Suku cadang yang sama bisa dipesan dua kali | catatan servis QA | Selesai 26 Desember 2026. Jalur ini sudah mencatat coverage (baris PR/PO membawa consumed item); ditambah test. |

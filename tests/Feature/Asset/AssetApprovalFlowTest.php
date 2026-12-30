@@ -51,7 +51,7 @@ class AssetApprovalFlowTest extends TestCase {
     }
 
     #[Test]
-    public function on_rejected_returns_to_draft(): void {
+    public function on_rejected_marks_the_document_rejected(): void {
         $asset   = Asset::factory()->create();
         $service = new AssetService;
 
@@ -59,6 +59,6 @@ class AssetApprovalFlowTest extends TestCase {
         $asset->refresh();
 
         $statusValues = array_map(fn (FormStatus $s) => $s->value, $asset->status);
-        $this->assertContains(FormStatus::DRAFT->value, $statusValues);
+        $this->assertSame([FormStatus::REJECTED->value], $statusValues);
     }
 }

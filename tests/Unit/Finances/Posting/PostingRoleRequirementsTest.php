@@ -81,7 +81,7 @@ class PostingRoleRequirementsTest extends TestCase {
             ],
             PostingDocumentType::StockEntry->value           => [$make(PostingDocumentType::StockEntry, ['basic_total' => 100], ['entry_type' => 'item_receipt', 'additional_costs' => [['id' => 'C1', 'amount' => 5]]])],
             PostingDocumentType::AssetDepreciation->value    => [$make(PostingDocumentType::AssetDepreciation, ['depreciation_amount' => 10])],
-            PostingDocumentType::AssetScrap->value           => [$make(PostingDocumentType::AssetScrap, ['write_off_amount' => 10], ['is_depreciable' => true])],
+            PostingDocumentType::AssetScrap->value           => [$make(PostingDocumentType::AssetScrap, ['cost' => 10, 'accumulated_depreciation' => 4], ['is_depreciable' => true])],
             PostingDocumentType::AssetValueAdjustment->value => [$make(PostingDocumentType::AssetValueAdjustment, ['difference_amount' => 10])],
             PostingDocumentType::AssetDisposal->value        => [$make(PostingDocumentType::AssetDisposal, ['proceeds' => 10, 'cost' => 12, 'accumulated_depreciation' => 4, 'gain_loss' => 2], ['sales_invoice_item_id' => 'L1'])],
         ];

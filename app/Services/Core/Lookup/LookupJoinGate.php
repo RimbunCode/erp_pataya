@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
  *
  * - tabel harus milik model yang berelasi (dideklarasikan, ke salah satu arah) dengan model yang diminta;
  * - tabel data keuangan dan tabel kredensial selalu ditolak (403);
- * - kondisi hanya boleh memakai `tabel.kolom` yang tidak `$hidden` milik model yang diminta atau yang di-join;
+ * - kondisi hanya boleh memakai `tabel.kolom` yang tidak `$hidden` dan lolos `LookupFilterGate`, milik model yang diminta
+ *   atau yang di-join;
  * - alias tabel dan `columns` tidak diterima: kolom tabel yang di-join tidak pernah ikut di-SELECT.
  */
 final class LookupJoinGate {
@@ -118,7 +119,8 @@ final class LookupJoinGate {
     /** @param  array<string, class-string<Model>>  $models */
     private static function column(array $models, mixed $column): void {
         $parts = \explode('.', self::text($column));
-        self::require(\count($parts) === 2 && isset($models[$parts[0]]) && \in_array($parts[1], LookupColumns::of($models[$parts[0]]), true));
+        self::require(\count($parts) === 2 && isset($models[$parts[0]]) && \in_array($parts[1], LookupColumns::of($models[$parts[0]]), true)
+            && LookupFilterGate::allowsName($models[$parts[0]], $parts[1]));
     }
 
     private static function withoutIndex(string $key): string {

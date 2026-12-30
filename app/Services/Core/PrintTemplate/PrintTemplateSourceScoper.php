@@ -198,7 +198,13 @@ CSS;
             return '';
         }
 
-        $format = str_replace([':page', ':total'], ["'counter(page)'", "'counter(pages)'"], $template->page_number_format ?? ':page / :total');
+        // Teks bebas dari pengguna: karakter yang bisa menutup string CSS atau elemen <style> ditulis sebagai escape CSS.
+        $format = preg_replace_callback(
+            '/[\'"\\\\<>\x00-\x1F]/',
+            fn (array $match) => '\\' . dechex(\ord($match[0])) . ' ',
+            $template->page_number_format ?? ':page / :total',
+        );
+        $format = str_replace([':page', ':total'], ["' counter(page) '", "' counter(pages) '"], $format);
 
         return '@' . str_replace('_', '-', $template->page_number) . " { content: '{$format}'; font-size: 10pt; }";
     }

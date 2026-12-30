@@ -14,6 +14,7 @@ import { columnOperatorOptions, getOperators } from "./operators";
 import { columnTypeCategory } from "./columnRef";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import NumberInput from "@/Components/NumberInput";
+import TimePicker from "@/Components/TimePicker";
 
 /**
  * ValueField — merender input value yang sesuai dengan (column.type, operator).
@@ -135,10 +136,9 @@ export default function ValueField({
 
     case "time":
       return (
-        <Input
-          type="time"
+        <TimePicker
           value={value ?? ""}
-          onChange={(e) => onChange(e.target.value)}
+          onValueChange={onChange}
           className="w-32"
         />
       );
@@ -147,12 +147,7 @@ export default function ValueField({
       return (
         <RangePair
           render={(v, set) => (
-            <Input
-              type="time"
-              value={v ?? ""}
-              onChange={(e) => set(e.target.value)}
-              className="w-32"
-            />
+            <TimePicker value={v ?? ""} onValueChange={set} className="w-32" />
           )}
           value={value}
           onChange={onChange}

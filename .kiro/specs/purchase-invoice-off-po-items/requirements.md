@@ -65,3 +65,7 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Invoice hanya 
 ### Requirement 9: Kompatibilitas
 
 1. Baris normal, retur normal, ALUR-1/ALUR-2 PO Item, dan substitusi dari spec Purchase Receipt SHALL berperilaku identik; test Purchase Invoice dan Purchase Receipt yang ada SHALL tetap lulus.
+
+## Batasan data lama (dicatat 27 Desember 2026, disetujui pemilik produk)
+
+Arti satuan `allocated_qty` berubah untuk jalur PO tanpa pengisian ulang data lama. Alokasi sebagian yang dibuat sebelum deploy, dengan satuan faktur berbeda dari satuan stok, kini dibaca dalam satuan faktur, sehingga sisa penerimaan bisa dinilai dengan harga PO, bukan harga faktur. Data lama tidak diperbaiki otomatis.

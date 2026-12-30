@@ -761,6 +761,8 @@ const FormPage = memo(
       className,
       children,
       submitable = false,
+      // Peringatan tambahan pada dialog konfirmasi pengajuan; pengguna tetap boleh mengajukan.
+      submitWarning,
       ignoreDraft = false,
       defaultValues,
       deleteable = true,
@@ -1380,6 +1382,11 @@ const FormPage = memo(
                   <AlertDialogDescription>
                     {t("core.form.confirmation_submit.subtitle")}
                   </AlertDialogDescription>
+                  {submitWarning && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {submitWarning}
+                    </p>
+                  )}
                   <AlertDialogFooter>
                     <AlertDialogCancel
                       className="h-8"
@@ -2067,15 +2074,17 @@ const FormPageDialog = memo(
                   )}
                   {badge}
                   {hasSidebar && (
-                    <button
+                    <Button
+                      variant={null}
+                      size={null}
                       type="button"
                       onClick={() => setSidebarOpen((v) => !v)}
-                      className="items-center hidden gap-2 px-2 py-1 ml-auto text-sm font-normal rounded lg:flex text-muted-foreground hover:bg-muted hover:text-foreground"
+                      className="justify-start gap-0 font-normal whitespace-normal items-center hidden gap-2 px-2 py-1 ml-auto text-sm font-normal rounded lg:flex text-muted-foreground hover:bg-muted hover:text-foreground"
                       aria-label={t("core.form.attachments_and_tags")}
                     >
                       <PanelRightIcon className="size-4" />
                       <span>{t("core.form.attachments_and_tags")}</span>
-                    </button>
+                    </Button>
                   )}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="sr-only"></AlertDialogDescription>

@@ -5,6 +5,7 @@ namespace App\Models\Asset\Maintenance;
 use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Models\User\User;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AssetMaintenanceTask extends Model {
-    use HasFactory, HasUlids, SoftDeletes;
+    /** Judul grup di tab Connections; model lain memakai nama kelasnya. */
+    public string $connectionTitleKey = 'asset/maintenance.task.title';
+
+    use HasFactory, HasUlids, ScopesLookupToParentBranch, SoftDeletes;
 
     public static $parentRelation = 'assetMaintenance';
     protected $guarded            = ['id'];
@@ -27,7 +31,8 @@ class AssetMaintenanceTask extends Model {
     }
 
     public function assetMaintenance(): BelongsTo {
-        return $this->belongsTo(AssetMaintenance::class);
+        // Tanpa scope cabang: servis lama tetap bisa diproses sesudah asetnya pindah cabang; route tugas dijaga di controller.
+        return $this->belongsTo(AssetMaintenance::class)->withoutGlobalScope('branch');
     }
 
     public function assignTo(): BelongsTo {

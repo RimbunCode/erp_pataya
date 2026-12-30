@@ -5,6 +5,7 @@ namespace App\Http\Requests\Core;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
@@ -14,6 +15,12 @@ class ChartRequest extends BaseFormRequest {
 
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        OwnImageGuard::assert('description', $this->input('description.html'), $this->input('description.json'));
     }
 
     /**
@@ -62,7 +69,9 @@ class ChartRequest extends BaseFormRequest {
      */
     private function validateSourceColumns(Validator $validator, string $class): void {
         if ($this->input('chart_source_type') === 'group_by') {
-            if ($this->filled('group_by_based_on') && WidgetSourceAccess::groupByColumn($class, $this->input('group_by_based_on')) === null) {
+            if ($this->filled('group_by_based_on')
+                && (WidgetSourceAccess::groupByColumn($class, $this->input('group_by_based_on')) === null
+                    || ! WidgetSourceAccess::fieldsVisible($this, $class, [$this->input('group_by_based_on')]))) {
                 $validator->errors()->add('group_by_based_on', __('validation.exists', ['attribute' => 'group_by_based_on']));
             }
             if ($this->input('group_by_type') !== 'count') {

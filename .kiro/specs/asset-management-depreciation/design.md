@@ -51,7 +51,7 @@ flowchart TD
 | Trigger | Event | Listener (Job) | GL entry |
 |---|---|---|---|
 | `PostAssetDepreciationCommand`, per baris due | `App\Events\Asset\AssetDepreciationDue` | `App\Listeners\Asset\Depreciation\PostDepreciationEntry` | 2 (debit `depreciationExpenseAccount`, credit `accumulatedDepreciationAccount`) |
-| `Asset::scrap()`, jika ada sisa nilai buku | `App\Events\Asset\AssetScrapped` | `App\Listeners\Asset\Depreciation\PostScrapWriteOff` | 2 (debit `accumulatedDepreciationAccount` sisa, credit `fixedAssetAccount`) |
+| `Asset::scrap()`, jika ada sisa nilai buku | `App\Events\Asset\AssetScrapped` | `App\Listeners\Asset\Depreciation\PostScrapWriteOff` | 3 (debit `accumulatedDepreciationAccount` akumulasi, debit `gainLossDisposalAccount` sisa nilai buku, credit `fixedAssetAccount` harga perolehan; keputusan 11, 26 Desember 2026) |
 | `AssetValueAdjustmentService::onApproved()` | `App\Events\Asset\AssetValueAdjustmentApproved` | `App\Listeners\Asset\Depreciation\PostValueAdjustmentEntry` | 2 (`difference_amount` antara `difference_account_id` dan akun nilai Asset) |
 
 Semua listener `implements ShouldQueue`, `$tries = 3`, `$backoff = [10, 30, 60]` (identik `PostPurchaseReceiptGeneralLedger`), method `failed(Event $event, Throwable $e)` update `GlPostingStatus` → `failed` + `retry_count++` + `last_error`.
@@ -367,7 +367,7 @@ TIDAK ADA kolom `posted`/`journal_entry_id` — dilacak via `GlPostingStatus` (m
 | `asset_id` | FK → assets, restrictOnDelete | |
 | `date` | date | |
 | `current_asset_value` | decimal(15,2) | snapshot read-only |
-| `new_asset_value` | decimal(15,2) | |
+| `new_asset_value` | decimal(15,2) | wajib, minimal 0; 0 = penurunan nilai penuh (30 Desember 2026, disetujui pemilik produk) |
 | `difference_amount` | decimal(15,2) | computed accessor, bukan kolom fisik |
 | `difference_account_id` | FK → accounts, restrictOnDelete | |
 | `branch_id` | FK → branches | |

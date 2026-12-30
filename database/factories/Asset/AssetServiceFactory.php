@@ -3,6 +3,7 @@
 namespace Database\Factories\Asset;
 
 use App\Enums\AssetServiceType;
+use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -23,5 +24,10 @@ class AssetServiceFactory extends Factory {
             'failure_date'    => now(),
             'description'     => fake()->sentence(),
         ];
+    }
+
+    /** Sudah dikonfirmasi, jadi masuk Monitoring Work Order dan Pemakaian Sparepart. */
+    public function inProgress(): static {
+        return $this->state(['status' => [FormStatus::IN_PROGRESS]]);
     }
 }

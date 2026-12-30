@@ -31,13 +31,20 @@ class TaxRuleVersionRequest extends FormRequest {
             'effective_from'  => ['required', 'date_format:Y-m-d'],
             'effective_to'    => ['nullable', 'date_format:Y-m-d', 'after_or_equal:effective_from'],
             'rate'            => ['required', 'numeric', 'min:0', 'max:100'],
-            'dpp_numerator'   => ['required', 'integer', 'min:1', 'max:65535'],
+            'dpp_numerator'   => ['required', 'integer', 'min:1', 'max:65535', 'lte:dpp_denominator'], // faktor DPP paling besar 1 (FIN-19)
             'dpp_denominator' => ['required', 'integer', 'min:1', 'max:65535'],
             'rounding_mode'   => ['required', 'string', Rule::in(TaxRuleVersion::ROUNDING_MODES)],
             'output_role'     => ['required', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_]*$/'],
             'input_role'      => ['required', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_]*$/'],
             'notes'           => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array {
+        return [...parent::messages(), 'dpp_numerator.lte' => __('finances/taxRuleVersion.errors.invalid_dpp_factor')];
     }
 
     /**

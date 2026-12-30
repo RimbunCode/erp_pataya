@@ -175,7 +175,7 @@ class ReturnCreditAllocationTest extends TestCase {
 
     public function test_with_queued_posting_a_return_on_a_mixed_foreign_invoice_is_still_not_approved(): void {
         $original = $this->bookedSalesInvoice(1000, '15500');
-        $this->approve($this->receipt($original, 200, '15500'));
+        $this->approveLegacy($this->receipt($original, 200, '15500'));
         $this->enableSettlement();
         $return = $this->draftSalesReturn($original->fresh(), 300, '15600');
         Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
@@ -276,7 +276,7 @@ class ReturnCreditAllocationTest extends TestCase {
 
     public function test_a_return_on_a_fully_paid_mixed_foreign_invoice_is_approved_without_a_credit(): void {
         $original = $this->bookedSalesInvoice(1000, '15500');
-        $this->approve($this->receipt($original, 1000, '15500'));
+        $this->approveLegacy($this->receipt($original, 1000, '15500'));
         $this->enableSettlement();
 
         $return = $this->bookedSalesReturn($original->fresh(), 300, '15600');
@@ -485,7 +485,7 @@ class ReturnCreditAllocationTest extends TestCase {
 
     public function test_a_return_on_a_mixed_foreign_invoice_is_not_approved(): void {
         $original = $this->bookedSalesInvoice(1000, '15500');
-        $this->approve($this->receipt($original, 200, '15500'));
+        $this->approveLegacy($this->receipt($original, 200, '15500'));
         $this->enableSettlement();
         $return = $this->draftSalesReturn($original->fresh(), 300, '15600');
 

@@ -19,6 +19,16 @@ describe("helper: relation", () => {
   });
 });
 
+describe("helper: each", () => {
+  it("menyediakan @first, @last, dan @index seperti each bawaan", () => {
+    const result = render(
+      "{{#each rows}}{{#if @first}}[{{this.tax}}]{{/if}}{{@index}}{{this.idx}}{{#if @last}}.{{/if}}{{@root.lang}};{{/each}}",
+      { lang: "id", rows: [{ tax: "PPN" }, { tax: "X" }] },
+    );
+    expect(result).toBe("[PPN]01id;12.id;");
+  });
+});
+
 describe("helper: companyDetail", () => {
   // PrintPreview.jsx (halaman cetak) mengirim konteks ber-kunci `company`,
   // PreviewModal.jsx (editor) mengirim `preferences`. Helper harus menerima

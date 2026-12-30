@@ -3,6 +3,7 @@
 namespace App\Services\Core\Approval;
 
 use App\Models\Core\ApprovalInstance;
+use App\Models\Core\ApprovalInstanceStep;
 use App\Models\User\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -69,6 +70,20 @@ class ApprovalAccessService {
                 $this->applyInvolvementFilter($query, $viewer, $roleIds);
             })
             ->exists();
+    }
+
+    /**
+     * Pemilik tanda tangan lain yang boleh dilihat `$viewer`, sebagai subquery id (aturan `canViewSignatureOf`).
+     *
+     * @return Builder<ApprovalInstanceStep>
+     */
+    public function visibleSignerIds(User $viewer): Builder {
+        $roleIds = $viewer->roles->pluck('id');
+
+        return ApprovalInstanceStep::query()->select('acted_by_id')->whereNotNull('acted_by_id')->whereIn(
+            'approval_instance_id',
+            ApprovalInstance::query()->select('id')->whereHas('steps', fn (Builder $query) => $this->applyInvolvementFilter($query, $viewer, $roleIds)),
+        );
     }
 
     /**

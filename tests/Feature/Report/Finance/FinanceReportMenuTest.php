@@ -24,25 +24,27 @@ class FinanceReportMenuTest extends TestCase {
     use RefreshDatabase;
 
     /**
-     * @return array<string, array{0: string, 1: string, 2?: class-string}>
+     * Desk per laporan mengikuti spec modul-laporan Requirement 17.5.
+     *
+     * @return array<string, array{0: string, 1: string, 2: list<string>, 3?: class-string}>
      */
     public static function items(): array {
         return [
-            'neraca saldo' => ['reports.trialBalance', 'Trial Balance'],
-            'buku besar'   => ['reports.generalLedger', 'General Ledger Report'],
-            'laba rugi'    => ['reports.incomeStatement', 'Income Statement'],
-            'neraca'       => ['reports.balanceSheet', 'Balance Sheet'],
-            'arus kas'     => ['reports.cashFlow', 'Cash Flow'],
-            'umur piutang' => ['reports.receivableAging', 'Receivable Aging', SalesInvoice::class],
-            'umur utang'   => ['reports.payableAging', 'Payable Aging', PurchaseInvoice::class],
-            'pelanggan'    => ['reports.customerStatement', 'Customer Statement', SalesInvoice::class],
-            'pemasok'      => ['reports.supplierStatement', 'Supplier Statement', PurchaseInvoice::class],
-            'rekap pajak'  => ['reports.taxSummary', 'Tax Summary'],
+            'neraca saldo' => ['reports.trialBalance', 'Trial Balance', ['core', 'finances']],
+            'buku besar'   => ['reports.generalLedger', 'General Ledger Report', ['core', 'finances']],
+            'laba rugi'    => ['reports.incomeStatement', 'Income Statement', ['core', 'finances']],
+            'neraca'       => ['reports.balanceSheet', 'Balance Sheet', ['core', 'finances']],
+            'arus kas'     => ['reports.cashFlow', 'Cash Flow', ['core', 'finances']],
+            'umur piutang' => ['reports.receivableAging', 'Receivable Aging', ['core', 'finances', 'sales'], SalesInvoice::class],
+            'umur utang'   => ['reports.payableAging', 'Payable Aging', ['core', 'finances', 'purchase'], PurchaseInvoice::class],
+            'pelanggan'    => ['reports.customerStatement', 'Customer Statement', ['core', 'finances', 'sales'], SalesInvoice::class],
+            'pemasok'      => ['reports.supplierStatement', 'Supplier Statement', ['core', 'finances', 'purchase'], PurchaseInvoice::class],
+            'rekap pajak'  => ['reports.taxSummary', 'Tax Summary', ['core', 'finances']],
         ];
     }
 
     #[DataProvider('items')]
-    public function test_seeder_registers_the_report_in_the_reports_group(string $routeName, string $label, string $permission = GeneralLedger::class): void {
+    public function test_seeder_registers_the_report_in_the_reports_group(string $routeName, string $label, array $desks, string $permission = GeneralLedger::class): void {
         (new DeskSeeder)->run();
         (new DeskSeeder)->run();
 
@@ -52,7 +54,7 @@ class FinanceReportMenuTest extends TestCase {
         $item = $items->first();
         $this->assertSame($label, $item->label);
         $this->assertSame('_group.laporan', $item->parent?->route_name);
-        $this->assertSame(['core'], $item->desks()->pluck('domain')->map(fn ($domain): string => $domain->value)->all());
+        $this->assertEqualsCanonicalizing($desks, $item->desks()->pluck('domain')->map(fn ($domain): string => $domain->value)->all());
         $this->assertSame(route($routeName), app(MenuItemUrlResolver::class)->resolve($item));
 
         $this->assertTrue($this->checker($permission)->satisfies($item->visibility_permission));

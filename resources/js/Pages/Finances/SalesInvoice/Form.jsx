@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -18,6 +19,7 @@ import {
   useDocumentDefaults,
 } from "@/lib/documentDefaults";
 import {
+  discountKeyOf,
   previewInvoiceLine,
   previewInvoiceLines,
   summarizeTaxLines,
@@ -115,22 +117,11 @@ export default function Form() {
     defaults.payment_term_template,
     setData,
   ]);
-  // basic_amount adalah generated column KOTOR (quantity * price), belum dikurangi
-  // diskon dokumen -- net_amount (label "Jumlah Dasar") harus mengurangi
-  // discount_amount per item (ditulis backend saat create/update, lihat
-  // DocumentDiscountCalculator::invoiceItemDiscounts()). Item hasil
-  // carry-over dari SalesOrder (mode create) belum punya discount_amount --
-  // default 0 sampai backend menghitung ulang saat disimpan.
+  // basic_amount adalah generated column KOTOR (quantity * price), belum dikurangi diskon dokumen -- net_amount
+  // (label "Jumlah Dasar") mengurangi diskon tiap baris (lihat `taxRows`). Baris hasil impor SO membawa
+  // basic_amount SO (bukan harga faktur, mis. sewa), jadi quantity * price didahulukan.
   // `items` berisi baris SO, ItemVariant bebas, dan Asset (satu sales_invoice_items).
   const allItems = useMemo(() => data.items ?? [], [data.items]);
-
-  const net_amount = useMemo(() => {
-    return allItems.reduce(
-      (sum, item) =>
-        sum + ((item?.basic_amount ?? 0) - (item?.discount_amount ?? 0)),
-      0,
-    );
-  }, [allItems]);
 
   // DPP hanya dijumlahkan dari baris yang SALAH SATU pajak penambahnya berfaktor selain 1/1 (Requirement 12.8, 10.3):
   // baris tanpa pajak atau tanpa pajak berfaktor tidak punya angka DPP. Nilai item = `dpp_amount` (DPP pajak
@@ -142,41 +133,67 @@ export default function Form() {
     () => allItems.map((item) => entriesOf(item)),
     [allItems, entriesOf],
   );
+  const grossAmounts = useMemo(
+    () => allItems.map((item) => (item?.quantity ?? 0) * (item?.price ?? 0)),
+    [allItems],
+  );
+  // Basis MENTAH (sebelum diskon) untuk AdditionalDiscount menghitung nominal dari persen: tanpa ini panel memakai
+  // basic_amount baris (nilai SO, atau kosong pada baris baru), padahal server menyimpan memakai nominal itu.
+  const rawNetAmount = useMemo(
+    () => grossAmounts.reduce((sum, gross) => sum + gross, 0),
+    [grossAmounts],
+  );
+  const rawTaxAmount = useMemo(
+    () =>
+      previewInvoiceLines({
+        grossAmounts,
+        entriesList,
+        discount: { on: null },
+      }).reduce((sum, line) => sum + line.tax_amount, 0),
+    [grossAmounts, entriesList],
+  );
   const previews = useMemo(
     () =>
       previewInvoiceLines({
-        grossAmounts: allItems.map(
-          (item) => (item?.quantity ?? 0) * (item?.price ?? 0),
-        ),
+        grossAmounts,
         entriesList,
         discount: {
           on: data.discount_on,
           rate: data.discount_rate ?? 0,
           amount: data.discount_amount ?? 0,
-          latestKey: data.latestDiscountKey ?? "discount_rate",
+          latestKey: discountKeyOf(data, !!data.sales_order),
         },
       }),
     [
-      allItems,
+      grossAmounts,
       entriesList,
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
-      data.latestDiscountKey,
+      data.sales_order,
     ],
   );
   // Baris impor Sales Order (`sales_order_item`) yang belum dihitung ulang mapItem (belum punya `tax_lines`) masih
   // membawa kolom pajak SO yang dihitung dengan versi aturan SO; untuk baris itu dipakai pratinjau menurut tanggal
   // faktur (temuan verifikasi 45).
+  // Mengubah diskon header tidak menghitung ulang baris (`mapItem` hanya jalan bila `items` berubah), jadi selama form
+  // bisa diubah dan pernah berdiskon, diskon dan pajak baris diambil dari pratinjau, sama dengan hitungan server.
+  const discounted = useRef(false);
+  if (data.discount_on) discounted.current = true;
+  const useDiscountPreview = !disabled && discounted.current;
   const taxRows = useMemo(
     () =>
       allItems.map((item, i) => {
         const own =
-          item?.sales_order_item && !Array.isArray(item?.tax_lines)
+          useDiscountPreview ||
+          (item?.sales_order_item && !Array.isArray(item?.tax_lines))
             ? null
             : item;
 
         return {
+          discount_amount: own
+            ? (own.discount_amount ?? 0)
+            : (previews[i]?.discount_amount ?? 0),
           dpp_amount: own?.dpp_amount ?? previews[i]?.dpp_amount ?? 0,
           tax_amount: own?.tax_amount ?? previews[i]?.tax_amount ?? 0,
           withholding_amount:
@@ -184,8 +201,20 @@ export default function Form() {
           tax_lines: own?.tax_lines ?? previews[i]?.tax_lines ?? [],
         };
       }),
-    [allItems, previews],
+    [allItems, previews, useDiscountPreview],
   );
+
+  const net_amount = useMemo(() => {
+    return allItems.reduce(
+      (sum, item, i) =>
+        sum +
+        ((item?.quantity != null && item?.price != null
+          ? item.quantity * item.price
+          : (item?.basic_amount ?? 0)) -
+          taxRows[i].discount_amount),
+      0,
+    );
+  }, [allItems, taxRows]);
 
   const dpp_amount = useMemo(() => {
     return taxRows.reduce(
@@ -210,14 +239,38 @@ export default function Form() {
     return calculateArray(taxRows, "withholding_amount", "+");
   }, [taxRows]);
 
+  // Faktur baru dari SO berdiskon persen: nominal = persen x nilai baris faktur sejak form dibuka (nominal bawaan
+  // milik SO penuh; perubahan sesudahnya ditangani AdditionalDiscount). Server menghitung hal yang sama saat simpan.
+  useEffect(() => {
+    if (data.id || !data.sales_order || !(data.discount_rate > 0)) return;
+    if (data.latestDiscountKey === "discount_amount") return;
+    const base =
+      data.discount_on === "grand_total"
+        ? rawNetAmount + rawTaxAmount
+        : data.discount_on === "net_total"
+          ? rawNetAmount
+          : null;
+    if (base === null) return;
+    const discount_amount = (base * data.discount_rate) / 100;
+    if (discount_amount !== data.discount_amount) {
+      setData((prev) => ({ ...prev, discount_amount }));
+    }
+  }, [
+    data.id,
+    data.sales_order,
+    data.discount_on,
+    data.discount_rate,
+    data.discount_amount,
+    data.latestDiscountKey,
+    rawNetAmount,
+    rawTaxAmount,
+    setData,
+  ]);
+
+  // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
-    return (
-      net_amount +
-      tax_amount -
-      withholding_amount -
-      (data?.discount_amount ?? 0)
-    );
-  }, [net_amount, tax_amount, withholding_amount, data.discount_amount]);
+    return net_amount + tax_amount - withholding_amount;
+  }, [net_amount, tax_amount, withholding_amount]);
 
   // Rental: kalkulasi ulang price item yang masih "running" (belum dikembalikan)
   // saat tanggal cut-off billing diubah user. Item berstatus "completed" tidak
@@ -227,23 +280,47 @@ export default function Form() {
 
     const recalculateRentalRows = (rows) =>
       rows.map((item) => {
-        if (
-          item.rental_status !== "running" ||
-          !item.rental_shipped_date ||
-          !item.rental_monthly_rate
-        ) {
+        // Baris tanpa rincian segmen: hanya yang masih berjalan, satu unit sejak tanggal kirim.
+        const segments =
+          item.rental_segments ??
+          (item.rental_status === "running" && item.rental_shipped_date
+            ? [{ quantity: 1, start: item.rental_shipped_date }]
+            : null);
+        if (!segments || !item.rental_monthly_rate) {
           return item;
         }
 
-        const durationDays = calculateDurationDays(
-          item.rental_shipped_date,
-          data.rental_cutoff_date,
-        );
+        // Sama dengan server: tiap segmen dihitung sampai yang paling awal dari cut-off, retur, dan batas celah.
+        const periodEnd = item.rental_period_end;
+        let durationDays = 0;
+        let billedMonths = 0;
+        for (const segment of segments) {
+          const days = Math.max(
+            0,
+            Math.min(
+              ...[data.rental_cutoff_date, segment.end, periodEnd]
+                .filter(Boolean)
+                .map((end) => calculateDurationDays(segment.start, end)),
+            ),
+          );
+          durationDays += days;
+          billedMonths += segment.quantity * calculateRentalAmount(1, days);
+        }
+        const orderedQuantity = item.rental_segments
+          ? Number(item.sales_order_item?.quantity) || 1
+          : 1;
+        const pastPeriodEnd =
+          periodEnd &&
+          calculateDurationDays(periodEnd, data.rental_cutoff_date) > 1;
 
         return {
           ...item,
-          price: calculateRentalAmount(item.rental_monthly_rate, durationDays),
+          price: (item.rental_monthly_rate * billedMonths) / orderedQuantity,
           rental_duration_days: durationDays,
+          rental_billed_until: format(
+            new Date(pastPeriodEnd ? periodEnd : data.rental_cutoff_date),
+            "yyyy-MM-dd",
+          ),
         };
       });
 
@@ -597,7 +674,7 @@ export default function Form() {
         on: data.discount_on,
         rate: data.discount_rate ?? 0,
         amount: data.discount_amount ?? 0,
-        latestKey: data.latestDiscountKey ?? "discount_rate",
+        latestKey: discountKeyOf(data, !!data.sales_order),
       },
     });
     return {
@@ -1109,6 +1186,8 @@ export default function Form() {
         setData={setData}
         netAmount={net_amount}
         taxAmount={tax_amount}
+        rawNetAmount={rawNetAmount}
+        rawTaxAmount={rawTaxAmount}
       />
       <FormPageContent
         value="detail"

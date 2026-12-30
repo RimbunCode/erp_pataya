@@ -105,6 +105,12 @@ class PaymentEntry extends Model {
             'order' => 1,
             'show'  => true,
         ],
+        'payment_type' => [
+            'valueTrans' => 'finances.paymentEntry.columns.payment_type.options',
+        ],
+        'party_type' => [
+            'valueTrans' => 'finances.paymentEntry.columns.party_type.options',
+        ],
         'paymentMethod' => [
             'order'     => 2,
             'show'      => true,

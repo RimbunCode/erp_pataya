@@ -4,7 +4,6 @@ namespace App\Services\Report\Sparepart;
 
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 /**
  * Filter dasar Laporan Pemakaian Sparepart (Req 15.2): rentang tanggal, item, dan aset.
@@ -33,9 +32,7 @@ final class SparepartUsageFilter extends ReportFilter {
     }
 
     public function applyTo(Builder $query): Builder {
-        return $query
-            ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
-            ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->itemVariantId, fn (Builder $q, string $value) => $q->where('item_variant_id', $value))
             ->when($this->assetId, fn (Builder $q, string $value) => $q->where('asset_id', $value));
     }

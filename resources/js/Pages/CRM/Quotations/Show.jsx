@@ -6,7 +6,7 @@ import Link from "@/Components/Link";
 import { inArray, isValidStatus } from "@/lib/utils";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
-export default function Show({ quotation, defaultData }) {
+export default function Show({ quotation, defaultData, isExpired }) {
   const { t } = useLaravelReactI18n();
   const route = window.route;
 
@@ -18,6 +18,9 @@ export default function Show({ quotation, defaultData }) {
       fieldNameTrans="crm.quotation.columns"
       disabled={quotation?.submitted_at}
       submitable
+      submitWarning={
+        isExpired ? t("crm.quotation.messages.expired_warning") : null
+      }
       defaultValues={defaultData}
       controls={() => {
         if (!quotation) return null;

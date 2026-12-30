@@ -65,6 +65,55 @@ describe("AllocationLines", () => {
     ]);
   });
 
+  it("ketikan sesudah isian sempat dilewati Tab tetap tersimpan", async () => {
+    const user = setup();
+    const input = screen.getByLabelText(AMOUNT);
+
+    await user.click(input);
+    await user.tab();
+    await user.click(input);
+    await user.keyboard("5");
+    await user.tab();
+
+    expect(input).toHaveValue("5.00");
+    expect(lines[0]?.amount).toBe("5");
+  });
+
+  it("Escape sesudah mengetik tidak menimpa string dengan float", async () => {
+    const user = setup();
+
+    await user.type(
+      screen.getByLabelText(AMOUNT),
+      "1234567890123.4567{Escape}",
+    );
+
+    expect(lines[0].amount).toBe("1234567890123.4567");
+  });
+
+  it("isian jumlah pembayaran juga tersimpan sesudah dilewati Tab", async () => {
+    window.route = (name) => `/${name}`;
+    const onChange = vi.fn();
+    render(
+      <AllocationLines
+        documents={[{ ...invoice, requires_payment_amount: true }]}
+        lines={[{ id: "si-1", amount: "100", payment_amount: null }]}
+        onChange={onChange}
+      />,
+    );
+    const user = userEvent.setup();
+    const input = screen.getAllByRole("textbox").at(-1);
+
+    await user.click(input);
+    await user.tab();
+    await user.click(input);
+    await user.keyboard("5");
+
+    expect(onChange.mock.lastCall[0][0]).toMatchObject({
+      amount: "100",
+      payment_amount: "5",
+    });
+  });
+
   it("tombol isi memakai sisa dari server apa adanya", async () => {
     const user = setup();
 

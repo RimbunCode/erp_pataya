@@ -3,10 +3,13 @@
 namespace App\Models\Inventory;
 
 use App\Enums\FormStatus;
+use App\Enums\Permission;
 use App\Models\Core\Branch;
 use App\Models\Finances\Account;
 use App\Models\Finances\AdditionalCost;
 use App\Models\Model;
+use App\Services\Core\ColumnVisibility;
+use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\StockEntryService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
@@ -69,10 +72,17 @@ class StockEntry extends Model {
             'order' => 3,
         ],
         'total_incoming_value' => [
-            'type' => 'currency',
+            'type'       => 'currency',
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
+        ],
+        'total_outgoing_value' => [
+            'type'       => 'currency',
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
         ],
         'items',
-        'additionalCosts',
+        'additionalCosts' => [
+            'visibleFor' => StockEntryItem::RATE_VISIBILITY,
+        ],
         'differenceAccount',
         'referenceable',
     ];
@@ -90,6 +100,24 @@ class StockEntry extends Model {
         ];
     }
 
+    /**
+     * PDF tersimpan memuat harga pokok, jadi hanya terbuka bagi yang boleh melihatnya (`PdfAttachmentService::visibleTo`).
+     *
+     * @return list<array{0: class-string, 1: list<Permission>}>
+     */
+    public static function generatedPdfVisibility(): array {
+        return StockEntryItem::RATE_VISIBILITY;
+    }
+
+    /** Buang harga pokok dari dokumen yang akan dikirim, kecuali pengguna boleh melihatnya (`RATE_VISIBILITY`). */
+    public function hideRatesUnlessVisibleTo(PermissionChecker $permissions): void {
+        if ($permissions->satisfies(StockEntryItem::RATE_VISIBILITY)) {
+            return;
+        }
+        // Menelusuri semua relasi yang dimuat, termasuk salinan dokumen ini lewat `items.stockEntry`.
+        ColumnVisibility::redact($this, $permissions);
+    }
+
     public function branch() {
         return $this->belongsTo(Branch::class, 'branch_id');
     }
@@ -99,7 +127,7 @@ class StockEntry extends Model {
     }
 
     public function items() {
-        return $this->hasMany(StockEntryItem::class);
+        return $this->hasMany(StockEntryItem::class)->orderBy('stock_entry_items.position')->orderBy('stock_entry_items.id');
     }
 
     public function additionalCosts() {

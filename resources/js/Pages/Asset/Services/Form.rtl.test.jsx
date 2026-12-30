@@ -66,8 +66,8 @@ vi.mock("@/Components/Select", () => ({
     >
       <option value="" />
       {options?.map((opt) => (
-        <option key={opt} value={opt}>
-          {optionTrans ? `${optionTrans}.${opt}` : opt}
+        <option key={opt.value ?? opt} value={opt.value ?? opt}>
+          {opt.label ?? (optionTrans ? `${optionTrans}.${opt}` : opt)}
         </option>
       ))}
     </select>
@@ -184,19 +184,10 @@ describe("Asset Services Form", () => {
   });
 
   it("canBillToRenter=false (belum approved) TIDAK menampilkan checkbox bill_to_renter", () => {
-    formPageSeed = { type: "repair", status: [], has_active_renter: true };
-    renderForm(<Form />);
-
-    expect(
-      screen.queryByLabelText("asset.service.columns.bill_to_renter"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("canBillToRenter=false (approved tapi TIDAK has_active_renter) TIDAK menampilkan checkbox bill_to_renter", () => {
     formPageSeed = {
       type: "repair",
-      status: ["approved"],
-      has_active_renter: false,
+      status: [],
+      active_renters: [{ id: "r1", name: "PT A" }],
     };
     renderForm(<Form />);
 
@@ -205,11 +196,24 @@ describe("Asset Services Form", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("canBillToRenter=true (approved + has_active_renter) menampilkan checkbox bill_to_renter", () => {
+  it("canBillToRenter=false (approved tapi tanpa penyewa aktif) TIDAK menampilkan checkbox bill_to_renter", () => {
     formPageSeed = {
       type: "repair",
       status: ["approved"],
-      has_active_renter: true,
+      active_renters: [],
+    };
+    renderForm(<Form />);
+
+    expect(
+      screen.queryByLabelText("asset.service.columns.bill_to_renter"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("canBillToRenter=true (approved + satu penyewa) menampilkan checkbox bill_to_renter", () => {
+    formPageSeed = {
+      type: "repair",
+      status: ["approved"],
+      active_renters: [{ id: "r1", name: "PT A" }],
     };
     renderForm(<Form />);
 
@@ -224,7 +228,7 @@ describe("Asset Services Form", () => {
       id: 9,
       type: "repair",
       status: ["approved"],
-      has_active_renter: true,
+      active_renters: [{ id: "r1", name: "PT A" }],
       bill_to_renter: false,
     };
     renderForm(<Form />);
@@ -240,12 +244,41 @@ describe("Asset Services Form", () => {
     expect(routerPost).toHaveBeenCalledWith("assetServices.billToRenter/9");
   });
 
+  it("lebih dari satu penyewa: pilihan penyewa dikirim sebagai renter_id", async () => {
+    const user = userEvent.setup({ delay: null });
+    formPageSeed = {
+      id: 9,
+      type: "repair",
+      status: ["approved"],
+      active_renters: [
+        { id: "r1", name: "PT A" },
+        { id: "r2", name: "PT B" },
+      ],
+      bill_to_renter: false,
+    };
+    renderForm(<Form />);
+
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "asset.service.columns.bill_to_renter",
+      }),
+    ).not.toBeInTheDocument();
+    await user.selectOptions(
+      within(screen.getByTestId("forminput-renter")).getByTestId("type-select"),
+      "r2",
+    );
+
+    expect(routerPost).toHaveBeenCalledWith("assetServices.billToRenter/9", {
+      renter_id: "r2",
+    });
+  });
+
   it("uncheck bill_to_renter (val=false) TIDAK memanggil router.post (checkbox disabled saat sudah true, tapi guard tetap ada)", async () => {
     formPageSeed = {
       id: 9,
       type: "repair",
       status: ["approved"],
-      has_active_renter: true,
+      active_renters: [{ id: "r1", name: "PT A" }],
       bill_to_renter: true,
     };
     renderForm(<Form />);
@@ -263,7 +296,7 @@ describe("Asset Services Form", () => {
     formPageSeed = {
       type: "repair",
       status: ["approved"],
-      has_active_renter: true,
+      active_renters: [{ id: "r1", name: "PT A" }],
       bill_to_renter: true,
       customer: { name: "PT Sewa" },
       customerBranch: { name: "Cabang X" },

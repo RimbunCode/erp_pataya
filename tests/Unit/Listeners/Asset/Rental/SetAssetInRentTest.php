@@ -75,6 +75,6 @@ class SetAssetInRentTest extends TestCase {
         $movement = AssetMovement::where('purpose', AssetMovementPurpose::RENT_OUT)->first();
         $this->assertNotNull($movement);
         $this->assertEqualsCanonicalizing([FormStatus::APPROVED], $movement->status);
-        $this->assertNotNull($asset->activeRenter());
+        $this->assertNotEmpty($asset->activeRenters());
     }
 }

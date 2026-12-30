@@ -20,6 +20,9 @@ import { XIcon } from "lucide-react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef } from "react";
 
+// cmdk mengabaikan nilai kosong, jadi opsi seperti "Semua" (`""`) butuh awalan agar bisa disorot.
+const itemValue = (value) => `option:${value}`;
+
 const Select = memo(
   forwardRef(function Select(
     {
@@ -158,7 +161,7 @@ const Select = memo(
     // -- gotcha yg sama ditemukan & difix di MultiSelect.jsx).
     const [highlightedValue, setHighlightedValue] = useState();
     const visibleValues = useMemo(
-      () => (options ?? []).map((opt) => `${opt.value}`),
+      () => (options ?? []).map((opt) => itemValue(opt.value)),
       [options],
     );
     useEffect(() => {
@@ -233,6 +236,10 @@ const Select = memo(
 
     useEffect(() => {
       onOpenChange?.(open);
+      // Sorotan mulai dari pilihan sekarang, jadi panah atau Tab tidak melompat ke opsi pertama.
+      if (open && !remote && !isDirty && option) {
+        setHighlightedValue(itemValue(option.value));
+      }
     }, [open]);
 
     // Id daftar dan opsi yang disorot dibaca dari DOM cmdk (id-nya dibuat cmdk), untuk `aria-controls` dan
@@ -255,10 +262,14 @@ const Select = memo(
     }, [remote, open, highlightedValue, options]);
 
     const onInputKeyDown = (e) => {
-      // Mode remote: Escape menutup daftar (isian yang kotor dikembalikan oleh efek penutupan); saat sudah tertutup
-      // tidak membukanya lagi.
-      if (remote && e.key == "Escape") {
+      // Escape membatalkan ketikan dan menutup daftar; saat sudah tertutup tidak membukanya lagi. Pada mode remote
+      // isian yang kotor dikembalikan oleh efek penutupan.
+      if (e.key == "Escape") {
         if (open) {
+          if (!remote) {
+            setIsDirty(false);
+            setSearch(option?.label ?? "");
+          }
           setOpen(false);
         }
         return;
@@ -276,6 +287,12 @@ const Select = memo(
         return;
       }
       if (readOnly || disabled) return;
+      // Panah hanya membuka daftar dan memindah sorotan; menandainya sebagai ketikan membuat daftar tersaring
+      // menurut label yang sedang terpilih.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!open) setOpen(true);
+        return;
+      }
       // if (option) {
       //   setOption(null);
       // }
@@ -322,8 +339,11 @@ const Select = memo(
                 // nentuin fokus terkunci di input atau boleh pindah keluar --
                 // kalau pindah keluar, itu trigger blur asli yg otomatis
                 // commit teks yg baru ditulis.
-                if (e.key !== "Tab") return;
-                const opt = getOption(highlightedValue);
+                // Daftar tertutup: Tab hanya memindah fokus, tidak menulis opsi yang tersorot.
+                if (e.key !== "Tab" || !open) return;
+                const opt = options.find(
+                  (x) => itemValue(x.value) === highlightedValue,
+                );
                 if (!opt) return;
                 if (isDirty) e.preventDefault();
                 setSearch(opt.label);
@@ -466,7 +486,7 @@ const Select = memo(
                         return (
                           <CommandItem
                             key={option.value}
-                            value={`${option.value}`}
+                            value={itemValue(option.value)}
                             onSelect={() => {
                               setOption(option);
                               setOpen(false);

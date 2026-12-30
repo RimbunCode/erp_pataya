@@ -15,6 +15,7 @@ import TiptapEditor from "@/Components/TiptapEditor";
 import axios from "axios";
 import { richTextValue } from "@/lib/richText";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import NumberInput from "@/Components/NumberInput";
 
 // Feedback user: `chart_source_type` (count/sum/average/group_by/custom)
 // TERPISAH TOTAL dari `visual_type` (line/bar/pie/donut/percentage/heatmap)
@@ -245,10 +246,23 @@ export default function Form() {
                 name="number_of_groups"
                 label={t("settings.chart.columns.number_of_groups")}
               >
-                <Input
-                  type="number"
-                  value={data?.number_of_groups}
-                  onValueChange={(val) => setData("number_of_groups", val)}
+                <NumberInput
+                  allowDecimals={false}
+                  allowNegativeValue
+                  groupSeparator=""
+                  placeholder=""
+                  value={
+                    data?.number_of_groups == null ||
+                    data.number_of_groups === ""
+                      ? null
+                      : Number(data.number_of_groups)
+                  }
+                  onValueChange={(_, { value }) => {
+                    // Blur tanpa perubahan tidak boleh mengisi field yang belum diisi.
+                    if (value !== String(data?.number_of_groups ?? "")) {
+                      setData("number_of_groups", value);
+                    }
+                  }}
                 />
               </FormInput>
             </>
@@ -287,10 +301,22 @@ export default function Form() {
                 name="heatmap_year"
                 label={t("settings.chart.columns.heatmap_year")}
               >
-                <Input
-                  type="number"
-                  value={data?.heatmap_year}
-                  onValueChange={(val) => setData("heatmap_year", val)}
+                <NumberInput
+                  allowDecimals={false}
+                  allowNegativeValue
+                  groupSeparator=""
+                  placeholder=""
+                  value={
+                    data?.heatmap_year == null || data.heatmap_year === ""
+                      ? null
+                      : Number(data.heatmap_year)
+                  }
+                  onValueChange={(_, { value }) => {
+                    // Blur tanpa perubahan tidak boleh mengisi field yang belum diisi.
+                    if (value !== String(data?.heatmap_year ?? "")) {
+                      setData("heatmap_year", value);
+                    }
+                  }}
                 />
               </FormInput>
             </div>

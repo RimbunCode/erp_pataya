@@ -67,6 +67,8 @@ seperti "dari Supplier A, barang B, ada transaksi di tanggal berapa saja".
 1. WHEN pengguna membuka laporan THEN sistem SHALL menyediakan filter rentang
    tanggal, kecuali pada laporan Stok Persediaan yang bersifat snapshot posisi
    terkini.
+   Batas hari rentang tanggal dan pengelompokan grafik per tanggal SHALL memakai zona waktu perusahaan, bukan UTC
+   (keputusan pemilik produk 26 Desember 2026, keputusan 3).
 2. WHEN pengguna menyaring berdasarkan kolom relasi (supplier, pelanggan, item,
    gudang, kategori) THEN sistem SHALL mendukungnya melalui mekanisme filter
    `DataTableScope` yang sudah ada.
@@ -321,6 +323,9 @@ lunas.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor invoice,
    tanggal invoice, pelanggan, SO terkait, DPP, PPN, total invoice, total
    pelunasan, tanggal pelunasan terakhir, dan sisa piutang.
+   IF Faktur Pajak faktur belum dicatat (nomor seri kosong) THEN DPP dan PPN (tabel, KPI, ekspor) SHALL memakai nilai
+   faktur dengan aturan komponen PPN yang sama seperti saat Faktur Pajak dicatat, dan baris ber-PPN itu SHALL ditandai
+   "Belum dicatat" pada kolom Faktur Pajak (keputusan pemilik produk 26 Desember 2026, keputusan 6).
 4. WHEN kolom PPN diberi judul THEN sistem SHALL TIDAK menuliskan persentase
    secara tetap pada judul kolom, melainkan mengambilnya dari data atau
    menuliskan "PPN" saja (lihat gap 10 pada `gap-app-lama.md`).
@@ -377,6 +382,9 @@ dibayar.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: nomor invoice
    supplier, tanggal invoice, supplier, PO terkait, DPP, diskon, PPN, total
    invoice, total pelunasan, tanggal pelunasan terakhir, dan keterangan.
+   Ekspor SHALL memuat kolom status pembayaran; bila nomor invoice supplier kosong, kode Purchase Invoice SHALL tampil
+   sebagai gantinya (keputusan pemilik produk 26 Desember 2026, keputusan 39). DPP, PPN, dan tanda "Belum dicatat"
+   mengikuti aturan Requirement 11.3 (keputusan 6).
 4. WHEN laporan dimuat THEN sistem SHALL menampilkan KPI: jumlah transaksi,
    jumlah item, nilai DPP, nilai pajak, dan sisa hutang.
 5. WHERE app lama menampilkan kolom PPH dan tanggal terima invoice THEN sistem
@@ -396,6 +404,10 @@ sedang berjalan dan yang tertunda, supaya saya tahu mana yang perlu didorong.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per
    `AssetService`.
+   Work Order berstatus draf SHALL tidak ditampilkan dan tidak dihitung (termasuk sebagai "Berjalan")
+   (keputusan pemilik produk 26 Desember 2026, keputusan 5).
+   Work Order batal tanpa tanggal selesai juga SHALL tidak ditampilkan, supaya tidak terhitung "Berjalan"; yang sudah
+   punya tanggal selesai tetap tampil (keputusan pemilik produk 27 Desember 2026, disetujui pemilik produk).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    status, jenis servis, dan aset.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: kode, aset, jenis,
@@ -421,6 +433,8 @@ terpakai dalam pekerjaan servis beserta nilainya.
 
 1. WHEN laporan dimuat THEN sistem SHALL menampilkan satu baris per item yang
    dikonsumsi pada sebuah `AssetService`.
+   Servis berstatus draf, menunggu persetujuan, ditolak, atau batal SHALL tidak ditampilkan dan tidak dihitung; aturan
+   yang sama dengan laporan lain (keputusan pemilik produk 26 Desember 2026, keputusan 39).
 2. WHEN laporan dimuat THEN sistem SHALL menyediakan filter rentang tanggal,
    item, dan aset.
 3. WHEN laporan dimuat THEN sistem SHALL menampilkan kolom: tanggal, kode
@@ -474,3 +488,38 @@ navigasi, sama seperti modul lain.
    `DeskSeeder` yang sudah ada.
 4. IF pengguna tidak berizin mengakses satu pun laporan THEN sistem SHALL TIDAK
    menampilkan grup menu Laporan sama sekali.
+5. WHEN menu laporan dirender THEN sistem SHALL menampilkan setiap laporan di desk
+   Core dan di desk yang sesuai ranahnya, dengan desk ranah itu sebagai desk
+   default (`primary_desk_id`). Desk default laporan dipakai bila desk yang sedang
+   aktif dan desk bawaan milik pengguna (`users.default_desk_id`) sama-sama tidak
+   memuat laporan tersebut; pengguna yang sedang di desk Core tetap di Core.
+
+   | Laporan | Desk default | Tampil juga di |
+   |---|---|---|
+   | Stock Balance, Stock Mutation | Inventory | Core |
+   | Sales Report | Sales | Core |
+   | Purchase Report | Purchase | Core |
+   | Sales Invoice Report, Receivable Aging, Customer Statement | Finances | Sales, Core |
+   | Purchase Invoice Report, Payable Aging, Supplier Statement | Finances | Purchase, Core |
+   | Work Order Monitoring, Sparepart Usage, Team Member | Service | Asset, Core |
+   | Trial Balance, General Ledger, Income Statement, Balance Sheet, Cash Flow, Tax Summary | Finances | Core |
+
+   Kriteria ini diminta pemilik produk pada 25 Desember 2026, supaya laporan
+   ditemukan di desk tempat pengguna bekerja; sebelumnya semua laporan hanya ada
+   di desk Core. Pembagian per laporan ditentukan implementer menurut desk yang
+   memuat menu dokumen sumbernya. Database yang sudah berisi menu diperbarui oleh
+   migration `2026_12_25_100000_add_reports_to_domain_desks`, karena `DeskSeeder`
+   tidak mengubah menu yang sudah ada. Laporan yang sudah dihapus atau dilepas
+   admin dari desk Core tidak dipasang lagi.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 3 | Batas hari pada laporan memakai zona waktu perusahaan, bukan UTC. | Dokumen dini hari masuk ke hari yang salah | STK-60, REP-A4, GAPA-106 | Sudah diterapkan 27 Desember 2026 (filter dan grafik laporan operasional, reset nomor) |
+| 6 | Laporan invoice menampilkan PPN dan DPP faktur dengan tanda "belum dicatat" selama Faktur Pajaknya belum dicatat. | Angka 0 menyesatkan (Requirement 3.5) | SAL-U9, PUR-16 | Sudah diterapkan 27 Desember 2026 |
+| 39 | Sparepart Usage tidak memuat servis draf dan batal; CSV Purchase Invoice memuat kolom status; kode Purchase Invoice tampil bila nomor faktur pemasok kosong. | Sama dengan laporan lain | STK-69, W7-B3, W5D-16 | Sudah diterapkan 27 Desember 2026 |
+
+Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan menulis waktu pembuatan, nama berkas, dan kolom instan menurut zona waktu perusahaan; sebelumnya UTC sehingga berbeda dari filter laporan.

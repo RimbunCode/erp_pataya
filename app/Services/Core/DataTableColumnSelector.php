@@ -82,6 +82,17 @@ class DataTableColumnSelector {
             ARRAY_FILTER_USE_BOTH,
         ));
 
+        // Hook batch: model yang accessor-nya butuh data tambahan memuatnya sekali untuk seluruh baris.
+        $models = match (true) {
+            $target instanceof LengthAwarePaginator => $target->getCollection(),
+            $target instanceof Collection           => $target,
+            default                                 => collect([$target]),
+        };
+        $first = $models->first();
+        if ($first !== null && method_exists($first, 'preloadAppends')) {
+            $first::preloadAppends($models, $needed);
+        }
+
         $apply = fn (Model $m) => $m->setAppends($needed);
 
         match (true) {

@@ -121,6 +121,7 @@ return [
     'purchase_settings'                                 => 'Pengaturan Pembelian',
     'purchases'                                         => 'Pembelian',
     'quotation'                                         => 'Quotation',
+    'quotations'                                        => 'Quotation',
     'receivable_aging'                                  => 'Umur Piutang',
     'reports'                                           => 'Laporan',
     'ringkasan_asset'                                   => 'Ringkasan Aset',

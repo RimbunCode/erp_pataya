@@ -23,6 +23,7 @@ import { formatIsoDate } from "@/lib/utils";
 import AccountLinkModel from "@/Pages/Finances/Accounts/AccountLinkModel";
 import RulesEditor from "./RulesEditor";
 import { rowFromRule, toPayload, validateRows } from "./ruleEditor";
+import DatetimePicker from "@/Components/DatetimePicker";
 
 // Akun grup dan akun nonaktif tidak dapat dipakai sebagai akun default (Requirement 2.3, 8.1); AccountLinkModel
 // sudah menyaring akun nonaktif.
@@ -127,14 +128,14 @@ function NewVersionDialog({ open, profileId, defaultFrom, onClose }) {
             <Label htmlFor="new-version-from">
               {t("finances.postingProfile.new_version.effective_from")}
             </Label>
-            <Input
+            <DatetimePicker
               id="new-version-from"
               type="date"
               min={defaultFrom}
               aria-describedby="new-version-from-hint"
               value={form.data.effective_from}
-              onChange={(event) =>
-                form.setData("effective_from", event.target.value)
+              onValueChange={(value) =>
+                form.setData("effective_from", value ?? "")
               }
             />
             <p
@@ -151,12 +152,12 @@ function NewVersionDialog({ open, profileId, defaultFrom, onClose }) {
             <Label htmlFor="new-version-to">
               {t("finances.postingProfile.new_version.effective_to")}
             </Label>
-            <Input
+            <DatetimePicker
               id="new-version-to"
               type="date"
               value={form.data.effective_to}
-              onChange={(event) =>
-                form.setData("effective_to", event.target.value)
+              onValueChange={(value) =>
+                form.setData("effective_to", value ?? "")
               }
             />
             <InputError message={form.errors.effective_to} />
@@ -611,13 +612,13 @@ function FormContent({
               <Label htmlFor="profile-from">
                 {t("finances.postingProfile.columns.effective_from")}
               </Label>
-              <Input
+              <DatetimePicker
                 id="profile-from"
                 type="date"
-                value={form.data.effective_from}
                 disabled={!editable}
-                onChange={(event) =>
-                  form.setData("effective_from", event.target.value)
+                value={form.data.effective_from}
+                onValueChange={(value) =>
+                  form.setData("effective_from", value ?? "")
                 }
               />
               <InputError message={form.errors.effective_from} />
@@ -626,13 +627,13 @@ function FormContent({
               <Label htmlFor="profile-to">
                 {t("finances.postingProfile.columns.effective_to")}
               </Label>
-              <Input
+              <DatetimePicker
                 id="profile-to"
                 type="date"
-                value={form.data.effective_to}
                 disabled={!editable}
-                onChange={(event) =>
-                  form.setData("effective_to", event.target.value)
+                value={form.data.effective_to}
+                onValueChange={(value) =>
+                  form.setData("effective_to", value ?? "")
                 }
               />
               <InputError message={form.errors.effective_to} />

@@ -2,15 +2,21 @@
 
 namespace App\Models\Core;
 
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Model;
 use App\Models\User\User;
 use App\Rules\SafeUpload;
+use App\Services\Core\FileAccess;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Traits\DataTable;
 use App\Traits\TreeView;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
@@ -46,8 +52,41 @@ class File extends Model {
         ],
     ];
 
+    protected static function boot(): void {
+        // Didaftarkan sebelum `parent::boot()`: listener hapus milik TreeView menghentikan rantai event.
+        static::deleting(function (self $file): void {
+            // Menghapus berkas atau foldernya tidak boleh mencabut lampiran aktivitas servis yang sudah selesai.
+            $locked = Fileable::query()
+                ->where('fileable_type', AssetServiceActivity::class)
+                ->whereIn('file_id', static::query()->where(fn ($query) => $query->whereKey($file->getKey())->orWhereBetween('lft', [$file->lft, $file->rgt]))->select('id'))
+                ->pluck('fileable_id');
+            if ($locked->isEmpty()) {
+                return;
+            }
+            $services = AssetService::withoutGlobalScope('branch')
+                ->whereIn('id', AssetServiceActivity::withoutGlobalScopes()->whereIn('id', $locked)->select('asset_service_id'))
+                ->get();
+            if ($services->contains(fn (AssetService $service) => $service->isActivityLocked())) {
+                throw ValidationException::withMessages(['delete' => __('asset/service.activity_locked_after_completed')]);
+            }
+        });
+
+        parent::boot();
+    }
+
     protected function getFullnameAttribute() {
         return "{$this->name}.{$this->extension}";
+    }
+
+    /** Lookup generik (`/model` dan sejenisnya) hanya mengeluarkan metadata folder, berkas publik, dan unggahan sendiri. */
+    protected static function booted(): void {
+        static::addGlobalScope('lookupOwnFiles', function (Builder $builder): void {
+            if (LookupGuard::isActive()) {
+                $builder->where(fn (Builder $query) => $query->where($query->qualifyColumn('created_by_id'), Auth::id())
+                    ->orWhere($query->qualifyColumn('is_public'), true)
+                    ->orWhere($query->qualifyColumn('mime_type'), 'folder'));
+            }
+        });
     }
 
     public static function templateLink() {
@@ -107,6 +146,16 @@ class File extends Model {
             if ($imageOnly && $files->contains(fn (File $file): bool => ! \in_array($file->mime_type, self::IMAGE_MIME_TYPES, true))) {
                 throw ValidationException::withMessages(['filesId' => __('validation.upload_image')]);
             }
+            // Melampirkan berkas membuka aksesnya lewat dokumen tujuan, jadi hanya berkas yang sudah boleh dibuka.
+            $user   = $request->user();
+            $branch = $request->hasSession() ? $request->session()->get('currentBranch') : null;
+            // Satu kali per berkas per request: hook `created` mengulang `filesId` untuk tiap model, saat berkas sudah terlampir.
+            $approved = $request->attributes->get('approvedFileIds', []);
+            abort_if($user !== null && $files->contains(
+                fn (File $file): bool => ! \in_array($file->id, $approved, true)
+                    && (FileAccess::isSignature($file) || ! FileAccess::allows($file, $user, $branch)),
+            ), 404);
+            $request->attributes->set('approvedFileIds', [...$approved, ...$files->modelKeys()]);
             $files->each(function ($file) use ($onUploadedFile) {
                 $onUploadedFile($file);
             });
@@ -140,13 +189,14 @@ class File extends Model {
             foreach ($validatedData['files'] as $key => $file) {
                 $extension = $file->getClientOriginalExtension();
                 $file      = File::create([
-                    'name'      => \strlen(trim($validatedData['name'][$key])) > 0 ? $validatedData['name'][$key] : str_replace(".$extension", '', $file->getClientOriginalName()),
-                    'path'      => $file->store('files'),
-                    'is_public' => $validatedData['isPublic'][$key] == 'true',
-                    'extension' => $extension,
-                    'mime_type' => $file->getMimeType(),
-                    'user_id'   => $request->user()->id,
-                    'parent_id' => $parentId,
+                    'name'          => \strlen(trim($validatedData['name'][$key])) > 0 ? $validatedData['name'][$key] : str_replace(".$extension", '', $file->getClientOriginalName()),
+                    'path'          => $file->store('files'),
+                    'is_public'     => $validatedData['isPublic'][$key] == 'true',
+                    'extension'     => $extension,
+                    'mime_type'     => $file->getMimeType(),
+                    'user_id'       => $request->user()->id,
+                    'created_by_id' => $request->user()->id,
+                    'parent_id'     => $parentId,
                     ...$defaultValue,
                 ]);
                 $onUploadedFile($file);

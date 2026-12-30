@@ -24,6 +24,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { richTextValue } from "@/lib/richText";
 import { useQuery } from "@tanstack/react-query";
 import useInViewport from "@/Hooks/useInViewport";
+import NumberInput from "@/Components/NumberInput";
 
 // Hook lokal — fetch kolom model via endpoint model.columns (sama dipakai
 // Settings/Widget/Form.jsx). DIPISAH dari komponen utama krn dibutuhkan
@@ -576,12 +577,13 @@ function QuickListForm({ draft, patchDraft }) {
         <label className="text-sm font-medium">
           {t("core.dashboard.per_page")}
         </label>
-        <Input
-          type="number"
+        <NumberInput
           min={1}
           max={20}
+          allowDecimals={false}
+          groupSeparator=""
           value={draft.limit ?? 5}
-          onChange={(e) => patchDraft({ limit: Number(e.target.value) || 5 })}
+          onValueChange={(value) => patchDraft({ limit: value || 5 })}
         />
       </div>
     </>

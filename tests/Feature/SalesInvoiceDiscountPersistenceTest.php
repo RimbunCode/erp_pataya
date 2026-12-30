@@ -11,11 +11,13 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Finances\SalesInvoiceService;
+use App\Services\Sales\RentalDurationService;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -41,6 +43,10 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
             if (! Schema::hasColumn($table, 'is_example')) {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
+        }
+        // Kolom `status` dibuat saat izin model diinisialisasi, bukan oleh migrasi.
+        if (! Schema::hasColumn('delivery_notes', 'status')) {
+            Schema::table('delivery_notes', fn ($t) => $t->json('status')->nullable());
         }
 
         foreach ([User::class, FormatingSeries::class, SalesOrder::class, SalesInvoice::class] as $model) {
@@ -93,7 +99,7 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
     /**
      * Line 1 = 10x100.000 @ PPN 11%, line 2 = 10x200.000 @ 10%.
      */
-    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0): SalesInvoice {
+    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0, array $firstLine = []): SalesInvoice {
         $country        = Country::query()->find('IDN') ?? CountryFactory::new()->create(['code' => 'IDN']);
         $customer       = CustomerFactory::new()->create(['country_id' => $country->code]);
         $customerBranch = Branch::where('branchable_type', Customer::class)
@@ -138,6 +144,7 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
                     'tax'              => ['id' => DB::table('sales_order_items')->where('id', $line1['so_item_id'])->value('tax_id')],
                     'quantity'         => 10,
                     'price'            => 100000,
+                    ...$firstLine,
                 ],
                 [
                     'id'               => (string) Str::ulid(),
@@ -151,6 +158,19 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
         ];
 
         return app(SalesInvoiceService::class)->create($payload);
+    }
+
+    public function test_create_stores_rental_billed_until_for_the_next_prefill(): void {
+        // Cut-off sengaja beda dari tanggal faktur: yang dipakai harus cut-off.
+        $invoice = $this->createInvoiceViaService(firstLine: ['rental_billed_until' => '2030-01-15']);
+        $item    = $invoice->items()->whereNotNull('rental_billed_until')->firstOrFail();
+        // Faktur draft tidak dihitung sebagai periode tertagih.
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['status' => json_encode(['approved'])]);
+
+        $this->assertSame(
+            '2030-01-16',
+            app(RentalDurationService::class)->nextUnbilledPeriod($item->salesOrderItem, Carbon::parse('2030-02-01'))['from']?->toDateString(),
+        );
     }
 
     public function test_create_without_discount_basic_amount_stays_gross(): void {

@@ -60,6 +60,7 @@ class QuotationLetterFieldsTest extends QuotationTestCase {
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('CRM/Quotations/Show')
+                ->where('isExpired', false)
                 ->where('quotation.type', 'spare_part')
                 ->where('quotation.attn', 'Bp. Antok Jatmiko (General Manager LR 3 Surabaya)')
                 ->where('quotation.issued_city', 'Surabaya')
@@ -81,6 +82,17 @@ class QuotationLetterFieldsTest extends QuotationTestCase {
             'new_unit' => ['new_unit'],
             'rental'   => ['rental'],
         ];
+    }
+
+    public function test_show_marks_quotation_expired_only_after_valid_until_in_company_timezone(): void {
+        // 2 Oktober 01:00 WIB, masih 1 Oktober di UTC.
+        app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'Asia/Jakarta']);
+        $this->travelTo('2026-10-01 18:00:00');
+
+        foreach (['2026-10-01' => true, '2026-10-02' => false] as $validUntil => $expired) {
+            $this->assertSame($expired, (new Quotation(['valid_until' => $validUntil]))->isExpired(), $validUntil);
+        }
+        $this->assertFalse((new Quotation)->isExpired());
     }
 
     #[DataProvider('letterTypes')]

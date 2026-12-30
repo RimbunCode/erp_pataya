@@ -371,15 +371,15 @@ class PurchaseStockDiscountValuationTest extends TestCase {
         $this->poItem->update(['quantity' => 3]);
         $this->stock()->updateDetails('increment', 'incomings', $this->po->code, 1);
 
-        // Invoice menagih 2 dulu; receipt 3 unit: 2 dinilai receipt (ALUR-2, rate bersih 900), 1 sisa pending.
         $this->approveInvoice();
         $receipt = $this->approveReceipt(3);
-        $this->assertEqualsWithDelta(1800.0, $this->retryTotal($receipt), 1e-6);
+        // Kelebihan atas faktur dinilai harga PO saat diterima (keputusan 26 Desember 2026, no. 30).
+        $this->assertEqualsWithDelta(2800.0, $this->retryTotal($receipt), 1e-6);
 
-        // Invoice kedua menilai sisa pending (jurnal stoknya diposting invoice itu): tidak boleh ikut total retry receipt.
+        // Faktur susulan atas kelebihan itu tidak menulis kartu stok, jadi total retry receipt tetap.
         $this->approveInvoice(0, ['quantity' => 1]);
         $this->assertEqualsWithDelta(1000.0, (float) StockLedgerEntry::query()->where('referenceable_id', $receipt->id)->where('is_valuated', true)->where('valuation_rate', 1000)->sum('change_in_stock_value'), 1e-6, 'SLE sisa memang sudah bernilai');
-        $this->assertEqualsWithDelta(1800.0, $this->retryTotal($receipt), 1e-6);
+        $this->assertEqualsWithDelta(2800.0, $this->retryTotal($receipt), 1e-6);
     }
 
     public function test_retry_total_falls_back_to_the_sle_value_when_no_sle_has_a_queue_snapshot(): void {
@@ -440,7 +440,10 @@ class PurchaseStockDiscountValuationTest extends TestCase {
         $stock = $this->stock();
         $this->assertCount(3, $stock->stock_queue);
         $this->assertTrue($stock->stock_queue[1]['is_valuated']);
-        $this->assertFalse($stock->stock_queue[2]['is_valuated'], 'entri terbaru (P) masih pending');
+        // Sejak keputusan 30 kelebihan PO langsung bernilai; entri pending di queue bisa berasal dari data lama.
+        $pending                   = $stock->stock_queue;
+        $pending[2]['is_valuated'] = false;
+        $stock->update(['stock_queue' => $pending]);
 
         // Delivery Note FIFO menghabiskan layer receipt A.
         $rowA  = $a->items()->firstOrFail()->id;

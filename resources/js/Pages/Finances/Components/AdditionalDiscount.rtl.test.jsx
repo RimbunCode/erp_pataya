@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render as rtlRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => `TR:${key}` }),
@@ -192,5 +193,60 @@ describe("AdditionalDiscount", () => {
     await user.tab();
 
     expect(amountInput).toHaveValue("550.00");
+  });
+
+  it("diskon persen tetap persen saat Tab melewati Jumlah Diskon (W15-3)", async () => {
+    const user = userEvent.setup({ delay: null });
+    let latest;
+    const Form = ({ total }) => {
+      const [data, setData] = useState({ discount_on: "net_total" });
+      latest = data;
+      return (
+        <AdditionalDiscount
+          {...baseProps}
+          data={data}
+          setData={setData}
+          rawNetAmount={total}
+        />
+      );
+    };
+    const ui = (total) => (
+      <TooltipProvider>
+        <Form total={total} />
+      </TooltipProvider>
+    );
+    const { rerender } = render(<Form total={0} />);
+
+    // Persen diisi saat total masih 0, lalu Tab melewati jumlah diskon.
+    await user.type(screen.getByPlaceholderText("0.00%"), "10");
+    await user.tab();
+    await user.tab();
+    expect(latest.discount_rate).toBe(10);
+
+    rerender(ui(1000));
+    expect(latest).toMatchObject({ discount_rate: 10, discount_amount: 100 });
+    await user.click(screen.getByDisplayValue("100.00"));
+    await user.tab();
+
+    rerender(ui(2000));
+    expect(latest).toMatchObject({ discount_rate: 10, discount_amount: 200 });
+  });
+
+  it("jumlah diskon diketik saat total 0 tidak menghasilkan persen NaN", async () => {
+    const user = userEvent.setup({ delay: null });
+    const setData = vi.fn();
+    render(
+      <AdditionalDiscount
+        {...baseProps}
+        rawNetAmount={0}
+        data={{ discount_on: "net_total" }}
+        setData={setData}
+      />,
+    );
+
+    await user.type(screen.getByPlaceholderText("0.00"), "5");
+    const updater = setData.mock.calls.at(-1)[0];
+
+    expect(updater({ discount_on: "net_total" }).discount_rate).toBe(0);
   });
 });

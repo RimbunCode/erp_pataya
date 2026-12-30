@@ -22,7 +22,7 @@ class ReactivateAssetFromServiceTest extends TestCase {
         $asset   = Asset::factory()->create(['status' => [FormStatus::OUT_OF_ORDER]]);
         $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => $asset->id]);
 
-        (new ReactivateAssetFromService)->handle(new AssetServiceCompleted($service));
+        app(ReactivateAssetFromService::class)->handle(new AssetServiceCompleted($service));
 
         $asset->refresh();
         $this->assertEqualsCanonicalizing([FormStatus::ACTIVE], $asset->status);
@@ -39,7 +39,7 @@ class ReactivateAssetFromServiceTest extends TestCase {
             'asset_maintenance_task_id' => $task->id,
         ]);
 
-        (new ReactivateAssetFromService)->handle(new AssetServiceCompleted($service));
+        app(ReactivateAssetFromService::class)->handle(new AssetServiceCompleted($service));
 
         $asset->refresh();
         $this->assertEqualsCanonicalizing([FormStatus::ACTIVE], $asset->status);

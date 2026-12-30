@@ -241,6 +241,32 @@ describe("useSelectModel - loadData request payload", () => {
     expect(body.with).toEqual(["items"]);
   });
 
+  it("kolom yang dibaca pemanggil diminta sebagai fields di kedua tampilan", async () => {
+    axiosPost.mockResolvedValue(resolvedResponse());
+    const from = {
+      "App\\Models\\WorkOrder": {
+        selects: {
+          items: { columns: ["item", "quantity"], fields: ["description"] },
+        },
+      },
+    };
+    const { result } = renderHook(() => useSelectModel({ from }));
+
+    act(() => result.current.setOpen(true));
+    await waitFor(() => expect(axiosPost).toHaveBeenCalled());
+    expect(axiosPost.mock.lastCall[1].fields).toEqual([
+      "items.item",
+      "items.quantity",
+      "items.description",
+    ]);
+
+    act(() => result.current.setActiveView("items"));
+    await waitFor(() =>
+      expect(axiosPost.mock.lastCall[1].select).toBe("items"),
+    );
+    expect(axiosPost.mock.lastCall[1].fields).toEqual(["description"]);
+  });
+
   it("switch ke view per-item (selectKey) -> select=key, with=undefined, page reset ke 1", async () => {
     axiosPost.mockResolvedValue(resolvedResponse());
     const from = {

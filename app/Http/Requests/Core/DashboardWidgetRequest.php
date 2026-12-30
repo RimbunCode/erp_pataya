@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Core\MenuItem;
 use App\Models\DashboardWidget;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -23,6 +24,20 @@ class DashboardWidgetRequest extends BaseFormRequest {
      */
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+
+        foreach ((array) $this->input('widgets') as $index => $widget) {
+            $config = \is_array($widget) && \is_array($widget['config'] ?? null) ? $widget['config'] : [];
+            // Hanya bagian teks kaya: `config` sendiri, `label`, dan `description`, masing-masing {json, html}.
+            foreach ([$config, $config['label'] ?? null, $config['description'] ?? null] as $part) {
+                if (\is_array($part)) {
+                    OwnImageGuard::assert("widgets.{$index}.config", $part['html'] ?? null, $part['json'] ?? null);
+                }
+            }
+        }
     }
 
     /**

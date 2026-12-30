@@ -10,12 +10,12 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import FormTable from "@/Components/FormTable";
 import Select from "@/Components/Select";
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
 import InputError from "@/Components/InputError";
 import CategoryLinkModel from "@/Pages/Inventory/Categories/CategoryLinkModel";
 import ItemLinkModel from "@/Pages/Inventory/Items/ItemLinkModel";
 import TaxLinkModel from "@/Pages/Finances/Taxes/TaxLinkModel";
 import WarehouseLinkModel from "@/Pages/Inventory/Warehouses/WarehouseLinkModel";
+import NumberInput from "@/Components/NumberInput";
 
 const EMPTY_ARRAY = [];
 
@@ -289,19 +289,21 @@ function RuleTable({
         1.3,
       ),
       column("priority", ({ data, setData, attributes }) => (
-        <Input
+        <NumberInput
           aria-label={t("rules.columns.priority")}
-          type="number"
           className={attributes.className}
-          min="0"
-          step="1"
-          value={data ?? 0}
+          allowNegativeValue
+          allowDecimals={false}
+          groupSeparator=""
+          value={data === "" ? null : Number(data ?? 0)}
           disabled={attributes.readOnly}
           name={attributes.name}
           required={attributes.required}
           ref={attributes.ref}
           onKeyDown={attributes.onKeyDown}
-          onChange={(event) => setData("priority", event.target.value)}
+          onValueChange={(_, { value }) => {
+            if (value !== String(data ?? 0)) setData("priority", value);
+          }}
         />
       )),
     ];

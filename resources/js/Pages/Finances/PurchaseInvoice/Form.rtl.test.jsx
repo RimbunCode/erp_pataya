@@ -517,6 +517,21 @@ describe("PurchaseInvoice Form", () => {
       expect(screen.queryAllByDisplayValue("1200").length).toBe(0);
     });
 
+    it("diskon header nominal tanpa persen ikut memotong total (sama dengan server)", () => {
+      formPageState = makeFormPageState({
+        data: {
+          items: [referenceItem],
+          discount_on: "net_total",
+          discount_rate: 0,
+          discount_amount: 120,
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("1188.9").length).toBeGreaterThan(0);
+      expect(screen.queryAllByDisplayValue("1321").length).toBe(0);
+    });
+
     it("baris kosong di akhir tabel (tanpa purchase_order_item) tidak ikut dihitung", () => {
       formPageState = makeFormPageState({
         data: {
@@ -1668,16 +1683,16 @@ describe("PurchaseInvoice Form: DPP dan pajak potong dari versi aturan (Requirem
       expect(screen.getAllByDisplayValue("1090000").length).toBeGreaterThan(0);
     });
 
-    it("header: diskon dokumen grand_total memakai jumlah tarif penambah baris", () => {
+    it("header: diskon dokumen grand_total memakai tarif efektif penambah baris", () => {
       mount({
         items: [serviceLine],
         discount_on: "grand_total",
         discount_rate: 0,
-        discount_amount: 112000,
+        discount_amount: 111000,
         latestDiscountKey: "discount_amount",
       });
 
-      // reduksi basis = 112.000 / 1,12 = 100.000 -> net 900.000; pajak penambah = 900.000 x 11/12 x 12% = 99.000.
+      // tarif efektif 12% x 11/12 = 11%: reduksi basis = 111.000 / 1,11 = 100.000 -> net 900.000; pajak penambah = 900.000 x 11/12 x 12% = 99.000.
       expect(screen.getAllByDisplayValue("900000").length).toBeGreaterThan(0);
       expect(screen.getAllByDisplayValue("99000").length).toBeGreaterThan(0);
     });

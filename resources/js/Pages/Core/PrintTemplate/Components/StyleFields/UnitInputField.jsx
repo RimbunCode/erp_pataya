@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { InputGroup, InputGroupInput } from "@/Components/ui/input-group";
+import { InputGroup } from "@/Components/ui/input-group";
+import NumberInput from "@/Components/NumberInput";
+import { cn } from "@/lib/utils";
 import {
   Select as UISelect,
   SelectContent,
@@ -69,13 +71,31 @@ function UnitInputField({
 
   return (
     <InputGroup className="h-8">
-      <InputGroupInput
-        type="number"
-        step="any"
-        value={draftNumericValue}
+      <NumberInput
+        data-slot="input-group-control"
+        className={cn(
+          "h-8 min-w-0 flex-1 rounded-none border-0 bg-transparent text-left shadow-none focus-visible:ring-0 focus-visible:ring-offset-0",
+          compact && "px-2",
+        )}
+        // Nilai CSS: selalu titik desimal, tanpa pemisah ribuan, dan tidak dipotong.
+        groupSeparator=""
+        decimalSeparator="."
+        decimalScale={10}
+        minDecimalScale={0}
+        maxLength={null}
+        allowNegativeValue
+        value={draftNumericValue === "" ? null : Number(draftNumericValue)}
         disabled={isAuto}
         placeholder={placeholder ?? defaultValue}
-        onValueChange={handleNumericChange}
+        onValueChange={(_, { value }) => {
+          // NumberInput juga melapor saat blur tanpa perubahan; jangan tulis ulang gaya.
+          const same =
+            value === draftNumericValue ||
+            (value !== "" &&
+              draftNumericValue !== "" &&
+              Number(value) === Number(draftNumericValue));
+          if (!same) handleNumericChange(value);
+        }}
       />
       <div className={compact ? "w-[64px] shrink-0" : "w-[84px] shrink-0"}>
         <UISelect value={draftUnit} onValueChange={handleUnitChange}>

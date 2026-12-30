@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Controllers;
 
 use App\Models\Model as AppModel;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,6 +80,11 @@ class ModelControllerFilterTest extends TestCase {
         parent::setUp();
         $this->withoutMiddleware();
         $this->withoutExceptionHandling();
+        // Yang diuji operatornya: kolom angka dan teks bebas hanya boleh menyaring dengan izin `select` (`LookupFilterGate`).
+        $select = [0 => [['permissions' => ['select' => true]]]];
+        $this->app->instance(PermissionChecker::class, new PermissionChecker([
+            FilterEndpointTestRecord::class => $select, FilterEndpointTestCategory::class => $select,
+        ]));
 
         Schema::create('filter_endpoint_categories', function ($t) {
             $t->ulid('id')->primary();

@@ -4,7 +4,6 @@ namespace App\Services\Report\Sales;
 
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 /**
  * Filter dasar Laporan Penjualan (Req 10.2): rentang tanggal SO, pelanggan, dan item.
@@ -36,9 +35,7 @@ final class SalesFilter extends ReportFilter {
     }
 
     public function applyTo(Builder $query): Builder {
-        return $query
-            ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
-            ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->customerId, fn (Builder $q, string $value) => $q->where('customer_id', $value))
             ->when($this->itemVariantId, fn (Builder $q, string $value) => $q->whereExists(
                 fn ($sub) => $sub->selectRaw('1')

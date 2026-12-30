@@ -139,7 +139,7 @@ class WorkOrder extends Model {
     }
 
     public function items() {
-        return $this->hasMany(WorkOrderItem::class)->with(['item', 'unit']);
+        return $this->hasMany(WorkOrderItem::class)->with(['item', 'unit'])->orderBy('work_order_items.position')->orderBy('work_order_items.id');
     }
 
     public function customer() {

@@ -4,6 +4,9 @@ namespace App\Services\Core;
 
 use App\Services\Core\DataTable\Template\ExpressionSql;
 use App\Services\Core\DataTable\Template\TemplateDependencyExtractor;
+use App\Services\Core\Lookup\LookupFilterGate;
+use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -128,6 +131,9 @@ class FilterEvaluator {
         if (! $this->allowNonSearchable && ($column['searchable'] ?? true) === false) {
             return; // whitelist kolom
         }
+        if (! $this->isVisible($key, $value) || ! $this->isAllowedInLookup($query, $path)) {
+            return;
+        }
         if (! $this->isOperatorValid($column, $op, $value)) {
             return; // whitelist operator
         }
@@ -206,6 +212,35 @@ class FilterEvaluator {
 
         // Scalar
         $this->applyScalar($query, $this->qualifiedColumn($key), $type, $base, $negate, $value, $boolean);
+    }
+
+    /**
+     * Kolom yang gagal `visibleFor` (di akar maupun di dalam relasi) tidak boleh menyaring. Proses sistem tanpa
+     * pengguna (pemanas cache) tidak diperiksa: hasilnya hanya disajikan sesudah pemeriksaan di controller.
+     */
+    private function isVisible(string $key, mixed $value): bool {
+        if (request()->user() === null || ColumnVisibility::allowsPath($this->resolver, $key, $value, PermissionChecker::forUser(request()))) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
+    }
+
+    /**
+     * Di endpoint lookup umum, kolom yang isinya tidak boleh dilihat juga tidak boleh menyaring (`LookupFilterGate`).
+     * Filter tulisan form (`allowNonSearchable`) ditolak terang-terangan supaya hasilnya tidak melebar tanpa disadari;
+     * filter tersimpan dan pilihan pengguna diabaikan seperti kolom tidak valid lainnya.
+     *
+     * @param  array{column:array<string,mixed>,owner:?string}  $path
+     */
+    private function isAllowedInLookup(Builder $query, array $path): bool {
+        if (! LookupGuard::isActive() || LookupFilterGate::allows($path['owner'] ?? $query->getModel()::class, $path['column'])) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
     }
 
     /**
@@ -310,7 +345,8 @@ class FilterEvaluator {
             if ($refPath === null) {
                 continue;
             }
-            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])) {
+            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])
+                || ! $this->isVisible($ref, null) || ! $this->isAllowedInLookup($query, $refPath)) {
                 continue;
             }
             $refType = $refPath['column']['type'] ?? 'string';
@@ -999,9 +1035,12 @@ class FilterEvaluator {
             return;
         }
 
-        $value = match ($value['relative'] ?? null) {
-            'today'      => ['startDate' => now()->toDateString()] + $value,
-            'this_month' => ['startDate' => now()->startOfMonth()->toDateString(), 'endDate' => now()->endOfMonth()->toDateString()] + $value,
+        // Batas hari, bulan, dan tahun mengikuti zona waktu perusahaan, sama dengan laporan (keputusan 27 Desember 2026).
+        $timezone = app(FiscalPeriodService::class)->companyTimezone();
+        $today    = now($timezone);
+        $value    = match ($value['relative'] ?? null) {
+            'today'      => ['startDate' => $today->toDateString()] + $value,
+            'this_month' => ['startDate' => $today->copy()->startOfMonth()->toDateString(), 'endDate' => $today->copy()->endOfMonth()->toDateString()] + $value,
             default      => $value,
         };
 
@@ -1010,19 +1049,21 @@ class FilterEvaluator {
         $isRange  = $operator === 'between' || $operator === 'not-between';
 
         // Resolusi batas awal (from) dan akhir (to).
-        $fromRange = $this->resolvePeriodBounds($period, $value, false);
+        $fromRange = $this->resolvePeriodBounds($period, $value, false, $timezone);
         $toRange   = $isRange
-            ? $this->resolvePeriodBounds($period, $value, true)
+            ? $this->resolvePeriodBounds($period, $value, true, $timezone)
             : $fromRange;
 
         if ($fromRange === null || $toRange === null) {
             return;
         }
 
-        [$start]    = $fromRange;
-        [, $end]    = $toRange;
-        $startValue = $type === 'date' ? $start->toDateString() : $start;
-        $endValue   = $type === 'date' ? $end->toDateString() : $end;
+        [$start] = $fromRange;
+        [, $end] = $toRange;
+        // Kolom tanggal saja tidak digeser; kolom instan: jam dinding zona perusahaan diubah ke zona penyimpanan.
+        $toStorage  = fn (Carbon $bound) => $bound->shiftTimezone($timezone)->setTimezone((string) config('app.timezone'));
+        $startValue = $type === 'date' ? $start->toDateString() : $toStorage($start);
+        $endValue   = $type === 'date' ? $end->toDateString() : $toStorage($end);
 
         $apply = function (Builder $q) use ($col, $operator, $startValue, $endValue) {
             match ($operator) {
@@ -1106,14 +1147,15 @@ class FilterEvaluator {
      * @param  array<string,mixed>  $value
      * @return array{0:Carbon,1:Carbon}|null
      */
-    private function resolvePeriodBounds(string $period, array $value, bool $end): ?array {
+    private function resolvePeriodBounds(string $period, array $value, bool $end, string $timezone): ?array {
         try {
             if ($period === 'day') {
                 $iso = $end ? ($value['endDate'] ?? $value['startDate'] ?? null) : ($value['startDate'] ?? null);
                 if ($iso === null) {
                     return null;
                 }
-                $dt = Carbon::parse((string) $iso);
+                // String lokal dibaca sebagai jam perusahaan; string ber-offset (mis. `...Z`) diubah ke jam perusahaan.
+                $dt = Carbon::parse((string) $iso, $timezone)->setTimezone($timezone);
 
                 // Time mempersempit batas (presisi menit) bila ada komponen waktu
                 // non-midnight; jika tidak, pakai batas seluruh hari (perilaku

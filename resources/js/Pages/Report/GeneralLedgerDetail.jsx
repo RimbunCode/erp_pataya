@@ -9,6 +9,7 @@ import FinanceBanners from "./Components/FinanceBanners";
 import { formatAmount } from "./Components/formatAmount";
 import ReportFilterBar from "./Components/ReportFilterBar";
 import ReportLayout from "./Components/ReportLayout";
+import { Button } from "@/Components/ui/button";
 
 const COLUMNS = [
   "date",
@@ -103,13 +104,15 @@ function AccountSection({ account, rows, numberFormat, onFilterSource }) {
                         {`${row.source.typeLabel} ${row.source.code ?? ""}`}
                       </span>
                     )}
-                    <button
+                    <Button
+                      variant={null}
+                      size={null}
                       type="button"
                       onClick={() => onFilterSource(row.source)}
-                      className="self-start text-xs text-muted-foreground hover:underline"
+                      className="justify-start gap-0 font-normal whitespace-normal self-start text-xs text-muted-foreground hover:underline"
                     >
                       {t("report.finance.page.filter_source")}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </td>

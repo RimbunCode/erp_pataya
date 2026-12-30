@@ -45,6 +45,19 @@ export function toDateOnlyString(date) {
 }
 
 /**
+ * Sama dengan pengiriman implisit browser: lewat tombol submit pertama (yang nonaktif memblokir), bila ada.
+ * @param form
+ */
+function submitImplicitly(form) {
+  const button = Array.from(form.elements).find((el) => el.type === "submit");
+  if (button) {
+    button.click();
+  } else {
+    form.requestSubmit();
+  }
+}
+
+/**
  * Mengubah nilai picker menjadi TZDate. String `yyyy-MM-dd` dibaca sebagai tanggal kalender lokal
  * (bukan tengah malam UTC, yang bisa tampil sebagai hari sebelumnya di zona waktu negatif).
  * @param {Date|string|number} value nilai dari form
@@ -145,6 +158,7 @@ export default memo(
   forwardRef(function DateTimePicker(
     {
       id,
+      "aria-describedby": ariaDescribedBy,
       className,
       type = "datetime",
       required,
@@ -744,6 +758,14 @@ export default memo(
     }, [open]);
 
     const onInputKeyDown = (e) => {
+      // Tab dan Shift+Tab: kalender ditutup agar tidak menutupi isian berikutnya.
+      if (e.key === "Tab") {
+        commitInputValue(e.currentTarget.value);
+        setOpen(false);
+        onKeyDown?.(e);
+        return;
+      }
+
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
         onKeyDown?.(e);
         return;
@@ -751,15 +773,15 @@ export default memo(
 
       if (e.key === "Enter") {
         e.preventDefault();
-        commitInputValue(e.currentTarget.value);
+        const committed = commitInputValue(e.currentTarget.value);
         setOpen(false);
         onKeyDown?.(e);
-        return;
-      }
-
-      if (e.key === "Tab") {
-        commitInputValue(e.currentTarget.value);
-        onKeyDown?.(e);
+        // Seperti isian tanggal bawaan, Enter mengirim form (keputusan 34, 26 Desember 2026). Ditunda satu tick agar
+        // nilai yang baru diketik sudah masuk state form; ketikan yang tidak terbaca tidak dikirim.
+        const { form } = e.currentTarget;
+        if (form && (committed || readOnly)) {
+          setTimeout(() => submitImplicitly(form));
+        }
         return;
       }
 
@@ -799,6 +821,7 @@ export default memo(
                   </div>
                   <Input
                     id={id}
+                    aria-describedby={ariaDescribedBy}
                     ref={mergeRefs(ref, inputRef)}
                     type="text"
                     placeholder={

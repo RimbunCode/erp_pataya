@@ -82,6 +82,42 @@ class DocumentDiscountCalculator {
      * @return array<int, float> diskon per baris (2 desimal), terurut seperti `$items->values()`
      */
     public static function invoiceItemDiscounts(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): array {
+        $lines = self::invoiceLines($items, $lineRules, $itemTaxIds);
+
+        $allocated = self::allocate(
+            $lines,
+            $document->discount_on,
+            $document->discount_rate ?? 0,
+            $document->discount_amount ?? 0,
+            'discount_amount',
+            1.0,
+        );
+
+        $discounts = [];
+        foreach ($lines as $index => $line) {
+            $discounts[$index] = round($line['basic_amount'] - $allocated[$index]['basic_amount'], 2);
+        }
+
+        return $discounts;
+    }
+
+    /**
+     * Nominal diskon dokumen dari persennya atas nilai baris invoice itu sendiri (`net_total`: jumlah kotor;
+     * `grand_total`: ditambah pajak penambah).
+     *
+     * @param  Collection<int, Model>  $items
+     * @param  array<string, array{rate: float, dpp_factor: float, additive: bool}>  $lineRules
+     * @param  array<string, list<string>>  $itemTaxIds
+     */
+    public static function invoiceDiscountFromRate(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): float {
+        $lines = self::allocate(self::invoiceLines($items, $lineRules, $itemTaxIds), null, 0, 0, 'discount_amount', 1.0);
+        $basis = array_sum(array_column($lines, $document->discount_on === self::BASIS_GRAND_TOTAL ? 'amount' : 'basic_amount'));
+
+        return $basis * (float) $document->discount_rate / 100;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function invoiceLines(Collection $items, array $lineRules, array $itemTaxIds): array {
         $lines = [];
         foreach ($items->values() as $item) {
             $ids = $itemTaxIds[(string) $item->getKey()] ?? (filled($item->tax_id) ? [(string) $item->tax_id] : []);
@@ -109,28 +145,14 @@ class DocumentDiscountCalculator {
             ];
         }
 
-        $allocated = self::allocate(
-            $lines,
-            $document->discount_on,
-            $document->discount_rate ?? 0,
-            $document->discount_amount ?? 0,
-            'discount_amount',
-            1.0,
-        );
-
-        $discounts = [];
-        foreach ($lines as $index => $line) {
-            $discounts[$index] = round($line['basic_amount'] - $allocated[$index]['basic_amount'], 2);
-        }
-
-        return $discounts;
+        return $lines;
     }
 
     /**
      * Alokasikan diskon dokumen pro-rata ke tiap baris, lalu hitung ulang tax_amount
      * dari basic_amount yang sudah dikurangi diskon (bukan lump-sum dari total akhir).
      *
-     * @param  array<int, array{basic_amount: float, tax_rate: float, dpp_factor?: float, additive?: bool, taxes?: list<array{rate: float, dpp_factor?: float|null, additive?: bool}>}>  $lines  `dpp_factor` (opsional) menimpa `$dppFactor` untuk baris itu; `additive` false (pajak `withholding`) = pajak baris tidak menambah total; `taxes` (opsional, pajak majemuk) menggantikan ketiganya: pajak awal baris = Σ pajak penambah dan reduksi `grand_total` memakai Σ tarif penambah
+     * @param  array<int, array{basic_amount: float, tax_rate: float, dpp_factor?: float, additive?: bool, taxes?: list<array{rate: float, dpp_factor?: float|null, additive?: bool}>}>  $lines  `dpp_factor` (opsional) menimpa `$dppFactor` untuk baris itu; `additive` false (pajak `withholding`) = pajak baris tidak menambah total; `taxes` (opsional, pajak majemuk) menggantikan ketiganya: pajak awal baris = Σ pajak penambah dan reduksi `grand_total` memakai Σ tarif efektif penambah (tarif x faktor DPP)
      * @param  string|null  $discountOn  'net_total' | 'grand_total' | null (tanpa diskon)
      * @param  string|null  $latestDiscountKey  'discount_rate' | 'discount_amount' -- menentukan input mana yang otoritatif
      * @param  float|null  $dppFactor  null = pajak dihitung basic_amount*tax_rate/100 langsung (PO/SO).
@@ -175,15 +197,6 @@ class DocumentDiscountCalculator {
 
             return $total;
         };
-        $addedRate = static function (array $line) use ($taxesOf): float {
-            $total = 0.0;
-            foreach ($taxesOf($line) as $tax) {
-                $total += ($tax['additive'] ?? true) ? (float) $tax['rate'] : 0.0;
-            }
-
-            return $total;
-        };
-
         $preTax = array_map(fn (array $line) => $taxOf($line['basic_amount'], $line), $lines);
 
         if ($discountOn !== self::BASIS_NET_TOTAL && $discountOn !== self::BASIS_GRAND_TOTAL) {
@@ -215,10 +228,11 @@ class DocumentDiscountCalculator {
             }
         } else {
             foreach ($lines as $i => $line) {
-                $gross               = $line['basic_amount'] + $preTax[$i];
-                $share               = $sumGross > 0 ? $gross / $sumGross : 0;
-                $allocated           = $discountValue * $share;
-                $reduction           = $allocated / (1 + $addedRate($line) / 100);
+                $gross     = $line['basic_amount'] + $preTax[$i];
+                $share     = $sumGross > 0 ? $gross / $sumGross : 0;
+                $allocated = $discountValue * $share;
+                // Tarif efektif baris = pajak penambah atas satu rupiah dasar (tarif x faktor DPP).
+                $reduction           = $allocated / (1 + $taxOf(1.0, $line));
                 $newBasicAmounts[$i] = max(0.0, $line['basic_amount'] - $reduction);
             }
         }

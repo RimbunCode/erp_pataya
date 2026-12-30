@@ -3,7 +3,6 @@
 namespace App\Services\Core;
 
 use App\Exceptions\Core\NoUsableBranchException;
-use App\Models\Asset\Asset;
 use App\Models\Core\Branch;
 use App\Models\Helpdesk\Ticket;
 use App\Models\User\Assignable;
@@ -93,13 +92,12 @@ final class BranchAccess {
     public const BRANCH_HEADER = 'X-Branch-Id';
 
     /**
-     * Model yang rincian dan aksinya dijaga menurut cabang dokumennya: punya kolom cabang di tabelnya. Aset dikecualikan
-     * karena cabangnya diturunkan dari lokasi aset (kolom `assets.branch_id` tidak pernah diisi).
+     * Model yang rincian dan aksinya dijaga menurut cabang dokumennya: punya kolom cabang di tabelnya.
      *
      * @param  class-string  $class
      */
     public static function isDocumentGuarded(string $class): bool {
-        if (! is_subclass_of($class, Model::class) || ! method_exists($class, 'getBranchColumn') || is_a($class, Asset::class, true)) {
+        if (! is_subclass_of($class, Model::class) || ! method_exists($class, 'getBranchColumn')) {
             return false;
         }
 

@@ -79,6 +79,7 @@ return [
         'document_branch_forbidden'         => 'Anda tidak punya akses ke cabang dokumen yang dibayar atau dialokasikan.',
         'allocation_lines_hidden'           => 'Draft ini memuat baris alokasi yang tidak dapat Anda lihat, sehingga tidak disimpan agar barisnya tidak hilang. Minta pengguna yang dapat melihat semua barisnya untuk mengubahnya.',
         'allocation_lines_switch_off'       => 'Draft ini menyimpan baris alokasi sedangkan alokasi pembayaran sedang tidak aktif, sehingga tidak disimpan agar barisnya tidak hilang. Aktifkan alokasi pembayaran, atau hapus draft ini dan buat yang baru.',
+        'foreign_currency_switch_off'       => 'Pembayaran mata uang asing belum dapat dicatat karena alokasi pembayaran sedang tidak aktif. Minta admin keuangan mengaktifkannya lebih dulu.',
         'allocations_with_paymentable'      => 'Pilih salah satu: satu dokumen yang dibayar atau daftar alokasi.',
         'override_forbidden'                => 'Anda tidak berizin memakai kurs yang berbeda dari kurs master pada tanggal pembayaran. Pakai kurs master atau minta pengguna yang berwenang.',
         'override_reason_required'          => 'Isi alasan mengganti kurs.',

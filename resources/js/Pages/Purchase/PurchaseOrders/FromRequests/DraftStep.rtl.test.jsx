@@ -384,11 +384,9 @@ describe("draft workspace", () => {
       screen.getByRole("button", { name: /row_actions.*Part A/i }),
     );
     await user.click(screen.getByRole("menuitem", { name: /split_quantity/ }));
-    await user.clear(
-      within(screen.getByRole("dialog")).getByRole("spinbutton"),
-    );
+    await user.clear(within(screen.getByRole("dialog")).getByRole("textbox"));
     await user.type(
-      within(screen.getByRole("dialog")).getByRole("spinbutton"),
+      within(screen.getByRole("dialog")).getByRole("textbox"),
       "3",
     );
     await user.click(

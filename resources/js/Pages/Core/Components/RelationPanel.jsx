@@ -113,12 +113,14 @@ function PanelRow({ panel, row, formatOptions }) {
                 <span className="inline-flex items-center gap-x-2">
                   {index === 0 && hasDetail && (
                     <CollapsibleTrigger asChild>
-                      <button
+                      <Button
+                        variant={null}
+                        size={null}
                         type="button"
                         aria-label={t(
                           open ? "core.form.show_less" : "core.form.show_more",
                         )}
-                        className="shrink-0 text-muted-foreground hover:text-foreground"
+                        className="justify-center gap-0 font-normal shrink-0 text-muted-foreground hover:text-foreground"
                       >
                         <ChevronDownIcon
                           className={cn(
@@ -126,7 +128,7 @@ function PanelRow({ panel, row, formatOptions }) {
                             open && "rotate-180",
                           )}
                         />
-                      </button>
+                      </Button>
                     </CollapsibleTrigger>
                   )}
                   {index === 0 ? (

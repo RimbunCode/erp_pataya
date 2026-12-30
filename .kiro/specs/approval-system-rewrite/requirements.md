@@ -62,10 +62,10 @@ Migrasi ini menggantikan pola tersebut dengan resolusi eksplisit lewat property 
 
 #### Acceptance Criteria
 
-1. WHEN `ApprovalInstanceController::approve()` mencapai kondisi fully-approved (setelah `DB::commit()`), THE sistem SHALL me-resolve Service lewat `$approval->document::$service` dan memanggil `onApproved($document)` secara langsung (pemanggilan method biasa, BUKAN lewat `event()`/listener), menggunakan return value method tersebut sebagai bagian dari response HTTP, setara dengan perilaku `callDocumentCallback()` saat ini.
+1. WHEN `ApprovalInstanceController::approve()` mencapai kondisi fully-approved (di dalam transaksi keputusan, sebelum `DB::commit()`), THE sistem SHALL me-resolve Service lewat `$approval->document::$service` dan memanggil `onApproved($document)` secara langsung (pemanggilan method biasa, BUKAN lewat `event()`/listener), menggunakan return value method tersebut sebagai bagian dari response HTTP, setara dengan perilaku `callDocumentCallback()` saat ini.
 2. WHEN `ApprovalInstanceController::reject()` mencapai kondisi rejected, THE sistem SHALL melakukan hal yang setara untuk `onRejected($document)`.
 3. THE pemanggilan `onApproved()`/`onRejected()` SHALL TETAP sinkron (direct method call) karena return value-nya dipakai langsung untuk response HTTP — TIDAK dipindah ke pola Event/Listener, karena `event()` di Laravel tidak menyediakan mekanisme resmi untuk mengambil return value dari listener.
-4. IF `onApproved()`/`onRejected()` melempar exception, THEN THE exception SHALL propagate apa adanya ke pemanggil (tidak ditangkap/di-suppress oleh `ApprovalService` atau `ApprovalInstanceController`) — perilaku ini setara dengan kondisi saat ini, dan `ApprovalInstance`/`ApprovalInstanceStep` yang sudah di-commit sebelumnya TETAP tersimpan sebagai APPROVED/REJECTED meskipun efek samping (`onApproved`) gagal.
+4. IF `onApproved()`/`onRejected()` melempar exception, THEN seluruh keputusan digulung (instance dan step kembali pending, dokumen tetap `need_approval`) dan exception diteruskan ke pengguna (diubah dari rancangan awal; lihat Q-P2-40 dan keputusan 30 Desember 2026).
 5. THE Controller dokumen (mis. `SalesOrderController`) SHALL TIDAK LAGI diwajibkan memiliki method `onApproved()`/`onRejected()` — method tersebut sepenuhnya pindah ke Service.
 
 ### Requirement 5: Non-regresi dan verifikasi kontrak
@@ -78,3 +78,13 @@ Migrasi ini menggantikan pola tersebut dengan resolusi eksplisit lewat property 
 2. THE migrasi SHALL menyertakan test kontrak (contract test) yang memverifikasi seluruh 12 Service dokumen submitable benar-benar implement interface `SubmitableService`.
 3. THE migrasi SHALL menyertakan test yang memverifikasi `\LogicException` dilempar sesuai Requirement 2.3 dan 2.4 pada kondisi yang sesuai.
 4. THE migrasi SHALL menyertakan test yang memverifikasi response HTTP `approve()`/`reject()` tetap mengarah ke tujuan yang sama (redirect/response) seperti sebelum migrasi, untuk minimal satu dokumen yang `onApproved()`-nya membuat resource baru (mis. alur yang menghasilkan dokumen turunan).
+
+## Keputusan pemilik produk 30 Desember 2026
+
+Disetujui pemilik produk. Alasan: pola ERP lazim (pengajuan ulang lewat amend; nomor tetap dengan nomor versi).
+
+1. Dokumen yang ditolak berstatus `rejected` dan tidak diajukan ulang, termasuk dokumen aset (Asset, Asset Movement, Asset Value Adjustment, Asset Service). Perbaikan lewat amend: draft baru bernomor `kode-N` dengan instance persetujuannya sendiri; dokumen lama tetap `rejected`.
+2. Submit dokumen aset mengunci dokumen dan hanya menerima status draft.
+3. Keputusan manual mengeksekusi Service dokumen: properti `$service` pada model wajib publik (Requirement 4).
+4. Keputusan persetujuan mengikuti Aturan Cabang butir 3: cabang aktif wajib sama dengan cabang dokumen (404 seragam); pengguna cabang utama boleh memutuskan dokumen cabang lain.
+5. Dokumen aset yang bukan draft tidak dapat diubah atau diajukan (dokumen terkunci). Amend hanya untuk dokumen `canceled` atau `rejected` (semua modul). Sinkron faktur pembelian ke aset yang sudah aktif tetap berjalan.

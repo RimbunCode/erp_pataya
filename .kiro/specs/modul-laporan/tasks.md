@@ -63,6 +63,7 @@ seluruh laporan bergantung padanya.
   - Grup tidak muncul bila pengguna tidak berizin atas satu pun laporan
   - Test: menu muncul sesuai izin
   - Requirement: 17.1 sampai 17.4
+  - Tambahan 25 Desember 2026: laporan juga di desk ranahnya sebagai desk default (17.5)
 
 ### Checkpoint 1
 

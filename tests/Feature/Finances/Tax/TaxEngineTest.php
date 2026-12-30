@@ -230,10 +230,10 @@ class TaxEngineTest extends TestCase {
 
     public function test_values_beyond_the_safe_range_are_rejected_instead_of_wrapping(): void {
         $this->enableCalc();
-        $tax = $this->setUpTax(version: ['dpp_numerator' => 65535, 'dpp_denominator' => 1, 'rate' => 100]);
+        $tax = $this->setUpTax(version: ['dpp_numerator' => 65534, 'dpp_denominator' => 65535, 'rate' => 100]);
 
         $this->expectException(RangeException::class);
-        $this->singleComponent($this->input($tax, '1000000000000'));
+        $this->singleComponent($this->input($tax, '100000000000000'));
     }
 
     public function test_the_result_explains_every_step_and_totals(): void {

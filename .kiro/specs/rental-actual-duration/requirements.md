@@ -40,7 +40,9 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 
 1. THE system SHALL menghitung durasi sewa aktual per item sebagai selisih hari antara tanggal `DeliveryNote` pengiriman (delivery_date) dan tanggal `DeliveryNote` pengembalian (delivery_date pada DN dengan `return_against_id` mengarah ke DN pengiriman terkait), dengan kedua tanggal ujung dihitung penuh (inklusif).
 2. WHEN item rental belum dikembalikan (belum ada `DeliveryNote` retur terkait) DAN user sedang membuat Sales Invoice, THE system SHALL meminta user memilih tanggal cut-off billing secara manual, dipakai sebagai tanggal akhir sementara untuk durasi berjalan.
-3. WHEN pengembalian dilakukan sebagian (partial return, sebagian quantity item kembali lebih dulu dari sisanya), THE system SHALL menghitung durasi terpisah untuk quantity yang sudah kembali (durasi = tanggal kirim s/d tanggal retur parsial) dan quantity yang masih tersisa (durasi berjalan, cut-off billing manual).
+3. WHEN pengembalian dilakukan sebagian (partial return, sebagian quantity item kembali lebih dulu dari sisanya), THE system SHALL menghitung durasi terpisah untuk quantity yang sudah kembali (durasi = tanggal kirim s/d tanggal retur parsial) dan quantity yang masih tersisa (durasi berjalan, cut-off billing manual). Bila tanggal retur sesudah cut-off yang dipilih, hitungan berhenti pada cut-off; sisanya ditagih pada periode berikutnya (diubah 26 Desember 2026, keputusan pemilik produk soal tagihan periode berikutnya).
+4. WHEN Sales Invoice sewa diisi awal atau cut-off diubah, THE system SHALL menghitung nilai baris sebagai jumlah (unit segmen x nilai tarif selama hari segmen), bukan jumlah hari semua segmen dikali seluruh kuantitas; segmen yang sudah diretur berakhir pada yang lebih awal antara tanggal retur dan cut-off. Periode yang ditawarkan adalah periode kosong paling awal, termasuk celah (27 Desember 2026, disetujui pemilik produk; rincian di `asset-rental-migration`).
+5. THE system SHALL hanya menghitung `DeliveryNote` (pengiriman maupun retur) yang sudah disetujui dan tidak dibatalkan; draf, menunggu persetujuan, ditolak, dan batal tidak dihitung pada durasi, isian awal faktur, pemeriksaan submit/approve, dan tombol Buat Sales Invoice. Data lama tanpa status tetap dihitung (28 Desember 2026, disetujui pemilik produk; sebelumnya DN yang belum berlaku ikut menambah unit yang ditagih).
 
 ### Requirement 2: Kalkulasi amount dari rate bulanan dan durasi aktual
 
@@ -59,7 +61,7 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 
 #### Acceptance Criteria
 
-1. WHEN user membuat Sales Invoice dari Sales Order rental (via alur create-from-source yang sudah ada), THE system SHALL mengisi `price` per item invoice dengan hasil kalkulasi Requirement 2 sebagai nilai awal (prefill), bukan nilai final yang tidak bisa diubah.
+1. WHEN user membuat Sales Invoice dari Sales Order rental (via alur create-from-source yang sudah ada), THE system SHALL mengisi `price` per item invoice dengan hasil kalkulasi Requirement 2 sebagai nilai awal (prefill), bukan nilai final yang tidak bisa diubah. Hari yang sudah ditagih tidak dihitung lagi (26 Desember 2026, `asset-rental-migration` Requirement 4.2).
 2. THE system SHALL tetap mengizinkan user mengubah nilai prefill tersebut secara manual sebelum submit invoice (konsisten dengan pola field `price` yang sudah editable di form Sales Invoice saat ini).
 3. IF Sales Order bukan rental (`is_rent = false`), THEN alur pembuatan Sales Invoice SHALL tidak berubah sama sekali dari perilaku saat ini.
 
@@ -82,3 +84,7 @@ Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` p
 1. THE system SHALL TIDAK mengubah logic reservasi stok rental yang sudah ada di `DeliveryNoteService` (`Stock::updateDetails` tipe `rents`, `rented_quantity`) — durasi dihitung sebagai lapisan terpisah, bukan pengganti mekanisme reservasi.
 2. THE system SHALL TIDAK mengubah alur Sales Order/Delivery Note/Sales Invoice untuk item non-rental.
 3. Recurring billing otomatis SHALL TIDAK termasuk dalam spec ini (sesuai keputusan plan MoM — fitur baru terpisah).
+
+## Keputusan pemilik produk 27 Desember 2026: pemeriksaan perubahan tarif pada sewa
+
+Untuk baris Sales Order sewa, `rate_change_action` membandingkan tarif bulanan (diturunkan dari harga baris dan `rental_duration_days`, yang kini disimpan) dengan harga Sales Order, bukan nilai sewa hari yang ditagih. Alasan: nilai sewa hampir selalu berbeda dari tarif bulanan, sehingga faktur yang benar ditolak (`stop`) atau diperingatkan (`warn`). Baris tanpa jumlah hari dibandingkan seperti sebelumnya. Disetujui pemilik produk.

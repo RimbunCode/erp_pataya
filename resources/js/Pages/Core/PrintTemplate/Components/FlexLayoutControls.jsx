@@ -1,6 +1,13 @@
 import React, { useMemo } from "react";
 import { Input } from "@/Components/ui/input";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const justifyOptions = [
   "flex-start",
@@ -44,55 +51,72 @@ function FlexLayoutControls({ component }) {
           <span className="text-[11px] font-medium text-muted-foreground">
             {t("core.printTemplate.editor.justify_content")}
           </span>
-          <select
+          <Select
             value={componentStyle["justify-content"] || "flex-start"}
-            onChange={(event) =>
-              updateStyle("justify-content", event.target.value)
-            }
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            onValueChange={(value) => updateStyle("justify-content", value)}
           >
-            {justifyOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={t("core.printTemplate.editor.justify_content")}
+              className="h-8 px-2 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {justifyOptions.map((option) => (
+                <SelectItem key={option} value={option} className="text-xs">
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <label className="space-y-1">
           <span className="text-[11px] font-medium text-muted-foreground">
             {t("core.printTemplate.editor.align_content")}
           </span>
-          <select
+          <Select
             value={componentStyle["align-content"] || "stretch"}
-            onChange={(event) =>
-              updateStyle("align-content", event.target.value)
-            }
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            onValueChange={(value) => updateStyle("align-content", value)}
           >
-            {alignOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={t("core.printTemplate.editor.align_content")}
+              className="h-8 px-2 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {alignOptions.map((option) => (
+                <SelectItem key={option} value={option} className="text-xs">
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <label className="space-y-1">
           <span className="text-[11px] font-medium text-muted-foreground">
             {t("core.printTemplate.editor.align_items")}
           </span>
-          <select
+          <Select
             value={componentStyle["align-items"] || "stretch"}
-            onChange={(event) => updateStyle("align-items", event.target.value)}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            onValueChange={(value) => updateStyle("align-items", value)}
           >
-            {alignOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={t("core.printTemplate.editor.align_items")}
+              className="h-8 px-2 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {alignOptions.map((option) => (
+                <SelectItem key={option} value={option} className="text-xs">
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       </div>
 

@@ -90,7 +90,9 @@ Selama brainstorming ditemukan gap terkait: `Asset::sell()` (Spec 1) masih stub 
 #### Acceptance Criteria
 
 1. THE `RentalDurationService::calculateDuration()` SHALL TIDAK dimodifikasi sama sekali — tetap membaca relasi `SalesOrderItem::deliveryNoteItems()` dan `DeliveryNote.delivery_date` apa adanya, tidak peduli ada/tidaknya child table Asset pada baris.
-2. THE `SalesInvoiceController::create()` prefill amount rental (dari spec `rental-actual-duration`) SHALL tetap berfungsi identik.
+2. THE `SalesInvoiceController::create()` prefill amount rental (dari spec `rental-actual-duration`) SHALL menghitung periode kosong paling awal yang belum ditagih, termasuk celah, dengan nilai per segmen (diubah 27 Desember 2026, lihat bagian keputusan di bawah; sebelumnya diubah 26 Desember 2026, keputusan 24: periode yang sama bisa ditagih dua kali; disetujui pemilik produk). Baris Sales Invoice menyimpan `rental_billed_until` (tanggal cut-off yang ditagih); hitungan berikutnya mulai sehari sesudahnya. Faktur aktif (bukan draft, ditolak, dibatalkan, atau retur) yang dihitung; faktur tanpa kolom itu dianggap menagih sampai tanggal fakturnya.
+3. THE sistem SHALL dapat menagih periode sewa kedua dan seterusnya (keputusan pemilik produk 26 Desember 2026: periode sewa kedua dan seterusnya harus bisa ditagih): tombol "Buat Sales Invoice" tampil pada SO sewa selama masih ada hari belum ditagih sampai hari ini (kecuali SO draft, diajukan, ditolak, batal, atau ditutup), dan batas over-billing kuantitas berlaku per faktur (batas nilai tidak diterapkan).
+4. WHEN Sales Invoice sewa diajukan atau disetujui, THE sistem SHALL mengunci baris SO dan menolak periode (`rental_billed_from` sampai `rental_billed_until`) yang beririsan dengan baris faktur aktif lain, periode kosong, atau faktur tanpa satu pun periode tertagih bila baris sewanya sudah pernah ditagih. Faktur sewa bernilai 0 tanpa Delivery Note boleh diajukan bila baris sewanya belum pernah ditagih (29 Desember 2026, disetujui pemilik produk: mis. sewa gratis). Baris tanpa awal periode dianggap menagih sejak awal sewa; baris bernilai 0 tidak menagih periode. Pembatalan nota kredit diperiksa dengan cara yang sama. THE sistem SHALL juga menolak baris sewa bernilai lebih dari 0 yang jumlah harinya tidak sama dengan hitungan server untuk periodenya (diubah 27 Desember 2026, disetujui pemilik produk: angka dari klien tidak dipercaya). Baris bernilai lebih dari 0 yang hitungan server-nya 0 hari (mis. Delivery Note masih draft) ditolak sebagai periode kosong (diperjelas 28 Desember 2026). "Hari ini" pada hitungan periode sewa memakai zona waktu perusahaan (diperjelas 28 Desember 2026; aturan "Samakan semua" 27 Desember 2026).
 3. THE `app/Models/Sales/SalesOrder.php`, `SalesOrderItem.php`, `SalesOrderRequest.php`, dan `resources/js/Pages/Sales/SalesOrders/Form.jsx` SHALL TIDAK mendapat perubahan kode apapun dari spec ini.
 
 ### Requirement 5: Tidak mengubah cakupan existing
@@ -114,3 +116,21 @@ Selama brainstorming ditemukan gap terkait: `Asset::sell()` (Spec 1) masih stub 
 6. **Perubahan apapun pada `SalesOrder`/`SalesOrderItem`** — lihat Requirement 4.3.
 7. **Mekanisme reservasi/booking Asset bertanggal** — lihat Requirement 5.4 dan Introduction.
 8. **UI `AssetCategoryAccount` yang belum ada sejak Spec 1** (`fixed_asset_account`, dst, termasuk `gain_loss_disposal_account_id` baru) — tetap diisi manual via seeder/tinker untuk testing, spec terpisah kalau perlu UI lengkap.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 24 | Isian awal Sales Invoice sewa hanya memuat sisa periode yang belum ditagih. | Periode yang sama bisa ditagih dua kali | W5B-35 | Selesai 26 Desember 2026 |
+| - | Periode sewa kedua dan seterusnya harus bisa ditagih, tanpa tagihan ganda (Requirement 4.3 dan 4.4). | Periode berikutnya tertolak sebagai over-billing | laporan no. 24 | Selesai 26 Desember 2026 |
+
+## Batasan data lama (dicatat 27 Desember 2026, disetujui pemilik produk)
+
+Baris faktur sewa tanpa `rental_billed_from` dianggap menagih sejak awal sewa. Draft faktur sewa yang dibuat sebelum deploy, atau baris SO yang ditambahkan manual, akan ditolak `rental_period_billed` saat diajukan bila sudah ada faktur aktif sebelumnya. Draft lama tanpa `rental_duration_days` juga ditolak pemeriksaan jumlah hari; buat ulang baris faktur dari SO.
+
+## Keputusan 27 Desember 2026: nilai per segmen dan celah periode (disetujui pemilik produk)
+
+- Isian awal faktur sewa SHALL menghitung nilai baris sebagai jumlah (unit segmen x `calculateAmount(tarif, hari segmen)`); harga satuan = jumlah itu dibagi kuantitas baris SO. Alasan: jumlah hari semua segmen dikali seluruh kuantitas menagih berlebih pada pengiriman atau retur parsial. `rental_duration_days` tetap jumlah hari semua segmen. Pemeriksaan `rate_changed` dan hitung ulang di form saat cut-off diubah memakai cara hitung yang sama.
+- Isian awal SHALL menawarkan periode kosong paling awal (termasuk celah akibat faktur dibatalkan), dibatasi sampai sehari sebelum periode faktur berikutnya; tombol Buat Sales Invoice tampil selama masih ada periode kosong. Ini menggantikan aturan "hanya sisa sesudah tagihan terakhir".

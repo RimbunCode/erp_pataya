@@ -1106,6 +1106,7 @@ const DateSelectorPeriodGrid = memo(function DateSelectorPeriodGrid({
                   key={item}
                   size="sm"
                   variant="outline"
+                  aria-pressed={isSelected}
                   className={cn("w-full", white && SELECTED_ITEM_CLASS)}
                   onClick={() => onSelect(year, index)}
                   onMouseEnter={() =>
@@ -1495,20 +1496,23 @@ export function DateSelector({
           </h3>
         )}
         {/* Dua Select berlabel: granularitas periode + operator komparasi. */}
-        <div className="grid grid-cols-2 gap-2">
-          <DateSelectorFilterToggle
-            value={filterType}
-            onChange={setFilterType}
-            showBetween={allowRange}
-            presetMode={presetMode}
-            disabledOptions={lockedFilterOptions}
-          />
-          <DateSelectorPeriodTabs
-            value={periodType}
-            onChange={setPeriodType}
-            periodTypes={periodTypes}
-          />
-        </div>
+        {/* Disembunyikan bila kondisi dikunci dan periodenya cuma satu: tak ada yang bisa dipilih. */}
+        {!(presetMode !== undefined && periodTypes?.length === 1) && (
+          <div className="grid grid-cols-2 gap-2">
+            <DateSelectorFilterToggle
+              value={filterType}
+              onChange={setFilterType}
+              showBetween={allowRange}
+              presetMode={presetMode}
+              disabledOptions={lockedFilterOptions}
+            />
+            <DateSelectorPeriodTabs
+              value={periodType}
+              onChange={setPeriodType}
+              periodTypes={periodTypes}
+            />
+          </div>
+        )}
 
         {/* Pintasan ke periode sekarang (hari ini / bulan ini / dst). */}
         <div className="flex justify-start mt-2 mb-1">

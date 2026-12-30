@@ -7,6 +7,7 @@ use App\Enums\AssetOwnershipType;
 use App\Enums\AssetType;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetScrapped;
+use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
@@ -24,28 +25,33 @@ use App\Traits\Submitable;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class Asset extends Model {
+    /** Instance tampilan berisi kode dan nama saja (`MovedAssetNames`): data turunannya tidak boleh dibaca. */
+    public bool $isNameOnly = false;
+
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
 
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 
-    protected static $service    = AssetService::class;
-    public string $formComponent = 'Asset/Assets/Form';
-    public string $translateKey  = 'asset.asset';
-    protected $guarded           = ['id'];
-    protected $casts             = [
+    public static string $service = AssetService::class;
+    public string $formComponent  = 'Asset/Assets/Form';
+    public string $translateKey   = 'asset.asset';
+    protected $guarded            = ['id'];
+    protected $casts              = [
         'asset_type'              => AssetType::class,
         'ownership_type'          => AssetOwnershipType::class,
         'calculate_depreciation'  => 'boolean',
@@ -109,6 +115,9 @@ class Asset extends Model {
         ],
         'is_depreciable' => [
             'groupable' => true,
+        ],
+        'depreciation_method' => [
+            'valueTrans' => 'asset.asset.columns.depreciation_method.options',
         ],
         'is_rentable' => [
             'groupable' => true,
@@ -217,29 +226,32 @@ class Asset extends Model {
     }
 
     /**
-     * Penyewa aktif Asset ini (spec asset-service-billing) — AssetMovementItem
-     * purpose RENT_OUT paling baru yang BELUM ada pasangan RETURN_FROM_RENT
-     * sesudahnya. Null kalau Asset tidak sedang disewa.
+     * Penyewa aktif Asset ini (spec asset-service-billing): satu baris RENT_OUT terbaru per pelanggan yang
+     * jumlah sewanya belum seluruhnya kembali. Aset berjumlah banyak bisa disewa beberapa pelanggan sekaligus.
+     *
+     * @return SupportCollection<int, AssetMovementItem> terbaru lebih dulu
      */
-    public function activeRenter(): ?AssetMovementItem {
-        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at — dua
-        // AssetMovement bisa tercipta dalam detik yang sama (timestamp() presisi
-        // detik), created_at tidak cukup membedakan urutan sebenarnya.
-        $lastRentOut = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RENT_OUT))
-            ->latest('id')
-            ->first();
-
-        if (! $lastRentOut) {
-            return null;
+    public function activeRenters(): SupportCollection {
+        if ($this->isNameOnly) {
+            return new Collection;
         }
 
-        $hasReturn = $this->assetMovementItems()
-            ->whereHas('assetMovement', fn ($q) => $q->where('purpose', AssetMovementPurpose::RETURN_FROM_RENT))
-            ->where('id', '>', $lastRentOut->id)
-            ->exists();
+        // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at yang presisinya detik.
+        return $this->assetMovementItems()
+            ->whereHas('assetMovement', fn ($q) => $q->whereNull('canceled_at')->whereIn('purpose', [AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT]))
+            ->with(['assetMovement', 'customer', 'customerBranch'])
+            ->orderByDesc('id')
+            ->get()
+            // Per pelanggan, bukan per cabangnya: cabang pada DN retur boleh berbeda dari cabang saat kirim.
+            ->groupBy(fn (AssetMovementItem $item) => (string) $item->customer_id)
+            ->map(function (Collection $items) {
+                $out = $items->sum(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT ? (float) $item->quantity : -(float) $item->quantity);
 
-        return $hasReturn ? null : $lastRentOut;
+                return $out > 0.000001 ? $items->first(fn (AssetMovementItem $item) => $item->assetMovement->purpose === AssetMovementPurpose::RENT_OUT) : null;
+            })
+            ->filter()
+            ->sortByDesc('id')
+            ->values();
     }
 
     /**
@@ -257,8 +269,8 @@ class Asset extends Model {
     }
 
     /**
-     * Cabang Asset diturunkan dari AssetLocation.branch_id.
-     * Asset TIDAK punya kolom branch_id sendiri — ini accessor delegasi.
+     * Cabang LOKASI aset (dipakai akun kategori). Untuk Aturan Cabang pakai kolom `branch_id`: sama dengan cabang lokasi,
+     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya.
      */
     public function branch(): ?Branch {
         return $this->assetLocation?->branch;
@@ -309,7 +321,25 @@ class Asset extends Model {
         return (float) $this->total_asset_cost - $this->accumulatedDepreciation();
     }
 
+    /**
+     * Keadaan aset yang diubah Asset Movement: lokasi, pemegang, dan status `issued`.
+     *
+     * @return array{location_id: string|null, custodian_id: string|null, issued: bool}
+     */
+    public function movementState(): array {
+        return [
+            'location_id'  => $this->asset_location_id,
+            'custodian_id' => $this->custodian_id,
+            'issued'       => \in_array(FormStatus::ISSUED, $this->status ?? [], true),
+        ];
+    }
+
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
+
+    /** Jadwal penyusutan dan riwayat perpindahan milik aset asal, tidak disalin saat amend. */
+    protected function amendExcludedRelations(): array {
+        return ['depreciationSchedules', 'assetMovementItems'];
+    }
 
     public function canCancel(): bool {
         return false;
@@ -356,7 +386,7 @@ class Asset extends Model {
         $bookingDate = $periods->bookingDate($disposalDay);
         if ($this->is_depreciable && $writeOffAmount > 0) {
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
-            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id');
+            $this->assertCategoryAccounts('fixed_asset_account_id', 'accumulated_depreciation_account_id', 'gain_loss_disposal_account_id');
         }
 
         DB::transaction(function () use ($disposalDay) {
@@ -400,21 +430,24 @@ class Asset extends Model {
     }
 
     /**
-     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted` mencapai seluruh qty aset.
+     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`.
      * Baris yang dibatalkan/retur berstatus `skipped` sehingga tidak dihitung.
      */
-    public function hasFullyPostedDisposal(): bool {
+    public function postedDisposalQuantity(): float {
         $postedLineIds = GlPostingStatus::query()
             ->where('referenceable_type', SalesInvoiceItem::class)
             ->where('status', FormStatus::POSTED->value)
             ->select('referenceable_id');
 
-        $postedQuantity = (float) SalesInvoiceItem::query()
+        return (float) SalesInvoiceItem::query()
             ->where('asset_id', $this->getKey())
             ->whereIn('id', $postedLineIds)
             ->sum('quantity');
+    }
 
-        return (float) $this->asset_quantity > 0 && round($postedQuantity, 6) >= round((float) $this->asset_quantity, 6);
+    /** Qty pada jurnal pelepasan yang sudah `posted` mencapai seluruh qty aset. */
+    public function hasFullyPostedDisposal(): bool {
+        return (float) $this->asset_quantity > 0 && round($this->postedDisposalQuantity(), 6) >= round((float) $this->asset_quantity, 6);
     }
 
     public function sell(): void {
@@ -555,6 +588,19 @@ class Asset extends Model {
     // ─── Boot hooks ────────────────────────────────────────────────────────
 
     protected static function booted(): void {
+        // Cabang aset = cabang lokasinya; tanpa lokasi = cabang dokumen pembeliannya (Aturan Cabang).
+        static::saving(function (self $asset) {
+            if (! $asset->exists || $asset->isDirty(['asset_location_id', 'branch_id', 'purchase_receipt_id', 'purchase_invoice_id'])) {
+                $asset->branch_id = $asset->derivedBranchId();
+            }
+        });
+
+        static::saved(function (self $asset) {
+            if ($asset->wasChanged('branch_id')) {
+                DB::table('asset_maintenances')->where('asset_id', $asset->id)->update(['branch_id' => AssetMaintenance::branchIdOfAsset($asset->id)]);
+            }
+        });
+
         static::saving(function (self $asset) {
             // Auto-false is_depreciable for non-company ownership (unless explicit override)
             if (
@@ -600,6 +646,19 @@ class Asset extends Model {
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────
+
+    private function derivedBranchId(): ?string {
+        if ($this->asset_location_id !== null) {
+            return DB::table('asset_locations')->where('id', $this->asset_location_id)->value('branch_id');
+        }
+        foreach (['purchase_receipts' => $this->purchase_receipt_id, 'purchase_invoices' => $this->purchase_invoice_id] as $table => $id) {
+            if ($id !== null && ($branchId = DB::table($table)->where('id', $id)->value('branch_id')) !== null) {
+                return $branchId;
+            }
+        }
+
+        return null;
+    }
 
     protected function assertStatusTransition(array $allowedFrom, FormStatus $to): void {
         $current       = $this->status ?? [];

@@ -171,6 +171,8 @@ render (berbeda milidetik), sehingga guard tidak pernah cocok dan
 - **AC3.4** Tersedia field **kalimat pengantar** (teks multi-baris). Required
   untuk ketiga jenis.
 - **AC3.5** Field `valid_until` yang sudah ada dipakai untuk "Valid by".
+  Bila `valid_until` sudah lewat menurut tanggal hari ini di zona perusahaan, dialog konfirmasi pengajuan menampilkan
+  peringatan; pengajuan tidak ditolak (keputusan pemilik produk 26 Desember 2026, keputusan 13).
   Required untuk `new_unit` dan `rental`.
 - **AC3.6** Alamat pelanggan pada surat diambil dari data Customer yang sudah
   ada, bukan field baru.
@@ -453,3 +455,11 @@ lintas modul.
   harga atau blok Note, seperti praktik sekarang di Word. Terbilang otomatis
   berbahasa Inggris memerlukan helper tersendiri dan hanya dipakai satu jenis
   surat, sehingga tidak sepadan untuk tahap ini.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 13 | Mengajukan Quotation yang sudah kedaluwarsa memunculkan peringatan, bukan penolakan. | Pengguna perlu tahu, tetapi tetap boleh melanjutkan | CRM-15 | Sudah diterapkan 27 Desember 2026 |

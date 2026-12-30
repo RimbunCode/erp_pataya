@@ -13,6 +13,6 @@ class AttachApprovalPdf implements ShouldQueue {
             return;
         }
 
-        AttachGeneratedPdfJob::dispatch($event->approvalInstance);
+        AttachGeneratedPdfJob::dispatch($event->approvalInstance, $event->actorId, $event->branchId);
     }
 }

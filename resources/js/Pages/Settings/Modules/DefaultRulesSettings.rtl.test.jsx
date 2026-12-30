@@ -21,6 +21,7 @@ const requests = vi.hoisted(() => ({
 
 vi.mock("@inertiajs/react", () => ({
   router: { put: requests.put },
+  usePage: () => ({ props: {} }),
   useHttp: () => ({
     setData: requests.setData,
     put: requests.put,
@@ -278,9 +279,12 @@ describe("DefaultRulesSettings RTL", () => {
       registerSaveHandler,
     };
     const { rerender } = render(<DefaultRulesSettings {...props} />);
-    fireEvent.change(screen.getAllByRole("spinbutton")[0], {
-      target: { value: "3" },
-    });
+    fireEvent.change(
+      screen.getAllByRole("textbox", { name: /rules\.columns\.priority$/ })[0],
+      {
+        target: { value: "3" },
+      },
+    );
     rerender(
       <DefaultRulesSettings {...props} defaultRulesVersion="version-b" />,
     );
@@ -311,9 +315,12 @@ describe("DefaultRulesSettings RTL", () => {
         registerSaveHandler={registerSaveHandler}
       />,
     );
-    fireEvent.change(screen.getAllByRole("spinbutton")[0], {
-      target: { value: "3" },
-    });
+    fireEvent.change(
+      screen.getAllByRole("textbox", { name: /rules\.columns\.priority$/ })[0],
+      {
+        target: { value: "3" },
+      },
+    );
 
     await waitFor(() => {
       const payload = registerSaveHandler.mock.calls.at(-1)[0]();
@@ -352,7 +359,9 @@ describe("DefaultRulesSettings RTL", () => {
       const table = screen.getByTestId(
         `form-table-Default${kind === "tax" ? "Tax" : "Warehouse"}Rules`,
       );
-      const priority = within(table).getAllByRole("spinbutton")[0];
+      const priority = within(table).getAllByRole("textbox", {
+        name: /rules\.columns\.priority$/,
+      })[0];
       fireEvent.change(priority, { target: { value: "3" } });
       expect(registerSaveHandler.mock.calls.at(-1)[2]).toBe(true);
       fireEvent.change(priority, { target: { value: "0" } });
@@ -933,7 +942,7 @@ describe("DefaultRulesSettings RTL", () => {
         .getAllByRole("textbox")
         .concat(
           screen.getAllByRole("combobox"),
-          screen.getAllByRole("spinbutton"),
+          screen.getAllByRole("textbox", { name: /rules\.columns\.priority$/ }),
           screen.getAllByRole("button"),
         )) {
         expect(control).toBeDisabled();
@@ -985,7 +994,7 @@ describe("DefaultRulesSettings RTL", () => {
         .getAllByRole("textbox")
         .concat(
           screen.getAllByRole("combobox"),
-          screen.getAllByRole("spinbutton"),
+          screen.getAllByRole("textbox", { name: /rules\.columns\.priority$/ }),
           screen.getAllByRole("button"),
         )) {
         expect(control).toBeEnabled();

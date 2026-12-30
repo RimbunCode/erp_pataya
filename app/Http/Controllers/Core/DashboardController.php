@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Core\Dashboard;
 use App\Models\Core\Log;
 use App\Models\Model;
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
@@ -107,7 +108,9 @@ class DashboardController extends Controller {
 
         // Kolom dari request hanya kolom model yang tidak `$hidden` (password, token tidak bisa dibaca, disaring,
         // maupun diurutkan).
-        $allowedColumns = LookupColumns::of($modelClass);
+        // Kolom yang gagal `visibleFor` tidak boleh ditampilkan, disaring, maupun diurutkan.
+        $hiddenColumns  = ColumnVisibility::hidden($modelClass, $checker);
+        $allowedColumns = \array_values(\array_diff(LookupColumns::of($modelClass), $hiddenColumns));
 
         $sortBy = \in_array($config['sort_by'] ?? null, $allowedColumns, true)
             ? $config['sort_by']
@@ -126,7 +129,7 @@ class DashboardController extends Controller {
         // cukup utk quickList) SAMA PERSIS dgn yang dipakai
         // ModelController::columns() — endpoint model.columns yang sudah
         // terbukti aman & dipakai frontend utk sumber metadata yang sama.
-        $columnMeta = collect($modelClass::getColumns(1))->keyBy('name');
+        $columnMeta = collect($modelClass::getColumns(1))->keyBy('name')->except($hiddenColumns);
         $requested  = collect($config['columns'] ?? []);
 
         $physicalColumns = $requested
@@ -249,6 +252,7 @@ class DashboardController extends Controller {
         // Object RELASI child SENGAJA TIDAK ikut di-strip: appends bawaannya
         // (a.l. templateLink, thisModel) dipakai convertTemplateLink() &
         // navigasi Link di frontend utk merender/mengarahkan relasi.
+        ColumnVisibility::redact($paginator->items(), $checker);
         $paginator->getCollection()->each(fn ($row) => $row->setAppends([]));
 
         $data = $paginator->getCollection()->map(function ($row) use ($physicalColumns, $relationColumns, $needsTemplateLink, $needsCreatedById, $needsAppendStatus) {

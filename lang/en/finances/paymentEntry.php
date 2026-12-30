@@ -79,6 +79,7 @@ return [
         'document_branch_forbidden'         => 'You do not have access to the branch of the paid or allocated document.',
         'allocation_lines_hidden'           => 'This draft has allocation lines you cannot see, so it was not saved and the lines were kept. Ask a user who can see every line to edit it.',
         'allocation_lines_switch_off'       => 'This draft stores allocation lines while payment allocation is turned off, so it was not saved and the lines were kept. Turn payment allocation on, or delete this draft and create a new one.',
+        'foreign_currency_switch_off'       => 'A payment in a foreign currency cannot be recorded while payment allocation is off. Ask a finance admin to turn it on first.',
         'allocations_with_paymentable'      => 'Choose either one paid document or an allocation list, not both.',
         'override_forbidden'                => 'You are not allowed to use an exchange rate that differs from the master rate on the payment date. Use the master rate or ask an authorized user.',
         'override_reason_required'          => 'Enter the reason for overriding the exchange rate.',

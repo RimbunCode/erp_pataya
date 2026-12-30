@@ -30,6 +30,7 @@ use App\Models\Core\MenuItem;
 use App\Models\Core\NumberCard;
 use App\Models\Core\PrintTemplate;
 use App\Models\Core\SavedFilter;
+use App\Models\CRM\Quotation;
 use App\Models\DashboardWidget;
 use App\Models\Finances\Account;
 use App\Models\Finances\ExchangeRate;
@@ -188,6 +189,16 @@ class DeskSeeder extends Seeder {
     }
 
     /**
+     * @param  class-string  $model  modul sumber; izin `select`-nya menentukan menu tampil atau tidak
+     * @param  Domain[]  $desks  desk sesuai ranah laporan, yang pertama menjadi desk default
+     */
+    private function report(string $label, string $routeName, string $model, array $desks, int $order): void {
+        $this->menuItem($label, 'Gauge', $routeName, null, [...$desks, Domain::Core], $order, group: 'Laporan', visibilityPermission: [
+            'any' => [[$model, Permission::Select]],
+        ]);
+    }
+
+    /**
      * Folder murni pengelompokan MenuItem "per Modul" (mis. "Inventories",
      * "Settings") — route_name SINTETIS (tidak terdaftar di router, TIDAK
      * pernah di-resolve jadi href sungguhan), model selalu null (tidak
@@ -331,6 +342,7 @@ class DeskSeeder extends Seeder {
         // feedback user: keluarkan dari grup (relasi pelanggan beda konsep
         // dari dokumen transaksi) — juga dipakai di Finances.
         $this->menuItem('Customers', 'CustomerIcon', 'customers.*', Customer::class, [Domain::Sales, Domain::Finances], 1);
+        $this->menuItem('Quotations', 'FileText', 'quotations.*', Quotation::class, [Domain::Sales], 1, group: 'Sales');
         $this->menuItem('Sales Orders', 'Receipt', 'salesOrders.*', SalesOrder::class, [Domain::Sales], 2, group: 'Sales');
         $this->menuItem('Internal Orders', 'Receipt', 'internalOrders.*', InternalOrder::class, [Domain::Sales], 3, group: 'Sales');
 
@@ -363,63 +375,28 @@ class DeskSeeder extends Seeder {
         // laporan keuangan (Finance Fase 5, Requirement 11.4). Visibilitas mengikuti izin modul sumber
         // masing-masing (Req 6.3), jadi grup tidak tampil bila pengguna tidak berizin atas satu pun
         // laporan di dalamnya.
-        $this->menuItem('Stock Balance', 'Gauge', 'reports.stockBalance', null, [Domain::Core], 1, group: 'Laporan', visibilityPermission: [
-            'any' => [[StockLedgerEntry::class, Permission::Select]],
-        ]);
-        $this->menuItem('Stock Mutation', 'Gauge', 'reports.stockMutation', null, [Domain::Core], 2, group: 'Laporan', visibilityPermission: [
-            'any' => [[StockLedgerEntry::class, Permission::Select]],
-        ]);
-        $this->menuItem('Sales Report', 'Gauge', 'reports.sales', null, [Domain::Core], 3, group: 'Laporan', visibilityPermission: [
-            'any' => [[SalesOrder::class, Permission::Select]],
-        ]);
-        $this->menuItem('Purchase Report', 'Gauge', 'reports.purchase', null, [Domain::Core], 4, group: 'Laporan', visibilityPermission: [
-            'any' => [[PurchaseOrder::class, Permission::Select]],
-        ]);
-        $this->menuItem('Sales Invoice Report', 'Gauge', 'reports.salesInvoice', null, [Domain::Core], 5, group: 'Laporan', visibilityPermission: [
-            'any' => [[SalesInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Purchase Invoice Report', 'Gauge', 'reports.purchaseInvoice', null, [Domain::Core], 6, group: 'Laporan', visibilityPermission: [
-            'any' => [[PurchaseInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Work Order Monitoring', 'Gauge', 'reports.workOrder', null, [Domain::Core], 7, group: 'Laporan', visibilityPermission: [
-            'any' => [[AssetService::class, Permission::Select]],
-        ]);
-        $this->menuItem('Sparepart Usage Report', 'Gauge', 'reports.sparepartUsage', null, [Domain::Core], 8, group: 'Laporan', visibilityPermission: [
-            'any' => [[AssetService::class, Permission::Select]],
-        ]);
-        $this->menuItem('Team Member Report', 'Gauge', 'reports.teamActivity', null, [Domain::Core], 9, group: 'Laporan', visibilityPermission: [
-            'any' => [[AssetService::class, Permission::Select]],
-        ]);
-        $this->menuItem('Trial Balance', 'Gauge', 'reports.trialBalance', null, [Domain::Core], 10, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
-        $this->menuItem('General Ledger Report', 'Gauge', 'reports.generalLedger', null, [Domain::Core], 11, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
-        $this->menuItem('Income Statement', 'Gauge', 'reports.incomeStatement', null, [Domain::Core], 12, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
-        $this->menuItem('Balance Sheet', 'Gauge', 'reports.balanceSheet', null, [Domain::Core], 13, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
-        $this->menuItem('Cash Flow', 'Gauge', 'reports.cashFlow', null, [Domain::Core], 14, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
-        $this->menuItem('Receivable Aging', 'Gauge', 'reports.receivableAging', null, [Domain::Core], 15, group: 'Laporan', visibilityPermission: [
-            'any' => [[SalesInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Payable Aging', 'Gauge', 'reports.payableAging', null, [Domain::Core], 16, group: 'Laporan', visibilityPermission: [
-            'any' => [[PurchaseInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Customer Statement', 'Gauge', 'reports.customerStatement', null, [Domain::Core], 17, group: 'Laporan', visibilityPermission: [
-            'any' => [[SalesInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Supplier Statement', 'Gauge', 'reports.supplierStatement', null, [Domain::Core], 18, group: 'Laporan', visibilityPermission: [
-            'any' => [[PurchaseInvoice::class, Permission::Select]],
-        ]);
-        $this->menuItem('Tax Summary', 'Gauge', 'reports.taxSummary', null, [Domain::Core], 19, group: 'Laporan', visibilityPermission: [
-            'any' => [[GeneralLedger::class, Permission::Select]],
-        ]);
+        // Desk pertama = desk default laporan; desk Core selalu memuat semuanya. Urutan 11 ke atas supaya grupnya berada
+        // sesudah menu transaksi dan sebelum Module Settings (26). Database yang sudah berisi menu diperbarui oleh
+        // migration 2026_12_25_100000_add_reports_to_domain_desks.
+        $this->report('Stock Balance', 'reports.stockBalance', StockLedgerEntry::class, [Domain::Inventory], 11);
+        $this->report('Stock Mutation', 'reports.stockMutation', StockLedgerEntry::class, [Domain::Inventory], 12);
+        $this->report('Sales Report', 'reports.sales', SalesOrder::class, [Domain::Sales], 13);
+        $this->report('Purchase Report', 'reports.purchase', PurchaseOrder::class, [Domain::Purchase], 14);
+        $this->report('Sales Invoice Report', 'reports.salesInvoice', SalesInvoice::class, [Domain::Finances, Domain::Sales], 15);
+        $this->report('Purchase Invoice Report', 'reports.purchaseInvoice', PurchaseInvoice::class, [Domain::Finances, Domain::Purchase], 16);
+        $this->report('Work Order Monitoring', 'reports.workOrder', AssetService::class, [Domain::Service, Domain::Asset], 17);
+        $this->report('Sparepart Usage Report', 'reports.sparepartUsage', AssetService::class, [Domain::Service, Domain::Asset], 18);
+        $this->report('Team Member Report', 'reports.teamActivity', AssetService::class, [Domain::Service, Domain::Asset], 19);
+        $this->report('Trial Balance', 'reports.trialBalance', GeneralLedger::class, [Domain::Finances], 20);
+        $this->report('General Ledger Report', 'reports.generalLedger', GeneralLedger::class, [Domain::Finances], 21);
+        $this->report('Income Statement', 'reports.incomeStatement', GeneralLedger::class, [Domain::Finances], 22);
+        $this->report('Balance Sheet', 'reports.balanceSheet', GeneralLedger::class, [Domain::Finances], 23);
+        $this->report('Cash Flow', 'reports.cashFlow', GeneralLedger::class, [Domain::Finances], 24);
+        $this->report('Receivable Aging', 'reports.receivableAging', SalesInvoice::class, [Domain::Finances, Domain::Sales], 25);
+        $this->report('Payable Aging', 'reports.payableAging', PurchaseInvoice::class, [Domain::Finances, Domain::Purchase], 26);
+        $this->report('Customer Statement', 'reports.customerStatement', SalesInvoice::class, [Domain::Finances, Domain::Sales], 27);
+        $this->report('Supplier Statement', 'reports.supplierStatement', PurchaseInvoice::class, [Domain::Finances, Domain::Purchase], 28);
+        $this->report('Tax Summary', 'reports.taxSummary', GeneralLedger::class, [Domain::Finances], 29);
 
         // Tickets — primary Helpdesk (section tunggal, tidak butuh folder)
         $this->menuItem('Tickets', 'TicketsIcon', 'tickets.*', null, [Domain::Helpdesk], 1);
@@ -559,6 +536,11 @@ class DeskSeeder extends Seeder {
         ]];
     }
 
+    /** Status yang tidak dihitung, sama dengan laporan; dokumen tanpa status tetap dihitung (keputusan 27 Desember 2026). */
+    private function effectiveCondition(): array {
+        return ['status', '!has', ['draft', 'need_approval', 'rejected', 'canceled']];
+    }
+
     /** Kondisi "field sebelum hari ini". */
     private function beforeTodayCondition(string $field): array {
         $condition                  = $this->todayCondition($field);
@@ -687,7 +669,7 @@ class DeskSeeder extends Seeder {
             'function'                    => 'sum',
             'aggregate_function_based_on' => 'amount',
             'model_class'                 => SalesOrder::class,
-            'filters'                     => $this->filterTree([$this->monthCondition('date')]),
+            'filters'                     => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'Total Customer',
@@ -760,7 +742,7 @@ class DeskSeeder extends Seeder {
             'function'                    => 'sum',
             'aggregate_function_based_on' => 'amount',
             'model_class'                 => PurchaseOrder::class,
-            'filters'                     => $this->filterTree([$this->monthCondition('date')]),
+            'filters'                     => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'PR Menunggu Approval',
@@ -876,7 +858,7 @@ class DeskSeeder extends Seeder {
         ], null, 1);
         $this->card($dashboard, [
             'label'   => 'Value Adjustment Bulan Ini', 'function' => 'count', 'model_class' => AssetValueAdjustment::class,
-            'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 2);
         $this->card($dashboard, [
             'label'                       => 'Total Depresiasi Terakumulasi',
@@ -934,7 +916,7 @@ class DeskSeeder extends Seeder {
         // saja, tidak lagi menampilkan WorkOrder::class secara terpisah.
         $this->card($dashboard, [
             'label'   => 'Work Order Bulan Ini', 'function' => 'count', 'model_class' => AssetService::class,
-            'filters' => $this->filterTree([$this->monthCondition('failure_date')]),
+            'filters' => $this->filterTree([$this->monthCondition('failure_date'), $this->effectiveCondition()]),
         ], null, 1);
 
         $this->chart($dashboard, [
@@ -967,11 +949,11 @@ class DeskSeeder extends Seeder {
 
         $this->card($dashboard, [
             'label'       => 'Sales Invoice Bulan Ini', 'function' => 'sum', 'aggregate_function_based_on' => 'amount',
-            'model_class' => SalesInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'model_class' => SalesInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 1);
         $this->card($dashboard, [
             'label'       => 'Purchase Invoice Bulan Ini', 'function' => 'sum', 'aggregate_function_based_on' => 'amount',
-            'model_class' => PurchaseInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date')]),
+            'model_class' => PurchaseInvoice::class, 'filters' => $this->filterTree([$this->monthCondition('date'), $this->effectiveCondition()]),
         ], null, 2);
         // Kartu "Total Saldo Account" dihapus (Finance Fase 5, U-5-48): `accounts.balance_amount` kini cermin internal yang
         // memuat saldo buku besar dan tidak ditampilkan. Kartu lama dihapus migration `remove_total_saldo_account_number_card`.

@@ -23,4 +23,7 @@ return [
     ],
     'cancel_not_allowed' => 'This document cannot be canceled in its current status.',
     'fetch_failed'       => 'Failed to load data. Please try again.',
+    'update_not_draft'   => 'Only a draft document can be changed.',
+    'amend_not_allowed'  => 'Only a canceled or rejected document can be amended.',
+    'submit_not_draft'   => 'Only a draft document can be submitted.',
 ];

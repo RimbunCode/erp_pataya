@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render as rtlRender, screen } from "@testing-library/react";
+import {
+  act,
+  render as rtlRender,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -15,7 +20,7 @@ vi.mock("@inertiajs/react", () => ({
 import DatetimePicker from "./DatetimePicker";
 import { TooltipProvider } from "./ui/tooltip";
 
-const render = (ui) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
+const render = (ui) => rtlRender(ui, { wrapper: TooltipProvider });
 
 describe("DatetimePicker", () => {
   it("render input kosong tanpa value", () => {
@@ -95,6 +100,39 @@ describe("DatetimePicker", () => {
 
     expect(onValueChange).toHaveBeenCalledWith(null);
   });
+
+  it.each([
+    ["Tab", "{Tab}"],
+    ["Shift+Tab", "{Shift>}{Tab}{/Shift}"],
+  ])(
+    "%s menyimpan ketikan sekali dan menutup kalender",
+    async (_name, keys) => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      const Host = () => {
+        const [value, setValue] = useState(null);
+        return (
+          <DatetimePicker
+            type="date"
+            value={value}
+            onValueChange={(next) => {
+              onValueChange(next);
+              setValue(next);
+            }}
+          />
+        );
+      };
+      render(<Host />);
+
+      await user.click(screen.getByRole("textbox"));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      await user.keyboard(`01/01/2028${keys}`);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(onValueChange.mock.calls).toEqual([["2028-01-01"]]);
+    },
+  );
 
   it("input tidak valid (tidak match format apapun) tidak memanggil onValueChange", async () => {
     // delay: null -- setiap keystroke memicu re-parsing lewat puluhan format
@@ -217,5 +255,50 @@ describe("DatetimePicker: tanggal ketikan tersimpan tanpa Enter (T-ASSET-8)", ()
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
     expect(onChange).toHaveBeenLastCalledWith("2026-12-01");
+  });
+});
+
+describe("DatetimePicker: Enter di dalam form", () => {
+  function Harness({ onSubmit, disabled }) {
+    const [value, setValue] = useState(null);
+
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(value);
+        }}
+      >
+        <DatetimePicker type="date" value={value} onValueChange={setValue} />
+        <button type="submit" disabled={disabled}>
+          Simpan
+        </button>
+      </form>
+    );
+  }
+
+  it("mengirim form dengan tanggal yang baru diketik", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onSubmit={onSubmit} />);
+
+    await user.type(screen.getByRole("textbox"), "2026-06-01{Enter}");
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith("2026-06-01");
+  });
+
+  it("tidak mengirim ketikan yang tidak terbaca atau saat tombol submit nonaktif", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<Harness onSubmit={onSubmit} />);
+
+    await user.type(screen.getByRole("textbox"), "zzz{Enter}");
+    rerender(<Harness onSubmit={onSubmit} disabled />);
+    await user.clear(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "2026-06-01{Enter}");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

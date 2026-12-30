@@ -36,7 +36,7 @@ Selain bug ini, audit menemukan gap struktural pada data model pajak dan pihak (
 #### Acceptance Criteria
 
 1. WHEN user menerapkan Diskon Tambahan dengan basis "Total Bersih" (persentase atau nominal), THE system SHALL mengalokasikan diskon secara pro-rata ke tiap baris berdasarkan proporsi `basic_amount` baris tersebut terhadap total `basic_amount`, mengurangi `basic_amount` tiap baris, lalu menghitung ulang `tax_amount` tiap baris dari `basic_amount` yang sudah dikurangi.
-2. WHEN user menerapkan Diskon Tambahan dengan basis "Total Keseluruhan" (persentase atau nominal), THE system SHALL mengalokasikan diskon pro-rata berdasarkan proporsi (`basic_amount` + `tax_amount`) tiap baris, men-gross-down alokasi tersebut ke basis net (`alokasi / (1 + tax_rate baris)`) sebelum mengurangi `basic_amount` baris, lalu menghitung ulang `tax_amount` dari `basic_amount` baru.
+2. WHEN user menerapkan Diskon Tambahan dengan basis "Total Keseluruhan" (persentase atau nominal), THE system SHALL mengalokasikan diskon pro-rata berdasarkan proporsi (`basic_amount` + `tax_amount`) tiap baris, men-gross-down alokasi tersebut ke basis net (`alokasi / (1 + tarif efektif baris)`, tarif efektif = `tax_rate` x faktor DPP; diubah 26 Desember 2026, keputusan 9) sebelum mengurangi `basic_amount` baris, lalu menghitung ulang `tax_amount` dari `basic_amount` baru.
 3. THE system SHALL memastikan `Total = Jumlah Dasar + Jumlah Pajak` selalu benar, baik ada diskon maupun tidak.
 4. THE system SHALL memastikan `Jumlah Dasar` (header) sama dengan penjumlahan `basic_amount` seluruh baris, dan `Jumlah Pajak` (header) sama dengan penjumlahan `tax_amount` seluruh baris, setelah diskon diterapkan.
 5. WHEN discount adalah persentase, THE system SHALL menghasilkan `Total` akhir yang sama baik basis "Total Bersih" maupun "Total Keseluruhan" dipilih (properti linearitas) — keduanya hanya boleh berbeda pada nilai `Jumlah Diskon Tambahan` yang ditampilkan.
@@ -123,3 +123,16 @@ Selain bug ini, audit menemukan gap struktural pada data model pajak dan pihak (
 1. THE team SHALL mengajukan (bukan memutuskan sendiri) strategi migrasi untuk record `Tax` existing setelah kategori PPN/PPh ditambahkan pada Requirement 4 — defaulting yang salah bisa membalik arah PPh dari additive jadi deductive pada dokumen historis.
 2. THE team SHALL mengajukan (bukan memutuskan sendiri) apakah transaksi tersimpan yang sudah punya diskon (dengan DPP/pajak yang salah akibat bug Requirement 1) di-backfill-recalculate atau dibiarkan sebagai catatan historis yang beku.
 3. THE team SHALL mendokumentasikan ketegangan antara formula `dpp_amount = basic_amount × 11/12` tetap (dari spec `invoice-dpp-adjustment`, berlaku ke semua baris invoice) dengan flag "DPP Nilai Lain" per-tax-record yang bersifat opsional (Requirement 4.4) — dan mengajukan ke product owner apakah keduanya perlu diselaraskan menjadi satu mekanisme.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 9 | Diskon basis "Total Keseluruhan" di-gross-down dengan tarif efektif (tarif x faktor DPP), jadi PPN 12% dengan DPP 11/12 dihitung 11% (Requirement 1.2 diubah; Requirement 1.5 yang berlaku). | Tarif nominal melanggar Requirement 1.5: diskon 100% masih menyisakan tagihan | GAPB-10 | Selesai 26 Desember 2026 |
+
+## Keputusan 29 Desember 2026: diskon persen pada faktur dari SO ("Hitung ulang", disetujui pemilik produk)
+
+- WHEN faktur penjualan (juga sebagian) dibuat dari SO berdiskon persen, nominal diskon SHALL = persen x nilai baris yang difakturkan (`net_total`: nilai baris; `grand_total`: ditambah pajak penambah), sejak form dibuka dan saat disimpan. Server tidak menyimpan nominal diskon SO penuh yang dikirim klien, dan pemeriksaan toleransi tagihan memakai hitungan yang sama.
+- Batasan: SO tidak menyimpan apakah diskonnya diketik sebagai persen atau nominal (keduanya punya persen turunan), jadi diskon nominal SO juga dibagi sebanding pada faktur sebagian.

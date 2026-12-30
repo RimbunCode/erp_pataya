@@ -163,7 +163,9 @@ export default function Index({
                 <ul className="grid gap-1">
                   {year.periods.map((period) => (
                     <li key={period.id}>
-                      <button
+                      <Button
+                        variant={null}
+                        size={null}
                         type="button"
                         data-testid="period-row"
                         aria-current={
@@ -174,6 +176,7 @@ export default function Index({
                         })}
                         onClick={() => selectPeriod(period.id)}
                         className={cn(
+                          "font-normal whitespace-normal focus-visible:border!",
                           "flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50",
                           selected?.id === period.id && "bg-muted",
                         )}
@@ -188,7 +191,7 @@ export default function Index({
                             `finances.fiscalPeriod.columns.status.options.${period.status}`,
                           )}
                         </Badge>
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>

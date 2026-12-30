@@ -307,7 +307,7 @@ Task 10: `payment_entries.allocation_lines` (JSON nullable) dan `exchange_rate_o
 - **P-6 Idempotensi:** posting ulang pembayaran yang sama tidak menggandakan jurnal (posting key) dan backfill alokasi aman dijalankan ulang.
 - **P-7 Tidak ada restatement:** backfill tidak mengubah jurnal/angka historis.
 - **P-8 Kurs dapat ditelusuri:** setiap jurnal/ dokumen mata uang asing memiliki jejak kurs; kurs yang dirujuk tak dapat diubah.
-- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2, kecuali perubahan yang diputuskan berlaku langsung: empat penolakan K-1 (beserta K-5), pengisian pihak otomatis K-2, dan arah pengembalian dana retur R2 (4 Desember 2026, pemilik produk menyetujui), serta batas cabang UI-1 dengan cabang bawaan P2 (5 Desember 2026, pemilik produk menyetujui). Aturan kurs ketikan P1 tidak berlaku selagi sakelar mati.
+- **P-9 Kompatibel mundur:** pada `finance_payment_allocation_enabled=false`, hasil identik dengan Fase 2, kecuali perubahan yang diputuskan berlaku langsung: penolakan pembayaran valas (26 Desember 2026), empat penolakan K-1 (beserta K-5), pengisian pihak otomatis K-2, dan arah pengembalian dana retur R2 (4 Desember 2026, pemilik produk menyetujui), serta batas cabang UI-1 dengan cabang bawaan P2 (5 Desember 2026, pemilik produk menyetujui). Aturan kurs ketikan P1 tidak berlaku selagi sakelar mati.
 
 ## Error Handling
 
@@ -345,7 +345,7 @@ Task 10: `payment_entries.allocation_lines` (JSON nullable) dan `exchange_rate_o
 1. Migration aditif + `FxEngine`/kurs (tidak ada perubahan perilaku). Task 6 mengubah perilaku saat merge: penolakan K-1 dan pengisian pihak K-2 berlaku langsung. Akuntan mengisi kurs historis penting (opsional).
 2. Pindahkan data lama dan rekonsiliasi mengikuti "Urutan perintah operator" di bawah.
 3. Aktifkan jejak kurs pada dokumen baru; party pada baris receivable/payable (invoice dan Payment Entry) aktif otomatis lewat rule (Fase 2/3; Payment Entry sejak keputusan K1, 2 Desember 2026).
-4. Aktifkan `finance_payment_allocation_enabled` di staging → uji → produksi atas persetujuan; mode kembali `false` bila perlu. Transaksi valas baru dipakai sesudah sakelar nyala (A2). Urutan aktivasi: lihat "Urutan perintah operator" di bawah (mencatat ulang pembayaran selagi mati menghasilkan riwayat campuran yang sama).
+4. Aktifkan `finance_payment_allocation_enabled` di staging → uji → produksi atas persetujuan; mode kembali `false` bila perlu. Transaksi valas baru dipakai sesudah sakelar nyala (selagi mati pembayarannya ditolak, keputusan 26 Desember 2026). Urutan aktivasi: lihat "Urutan perintah operator" di bawah (mencatat ulang pembayaran selagi mati menghasilkan riwayat campuran yang sama).
 5. Dokumentasikan perubahan F-10 di decision log.
 
 **Urutan perintah operator (Task 9).** Dijalankan di server dalam jendela pemeliharaan (I-3): dari langkah 2 sampai 7 tidak boleh ada pembayaran, invoice, atau retur yang diajukan, disetujui, atau dibatalkan pengguna (kecuali pembatalan pada langkah 4), dan antrean posting GL sudah kosong sebelum langkah 6. Jalur persetujuan membaca sakelar tanpa kunci yang dipakai aktivasi (tidak ditambah kunci), sehingga transaksi yang berjalan bersamaan dapat lolos dari pemeriksaan.
@@ -494,7 +494,7 @@ Diberikan lewat pertanyaan langsung; mengikat. ID `U-6-x` adalah usulan semula y
 | ID | Keputusan | Alasan singkat |
 |---|---|---|
 | A1 | Pelunasan invoice valas yang riwayatnya campuran ditolak saat sakelar nyala; pemeriksaan bersama juga menghalangi aktivasi sakelar | Angka tidak dapat dihitung benar di atas pembayaran tanpa konversi |
-| A2 (menutup U-7-1) | Tidak ada penolakan baru saat sakelar mati; valas dipakai sesudah sakelar nyala | Cukup operasional, dengan pengaman A1 |
+| A2 (menutup U-7-1) | Diganti 26 Desember 2026 (keputusan no. 1): pembayaran valas ditolak selagi sakelar mati (`PaymentSettlementSwitch::blocksForeignPayment`). Semula: tidak ada penolakan baru | Pengujian QA menunjukkan angka asing masuk buku besar sebagai rupiah tanpa peringatan |
 | A3 | Uang muka dari jurnal default Fase 2 pada `openItems` memakai rumus Task 6 | Buku besar Fase 2 tanpa konversi bukan nilai uang muka |
 | A4 | Kelebihan ≤ 0,005 ke `payment_difference` walau toleransi 0; peran itu dibutuhkan selama sakelar nyala | Receh pembulatan bukan uang muka dan tidak boleh menahan pembayaran tanpa pihak |
 | A5 | Toleransi maksimum 1.000 mata uang dasar | Mencegah salah isi menelan kelebihan bayar besar |

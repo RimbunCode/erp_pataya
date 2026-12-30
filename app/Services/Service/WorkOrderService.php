@@ -58,6 +58,7 @@ class WorkOrderService implements SubmitableService {
         $wo           = WorkOrder::create($this->fillRelations($data));
         $units        = $this->batchLoadUnits($data);
 
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
             $wo->items()->create($item);
@@ -84,6 +85,7 @@ class WorkOrderService implements SubmitableService {
 
         $units = $this->batchLoadUnits($data);
 
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $units);
 

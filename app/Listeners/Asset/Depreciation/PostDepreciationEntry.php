@@ -4,6 +4,7 @@ namespace App\Listeners\Asset\Depreciation;
 
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetDepreciationDue;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
@@ -37,7 +38,9 @@ class PostDepreciationEntry implements ShouldQueue {
         $skipped = false;
 
         DB::transaction(function () use ($event, &$skipped) {
-            $schedule = $event->schedule;
+            // Aset dikunci lalu baris dibaca ulang: hitung ulang jadwal bisa berjalan sejak baris dimuat.
+            Asset::withoutGlobalScope('branch')->lockForUpdate()->whereKey($event->schedule->asset_id)->first();
+            $schedule = $event->schedule->refresh();
             $asset    = $schedule->asset;
 
             // Jaring pengaman: aset sudah terjual habis, jadwal yang telanjur antre tidak diposting.

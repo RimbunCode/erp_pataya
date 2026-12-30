@@ -154,17 +154,19 @@ export default function TrialBalance() {
                       >
                         {row.hasChildren ? (
                           <>
-                            <button
+                            <Button
+                              variant={null}
+                              size={null}
                               type="button"
                               aria-expanded={!collapsed.has(row.id)}
                               aria-label={t("report.finance.page.toggle", {
                                 name: label,
                               })}
                               onClick={() => toggle(row.id)}
-                              className="rounded hover:bg-accent"
+                              className="justify-center gap-0 font-normal rounded hover:bg-accent"
                             >
                               <Toggle className="size-4" aria-hidden="true" />
-                            </button>
+                            </Button>
                             <span>{label}</span>
                           </>
                         ) : (

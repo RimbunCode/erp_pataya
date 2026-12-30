@@ -4,7 +4,6 @@ namespace App\Services\Report\WorkOrder;
 
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 /**
  * Filter dasar Laporan Monitoring Work Order (Req 14.2): rentang tanggal kerusakan,
@@ -39,9 +38,7 @@ final class WorkOrderMonitoringFilter extends ReportFilter {
     }
 
     public function applyTo(Builder $query): Builder {
-        return $query
-            ->when($this->dateFrom, fn (Builder $q, string $value) => $q->where('transaction_date', '>=', Carbon::parse($value)->startOfDay()))
-            ->when($this->dateTo, fn (Builder $q, string $value) => $q->where('transaction_date', '<=', Carbon::parse($value)->endOfDay()))
+        return $this->whereDayRange($query, $this->dateFrom, $this->dateTo)
             ->when($this->progressStatus, fn (Builder $q, string $value) => $q->where('progress_status', $value))
             ->when($this->serviceType, fn (Builder $q, string $value) => $q->where('service_type', $value))
             ->when($this->assetId, fn (Builder $q, string $value) => $q->where('asset_id', $value));

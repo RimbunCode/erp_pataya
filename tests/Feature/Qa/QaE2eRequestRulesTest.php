@@ -93,4 +93,34 @@ class QaE2eRequestRulesTest extends TestCase {
 
         $this->assertContains('errors', $session->get('_flash.old'));
     }
+
+    public function test_the_get_that_follows_a_partial_mutation_redirect_consumes_the_flash(): void {
+        $session = app('session')->driver('array');
+        $session->start();
+        $send = function (string $method, string $partial, Response $response) use ($session): void {
+            $request = Request::create('/document', $method, server: ['HTTP_X_INERTIA' => 'true', 'HTTP_X_INERTIA_PARTIAL_DATA' => $partial]);
+            $request->setLaravelSession($session);
+            (new PreserveFlashOnBackgroundRequests)->handle($request, fn () => $response);
+            $session->ageFlashData();
+        };
+
+        $session->flash('errors', 'x');
+        $send('POST', 'name,logs', new Response('', 302));
+        $send('GET', 'name,logs', new Response);
+        $this->assertFalse($session->has('errors'));
+
+        // Sesudahnya, reload parsial biasa dengan props yang sama kembali dianggap latar.
+        $session->flash('errors', 'y');
+        $session->ageFlashData();
+        $send('GET', 'name,logs', new Response);
+        $this->assertTrue($session->has('errors'));
+
+        // GET lanjutan batal: GET Inertia lain menghapus penanda yang tertinggal.
+        $send('POST', 'name,logs', new Response('', 302));
+        $send('GET', 'assetBookValue', new Response);
+        $session->flash('errors', 'z');
+        $session->ageFlashData();
+        $send('GET', 'name,logs', new Response);
+        $this->assertTrue($session->has('errors'));
+    }
 }

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Asset\AssetMaintenanceRequest;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\User\User;
 use App\Services\Asset\Maintenance\AssetMaintenanceService;
+use App\Services\Core\BranchAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -17,6 +19,7 @@ class AssetMaintenanceController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, AssetMaintenance::class);
         $this->assetMaintenanceService = app(AssetMaintenanceService::class);
+        $this->guardTaskBranch($request);
     }
 
     public function index(Request $request) {
@@ -70,14 +73,23 @@ class AssetMaintenanceController extends Controller {
         return back();
     }
 
+    /** Tugas tidak punya halaman sendiri; tautan ke tugas (mis. dari Work Order) membuka maintenance induknya. */
+    public function showTask(AssetMaintenanceTask $task) {
+        return redirect()->route('assetMaintenances.show', $task->asset_maintenance_id);
+    }
+
     public function storeTask(AssetMaintenanceRequest $request, AssetMaintenance $assetMaintenance) {
-        $this->assetMaintenanceService->createTask($assetMaintenance, $request->validated());
+        DB::transaction(function () use ($request, $assetMaintenance) {
+            foreach ($request->validated('tasks') ?? [] as $taskData) {
+                $this->assetMaintenanceService->createTask($assetMaintenance, $taskData);
+            }
+        });
 
         return back();
     }
 
     public function updateTask(AssetMaintenanceRequest $request, AssetMaintenanceTask $task) {
-        $this->assetMaintenanceService->updateTask($task, $request->validated());
+        $this->assetMaintenanceService->updateTask($task, $request->validated('tasks.0') ?? []);
 
         return back();
     }
@@ -88,8 +100,29 @@ class AssetMaintenanceController extends Controller {
         return back();
     }
 
+    /**
+     * Route `{task}` tidak membawa parameter `assetMaintenance`, jadi penjaga umum melewatkannya: aturan cabang
+     * diterapkan lewat maintenance induknya, sebelum binding dan validasi.
+     */
+    private function guardTaskBranch(Request $request): void {
+        $task = $request->route()?->parameter('task');
+        $user = $request->user();
+        if ($task === null || ! $user instanceof User) {
+            return;
+        }
+
+        $id = DB::table('asset_maintenance_tasks')
+            ->where('id', $task instanceof AssetMaintenanceTask ? $task->id : (string) $task)
+            ->value('asset_maintenance_id');
+        if ($id !== null) {
+            BranchAccess::confirmLoggedDocumentBranch($request, $user, AssetMaintenance::class, (string) $id);
+            BranchAccess::assertDocumentsAccessible($user, AssetMaintenance::class, [$id]);
+        }
+    }
+
     protected function enforcePermission(string $method) {
         return match ($method) {
+            'showTask'    => 'read',
             'storeTask'   => 'create',
             'updateTask'  => 'write',
             'destroyTask' => 'delete',

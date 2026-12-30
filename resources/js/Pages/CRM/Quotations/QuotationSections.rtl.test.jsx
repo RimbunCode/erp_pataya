@@ -1,11 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   fireEvent,
-  render,
+  render as rtlRender,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 import React, { useState } from "react";
 
@@ -118,6 +119,9 @@ import QuotationSections, {
   copyTemplatesToSections,
   templatesForType,
 } from "./QuotationSections";
+
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const templates = [
   {
@@ -489,11 +493,25 @@ describe("CRM QuotationSections", () => {
       );
 
       const sectionEl = screen.getByTestId("quotation-section");
-      const selector = within(sectionEl).getByRole("combobox", {
-        name: "crm.quotation.select_section_template",
-      });
+      const user = userEvent.setup();
+      const pick = async () => {
+        await user.click(
+          within(sectionEl).getByRole("combobox", {
+            name: "crm.quotation.select_section_template",
+          }),
+        );
+        await user.click(
+          screen.getByRole("option", {
+            name: templates.find((tpl) => tpl.id === "t-rental-top").name,
+          }),
+        );
+      };
 
-      await userEvent.selectOptions(selector, "t-rental-top");
+      await pick();
+      const calls = spy.mock.calls.length;
+      // Pilihan selalu kosong lagi, jadi templat yang sama bisa dipilih dua kali.
+      await pick();
+      expect(spy.mock.calls.length).toBeGreaterThan(calls);
 
       const next = spy.mock.calls.at(-1)[0];
       expect(next[0]).toMatchObject({

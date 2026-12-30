@@ -6,6 +6,7 @@ use App\Http\Requests\Finances\PaymentEntryRequest;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
+use App\Http\Requests\Purchase\PurchaseOrderRequest;
 use App\Models\Core\Branch;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
@@ -18,6 +19,8 @@ use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Purchase\PurchaseRequest;
+use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
@@ -27,6 +30,7 @@ use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Inventory\DeliveryNoteService;
+use App\Services\Purchase\PurchaseOrderService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +59,7 @@ class DerivedBranchControllersTest extends TestCase {
         parent::setUp();
         $this->withoutVite();
 
-        $this->setUpFinanceFixtures([PurchaseOrder::class, SalesOrder::class, InternalOrder::class, PurchaseReceipt::class, DeliveryNote::class, SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
+        $this->setUpFinanceFixtures([PurchaseOrder::class, SalesOrder::class, InternalOrder::class, PurchaseRequest::class, PurchaseReceipt::class, DeliveryNote::class, SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
         $this->variantId = $this->makeInventoryFixture()['variant']->id;
         $this->branchA   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
         $this->branchB   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
@@ -96,7 +100,7 @@ class DerivedBranchControllersTest extends TestCase {
      * @param  array<string, mixed>  $payload
      */
     private function send(string $method, string $route, mixed $param, User $user, ?string $currentBranch, array $payload): TestResponse {
-        $models      = [SalesInvoice::class, PurchaseInvoice::class, DeliveryNote::class, PaymentEntry::class];
+        $models      = [SalesInvoice::class, PurchaseInvoice::class, DeliveryNote::class, PaymentEntry::class, PurchaseOrder::class];
         $permissions = [];
         foreach ($models as $model) {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true]]]];
@@ -195,6 +199,25 @@ class DerivedBranchControllersTest extends TestCase {
         $response = $this->send('POST', $route, null, $this->mainUser(), $this->branchB->id, $this->withReference($payload, $this->document($table, $this->branchA)));
 
         $response->assertRedirect()->assertSessionHas('currentBranch', $this->branchB->id)->assertSessionHas('branchSwitched');
+    }
+
+    /** Keputusan 17: PO tetap di cabang aktif; pemberitahuan hanya bila PR asal ada di cabang lain. */
+    public function test_a_purchase_order_from_another_branch_request_is_noticed(): void {
+        $this->app->bind(PurchaseOrderRequest::class, PermissivePurchaseOrderRequest::class);
+        $recorder = $this->stub(PurchaseOrderService::class, PurchaseOrder::class);
+        $user     = $this->ownerOfBoth();
+        $item     = function (Branch $branch): array {
+            $id = (string) Str::ulid();
+            DB::table('purchase_request_items')->insert(['id' => $id, 'purchase_request_id' => $this->document('purchase_requests', $branch), 'item_variant_id' => $this->variantId, 'quantity' => 1]);
+
+            return ['referenceable_type' => PurchaseRequestItem::class, 'referenceable_id' => $id];
+        };
+
+        $this->send('POST', 'purchaseOrders.store', null, $user, $this->branchB->id, ['items' => [$item($this->branchB)]])
+            ->assertRedirect()->assertSessionMissing('branchSwitched');
+        $this->send('POST', 'purchaseOrders.store', null, $user, $this->branchB->id, ['items' => [$item($this->branchA)]])
+            ->assertRedirect()->assertSessionHas('branchSwitched', __('purchase/purchaseOrder.saved_from_other_branch_request', ['branch' => 'Cabang B']));
+        $this->assertSame($this->branchB->id, $recorder->calls[1]['branch_id']);
     }
 
     public function test_nothing_is_noticed_when_the_document_is_saved_in_the_active_branch(): void {
@@ -450,6 +473,10 @@ trait PermissiveRequest {
 
         return $data;
     }
+}
+
+class PermissivePurchaseOrderRequest extends PurchaseOrderRequest {
+    use PermissiveRequest;
 }
 
 class PermissiveSalesInvoiceRequest extends SalesInvoiceRequest {

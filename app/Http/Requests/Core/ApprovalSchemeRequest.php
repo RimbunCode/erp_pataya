@@ -22,7 +22,6 @@ class ApprovalSchemeRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'name'                              => ['required', 'string', 'min:3', 'max:255', "unique:approval_schemes,name,{$this->id}"],
-            'permission.model'                  => ['required', 'string'],
             'permission.id'                     => ['required', 'string', new ExistsExcludingTrashed('permissions')],
             'permission.*'                      => ['nullable'],
             'is_active'                         => ['nullable', 'boolean'],

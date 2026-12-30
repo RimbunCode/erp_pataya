@@ -2,6 +2,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { Button } from "@/Components/ui/button";
 import { Input } from "@/Components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/Components/ui/select";
 
 const alignmentOptions = [
   "normal",
@@ -149,17 +156,21 @@ function GridLayoutControls({ component }) {
             <span className="text-[11px] font-medium text-muted-foreground">
               {label}
             </span>
-            <select
+            <Select
               value={componentStyle[property] || "normal"}
-              onChange={(event) => updateStyle(property, event.target.value)}
-              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              onValueChange={(value) => updateStyle(property, value)}
             >
-              {alignmentOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label={label} className="h-8 px-2 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {alignmentOptions.map((option) => (
+                  <SelectItem key={option} value={option} className="text-xs">
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
         ))}
       </div>

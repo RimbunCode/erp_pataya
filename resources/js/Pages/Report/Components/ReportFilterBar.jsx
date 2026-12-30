@@ -5,8 +5,8 @@ import axios from "axios";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import DatetimePicker from "@/Components/DatetimePicker";
+import MonthPicker from "@/Components/MonthPicker";
 import SearchSelect from "@/Components/Select";
-import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import {
   Select,
@@ -198,16 +198,15 @@ export default function ReportFilterBar({ fields = [], values = {} }) {
           );
         }
 
-        // Masa pajak (`YYYY-MM`), dikirim apa adanya ke server. DatetimePicker belum punya mode bulan.
+        // Masa pajak (`YYYY-MM`), dikirim apa adanya ke server.
         if (field.type === "month") {
           return (
             <div key={field.key} className="flex flex-col gap-1.5">
               <Label htmlFor={id}>{field.label}</Label>
-              <Input
+              <MonthPicker
                 id={id}
-                type="month"
                 value={current || (field.default ?? "")}
-                onChange={(event) => change(field.key, event.target.value)}
+                onValueChange={(value) => change(field.key, value)}
               />
             </div>
           );

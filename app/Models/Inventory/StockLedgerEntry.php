@@ -4,7 +4,10 @@ namespace App\Models\Inventory;
 
 use App\Models\Core\FormatingSeries;
 use App\Models\Model;
+use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\Lookup\LookupParentScope;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -136,6 +139,12 @@ class StockLedgerEntry extends Model {
 
     public static function boot() {
         parent::boot();
+        // Endpoint lookup umum: hanya stok di gudang cabang yang boleh dilihat (sama dengan daftar gudang).
+        self::addGlobalScope('lookup_warehouse_branch', static function (Builder $query): void {
+            if (LookupGuard::isActive()) {
+                LookupParentScope::whereParentVisible($query, 'warehouse');
+            }
+        });
         self::creating(function ($model) {
             $model->code = FormatingSeries::generate(StockLedgerEntry::class, $model->toArray());
         });

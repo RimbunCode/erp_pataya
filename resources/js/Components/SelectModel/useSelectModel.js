@@ -147,6 +147,19 @@ export default function useSelectModel({ from, onSelected }) {
     return activeConfig.columns ?? [];
   }, [activeConfig, selectParam]);
 
+  /**
+   * Kolom yang diminta tanpa ditampilkan. Tampilan induk mengekstrak barisnya dari relasi pertama, jadi kolom relasi
+   * itu diminta dengan notasi titik (`items.quantity`).
+   */
+  const requestedFields = useMemo(() => {
+    const relName = selectParam ?? selectKeys[0];
+    const relConfig = activeConfig.selects?.[relName] ?? {};
+    if (selectParam) return relConfig.fields ?? [];
+    return [...(relConfig.columns ?? []), ...(relConfig.fields ?? [])].map(
+      (column) => `${relName}.${column}`,
+    );
+  }, [activeConfig, selectParam, selectKeys]);
+
   const loadData = useCallback(() => {
     if (!activeModel) return;
 
@@ -163,6 +176,7 @@ export default function useSelectModel({ from, onSelected }) {
           model: activeModel,
           select: selectParam ?? undefined,
           columns: showedColumns.length > 0 ? showedColumns : undefined,
+          fields: requestedFields.length > 0 ? requestedFields : undefined,
           baseFilters: baseFilters ?? undefined,
           filters: appliedFilters ?? undefined,
           fid: savedFilterId ?? undefined,
@@ -217,6 +231,7 @@ export default function useSelectModel({ from, onSelected }) {
     activeModel,
     selectParam,
     showedColumns,
+    requestedFields,
     baseFilters,
     appliedFilters,
     savedFilterId,

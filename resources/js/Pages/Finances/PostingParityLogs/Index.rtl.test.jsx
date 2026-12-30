@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render as rtlRender, screen, within } from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 
 const stableT = (key, vars) =>
@@ -44,6 +45,9 @@ window.route = (name, params) =>
 
 import Index from "./Index";
 
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
+
 const documentTypes = ["sales_invoice", "stock_entry"];
 const statuses = ["match", "mismatch"];
 
@@ -77,6 +81,13 @@ const baseProps = {
   statuses,
 };
 
+window.HTMLElement.prototype.scrollIntoView ??= () => {};
+
+async function pick(user, label, option) {
+  await user.click(screen.getByLabelText(label));
+  await user.click(screen.getByRole("option", { name: option }));
+}
+
 describe("PostingParityLogs Index", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -101,13 +112,15 @@ describe("PostingParityLogs Index", () => {
     const user = userEvent.setup();
     render(<Index {...baseProps} />);
 
-    await user.selectOptions(
-      screen.getByLabelText("finances.postingParityLog.filters.document_type"),
-      "sales_invoice",
+    await pick(
+      user,
+      "finances.postingParityLog.filters.document_type",
+      "finances.postingParityLog.columns.document_type.options.sales_invoice",
     );
-    await user.selectOptions(
-      screen.getByLabelText("finances.postingParityLog.filters.status"),
-      "mismatch",
+    await pick(
+      user,
+      "finances.postingParityLog.filters.status",
+      "finances.postingParityLog.columns.status.options.mismatch",
     );
     await user.click(
       screen.getByRole("button", {
@@ -118,6 +131,49 @@ describe("PostingParityLogs Index", () => {
     expect(mocks.get).toHaveBeenCalledWith(
       "postingParityLogs.index",
       { document_type: "sales_invoice", status: "mismatch" },
+      expect.any(Object),
+    );
+  });
+
+  it("memilih Semua mengosongkan filter sehingga tidak ikut dikirim", async () => {
+    const user = userEvent.setup();
+    render(<Index {...baseProps} filters={{ status: "mismatch" }} />);
+
+    await pick(
+      user,
+      "finances.postingParityLog.filters.status",
+      "finances.postingParityLog.filters.all",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.postingParityLog.filters.apply",
+      }),
+    );
+
+    expect(mocks.get).toHaveBeenCalledWith(
+      "postingParityLogs.index",
+      {},
+      expect.any(Object),
+    );
+  });
+
+  it("tanggal yang diketik dikirim sebagai yyyy-MM-dd", async () => {
+    const user = userEvent.setup();
+    render(<Index {...baseProps} />);
+
+    await user.type(
+      screen.getByLabelText("finances.postingParityLog.filters.date_from"),
+      "2026-11-02{Enter}",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "finances.postingParityLog.filters.apply",
+      }),
+    );
+
+    expect(mocks.get).toHaveBeenCalledWith(
+      "postingParityLogs.index",
+      { date_from: "2026-11-02" },
       expect.any(Object),
     );
   });

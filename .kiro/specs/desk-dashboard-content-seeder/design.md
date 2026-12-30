@@ -71,6 +71,8 @@ private function widget(Dashboard $dashboard, string $type, array $config, ?stri
 
 ## Konten Per-Desk
 
+Kartu "... Bulan Ini" atas dokumen bertahap juga berkondisi `status !has [draft, canceled]` (keputusan 5, 26 Desember 2026).
+
 Semua desk dapat 1 `section`+`text` pembuka ("Ringkasan"), lalu card/chart/quick_list/link_card sesuai domain, dipisah `spacer` antar-grup. **Tidak ada `shortcut`** (dihapus eksplisit oleh user). Semua desk WAJIB minimal 1 card + 1 chart + 1 quick_list + 1 link_card.
 
 ### Sales

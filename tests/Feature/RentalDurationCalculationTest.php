@@ -25,6 +25,10 @@ class RentalDurationCalculationTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
+        // Kolom `status` dibuat saat izin model diinisialisasi, bukan oleh migrasi.
+        if (! Schema::hasColumn('delivery_notes', 'status')) {
+            Schema::table('delivery_notes', fn ($t) => $t->json('status')->nullable());
+        }
     }
 
     private function makeSalesOrderItem(bool $isRent = true): SalesOrderItem {
@@ -68,7 +72,7 @@ class RentalDurationCalculationTest extends TestCase {
         return $permissionId;
     }
 
-    private function makeDeliveryNoteItem(SalesOrderItem $soItem, float $quantity, string $deliveryDate, ?string $returnAgainstItemId = null): string {
+    private function makeDeliveryNoteItem(SalesOrderItem $soItem, float $quantity, string $deliveryDate, ?string $returnAgainstItemId = null, ?array $status = ['delivered']): string {
         $deliveryNoteId = (string) Str::ulid();
         DB::table('delivery_notes')->insert([
             'id'                 => $deliveryNoteId,
@@ -77,6 +81,7 @@ class RentalDurationCalculationTest extends TestCase {
             'referenceable_type' => SalesOrder::class,
             'referenceable_id'   => $soItem->sales_order_id,
             'return_against_id'  => null,
+            'status'             => $status === null ? null : json_encode($status),
             'created_at'         => now(),
             'updated_at'         => now(),
         ]);
@@ -110,6 +115,16 @@ class RentalDurationCalculationTest extends TestCase {
         $this->assertCount(1, $result['segments']);
         $this->assertSame(5, $result['segments'][0]['duration_days']);
         $this->assertSame('completed', $result['segments'][0]['status']);
+    }
+
+    public function test_return_after_the_cutoff_is_counted_up_to_the_cutoff_only(): void {
+        $soItem        = $this->makeSalesOrderItem();
+        $shippedItemId = $this->makeDeliveryNoteItem($soItem, 5, '2026-08-01');
+        $this->makeDeliveryNoteItem($soItem, 5, '2026-09-10', $shippedItemId);
+
+        $result = app(RentalDurationService::class)->calculateDuration($soItem->fresh(), Carbon::parse('2026-08-31'));
+
+        $this->assertSame(31, $result['segments'][0]['duration_days']);
     }
 
     public function test_no_return_yet_results_in_running_status_with_cutoff(): void {
@@ -150,5 +165,22 @@ class RentalDurationCalculationTest extends TestCase {
 
         $this->assertNull($result['status']);
         $this->assertSame([], $result['segments']);
+    }
+
+    /** Keputusan pemilik produk 28 Desember 2026: hanya Delivery Note yang disetujui dan tidak dibatalkan yang dihitung. */
+    public function test_only_approved_delivery_notes_are_counted_for_shipments_and_returns(): void {
+        $soItem  = $this->makeSalesOrderItem();
+        $shipped = $this->makeDeliveryNoteItem($soItem, 5, '2026-08-01');
+        // Data lama tanpa status tetap dihitung.
+        $this->makeDeliveryNoteItem($soItem, 1, '2026-08-01', status: null);
+        foreach ([['draft'], ['need_approval'], ['rejected'], ['canceled']] as $status) {
+            $this->makeDeliveryNoteItem($soItem, 7, '2026-08-01', status: $status);
+            $this->makeDeliveryNoteItem($soItem, 2, '2026-08-03', $shipped, $status);
+        }
+
+        $result = app(RentalDurationService::class)->calculateDuration($soItem->fresh(), Carbon::parse('2026-08-10'));
+
+        $this->assertSame([5.0, 1.0], array_map(fn (array $segment) => (float) $segment['quantity'], $result['segments']));
+        $this->assertSame('running', $result['status']);
     }
 }

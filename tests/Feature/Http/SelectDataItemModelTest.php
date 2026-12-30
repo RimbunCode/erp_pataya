@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Models\Core\Branch;
+use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\User\User;
@@ -98,6 +99,78 @@ class SelectDataItemModelTest extends TestCase {
         $this->postJson(route('model.selectData'), [
             'model' => PurchaseRequest::class, 'select' => 'items', 'baseFilters' => ['id' => $this->itemRowId], 'with' => ['items'], 'show' => 1, 'page' => 1,
         ])->assertOk()->assertJsonPath('data.data.0.id', $this->itemRowId);
+    }
+
+    /** Temuan QA W5B-15: `columns` harus tetap daftar JSON, bukan objek, supaya dialog SelectModel bisa merendernya. */
+    public function test_columns_stay_a_json_list_when_the_parent_column_is_added(): void {
+        $response = $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'select' => 'items'])->assertOk();
+
+        $columns = \json_decode((string) $response->getContent())->columns;
+        $this->assertIsArray($columns);
+        $this->assertSame(1, \collect($columns)->where('name', 'purchase_request')->count());
+    }
+
+    /** Temuan QA W5B-16: jumlah dan uraian baris ikut bila diminta lewat `fields`, dan tidak ikut bila tidak diminta. */
+    public function test_requested_fields_reach_the_item_view(): void {
+        $payload = ['model' => PurchaseRequest::class, 'select' => 'items'];
+
+        $row = $this->postJson(route('model.selectData'), [...$payload, 'fields' => ['quantity', 'description']])->assertOk()->json('data.data.0');
+        $this->assertEquals(3, $row['quantity']);
+        $this->assertArrayHasKey('description', $row);
+
+        $this->assertArrayNotHasKey('quantity', $this->postJson(route('model.selectData'), $payload)->json('data.data.0'));
+    }
+
+    public function test_requested_fields_reach_the_rows_of_the_parent_view(): void {
+        $payload = ['model' => PurchaseRequest::class, 'with' => ['items']];
+
+        $items = $this->postJson(route('model.selectData'), [...$payload, 'fields' => ['items.quantity', 'items.description']])->assertOk()->json('data.data.0.items');
+        $this->assertSame($this->itemRowId, $items[0]['id']);
+        $this->assertEquals(3, $items[0]['quantity']);
+
+        $plain = $this->postJson(route('model.selectData'), $payload)->assertOk()->json('data.data.0.items.0');
+        $this->assertSame($this->itemRowId, $plain['id']);
+        $this->assertArrayNotHasKey('quantity', $plain);
+    }
+
+    /** `fields` tidak membuka kolom di luar aturan kolom aman, relasi yang tidak dideklarasikan, atau dokumen induk utuh. */
+    public function test_requested_fields_do_not_bypass_the_column_rules(): void {
+        $payload = ['model' => PurchaseRequest::class, 'select' => 'items'];
+        $plain   = $this->postJson(route('model.selectData'), $payload)->assertOk()->json('data.data.0');
+        $row     = $this->postJson(route('model.selectData'), [
+            ...$payload,
+            'fields' => ['status', 'referenceable_id', 'purchaseRequest.created_by_id', 'purchase_request.created_by_id', 'purchaseRequest.createdBy', 'delete', 'delete.x', ['x']],
+        ])->assertOk()->json('data.data.0');
+
+        $this->assertSame($plain, $row);
+        // Dokumen induk pada tampilan per item juga dibatasi ke kolom aman.
+        $this->assertSame('PR-1', $row['purchase_request']['code']);
+        foreach (['created_by', 'created_by_id', 'items', 'branch_id'] as $column) {
+            $this->assertArrayNotHasKey($column, $row['purchase_request']);
+        }
+        $this->assertDatabaseHas('purchase_request_items', ['id' => $this->itemRowId, 'deleted_at' => null]);
+    }
+
+    /** Accessor yang ada di templateLink (`title`) bukan kolom tabel dan tidak boleh ikut di-SELECT atau dicari. */
+    public function test_requesting_an_accessor_column_does_not_fail(): void {
+        Warehouse::initPermissions();
+
+        foreach ([['columns' => ['title', 'name']], ['fields' => ['title']], ['includeAllLinkable' => true], ['search' => 'gudang']] as $extra) {
+            $this->postJson(route('model.selectData'), ['model' => Warehouse::class, ...$extra])->assertOk();
+        }
+    }
+
+    /** Barang yang sudah dihapus dari master tetap terbawa oleh baris dokumen lama, tetapi baris yang dihapus tidak. */
+    public function test_deleted_master_stays_on_the_row_but_deleted_rows_do_not(): void {
+        $unitId = $this->insertRow('item_units', ['unit_id' => $this->insertRow('units', []), 'deleted_at' => now()]);
+        DB::table('purchase_request_items')->where('id', $this->itemRowId)->update(['item_unit_id' => $unitId]);
+        $this->insertRow('purchase_request_items', ['purchase_request_id' => $this->requestId, 'quantity' => 9, 'deleted_at' => now()]);
+
+        $items = $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'with' => ['items'], 'fields' => ['items.unit', 'items.quantity']])
+            ->assertOk()->json('data.data.0.items');
+
+        $this->assertCount(1, $items);
+        $this->assertSame($unitId, $items[0]['unit']['id']);
     }
 
     public function test_every_listing_model_without_the_datatable_trait_can_be_selected(): void {

@@ -125,9 +125,15 @@ export default function StylePropertyField({ prop, hideLabel = false }) {
                 onClick={() => handleChange("")}
               />
             )}
-            <button type="button" onClick={openAssets}>
+            <Button
+              variant={null}
+              size={null}
+              className="justify-start gap-0 font-normal whitespace-normal"
+              type="button"
+              onClick={openAssets}
+            >
               Select Image
-            </button>
+            </Button>
           </div>
         );
       }
@@ -269,9 +275,12 @@ export default function StylePropertyField({ prop, hideLabel = false }) {
                           <ChevronDownCircleIcon className="h-4 w-4" />
                         </Button>
 
-                        <button
+                        <Button
+                          variant={null}
+                          size={null}
                           type="button"
                           className={cn(
+                            "block justify-start gap-0 font-normal whitespace-normal",
                             "min-w-0 flex-1 truncate rounded-sm px-1.5 py-1 text-left text-xs",
                             isSelected
                               ? "font-medium text-foreground"
@@ -281,7 +290,7 @@ export default function StylePropertyField({ prop, hideLabel = false }) {
                           title={layer.getLabel()}
                         >
                           {layer.getLabel() || `Layer ${layerIndex + 1}`}
-                        </button>
+                        </Button>
 
                         <div
                           className="inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-sm border border-border bg-white text-[10px] text-black"

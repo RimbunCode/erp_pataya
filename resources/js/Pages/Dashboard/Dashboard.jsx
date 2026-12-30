@@ -105,8 +105,12 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
           onFinish: () => setIsSaving(false),
         });
       })
-      .catch(() => {
-        gooeyToast.error(t("core.toast.dashboard_save_failed"));
+      .catch((error) => {
+        gooeyToast.error(
+          error?.response?.status === 422
+            ? error.response.data.message
+            : t("core.toast.dashboard_save_failed"),
+        );
         setIsSaving(false);
       });
   };

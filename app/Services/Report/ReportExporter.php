@@ -4,9 +4,11 @@ namespace App\Services\Report;
 
 use App\Models\Model;
 use App\Services\Core\LocaleNumberFormat;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Report\Export\ExportText;
 use App\Services\Report\Export\ExportValue;
 use App\Services\Report\Export\TemporaryExportFile;
+use Carbon\CarbonImmutable;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Support\Collection;
@@ -20,6 +22,8 @@ use Illuminate\Support\Str;
  * aktif, dan waktu pembuatan di bagian atas (Req 7.3), serta seluruh baris hasil filter (Req 7.2).
  */
 final class ReportExporter {
+    private ?string $companyTimezone = null;
+
     /**
      * @param  array<string, string>  $filterSummary
      * @param  array<string, int|float|ExportValue>  $kpi  label KPI => nilai
@@ -71,14 +75,15 @@ final class ReportExporter {
      * @param  list<string>  $notes  banner dan hasil pemeriksaan konsistensi laporan
      */
     public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows, array $notes = []): string {
-        $html = view('reports.export', [
+        $instants = $this->instantColumns($definition);
+        $html     = view('reports.export', [
             'title'       => $definition->title,
-            'generatedAt' => now()->format('d-m-Y H:i'),
+            'generatedAt' => $this->companyNow()->format('d-m-Y H:i'),
             'filter'      => $this->filterText($filterSummary),
             'notes'       => $notes,
             'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
-            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false))->all(),
+            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants))->all(),
         ])->render();
 
         $options = new Options;
@@ -94,7 +99,7 @@ final class ReportExporter {
     }
 
     public function filename(ReportDefinition $definition, string $extension): string {
-        return Str::slug($definition->key) . '-' . now()->format('Ymd-His') . '.' . $extension;
+        return Str::slug($definition->key) . '-' . $this->companyNow()->format('Ymd-His') . '.' . $extension;
     }
 
     /**
@@ -109,7 +114,7 @@ final class ReportExporter {
         fwrite($out, "\xEF\xBB\xBF");
 
         fputcsv($out, [$definition->title]);
-        fputcsv($out, [__('report.export.generated_at'), now()->format('d-m-Y H:i')]);
+        fputcsv($out, [__('report.export.generated_at'), $this->companyNow()->format('d-m-Y H:i')]);
         fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
         foreach ($notes as $note) {
             fputcsv($out, [$note]);
@@ -123,22 +128,51 @@ final class ReportExporter {
         fputcsv($out, []);
 
         fputcsv($out, array_values($definition->columns));
+        $instants = $this->instantColumns($definition);
         foreach ($rows as $row) {
-            fputcsv($out, $this->cells($definition, $row, csv: true));
+            fputcsv($out, $this->cells($definition, $row, csv: true, instants: $instants));
         }
     }
 
     /**
-     * @param  object  $row
+     * Kolom bertipe `datetime` pada model baris. Baris view tidak ber-cast, sehingga nilainya tiba sebagai string.
+     *
      * @return list<string>
      */
-    private function cells(ReportDefinition $definition, $row, bool $csv): array {
+    private function instantColumns(ReportDefinition $definition): array {
+        return collect($definition->rowModel::getColumns(1))->where('type', 'datetime')->pluck('name')->values()->all();
+    }
+
+    /**
+     * @param  object  $row
+     * @param  list<string>  $instants
+     * @return list<string>
+     */
+    private function cells(ReportDefinition $definition, $row, bool $csv, array $instants): array {
         $cells = [];
         foreach (array_keys($definition->columns) as $field) {
-            $cells[] = $this->cell($row->{$field}, $csv);
+            $value = $row->{$field};
+            // Instan ditulis menurut zona waktu perusahaan; kolom tanggal saja (cast `date`) tidak digeser.
+            if ($value instanceof \DateTimeInterface
+                && ! (method_exists($row, 'getCasts') && \in_array($row->getCasts()[$field] ?? null, ['date', 'immutable_date'], true))) {
+                $value = CarbonImmutable::instance($value)->setTimezone($this->companyTimezone());
+            }
+            // String instan (zona penyimpanan) dari view; string tanggal saja tidak cocok dan dibiarkan.
+            if (\is_string($value) && \in_array($field, $instants, true) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) === 1) {
+                $value = CarbonImmutable::parse($value, (string) config('app.timezone'))->setTimezone($this->companyTimezone())->format('Y-m-d H:i:s');
+            }
+            $cells[] = $this->cell($value, $csv);
         }
 
         return $cells;
+    }
+
+    private function companyTimezone(): string {
+        return $this->companyTimezone ??= app(FiscalPeriodService::class)->companyTimezone();
+    }
+
+    private function companyNow(): CarbonImmutable {
+        return CarbonImmutable::now($this->companyTimezone());
     }
 
     private function cell(mixed $value, bool $csv): string {

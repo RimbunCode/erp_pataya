@@ -85,7 +85,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 
 1. THE `Asset` SHALL memiliki field `purchase_date`, `available_for_use_date`, dan `disposal_date` (nullable, read-only, terisi otomatis saat aset di-scrap/dijual). Tanggal input form Asset dibatasi 1970-01-02 sampai 2037-12-31; `available_for_use_date` tidak boleh sebelum `purchase_date`, dan akhir asuransi tidak boleh sebelum awalnya (dibandingkan per hari; 23 Desember 2026, temuan QA).
 2. THE `Asset` SHALL memiliki field `purchase_receipt_id` dan `purchase_invoice_id` (FK nullable) yang disiapkan untuk integrasi Fase 2.
-3. THE `Asset` SHALL memiliki field `net_purchase_amount`, `gross_purchase_amount`, `additional_asset_cost` (default `0`), dan `total_asset_cost` (read-only, computed sebagai penjumlahan `gross_purchase_amount` dan `additional_asset_cost`).
+3. THE `Asset` SHALL memiliki field `net_purchase_amount`, `gross_purchase_amount`, `additional_asset_cost` (default `0`), dan `total_asset_cost` (read-only, computed sebagai penjumlahan `gross_purchase_amount` dan `additional_asset_cost`). `gross_purchase_amount` (harga perolehan): isian yang dikosongkan pengguna ditolak saat disimpan; 0 sah. Isian yang tidak disentuh pada form baru tampil 0 dan tersimpan 0 (30 Desember 2026, disetujui pemilik produk; alasan: isian yang dikosongkan tidak boleh diam-diam tersimpan 0). `additional_asset_cost` opsional; kosong berarti `0`.
 
 ### Requirement 6: Model Asset — konfigurasi depresiasi (skema, tanpa kalkulasi)
 
@@ -181,3 +181,14 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 4. THE `Asset/Assets/Form.jsx` SHALL menampilkan input kondisional untuk field ownership (`ownership_company_id`/`ownership_supplier_id`/`ownership_customer_id`) berdasarkan `ownership_type` yang dipilih, mengikuti pola `depends_on` ERPNext yang sudah diverifikasi pada riset sebelumnya — HANYA satu field ownership yang ditampilkan sesuai `ownership_type` aktif.
 5. THE `Asset/Assets/Index.jsx` SHALL menampilkan `status` Asset menggunakan label terjemahan (Requirement 11.6), BUKAN value mentah enum.
 6. THE system SHALL TIDAK menampilkan tombol atau UI untuk aksi `sell()` pada fase ini (Requirement 9.5 — method masih placeholder), TETAPI SHALL menampilkan tombol untuk `submit()`, `scrap()`, `setInMaintenance()`, `setOutOfOrder()`, dan `reactivate()` sesuai status Asset saat ini.
+
+## Keputusan 29 Desember 2026: cabang aset (disetujui pemilik produk, "Perbaiki di PR")
+
+- `assets.branch_id` SHALL sama dengan cabang lokasi asetnya: diisi saat aset dibuat, diubah, dipindah lokasi (termasuk Asset Movement dan pembatalannya), dipecah, dan saat cabang lokasi diubah; data lama diisi migrasi `2026_12_29_100003`. Alasan: kolom itu selalu kosong padahal disaring per cabang, sehingga pengguna cabang tidak melihat aset apa pun.
+- Aset tanpa lokasi memakai cabang dokumen pembeliannya (Purchase Receipt lebih dulu, lalu Purchase Invoice), sehingga cabang itu bisa melihat dan melengkapinya; sesudah punya lokasi ikut cabang lokasi ("Cabang dokumen"; migrasi `2026_12_29_100004`). Aset tanpa lokasi dan tanpa dokumen asal hanya terlihat pengguna cabang utama.
+- Pengguna bukan cabang utama yang menyimpan aset (buat, ubah, lengkapi data) ke lokasi milik cabang lain ditolak 422 ("Tolak").
+- DN, SO, SI, servis, dan perpindahan lama untuk aset yang sudah pindah cabang tetap menampilkan kode dan nama aset bagi pengguna cabang asal, tanpa field lain; rincian aset tetap 404 ("Tampilkan nama", `MovedAssetNames`). Berlaku juga untuk PDF yang dibuat server atas permintaan pengguna.
+- PDF dari job antrean (tanpa pengguna login): aset yang `assets.branch_id`-nya berbeda dari cabang dokumen hanya menampilkan kode dan nama, sama dengan tampilan layar (29 Desember 2026, disetujui pemilik produk). Alasan: job tidak punya pengguna sehingga scope cabang tidak berlaku, padahal PDF-nya dibaca cabang dokumen.
+- Cek akses aset pada nilai buku Asset Value Adjustment memakai `assets.branch_id`, bukan cabang lokasi (29 Desember 2026, disetujui pemilik produk). Alasan: disamakan dengan cek lain; aset tanpa lokasi memakai cabang dokumen pembeliannya.
+- Aset mengikuti Aturan Cabang (`CLAUDE.md`) untuk daftar, lookup, rincian (konfirmasi pindah cabang atau 404), dan aksi ubah. Aset yang dipilih pada Asset Movement harus berada di cabang aktif pengguna; dokumen perpindahan tetap menampilkan asetnya sesudah pindah cabang.
+- Lokasi tujuan Asset Movement SHALL berada di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas), selain itu ditolak 422 ("Sesuai izin cabang", 29 Desember 2026).

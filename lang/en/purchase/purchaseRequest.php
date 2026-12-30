@@ -50,4 +50,5 @@ return [
         'for_internal'             => 'For Internal?',
         'status'                   => 'Status',
     ],
+    'has_active_purchase_order' => 'This Purchase Request cannot be canceled while a Purchase Order created from it is still active. Cancel or delete that Purchase Order first.',
 ];

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { TooltipProvider } from "@/Components/ui/tooltip";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -32,6 +33,9 @@ vi.mock("@inertiajs/react", async () => {
 
 import TaxInvoiceDialog from "./TaxInvoiceDialog";
 import { formatAmount } from "./formatAmount";
+
+const render = (ui, options) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const data = (overrides = {}) => ({
   active: null,
@@ -92,7 +96,7 @@ describe("TaxInvoiceDialog", () => {
 
     expect(
       screen.getByLabelText("finances.taxInvoice.fields.date"),
-    ).toHaveValue("2026-12-01");
+    ).toHaveValue("December 1st, 2026");
     expect(screen.getByTestId("tax-invoice-estimate")).toHaveTextContent(
       `finances.taxInvoice.dialog.estimate|${formatAmount(10000)},${formatAmount(1100)},IDR`,
     );
@@ -117,13 +121,45 @@ describe("TaxInvoiceDialog", () => {
     });
   });
 
-  it("batas tanggal dari server dipasang pada isian tanggal", () => {
+  it("tanggal yang diketik lalu langsung klik simpan ikut terkirim", async () => {
+    const user = userEvent.setup({ delay: 30 });
     open("record", data());
-
+    await user.type(
+      screen.getByLabelText("finances.taxInvoice.fields.serial_number"),
+      "010",
+    );
     const date = screen.getByLabelText("finances.taxInvoice.fields.date");
-    expect(date).toHaveAttribute("min", "2026-12-01");
-    expect(date).toHaveAttribute("max", "2026-12-11");
+    await user.type(date, "2026-12-05", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: date.value.length,
+    });
+    const submit = screen.getByRole("button", {
+      name: "finances.taxInvoice.dialog.record.confirm",
+    });
+
+    // Seperti mouse sungguhan: ada jeda antara tekan dan lepas.
+    await user.pointer({ keys: "[MouseLeft>]", target: submit });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await user.pointer({ keys: "[/MouseLeft]", target: submit });
+
+    expect(formState.post.mock.calls[0][2].tax_invoice_date).toBe("2026-12-05");
   });
+
+  it.each([
+    ["2026-11-15", "December 1st, 2026"],
+    ["2026-12-20", "December 11th, 2026"],
+  ])(
+    "batas tanggal dari server juga berlaku untuk tanggal yang diketik (%s)",
+    async (typed, clamped) => {
+      open("record", data());
+      const date = screen.getByLabelText("finances.taxInvoice.fields.date");
+
+      fireEvent.change(date, { target: { value: typed } });
+      fireEvent.keyDown(date, { key: "Enter" });
+
+      expect(date).toHaveValue(clamped);
+    },
+  );
 
   it("faktur valas: perkiraan rupiah dengan kurs faktur ikut tampil", () => {
     open(
@@ -209,9 +245,16 @@ describe("TaxInvoiceDialog", () => {
     );
 
     const date = screen.getByLabelText("finances.taxInvoice.fields.date");
-    expect(date).toHaveValue("2026-12-11");
-    expect(date).toHaveAttribute("min", "2026-11-20");
-    expect(date).toHaveAttribute("max", "2026-12-11");
+    expect(date).toHaveValue("December 11th, 2026");
+    const type = (value) => {
+      fireEvent.change(date, { target: { value } });
+      fireEvent.keyDown(date, { key: "Enter" });
+    };
+    // 25 November sah karena batas bawah pengganti (20 November), bukan `min_date` (1 Desember).
+    type("2026-11-25");
+    expect(date).toHaveValue("November 25th, 2026");
+    type("2026-11-10");
+    expect(date).toHaveValue("November 20th, 2026");
     expect(screen.getByTestId("tax-invoice-replace-timing")).toHaveTextContent(
       "finances.taxInvoice.dialog.replace.timing_note",
     );
@@ -293,7 +336,7 @@ describe("TaxInvoiceDialog", () => {
     ).toHaveValue("010.000-26.00000101");
     expect(
       screen.getByLabelText("finances.taxInvoice.fields.transaction_code"),
-    ).toHaveValue("04");
+    ).toHaveTextContent("finances.taxInvoice.transaction_code.options.04");
     expect(
       screen.queryByLabelText("finances.taxInvoice.fields.reason_optional"),
     ).not.toBeInTheDocument();

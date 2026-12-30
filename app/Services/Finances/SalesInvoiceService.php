@@ -52,8 +52,10 @@ use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
+use App\Services\Sales\RentalDurationService;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -198,6 +200,11 @@ class SalesInvoiceService implements SubmitableService {
      */
     private function applyItemTaxes(array $data, SalesInvoice $salesInvoice, Collection $items, array $taxRules, array $itemTaxIds = []): float {
         $lineRules = app(DocumentTaxRules::class)->lineParameters($taxRules, $this->batchLoadTaxes($data));
+        // Faktur (sebagian) dari SO berdiskon persen: nominal = persen x nilai baris faktur, bukan nominal SO penuh yang
+        // bisa dikirim klien (keputusan pemilik produk 29 Desember 2026). Disimpan oleh `update()` pemanggil.
+        if ($salesInvoice->sales_order_id !== null && $salesInvoice->discount_on !== null && (float) $salesInvoice->discount_rate > 0) {
+            $salesInvoice->discount_amount = round(DocumentDiscountCalculator::invoiceDiscountFromRate($salesInvoice, $items, $lineRules, $itemTaxIds), 2);
+        }
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($salesInvoice, $items, $lineRules, $itemTaxIds);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
@@ -231,8 +238,9 @@ class SalesInvoiceService implements SubmitableService {
         $units           = $this->batchLoadUnits($data);
         $salesOrderItems = $this->batchLoadSalesOrderItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item      = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);
             $itemModel = $salesInvoice->items()->create($item);
@@ -312,8 +320,9 @@ class SalesInvoiceService implements SubmitableService {
         $units           = $this->batchLoadUnits($data);
         $salesOrderItems = $this->batchLoadSalesOrderItems($data);
 
-        $items      = collect();
-        $itemTaxIds = [];
+        $items         = collect();
+        $itemTaxIds    = [];
+        $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
             $item = $this->fillItemRelations($item, $salesInvoice, $units, $taxRules, $salesOrderItems);
 
@@ -378,6 +387,11 @@ class SalesInvoiceService implements SubmitableService {
         DB::beginTransaction();
         try {
             $this->assertDraft($salesInvoice, 'submit_not_draft');
+            if (! $salesInvoice->return_against_id) {
+                $rentals = app(RentalDurationService::class);
+                $items   = $salesInvoice->items()->get();
+                $rentals->assertDurations($salesInvoice, $items, $rentals->assertPeriodsFree($salesInvoice, $items));
+            }
         } catch (ValidationException $e) {
             DB::rollBack();
 
@@ -471,7 +485,9 @@ class SalesInvoiceService implements SubmitableService {
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
                 $this->assertBelowCost($salesInvoice, $items);
-                $this->assertBillingTolerance($salesInvoice, $items);
+                $rentalIds = app(RentalDurationService::class)->assertPeriodsFree($salesInvoice, $items);
+                app(RentalDurationService::class)->assertDurations($salesInvoice, $items, $rentalIds);
+                $this->assertBillingTolerance($salesInvoice, $items, $rentalIds);
             }
 
             $basicAmount       = 0;
@@ -619,7 +635,8 @@ class SalesInvoiceService implements SubmitableService {
         }
     }
 
-    private function assertBillingTolerance(SalesInvoice $salesInvoice, $items): void {
+    /** @param  list<string>  $rentalIds  baris SO sewa: kuantitas dibatasi per faktur, periode sudah dijaga `assertPeriodsFree()` */
+    private function assertBillingTolerance(SalesInvoice $salesInvoice, $items, array $rentalIds = []): void {
         $tolerance = SalesSetting::current()->over_billing_tolerance_percent;
         if ($tolerance === null) {
             return;
@@ -669,17 +686,19 @@ class SalesInvoiceService implements SubmitableService {
                 ? (float) $source->basic_amount - (float) $source->discount_amount
                 : (float) $source->basic_amount_base_currency;
             $alreadyBilledValue = (float) ($billedValues[$sourceId] ?? 0);
+            $isRent             = \in_array($sourceId, $rentalIds, true);
+            $billedQuantity     = $isRent ? 0.0 : (float) $source->billed_quantity;
 
-            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, (float) $source->billed_quantity, $tolerance)) {
+            if ($calculator->exceeds($requestedQuantity, (float) $source->quantity, $billedQuantity, $tolerance)) {
                 throw ValidationException::withMessages([
                     'items' => __('finances/salesInvoice.validation.over_billing_tolerance_exceeded', [
-                        'remaining' => max(0, (float) $source->quantity - (float) $source->billed_quantity),
+                        'remaining' => max(0, (float) $source->quantity - $billedQuantity),
                         'tolerance' => $tolerance,
                     ]),
                 ]);
             }
 
-            if ($calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
+            if (! $isRent && $calculator->exceedsValue($requestedValue, $sourceValue, $alreadyBilledValue, $tolerance)) {
                 throw ValidationException::withMessages([
                     'items' => __('finances/salesInvoice.validation.over_billing_value_tolerance_exceeded', [
                         'remaining' => round(max(0, $sourceValue - $alreadyBilledValue), 2),
@@ -700,7 +719,7 @@ class SalesInvoiceService implements SubmitableService {
         $sourceItems  = $groupedItems->isEmpty()
             ? collect()
             : SalesOrderItem::query()
-                ->with('salesOrder:id,exchange_rate,currency_code')
+                ->with('salesOrder:id,exchange_rate,currency_code,is_rent')
                 ->whereIn('id', $groupedItems->keys())
                 ->lockForUpdate()
                 ->get()
@@ -716,11 +735,15 @@ class SalesInvoiceService implements SubmitableService {
             }
 
             foreach ($invoiceItems as $item) {
+                // Harga baris sewa adalah nilai sekian hari; yang dibandingkan tarif bulanannya (27 Desember 2026).
+                $price = $source->salesOrder?->is_rent
+                    ? app(RentalDurationService::class)->impliedMonthlyRate($source, (float) $item->price, (int) $item->rental_duration_days, $item->rental_billed_from, $item->rental_billed_until ?? Carbon::parse($salesInvoice->date))
+                    : (float) $item->price;
                 if (! $comparator->hasChanged(
                     (float) $source->price,
                     (float) ($source->salesOrder?->exchange_rate ?: 1),
                     (float) ($source->conversion_factor ?: 1),
-                    (float) $item->price,
+                    $price,
                     (float) ($salesInvoice->exchange_rate ?: 1),
                     (float) ($item->conversion_factor ?: 1),
                     $currencies->same($source->salesOrder?->currency_code, $salesInvoice->currency_code),
@@ -730,7 +753,7 @@ class SalesInvoiceService implements SubmitableService {
 
                 $message = __('finances/salesInvoice.validation.rate_changed', [
                     'source'   => $source->price,
-                    'document' => $item->price,
+                    'document' => $price,
                 ]);
                 if ($action === 'stop') {
                     throw ValidationException::withMessages(['items' => $message]);
@@ -876,6 +899,14 @@ class SalesInvoiceService implements SubmitableService {
                 },
                 SalesSetting::current()->over_billing_tolerance_percent,
             );
+            // Membatalkan nota kredit menghidupkan lagi periode faktur asal: tolak bila periodenya sudah ditagih ulang.
+            if ($salesInvoice->return_against_id && $salesInvoice->returnAgainst) {
+                $creditedIds = $salesInvoice->items()->pluck('return_against_item_id')->filter()->all();
+                app(RentalDurationService::class)->assertPeriodsFree(
+                    $salesInvoice->returnAgainst,
+                    $salesInvoice->returnAgainst->items()->whereIn('id', $creditedIds)->whereColumn('returned_quantity', '>=', 'quantity')->get(),
+                );
+            }
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
 

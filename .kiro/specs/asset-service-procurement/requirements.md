@@ -63,3 +63,11 @@ Ini adalah sub-area terakhir dari rencana besar "Spec 7" (AssetService reach par
 
 1. THE tombol "Buat Purchase Request" DAN "Buat Purchase Order" SHALL tetap tampil (tidak disembunyikan) meskipun sudah pernah dibuat PR/PO dari AssetService yang sama sebelumnya.
 2. THE sistem SHALL TIDAK melakukan kalkulasi shortfall/ketersediaan stok otomatis — seluruh `quantity` dari `AssetServiceConsumedItem` disalin apa adanya ke baris PR/PO baru; penyesuaian (hapus/kurangi baris) dilakukan manual oleh user di form hasil.
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 31 | Purchase Request dari Work Order yang menjadi Purchase Order ikut mengubah progres Work Order, sama seperti Purchase Order langsung. | Suku cadangnya bisa dipesan lagi | W11A-10 | Selesai 26 Desember 2026. Dihitung sampai PO disetujui. Diubah 27 Desember 2026 (disetujui pemilik produk): PO yang dibatalkan atau ditolak dihitung ulang keluar. `ordered_quantity` baris PR sendiri tidak diturunkan. |

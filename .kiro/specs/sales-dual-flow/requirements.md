@@ -189,3 +189,12 @@ Purchase Dual Flow membutuhkan `is_valuated=false` (pending SLE) dan `allocated_
 - **AC13**: DeliveryNote SLE selalu langsung `is_valuated=true` (tidak pernah pending)
 - **AC14**: SalesInvoice approve tidak pernah membuat, men-split, atau memvaluasi SLE
 - **AC15**: Tidak ada `allocated_qty`, tidak ada `updatePendingSLEs`, tidak ada koreksi `stock_queue` dari sisi Sales Invoice
+
+## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
+
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
+
+| No | Keputusan | Alasan | Temuan | Status |
+|---|---|---|---|---|
+| 32 | Urutan baris barang hasil geser disimpan. Berlaku untuk semua dokumen yang memakai tabel barang, termasuk pembelian. | Geser jalan di layar tetapi urutannya hilang | V-04 | Selesai 26 Desember 2026. Kolom `position` diisi server pada Sales Order, Internal Order, Quotation, Sales Invoice, Delivery Note, Purchase Request, Purchase Order, Purchase Receipt, Purchase Invoice, Stock Entry, Work Order, dan suku cadang servis aset. |
+| - | Sales Order sewa boleh ditagih berkali-kali per periode: `billed_quantity` tidak membatasi faktur sewa (lihat `asset-rental-migration` Requirement 4.3 dan 4.4). | Satu baris sewa ditagih per periode, bukan per kuantitas | laporan no. 24 | Selesai 26 Desember 2026 |

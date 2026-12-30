@@ -17,4 +17,5 @@ return [
     'search'                    => 'Cari menurut nama berkas atau ekstensi',
     'image_upload_success'      => 'Gambar berhasil diunggah',
     'image_upload_error'        => 'Gagal mengunggah gambar',
+    'external_image'            => 'Gambar dari situs lain tidak diizinkan',
 ];

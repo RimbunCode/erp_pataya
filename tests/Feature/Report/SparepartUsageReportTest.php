@@ -48,7 +48,7 @@ class SparepartUsageReportTest extends TestCase {
      * Satu item yang dikonsumsi pada sebuah AssetService. total_value dihitung app: quantity * rate.
      */
     private function reportConsumedItem(string $itemId, float $quantity, float $rate, ?string $serviceId = null): void {
-        $serviceId ??= AssetServiceFactory::new()->create(['start_date' => '2026-10-02 00:00:00'])->id;
+        $serviceId ??= AssetServiceFactory::new()->inProgress()->create(['start_date' => '2026-10-02 00:00:00'])->id;
 
         $this->reportInsertRow('asset_service_consumed_items', [
             'id'               => (string) Str::ulid(),

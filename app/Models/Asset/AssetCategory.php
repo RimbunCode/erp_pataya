@@ -56,7 +56,7 @@ class AssetCategory extends Model {
      * Dipakai guard `deleting` dan accessor `canDelete` per baris daftar.
      */
     public function canDelete(): bool {
-        return ! ($this->usedPreloaded ?? Asset::withTrashed()->where('asset_category_id', $this->id)->exists());
+        return ! ($this->usedPreloaded ?? Asset::withoutGlobalScope('branch')->withTrashed()->where('asset_category_id', $this->id)->exists());
     }
 
     /**
@@ -73,7 +73,7 @@ class AssetCategory extends Model {
             return $collection;
         }
 
-        $used = Asset::withTrashed()->whereIn('asset_category_id', $ids)->distinct()->pluck('asset_category_id')->flip();
+        $used = Asset::withoutGlobalScope('branch')->withTrashed()->whereIn('asset_category_id', $ids)->distinct()->pluck('asset_category_id')->flip();
         foreach ($pending as $category) {
             $category->usedPreloaded = $used->has($category->getKey());
         }

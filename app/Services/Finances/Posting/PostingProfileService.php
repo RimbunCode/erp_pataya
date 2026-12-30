@@ -265,6 +265,7 @@ final class PostingProfileService {
             }
 
             $this->revalidate($locked);
+            $this->assertStockReceivedAccountIsDedicated($locked);
             $this->assertExpenseClearsStockReceived($locked);
             $this->assertNonStockExpenseAvoidsStockReceived($locked);
 
@@ -587,6 +588,33 @@ final class PostingProfileService {
     }
 
     /**
+     * Akun "barang diterima belum ditagih" (2214 pada bagan bawaan) hanya untuk peran itu dan peran `expense`, dan peran itu
+     * tidak boleh menunjuk akun berjenis lain (mis. bank). Akun tanpa jenis diterima untuk peran itu sendiri. Keputusan
+     * pemilik produk 26 Desember 2026, no. 21.
+     */
+    private function assertStockReceivedAccountIsDedicated(PostingProfile $profile): void {
+        $type     = AccountRole::StockReceivedButNotBilled->value;
+        $rows     = $profile->accounts()->with('account')->get()->concat($profile->rules()->with('account')->get());
+        $received = $rows->where('role', $type)->pluck('account_id')->all();
+
+        foreach ($rows as $row) {
+            $accountType = $row->account?->account_type;
+            $wrong       = match ($row->role) {
+                $type                       => $accountType !== null && $accountType !== $type,
+                AccountRole::Expense->value => false, // diperiksa dua pemeriksaan di bawah
+                default                     => $accountType === $type || \in_array($row->account_id, $received, true),
+            };
+            if ($wrong) {
+                throw InvalidPostingProfileException::stockReceivedMisused($this->accountLabel($row->account), __("finances/postingRole.roles.{$row->role}"));
+            }
+        }
+    }
+
+    private function accountLabel(?Account $account): string {
+        return trim("{$account?->account_number} - {$account?->account_name}", ' -');
+    }
+
+    /**
      * Akun beban bawaan harus sama dengan akun "barang diterima belum ditagih" profil ini (2214 pada bagan bawaan):
      * Purchase Invoice dari PO mendebit peran `expense` untuk menutup saldo yang dikredit Purchase Receipt. Akun beban
      * barang non-stok diatur lewat aturan bersyarat. Keputusan pemilik produk 24 Desember 2026 (QA V-01).
@@ -599,9 +627,7 @@ final class PostingProfileService {
             return;
         }
 
-        $label = static fn (PostingProfileAccount $row): string => trim("{$row->account?->account_number} - {$row->account?->account_name}", ' -');
-
-        throw InvalidPostingProfileException::expenseNotStockReceived($label($received), $label($expense));
+        throw InvalidPostingProfileException::expenseNotStockReceived($this->accountLabel($received->account), $this->accountLabel($expense->account));
     }
 
     /**

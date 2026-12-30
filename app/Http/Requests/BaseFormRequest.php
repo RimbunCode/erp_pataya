@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Core\Branch;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Foundation\Http\FormRequest;
 
 abstract class BaseFormRequest extends FormRequest {
@@ -11,6 +12,19 @@ abstract class BaseFormRequest extends FormRequest {
      * (mis. Country, Currency), agar `branch` dan `branch_id` tidak disisipkan.
      */
     protected bool $tagsBranch = true;
+
+    /**
+     * `buffered_assignees` disimpan sesudah dokumennya, di dalam transaksi controller, jadi gambarnya diperiksa di sini.
+     * Bukan di `prepareForValidation()`: banyak turunan menimpanya. `TodoService` tetap penjaga terakhir.
+     */
+    public function validateResolved(): void {
+        foreach ((array) $this->input('buffered_assignees') as $index => $assignee) {
+            $description = \is_array($assignee) ? ($assignee['description'] ?? null) : null;
+            OwnImageGuard::assert("buffered_assignees.{$index}.description", $description, $description);
+        }
+
+        parent::validateResolved();
+    }
 
     /**
      * Get validated data from the request.

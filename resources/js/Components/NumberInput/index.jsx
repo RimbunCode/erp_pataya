@@ -362,6 +362,8 @@ export default forwardRef(function NumberInput(
   // Posisi kursor yang harus dipulihkan setelah render (saat mengetik). null
   // berarti tidak perlu memindah kursor (mis. update dari parent/blur).
   const pendingCaretRef = useRef(null);
+  // Sudah diketik sejak fokus terakhir; blur tanpa ketikan tidak mengubah nilai.
+  const typedRef = useRef(false);
   const [displayValue, setDisplayValue] = useState(() =>
     value === null || value === undefined || Number.isNaN(value)
       ? ""
@@ -603,11 +605,24 @@ export default forwardRef(function NumberInput(
       pendingCaretRef.current = newCaret;
     }
 
+    typedRef.current = true;
     // Saat typing: kirim float mentah (pembulatan ditunda ke onBlur).
     emit(raw, formatted);
   };
 
   const handleBlur = (e) => {
+    const typed = typedRef.current;
+    typedRef.current = false;
+    const current = prevValueRef.current;
+    const outOfRange =
+      (current ?? null) !== null &&
+      (((min ?? null) !== null && current < min) ||
+        ((max ?? null) !== null && current > max));
+    if (!typed && !outOfRange) {
+      props.onBlur?.(e);
+      return;
+    }
+
     const raw = cleanNumber(displayValue, config);
     let float = toFloatOrNull(raw);
 
@@ -624,6 +639,8 @@ export default forwardRef(function NumberInput(
 
     // onBlur: format penuh termasuk pembulatan decimalScale (round half-up).
     const formatted = formatNumber(float, config);
+    // Isian bilangan bulat: yang dikirim harus sama dengan yang tampil sesudah dibulatkan.
+    if (!allowDecimals) float = toFloatOrNull(cleanNumber(formatted, config));
     setDisplayValue(formatted);
     emit(String(float), formatted);
 

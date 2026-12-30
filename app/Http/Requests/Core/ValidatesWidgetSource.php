@@ -47,7 +47,8 @@ trait ValidatesWidgetSource {
 
     /** @param  class-string  $class */
     protected function validateSourceColumn(Validator $validator, string $class, string $field): void {
-        if ($this->filled($field) && LookupColumns::match($class, $this->input($field)) === null) {
+        if ($this->filled($field)
+            && (LookupColumns::match($class, $this->input($field)) === null || ! WidgetSourceAccess::fieldsVisible($this, $class, [$this->input($field)]))) {
             $validator->errors()->add($field, __('validation.exists', ['attribute' => $field]));
         }
     }

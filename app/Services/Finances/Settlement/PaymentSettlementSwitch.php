@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Settlement;
 
+use App\Models\Core\CoreSetting;
 use App\Models\Finances\FinanceSetting;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Currency\Decimal;
@@ -21,6 +22,20 @@ final class PaymentSettlementSwitch {
     /** Dibaca langsung dari database (tanpa memo) agar perubahan dari proses lain terlihat pada persetujuan berikutnya. */
     public function isEnabled(): bool {
         return (bool) $this->settings->getForRead(FinanceSetting::class)->payment_allocation_enabled;
+    }
+
+    /**
+     * Pembayaran `receive`/`pay` yang menyangkut mata uang asing ditolak selagi sakelar mati (keputusan pemilik produk
+     * 26 Desember 2026, no. 1): rule Fase 2 memposting angka asing tanpa konversi. Transfer internal punya konversi sendiri.
+     */
+    public function blocksForeignPayment(?string $paymentType, ?string ...$currencies): bool {
+        if ($paymentType === 'internal_transfer' || $this->isEnabled()) {
+            return false;
+        }
+
+        $base = $this->settings->getForRead(CoreSetting::class)->default_currency_id;
+
+        return $base !== null && array_filter($currencies, static fn (?string $code): bool => $code !== null && $code !== '' && $code !== $base) !== [];
     }
 
     /** @return string toleransi dalam mata uang dasar, 4 desimal */

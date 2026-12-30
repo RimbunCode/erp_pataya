@@ -8,9 +8,10 @@ return [
     'delete.description' => 'Apakah Anda yakin ingin menghapus work order ini?',
     'delete.confirm'     => 'Hapus',
     'cancel'             => 'Batal',
-    'confirm'            => 'Confirm',
+    'confirm'            => 'Konfirmasi',
 
     'checklist_not_complete'               => 'Semua item checklist aktivitas harus ditandai selesai sebelum menyelesaikan servis ini.',
+    'asset_not_in_branch'                  => 'Aset tidak ditemukan di cabang dokumen ini.',
     'asset_status_terminal'                => 'Aset berstatus terminal dan tidak dapat diperbaiki.',
     'activity_requires_approval'           => 'Activity log hanya dapat diisi setelah servis ini disubmit dan disetujui.',
     'not_currently_rented'                 => 'Aset ini sedang tidak disewakan, sehingga tidak bisa ditagih ke penyewa.',
@@ -81,4 +82,7 @@ return [
         'create_so' => 'Buat Sales Order',
         'create_io' => 'Buat Internal Order',
     ],
+    'already_closed'         => 'Servis ini sudah selesai atau dibatalkan.',
+    'start_work_not_allowed' => 'Pekerjaan hanya bisa dimulai dari status Perlu Konfirmasi.',
+    'choose_renter'          => 'Aset ini disewa lebih dari satu pelanggan. Pilih pelanggan yang ditagih.',
 ];

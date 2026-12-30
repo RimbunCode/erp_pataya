@@ -82,7 +82,12 @@ export default forwardRef(function PrintPreview({ template }, ref) {
   const docInfo = useMemo(() => {
     const newData = {};
     for (let key in _docInfo) {
-      newData[key] = t(_docInfo[key]);
+      const translated = t(_docInfo[key]);
+      // Sama dengan `Utils::documentName`: kebanyakan berkas bahasa hanya punya `.title`, bukan `.name`.
+      newData[key] =
+        translated === _docInfo[key] && translated.endsWith(".name")
+          ? t(translated.replace(/\.name$/, ".title"))
+          : translated;
     }
     return newData;
   }, [_docInfo, t]);

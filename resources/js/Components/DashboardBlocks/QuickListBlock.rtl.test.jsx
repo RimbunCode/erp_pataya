@@ -29,6 +29,10 @@ vi.mock("@/Hooks/usePermission", () => ({
   default: () => ({ can: usePermissionCanMock }),
 }));
 
+vi.mock("@inertiajs/react", async (importOriginal) => ({
+  ...(await importOriginal()),
+  usePage: () => ({ props: {} }),
+}));
 vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
 
 const axiosGet = vi.fn();

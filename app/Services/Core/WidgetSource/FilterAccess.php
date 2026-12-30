@@ -2,7 +2,9 @@
 
 namespace App\Services\Core\WidgetSource;
 
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\FilterColumnResolver;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -112,6 +114,13 @@ final class FilterAccess {
             $column = $resolver->resolve(\implode('.', \array_slice($segments, 0, $i + 1)), $value);
             if ($column === null) {
                 return ! $strict;
+            }
+
+            // Kolom `visibleFor` yang gagal: widget ditolak, bukan dihitung tanpa item itu.
+            if ($request !== null && ! ColumnVisibility::allows($column, PermissionChecker::forUser($request))) {
+                $state->denied = true;
+
+                return false;
             }
 
             $type = $column['type'] ?? null;
