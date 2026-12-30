@@ -177,7 +177,7 @@ class InternalOrderService implements SubmitableService {
 
     public function updateInternalOrderStatus(InternalOrder $internalOrder): void {
         // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
-        $internalOrder = InternalOrder::where('id', $internalOrder->id)->lockForUpdate()->firstOrFail();
+        $internalOrder    = InternalOrder::where('id', $internalOrder->id)->lockForUpdate()->firstOrFail();
         $undeliveredItems = $internalOrder->items()
             ->leftJoin('item_variants', 'item_variants.id', '=', 'internal_order_items.item_id')
             ->where('is_stock_item', true)

@@ -472,8 +472,8 @@ final class ReturnedQuantityRestorer {
 
         $desired = match (true) {
             $returned > self::EPSILON && abs($returned - (float) $totals->sum('quantity')) <= self::EPSILON => FormStatus::PAID,
-            $returned > self::EPSILON && $money === FormStatus::UNPAID                               => FormStatus::PARTIALLY_PAID,
-            default                                                                                  => $money,
+            $returned > self::EPSILON && $money === FormStatus::UNPAID                                      => FormStatus::PARTIALLY_PAID,
+            default                                                                                         => $money,
         };
 
         $new = Utils::replaceStatus($status, $paymentStatuses, $desired, forceInsert: true);
