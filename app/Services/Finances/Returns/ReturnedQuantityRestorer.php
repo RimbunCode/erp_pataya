@@ -466,12 +466,12 @@ final class ReturnedQuantityRestorer {
             return;
         }
 
-        $totals   = DB::table($itemsTable)->where($documentKey, $originId)->whereNull('deleted_at')->selectRaw('COALESCE(SUM(returned_quantity), 0) as returned, COALESCE(SUM(quantity), 0) as quantity')->first();
-        $returned = (float) $totals->returned;
+        $totals   = DB::table($itemsTable)->where($documentKey, $originId)->whereNull('deleted_at')->lockForUpdate()->get(['returned_quantity', 'quantity']);
+        $returned = (float) $totals->sum('returned_quantity');
         $money    = PaymentStatusResolver::resolve(PaymentStatusResolver::settled($origin->paid_amount, $origin->credited_amount), $origin->amount);
 
         $desired = match (true) {
-            $returned > self::EPSILON && abs($returned - (float) $totals->quantity) <= self::EPSILON => FormStatus::PAID,
+            $returned > self::EPSILON && abs($returned - (float) $totals->sum('quantity')) <= self::EPSILON => FormStatus::PAID,
             $returned > self::EPSILON && $money === FormStatus::UNPAID                               => FormStatus::PARTIALLY_PAID,
             default                                                                                  => $money,
         };

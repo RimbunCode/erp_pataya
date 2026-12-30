@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Inventory;
 
+use App\Services\Sales\InternalOrderService;
 use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
@@ -718,5 +719,19 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $log = $this->recordRowLocks(fn () => $this->cancelOverHttp(DeliveryNote::class, 'deliveryNotes', $note->id)->assertRedirect());
 
         $this->assertLessThan($this->firstTouch($log, 'delivery_notes', $note->id), $this->firstTouch($log, 'internal_orders', $order->id));
+    }
+
+    #[Test]
+    public function internal_order_status_locks_the_header_first_and_keeps_statuses_written_by_others(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 5]]);
+        $this->orderItem($order, $fixture, 5);
+        $stale = $order->fresh();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value, FormStatus::CLOSED->value])]);
+
+        $log = $this->recordRowLocks(fn () => app(InternalOrderService::class)->updateInternalOrderStatus($stale));
+
+        $this->assertLessThan($this->firstTouch($log, 'internal_order_items', $order->id), $this->firstTouch($log, 'internal_orders', $order->id));
+        $this->assertContains(FormStatus::CLOSED, $order->fresh()->status);
     }
 }

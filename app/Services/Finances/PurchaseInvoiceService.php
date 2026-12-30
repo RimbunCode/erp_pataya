@@ -599,7 +599,7 @@ class PurchaseInvoiceService implements SubmitableService {
             if ($returnAgainst) {
                 // Lock returnAgainst (PurchaseInvoice asal) untuk kalkulasi status retur (Req 1.6)
                 $returnAgainst      = PurchaseInvoice::where('id', $returnAgainst->id)->lockForUpdate()->first();
-                $unbilledItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->get();
+                $unbilledItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->lockForUpdate()->get();
                 $countReturnedItems = $unbilledItems->sum('returned_quantity');
                 $sumQuantity        = $unbilledItems->sum('quantity');
 

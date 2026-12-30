@@ -1476,4 +1476,20 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
         $this->assertLessThan($this->firstTouch($log, 'purchase_receipts', $receipt->id), $this->firstTouch($log, 'purchase_orders', $this->po->id));
     }
+
+    #[Test]
+    public function order_status_writers_lock_the_header_first_and_keep_statuses_written_by_others(): void {
+        $orders = app(PurchaseOrderService::class);
+        foreach (['updatePurchaseOrderBillStatus', 'updatePurchaseOrderReceiveStatus', 'markDone'] as $method) {
+            DB::table('purchase_orders')->where('id', $this->po->id)->update(['status' => json_encode([FormStatus::SUBMITTED->value])]);
+            $stale = $this->po->fresh();
+            // Ditulis transaksi lain sesudah instance dimuat.
+            DB::table('purchase_orders')->where('id', $this->po->id)->update(['status' => json_encode([FormStatus::SUBMITTED->value, FormStatus::CLOSED->value])]);
+
+            $log = $this->recordRowLocks(fn () => $method === 'updatePurchaseOrderBillStatus' ? $orders->$method($stale, null) : $orders->$method($stale));
+
+            $this->assertLessThan($this->firstTouch($log, 'purchase_order_items', $this->po->id), $this->firstTouch($log, 'purchase_orders', $this->po->id), $method);
+            $this->assertContains(FormStatus::CLOSED, $this->po->fresh()->status, $method);
+        }
+    }
 }

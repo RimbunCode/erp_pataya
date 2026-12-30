@@ -574,7 +574,9 @@ class SalesInvoiceService implements SubmitableService {
             ]);
 
             if ($returnAgainst) {
-                $returnedItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->get();
+                // Faktur asal dan barisnya dibaca ulang berkunci: statusnya bisa sudah ditulis transaksi lain.
+                $returnAgainst      = SalesInvoice::where('id', $returnAgainst->id)->lockForUpdate()->first();
+                $returnedItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->lockForUpdate()->get();
                 $countReturnedItems = $returnedItems->sum('returned_quantity');
                 $sumQuantity        = $returnedItems->sum('quantity');
 

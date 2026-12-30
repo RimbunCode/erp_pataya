@@ -548,7 +548,9 @@ class SalesOrderService implements SubmitableService {
 
     public function markDone(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
-            $items = $salesOrder->items()->with('item')->lockForUpdate()->get();
+            // Header dulu, baru baris; status akhirnya dihitung dari header yang terkunci.
+            $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
+            $items      = $salesOrder->items()->with('item')->lockForUpdate()->get();
 
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
                 ->where('model_id', $salesOrder->id)

@@ -503,6 +503,8 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function updatePurchaseOrderBillStatus(PurchaseOrder $purchaseOrder, $returnAgainst): void {
+        // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
+        $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
         $unbilledItems = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->lockForUpdate()->get();
         $totalQty      = $unbilledItems->sum('quantity');
         $totalBilled   = $unbilledItems->sum('billed_quantity');
@@ -531,6 +533,8 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function updatePurchaseOrderReceiveStatus(PurchaseOrder $purchaseOrder): void {
+        // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
+        $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
         $items         = $purchaseOrder->items()->select('quantity', 'received_quantity')->lockForUpdate()->get();
         $totalQty      = $items->sum('quantity');
         $totalReceived = $items->sum('received_quantity');
@@ -723,6 +727,8 @@ class PurchaseOrderService implements SubmitableService {
      */
     public function markDone(PurchaseOrder $purchaseOrder): array {
         return DB::transaction(function () use ($purchaseOrder) {
+            // Header dulu, baru baris; status akhirnya dihitung dari header yang terkunci.
+            $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
             $purchaseOrder->items()->lockForUpdate()->get();
 
             $receiptIds = ModelConnection::where('model_type', PurchaseOrder::class)
@@ -765,7 +771,7 @@ class PurchaseOrderService implements SubmitableService {
 
             $purchaseOrder->update([
                 'status' => Utils::replaceStatus(
-                    $purchaseOrder->fresh()->status,
+                    $purchaseOrder->status,
                     [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED,
                         FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED],
                     FormStatus::COMPLETED,
