@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Inventory;
 
-use Illuminate\Http\JsonResponse;
 use App\Enums\DefaultsDocumentType;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
@@ -19,6 +18,7 @@ use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
