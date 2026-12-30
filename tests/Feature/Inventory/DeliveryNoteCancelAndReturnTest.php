@@ -225,6 +225,22 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_completed_sales_order_accepts_no_new_delivery(): void {
+        $order = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now()]);
+        DB::table('sales_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+        $note = $this->note($order);
+
+        foreach (['submit', 'onApproved'] as $action) {
+            try {
+                $this->service->{$action}($note->fresh());
+                $this->fail("Ekspektasi {$action} ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertSame(__('core/errors.source_completed'), $exception->errors()['status'][0] ?? null);
+            }
+        }
+    }
+
+    #[Test]
     public function fifo_pick_crosses_layer_boundary_and_cancel_restores_stock_layers_reservation_and_delivered_quantity(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 5], ['rate' => 12, 'quantity' => 5]], $order->code);

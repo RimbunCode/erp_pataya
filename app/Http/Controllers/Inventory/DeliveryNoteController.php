@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
@@ -51,7 +52,8 @@ class DeliveryNoteController extends Controller {
                 switch ($modelOri) {
                     case 'salesOrder':
                         $so = SalesOrder::find($split[1]);
-                        if ($so) {
+                        // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
+                        if ($so && ! \in_array(FormStatus::COMPLETED, (array) $so->status, true)) {
                             $do = DeliveryNote::where('referenceable_type', SalesOrder::class)
                                 ->where('referenceable_id', $so->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -84,9 +86,9 @@ class DeliveryNoteController extends Controller {
                                 'external_note'      => $so->external_note,
                                 'reference_to'       => Permission::where('model', SalesOrder::class)->first(),
                                 // Baris SO dengan asset_id ikut prefill (relasi Asset ikut dibawa
-                                // agar source LinkModel menampilkan aset); item non-stok dilewati.
+                                // agar source LinkModel menampilkan aset); item non-stok dan baris yang sudah terkirim penuh dilewati.
                                 'items' => $so->items
-                                    ->filter(fn ($item) => $item->asset_id || $item->item->is_stock_item)
+                                    ->filter(fn ($item) => ($item->asset_id || $item->item->is_stock_item) && round((float) $item->undelivered_quantity, 6) > 0)
                                     ->map($mapSalesOrderItem)
                                     ->values(),
                             ];
@@ -114,7 +116,7 @@ class DeliveryNoteController extends Controller {
                                 'external_note'      => $io->external_note,
                                 'reference_to'       => Permission::where('model', InternalOrder::class)->first(),
                                 'items'              => $io->items
-                                    ->filter(fn ($item) => $item->item->is_stock_item)
+                                    ->filter(fn ($item) => $item->item->is_stock_item && round((float) $item->undelivered_quantity, 6) > 0)
                                     ->map(fn ($item) => [
                                         'id'                 => Utils::generateRandom(5),
                                         'source_warehouse'   => $item->sourceWarehouse,
@@ -124,7 +126,8 @@ class DeliveryNoteController extends Controller {
                                         'referenceable'      => $item,
                                         'referenceable_type' => InternalOrderItem::class,
                                         'referenceable_id'   => $item->id,
-                                    ]),
+                                    ])
+                                    ->values(),
                             ];
                         }
                         break;

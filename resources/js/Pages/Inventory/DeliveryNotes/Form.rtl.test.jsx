@@ -1135,6 +1135,25 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
           }),
         );
 
+      it("baris yang sudah terkirim penuh tidak dimuat (RT31-4)", async () => {
+        const user = userEvent.setup({ delay: null });
+        const payload = referenceablePayload();
+        payload.items[0].undelivered_quantity = 0;
+        globalThis.__linkModelPayload = payload;
+        const { stateRef } = renderForm({
+          data: {
+            delivery_date: new Date("2026-01-01"),
+            reference_to: { model: SALES_ORDER, name: "x" },
+            items: [],
+          },
+        });
+
+        await clickReferenceable(user);
+
+        await waitFor(() => expect(stateRef.data.items).toHaveLength(1));
+        expect(stateRef.data.items[0].referenceable_id).toBe(101);
+      });
+
       it("baris SO biasa dan ber-asset_id masuk satu items", async () => {
         const user = userEvent.setup({ delay: null });
         globalThis.__linkModelPayload = referenceablePayload();

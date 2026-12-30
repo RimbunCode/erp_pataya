@@ -325,7 +325,8 @@ export default function Show({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
-                      {(hasUnbilledRentalPeriod ||
+                      {((hasUnbilledRentalPeriod &&
+                        !inArray(salesOrder?.status, "completed")) ||
                         inArray(salesOrder?.status, [
                           "to_bill",
                           "partially_billed",

@@ -65,8 +65,8 @@ SalesOrder mendukung dua urutan dokumen secara berdampingan:
 
 SalesOrderItem memiliki field yang diupdate otomatis (sudah ada di tabel):
 - `delivered_quantity` → ditambah saat setiap DeliveryNote approve, dalam satuan baris SO (29 Desember 2026)
-- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026)
-- `undelivered_quantity` = quantity - delivered_quantity (computed)
+- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026); pembatalan Sales Invoice yang sudah disetujui menguranginya lagi (dikurangi bagian yang sudah diretur) dan status tagihan SO dihitung ulang (30 Desember 2026)
+- `undelivered_quantity` = quantity - delivered_quantity (computed); form Delivery Note dari SO/Internal Order hanya memuat baris yang nilainya di atas 0 (30 Desember 2026)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
 
 Field computed BOLEH negatif (over-deliver/over-bill diizinkan).
@@ -105,7 +105,10 @@ Tombol **Mark Done** di halaman Show SO. Fungsi:
    ```
    {item_name, delivered_qty, billed_qty}
    ```
+   Dikirim sebagai satu string JSON pada `mismatches`, didahului pesan terbaca pada `status`, karena Inertia hanya meneruskan pesan pertama tiap key (30 Desember 2026)
 3. Jika semua match → jalankan `syncItems()` → status SO = COMPLETED
+
+**SO Selesai menolak dokumen baru** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim "Closed" di ERPNext, sehingga "Selesai" tidak berubah diam-diam sesudah cocok): Delivery Note dan Sales Invoice baru atas SO berstatus COMPLETED, termasuk tagihan periode sewa (cakupan sewa ini tafsiran implementasi, belum dikonfirmasi pemilik produk), ditolak saat simpan, ajukan, dan setujui, dan SO itu tidak ditawarkan di pilihan, prefill, atau tombol buat. Retur dan pembatalan dokumen lama tetap boleh. Status COMPLETED pada SO hanya ditulis Mark Done.
 
 **Edge case validasi:**
 - Over-deliver (delivery=55, SO=50): Wajib ada invoice dengan qty=55 juga

@@ -948,6 +948,34 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->assertNotContains(FormStatus::OVER_BILLED, $this->po->fresh()->status);
     }
 
+    /** Keputusan pemilik produk 30 Desember 2026: pesanan "Selesai" menolak dokumen baru, retur tetap boleh. */
+    #[Test]
+    public function completed_order_rejects_new_receipts_and_invoices_but_allows_returns(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->approveInvoice(4);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+
+        $this->assertRejected(fn () => $this->approveReceipt(6));
+        $this->assertRejected(fn () => $this->approveInvoice(6));
+        $this->assertSame(4.0, $this->receivedQuantity());
+
+        $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id], returnAgainst: $receipt);
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
+    #[Test]
+    public function mark_done_completes_an_over_received_and_over_billed_order(): void {
+        $this->approveReceipt(12);
+        $this->approveInvoice(12);
+        $this->po->forceFill(['status' => [FormStatus::OVER_RECEIVED, FormStatus::OVER_BILLED]])->saveQuietly();
+
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
     #[Test]
     public function partial_receipts_in_a_smaller_unit_leave_nothing_unreceived(): void {
         // PO 1 lusin diterima tiga kali 4 pcs: 0,333333 x 3 dirapatkan ke 1.

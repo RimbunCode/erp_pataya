@@ -421,7 +421,11 @@ export default function Form() {
                   ]}
                   value={data.referenceable}
                   onValueChange={(val) => {
-                    const referenceableRows = val?.items?.map((item) => {
+                    // Baris yang sudah terkirim penuh tidak dimuat (qty 0 ditolak).
+                    const openItems = val?.items?.filter(
+                      (item) => (item.undelivered_quantity ?? 0) > 0,
+                    );
+                    const referenceableRows = openItems?.map((item) => {
                       return {
                         ...item,
                         id: generateRandom(8),

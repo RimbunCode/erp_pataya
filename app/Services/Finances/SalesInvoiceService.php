@@ -31,8 +31,10 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Models\Sales\Customer;
+use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -386,8 +388,13 @@ class SalesInvoiceService implements SubmitableService {
         if (blank($salesInvoice->customer_id)) {
             throw ValidationException::withMessages(['customer.id' => __('finances/salesInvoice.errors.customer_required')]);
         }
+        $sourceOrderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
         DB::beginTransaction();
         try {
+            // Header pesanan dikunci lebih dulu daripada faktur (urutan yang sama dengan persetujuan).
+            if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $sourceOrderIds, lock: true)) {
+                throw SourceDocumentGuard::completedOrderError();
+            }
             $this->assertDraft($salesInvoice, 'submit_not_draft');
             if (! $salesInvoice->return_against_id) {
                 $rentals = app(RentalDurationService::class);
@@ -453,6 +460,9 @@ class SalesInvoiceService implements SubmitableService {
         try {
             SourceDocumentGuard::lockOrders('sales_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds, lock: true)) {
+                throw SourceDocumentGuard::completedOrderError();
+            }
 
             $salesInvoice->load([
                 'debitAccount',
@@ -933,6 +943,9 @@ class SalesInvoiceService implements SubmitableService {
                 event(new DocumentDeliveryStatusRecalculationRequested($salesInvoice->salesOrder));
             }
 
+            // Sebelum status berubah: hanya faktur yang pernah disetujui yang menaikkan `billed_quantity`.
+            $this->restoreInvoiceBilling($salesInvoice, $orderIds);
+
             $salesInvoice->update([
                 'status' => FormStatus::CANCELED,
             ]);
@@ -942,6 +955,37 @@ class SalesInvoiceService implements SubmitableService {
         });
 
         return $salesInvoice;
+    }
+
+    /**
+     * Pembatalan faktur biasa mengembalikan `billed_quantity` baris SO yang dinaikkan saat approve, dikurangi bagian yang
+     * sudah dibalik retur, lalu status SO dihitung ulang. Header SO sudah dikunci pemanggil (`SourceDocumentGuard`).
+     *
+     * @param  array<int, ?string>  $orderIds
+     */
+    private function restoreInvoiceBilling(SalesInvoice $salesInvoice, array $orderIds): void {
+        if ($salesInvoice->return_against_id) {
+            return;
+        }
+        $status = (array) json_decode((string) DB::table('sales_invoices')->where('id', $salesInvoice->id)->lockForUpdate()->value('status'), true);
+        if (! array_intersect($status, [FormStatus::UNPAID->value, FormStatus::OVERDUE->value])) {
+            return;
+        }
+
+        $lines = $salesInvoice->items()->whereNotNull('sales_order_item_id')->get();
+        if ($lines->isEmpty()) {
+            return;
+        }
+        $orderItems = SalesOrderItem::query()->whereIn('id', $lines->pluck('sales_order_item_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($lines as $line) {
+            $orderItem = $orderItems->get($line->sales_order_item_id);
+            if ($orderItem) {
+                DerivedQuantity::add($orderItem, 'billed_quantity', -max(0.0, (float) $line->quantity - (float) $line->returned_quantity));
+            }
+        }
+        foreach (SalesOrder::query()->whereIn('id', array_filter($orderIds))->get() as $salesOrder) {
+            event(new DocumentDeliveryStatusRecalculationRequested($salesOrder));
+        }
     }
 
     /**

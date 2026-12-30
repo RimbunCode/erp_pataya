@@ -70,6 +70,19 @@ class ModelConnectionAuditRowTest extends TestCase {
         ]);
     }
 
+    /** RT30D-1: `[] == null` pernah bernilai true, sehingga PR tanpa dokumen sumber memproses semua baris. */
+    #[Test]
+    public function search_without_id_matches_nothing(): void {
+        $document = AuditRowTestDocument::create(['code' => 'DOC-010']);
+        ModelConnection::createConnection([
+            'model'     => $document,
+            'reference' => AuditRowTestDocument::create(['code' => 'DOC-011']),
+        ]);
+
+        $this->assertCount(0, ModelConnection::search(AuditRowTestDocument::class, [])->get());
+        $this->assertCount(1, ModelConnection::search(AuditRowTestDocument::class, [$document->id])->get());
+    }
+
     #[Test]
     public function audit_row_leaves_reference_display_empty_instead_of_throwing(): void {
         $document = AuditRowTestDocument::create(['code' => 'DOC-002']);

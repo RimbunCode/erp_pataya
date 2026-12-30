@@ -176,6 +176,13 @@ class DeliveryNoteService implements SubmitableService {
 
         DB::beginTransaction();
 
+        if ($deliveryNote->return_against_id === null && $deliveryNote->referenceable_type === SalesOrder::class
+            && SourceDocumentGuard::hasCompletedOrder('sales_orders', [$deliveryNote->referenceable_id], lock: true)) {
+            DB::rollBack();
+
+            throw SourceDocumentGuard::completedOrderError();
+        }
+
         $deliveryNote->update([
             'code' => FormatingSeries::generate(DeliveryNote::class, $deliveryNote),
         ]);
@@ -251,6 +258,11 @@ class DeliveryNoteService implements SubmitableService {
             DB::rollBack();
 
             throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);
+        }
+        if (! $returnAgainst && $orderTable === 'sales_orders' && SourceDocumentGuard::hasCompletedOrder($orderTable, [$deliveryNote->referenceable_id], lock: true)) {
+            DB::rollBack();
+
+            throw SourceDocumentGuard::completedOrderError();
         }
         $deliveryNote->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::DELIVERED,

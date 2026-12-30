@@ -2,6 +2,7 @@
 
 namespace App\Services\Core;
 
+use Illuminate\Validation\ValidationException;
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
@@ -61,6 +62,29 @@ final class SourceDocumentGuard {
         return DB::table($invoice->getTable())->whereIn('id', $invoiceIds)->pluck("{$side}_order_id")
             ->merge(DB::table("{$side}_order_items")->whereIn('id', $lineIds)->pluck("{$side}_order_id"))
             ->all();
+    }
+
+    /**
+     * Adakah pesanan yang sudah "Selesai". Status `completed` pada Sales/Purchase Order hanya ditulis Tandai Selesai
+     * (tidak pernah otomatis), dan pesanan itu menolak pengiriman, penerimaan, dan faktur baru; retur tetap boleh
+     * (keputusan pemilik produk 30 Desember 2026).
+     *
+     * @param  'sales_orders'|'purchase_orders'  $table
+     * @param  iterable<?string>  $ids
+     */
+    public static function hasCompletedOrder(string $table, iterable $ids, bool $lock = false): bool {
+        $ids = collect($ids)->filter();
+        if ($ids->isEmpty()) {
+            return false;
+        }
+        $query = self::orderLockQuery($table, $ids)->addSelect('status');
+
+        return ($lock ? $query->lockForUpdate() : $query)->get()
+            ->contains(fn (object $order): bool => \in_array(FormStatus::COMPLETED->value, (array) json_decode((string) $order->status, true), true));
+    }
+
+    public static function completedOrderError(string $key = 'status'): ValidationException {
+        return ValidationException::withMessages([$key => __('core/errors.source_completed')]);
     }
 
     /**

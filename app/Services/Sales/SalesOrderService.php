@@ -589,7 +589,12 @@ class SalesOrderService implements SubmitableService {
             }
 
             if (! empty($mismatches)) {
-                throw ValidationException::withMessages(['mismatches' => $mismatches]);
+                // Inertia hanya mengirim pesan pertama tiap key: daftar dikirim sebagai satu string JSON, dan `status`
+                // (pesan terbaca untuk toast) harus di urutan pertama.
+                throw ValidationException::withMessages([
+                    'status'     => __('core/reconcile.mismatch'),
+                    'mismatches' => json_encode($mismatches),
+                ]);
             }
 
             $syncLog = $this->syncItems($salesOrder);

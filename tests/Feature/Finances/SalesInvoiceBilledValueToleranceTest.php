@@ -25,6 +25,7 @@ use App\Models\User\User;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Sales\RentalDurationService;
+use App\Services\Sales\SalesOrderService;
 use Carbon\Carbon;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
@@ -285,6 +286,54 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
         $this->markBilled(5);
 
         $this->assertFalse($this->validate([$this->row(5, 500)])->fails());
+    }
+
+    // --- batal ----------------------------------------------------------------
+
+    #[Test]
+    public function cancel_lowers_order_billed_quantity_only_for_approved_invoices(): void {
+        $approved = $this->seedInvoice(4, 100);
+        $draft    = $this->seedInvoice(3, 100, [FormStatus::DRAFT]);
+        $this->markBilled(4);
+        $billed = fn (): float => (float) SalesOrderItem::findOrFail($this->salesOrderItemId)->billed_quantity;
+
+        app(SalesInvoiceService::class)->cancel($draft);
+        $this->assertSame(4.0, $billed());
+
+        app(SalesInvoiceService::class)->cancel($approved);
+        $this->assertSame(0.0, $billed());
+        Event::assertDispatched(DocumentDeliveryStatusRecalculationRequested::class);
+
+        // Event dipalsukan di setUp: jalankan hitung ulang status yang sama dengan listener-nya.
+        $order = SalesOrder::findOrFail($this->salesOrderId);
+        $order->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::PARTIALLY_BILLED]])->saveQuietly();
+        app(SalesOrderService::class)->updateSalesOrderStatus($order);
+        $this->assertContains(FormStatus::TO_BILL, $order->fresh()->status);
+    }
+
+    // --- pesanan Selesai ------------------------------------------------------
+
+    #[Test]
+    public function completed_order_rejects_saving_and_approving_a_new_invoice(): void {
+        $service = app(SalesInvoiceService::class);
+        $draft   = $service->create($this->payload(['items' => [$this->row(4, 100)]]));
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+
+        $data    = ['sales_order' => ['id' => $this->salesOrderId], 'items' => [$this->row(4, 100)]];
+        $request = SalesInvoiceRequest::create('/', 'POST', $data);
+        $request->setContainer(app());
+        $validator = ValidatorFacade::make($data, []);
+        $request->withValidator($validator);
+        $this->assertSame(__('core/errors.source_completed'), $validator->errors()->first('sales_order.id'));
+
+        foreach (['submit', 'onApproved'] as $action) {
+            try {
+                $service->{$action}($draft->fresh());
+                $this->fail("Ekspektasi {$action} ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertSame(__('core/errors.source_completed'), $exception->errors()['status'][0] ?? null);
+            }
+        }
     }
 
     // --- approve --------------------------------------------------------------

@@ -148,6 +148,12 @@ class PurchaseReceiptService implements SubmitableService {
 
         DB::beginTransaction();
 
+        if ($purchaseReceipt->return_against_id === null && SourceDocumentGuard::hasCompletedOrder('purchase_orders', [$purchaseReceipt->purchase_order_id], lock: true)) {
+            DB::rollBack();
+
+            throw SourceDocumentGuard::completedOrderError();
+        }
+
         $purchaseReceipt->update([
             'code' => FormatingSeries::generate(PurchaseReceipt::class, $purchaseReceipt),
         ]);
@@ -188,6 +194,11 @@ class PurchaseReceiptService implements SubmitableService {
             DB::rollBack();
 
             throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.source_order_not_active')]);
+        }
+        if (! $returnAgainst && SourceDocumentGuard::hasCompletedOrder('purchase_orders', [$purchaseReceipt->purchase_order_id], lock: true)) {
+            DB::rollBack();
+
+            throw SourceDocumentGuard::completedOrderError();
         }
         $purchaseReceipt->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::RECEIVED,

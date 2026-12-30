@@ -347,6 +347,7 @@ function Form() {
               readOnly={data.is_return}
             >
               <PurchaseOrderLinkModel
+                filters={{ status: { jsonDoesntContains: ["completed"] } }}
                 with={[
                   "items",
                   "items.item",

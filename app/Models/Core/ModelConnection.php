@@ -100,8 +100,10 @@ class ModelConnection extends Model {
     }
 
     public function scopeSearch(Builder $query, ?string $type, string|array $id) {
-        if ($type == null || $id == null) {
-            return $query;
+        // Tanpa tipe/id tidak boleh berarti "semua baris". `[] == null` bernilai true, jadi pakai `===`;
+        // array kosong sendiri sudah tidak cocok dengan apa pun lewat `whereIn`.
+        if ($type === null || $id === null) {
+            return $query->whereRaw('1 = 0');
         }
         $query
             ->selectRaw(

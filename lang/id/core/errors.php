@@ -24,6 +24,7 @@ return [
     'cancel_not_allowed'       => 'Dokumen ini tidak dapat dibatalkan pada statusnya saat ini.',
     'cancel_downstream_first'  => 'Batalkan dulu dokumen turunan dari dokumen ini.',
     'source_not_active'        => 'Dokumen sumber masih draft, sudah batal, atau tidak berlaku lagi.',
+    'source_completed'         => 'Pesanan sudah Selesai (Tandai Selesai), sehingga tidak menerima pengiriman, penerimaan, atau faktur baru.',
     'source_quantity_exceeded' => 'Jumlah :item melebihi dokumen sumber (sisa: :remaining).',
     'source_not_available'     => 'Dokumen sumber tidak tersedia.',
     'fetch_failed'             => 'Gagal memuat data. Silakan coba lagi.',

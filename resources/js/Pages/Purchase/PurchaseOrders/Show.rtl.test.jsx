@@ -346,6 +346,19 @@ describe("Show (PurchaseOrders)", () => {
       ).toBeInTheDocument();
     });
 
+    it("status completed: dropdown Actions (buat penerimaan/faktur) tidak muncul", () => {
+      render(
+        <Show
+          purchaseOrder={basePurchaseOrder({ status: "completed" })}
+          defaultData={{}}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+    });
+
     it("dropdown Actions muncul dengan 2 opsi tetap (create Purchase Receipt & Purchase Invoice) mengarah ke route + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const purchaseOrder = basePurchaseOrder({ id: 42 });

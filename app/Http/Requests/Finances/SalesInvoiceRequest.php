@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finances;
 
+use App\Services\Core\SourceDocumentGuard;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
@@ -96,6 +97,16 @@ class SalesInvoiceRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $validator->after(function (Validator $validator): void {
+            if (filled($this->input('return_against.id'))) {
+                return;
+            }
+            $lineIds  = collect((array) $this->input('items', []))->pluck('sales_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
+            $orderIds = SalesOrderItem::query()->whereKey($lineIds)->pluck('sales_order_id')->push($this->input('sales_order.id'))->filter(fn ($id): bool => \is_string($id));
+            if (SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds)) {
+                $validator->errors()->add('sales_order.id', __('core/errors.source_completed'));
+            }
+        });
         $this->validateDerivedBranch($validator, 'forSalesInvoice');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {

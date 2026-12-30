@@ -147,7 +147,8 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             $service->markDone($salesOrder->fresh());
             $this->fail('Expected ValidationException was not thrown (delivered != billed sengaja dibuat mismatch).');
         } catch (ValidationException $e) {
-            $mismatches = $e->errors()['mismatches'] ?? [];
+            $this->assertSame(__('core/reconcile.mismatch'), array_values($e->errors())[0][0]);
+            $mismatches = json_decode($e->errors()['mismatches'][0] ?? '[]', true);
             $this->assertCount(1, $mismatches);
             $mismatch = $mismatches[0];
 

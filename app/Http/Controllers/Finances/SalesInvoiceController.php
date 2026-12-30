@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finances;
 
+use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
@@ -70,7 +71,8 @@ class SalesInvoiceController extends Controller {
                         abort_unless($so !== null
                             && app(FinanceBranchAccess::class)->canAccessDocument(SalesOrder::class, $so->id)
                             && FinancePermission::allows(SalesOrder::class, 'select', $so), 404);
-                        if ($so) {
+                        // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
+                        if (! \in_array(FormStatus::COMPLETED, (array) $so->status, true)) {
                             $salesInvoice = SalesInvoice::where('sales_order_id', $so->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
                                 ->where('created_by_id', $request->user()->id)

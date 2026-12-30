@@ -109,7 +109,10 @@ Tombol **Mark Done** di halaman Show PO. Fungsi:
    ```
    {item_name, received_qty, billed_qty}
    ```
+   Dikirim sebagai satu string JSON pada `mismatches`, didahului pesan terbaca pada `status`, karena Inertia hanya meneruskan pesan pertama tiap key (30 Desember 2026)
 3. Jika semua match → jalankan `syncItems()` → status PO = COMPLETED
+
+**PO Selesai menolak dokumen baru** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim "Closed" di ERPNext, sehingga "Selesai" tidak berubah diam-diam sesudah cocok): Purchase Receipt dan Purchase Invoice baru atas PO berstatus COMPLETED ditolak saat simpan, ajukan, dan setujui, dan PO itu tidak ditawarkan di pilihan, prefill, atau tombol buat. Retur dan pembatalan dokumen lama tetap boleh. Status COMPLETED pada PO hanya ditulis Mark Done.
 
 **Edge case validasi:**
 - Over-receipt (receipt=55, PO=50): Wajib ada invoice dengan qty=55 juga

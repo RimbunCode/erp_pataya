@@ -190,6 +190,47 @@ describe("FormPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("Batal memakai id dokumen yang baru disimpan tanpa muat ulang (RT30D-2)", async () => {
+    // Elemen baru tiap render: elemen yang sama membuat React melewati render ulang.
+    const page = (isCreate) => (
+      <FormPage name="purchaseOrder" submitable isCreate={isCreate}>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>
+    );
+    const { rerender } = render(page(true));
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: ["completed"],
+          submitted_at: "2026-12-21",
+          canCancel: true,
+          created_by_id: 1,
+        },
+        permissions: {
+          PurchaseOrder: {
+            0: { r1: { only_creator: false, permissions: { cancel: true } } },
+          },
+        },
+      }),
+    });
+    rerender(page(false));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "core.form.cancel" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "core.form.confirmation_cancel.submit",
+      }),
+    );
+
+    expect(routerPutSpy.mock.calls[0][0]).toBe('purchaseOrders.cancel/"po-1"');
+  });
+
   it("submitWarning tampil pada dialog konfirmasi pengajuan tanpa menghalangi pengajuan", async () => {
     usePageMock.mockReturnValue({
       props: basePageProps({

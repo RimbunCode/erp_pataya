@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finances;
 
+use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\PurchaseInvoiceRequest;
@@ -67,7 +68,8 @@ class PurchaseInvoiceController extends Controller {
                         abort_unless($po !== null
                             && app(FinanceBranchAccess::class)->canAccessDocument(PurchaseOrder::class, $po->id)
                             && FinancePermission::allows(PurchaseOrder::class, 'select', $po), 404);
-                        if ($po) {
+                        // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
+                        if (! \in_array(FormStatus::COMPLETED, (array) $po->status, true)) {
                             $purchaseInvoice = PurchaseInvoice::where('purchase_order_id', $po->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
                                 ->where('created_by_id', $request->user()->id)

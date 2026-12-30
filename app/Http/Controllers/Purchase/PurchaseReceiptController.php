@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchase;
 
+use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
@@ -48,7 +49,8 @@ class PurchaseReceiptController extends Controller {
                 switch ($modelOri) {
                     case 'purchaseOrder':
                         $purchaseOrder = PurchaseOrder::find($split[1]);
-                        if ($purchaseOrder) {
+                        // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
+                        if ($purchaseOrder && ! \in_array(FormStatus::COMPLETED, (array) $purchaseOrder->status, true)) {
                             $purchaseReceipt = PurchaseReceipt::where('purchase_order_id', $purchaseOrder->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
                                 ->where('created_by_id', $request->user()->id)

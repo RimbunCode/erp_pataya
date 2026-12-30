@@ -196,9 +196,9 @@ final class ReturnedQuantityRestorer {
             ]);
         }
 
-        // Purchase Invoice asal yang sudah dibatalkan telah mengembalikan tagihannya (`restoreInvoiceBilling`, dikurangi
+        // Faktur asal yang sudah dibatalkan telah mengembalikan tagihannya (`restoreInvoiceBilling`, dikurangi
         // bagian retur ini), jadi tidak ditambahkan lagi.
-        $originStatus = $reverseReceiptRows ? DB::table($return->getTable())->where('id', $originId)->value('status') : null;
+        $originStatus = DB::table($return->getTable())->where('id', $originId)->value('status');
         if (! \in_array(FormStatus::CANCELED->value, (array) json_decode((string) $originStatus, true), true)) {
             $this->restoreBilling($return, $rows, $itemsTable, $orderItemsTable, $orderItemColumn, $reverseReceiptRows);
         }

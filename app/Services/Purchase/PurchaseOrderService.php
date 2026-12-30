@@ -762,8 +762,11 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             if (! empty($mismatches)) {
+                // Inertia hanya mengirim pesan pertama tiap key: daftar dikirim sebagai satu string JSON, dan `status`
+                // (pesan terbaca untuk toast) harus di urutan pertama.
                 throw ValidationException::withMessages([
-                    'mismatches' => $mismatches,
+                    'status'     => __('core/reconcile.mismatch'),
+                    'mismatches' => json_encode($mismatches),
                 ]);
             }
 
@@ -774,8 +777,8 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder->update([
                 'status' => Utils::replaceStatus(
                     $purchaseOrder->status,
-                    [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED,
-                        FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED],
+                    [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED, FormStatus::OVER_RECEIVED,
+                        FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED],
                     FormStatus::COMPLETED,
                 ),
             ]);

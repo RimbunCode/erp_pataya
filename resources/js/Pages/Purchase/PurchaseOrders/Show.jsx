@@ -22,7 +22,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { router, usePage } from "@inertiajs/react";
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
 import { useState } from "react";
-import { isValidStatus } from "@/lib/utils";
+import { inArray, isValidStatus } from "@/lib/utils";
 
 function QtyBadge({ delta }) {
   const { t } = useLaravelReactI18n();
@@ -200,43 +200,44 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
                   {t("core.reconcile.mark_done")}
                 </Button>
 
-                {isValidStatus(purchaseOrder?.status) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        className="p-2! size-fit h-8"
-                        variant="secondary"
-                      >
-                        {t("core.form.actions")}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href={route("purchaseReceipts.create", {
-                            ref: `purchaseOrder/${purchaseOrder?.id}`,
-                          })}
+                {isValidStatus(purchaseOrder?.status) &&
+                  !inArray(purchaseOrder?.status, "completed") && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          className="p-2! size-fit h-8"
+                          variant="secondary"
                         >
-                          {t(
-                            "purchase.purchaseOrder.actions.create_purchase_receipt",
-                          )}
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href={route("purchaseInvoices.create", {
-                            ref: `purchaseOrder/${purchaseOrder?.id}`,
-                          })}
-                        >
-                          {t(
-                            "purchase.purchaseOrder.actions.create_purchase_invoice",
-                          )}
-                        </Link>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+                          {t("core.form.actions")}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("purchaseReceipts.create", {
+                              ref: `purchaseOrder/${purchaseOrder?.id}`,
+                            })}
+                          >
+                            {t(
+                              "purchase.purchaseOrder.actions.create_purchase_receipt",
+                            )}
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("purchaseInvoices.create", {
+                              ref: `purchaseOrder/${purchaseOrder?.id}`,
+                            })}
+                          >
+                            {t(
+                              "purchase.purchaseOrder.actions.create_purchase_invoice",
+                            )}
+                          </Link>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
               </>
             );
           }
