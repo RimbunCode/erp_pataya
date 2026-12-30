@@ -9,7 +9,10 @@ import React from "react";
 // referensi `doc`/`html` berubah tiap render -- berpotensi flaky pada efek
 // lain yang depend on `html`/`css`). setLocale juga harus stabil karena
 // dipanggil dari dalam useEffect.
-const stableT = (key) => `TR:${key}`;
+// null = setiap kunci dianggap ada; objek = hanya kunci itu yang ada (selain itu dikembalikan apa adanya).
+let translations = null;
+const stableT = (key) =>
+  translations ? (translations[key] ?? key) : `TR:${key}`;
 const setLocaleMock = vi.fn();
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: stableT, setLocale: setLocaleMock }),
@@ -78,6 +81,7 @@ function setPageProps({
 }
 
 beforeEach(() => {
+  translations = null;
   getCurrencyConfigMock.mockReset();
   getCurrencyConfigMock.mockResolvedValue({ symbol: "Rp" });
   setLocaleMock.mockReset();
@@ -124,6 +128,28 @@ describe("PrintPreview", () => {
       expect(body.innerHTML).toContain("SO-001");
     });
   });
+
+  it.each([
+    [{ "x.order.name": "Nama", "x.order.title": "Judul" }, "Nama"],
+    [{ "x.order.title": "Judul" }, "Judul"],
+    [{}, "x.order.title"],
+  ])(
+    "docInfo.doc_name memakai .name, bila tidak ada .title: %o",
+    async (available, expected) => {
+      translations = available;
+      setPageProps({ docInfo: { doc_name: "x.order.name" } });
+      const { ref } = await renderPrintPreview({
+        ...baseTemplate,
+        html: "<b>{{docInfo.doc_name}}</b>",
+      });
+
+      await vi.waitFor(() => {
+        expect(
+          ref.current.contentDocument.body.querySelector("b").textContent,
+        ).toBe(expected);
+      });
+    },
+  );
 
   it("meneruskan approvalSignature dan creatorSignature dari page props ke konteks template", async () => {
     setPageProps({
