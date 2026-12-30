@@ -247,10 +247,6 @@ class SalesOrderService implements SubmitableService {
 
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             event(new DocumentSubmitted($salesOrder, $salesOrder->referenceable));
-            $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = $this->isSourceFullyOrdered($salesOrder->referenceable, $salesOrder->id);
-            // null bila sumber terhapus atau di luar cabang pengguna.
-            $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
         }
         $items = $salesOrder->items()
             ->with(['item', 'asset', 'sourceWarehouse', 'unit'])
@@ -323,6 +319,8 @@ class SalesOrderService implements SubmitableService {
 
         DB::commit();
         $salesOrder->checkApproval();
+        // Sesudah status pesanan ditulis, supaya pengajuan ini ikut terhitung.
+        $this->refreshSourceOrderFlag($salesOrder);
 
         return $salesOrder;
     }
@@ -643,14 +641,7 @@ class SalesOrderService implements SubmitableService {
     }
 
     private function rollbackItems(SalesOrder $salesOrder) {
-        if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
-            $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = $salesOrder->referenceable instanceof WorkOrder
-                ? $this->isSourceFullyOrdered($salesOrder->referenceable)
-                : $this->hasSubmittedOrder($salesOrder);
-            // null bila sumber terhapus atau di luar cabang pengguna.
-            $salesOrder->referenceable?->update(['additional_data' => $additionalData]);
-        }
+        $this->refreshSourceOrderFlag($salesOrder);
         $items = $salesOrder->items()
             ->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
@@ -711,20 +702,41 @@ class SalesOrderService implements SubmitableService {
         return $salesOrder;
     }
 
-    /** Masih ada Sales Order lain yang diajukan dari sumber yang sama. */
+    /**
+     * Penanda `additional_data.order` pada dokumen sumber. Dihitung sesudah commit, dalam transaksi baru yang mengunci baris
+     * sumber sebelum membaca apa pun: di dalam transaksi aksi, snapshot MariaDB sudah terbentuk sebelum kunci, sehingga dua
+     * pembatalan atau pembatalan bersama pengajuan dapat menulis nilai usang.
+     */
+    private function refreshSourceOrderFlag(SalesOrder $salesOrder): void {
+        if (! $salesOrder->referenceable_type || ! $salesOrder->referenceable_id) {
+            return;
+        }
+
+        DB::afterCommit(fn () => DB::transaction(function () use ($salesOrder): void {
+            // Kunci dulu lewat query polos: scope model sumber bisa menjalankan query sendiri sebelum kunci.
+            DB::table((new $salesOrder->referenceable_type)->getTable())->where('id', $salesOrder->referenceable_id)->lockForUpdate()->value('id');
+            // null bila sumber terhapus atau di luar cabang pengguna.
+            $source = $salesOrder->referenceable()->first();
+            if ($source === null) {
+                return;
+            }
+
+            $additionalData          = $source->additional_data ?? [];
+            $additionalData['order'] = $source instanceof WorkOrder
+                ? ! $source->hasUnorderedQuantity()
+                : $this->hasSubmittedOrder($salesOrder);
+            $source->update(['additional_data' => $additionalData]);
+        }));
+    }
+
+    /** Masih ada Sales Order yang diajukan dari sumber yang sama. */
     private function hasSubmittedOrder(SalesOrder $salesOrder): bool {
         $query = DB::table('sales_orders')
             ->whereNull('deleted_at')
             ->where('referenceable_type', $salesOrder->referenceable_type)
-            ->where('referenceable_id', $salesOrder->referenceable_id)
-            ->where('id', '!=', $salesOrder->id);
+            ->where('referenceable_id', $salesOrder->referenceable_id);
         SourceQuantityGuard::whereSubmitted($query, 'sales_orders');
 
         return $query->exists();
-    }
-
-    /** Work Order dianggap dipesan penuh hanya bila jumlahnya habis; sumber lain sekali pesan. */
-    private function isSourceFullyOrdered(?object $source, ?string $currentOrderId = null): bool {
-        return ! $source instanceof WorkOrder || ! $source->hasUnorderedQuantity($currentOrderId);
     }
 }

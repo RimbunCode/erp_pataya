@@ -10,6 +10,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\Branch;
 use App\Models\CRM\Quotation;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
@@ -101,20 +102,27 @@ class SalesOrderController extends Controller {
                                 return redirect()->route('salesOrders.show', $so);
                             }
                             $quotation->loadRelations();
+                            // Baris tanpa satuan dihitung faktor 1, jadi isiannya satuan barang berfaktor 1 (bukan
+                            // `defaultUom`, yang faktornya bisa lain). Tanpa satuan seperti itu, dibiarkan kosong.
+                            $baseUnits = ItemUnit::whereIn('item_units.item_id', $quotation->items->pluck('item.item_id')->filter()->all())
+                                ->where('item_units.conversion_factor', 1)
+                                ->get()
+                                ->sortByDesc('is_default')
+                                ->unique('item_id')
+                                ->keyBy('item_id');
                             $defaultData = [
                                 'date'               => now(),
                                 'customer'           => $quotation->customer,
                                 'referenceable_type' => Quotation::class,
                                 'referenceable_id'   => $quotation->id,
                                 'referenceable'      => $quotation,
-                                // unit & tax sengaja dikosongkan — diisi manual sebelum submit SO,
-                                // karena QuotationItem tidak menyimpan field ini (item sederhana).
                                 // Pajak baris Quotation disalin utuh (pajak majemuk, Requirement 14.5).
                                 'items' => $quotation->items->map(fn ($item) => [
                                     'id'          => Utils::generateRandom(5),
                                     'item'        => $item->item,
                                     'description' => $item->description,
                                     'quantity'    => $item->quantity,
+                                    'unit'        => $item->itemUnit ?? $baseUnits->get($item->item?->item_id),
                                     'price'       => $item->price,
                                     'taxes'       => DocumentTaxRules::prefillTaxes($item),
                                 ]),

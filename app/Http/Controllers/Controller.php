@@ -310,6 +310,10 @@ abstract class Controller {
      */
     public function assertDocumentStatusBeforeValidation(string $method): void {
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        // Aksi tanpa type-hint model menerima id; izin dan cabang sudah diperiksa constructor.
+        if (\is_string($document)) {
+            $document = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($document)->first();
+        }
         if ($document instanceof Model) {
             $this->assertStatusAllows($method, (array) $document->status);
         }

@@ -3,6 +3,8 @@
 namespace Tests\Feature\CRM;
 
 use App\Enums\FormStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Sales\SalesOrderController;
 use App\Http\Requests\CRM\QuotationRequest;
 use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Http\Requests\Sales\SalesOrderRequest;
@@ -10,6 +12,8 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Opportunity;
 use App\Models\CRM\Quotation;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\Unit;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
@@ -19,12 +23,16 @@ use App\Services\Sales\SalesOrderService;
 use Database\Factories\Core\BranchFactory;
 use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 
 /**
  * Sales Order dari Quotation: tautan tersimpan, sumber draft atau batal ditolak, dan Quotation tidak bisa dibatalkan
@@ -161,6 +169,65 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         }
     }
 
+    public function test_the_order_flag_is_computed_after_commit_and_keeps_other_keys(): void {
+        InternalOrder::initPermissions();
+        $source = $this->source(AssetService::class, FormStatus::APPROVED);
+        $this->storeSalesOrder(AssetService::class, $source->id)->assertRedirect();
+        $order = SalesOrder::query()->where('referenceable_id', $source->id)->firstOrFail();
+        $this->setStatus('sales_orders', $order->id, FormStatus::TO_DELIVER);
+        $order = $order->fresh()->load('referenceable');
+        // Ditulis pihak lain sesudah relasi dimuat.
+        DB::table('asset_services')->where('id', $source->id)->update(['additional_data' => json_encode(['order' => true, 'lain' => 1])]);
+
+        DB::transaction(function () use ($order, $source): void {
+            app(SalesOrderService::class)->cancel($order);
+            $this->assertTrue($source->fresh()->additional_data['order'], 'belum dihitung sebelum commit');
+        });
+
+        $this->assertFalse($source->fresh()->additional_data['order']);
+        $this->assertSame(1, $source->fresh()->additional_data['lain']);
+    }
+
+    public function test_the_prefill_from_a_quotation_line_without_a_unit_uses_a_factor_one_unit(): void {
+        $this->shimJsonOverlaps();
+        $quotation = $this->quotation(FormStatus::SUBMITTED);
+        DB::table('quotation_items')->where('quotation_id', $quotation->id)->update(['item_unit_id' => null]);
+        $this->itemUnitId ??= $this->makeItemUnit()->id;
+        $box = Unit::create(['code' => 'BOX', 'name' => 'Box', 'conversion_factor' => 1, 'is_default' => false]);
+        ItemUnit::create(['item_id' => $this->variant->item_id, 'unit_id' => $box->id, 'conversion_factor' => 12]);
+        DB::table('item_variants')->where('id', $this->variant->id)->update(['default_unit_id' => $box->id]);
+
+        $unit = $this->actingAs($this->user)->withSession($this->bothPermissions())
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->get(route('salesOrders.create', ['ref' => "quotation/{$quotation->id}"]))
+            ->assertOk()
+            ->json('props.defaultData.items.0.unit');
+        $this->flushHeaders();
+        $this->assertEqualsWithDelta(1.0, (float) $unit['conversion_factor'], 0.0001);
+
+        // Sales Order tanpa diubah dapat diajukan.
+        $this->itemUnitId = $unit['id'];
+        $this->storeSalesOrderFrom($quotation)->assertRedirect();
+        $this->submitSalesOrder(SalesOrder::query()->firstOrFail())->assertRedirect();
+    }
+
+    public function test_the_early_status_check_reads_the_document_from_a_string_route_id(): void {
+        $this->storeSalesOrderFrom($this->quotation(FormStatus::SUBMITTED))->assertRedirect();
+        $salesOrder = SalesOrder::query()->firstOrFail();
+        $route      = new Route('PUT', 'documents/{salesOrder}', []);
+        $route->bind(Request::create("documents/{$salesOrder->id}", 'PUT'));
+        request()->setRouteResolver(fn () => $route);
+        $controller = (new ReflectionClass(SalesOrderController::class))->newInstanceWithoutConstructor();
+        (new ReflectionClass(Controller::class))->getProperty('model')->setValue($controller, SalesOrder::class);
+
+        // Draft lolos.
+        $controller->assertDocumentStatusBeforeValidation('update');
+
+        $this->setStatus('sales_orders', $salesOrder->id, FormStatus::TO_DELIVER);
+        $this->expectException(ValidationException::class);
+        $controller->assertDocumentStatusBeforeValidation('update');
+    }
+
     public function test_a_quotation_line_without_a_unit_counts_as_factor_one(): void {
         $this->shimJsonOverlaps();
         $quotation = $this->quotation(FormStatus::SUBMITTED);
@@ -235,6 +302,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $mine = SalesOrder::query()->where('referenceable_id', $quotation->id)->whereKeyNot($other->id)->firstOrFail();
 
         $this->submitSalesOrder($mine)->assertRedirect();
+        $this->assertTrue($quotation->fresh()->additional_data['order']);
         $this->assertSame('["draft"]', DB::table('sales_orders')->where('id', $other->id)->value('status'));
         // Quotation 2, sudah dipesan 2.
         $this->submitSalesOrder($other)->assertStatus(422)->assertJsonValidationErrors('items');
