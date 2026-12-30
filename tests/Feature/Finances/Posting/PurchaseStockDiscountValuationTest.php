@@ -22,6 +22,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Purchase\PurchaseSetting;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Inventory\Fifo\StockQueue;
@@ -100,6 +101,9 @@ class PurchaseStockDiscountValuationTest extends TestCase {
             'stock_queue'       => [],
         ]);
         $stock->updateDetails('increment', 'incomings', $this->po->code, 2);
+
+        // Skenario di berkas ini menerima lebih dari pesanan; toleransi kosong berarti 0.
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 999]);
     }
 
     /**
@@ -325,13 +329,13 @@ class PurchaseStockDiscountValuationTest extends TestCase {
         $this->assertEqualsWithDelta(-900.0, (float) $returnEntry->change_in_stock_value, 1e-6);
     }
 
-    public function test_receipt_return_before_billing_still_uses_the_po_rate(): void {
+    public function test_receipt_return_before_billing_posts_no_journal(): void {
         $original    = $this->approveReceipt();
         $originalRow = $original->items()->firstOrFail();
 
         $return = $this->approveReceipt(1, ['return_against_item_id' => $originalRow->id], $original);
 
-        $this->assertSame(['1300' => [0.0, 1000.0], '2100' => [1000.0, 0.0]], $this->linesOf($this->journalSignature($return), 'default'));
+        $this->assertSame([], $this->journalSignature($return), 'penerimaan asal tidak berjurnal');
         $this->assertEqualsWithDelta(1.0, (float) $this->stock()->stock_queue[0]['quantity'], 1e-9);
     }
 
@@ -360,11 +364,22 @@ class PurchaseStockDiscountValuationTest extends TestCase {
         $this->assertEqualsWithDelta(900.0, $this->retryTotal($return), 1e-6, 'sama dengan kredit persediaan posting asli, bukan 1.000');
     }
 
-    public function test_retry_total_of_a_return_before_billing_uses_the_po_rate(): void {
+    public function test_invoice_after_an_unbilled_return_values_only_the_goods_still_in_stock(): void {
+        $original = $this->approveReceipt();
+        $this->approveReceipt(1, ['return_against_item_id' => $original->items()->firstOrFail()->id], $original);
+
+        // 2 diterima, 1 diretur sebelum ditagih, lalu faktur 2 unit: hanya 1 unit yang masih di stok.
+        $invoice = $this->approveInvoice();
+
+        $this->assertSame(['1300' => [900.0, 0.0], '2100' => [0.0, 900.0]], $this->linesOf($this->journalSignature($invoice), 'stock'));
+        $this->assertEqualsWithDelta(1.0, (float) $this->stock()->stock_queue[0]['quantity'], 1e-9);
+    }
+
+    public function test_retry_total_of_a_return_before_billing_is_zero(): void {
         $original = $this->approveReceipt();
         $return   = $this->approveReceipt(1, ['return_against_item_id' => $original->items()->firstOrFail()->id], $original);
 
-        $this->assertEqualsWithDelta(1000.0, $this->retryTotal($return), 1e-6);
+        $this->assertEqualsWithDelta(0.0, $this->retryTotal($return), 1e-6);
     }
 
     public function test_retry_total_excludes_pending_sles_that_a_later_invoice_valued(): void {

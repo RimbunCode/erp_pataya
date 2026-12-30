@@ -36,6 +36,7 @@ window.route = (name, params) =>
 
 const routerPost = vi.fn();
 vi.mock("@inertiajs/react", () => ({
+  usePage: () => ({ props: {} }),
   router: {
     post: (...a) => routerPost(...a),
   },

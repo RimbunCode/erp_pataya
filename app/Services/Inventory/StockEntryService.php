@@ -10,8 +10,10 @@ use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\StockEntryItem;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -66,34 +68,17 @@ class StockEntryService implements SubmitableService {
                     'warehouse_id'    => $data['source_warehouse_id'],
                 ], [
                     'conversion_factor' => $defaultConvertionFactor,
-                    'unit_id'           => $unit?->unit_id,
+                    'item_unit_id'      => $defaultUnit?->id ?? $data['item_unit_id'],
                     'stock_queue'       => [],
                 ]);
             }
             $stockSource = $stockSourceCache[$stockKey];
-            // update queue fifo in source warehouse
-            $quantityRequest = $data['qty_needed_in_default_unit'];
-            $queue           = $stockSource->stock_queue;
-            $picked          = [];
-            foreach ($queue as $q) {
-                if ($quantityRequest <= 0) {
-                    break;
-                }
-                if ($q['quantity'] > $quantityRequest) {
-                    $picked[] = [
-                        ...$q,
-                        'quantity' => $quantityRequest,
-                    ];
-                    // sisa batch dikembalikan ke antrean
-                    $q['quantity'] -= $quantityRequest;
-                    $quantityRequest = 0;
-                } else {
-                    $quantityRequest -= $q['quantity'];
-                    $picked[] = $q;
-                }
-            }
-            $data['basic_amount'] = \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $picked));
-            $data['basic_rate']   = $data['basic_amount'] / ($data['quantity'] - $quantityRequest);
+            // Nilai draf hanya taksiran; nilai akhir dan jurnalnya dihitung ulang saat disetujui.
+            [, $picked, $shortage] = StockQueue::pick((array) $stockSource->stock_queue, (float) $data['qty_needed_in_default_unit'], (float) $stockSource->rented_quantity);
+            $pickedQuantity        = $data['qty_needed_in_default_unit'] - $shortage;
+            $data['basic_amount']  = StockQueue::value($picked);
+            // `basic_rate` per satuan dokumen: `basic_amount` = `basic_rate` x `quantity`.
+            $data['basic_rate'] = $pickedQuantity > 0 ? $data['basic_amount'] * $data['qty_needed_in_default_unit'] / ($pickedQuantity * $data['quantity']) : 0;
         } else {
             $data['basic_amount'] = $data['basic_rate'] * $data['quantity'];
         }
@@ -117,7 +102,9 @@ class StockEntryService implements SubmitableService {
     private function batchLoadDefaultUnits(array $data): array {
         $itemIds = collect($data['items'])->pluck('item.id')->filter()->unique()->values();
 
-        return ItemUnit::whereIn('item_units.item_id', $itemIds)->where('item_units.is_default', true)->get()->keyBy('item_id')->all();
+        // Baris dikirim dengan id varian, sedangkan satuan menempel pada barang induknya.
+        return ItemVariant::query()->with('defaultUom')->whereIn('id', $itemIds)->get()
+            ->mapWithKeys(fn (ItemVariant $variant): array => [$variant->id => $variant->defaultUom])->filter()->all();
     }
 
     private function preloadStockSourceCache(array $data, StockEntry $stockEntry): array {
@@ -272,7 +259,16 @@ class StockEntryService implements SubmitableService {
         }
     }
 
+    /** Transfer ke gudang yang sama ditolak juga di sini: draf lama tidak melewati aturan request lagi. */
+    private function assertDistinctWarehouses(Model $stockEntry): void {
+        if ($stockEntry->type === 'item_transfer' && $stockEntry->items()->whereColumn('source_warehouse_id', 'target_warehouse_id')->exists()) {
+            throw ValidationException::withMessages(['items' => __('inventory/stockEntry.same_warehouse')]);
+        }
+    }
+
     public function submit(Model $stockEntry): mixed {
+        $this->assertDistinctWarehouses($stockEntry);
+
         // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
         // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
         // Task 11.1, review 12 Desember 2026.
@@ -354,6 +350,7 @@ class StockEntryService implements SubmitableService {
      * transaksi menggantung. `DB::transaction` bersarang aman dengan transaksi pemanggil (savepoint).
      */
     public function onApproved(Model $stockEntry): mixed {
+        $this->assertDistinctWarehouses($stockEntry);
         // Tanggal pembukuan = tanggal dokumen (D-21, diperluas ke titik posting lain pada 12 Desember 2026, Task 11.1).
         // Periode tertutup atau tak terdefinisi menolak approve sebelum efek apa pun (hanya bila penegakan periode aktif).
         $periods     = app(FiscalPeriodService::class);
@@ -378,202 +375,129 @@ class StockEntryService implements SubmitableService {
             ->get();
 
         $totalAdditionalCost = $additionalCosts->sum('amount');
-        $totalBasicAmount    = $items->sum('basic_amount');
-        $sourceStocks        = collect();
-        $targetStocks        = collect();
+        $movesOut            = \in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption']);
+        $movesIn             = \in_array($stockEntry->type, ['item_receipt', 'item_transfer']);
 
-        if (\in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption'])) {
-            $sourceStocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
-                ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
-                ->lockForUpdate()
-                ->get()
-                ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
-        }
+        // Satu objek per baris stok untuk gudang asal dan tujuan: dua objek untuk baris yang sama saling menimpa saat disimpan.
+        $warehouseIds = $items->pluck('source_warehouse_id')->merge($items->pluck('target_warehouse_id'))->filter()->unique();
+        $stocks       = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
+            ->whereIn('warehouse_id', $warehouseIds)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
 
-        if (\in_array($stockEntry->type, ['item_receipt', 'item_transfer'])) {
-            $targetStocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
-                ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
-                ->lockForUpdate()
-                ->get()
-                ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
-        }
-
-        $missingSourceStocks = [];
-        if (\in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption'])) {
-            foreach ($items as $item) {
-                $sourceStockKey = $this->getStockKey($item->item_id, $item->source_warehouse_id);
-                if ($sourceStocks->has($sourceStockKey) || isset($missingSourceStocks[$sourceStockKey])) {
-                    continue;
-                }
-
-                $defaultUom                           = $item->item->defaultUom;
-                $missingSourceStocks[$sourceStockKey] = [
-                    'item_variant_id'   => $item->item_id,
-                    'warehouse_id'      => $item->source_warehouse_id,
+        $stockFor = function (StockEntryItem $item, string $warehouseId) use ($stocks): Stock {
+            $key = $this->getStockKey($item->item_id, $warehouseId);
+            if (! $stocks->has($key)) {
+                $defaultUom = $item->item->defaultUom;
+                $stocks->put($key, Stock::lockForUpdate()->firstOrCreate([
+                    'item_variant_id' => $item->item_id,
+                    'warehouse_id'    => $warehouseId,
+                ], [
                     'conversion_factor' => $defaultUom->conversion_factor,
                     'item_unit_id'      => $defaultUom->id,
                     'stock_queue'       => [],
-                ];
+                ]));
             }
 
-            foreach ($missingSourceStocks as $sourceStockKey => $missingSourceStock) {
-                $stockSource = Stock::lockForUpdate()->firstOrCreate([
-                    'item_variant_id' => $missingSourceStock['item_variant_id'],
-                    'warehouse_id'    => $missingSourceStock['warehouse_id'],
-                ], [
-                    'conversion_factor' => $missingSourceStock['conversion_factor'],
-                    'item_unit_id'      => $missingSourceStock['item_unit_id'],
-                    'stock_queue'       => $missingSourceStock['stock_queue'],
-                ]);
-                $sourceStocks->put($sourceStockKey, $stockSource);
-            }
-        }
+            return $stocks->get($key);
+        };
 
-        $missingTargetStocks = [];
-        if (\in_array($stockEntry->type, ['item_receipt', 'item_transfer'])) {
-            foreach ($items as $item) {
-                $targetStockKey = $this->getStockKey($item->item_id, $item->target_warehouse_id);
-                if ($targetStocks->has($targetStockKey) || isset($missingTargetStocks[$targetStockKey])) {
-                    continue;
-                }
-
-                $defaultUom                           = $item->item->defaultUom;
-                $missingTargetStocks[$targetStockKey] = [
-                    'item_variant_id'   => $item->item_id,
-                    'warehouse_id'      => $item->target_warehouse_id,
-                    'conversion_factor' => $defaultUom->conversion_factor,
-                    'item_unit_id'      => $defaultUom->id,
-                    'stock_queue'       => [],
-                ];
-            }
-
-            foreach ($missingTargetStocks as $targetStockKey => $missingTargetStock) {
-                $stockTarget = Stock::lockForUpdate()->firstOrCreate([
-                    'item_variant_id' => $missingTargetStock['item_variant_id'],
-                    'warehouse_id'    => $missingTargetStock['warehouse_id'],
-                ], [
-                    'conversion_factor' => $missingTargetStock['conversion_factor'],
-                    'item_unit_id'      => $missingTargetStock['item_unit_id'],
-                    'stock_queue'       => $missingTargetStock['stock_queue'],
-                ]);
-                $targetStocks->put($targetStockKey, $stockTarget);
-            }
-        }
-
-        foreach ($items as $item) {
-            unset($picked);
+        // Semua barang keluar dulu: nilai jurnal dan alokasi biaya tambahan memakai layer yang benar-benar diambil saat ini,
+        // bukan taksiran waktu draf.
+        $pickedValues = [];
+        foreach ($movesOut ? $items : [] as $item) {
             $defaultUom              = $item->item->defaultUom;
             $defaultConvertionFactor = $defaultUom->conversion_factor;
             $qtyNeeded               = $item->quantity * ($item->conversion_factor / $defaultConvertionFactor);
+            $stockSource             = $stockFor($item, $item->source_warehouse_id);
+            // Pengambilan FIFO boleh melintasi beberapa layer; unit yang disewakan dilewati.
+            [$remainingQueue, $picked, $shortage] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
+            // Antrean yang kurang membuat stok keluar tanpa nilai; ditolak, transaksi approve dibatalkan seluruhnya.
+            if ($shortage > 0.000001) {
+                throw ValidationException::withMessages(['items' => __('inventory/stockEntry.fifo_shortage', [
+                    'item'     => $item->item->item_name ?? $item->item_id,
+                    'quantity' => round($shortage, 4),
+                    'unit'     => $defaultUom->unit?->name ?? '',
+                ])]);
+            }
+            app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
 
-            if (\in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption'])) {
-                // get stock from source warehouse
-                $sourceStockKey = $this->getStockKey($item->item_id, $item->source_warehouse_id);
-                $stockSource    = $sourceStocks->get($sourceStockKey);
-                if (! $stockSource) {
-                    continue;
-                }
+            // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
+            // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
+            $reservedByEntry = $item->quantity * $item->conversion_factor / $stockSource->conversion_factor;
 
-                // update queue fifo in source warehouse
+            $stockSource->update([
+                'quantity'          => $stockSource->quantity - $qtyNeeded,
+                'reserved_quantity' => max(0, $stockSource->reserved_quantity - $reservedByEntry),
+                'stock_queue'       => $remainingQueue,
+            ]);
 
-                // Pengambilan FIFO boleh melintasi beberapa layer; unit yang disewakan dilewati.
-                [$remainingQueue, $picked, $shortage] = StockQueue::pick((array) $stockSource->stock_queue, (float) $qtyNeeded, (float) $stockSource->rented_quantity);
-                // Antrean yang kurang membuat stok keluar tanpa nilai; ditolak, transaksi approve dibatalkan seluruhnya.
-                if ($shortage > 0.000001) {
-                    throw ValidationException::withMessages(['items' => __('inventory/stockEntry.fifo_shortage', [
-                        'item'     => $item->item->item_name ?? $item->item_id,
-                        'quantity' => round($shortage, 4),
-                        'unit'     => $defaultUom->unit?->name ?? '',
-                    ])]);
-                }
-                app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
+            $stockSource->refresh();
+            StockLedgerEntry::create([
+                'item_id'                    => $item->item_id,
+                'warehouse_id'               => $item->source_warehouse_id,
+                'item_unit_id'               => $defaultUom->id,
+                'conversion_factor'          => $defaultConvertionFactor,
+                'quantity_change'            => -$qtyNeeded,
+                'quantity_after_transaction' => $stockSource->actual_quantity,
+                'valuation_rate'             => $stockSource->valuation_rate,
+                'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stockSource->stock_queue)),
+                'change_in_stock_value'      => -\array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $picked)),
+                'stock_queue'                => $stockSource->stock_queue,
+                'referenceable_type'         => StockEntry::class,
+                'referenceable_id'           => $stockEntry->id,
+                'transaction_date'           => $stockEntry->date ?? now(),
+            ]);
 
-                // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
-                // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
-                $reservedByEntry = $item->quantity * $item->conversion_factor / $stockSource->conversion_factor;
+            $pickedValues[$item->id] = StockQueue::value($picked);
+            $item->update(['basic_rate' => $pickedValues[$item->id] / $item->quantity]);
+            $item->refresh();
+        }
 
-                $stockSource->update([
-                    'quantity'          => $stockSource->quantity - $qtyNeeded,
-                    'reserved_quantity' => max(0, $stockSource->reserved_quantity - $reservedByEntry),
-                    'stock_queue'       => $remainingQueue,
-                ]);
+        $totalBasicAmount = $items->sum('basic_amount');
 
-                $stockSource->refresh();
-                StockLedgerEntry::create([
-                    'item_id'                    => $item->item_id,
-                    'warehouse_id'               => $item->source_warehouse_id,
-                    'item_unit_id'               => $defaultUom->id,
-                    'conversion_factor'          => $defaultConvertionFactor,
-                    'quantity_change'            => -$qtyNeeded,
-                    'quantity_after_transaction' => $stockSource->actual_quantity,
-                    'valuation_rate'             => $stockSource->valuation_rate,
-                    'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stockSource->stock_queue)),
-                    'change_in_stock_value'      => -\array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $picked)),
-                    'stock_queue'                => $stockSource->stock_queue,
-                    'referenceable_type'         => StockEntry::class,
-                    'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => $stockEntry->date ?? now(),
-                ]);
+        foreach ($items as $item) {
+            $defaultUom              = $item->item->defaultUom;
+            $defaultConvertionFactor = $defaultUom->conversion_factor;
+            $qtyNeeded               = $item->quantity * ($item->conversion_factor / $defaultConvertionFactor);
+            $basicAmount             = $movesOut ? $pickedValues[$item->id] : $item->basic_amount;
+            $additionalCost          = $totalBasicAmount != 0
+                ? ($basicAmount / $totalBasicAmount) * $totalAdditionalCost
+                : 0;
+            $valuationRate = ($additionalCost + $basicAmount) / $qtyNeeded;
+            $item->update(['additional_cost' => $additionalCost, 'valuation_rate' => $valuationRate]);
+            if (! $movesIn) {
+                continue;
             }
 
-            if (\in_array($stockEntry->type, ['item_receipt', 'item_transfer'])) {
-                // get stock from target warehouse
-                $targetStockKey = $this->getStockKey($item->item_id, $item->target_warehouse_id);
-                $stockTarget    = $targetStocks->get($targetStockKey);
-                if (! $stockTarget) {
-                    continue;
-                }
+            $stockTarget = $stockFor($item, $item->target_warehouse_id);
+            $queue       = (array) $stockTarget->stock_queue;
+            $queue[]     = [
+                'rate'     => $valuationRate,
+                'quantity' => $qtyNeeded,
+            ];
 
-                // update queue fifo in target warehouse
-                $queue = $stockTarget->stock_queue;
-                if (isset($picked)) {
-                    // update if item transfer from source warehouse
-                    $basicAmount    = \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $picked));
-                    $basicRate      = $basicAmount / $qtyNeeded;
-                    $additionalCost = $totalBasicAmount != 0
-                        ? ($basicAmount / $totalBasicAmount) * $totalAdditionalCost
-                        : 0;
-
-                    $valuation_rate = $additionalCost / $qtyNeeded + $basicRate;
-
-                    $queue[] = [
-                        'rate'     => $valuation_rate,
-                        'quantity' => $qtyNeeded,
-                    ];
-                } else {
-                    // update if item receipt
-                    $basicAmount    = $item->basic_amount;
-                    $additionalCost = $totalBasicAmount != 0
-                        ? ($basicAmount / $totalBasicAmount) * $totalAdditionalCost
-                        : 0;
-                    $valuation_rate = ($additionalCost + $basicAmount) / $qtyNeeded;
-                    $queue[]        = [
-                        'rate'     => $valuation_rate,
-                        'quantity' => $qtyNeeded,
-                    ];
-                }
-
-                $stockTarget->update([
-                    'quantity'    => $stockTarget->quantity + $qtyNeeded,
-                    'stock_queue' => $queue,
-                ]);
-                $stockTarget->refresh();
-                StockLedgerEntry::create([
-                    'item_id'                    => $item->item_id,
-                    'warehouse_id'               => $item->target_warehouse_id,
-                    'item_unit_id'               => $defaultUom->id,
-                    'conversion_factor'          => $defaultConvertionFactor,
-                    'quantity_change'            => $qtyNeeded,
-                    'quantity_after_transaction' => $stockTarget->actual_quantity,
-                    'valuation_rate'             => $stockTarget->valuation_rate,
-                    'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stockTarget->stock_queue)),
-                    'change_in_stock_value'      => $basicAmount + $additionalCost,
-                    'stock_queue'                => $stockTarget->stock_queue,
-                    'referenceable_type'         => StockEntry::class,
-                    'referenceable_id'           => $stockEntry->id,
-                    'transaction_date'           => $stockEntry->date ?? now(),
-                ]);
-            }
+            $stockTarget->update([
+                'quantity'    => $stockTarget->quantity + $qtyNeeded,
+                'stock_queue' => $queue,
+            ]);
+            $stockTarget->refresh();
+            StockLedgerEntry::create([
+                'item_id'                    => $item->item_id,
+                'warehouse_id'               => $item->target_warehouse_id,
+                'item_unit_id'               => $defaultUom->id,
+                'conversion_factor'          => $defaultConvertionFactor,
+                'quantity_change'            => $qtyNeeded,
+                'quantity_after_transaction' => $stockTarget->actual_quantity,
+                'valuation_rate'             => $stockTarget->valuation_rate,
+                'balance_stock_value'        => \array_sum(array_map(fn ($q) => $q['rate'] * $q['quantity'], $stockTarget->stock_queue)),
+                'change_in_stock_value'      => $basicAmount + $additionalCost,
+                'stock_queue'                => $stockTarget->stock_queue,
+                'referenceable_type'         => StockEntry::class,
+                'referenceable_id'           => $stockEntry->id,
+                'transaction_date'           => $stockEntry->date ?? now(),
+            ]);
         }
 
         // Gateway Posting Engine (Finance Fase 2, Task 8.3; closure legacy dihapus Task 14.1).

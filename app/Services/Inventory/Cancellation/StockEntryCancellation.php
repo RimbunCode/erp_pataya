@@ -5,6 +5,7 @@ namespace App\Services\Inventory\Cancellation;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Validation\ValidationException;
@@ -71,11 +72,18 @@ final class StockEntryCancellation {
             });
         }
 
+        $prices      = app(PriceCorrections::class);
+        $corrections = [];
         foreach ($taken->reverse() as [$stock, $quantity, $layers]) {
             if (! $stock) {
                 continue;
             }
             $load($stock);
+            // Transfer bukan barang keluar: porsinya tidak pernah masuk koreksi HPP.
+            if ($stockEntry->type !== 'item_transfer') {
+                [$layers, $repriced] = $prices->repriceIssued($layers, $stock->warehouse_id, (string) $rows->first()->id);
+                $corrections         = [...$corrections, ...$repriced];
+            }
             $state[$stock->id]['queue'] = StockQueue::restore($state[$stock->id]['queue'], $layers, (float) $stock->rented_quantity);
             $state[$stock->id]['quantity'] += $quantity;
         }
@@ -94,6 +102,7 @@ final class StockEntryCancellation {
             $stock->update(['quantity' => max(0.0, $quantity), 'stock_queue' => array_values($queue)]);
         }
 
+        $prices->reverseIssued($corrections, (string) $stockEntry->getKey());
         $this->applications->markReversed($stockEntry);
     }
 

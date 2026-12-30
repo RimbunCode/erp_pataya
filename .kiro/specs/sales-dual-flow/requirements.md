@@ -21,7 +21,7 @@ Over/under deliver/bill diizinkan tanpa error.
 - **DeliveryNote SLE `is_valuated = true`** sejak dibuat — tidak ada fase pending seperti Purchase, karena valuasi cost sudah final di titik delivery.
 - Karena itu **tidak ada** `allocated_qty` di SalesInvoiceItem dan **tidak ada** mekanisme split/valuasi SLE dari sisi Invoice.
 
-Fitur baru yang ditambahkan murni layer administratif dual-flow: tracking qty deliver/bill, status array dua dimensi, `syncItems()` (rekonsiliasi + split item), dan tombol Mark Done.
+Fitur baru yang ditambahkan murni layer administratif dual-flow: tracking qty deliver/bill, status array dua dimensi, `syncItems()` (sinkron pajak dan gudang, tanpa memecah baris), dan tombol Mark Done.
 
 ## 2. Functional Requirements
 
@@ -64,15 +64,15 @@ SalesOrder mendukung dua urutan dokumen secara berdampingan:
 ### FR3: Tracking Quantity
 
 SalesOrderItem memiliki field yang diupdate otomatis (sudah ada di tabel):
-- `delivered_quantity` → ditambah saat setiap DeliveryNote approve
-- `billed_quantity` → ditambah saat setiap SalesInvoice approve
+- `delivered_quantity` → ditambah saat setiap DeliveryNote approve, dalam satuan baris SO (29 Desember 2026)
+- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026)
 - `undelivered_quantity` = quantity - delivered_quantity (computed)
 - `unbilled_quantity` = quantity - billed_quantity (computed)
 
 Field computed BOLEH negatif (over-deliver/over-bill diizinkan).
 Penambahan kumulatif — jika delivery=55 di SO qty=50, delivered=55.
 
-**Field baru:** `parent_item_id` (nullable ULID FK self-referencing) di `sales_order_items` — untuk audit trail parent-child setelah sync split.
+**Field baru:** `parent_item_id` (nullable ULID FK self-referencing) di `sales_order_items` — tidak lagi diisi sejak 30 Desember 2026 (sinkron tidak memecah baris).
 
 ### FR4: Over/Under Deliver & Bill
 
@@ -82,33 +82,25 @@ Over/under deliver/bill diizinkan tanpa error — hanya indikator visual.
 - Over-bill (invoice=60, SO=50): status `OVER_BILLED`, tidak ada error
 - Under (delivery=30, invoice=30): valid
 
-### FR5: Sync Items dengan Split
+### FR5: Sync Items
 
-Tombol **Sync Items** di halaman Show SO. Fungsi:
+Tombol **Sync Items** di halaman Show SO. Sinkron **tidak memecah baris** dan tidak mengubah qty atau harga pesanan (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim):
 
-1. Kumpulkan semua SalesInvoiceItems & DeliveryNoteItems terkait (via ModelConnection)
-2. **Grouping per** `[rate, tax_id, tax_rate, source_warehouse_id]`
-3. Jika hanya 1 group:
-   - Update SO item dengan rate/tax/warehouse dari group
-4. Jika >1 group (perbedaan source):
-   - **Soft-delete** SO item lama
-   - **Create N item baru** sesuai group:
-     - qty = total dari source items di group itu
-     - rate/tax/warehouse = dari group
-     - `delivered_quantity`, `billed_quantity` = sum dari `source_delivery_item_ids` / `source_invoice_item_ids` di group tersebut
-     - **`parent_item_id`** = id SO item lama (untuk audit trail)
-5. **InvoiceItems & DeliveryItems TIDAK diubah** — FK `sales_order_item_id` / referenceable tetap reference ke SO item lama (asli)
-6. Hitung ulang total amount SO
+1. Yang dibaca hanya faktur dan pengiriman yang berlaku (lihat "Perbaikan temuan QA e2e")
+2. Baris SO, `delivered_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
+3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan). Harga faktur hanya diisi bagi pengguna yang berizin baca Sales Invoice (bila izinnya hanya milik sendiri, hanya faktur buatannya) dan hanya dari faktur yang lolos aturan cabang daftar faktur; selain itu kolomnya menampilkan `-`, sama seperti bila tidak ada selisih
+4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`source_warehouse_id`) mengikuti pengiriman bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `reservations` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru. Pemindahan ini **tetap dilakukan walau stok bebas gudang tujuan tidak cukup** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk). Ini sengaja berbeda dari pengajuan SO, yang menolak bila stok siap kurang: sinkron tidak memeriksa kecukupan stok, sehingga reservasi di gudang tujuan boleh melebihi stoknya
+5. Total SO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
-**Tujuan `parent_item_id`:** User dapat melihat history — SO item asli (soft-deleted) dan item-item hasil pecahan setelah sync, beserta hubungan parent-child di antara keduanya.
+**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", items: [...]}`
 
-**AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", splits: [...]}`
+Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 ### FR6: Mark Done
 
 Tombol **Mark Done** di halaman Show SO. Fungsi:
 
-1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity`
+1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001)
 2. Jika ada mismatch → **ValidationException** (`mismatches`) daftar item yang tidak match:
    ```
    {item_name, delivered_qty, billed_qty}
@@ -165,8 +157,8 @@ Status untuk SalesOrder (disimpan sebagai array JSON via Submitable):
 | AC4 | ALUR-2 (SI→DN): billed_quantity lalu delivered_quantity terupdate; status dua dimensi |
 | AC5 | >1 DeliveryNote per SO item: delivered_quantity akumulasi |
 | AC6 | >1 SalesInvoice per SO item: billed_quantity akumulasi |
-| AC7 | Sync: item SO dipecah sesuai group [rate, tax, warehouse] |
-| AC8 | Sync: SO item baru menyimpan `parent_item_id` ke item lama; FK di InvoiceItems/DeliveryItems TIDAK berubah |
+| AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
+| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); reservasi sisa qty pindah ke gudang baru tanpa cek stok bebas; FK dokumen turunan tidak berubah |
 | AC9 | Mark Done: validasi gagal (delivered≠billed) → ValidationException dengan mismatches |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
 | AC11 | Over-deliver: status OVER_DELIVERED, tidak ada error |
@@ -198,3 +190,15 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 |---|---|---|---|---|
 | 32 | Urutan baris barang hasil geser disimpan. Berlaku untuk semua dokumen yang memakai tabel barang, termasuk pembelian. | Geser jalan di layar tetapi urutannya hilang | V-04 | Selesai 26 Desember 2026. Kolom `position` diisi server pada Sales Order, Internal Order, Quotation, Sales Invoice, Delivery Note, Purchase Request, Purchase Order, Purchase Receipt, Purchase Invoice, Stock Entry, Work Order, dan suku cadang servis aset. |
 | - | Sales Order sewa boleh ditagih berkali-kali per periode: `billed_quantity` tidak membatasi faktur sewa (lihat `asset-rental-migration` Requirement 4.3 dan 4.4). | Satu baris sewa ditagih per periode, bukan per kuantitas | laporan no. 24 | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 29 Desember 2026
+
+Kodenya sudah diubah. Data lama tidak dimigrasikan.
+
+- SAL-2: `delivered_quantity` baris Sales Order dan Internal Order disimpan dalam satuan baris pesanan. Kuantitas Delivery Note dikonversi (qty x faktor baris DN / faktor baris pesanan) saat approve, batal, retur, cek toleransi, dan sinkron SO. Stok dan reservasi tetap satuan stok.
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Baru sebagian diterapkan**: sinkron SO dan Mark Done sudah mengonversi satuan faktur ke satuan baris SO. Approve Sales Invoice, cek toleransi tagihan, dan retur belum, karena `SalesInvoiceService` dikerjakan terpisah.
+
+Sinkron baris dan Mark Done SO (29 Desember 2026, temuan teknis): hanya faktur dan pengiriman yang sudah disetujui yang dihitung, dikurangi retur yang disetujui; Rincian di spek `purchase-dual-flow` butir 11. Sinkron tidak memecah baris (keputusan pemilik produk 30 Desember 2026, FR5).

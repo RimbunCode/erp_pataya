@@ -15,6 +15,7 @@ use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -234,12 +235,15 @@ class PurchaseRequestService implements SubmitableService {
             ->unique();
 
         foreach ($prItemIds as $prItemId) {
+            $prItem           = PurchaseRequestItem::whereKey($prItemId)->first(['quantity', 'conversion_factor']);
             $receivedQuantity = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
                 ->where('referenceable_id', $prItemId)
-                ->sum('received_quantity');
+                ->get(['received_quantity', 'conversion_factor'])
+                ->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity * (float) ($item->conversion_factor ?: 1))
+                / (float) ($prItem?->conversion_factor ?: 1);
 
             PurchaseRequestItem::where('id', $prItemId)->update([
-                'received_quantity' => $receivedQuantity,
+                'received_quantity' => DerivedQuantity::normalize((float) $receivedQuantity, $prItem === null ? null : (float) $prItem->quantity),
             ]);
         }
     }

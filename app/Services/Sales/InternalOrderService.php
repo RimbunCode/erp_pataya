@@ -176,13 +176,14 @@ class InternalOrderService implements SubmitableService {
             ->select(['undelivered_quantity', 'quantity'])->get();
         $countUndeliveredItems = $undeliveredItems->sum('undelivered_quantity');
         $sumQuantity           = $undeliveredItems->sum('quantity');
-        if ($countUndeliveredItems == $sumQuantity) {
+        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis nol atau sama dengan kuantitas pesanan.
+        if (abs($countUndeliveredItems - $sumQuantity) < 0.0001) {
             $status = Utils::replaceStatus(
                 $internalOrder->status,
                 [FormStatus::DELIVERED, FormStatus::PARTIALLY_DELIVERED],
                 FormStatus::TO_DELIVER,
             );
-        } elseif ($countUndeliveredItems > 0) {
+        } elseif ($countUndeliveredItems >= 0.0001) {
             $status = Utils::replaceStatus(
                 $internalOrder->status,
                 FormStatus::TO_DELIVER,

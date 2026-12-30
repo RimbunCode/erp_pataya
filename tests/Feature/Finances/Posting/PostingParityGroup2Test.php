@@ -383,14 +383,15 @@ class PostingParityGroup2Test extends TestCase {
             $this->assertSignaturesIdentical($case, $signatures[$case]);
         }
         // `balance_amount` (F-09): cermin diperbarui `AccountBalanceProjector` dari jurnal hasil engine (Task 10.1).
-        $this->assertEqualsWithDelta(10_000 + 300 - 4_000 + 120, $deltas['on']['1300'], 0.01);
-        $this->assertEqualsWithDelta(-10_000 + 4_000, $deltas['on']['5900'], 0.01);
+        // Pengeluaran dinilai dari layer FIFO saat disetujui: (10.000 + 300) / 5 x 2 = 4.120, bukan `basic_rate` draf.
+        $this->assertEqualsWithDelta(10_000 + 300 - 4_120 + 120, $deltas['on']['1300'], 0.01);
+        $this->assertEqualsWithDelta(-10_000 + 4_120, $deltas['on']['5900'], 0.01);
         $this->assertEqualsWithDelta(-300 - 120, $deltas['on']['5800'], 0.01);
 
         $this->assertSame(['additional_cost', 'default'], array_keys($signatures['receipt']['on']));
         $this->assertEquals([['1300', 300.0, 0.0], ['5800', 0.0, 300.0]], $signatures['receipt']['on']['additional_cost']['lines']);
         $this->assertSame(['additional_cost'], array_keys($signatures['transfer']['on']), 'Transfer: hanya jurnal biaya tambahan (T-5/T-6).');
-        $this->assertEquals([['5900', 4000.0, 0.0], ['1300', 0.0, 4000.0]], $signatures['issue']['on']['default']['lines']);
+        $this->assertEquals([['5900', 4120.0, 0.0], ['1300', 0.0, 4120.0]], $signatures['issue']['on']['default']['lines']);
     }
 
     /**

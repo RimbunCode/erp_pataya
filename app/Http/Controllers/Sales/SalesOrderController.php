@@ -201,6 +201,7 @@ class SalesOrderController extends Controller {
 
         return Inertia::render('Sales/SalesOrders/Show', [
             'hasUnbilledRentalPeriod' => fn () => app(RentalDurationService::class)->hasUnbilledPeriod($salesOrder),
+            'invoicePrices'           => fn () => $this->service->invoicePriceDifferences($salesOrder),
             'taxRuleVersions'         => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesOrder'              => function () use ($salesOrder) {
                 $salesOrder->loadRelations();

@@ -10,6 +10,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Inventory\Fifo\StockQueue;
@@ -54,8 +55,8 @@ final class PurchaseReceiptCancellation {
     /**
      * Ada Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur; termasuk yang masih menunggu persetujuan) yang
      * menyentuh PO Item atau baris receipt dokumen ini, atau, untuk baris receipt berdiri sendiri, invoice item bebas pada PO
-     * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Penilaian di queue tidak dibalik saat faktur
-     * dibatalkan, sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
+     * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Pembatalan faktur mengembalikan penilaian queue
+     * (`PurchaseInvoiceService::revertStockValuation`), sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
      * persetujuan faktur yang bersamaan menunggu (atau sudah terlihat) sebelum pembatalan berjalan.
      */
     public function hasActiveInvoice(PurchaseReceipt $receipt): bool {
@@ -141,6 +142,18 @@ final class PurchaseReceiptCancellation {
         $items         = $receipt->items()->with('item.defaultUom')->reorder('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
+
+        // Urutan kunci sama dengan persetujuan dan faktur: baris PO (urut id) sebelum stok.
+        PurchaseOrderItem::query()
+            ->whereIn('id', $items->flatMap(static fn (PurchaseReceiptItem $row): array => [
+                $row->purchase_order_item_id,
+                $row->replaces_purchase_order_item_id,
+                $row->returnAgainstItem?->purchase_order_item_id,
+                $row->returnAgainstItem?->replaces_purchase_order_item_id,
+            ])->filter()->unique()->values())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
 
         if (! $isReturn) {
             // Kunci stok dulu, baru periksa faktur: persetujuan faktur menilai queue di bawah kunci stok yang sama.
@@ -231,8 +244,9 @@ final class PurchaseReceiptCancellation {
             $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1);
 
             if ($item->purchase_order_item_id) {
-                $poItem = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
-                $poItem?->update(['received_quantity' => max(0.0, round((float) $poItem->received_quantity - $quantity, 6))]);
+                $poItem        = PurchaseOrderItem::query()->whereKey($item->purchase_order_item_id)->lockForUpdate()->first();
+                $orderQuantity = $quantity * (float) (($stock ?? $item->item?->defaultUom)?->conversion_factor ?: 1) / (float) ($poItem?->conversion_factor ?: 1);
+                $poItem?->update(['received_quantity' => DerivedQuantity::normalize($poItem->received_quantity - $orderQuantity, (float) $poItem->quantity)]);
                 if ($restoreIncomings && $poItem && $stock) {
                     // Persis yang dilepas saat approve (null = dokumen lama), dibatasi sisa pesanan sesudah pembatalan.
                     $released = $item->incoming_released === null ? $quantity : (float) $item->incoming_released;
@@ -246,7 +260,7 @@ final class PurchaseReceiptCancellation {
                 $replaced = PurchaseOrderItem::query()->whereKey($item->replaces_purchase_order_item_id)->lockForUpdate()->first();
                 $back     = (float) $item->replaced_quantity;
                 if ($replaced && $back > 0) {
-                    $replaced->update(['received_quantity' => max(0.0, round((float) $replaced->received_quantity - $back, 6))]);
+                    $replaced->update(['received_quantity' => DerivedQuantity::normalize((float) $replaced->received_quantity - $back, (float) $replaced->quantity)]);
                     if ($restoreIncomings) {
                         $this->restoreIncoming($replaced, $item->incoming_released === null ? null : (float) $item->incoming_released, $purchaseOrder, null, $back);
                     }
@@ -260,8 +274,6 @@ final class PurchaseReceiptCancellation {
      * satuan PO Item), dibatasi sisa pesanan (kuantitas dikurangi diterima) sesudah pembatalan.
      */
     private function restoreIncoming(PurchaseOrderItem $poItem, ?float $released, PurchaseOrder $purchaseOrder, ?Stock $stock = null, float $orderQuantity = 0.0): void {
-        // Baris normal menyimpan `received_quantity` dalam satuan stok; baris pengganti dalam satuan PO Item.
-        $receivedInStockUnits = $stock !== null;
         $stock ??= Stock::query()
             ->where('item_variant_id', $poItem->item_id)
             ->where('warehouse_id', $poItem->target_warehouse_id)
@@ -273,10 +285,8 @@ final class PurchaseReceiptCancellation {
 
         $factor = (float) ($poItem->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
         $released ??= $orderQuantity * $factor;
-        $remaining = $receivedInStockUnits
-            ? max(0.0, (float) $poItem->quantity * $factor - (float) $poItem->received_quantity)
-            : max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
-        $restore = min($released, $remaining);
+        $remaining = max(0.0, (float) $poItem->quantity - (float) $poItem->received_quantity) * $factor;
+        $restore   = min($released, $remaining);
         if ($restore > 0) {
             $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $restore);
         }
@@ -323,20 +333,20 @@ final class PurchaseReceiptCancellation {
         foreach ($applications as $application) {
             if ($application->origin_item_id !== null && (float) $application->origin_quantity > 0) {
                 $origin = PurchaseReceiptItem::query()->whereKey($application->origin_item_id)->lockForUpdate()->first();
-                $origin?->update(['returned_quantity' => max(0.0, round((float) $origin->returned_quantity - (float) $application->origin_quantity, 6))]);
+                $origin?->update(['returned_quantity' => DerivedQuantity::normalize((float) $origin->returned_quantity - (float) $application->origin_quantity, (float) $origin->quantity)]);
             }
 
             $poItemId = $application->effects['po_item_id'] ?? null;
             if ($poItemId !== null && (float) $application->source_quantity > 0) {
                 $poItem = PurchaseOrderItem::query()->whereKey($poItemId)->lockForUpdate()->first();
-                $poItem?->update(['received_quantity' => round((float) $poItem->received_quantity + (float) $application->source_quantity, 6)]);
+                $poItem?->update(['received_quantity' => DerivedQuantity::normalize((float) $poItem->received_quantity + (float) $application->source_quantity, (float) $poItem->quantity)]);
             }
 
             $substitution = $application->effects['substitution'] ?? null;
             if (\is_array($substitution) && isset($substitution['item_id'])) {
                 $replaced = PurchaseOrderItem::query()->whereKey($substitution['item_id'])->lockForUpdate()->first();
                 if ($replaced) {
-                    $replaced->update(['received_quantity' => round((float) $replaced->received_quantity + (float) ($substitution['received_applied'] ?? 0), 6)]);
+                    $replaced->update(['received_quantity' => DerivedQuantity::normalize((float) $replaced->received_quantity + (float) ($substitution['received_applied'] ?? 0), (float) $replaced->quantity)]);
                     if ($restoreIncomings) {
                         $this->adjustIncoming($replaced, (float) ($substitution['quantity'] ?? 0), 'decrement', $purchaseOrder);
                     }

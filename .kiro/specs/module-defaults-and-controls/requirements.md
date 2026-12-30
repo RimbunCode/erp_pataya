@@ -40,7 +40,7 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 3. THE `sales_settings` SHALL menambah: `default_source_warehouse_id` (FK `warehouses`, `nullOnDelete`), `default_payment_term_template_id`, `over_delivery_tolerance_percent` dan `over_billing_tolerance_percent` (nullable decimal(5,2), default `null`); `default_tax_id` sudah ada dari spec fondasi.
 4. THE `inventory_settings` SHALL memuat `default_warehouse_id` (FK `warehouses`, `nullOnDelete`) sebagai cadangan gudang umum.
 5. THE `rules()` tiap model SHALL menolak persentase di luar 0–100 dan referensi ke baris yang tidak ada atau berstatus nonaktif/terhapus.
-6. THE nilai awal SHALL netral; toleransi null tidak membatasi transaksi.
+6. THE nilai awal SHALL netral; toleransi null tidak membatasi transaksi, kecuali `over_receipt_tolerance_percent`: null berarti 0 (keputusan pemilik produk 29 Desember 2026).
 
 ### Requirement 2: Pajak default
 
@@ -110,7 +110,7 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 
 #### Acceptance Criteria
 
-1. THE `over_receipt_tolerance_percent` SHALL mengizinkan kuantitas Purchase Receipt per baris sampai `sisa × (1 + persen/100)`; `over_delivery_tolerance_percent` serupa untuk Delivery Note, berlaku untuk baris yang bersumber dari Sales Order maupun Internal Order (berdasarkan `referenceable` item sumber; PRD D-S14). Batas keras kuantitas consumed item pada baris servis/part Internal Order tetap berjalan terpisah dan tidak dilonggarkan toleransi. Kuantitas diperbandingkan dalam satu satuan (satuan stok) dan baris pengganti (`replaced_quantity`) dijumlahkan dengan kuantitas biasa per item PO dalam satu batas.
+1. THE `over_receipt_tolerance_percent` SHALL mengizinkan kuantitas Purchase Receipt per baris sampai `sisa × (1 + persen/100)`; `over_delivery_tolerance_percent` serupa untuk Delivery Note, berlaku untuk baris yang bersumber dari Sales Order maupun Internal Order (berdasarkan `referenceable` item sumber; PRD D-S14). Batas keras kuantitas consumed item pada baris servis/part Internal Order tetap berjalan terpisah dan tidak dilonggarkan toleransi. Kuantitas diperbandingkan dalam satu satuan, yaitu satuan baris sumber (PO, SO, atau IO; diubah 29 Desember 2026, sebelumnya satuan stok), dan baris pengganti (`replaced_quantity`) dijumlahkan dengan kuantitas biasa per item PO dalam satu batas. `over_receipt_tolerance_percent` kosong berarti 0: tidak boleh menerima lebih dari sisa pesanan, sama dengan pengiriman (diubah 29 Desember 2026, disetujui pemilik produk; sebelumnya tanpa batas).
 2. THE `over_billing_tolerance_percent` SHALL mengizinkan nilai/kuantitas tagihan Purchase/Sales Invoice sampai `dokumen sumber × (1 + persen/100)`. Nilai tagihan memakai basis neto (`basic_amount − discount_amount`) yang sama saat simpan dan approve, dan nilai yang sudah ditagih dihitung dari invoice approved (retur dikurangkan) pada baris sumber yang sama. Perbandingan dilakukan dalam mata uang dokumen bila mata uang sumber dan invoice sama; bila berbeda, dikonversi ke mata uang dasar (PRD D-S12). Selisih kurs bukan bagian spec ini. Pengecualian (26 Desember 2026, disetujui pemilik produk): pada Sales Order sewa, batas kuantitas berlaku per faktur dan batas nilai tidak diterapkan; periode dijaga `asset-rental-migration` Requirement 4.4.
 3. THE nilai `0` SHALL menegakkan batas ketat tanpa kelebihan; nilai null/undefined SHALL tidak membatasi transaksi.
 4. THE validasi SHALL dilakukan server-side saat simpan dan diulang di bawah lock saat approve, mengikuti pola validasi sisa yang ada (mis. `ReturnAgainstItemRules`, validasi `received_quantity`).
@@ -135,7 +135,7 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 
 #### Acceptance Criteria
 
-1. THE perubahan default SHALL mempertahankan transaksi lama saat setting toleransi null; nilai toleransi `0` secara sengaja mengaktifkan batas ketat.
+1. THE perubahan default SHALL mempertahankan transaksi lama saat setting toleransi null (kecuali penerimaan, null = 0 sejak 29 Desember 2026); nilai toleransi `0` secara sengaja mengaktifkan batas ketat.
 2. THE pembacaan default SHALL memakai `SettingsService` (satu query per tabel per request) dan tidak melakukan query per baris.
 3. THE seluruh migrasi SHALL aditif dengan `down()`.
 4. THE kunci terjemahan baru tersedia di `lang/id` dan `lang/en` (`LocaleKeysTest`).

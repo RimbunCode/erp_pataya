@@ -220,13 +220,15 @@ class ForeignPurchaseOffPoValuationTest extends TestCase {
     }
 
     #[Test]
-    public function cancelling_a_foreign_invoice_keeps_the_base_valuation_untouched(): void {
+    public function cancelling_a_foreign_invoice_returns_the_stock_to_the_receipt_price(): void {
         $row  = $this->approveStandaloneReceipt(6);
         $item = $this->makeForeignInvoice(['purchase_receipt_item_id' => $row->id, 'item_id' => $row->item_id, 'quantity' => 6, 'rate' => 100]);
         $item->purchaseInvoice->forceFill(['status' => [FormStatus::UNPAID]])->save();
 
         $this->invoiceService->cancel($item->purchaseInvoice->fresh());
 
-        $this->assertEqualsWithDelta(1500000.0, (float) $this->yStock()->stock_queue[0]['rate'], 1e-4, 'pembatalan faktur tidak mengubah SLE/queue');
+        // Keputusan 29 Desember 2026. Barang di luar PO diterima tanpa harga, jadi kembali belum dinilai.
+        $this->assertEqualsWithDelta(0.0, (float) $this->yStock()->stock_queue[0]['rate'], 1e-4);
+        $this->assertFalse($this->yStock()->stock_queue[0]['is_valuated']);
     }
 }

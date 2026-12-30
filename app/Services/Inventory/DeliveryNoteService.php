@@ -27,8 +27,10 @@ use App\Models\Model;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
@@ -244,7 +246,7 @@ class DeliveryNoteService implements SubmitableService {
             foreach ($sourceRows as $group) {
                 $sourceClass = $group->first()->referenceable::class;
                 $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
-                $requested   = (float) $group->sum('quantity');
+                $requested   = (float) $group->sum(fn (DeliveryNoteItem $item): float => $item->quantityInSourceUnit($source));
                 if (! $source || ! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $deliveryTolerance)) {
                     continue;
                 }
@@ -332,13 +334,13 @@ class DeliveryNoteService implements SubmitableService {
             // menyentuh logic Stock/StockLedgerEntry apapun, di-skip total dari loop lama.
             if ($item->asset_id) {
                 if (! $isFree) {
-                    $item->referenceable->increment('delivered_quantity', $item->quantity);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
 
                 // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
                 if ($returnAgainst && $this->isRentalLine($item)) {
                     $origin = $item->returnAgainstItem()->lockForUpdate()->first();
-                    $origin->update(['returned_quantity' => $origin->returned_quantity + $this->quantityInOriginUnit($item, $origin)]);
+                    DerivedQuantity::add($origin, 'returned_quantity', $this->quantityInOriginUnit($item, $origin));
                 }
 
                 try {
@@ -359,7 +361,7 @@ class DeliveryNoteService implements SubmitableService {
             // InternalOrderItem — baris jasa dari InternalOrder juga harus skip.
             if (($item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
                 && $item->referenceable->referenceable_type === AssetService::class) {
-                $item->referenceable->increment('delivered_quantity', $item->quantity);
+                DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
 
                 continue;
             }
@@ -369,9 +371,9 @@ class DeliveryNoteService implements SubmitableService {
             // sekarang murni ditentukan Item.is_fixed_asset (branch di atas).
             if (! $isFree) {
                 if ($returnAgainst) {
-                    $item->referenceable->decrement('delivered_quantity', $item->quantity);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', -$item->quantityInSourceUnit($item->referenceable));
                 } else {
-                    $item->referenceable->increment('delivered_quantity', $item->quantity);
+                    DerivedQuantity::add($item->referenceable, 'delivered_quantity', $item->quantityInSourceUnit($item->referenceable));
                 }
             }
 
@@ -383,13 +385,13 @@ class DeliveryNoteService implements SubmitableService {
                 $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
                 $originQuantity    = $this->quantityInOriginUnit($item, $returnAgainstItem);
                 $returnAgainstItem->update([
-                    'returned_quantity' => $returnAgainstItem->returned_quantity + $originQuantity,
+                    'returned_quantity' => DerivedQuantity::normalize($returnAgainstItem->returned_quantity + $originQuantity, (float) $returnAgainstItem->quantity),
                 ]);
             }
 
             if (! $item->item->is_stock_item) {
                 if ($returnAgainst) {
-                    $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, null, 0.0, $originQuantity, $isFree ? 0.0 : (float) $item->quantity);
+                    $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, null, 0.0, $originQuantity, $isFree ? 0.0 : $item->quantityInSourceUnit($item->referenceable));
                 }
 
                 continue;
@@ -408,7 +410,14 @@ class DeliveryNoteService implements SubmitableService {
             if ($returnAgainst) {
                 // Layer yang kembali ke queue hanya porsi yang diretur dari layer baris asal (bukan seluruh layer asal),
                 // dan hanya sebesar kapasitas yang belum dipakai retur aktif lain atas baris asal yang sama.
-                $layers       = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                $layers = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                // Faktur yang menilai barang ini batal sesudah barang keluar: kembali pada harga koreksinya. Jurnal retur
+                // memakai harga layer, jadi porsi HPP ikut terbalik tanpa jurnal koreksi tersendiri.
+                [$layers] = app(PriceCorrections::class)->repriceIssued(
+                    $layers,
+                    (string) $item->source_warehouse_id,
+                    (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $returnAgainst->getKey())->min('id'),
+                );
                 $amountPicked = StockQueue::value($layers);
                 $totalPicked += $amountPicked;
                 $item->update(['valuation_rates' => $layers]);
@@ -445,7 +454,7 @@ class DeliveryNoteService implements SubmitableService {
                     'referenceable_id'           => $deliveryNote->id,
                     'transaction_date'           => $deliveryNote->delivery_date,
                 ]);
-                $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $isFree ? 0.0 : (float) $item->quantity, $layers);
+                $applications->record($deliveryNote, $item->id, $returnAgainstItem->id, $stock->id, (float) $quantity, $originQuantity, $isFree ? 0.0 : $item->quantityInSourceUnit($item->referenceable), $layers);
             } else {
                 // FIFO melintasi batas layer: pengambilan melebihi satu layer dilanjutkan ke layer berikutnya.
                 [$remainingQueue, $picked] = StockQueue::pick($queue, (float) $quantity, (float) $rentedQuantity);

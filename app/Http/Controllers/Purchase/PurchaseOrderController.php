@@ -177,6 +177,7 @@ class PurchaseOrderController extends Controller {
         $purchaseOrder->showDetail();
 
         return Inertia::render('Purchase/PurchaseOrders/Show', [
+            'invoicePrices'   => fn () => $this->service->invoicePriceDifferences($purchaseOrder),
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'purchaseOrder'   => function () use ($purchaseOrder) {
                 $purchaseOrder->loadRelations();
@@ -206,7 +207,7 @@ class PurchaseOrderController extends Controller {
     }
 
     /**
-     * Sync PO items berdasarkan data Invoice & Receipt (split per rate/tax/warehouse).
+     * Sinkron pajak dan gudang baris PO dari Invoice dan Receipt; qty dan harga pesanan tetap.
      */
     public function syncItems(PurchaseOrder $purchaseOrder) {
         $syncLog = $this->service->syncItems($purchaseOrder);

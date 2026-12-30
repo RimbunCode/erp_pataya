@@ -128,6 +128,9 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
             'target_warehouse_id' => $this->warehouse->id,
             'item_unit_id'        => $this->xUnit->id,
         ]);
+
+        // Skenario di berkas ini menerima lebih dari pesanan; toleransi kosong berarti 0.
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 999]);
     }
 
     /** @return array{0: ItemVariant, 1: ItemUnit} */
@@ -187,7 +190,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
             'expanse_head_account_id' => $expense->id,
             'created_by_id'           => $this->user->id,
         ]));
-        $invoice->forceFill(['submitted_at' => now()])->save();
+        $invoice->forceFill(['submitted_at' => now(), 'status' => [FormStatus::UNPAID]])->save();
         ModelConnection::create([
             'model_type'     => PurchaseOrder::class,
             'model_id'       => $this->po->id,
@@ -467,6 +470,7 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
 
     #[Test]
     public function substitution_exceeding_remaining_of_x_aborts_approval_with_validation_error(): void {
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 0]);
         $this->xItem->update(['received_quantity' => 8]); // sisa 2
         $receipt = $this->makeReceipt();
         $this->makeRow($receipt, [

@@ -9,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -127,6 +128,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             // Retur memakai baris invoice asal (return_against_item_id): aturan
             // baris di luar PO hanya untuk invoice biasa.
             if (! $this->input('return_against.id')) {
+                $this->validateRowUnits($validator, $rows);
                 $this->validateOffPoRows($validator);
                 InputBounds::assertWholeFixedAssets($validator, $this->rowsWithSourceItem($rows));
             }
@@ -278,6 +280,8 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 ];
             }
         }
+        $lineFactors = ItemUnit::whereIn('item_units.id', collect($rows)->pluck('unit.id')->filter()->unique()->values())
+            ->pluck('item_units.conversion_factor', 'item_units.id');
         $billedValues = $resolver->billedValues(PurchaseInvoiceItem::class, 'purchaseInvoice', 'purchase_order_item_id', $sourceInfo);
 
         foreach ($poRows as $sourceId => $invoiceRows) {
@@ -286,8 +290,10 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 continue;
             }
 
-            $inSourceCurrency   = $sourceInfo[$sourceId]['in_source_currency'];
-            $requestedQuantity  = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']);
+            $inSourceCurrency = $sourceInfo[$sourceId]['in_source_currency'];
+            // Kuantitas dibandingkan dalam satuan baris PO, satuan `billed_quantity`.
+            $requestedQuantity = (float) $invoiceRows->sum(fn ($row) => (float) $row['quantity']
+                * (float) ($lineFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
             $requestedValue     = (float) $invoiceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
             $sourceExchangeRate = $inSourceCurrency ? 1.0 : $sourceInfo[$sourceId]['exchange_rate'];
             $sourceValue        = ((float) $source->basic_amount - (float) $source->discount_amount) * $sourceExchangeRate;
@@ -331,6 +337,19 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 ]));
             }
         }
+    }
+
+    /** @param array<int|string,mixed> $rows */
+    private function validateRowUnits(Validator $validator, array $rows): void {
+        $poItems                  = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        $receiptItems             = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->pluck('item_id', 'id')->all();
+        [$poItems, $receiptItems] = [array_change_key_case($poItems), array_change_key_case($receiptItems)];
+        RowUnitRules::validate($validator, array_map(static fn (mixed $row): array => [
+            $poItems[strtolower((string) data_get($row, 'purchase_order_item.id'))]
+                ?? $receiptItems[strtolower((string) data_get($row, 'purchase_receipt_item.id'))]
+                ?? data_get($row, 'item.id'),
+            data_get($row, 'unit.id'),
+        ], $rows));
     }
 
     /** @param array<int|string,mixed> $rows */
