@@ -286,7 +286,7 @@ describe("Show (SalesOrders)", () => {
 
     it("mismatch qty pada baris aset memunculkan tombol Sync Items", () => {
       const salesOrder = baseSalesOrder({
-        status: "draft",
+        status: "delivered",
         items: [
           {
             id: 1,
@@ -511,7 +511,7 @@ describe("Show (SalesOrders)", () => {
   describe("controls() -- tombol aksi header", () => {
     it("submitted_at tapi tidak ada mismatch: tombol Sync Items tidak muncul, Mark Done muncul", () => {
       const salesOrder = baseSalesOrder({
-        status: "draft",
+        status: "delivered",
         items: [
           {
             id: 1,
@@ -533,7 +533,7 @@ describe("Show (SalesOrders)", () => {
 
     it("ada mismatch qty (delta deliver/bill != 0): tombol Sync Items muncul", () => {
       const salesOrder = baseSalesOrder({
-        status: "draft",
+        status: "delivered",
         items: [
           {
             id: 1,
@@ -658,6 +658,28 @@ describe("Show (SalesOrders)", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("SO batal: Tandai Selesai dan Sinkronkan Item tidak muncul walau ada selisih", () => {
+      render(
+        <Show
+          salesOrder={baseSalesOrder({
+            status: ["canceled"],
+            items: [
+              { id: 1, quantity: 5, delivered_quantity: 2, billed_quantity: 0 },
+            ],
+          })}
+          defaultData={{}}
+          flash={{}}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "core.reconcile.sync_items" }),
+      ).not.toBeInTheDocument();
+    });
+
     it("status 'to_deliver': dropdown Actions muncul dengan opsi 'Buat Delivery Note' mengarah ke route deliveryNotes.create + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const salesOrder = baseSalesOrder({ id: 55, status: "to_deliver" });
@@ -703,7 +725,7 @@ describe("Show (SalesOrders)", () => {
   describe("dialog konfirmasi Sync Items", () => {
     function mismatchSalesOrder(overrides = {}) {
       return baseSalesOrder({
-        status: "draft",
+        status: "delivered",
         items: [
           {
             id: 1,
@@ -788,7 +810,7 @@ describe("Show (SalesOrders)", () => {
   describe("dialog konfirmasi Mark Done", () => {
     it("klik tombol Mark Done membuka dialog", async () => {
       const user = userEvent.setup({ delay: null });
-      const salesOrder = baseSalesOrder({ status: "draft" });
+      const salesOrder = baseSalesOrder({ status: "delivered" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       await user.click(
@@ -806,7 +828,7 @@ describe("Show (SalesOrders)", () => {
         options?.onSuccess?.();
       });
       const user = userEvent.setup({ delay: null });
-      const salesOrder = baseSalesOrder({ id: 12, status: "draft" });
+      const salesOrder = baseSalesOrder({ id: 12, status: "delivered" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       await user.click(
@@ -835,7 +857,7 @@ describe("Show (SalesOrders)", () => {
         });
       });
       const user = userEvent.setup({ delay: null });
-      const salesOrder = baseSalesOrder({ id: 1, status: "draft" });
+      const salesOrder = baseSalesOrder({ id: 1, status: "delivered" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       await user.click(
@@ -866,7 +888,7 @@ describe("Show (SalesOrders)", () => {
         });
       });
       const user = userEvent.setup({ delay: null });
-      const salesOrder = baseSalesOrder({ id: 1, status: "draft" });
+      const salesOrder = baseSalesOrder({ id: 1, status: "delivered" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       await user.click(
@@ -884,7 +906,7 @@ describe("Show (SalesOrders)", () => {
 
     it("tombol Batal menutup dialog Mark Done tanpa memanggil router.post", async () => {
       const user = userEvent.setup({ delay: null });
-      const salesOrder = baseSalesOrder({ status: "draft" });
+      const salesOrder = baseSalesOrder({ status: "delivered" });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       await user.click(

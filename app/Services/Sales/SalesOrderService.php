@@ -552,6 +552,7 @@ class SalesOrderService implements SubmitableService {
             $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
             $items      = $salesOrder->items()->with(['item' => fn ($query) => $query->withTrashed()])->lockForUpdate()->get();
 
+            SourceDocumentGuard::assertOrderInEffect($salesOrder);
             SourceDocumentGuard::assertNoOpenDocuments('sales', (string) $salesOrder->id);
 
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)

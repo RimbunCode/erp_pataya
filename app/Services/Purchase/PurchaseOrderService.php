@@ -732,6 +732,7 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
             $purchaseOrder->items()->lockForUpdate()->get();
 
+            SourceDocumentGuard::assertOrderInEffect($purchaseOrder);
             SourceDocumentGuard::assertNoOpenDocuments('purchase', (string) $purchaseOrder->id);
 
             $receiptIds = ModelConnection::where('model_type', PurchaseOrder::class)

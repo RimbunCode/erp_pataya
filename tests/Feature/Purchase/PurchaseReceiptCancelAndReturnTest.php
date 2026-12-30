@@ -1055,6 +1055,19 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function mark_done_is_rejected_for_an_order_that_is_not_in_effect_and_keeps_submitted_at(): void {
+        DB::table('purchase_orders')->where('id', $this->po->id)->update(['submitted_at' => '2026-01-02 03:04:05']);
+
+        foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $status) {
+            $this->po->fresh()->forceFill(['status' => [$status]])->save();
+            $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()));
+        }
+
+        $this->assertSame('2026-01-02 03:04:05', $this->po->fresh()->submitted_at->format('Y-m-d H:i:s'));
+        $this->assertDatabaseMissing('model_connections', ['model_id' => $this->po->id, 'reference_type' => 'mark_done']);
+    }
+
+    #[Test]
     public function mark_done_mismatch_names_the_item_even_when_it_is_deleted(): void {
         $this->approveReceipt(4);
         $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();

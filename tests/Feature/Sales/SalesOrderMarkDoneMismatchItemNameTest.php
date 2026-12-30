@@ -89,6 +89,7 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'code' => 'SO-MD-TEST-1',
             'date' => now(),
         ]);
+        $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
 
         $soItem = $salesOrder->items()->create([
             'item_id'  => $itemVariant->id,
@@ -211,6 +212,15 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             $this->fail('Diharapkan ValidationException.');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('DN-OPEN', $e->errors()['status'][0]);
+        }
+
+        // Pesanan batal ditolak.
+        $salesOrder->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertSame(__('core/reconcile.order_not_in_effect'), $e->errors()['status'][0]);
         }
     }
 

@@ -287,7 +287,7 @@ export default function Show({
             return (
               <>
                 {/* Tombol Sync Items & Mark Done */}
-                {hasMismatch && (
+                {isValidStatus(salesOrder?.status) && hasMismatch && (
                   <Button
                     type="button"
                     variant="outline"
@@ -307,14 +307,16 @@ export default function Show({
                     {t("core.reconcile.reopen")}
                   </Button>
                 ) : (
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={() => setMarkDoneDialogOpen(true)}
-                  >
-                    {t("core.reconcile.mark_done")}
-                  </Button>
+                  isValidStatus(salesOrder?.status) && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => setMarkDoneDialogOpen(true)}
+                    >
+                      {t("core.reconcile.mark_done")}
+                    </Button>
+                  )
                 )}
 
                 {((isValidStatus(salesOrder?.status) &&

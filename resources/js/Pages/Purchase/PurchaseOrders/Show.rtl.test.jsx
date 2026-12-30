@@ -418,6 +418,22 @@ describe("Show (PurchaseOrders)", () => {
       );
     });
 
+    it.each(["draft", "need_approval", "rejected", "canceled"])(
+      "PO %s: tombol Tandai Selesai tidak muncul",
+      (status) => {
+        render(
+          <Show
+            purchaseOrder={basePurchaseOrder({ status: [status] })}
+            defaultData={{}}
+          />,
+        );
+
+        expect(
+          screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
     it("PO batal: dropdown Actions tidak muncul", () => {
       const purchaseOrder = basePurchaseOrder({ status: ["canceled"] });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);

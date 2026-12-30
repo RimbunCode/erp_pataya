@@ -116,7 +116,7 @@ class PurchaseOrderPermissionTest extends TestCase {
     }
 
     public function test_sync_items_is_not_blocked_by_permission_gate(): void {
-        $purchaseOrder = PurchaseOrderFactory::new()->create();
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::TO_BILL]]);
 
         $mock = $this->mockService();
         $mock->shouldReceive('syncItems')
@@ -261,6 +261,15 @@ class PurchaseOrderPermissionTest extends TestCase {
 
         $this->authenticatedRequest()
             ->postJson(route('purchaseOrders.reopen', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_sync_items_of_a_canceled_order_is_rejected(): void {
+        $order = PurchaseOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
+
+        $this->authenticatedRequest()
+            ->postJson(route('purchaseOrders.syncItems', $order))
             ->assertStatus(422)
             ->assertJsonValidationErrors('status');
     }

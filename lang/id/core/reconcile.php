@@ -34,4 +34,5 @@ return [
     'open_documents'       => 'Masih ada dokumen draft atau menunggu persetujuan: :documents',
     'document'             => ['receipt' => 'Penerimaan', 'delivery' => 'Pengiriman', 'invoice' => 'Faktur'],
     'reopen_description'   => 'Status Selesai dicabut dan dihitung ulang dari qty diterima atau dikirim dan ditagih. Pajak, gudang, total, dan termin hasil Tandai Selesai tidak dikembalikan.',
+    'order_not_in_effect' => 'Hanya pesanan yang sudah diajukan dan masih berlaku yang dapat ditandai selesai atau disinkronkan.',
 ];

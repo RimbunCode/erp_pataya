@@ -194,7 +194,7 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
             return (
               <>
                 {/* Tombol Sync Items & Mark Done */}
-                {hasMismatch && (
+                {isValidStatus(purchaseOrder?.status) && hasMismatch && (
                   <Button
                     type="button"
                     variant="outline"
@@ -214,14 +214,16 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
                     {t("core.reconcile.reopen")}
                   </Button>
                 ) : (
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={() => setMarkDoneDialogOpen(true)}
-                  >
-                    {t("core.reconcile.mark_done")}
-                  </Button>
+                  isValidStatus(purchaseOrder?.status) && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => setMarkDoneDialogOpen(true)}
+                    >
+                      {t("core.reconcile.mark_done")}
+                    </Button>
+                  )
                 )}
 
                 {isValidStatus(purchaseOrder?.status) &&

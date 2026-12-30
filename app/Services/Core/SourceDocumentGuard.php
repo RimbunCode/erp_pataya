@@ -88,6 +88,15 @@ final class SourceDocumentGuard {
         return ValidationException::withMessages([$key => __('core/errors.source_completed')]);
     }
 
+    /** Tandai Selesai dan Sinkronkan Item hanya untuk pesanan yang sudah diajukan dan masih berlaku. */
+    public static function assertOrderInEffect(Model $order): void {
+        foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $status) {
+            if (\in_array($status, (array) $order->status, true)) {
+                throw ValidationException::withMessages(['status' => __('core/reconcile.order_not_in_effect')]);
+            }
+        }
+    }
+
     /**
      * Tandai Selesai ditolak selama masih ada dokumen draft atau menunggu persetujuan atas pesanan itu: sesudah Selesai
      * dokumen itu tidak bisa disetujui lagi (keputusan pemilik produk 30 Desember 2026). Retur tidak dihitung karena tetap

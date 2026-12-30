@@ -95,7 +95,8 @@ trait Submitable {
                 }
             }
 
-            if (! \in_array(FormStatus::DRAFT, $model->status)) {
+            // Diisi sekali saja: simpan berikutnya (hitung ulang status, pembatalan) tidak menggeser waktu pengajuan.
+            if (! \in_array(FormStatus::DRAFT, $model->status) && ($model->getAttributes()['submitted_at'] ?? null) === null) {
                 $model->submitted_at = now();
             }
             if (\in_array(FormStatus::CANCELED, $model->status) && $model->isDirty('status')) {
