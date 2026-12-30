@@ -760,8 +760,10 @@ class PurchaseOrderService implements SubmitableService {
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
                 if (abs($receivedQty - $billedQty) >= 0.0001) {
+                    // `purchase_order_items.item_name` tidak terisi: nama diambil dari barang, juga yang sudah dihapus.
+                    $variant      = $poItem->item()->withTrashed()->first();
                     $mismatches[] = [
-                        'item_name'    => $poItem->item_name,
+                        'item_name'    => $variant ? "{$variant->code} - {$variant->item_name}" : $poItem->item_name,
                         'received_qty' => $receivedQty,
                         'billed_qty'   => $billedQty,
                     ];

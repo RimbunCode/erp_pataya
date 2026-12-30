@@ -1055,6 +1055,21 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function mark_done_mismatch_names_the_item_even_when_it_is_deleted(): void {
+        $this->approveReceipt(4);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        DB::table('item_variants')->where('id', $this->variant->id)->update(['deleted_at' => now()]);
+
+        try {
+            app(PurchaseOrderService::class)->markDone($this->po->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $exception) {
+            $name = json_decode($exception->errors()['mismatches'][0], true)[0]['item_name'];
+            $this->assertSame("{$this->variant->code} - {$this->variant->item_name}", $name);
+        }
+    }
+
+    #[Test]
     public function mark_done_names_a_draft_receipt_but_ignores_a_draft_return(): void {
         $receipt = $this->approveReceipt(4);
         $this->approveInvoice(4);

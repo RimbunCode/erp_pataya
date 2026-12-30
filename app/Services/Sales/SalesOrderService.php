@@ -550,7 +550,7 @@ class SalesOrderService implements SubmitableService {
         return DB::transaction(function () use ($salesOrder) {
             // Header dulu, baru baris; status akhirnya dihitung dari header yang terkunci.
             $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
-            $items      = $salesOrder->items()->with('item')->lockForUpdate()->get();
+            $items      = $salesOrder->items()->with(['item' => fn ($query) => $query->withTrashed()])->lockForUpdate()->get();
 
             SourceDocumentGuard::assertNoOpenDocuments('sales', (string) $salesOrder->id);
 

@@ -140,6 +140,8 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         // Tidak ada faktur yang berlaku -> billedQty = 0,
         // deliveredQty = 5 -> mismatch.
         $service = app(SalesOrderService::class);
+        // Barang yang sudah dihapus tetap bernama.
+        DB::table('item_variants')->where('id', $itemVariant->id)->update(['deleted_at' => now()]);
 
         try {
             $service->markDone($salesOrder->fresh());
