@@ -164,6 +164,20 @@ trait Submitable {
         });
     }
 
+    /**
+     * Kunci baris dokumen lalu tolak bila bukan draft lagi: dokumen yang sudah diajukan tidak boleh diubah atau diajukan
+     * ulang (isinya terkunci). Panggil di dalam transaksi; model dimuat ulang dari baris terkunci.
+     *
+     * @throws ValidationException
+     */
+    public function lockDraft(string $message = 'core/errors.submit_not_draft'): void {
+        $current = static::query()->withoutGlobalScope('branch')->whereKey($this->getKey())->lockForUpdate()->first();
+        if (! $current || ! \in_array(FormStatus::DRAFT, (array) $current->status, true)) {
+            throw ValidationException::withMessages(['status' => __($message)]);
+        }
+        $this->refresh();
+    }
+
     public function createdBy() {
         return $this->belongsTo(User::class, 'created_by_id');
     }
@@ -288,6 +302,10 @@ trait Submitable {
     }
 
     public function amend($withRelations = true) {
+        // Hanya dokumen yang dibatalkan atau ditolak yang direvisi; dua status itu final, jadi tidak perlu dikunci.
+        if (array_intersect([FormStatus::CANCELED->value, FormStatus::REJECTED->value], array_column((array) $this->status, 'value')) === []) {
+            throw ValidationException::withMessages(['status' => __('core/errors.amend_not_allowed')]);
+        }
         DB::beginTransaction();
         $this->loadAllRelations(HasMany::class, MorphMany::class);
         if ($this->amended_from_id == null) {
@@ -333,6 +351,8 @@ trait Submitable {
         $newData->code            = $newCode;
         $newData->amended_from_id = $amendedFromId;
 
+        // Baris salinan bukan sisipan baru: gambar editornya hanya ikut bila sudah terlampir di dokumen asal.
+        request()->attributes->set('editorImagesCopyOf', [static::class, $this->getKey()]);
         try {
             if ($withRelations) {
                 // save(), BUKAN push(): replicate() menyalin relasi yang sudah ter-load, dan
@@ -423,6 +443,8 @@ trait Submitable {
             DB::rollBack();
 
             throw $e;
+        } finally {
+            request()->attributes->remove('editorImagesCopyOf');
         }
 
         event(new AuditableModelSaved($this, 'amended'));

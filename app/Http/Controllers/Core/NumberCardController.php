@@ -190,6 +190,7 @@ class NumberCardController extends Controller {
         $scope     = '';
         $creatorId = null;
         if ($class !== null) {
+            abort_unless(WidgetSourceAccess::fieldsVisible($request, $class, [$numberCard->aggregate_function_based_on]), 403);
             ['tree' => $filters, 'relational' => $relational, 'denied' => $denied] = FilterAccess::sanitize($class, $filters, $request);
             abort_if($denied, 403);
             $scope     = WidgetSourceAccess::cacheScope($request, $class, $relational);

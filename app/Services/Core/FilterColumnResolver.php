@@ -82,7 +82,9 @@ class FilterColumnResolver {
      * `column` adalah node kolom AKHIR; `columnName` adalah nama kolom relatif
      * terhadap tabel relasi terdalam (untuk dipakai di dalam closure whereHas).
      *
-     * @return array{relations:list<array{function:string,isMorph:bool}>,column:array<string,mixed>,columnName:string}|null
+     * `owner` = kelas model pemilik kolom akhir; null bila kolomnya milik model root.
+     *
+     * @return array{relations:list<array{function:string,isMorph:bool}>,column:array<string,mixed>,columnName:string,owner:?string}|null
      */
     public function resolvePath(string $key, mixed $itemValue = null): ?array {
         if ($key === '') {
@@ -93,6 +95,7 @@ class FilterColumnResolver {
         $cols      = $this->columns;
         $relations = [];
         $column    = null;
+        $owner     = null;
 
         foreach ($segments as $i => $segment) {
             $column = $this->findByName($cols, $segment);
@@ -106,6 +109,7 @@ class FilterColumnResolver {
                     'relations'  => $relations,
                     'column'     => $column,
                     'columnName' => $column['name'] ?? $segment,
+                    'owner'      => $owner,
                 ];
             }
 
@@ -123,7 +127,8 @@ class FilterColumnResolver {
                 'isMorph' => ($column['typeRelation'] ?? 'basic') === 'morph',
             ];
 
-            $cols = $this->childColumns($column, $itemValue);
+            $owner = $this->relatedClassFor($column, $itemValue);
+            $cols  = $this->childColumns($column, $itemValue);
             if ($cols === null) {
                 return null;
             }

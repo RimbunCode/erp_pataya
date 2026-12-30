@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Tax;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Purchase\PurchaseOrderRequest;
 use App\Models\Core\Branch;
@@ -456,6 +457,7 @@ class MultiTaxOrderTest extends TestCase {
 
         $order    = $this->createSalesOrder([$ppn, $pph]);
         $original = $order->items->first();
+        $order->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $order->fresh()->amend();
 
         $item = SalesOrderItem::query()->with('taxLines')->where('sales_order_id', $revision->id)->firstOrFail();
@@ -558,7 +560,8 @@ class MultiTaxOrderTest extends TestCase {
         $ppn = $this->ppn();
         $pph = $this->pph();
 
-        $order    = app(PurchaseOrderService::class)->create($this->purchasePayload([$ppn, $pph]))->fresh(['items.taxLines']);
+        $order = app(PurchaseOrderService::class)->create($this->purchasePayload([$ppn, $pph]))->fresh(['items.taxLines']);
+        $order->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $order->fresh()->amend();
 
         $item = PurchaseOrderItem::query()->with('taxLines')->where('purchase_order_id', $revision->id)->firstOrFail();

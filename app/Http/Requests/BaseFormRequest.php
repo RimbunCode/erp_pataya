@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Controllers\Controller;
 use App\Models\Core\Branch;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Foundation\Http\FormRequest;
 
 abstract class BaseFormRequest extends FormRequest {
@@ -13,10 +14,20 @@ abstract class BaseFormRequest extends FormRequest {
      */
     protected bool $tagsBranch = true;
 
+    /**
+     * Status dokumen diperiksa lebih dulu (galat `status` mendahului galat isian). `buffered_assignees` disimpan sesudah
+     * dokumennya, di dalam transaksi controller, jadi gambarnya diperiksa di sini. Bukan di `prepareForValidation()`:
+     * banyak turunan menimpanya. `TodoService` tetap penjaga terakhir.
+     */
     public function validateResolved(): void {
         $route = $this->route();
         if ($route?->getControllerClass() !== null && ($controller = $route->getController()) instanceof Controller) {
             $controller->assertDocumentStatusBeforeValidation($route->getActionMethod());
+        }
+
+        foreach ((array) $this->input('buffered_assignees') as $index => $assignee) {
+            $description = \is_array($assignee) ? ($assignee['description'] ?? null) : null;
+            OwnImageGuard::assert("buffered_assignees.{$index}.description", $description, $description);
         }
 
         parent::validateResolved();

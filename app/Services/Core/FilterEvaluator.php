@@ -4,6 +4,8 @@ namespace App\Services\Core;
 
 use App\Services\Core\DataTable\Template\ExpressionSql;
 use App\Services\Core\DataTable\Template\TemplateDependencyExtractor;
+use App\Services\Core\Lookup\LookupFilterGate;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -129,6 +131,9 @@ class FilterEvaluator {
         if (! $this->allowNonSearchable && ($column['searchable'] ?? true) === false) {
             return; // whitelist kolom
         }
+        if (! $this->isVisible($key, $value) || ! $this->isAllowedInLookup($query, $path)) {
+            return;
+        }
         if (! $this->isOperatorValid($column, $op, $value)) {
             return; // whitelist operator
         }
@@ -207,6 +212,35 @@ class FilterEvaluator {
 
         // Scalar
         $this->applyScalar($query, $this->qualifiedColumn($key), $type, $base, $negate, $value, $boolean);
+    }
+
+    /**
+     * Kolom yang gagal `visibleFor` (di akar maupun di dalam relasi) tidak boleh menyaring. Proses sistem tanpa
+     * pengguna (pemanas cache) tidak diperiksa: hasilnya hanya disajikan sesudah pemeriksaan di controller.
+     */
+    private function isVisible(string $key, mixed $value): bool {
+        if (request()->user() === null || ColumnVisibility::allowsPath($this->resolver, $key, $value, PermissionChecker::forUser(request()))) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
+    }
+
+    /**
+     * Di endpoint lookup umum, kolom yang isinya tidak boleh dilihat juga tidak boleh menyaring (`LookupFilterGate`).
+     * Filter tulisan form (`allowNonSearchable`) ditolak terang-terangan supaya hasilnya tidak melebar tanpa disadari;
+     * filter tersimpan dan pilihan pengguna diabaikan seperti kolom tidak valid lainnya.
+     *
+     * @param  array{column:array<string,mixed>,owner:?string}  $path
+     */
+    private function isAllowedInLookup(Builder $query, array $path): bool {
+        if (! LookupGuard::isActive() || LookupFilterGate::allows($path['owner'] ?? $query->getModel()::class, $path['column'])) {
+            return true;
+        }
+        abort_if($this->allowNonSearchable, 422, 'Invalid filters parameter.');
+
+        return false;
     }
 
     /**
@@ -311,7 +345,8 @@ class FilterEvaluator {
             if ($refPath === null) {
                 continue;
             }
-            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])) {
+            if (($refPath['column']['searchable'] ?? true) === false || $this->isComputedColumn($refPath['column'])
+                || ! $this->isVisible($ref, null) || ! $this->isAllowedInLookup($query, $refPath)) {
                 continue;
             }
             $refType = $refPath['column']['type'] ?? 'string';

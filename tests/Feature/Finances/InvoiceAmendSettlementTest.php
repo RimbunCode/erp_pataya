@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances;
 
+use App\Enums\FormStatus;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
@@ -50,7 +51,7 @@ class InvoiceAmendSettlementTest extends TestCase {
         $invoice->paymentSchedules()->create(['payment_amount' => 200, 'invoice_portion' => 100, 'due_date' => now(), 'for_internal' => false]);
 
         // Ditulis langsung: keadaan sesudah dibayar, diretur, dan dialokasikan.
-        DB::table($invoice->getTable())->where('id', $invoice->id)->update(['paid_amount' => 150, 'credited_amount' => 50]);
+        DB::table($invoice->getTable())->where('id', $invoice->id)->update(['paid_amount' => 150, 'credited_amount' => 50, 'status' => json_encode([FormStatus::CANCELED->value])]);
         DB::table($item->getTable())->where('id', $item->id)->update($derived);
         DB::table('payment_schedules')->where('payment_scheduleable_id', $invoice->id)->update(['paid_amount' => 150, 'credited_amount' => 50, 'logs' => json_encode([['paid' => 150]])]);
 

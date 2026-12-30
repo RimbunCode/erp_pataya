@@ -397,7 +397,8 @@ class DetailBranchScopeTest extends TestCase {
     public function test_asset_value_adjustment_is_guarded_by_its_own_branch_column(): void {
         $this->assertTrue(BranchAccess::isDocumentGuarded(AssetValueAdjustment::class));
         $this->assertTrue(BranchAccess::isDocumentGuarded(AssetService::class));
-        $this->assertFalse(BranchAccess::isDocumentGuarded(Asset::class));
+        // Cabang aset = cabang lokasinya (keputusan pemilik produk 29 Desember 2026).
+        $this->assertTrue(BranchAccess::isDocumentGuarded(Asset::class));
     }
 
     public function test_documents_without_branch_follow_the_list_rule_of_the_model(): void {

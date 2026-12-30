@@ -70,6 +70,18 @@ class AssetDetailPropsTest extends TestCase {
         $this->assertNull($this->visit($outsider, $url, $header)->assertOk()->json('props.assetBookValue'));
     }
 
+    public function test_book_value_prop_follows_the_asset_branch_even_without_a_location(): void {
+        $branch = Branch::factory()->create(['is_main_branch' => false]);
+        $asset  = Asset::factory()->create(['asset_location_id' => null, 'gross_purchase_amount' => 5000]);
+        DB::table('assets')->where('id', $asset->id)->update(['branch_id' => $branch->id]);
+        $user = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        $url    = route('assetValueAdjustments.create', ['book_value_asset' => $asset->id]);
+        $header = ['X-Inertia-Partial-Component' => 'Asset/ValueAdjustments/Show', 'X-Inertia-Partial-Data' => 'assetBookValue'];
+
+        $this->assertEquals(5000, $this->visit($user, $url, $header)->assertOk()->json('props.assetBookValue.value'));
+    }
+
     public function test_draft_adjustment_recomputes_current_value_when_asset_changes(): void {
         $old        = Asset::factory()->create(['gross_purchase_amount' => 5000]);
         $new        = Asset::factory()->create(['gross_purchase_amount' => 900]);

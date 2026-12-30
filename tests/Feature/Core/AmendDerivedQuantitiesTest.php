@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core;
 
+use App\Enums\FormStatus;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\StockLedgerEntry;
@@ -47,6 +48,9 @@ class AmendDerivedQuantitiesTest extends TestCase {
         $order = $orderClass::create(['code' => 'ORD-AMEND', 'date' => now(), 'created_by_id' => $this->user->id, 'branch_id' => $this->branch->id]);
         $item  = $itemClass::create([$foreignKey => $order->id, 'item_id' => $this->makeInventoryFixture()['variant']->id, 'quantity' => 5]);
         DB::table($item->getTable())->where('id', $item->id)->update(array_fill_keys($derived, 3));
+
+        // Revisi hanya boleh dibuat dari dokumen batal atau ditolak.
+        DB::table($order->getTable())->where('id', $order->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
 
         $revision = $orderClass::findOrFail($order->id)->amend();
 

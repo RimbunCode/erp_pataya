@@ -186,6 +186,7 @@ class SubmitableSnapshotFormatTest extends TestCase {
         $original->refresh();
         $this->assertSame($format, $original->submitted_format);
 
+        $original->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $amended = $original->amend(false);
         $amended->refresh();
 

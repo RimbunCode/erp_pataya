@@ -3,8 +3,10 @@
 namespace App\Services\Core\PrintTemplate;
 
 use App\Models\Core\PrintTemplate;
+use App\Models\User\User;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessFailedException;
@@ -26,11 +28,17 @@ class PdfExportService {
     /**
      * Generate a PDF from already-rendered HTML.
      *
-     * @param  string  $html  Full HTML document (including <head>/<style>) as
-     *                        produced by the print preview iframe.
+     * @param  string  $html  Full HTML document (including <head>/<style>) from
+     *                        `PrintTemplateRenderService`.
+     * @param  User|null  $user  pemicu cetak; menentukan gambar privat yang boleh disisipkan (cabang aktifnya: `$branchId`)
      */
-    public function generate(string $html, PrintTemplate $template): string {
-        $html = $this->sanitizeRemoteUrls($html);
+    public function generate(string $html, PrintTemplate $template, ?User $user = null, ?string $branchId = null, ?Model $document = null): string {
+        // Gambar unggahan hanya ditanam bila milik dokumen yang dicetak, template, atau kopnya (`OwnImageInliner`).
+        $owners = [[PrintTemplate::class, $template->id], [PrintTemplate::class, $template->letter_head_id]];
+        if ($document !== null) {
+            $owners[] = [$document::class, $document->getKey()];
+        }
+        $html = $this->sanitizeRemoteUrls($html, new OwnImageInliner($user, $branchId, $owners));
 
         $pdf = $this->tryWkhtmltopdf($html, $template);
 
@@ -63,8 +71,8 @@ class PdfExportService {
     /**
      * Strip any URL that resolves outside the app's own origin from the HTML.
      *
-     * The incoming HTML is client-controlled (rendered by the browser, then
-     * posted back as a raw string). Without this, an attacker could embed a
+     * The HTML is rendered on the server, but it carries user-written template
+     * markup and document text. Without this, an attacker could embed a
      * remote URL (e.g. `<img src="http://169.254.169.254/...">`, a CSS
      * `background: url(...)`, or an internal service address) and have the
      * PDF engine — which runs server-side with server-side network access —
@@ -77,7 +85,7 @@ class PdfExportService {
      * `<style>` elements and inline `style="..."` attributes — a plain
      * attribute whitelist alone misses those.
      */
-    protected function sanitizeRemoteUrls(string $html): string {
+    protected function sanitizeRemoteUrls(string $html, ?OwnImageInliner $inliner = null): string {
         if (trim($html) === '') {
             return $html;
         }
@@ -88,6 +96,15 @@ class PdfExportService {
         libxml_use_internal_errors(true);
         $dom->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
+
+        // Gambar unggahan disisipkan sebagai `data:` sebelum disaring (lihat `OwnImageInliner`), untuk kedua renderer.
+        $inliner ??= new OwnImageInliner(null, null, []);
+        foreach ($dom->getElementsByTagName('img') as $image) {
+            $data = $inliner->dataUri($image->getAttribute('src'));
+            if ($data !== null) {
+                $image->setAttribute('src', $data);
+            }
+        }
 
         foreach (self::URL_ATTRIBUTE_TAGS as $tag) {
             foreach (iterator_to_array($dom->getElementsByTagName($tag)) as $node) {

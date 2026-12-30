@@ -5,6 +5,9 @@ namespace App\Models\Inventory;
 use App\Casts\Json;
 use App\Enums\Permission;
 use App\Models\Model;
+use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\Lookup\LookupParentScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -33,6 +36,12 @@ class Stock extends Model {
 
     public static function boot() {
         parent::boot();
+        // Endpoint lookup umum: hanya stok di gudang cabang yang boleh dilihat (sama dengan daftar gudang).
+        self::addGlobalScope('lookup_warehouse_branch', static function (Builder $query): void {
+            if (LookupGuard::isActive()) {
+                LookupParentScope::whereParentVisible($query, 'warehouse');
+            }
+        });
         self::creating(function ($model) {
             $model->details = [
                 'rents'        => [],

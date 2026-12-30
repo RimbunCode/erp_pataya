@@ -13,6 +13,7 @@ use App\Models\Core\Tag;
 use App\Models\Core\Todo;
 use App\Models\Model;
 use App\Models\User\Permission;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\BufferedAttachmentService;
 use App\Services\Core\Connection\RelationPanelService;
 use App\Services\Core\DataTable\Group\GroupLevels;
@@ -430,6 +431,7 @@ trait DataTable {
 
         if (! $withTrashed) {
             $this->load($toLoad);
+            MovedAssetNames::apply($this);
 
             return;
         }
@@ -456,6 +458,7 @@ trait DataTable {
                 }
             }]);
         }
+        MovedAssetNames::apply($this);
     }
 
     /**
@@ -802,8 +805,10 @@ trait DataTable {
                         ->map(function ($connections) {
                             $reference_type = $connections[0]['reference_type'];
                             $model          = new $reference_type;
-                            $nameModel      = Str::title(Str::replace('_', ' ', Str::snake(value: $model->getNameClass())));
-                            $connections    = $connections->unique('reference_id');
+                            $nameModel      = isset($model->connectionTitleKey)
+                                ? __($model->connectionTitleKey)
+                                : Str::title(Str::replace('_', ' ', Str::snake(value: $model->getNameClass())));
+                            $connections = $connections->unique('reference_id');
                             // Dokumen finance cabang lain tidak ikut tampil di sidebar (P3).
                             $visible = app(FinanceBranchAccess::class)->accessibleIds($reference_type, $connections->pluck('reference_id')->map(fn ($id): string => (string) $id)->all());
                             if ($visible !== null) {

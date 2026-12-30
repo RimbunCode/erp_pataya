@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Models\Core\Log;
 use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
 use App\Services\Core\Lookup\FinancialData;
 use App\Services\Core\Lookup\LookupColumns;
@@ -16,6 +17,7 @@ use App\Services\Report\ReportAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Pemeriksaan model sumber untuk Number Card dan Chart (SEC-18).
@@ -171,6 +173,25 @@ final class WidgetSourceAccess {
         }
 
         return '';
+    }
+
+    /**
+     * Kolom yang dipakai widget (agregat, grup, sumbu tanggal) harus lolos `visibleFor`. Diperiksa sebelum cache
+     * dibaca, karena kunci cache bisa sama untuk pengguna dengan izin berbeda.
+     *
+     * @param  class-string<Model>  $class
+     * @param  array<mixed>  $fields
+     */
+    public static function fieldsVisible(Request $request, string $class, array $fields): bool {
+        $hidden = \array_map(Str::lower(...), ColumnVisibility::hidden($class, PermissionChecker::forUser($request)));
+        foreach ($fields as $field) {
+            // `tabel.kolom` diterima `LookupColumns::match()`, jadi bandingkan nama kolomnya saja.
+            if (\is_string($field) && \in_array(Str::lower(Str::afterLast($field, '.')), $hidden, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

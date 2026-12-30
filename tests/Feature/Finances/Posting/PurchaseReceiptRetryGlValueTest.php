@@ -298,6 +298,7 @@ class PurchaseReceiptRetryGlValueTest extends TestCase {
         [$return, $returnRow] = $this->approveOffPoReturn();
         $return->update(['code' => 'PR-AMD-RT']);
 
+        $return->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $amended = $return->fresh()->amend();
 
         $this->assertNotSame($return->id, $amended->id);

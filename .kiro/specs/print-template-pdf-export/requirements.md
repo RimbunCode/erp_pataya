@@ -42,9 +42,10 @@ fisik atau save-as-PDF manual lewat dialog print browser.
 
 1. THE halaman print preview (`Core/Print.jsx`) SHALL menampilkan tombol
    "Download PDF" di samping tombol "Print" yang sudah ada.
-2. WHEN pengguna mengklik tombol "Download PDF", THE sistem SHALL mengambil
-   HTML lengkap yang sedang ditampilkan di iframe preview (termasuk letter
-   head dan styling yang sudah di-resolve) dan mengirimkannya ke server.
+2. WHEN pengguna mengklik tombol "Download PDF", THE sistem SHALL mengirim
+   pengaturan tampilan halaman print (bukan HTML) ke server, dan server
+   merender dokumen dari template dan datanya (diubah 26 Desember 2026,
+   keputusan no. 27 di `print-pdf-server-render-autoattach`).
 3. WHEN server menerima permintaan, THE sistem SHALL menghasilkan file PDF
    yang ukuran kertas, orientasi, dan margin-nya sesuai konfigurasi
    `PrintTemplate` (paper, orientation, width/height, margin_top/bottom/
@@ -94,9 +95,10 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
 2. IF pengguna tidak memiliki permission `'print'` untuk model dokumen
    terkait, THEN THE sistem SHALL menolak permintaan (403) tanpa memproses
    konversi PDF.
-3. THE sistem SHALL membatasi ukuran payload HTML yang diterima dari client
-   pada suatu batas wajar, dan menolak permintaan yang melebihi batas
-   tersebut.
+3. THE sistem SHALL tidak menerima HTML dari client. Pengaturan tampilan
+   divalidasi (`PrintPdfRequest`); nilai yang tidak sah dijawab 422. Kolom teks `page_number_format`,
+   `default_language`, dan `font_family` menerima nilai yang sama dengan form template dan di-escape saat dipakai
+   (27 Desember 2026, temuan review). Objek `document` di template hanya berisi atribut yang boleh dikirim.
 4. THE sistem SHALL menonaktifkan akses file lokal server dan resource
    remote yang tidak terkontrol pada kedua engine konversi (wkhtmltopdf:
    `--disable-local-file-access`; dompdf: `isRemoteEnabled = false`), untuk
@@ -105,6 +107,7 @@ tidak bisa dieksploitasi lewat konten HTML yang dikirim client.
 5. THE sistem SHALL tetap mengambil ulang data dokumen dan `PrintTemplate`
    dari database berdasarkan ID (bukan mempercayai data selain markup HTML
    dari client) untuk keperluan otorisasi dan penamaan file unduhan.
+6. Gambar unggahan (`/files/{id}/preview`) SHALL disisipkan ke PDF sebagai `data:` oleh server, untuk kedua renderer, hanya bila gambarnya publik, logo, gambar item/varian, atau terlampir pada dokumen yang dicetak, template, atau kop-nya, DAN pengguna pemicu (dengan cabang aktifnya, juga pada job approval dan email) boleh membukanya; tanda tangan ditolak (spec `file-access` butir 17). Tanpa pemicu hanya berkas publik. Akses jarak jauh dompdf dan akses berkas lokal kedua renderer tetap mati; wkhtmltopdf masih dapat mengambil URL absolut di host aplikasi sendiri (keputusan pemilik produk 28 Desember 2026, diubah 29 Desember 2026, disetujui pemilik produk; alasan: gambar yang ikut keluar harus bagian dari dokumen atau templatenya).
 
 ### Requirement 4: Kompatibilitas dengan environment shared hosting
 

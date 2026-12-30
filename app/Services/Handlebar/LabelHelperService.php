@@ -2,6 +2,8 @@
 
 namespace App\Services\Handlebar;
 
+use App\Utils;
+
 /**
  * LabelHelperService
  *
@@ -17,10 +19,13 @@ class LabelHelperService {
      * @param  string  $fieldPath  Field path (e.g., 'customer.name', 'items.product')
      * @param  array  $dataTableColumns  DataTableColumns configuration array
      * @param  string  $locale  Language locale (default: 'en')
+     * @param  string|null  $modelDoc  Kelas dokumen; dipakai bila `$dataTableColumns` berkunci kelas (`doc.items.item`)
      * @return string Label for the field or the field path if not found
      */
-    public function getLabel(string $fieldPath, array $dataTableColumns, string $locale = 'en'): string {
-        $resolved = $this->resolveFieldPath($fieldPath, $dataTableColumns);
+    public function getLabel(string $fieldPath, array $dataTableColumns, string $locale = 'en', ?string $modelDoc = null): string {
+        $resolved = array_is_list($dataTableColumns)
+            ? $this->resolveFieldPath($fieldPath, $dataTableColumns)
+            : $this->resolveKeyedPath($fieldPath, $dataTableColumns, $modelDoc);
 
         if ($resolved === null) {
             return $fieldPath;
@@ -31,7 +36,7 @@ class LabelHelperService {
             // Try to translate, but fall back gracefully if translator is not available
             try {
                 if (function_exists('trans')) {
-                    $translated = trans($resolved['titleTrans'], [], $locale);
+                    $translated = Utils::translate($resolved['titleTrans'], $locale);
                     // If translation exists and is not the key itself, return it
                     if ($translated !== $resolved['titleTrans']) {
                         return $translated;
@@ -53,6 +58,33 @@ class LabelHelperService {
         }
 
         return $fieldPath;
+    }
+
+    /**
+     * Kembaran `resolveLabel()` di `variableTokenUtils.js`: awalan `doc`, `company`, atau `docInfo`, lalu nama kolom;
+     * relasi berpindah ke kelas `related`-nya.
+     *
+     * @param  array<string, array<string, array<string, mixed>>>  $columns
+     * @return array<string, mixed>|null
+     */
+    private function resolveKeyedPath(string $path, array $columns, ?string $modelDoc): ?array {
+        $segments = explode('.', $path);
+        $prefix   = array_shift($segments);
+        $model    = match ($prefix) {
+            'doc'                => $modelDoc,
+            'company', 'docInfo' => $prefix,
+            default              => null,
+        };
+        $column = null;
+        foreach ($segments as $segment) {
+            $column = $columns[$model ?? ''][$segment] ?? null;
+            if ($column === null) {
+                return null;
+            }
+            $model = $column['related'] ?? $model;
+        }
+
+        return $column;
     }
 
     /**

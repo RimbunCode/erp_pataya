@@ -7,6 +7,7 @@ use App\Enums\AssetOwnershipType;
 use App\Enums\AssetType;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetScrapped;
+use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\GlPostingStatus;
@@ -38,16 +39,19 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class Asset extends Model {
+    /** Instance tampilan berisi kode dan nama saja (`MovedAssetNames`): data turunannya tidak boleh dibaca. */
+    public bool $isNameOnly = false;
+
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
 
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 
-    protected static $service    = AssetService::class;
-    public string $formComponent = 'Asset/Assets/Form';
-    public string $translateKey  = 'asset.asset';
-    protected $guarded           = ['id'];
-    protected $casts             = [
+    public static string $service = AssetService::class;
+    public string $formComponent  = 'Asset/Assets/Form';
+    public string $translateKey   = 'asset.asset';
+    protected $guarded            = ['id'];
+    protected $casts              = [
         'asset_type'              => AssetType::class,
         'ownership_type'          => AssetOwnershipType::class,
         'calculate_depreciation'  => 'boolean',
@@ -111,6 +115,9 @@ class Asset extends Model {
         ],
         'is_depreciable' => [
             'groupable' => true,
+        ],
+        'depreciation_method' => [
+            'valueTrans' => 'asset.asset.columns.depreciation_method.options',
         ],
         'is_rentable' => [
             'groupable' => true,
@@ -225,6 +232,10 @@ class Asset extends Model {
      * @return SupportCollection<int, AssetMovementItem> terbaru lebih dulu
      */
     public function activeRenters(): SupportCollection {
+        if ($this->isNameOnly) {
+            return new Collection;
+        }
+
         // Urutan berdasar `id` (ULID, sortable+unik), BUKAN created_at yang presisinya detik.
         return $this->assetMovementItems()
             ->whereHas('assetMovement', fn ($q) => $q->whereNull('canceled_at')->whereIn('purpose', [AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT]))
@@ -258,8 +269,8 @@ class Asset extends Model {
     }
 
     /**
-     * Cabang Asset diturunkan dari AssetLocation.branch_id.
-     * Asset TIDAK punya kolom branch_id sendiri — ini accessor delegasi.
+     * Cabang LOKASI aset (dipakai akun kategori). Untuk Aturan Cabang pakai kolom `branch_id`: sama dengan cabang lokasi,
+     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya.
      */
     public function branch(): ?Branch {
         return $this->assetLocation?->branch;
@@ -324,6 +335,11 @@ class Asset extends Model {
     }
 
     // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
+
+    /** Jadwal penyusutan dan riwayat perpindahan milik aset asal, tidak disalin saat amend. */
+    protected function amendExcludedRelations(): array {
+        return ['depreciationSchedules', 'assetMovementItems'];
+    }
 
     public function canCancel(): bool {
         return false;
@@ -572,6 +588,19 @@ class Asset extends Model {
     // ─── Boot hooks ────────────────────────────────────────────────────────
 
     protected static function booted(): void {
+        // Cabang aset = cabang lokasinya; tanpa lokasi = cabang dokumen pembeliannya (Aturan Cabang).
+        static::saving(function (self $asset) {
+            if (! $asset->exists || $asset->isDirty(['asset_location_id', 'branch_id', 'purchase_receipt_id', 'purchase_invoice_id'])) {
+                $asset->branch_id = $asset->derivedBranchId();
+            }
+        });
+
+        static::saved(function (self $asset) {
+            if ($asset->wasChanged('branch_id')) {
+                DB::table('asset_maintenances')->where('asset_id', $asset->id)->update(['branch_id' => AssetMaintenance::branchIdOfAsset($asset->id)]);
+            }
+        });
+
         static::saving(function (self $asset) {
             // Auto-false is_depreciable for non-company ownership (unless explicit override)
             if (
@@ -617,6 +646,19 @@ class Asset extends Model {
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────
+
+    private function derivedBranchId(): ?string {
+        if ($this->asset_location_id !== null) {
+            return DB::table('asset_locations')->where('id', $this->asset_location_id)->value('branch_id');
+        }
+        foreach (['purchase_receipts' => $this->purchase_receipt_id, 'purchase_invoices' => $this->purchase_invoice_id] as $table => $id) {
+            if ($id !== null && ($branchId = DB::table($table)->where('id', $id)->value('branch_id')) !== null) {
+                return $branchId;
+            }
+        }
+
+        return null;
+    }
 
     protected function assertStatusTransition(array $allowedFrom, FormStatus $to): void {
         $current       = $this->status ?? [];

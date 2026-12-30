@@ -10,6 +10,61 @@ use Inertia\Inertia;
 
 class Utils {
     /**
+     * Terjemahkan kunci gaya frontend. Di PHP, berkas di subfolder `lang/` ditulis `asset/movement.…`, dan kunci
+     * bertitik di dalam array (`'asset_type.options' => [...]`) tidak terbaca `__()`; keduanya diratakan di sini, sama
+     * dengan frontend. Kunci yang tidak ada dikembalikan apa adanya.
+     */
+    public static function translate(string $key, ?string $locale = null): string {
+        $parts = explode('.', $key);
+        // Bahasa cadangan diulang di sini: fallback `trans()` berlaku per grup, bukan per kunci di dalam array.
+        foreach (array_unique([$locale ?? app()->getLocale(), app()->getFallbackLocale()]) as $candidate) {
+            foreach ([1, 2] as $depth) {
+                if (count($parts) <= $depth) {
+                    break;
+                }
+                $lines = trans()->get(implode('/', array_slice($parts, 0, $depth)), [], $candidate);
+                $value = is_array($lines) ? self::findLine($lines, implode('.', array_slice($parts, $depth))) : null;
+                if (is_string($value)) {
+                    return $value;
+                }
+            }
+        }
+        $value = trans()->get($key, [], $locale);
+
+        return is_string($value) ? $value : $key;
+    }
+
+    /**
+     * Seperti `Arr::get`, tetapi juga menemukan kunci yang memuat titik, tanpa meratakan seluruh berkas bahasa.
+     *
+     * @param  array<array-key, mixed>  $lines
+     */
+    private static function findLine(array $lines, string $key): mixed {
+        if (array_key_exists($key, $lines)) {
+            return $lines[$key];
+        }
+        for ($dot = strpos($key, '.'); $dot !== false; $dot = strpos($key, '.', $dot + 1)) {
+            $child = $lines[substr($key, 0, $dot)] ?? null;
+            $found = is_array($child) ? self::findLine($child, substr($key, $dot + 1)) : null;
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /** Nama jenis dokumen (`docInfo->doc_name`); kebanyakan berkas bahasa hanya punya `.title`. */
+    public static function documentName(?string $translateKey, ?string $locale = null): string {
+        if ($translateKey === null) {
+            return '';
+        }
+        $name = self::translate("{$translateKey}.name", $locale);
+
+        return $name === "{$translateKey}.name" ? self::translate("{$translateKey}.title", $locale) : $name;
+    }
+
+    /**
      * Nomor urut baris item sesuai urutan di form (keputusan 32). Selalu dari server, bukan dari klien.
      *
      * @param  array<array-key, array<string, mixed>>  $rows

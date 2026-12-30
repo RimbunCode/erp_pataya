@@ -370,7 +370,12 @@ export default function Form() {
             label={t("asset.asset.columns.gross_purchase_amount")}
           >
             <NumberInput
-              value={data?.gross_purchase_amount ?? 0}
+              // Belum diisi tampil 0; dikosongkan (null) tetap kosong.
+              value={
+                data?.gross_purchase_amount === undefined
+                  ? 0
+                  : data.gross_purchase_amount
+              }
               decimalScale={2}
               onValueChange={(val) => setData("gross_purchase_amount", val)}
               className="text-left"
@@ -382,7 +387,12 @@ export default function Form() {
             label={t("asset.asset.columns.additional_asset_cost")}
           >
             <NumberInput
-              value={data?.additional_asset_cost ?? 0}
+              // Belum diisi tampil 0; dikosongkan (null) tetap kosong.
+              value={
+                data?.additional_asset_cost === undefined
+                  ? 0
+                  : data.additional_asset_cost
+              }
               decimalScale={2}
               onValueChange={(val) => setData("additional_asset_cost", val)}
               className="text-left"
@@ -461,7 +471,12 @@ export default function Form() {
                 )}
               >
                 <NumberInput
-                  value={data?.expected_value_after_useful_life ?? 0}
+                  // Belum diisi tampil 0; dikosongkan (null) tetap kosong.
+                  value={
+                    data?.expected_value_after_useful_life === undefined
+                      ? 0
+                      : data.expected_value_after_useful_life
+                  }
                   decimalScale={2}
                   onValueChange={(val) =>
                     setData("expected_value_after_useful_life", val)

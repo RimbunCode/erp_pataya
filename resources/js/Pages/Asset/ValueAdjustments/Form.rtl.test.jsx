@@ -186,4 +186,19 @@ describe("Asset ValueAdjustments Form", () => {
 
     expect(picker).toHaveValue("2026-01-15");
   });
+
+  it("tetap kosong saat New Asset Value dikosongkan, lalu menerima ketikan baru apa adanya", async () => {
+    const user = userEvent.setup();
+    formPageSeed = { new_asset_value: 3800000 };
+    renderForm(<Form />);
+    const input = within(
+      screen.getByTestId("forminput-new_asset_value"),
+    ).getByRole("textbox");
+
+    await user.clear(input);
+    expect(input).toHaveValue("");
+    await user.type(input, "3700000");
+    await user.tab();
+    expect(input).toHaveValue("3,700,000.00");
+  });
 });

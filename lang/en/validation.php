@@ -175,6 +175,7 @@ return [
     'upload_empty'     => 'The :attribute must not be an empty file.',
     'upload_dangerous' => 'The :attribute type is not allowed for security reasons.',
     'upload_image'     => 'The file must be a PNG, JPG, GIF, or WebP image.',
+    'own_image'        => 'Images from other websites are not allowed. Remove the image, or use one stored in this application.',
 
     'custom' => [
         'attribute-name' => [

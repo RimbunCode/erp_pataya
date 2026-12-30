@@ -446,6 +446,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $this->submitSales($invoice);
         $this->assertSame(['2026-10-31'], $this->dueDays($invoice));
 
+        $invoice->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $invoice->fresh()->amend();
         $revision->update(['date' => '2026-11-01']);
 
@@ -464,6 +465,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $invoice = $this->draftSalesInvoice('2026-10-01');
         $this->submitSales($invoice);
 
+        $invoice->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $invoice->fresh()->amend();
         $this->assertNotSame($invoice->fresh()->code, $revision->code);
         $this->submitSales($revision->fresh());
@@ -483,6 +485,7 @@ class InvoiceAutoPaymentScheduleTest extends TestCase {
         $this->submitPurchase($invoice);
         $this->assertSame(['2026-10-31'], $this->dueDays($invoice));
 
+        $invoice->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $invoice->fresh()->amend();
         $revision->update(['date' => '2026-11-01']);
 

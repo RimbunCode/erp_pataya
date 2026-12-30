@@ -125,6 +125,14 @@ garis bawah dapat diatur dengan mudah.
   mendukung pemformatan teks (Bold, Italic, Underline, Strikethrough), daftar
   (Ordered List, Bullet List), Heading, Blockquote, perataan teks (Text Align),
   Link, serta Undo/Redo tanpa tombol upload gambar.
+  Isi yang disimpan SHALL mempertahankan heading, link, blockquote, dan atribut `style`. Dari `style`, properti
+  `font-family`, shorthand `font`, serta nilai yang memuat `url()`, `image-set()`, `image()`, `cross-fade()`,
+  `element()`, `src()`, `expression()`, `@import`, atau `-moz-binding` SHALL dibuang, di HTML maupun `content_json`
+  (keputusan pemilik produk 27 dan 28 Desember 2026, mengganti sebagian keputusan 14). Editor tidak perlu mendukung
+  `style` bebas (28 Desember 2026). Gambar dari alamat aplikasi sendiri SHALL dipertahankan; gambar dari luar
+  aplikasi dan `data:` SHALL ditolak dengan galat validasi (28 Desember 2026). Di PDF server, gambar unggahan
+  disisipkan sebagai `data:` (lihat `print-template-pdf-export`). Tautan hanya
+  `http`, `https`, `mailto`, `tel`, atau URL relatif.
 - **AC1.3** WHEN form Quotation berada dalam mode `readOnly` (mis. dokumen
   sudah disubmit atau user tidak memiliki izin edit), THEN `TiptapEditor`
   menonaktifkan pengeditan (`editable: false`), menyembunyikan toolbar dan
@@ -244,8 +252,29 @@ format rich text dari blok teks tampil rapi sesuai tampilan di editor.
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 
-Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 14 | Text Section menerima heading dan link; atribut `style` dibuang. | Heading dan link kini hilang saat disimpan | CRM-16 | Kode belum diubah |
+| 14 | Text Section menerima heading dan link. Bagian "atribut `style` dibuang" diganti keputusan 27 Desember 2026 di bawah. | Heading dan link kini hilang saat disimpan | CRM-16 | Sudah diterapkan 27 Desember 2026 |
+
+## Keputusan pemilik produk 27 Desember 2026
+
+Disetujui pemilik produk.
+
+| Keputusan | Alasan | Status |
+|---|---|---|
+| `style` diizinkan untuk semua properti kecuali `font-family` (dan `font`, lihat 28 Desember); nilai yang dapat memuat sumber luar atau menjalankan kode tetap dibuang (AC1.2). | Pemformatan isi penawaran harus bertahan; jenis huruf mengikuti template cetak | Selesai |
+| Blockquote diizinkan (AC1.2). | Tombolnya ada di editor tetapi isinya dibuang saat disimpan | Selesai |
+| Tautan hanya `http`, `https`, `mailto`, `tel`, dan URL relatif; berlaku untuk semua pemakai `HTMLSanitizerService`. | Skema aplikasi lain tidak boleh tersimpan | Selesai |
+
+## Keputusan pemilik produk 28 Desember 2026
+
+Disetujui pemilik produk.
+
+| Keputusan | Alasan | Status |
+|---|---|---|
+| Shorthand `font` ikut dibuang (AC1.2). | Shorthand juga menetapkan jenis huruf | Selesai |
+| `image-set()` dan fungsi pemuat sejenis diblokir (AC1.2). | Isi penawaran tidak boleh memuat sumber luar | Selesai |
+| Editor TipTap tidak perlu mendukung `style` bebas. | Tidak dibutuhkan pengguna editor | Tidak ada perubahan kode |
+| Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. Blok teks mempertahankan gambar yang sah. | Sama dengan isian tiket | Selesai |

@@ -6,11 +6,14 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\Todo;
 use App\Notifications\TodoAssignedNotification;
 use App\Services\Core\Notification\NotifyUser;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class TodoService {
     public function create(array $data): Todo {
+        // Semua jalur simpan ToDo (form, sidebar, `buffered_assignees`) lewat sini.
+        $this->assertOwnImages($data);
         $data                   = $this->normalize($data, fillMissingAssignee: true);
         $data['assigned_by_id'] = auth()->id();
         $data['code']           = static::generateCode($data);
@@ -58,6 +61,7 @@ class TodoService {
      * berarti).
      */
     public function update(Todo $todo, array $data): Todo {
+        $this->assertOwnImages($data);
         $blankAssignee          = ! filled($data['allocated_to']['id'] ?? null);
         $currentlyOwnedByEditor = $todo->allocated_to_id === auth()->id();
 
@@ -80,6 +84,11 @@ class TodoService {
         }
 
         return $todo;
+    }
+
+    private function assertOwnImages(array $data): void {
+        $description = $data['description'] ?? null;
+        OwnImageGuard::assert('description', $description, $description);
     }
 
     public function notifyAssignee(Todo $todo): void {

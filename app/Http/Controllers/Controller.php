@@ -7,6 +7,7 @@ use App\Events\Core\AuditableModelSaved;
 use App\Http\Requests\Core\AssigneeRequest;
 use App\Http\Requests\Core\CommentRequest;
 use App\Http\Requests\Core\EmailTemplateSendRequest;
+use App\Http\Requests\Core\PrintPdfRequest;
 use App\Http\Requests\Core\TagRequest;
 use App\Jobs\Core\SendEmailWithPdfJob;
 use App\Models\Core\ApprovalInstance;
@@ -26,14 +27,18 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Service\WorkOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
+use App\Services\Core\FileAccess;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
+use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\TodoService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
@@ -235,6 +240,16 @@ abstract class Controller {
 
         $this->confirmDocumentBranchOnce($request);
         $this->guardFinanceBranch($request);
+        $this->grantLinkedAttachments($request);
+    }
+
+    /** Dicatat setelah penjaga cabang lolos (keputusan pemilik produk 28 Desember 2026). */
+    private function grantLinkedAttachments(Request $request): void {
+        $id = static::isValidDocumentLink($request) ? Route::getCurrentRoute()?->parameter(Str::camel(class_basename($this->model))) : null;
+        $id = $id instanceof Model ? $id->getKey() : $id;
+        if (\is_string($id) && $request->user() instanceof User) {
+            FileAccess::grantByLink($request->user(), $this->model, $id, (int) $request->query('expires'));
+        }
     }
 
     /**
@@ -554,6 +569,7 @@ abstract class Controller {
         $printTemplate ??= PrintTemplate::where('model', $this->model)
             ->where('is_default', true)
             ->first();
+        abort_if($printTemplate !== null && $printTemplate->model !== $this->model, 404);
 
         // Use template's used_relations for optimized eager loading when available
         $usedRelations = $printTemplate?->getUsedRelations() ?? [];
@@ -561,6 +577,9 @@ abstract class Controller {
         $relationTracker                                             = app(RelationTrackerService::class);
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
+        MovedAssetNames::apply($data);
+        MovedAssetNames::fillAssetLineItems($data);
+        $this->hideRestrictedColumns($data);
 
         $printTemplate->loadRelations();
 
@@ -587,22 +606,28 @@ abstract class Controller {
         ]);
     }
 
-    public function printPdf(Request $request, mixed $id, PrintTemplate $printTemplate) {
-        $request->validate([
-            'html' => ['required', 'string', 'max:5242880'],
-        ]);
+    /** Buang kolom yang tidak boleh dilihat pengguna ini sebelum dokumen dikirim ke rincian, cetak, atau PDF. */
+    protected function hideRestrictedColumns(Model $data): void {}
 
+    /** Isi PDF selalu dibuat server dari template dan data; permintaan hanya boleh mengatur tampilannya. */
+    public function printPdf(PrintPdfRequest $request, mixed $id, PrintTemplate $printTemplate) {
+        abort_if($printTemplate->model !== $this->model, 404);
         $data = $this->model::findOrFail($id);
+        $request->applyTo($printTemplate);
 
         $docInfo = [
             'doc_name' => $data->translateKey . '.name',
         ];
 
-        $pdf      = app(PdfExportService::class)->generate($request->string('html')->toString(), $printTemplate);
-        $filename = Str::slug(__($docInfo['doc_name']) . '-' . $data->id);
+        $html     = app(PrintTemplateRenderService::class)->renderDocument($data, $printTemplate, $this->hideRestrictedColumns(...));
+        $pdf      = app(PdfExportService::class)->generate($html, $printTemplate, $request->user(), session('currentBranch'), $data);
+        $filename = Str::slug(Utils::documentName($data->translateKey) . '-' . $data->id);
 
         try {
-            app(PdfAttachmentService::class)->attach($pdf, $data);
+            // PDF yang sebagian kolomnya disembunyikan tidak disimpan: lampiran ini dipakai surel sebagai PDF resmi dokumen.
+            if (PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $this->model)) {
+                app(PdfAttachmentService::class)->attach($pdf, $data);
+            }
         } catch (Exception $e) {
             // Attaching is a side effect of a successful manual download —
             // a failure here must not prevent the user from receiving the
@@ -622,6 +647,7 @@ abstract class Controller {
 
     public function emailPreview(Request $request, mixed $id, ?EmailTemplate $emailTemplate = null) {
         $data = $this->model::findOrFail($id);
+        $this->hideRestrictedColumns($data);
 
         $compiled = $emailTemplate
             ? app(EmailTemplateRenderService::class)->render($emailTemplate, $data)
@@ -652,7 +678,7 @@ abstract class Controller {
         // diproses — kolom relasi (hasMany/belongsTo dst) butuh eager-load
         // tersendiri untuk aman diakses, di luar scope mention field sederhana.
         $resolvedFields = collect($this->model::getColumns(0))
-            ->reject(fn ($col) => isset($col['nameOfFunction']))
+            ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], $data->getHidden(), true))
             ->reject(fn ($col) => is_array(data_get($data, $col['name'])) || is_object(data_get($data, $col['name'])))
             ->map(fn ($col) => [
                 'id'    => "doc.{$col['name']}",
@@ -677,6 +703,10 @@ abstract class Controller {
 
     public function sendEmail(EmailTemplateSendRequest $request, mixed $id) {
         $data = $request->validated();
+        if (! PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $this->model)) {
+            abort_if(! empty($data['include_pdf']) || Fileable::query()->where('fileable_type', $this->model)->where('fileable_id', $id)
+                ->where('is_generated_pdf', true)->whereIn('file_id', $data['fileIds'] ?? [])->exists(), 403);
+        }
 
         SendEmailWithPdfJob::dispatch(
             $this->model,

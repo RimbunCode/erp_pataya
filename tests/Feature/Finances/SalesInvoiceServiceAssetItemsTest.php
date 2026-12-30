@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -702,5 +703,41 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
         $fresh = $invoice->fresh();
         $this->assertNull($fresh->income_account_id, 'Q-P2-24: update draft mengosongkan akun lama, engine yang mengisinya.');
         $this->assertNull($fresh->debit_account_id);
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: nominal diskon SO penuh dari klien tidak disimpan. */
+    #[Test]
+    #[TestWith(['net_total'])]
+    #[TestWith(['grand_total'])]
+    public function partial_invoice_of_a_percent_discounted_order_prorates_the_discount(string $basis): void {
+        $soItem  = $this->makeSalesOrderItem(false);
+        $service = app(SalesInvoiceService::class);
+        $full    = $service->create($this->payload(['items' => [$this->row($soItem, 2)]]));
+        $gross   = $basis === 'grand_total' ? (float) $full->fresh()->amount : 2000.0;
+
+        $invoice = $service->create($this->payload([
+            'items'           => [$this->row($soItem, 2)],
+            'discount_on'     => $basis,
+            'discount_rate'   => 10,
+            'discount_amount' => 999999,
+        ]))->fresh();
+
+        $this->assertEqualsWithDelta($gross * 0.1, (float) $invoice->discount_amount, 0.01);
+        $this->assertEqualsWithDelta((float) $full->fresh()->amount * 0.9, (float) $invoice->amount, 0.02);
+    }
+
+    /** Nominal yang diketik menjadi rate tak habis (tanpa pembulatan) di panel; nominalnya harus tersimpan utuh. */
+    #[Test]
+    public function typed_amount_on_an_order_invoice_is_saved_unchanged_despite_a_repeating_rate(): void {
+        $soItem = $this->makeSalesOrderItem(false);
+
+        $invoice = app(SalesInvoiceService::class)->create($this->payload([
+            'items'           => [$this->row($soItem, 3)],
+            'discount_on'     => 'net_total',
+            'discount_rate'   => 1000 * 100 / 3000,
+            'discount_amount' => 1000,
+        ]))->fresh();
+
+        $this->assertSame(1000.0, (float) $invoice->discount_amount);
     }
 }

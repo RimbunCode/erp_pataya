@@ -276,6 +276,9 @@ export function formatData(data, columns, opts = {}) {
       if (column.type === "formStatus")
         return [key, opts.t(`status.${rawValue}`)];
       if (column.type === "string") {
+        // Isian kosong tetap kosong, bukan kunci bahasa (sama dengan render server).
+        if (column.valueTrans && (rawValue == null || rawValue === ""))
+          return [key, rawValue];
         return [
           key,
           column.valueTrans

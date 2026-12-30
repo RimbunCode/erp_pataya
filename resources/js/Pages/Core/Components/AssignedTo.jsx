@@ -4,6 +4,7 @@ import { Plus, UserCheck, X } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 import AssignDialog from "./AssignDialog";
+import { gooeyToast } from "@/lib/gooeyToast";
 import BadgeStatus from "@/Components/BadgeStatus";
 import BadgeTodoType from "@/Components/BadgeTodoType";
 import { Button } from "@/Components/ui/button";
@@ -87,6 +88,10 @@ function AssignedTo() {
         preserveScroll: true,
         preserveState: true,
         replace: true,
+        onError: (errors) => {
+          setAssignees(_assignees ?? []);
+          gooeyToast.error(Object.values(errors)[0]);
+        },
       });
     }
     setDialogState(null);

@@ -173,7 +173,10 @@ export default function EmailSendDialog({
           gooeyToast.success(t("core.emailTemplate.send.queued"));
           onOpenChange(false);
         },
-        onError: () => gooeyToast.error(t("core.errors.fetch_failed")),
+        onError: (errors) =>
+          gooeyToast.error(
+            Object.values(errors ?? {})[0] ?? t("core.errors.fetch_failed"),
+          ),
         onFinish: () => setSending(false),
       },
     );

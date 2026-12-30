@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\ApprovalSchemeRequest;
 use App\Models\Core\ApprovalScheme;
+use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Http\Request;
@@ -117,15 +118,24 @@ class ApprovalSchemeController extends Controller {
     }
 
     /**
+     * Model dokumen dan namanya ditentukan baris izin, bukan isian klien.
+     *
+     * @return array{permission_id: string, model: string, name_model: string}
+     */
+    private function permissionColumns(string $permissionId): array {
+        $permission = Permission::findOrFail($permissionId);
+
+        return ['permission_id' => $permission->id, 'model' => $permission->model, 'name_model' => $permission->name];
+    }
+
+    /**
      * Store a newly created resource in storage.
      */
     public function store(ApprovalSchemeRequest $request) {
         $data = $request->validated();
 
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->permissionColumns($data['permission']['id'])];
 
         $approvalScheme = ApprovalScheme::create($data);
         foreach ($data['steps'] as $index => $step) {
@@ -167,9 +177,7 @@ class ApprovalSchemeController extends Controller {
         $data = $request->validated();
 
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->permissionColumns($data['permission']['id'])];
 
         $approvalScheme->fillForUpdate($data);
         $approvalScheme->steps()

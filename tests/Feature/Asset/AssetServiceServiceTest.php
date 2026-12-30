@@ -6,6 +6,7 @@ use App\Enums\AssetServiceType;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetServiceCompleted;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceActivity;
 use App\Models\Asset\AssetServiceConsumedItem;
@@ -18,9 +19,12 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,7 +47,7 @@ class AssetServiceServiceTest extends TestCase {
             'asset_id' => $asset->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         (new AssetServiceService)->submit($service);
     }
 
@@ -86,7 +90,7 @@ class AssetServiceServiceTest extends TestCase {
             'asset_id' => $asset->id,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
 
         (new AssetServiceService)->submit($service);
     }
@@ -251,95 +255,90 @@ class AssetServiceServiceTest extends TestCase {
         $task->refresh();
         $this->assertSame('2026-12-27', $task->last_completion_date->toDateString());
         $this->assertSame('2027-01-26', $task->next_due_date->toDateString());
-        $this->assertCount(2, $task->services);
-
-        $newService = $task->services()->whereKeyNot($service->id)->first();
-        $this->assertSame([FormStatus::DRAFT], $newService->status);
+        $this->assertCount(1, $task->services()->get());
         $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
 
         $this->travelTo($task->next_due_date->clone()->subDay()->setTime(5, 0));
         $this->artisan('assets:activate-maintenance')->assertSuccessful();
-        $this->assertSame([FormStatus::DRAFT], $newService->fresh()->status);
+        $this->assertCount(1, $task->services()->get());
 
         $this->travelTo($task->next_due_date->clone()->setTime(5, 0));
         $this->artisan('assets:activate-maintenance')->assertSuccessful();
-        $this->assertSame([FormStatus::NEED_CONFIRMATION], $newService->fresh()->status);
+        $this->artisan('assets:activate-maintenance')->assertSuccessful();
+
+        $newService = $task->services()->whereKeyNot($service->id)->sole();
+        $this->assertSame([FormStatus::NEED_CONFIRMATION], $newService->status);
         $this->assertSame([FormStatus::IN_MAINTENANCE], $asset->fresh()->status);
     }
 
-    /** Keputusan pemilik produk 26 Desember 2026: draft siklus buatan jadwal tidak bisa dihapus selama tugasnya ada. */
+    /** Keputusan pemilik produk 28 Desember 2026: pembatalan hanya menggeser jadwal, tanpa membuat servis. */
     #[Test]
-    public function the_scheduled_draft_cannot_be_deleted_or_moved_while_its_task_exists(): void {
-        $maintenance = AssetMaintenance::factory()->create(['asset_id' => Asset::factory()->create(['status' => [FormStatus::ACTIVE]])->id]);
-        $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
-        $service     = (new AssetServiceService)->generateForTask($task);
-        (new AssetServiceService)->cancel($service);
-        $draft = $task->services()->whereKeyNot($service->id)->sole();
-
-        $this->assertFalse($draft->can_delete);
-        (new AssetServiceService)->update($draft, ['type' => 'repair', 'asset_id' => $maintenance->asset_id, 'asset_maintenance_task_id' => null, 'description' => 'catatan']);
-        $this->assertSame([AssetServiceType::MAINTENANCE_TASK, $task->id, 'catatan'], [$draft->fresh()->type, $draft->fresh()->asset_maintenance_task_id, $draft->fresh()->description]);
-        try {
-            (new AssetServiceService)->delete($draft->fresh());
-            $this->fail('Harus ditolak.');
-        } catch (ValidationException) {
-        }
-
-        $task->delete();
-        $this->assertTrue($draft->fresh()->can_delete);
-    }
-
-    /** Keputusan pemilik produk 26 Desember 2026: pembatalan servis berjalan membuat siklus berikutnya, sekali saja. */
-    #[Test]
-    public function cancelling_a_running_maintenance_service_creates_one_next_draft(): void {
+    public function cancelling_a_running_maintenance_service_only_moves_the_schedule(): void {
         $asset       = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
         $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
         $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'periodicity' => 30, 'last_completion_date' => null]);
-        $first       = (new AssetServiceService)->generateForTask($task);
-        $second      = (new AssetServiceService)->generateForTask($task);
+        $service     = (new AssetServiceService)->generateForTask($task);
         $this->travelTo('2026-12-26 20:00:00');
 
-        // Masih ada servis lain yang terbuka: tidak ada draft tambahan.
-        (new AssetServiceService)->cancel($first);
-        $this->assertCount(2, $task->services()->get());
+        (new AssetServiceService)->cancel($service);
 
-        (new AssetServiceService)->cancel($second->fresh());
-        (new AssetServiceService)->cancel($second->fresh());
-        $draft = $task->services()->whereJsonContains('status', FormStatus::DRAFT->value)->sole();
-        $this->assertCount(3, $task->services()->get());
+        $this->assertCount(1, $task->services()->get());
         $this->assertSame('2027-01-26', $task->fresh()->next_due_date->toDateString());
         $this->assertNull($task->fresh()->last_completion_date);
         $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
-        $this->assertSame([FormStatus::DRAFT], $draft->status);
-
-        // Aset yang sudah dibuang tidak mendapat draft baru.
-        AssetService::withoutEvents(fn () => $draft->delete());
-        $running = (new AssetServiceService)->generateForTask($task);
-        $asset->update(['status' => [FormStatus::SCRAPPED]]);
-        (new AssetServiceService)->cancel($running);
-        $this->assertSame(0, $task->services()->whereJsonContains('status', FormStatus::DRAFT->value)->count());
     }
 
     #[Test]
-    public function activate_maintenance_skips_a_scrapped_asset_and_continues(): void {
-        [$scrapped, $active] = [
-            Asset::factory()->create(['status' => [FormStatus::SCRAPPED]]),
-            Asset::factory()->create(['status' => [FormStatus::ACTIVE]]),
-        ];
-        $services = array_map(function (Asset $asset) {
+    public function activate_maintenance_only_creates_services_for_due_tasks_without_an_open_service(): void {
+        $make = function (array $assetStatus, array $task = []): AssetMaintenanceTask {
+            $asset       = Asset::factory()->create(['status' => $assetStatus]);
             $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
-            $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay()]);
 
-            return AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $task->id, 'generated_by_schedule' => true]);
-        }, [$scrapped, $active]);
-        // Draft buatan pengguna tidak boleh ikut diajukan oleh scheduler.
-        $manual = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $services[1]->asset_maintenance_task_id]);
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay(), ...$task]);
+        };
+        $scrapped = $make([FormStatus::SCRAPPED]);
+        $sold     = $make([FormStatus::SOLD]);
+        $notDue   = $make([FormStatus::ACTIVE], ['next_due_date' => now()->addDays(5)]);
+        $deleted  = $make([FormStatus::ACTIVE]);
+        $deleted->delete();
+        $unplanned = $make([FormStatus::ACTIVE]);
+        $unplanned->assetMaintenance->delete();
+        $drafted = $make([FormStatus::ACTIVE]);
+        $manual  = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $drafted->id]);
+        $due     = $make([FormStatus::ACTIVE]);
+        // Perbaikan yang ditolak bukan servis terbuka.
+        $rejected = $make([FormStatus::ACTIVE]);
+        AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => null, 'asset_maintenance_task_id' => $rejected->id, 'status' => [FormStatus::REJECTED]]);
 
         $this->artisan('assets:activate-maintenance')->assertSuccessful();
 
-        $this->assertSame([FormStatus::DRAFT], $services[0]->fresh()->status);
-        $this->assertSame([FormStatus::NEED_CONFIRMATION], $services[1]->fresh()->status);
+        $this->assertSame([FormStatus::NEED_CONFIRMATION], $due->services()->sole()->status);
         $this->assertSame([FormStatus::DRAFT], $manual->fresh()->status);
+        $this->assertSame(2, $rejected->services()->count());
+        $this->assertSame(1, $drafted->services()->count());
+        foreach ([$scrapped, $sold, $notDue, $deleted, $unplanned] as $skipped) {
+            $this->assertSame(0, AssetService::where('asset_maintenance_task_id', $skipped->id)->count());
+        }
+    }
+
+    #[Test]
+    public function a_failed_submission_leaves_no_draft_and_does_not_stop_other_tasks(): void {
+        [$failing, $other] = array_map(function () {
+            $asset       = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+            $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay()]);
+        }, [1, 2]);
+        AssetService::updating(function (AssetService $service) use ($failing): void {
+            if ($service->asset_maintenance_task_id === $failing->id) {
+                throw new LogicException('gagal');
+            }
+        });
+
+        $this->artisan('assets:activate-maintenance')->assertSuccessful();
+
+        $this->assertSame(0, $failing->services()->count());
+        $this->assertSame([FormStatus::NEED_CONFIRMATION], $other->services()->sole()->status);
     }
 
     #[Test]
@@ -540,5 +539,82 @@ class AssetServiceServiceTest extends TestCase {
         $service->refresh();
         $this->assertNotNull($service->completion_date);
         $this->assertTrue($service->completion_date->equalTo($backdatedActionDate));
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: cabang dari lokasi aset, pembuat dari penanggung jawab tugas. */
+    #[Test]
+    public function maintenance_services_take_the_asset_branch_and_a_creator_from_the_schedule(): void {
+        $branch   = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $other    = Branch::create(['name' => 'Lain', 'code' => 'LN']);
+        $assignee = User::factory()->create();
+        $previous = User::factory()->create();
+        $make     = function (array $asset, array $task = []): AssetMaintenanceTask {
+            $maintenance = AssetMaintenance::factory()->create(['asset_id' => Asset::factory()->create(['status' => [FormStatus::ACTIVE], ...$asset])->id]);
+
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id, 'next_due_date' => now()->subDay(), ...$task]);
+        };
+        $located   = ['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branch->id])->id];
+        $assigned  = $make($located, ['assign_to_id' => $assignee->id]);
+        $inherited = $make($located, ['assign_to_id' => null]);
+        $nowhere   = $make(['asset_location_id' => null]);
+        $old       = AssetService::factory()->create(['type' => AssetServiceType::MAINTENANCE_TASK, 'asset_id' => null, 'asset_maintenance_task_id' => $inherited->id, 'status' => [FormStatus::COMPLETED], 'created_by_id' => $previous->id]);
+        // Cabang yang dikirim form (cabang aktif) kalah oleh cabang aset.
+        $this->assertSame($branch->id, $old->branch_id);
+        $old->update(['branch_id' => $other->id]);
+        $this->assertSame($branch->id, $old->fresh()->branch_id);
+
+        $this->artisan('assets:activate-maintenance')->assertSuccessful();
+
+        $first = $assigned->services()->sole();
+        $this->assertSame([$branch->id, $assignee->id], [$first->branch_id, $first->created_by_id]);
+        $this->assertSame($previous->id, $inherited->services()->whereKeyNot($old->id)->sole()->created_by_id);
+        $this->assertNull($nowhere->services()->sole()->branch_id);
+
+        // Migrasi mengisi data lama, aman diulang.
+        DB::table('asset_services')->update(['branch_id' => null]);
+        $migration = require database_path('migrations/2026_12_29_100001_fill_branch_on_maintenance_asset_services.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame($branch->id, $first->fresh()->branch_id);
+        $this->assertNull($nowhere->services()->sole()->branch_id);
+    }
+
+    /** Keputusan pemilik produk 29 Desember 2026: simpan servis perawatan aset cabang lain ditolak; tanpa lokasi ikut cabang aktif. */
+    #[Test]
+    public function a_branch_user_cannot_save_a_maintenance_service_for_an_asset_in_another_branch(): void {
+        $branch = Branch::create(['name' => 'Cabang', 'code' => 'CB']);
+        $other  = Branch::create(['name' => 'Lain', 'code' => 'LN']);
+        $task   = function (?string $branchId): AssetMaintenanceTask {
+            $asset       = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'asset_location_id' => $branchId ? AssetLocation::factory()->create(['branch_id' => $branchId])->id : null]);
+            $maintenance = AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
+
+            return AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+        };
+        // Kolom ini ada di MySQL (ditambah migrasi transaksi) tetapi tidak di SQLite; isinya selalu kosong.
+        if (! Schema::hasColumn('assets', 'branch_id')) {
+            Schema::table('assets', fn ($table) => $table->ulid('branch_id')->nullable());
+        }
+        [$own, $foreign, $nowhere] = [$task($branch->id), $task($other->id), $task(null)];
+        $data                      = fn (AssetMaintenanceTask $task) => ['type' => 'maintenance_task', 'asset_maintenance_task_id' => $task->id, 'branch_id' => $branch->id];
+        $rejected                  = function (\Closure $save): void {
+            try {
+                $save();
+                $this->fail('Aset cabang lain harus ditolak.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('asset_maintenance_task_id', $e->errors());
+            }
+        };
+        $user = User::factory()->create();
+        $user->branches()->attach($branch->id);
+        $this->actingAs($user)->withSession(['currentBranch' => $branch->id]);
+        $service = new AssetServiceService;
+
+        $rejected(fn () => $service->create($data($foreign)));
+        $saved = $service->create($data($own));
+        $rejected(fn () => $service->update($saved, $data($foreign)));
+        $this->assertSame($own->id, $saved->fresh()->asset_maintenance_task_id);
+        $this->assertSame($branch->id, $service->create($data($nowhere))->branch_id);
+        // Buatan jadwal untuk aset tanpa lokasi tetap tanpa cabang.
+        $this->assertNull($service->generateForTask($task(null))->branch_id);
     }
 }

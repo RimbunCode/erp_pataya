@@ -5,11 +5,17 @@ namespace App\Http\Requests\Core;
 use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
 
 class AssigneeRequest extends BaseFormRequest {
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        // Ditolak di sini, sebelum controller membuka transaksi (galat yang dilempar di dalamnya kehilangan pesannya).
+        OwnImageGuard::assert('description', $this->input('description'), $this->input('description'));
     }
 
     public function rules(): array {

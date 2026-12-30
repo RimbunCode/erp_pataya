@@ -84,7 +84,7 @@ export default function Form() {
                 <NumberInput
                   allowNegativeValue
                   className="text-left"
-                  value={data.from_range ?? 0}
+                  value={data.from_range}
                   onValueChange={(val) => setData("from_range", val)}
                 />
               </FormInput>
@@ -96,7 +96,7 @@ export default function Form() {
                 <NumberInput
                   allowNegativeValue
                   className="text-left"
-                  value={data.to_range ?? 0}
+                  value={data.to_range}
                   onValueChange={(val) => setData("to_range", val)}
                 />
               </FormInput>
@@ -108,7 +108,7 @@ export default function Form() {
                 <NumberInput
                   className="text-left"
                   min={0}
-                  value={data.increment ?? 0}
+                  value={data.increment}
                   onValueChange={(val) => setData("increment", val)}
                 />
               </FormInput>

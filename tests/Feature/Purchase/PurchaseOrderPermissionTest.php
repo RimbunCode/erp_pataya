@@ -148,8 +148,7 @@ class PurchaseOrderPermissionTest extends TestCase {
     public function test_submit_after_amend_preserves_revision_code(): void {
         $country       = CountryFactory::new()->create();
         $supplier      = SupplierFactory::new()->create(['country_id' => $country->code]);
-        $purchaseOrder = PurchaseOrderFactory::new()->create(['supplier_id' => $supplier->id]);
-        DB::table('purchase_orders')->where('id', $purchaseOrder->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::CANCELED], 'supplier_id' => $supplier->id]);
 
         $this->authenticatedRequest()
             ->put(route('purchaseOrders.amend', $purchaseOrder));
@@ -178,7 +177,7 @@ class PurchaseOrderPermissionTest extends TestCase {
         $this->actingAs($this->user);
         $country       = CountryFactory::new()->create();
         $supplier      = SupplierFactory::new()->create(['country_id' => $country->code]);
-        $purchaseOrder = PurchaseOrderFactory::new()->create(['supplier_id' => $supplier->id]);
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::CANCELED], 'supplier_id' => $supplier->id]);
 
         $saved = [];
         Event::listen('eloquent.saved: *', function ($name, $data) use (&$saved) {
@@ -211,7 +210,7 @@ class PurchaseOrderPermissionTest extends TestCase {
 
         $country       = CountryFactory::new()->create();
         $supplier      = SupplierFactory::new()->create(['country_id' => $country->code]);
-        $purchaseOrder = PurchaseOrderFactory::new()->create(['supplier_id' => $supplier->id]);
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::CANCELED], 'supplier_id' => $supplier->id]);
         $itemVariant   = ItemVariantFactory::new()->create();
 
         $parentItem = $purchaseOrder->items()->create([

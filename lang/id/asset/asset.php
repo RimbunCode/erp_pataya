@@ -1,19 +1,21 @@
 <?php
 
 return [
-    'title'              => 'Aset',
-    'add'                => 'Tambah Aset',
-    'new'                => 'Aset Baru',
-    'delete'             => 'Hapus Aset',
-    'delete.description' => 'Apakah Anda yakin ingin menghapus aset ini?',
-    'delete.confirm'     => 'Hapus',
-    'cancel'             => 'Batal',
+    'location_not_in_branch' => 'Lokasi aset harus berada di cabang aktif Anda.',
+    'title'                  => 'Aset',
+    'add'                    => 'Tambah Aset',
+    'new'                    => 'Aset Baru',
+    'delete'                 => 'Hapus Aset',
+    'delete.description'     => 'Apakah Anda yakin ingin menghapus aset ini?',
+    'delete.confirm'         => 'Hapus',
+    'cancel'                 => 'Batal',
 
     'sell_not_implemented'                   => 'Jual Aset belum tersedia, akan diimplementasikan pada Fase 4.',
     'category_account_missing'               => 'Akun aset untuk kategori :category di cabang :branch belum diatur lengkap. Isi di halaman Kategori Aset.',
     'available_before_purchase'              => 'Tanggal tersedia digunakan tidak boleh sebelum tanggal pembelian.',
     'insurance_ends_before_start'            => 'Tanggal berakhir asuransi tidak boleh sebelum tanggal mulai.',
     'cannot_cancel'                          => 'Aset tidak dapat dibatalkan.',
+    'changed_since_submit'                   => 'Aset :code sudah berubah (lokasi, pemegang, status, atau nilai) sejak dokumen diajukan. Tolak dokumen ini, lalu buat revisinya (Amend).',
     'cannot_submit_incomplete'               => 'Aset tidak dapat diajukan karena :fields belum diisi. Lengkapi data terlebih dahulu.',
     'cannot_complete_after_submit'           => 'Data aset tidak dapat dilengkapi setelah aset diajukan.',
     'source_document_mismatch'               => 'Aset ini bukan berasal dari dokumen yang sedang dibuka.',

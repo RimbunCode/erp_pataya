@@ -23,9 +23,11 @@ export default function Show({ assetService, defaultData }) {
   const route = window.route;
   const { canGlobal } = usePermission();
   // Requirement 8: hasPassedApproval() (BUKAN cek literal "approved") --
-  // status apapun selain draft/need_approval/canceled dianggap lewat approval.
+  // status apapun selain draft/need_approval/rejected/canceled dianggap lewat approval.
   const approved = hasPassedApproval(assetService?.status);
-  const canRequestPurchase = assetService?.submitted_at;
+  const canRequestPurchase =
+    assetService?.submitted_at &&
+    !(assetService?.status ?? []).includes("rejected");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const needsConfirmation = (assetService?.status ?? []).includes(
     "need_confirmation",

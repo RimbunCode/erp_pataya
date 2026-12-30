@@ -18,7 +18,6 @@ use App\Models\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 class AssetMovementService implements SubmitableService {
     public function create(array $data): Model {
@@ -50,6 +49,7 @@ class AssetMovementService implements SubmitableService {
         DB::beginTransaction();
 
         try {
+            $model->lockDraft('core/errors.update_not_draft');
             $model->update(Arr::only($data, ['purpose', 'transaction_date', 'branch_id', 'reference_type', 'reference_id']));
 
             if (array_key_exists('items', $data)) {
@@ -102,22 +102,14 @@ class AssetMovementService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        $this->validateItems($model);
+        return DB::transaction(function () use ($model) {
+            $model->lockDraft();
+            $this->validateItems($model);
+            $model->update(['code' => FormatingSeries::generate(AssetMovement::class, $model)]);
 
-        DB::beginTransaction();
-
-        try {
-            $model->update([
-                'code' => FormatingSeries::generate(AssetMovement::class, $model),
-            ]);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $model->checkApproval();
+            // Harus terakhir: `checkApproval` melakukan commit sendiri.
+            return $model->checkApproval(['asset_state' => SubmittedAssetState::capture($model->items->pluck('asset_id'))]);
+        });
     }
 
     /**
@@ -173,6 +165,7 @@ class AssetMovementService implements SubmitableService {
     public function onApproved(Model $model): mixed {
         // Status dokumen dan perubahan aset disimpan bersama; kunci aset di listener bertahan sampai selesai.
         return DB::transaction(function () use ($model) {
+            SubmittedAssetState::assertUnchanged($model, $model->items->pluck('asset_id'));
             $this->approve($model);
 
             return null;
@@ -181,7 +174,7 @@ class AssetMovementService implements SubmitableService {
 
     private function approve(Model $model): void {
         $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
-        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
+        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
         $statusValues[] = FormStatus::SUBMITTED->value;
 
         $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);
@@ -190,7 +183,7 @@ class AssetMovementService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        $model->update(['status' => [FormStatus::DRAFT]]);
+        $model->update(['status' => [FormStatus::REJECTED]]);
 
         return $model;
     }
@@ -239,36 +232,37 @@ class AssetMovementService implements SubmitableService {
         $purpose = $model->purpose;
 
         if ($model->items->pluck('asset_id')->duplicates()->isNotEmpty()) {
-            throw new LogicException(__('asset/movement.duplicate_asset'));
+            throw ValidationException::withMessages(['items' => __('asset/movement.duplicate_asset')]);
         }
 
         foreach ($model->items as $item) {
-            $asset = $item->asset;
+            // Sengaja bukan `$item->asset`: aset yang dipindahkan harus masih terjangkau cabang pengguna.
+            $asset = Asset::find($item->asset_id);
 
             if (! $asset || ! in_array(FormStatus::ACTIVE, $asset->status ?? [], true)) {
-                throw new LogicException(__('asset/movement.asset_must_be_active', ['code' => $asset?->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.asset_must_be_active', ['code' => $asset?->code])]);
             }
 
             if (in_array($purpose, [AssetMovementPurpose::TRANSFER, AssetMovementPurpose::TRANSFER_AND_ISSUE], true)) {
                 if (! $item->source_location_id || ! $item->target_location_id) {
-                    throw new LogicException(__('asset/movement.transfer_requires_both_locations'));
+                    throw ValidationException::withMessages(['items' => __('asset/movement.transfer_requires_both_locations')]);
                 }
             }
 
             if ($item->source_location_id && $item->source_location_id === $item->target_location_id) {
-                throw new LogicException(__('asset/movement.same_source_and_target', ['code' => $asset->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.same_source_and_target', ['code' => $asset->code])]);
             }
 
             if ($purpose === AssetMovementPurpose::ISSUE && ! $item->target_location_id) {
-                throw new LogicException(__('asset/movement.issue_requires_target_location'));
+                throw ValidationException::withMessages(['items' => __('asset/movement.issue_requires_target_location')]);
             }
 
             if ($purpose === AssetMovementPurpose::RECEIPT && ! $item->source_location_id) {
-                throw new LogicException(__('asset/movement.receipt_requires_source_location'));
+                throw ValidationException::withMessages(['items' => __('asset/movement.receipt_requires_source_location')]);
             }
 
             if ($item->source_location_id && $item->source_location_id !== $asset->asset_location_id) {
-                throw new LogicException(__('asset/movement.source_location_mismatch', ['code' => $asset->code]));
+                throw ValidationException::withMessages(['items' => __('asset/movement.source_location_mismatch', ['code' => $asset->code])]);
             }
         }
     }

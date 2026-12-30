@@ -73,10 +73,11 @@ otomatis di backend.
 │ Trigger 2: Manual "Download PDF" (browser tetap terlibat)      │
 │                                                                 │
 │ Core/Print.jsx → handleDownloadPdf()                           │
-│   HTML dari iframe (client-rendered, seperti sekarang)         │
+│   pengaturan tampilan saja (tanpa HTML)                        │
 │   ↓ POST /{model}/print/{printTemplate}/pdf                    │
 │ Controller::printPdf()                                         │
-│   1. PdfExportService::generate($html, $template)  (existing) │
+│   1. PrintTemplateRenderService::renderDocument() lalu         │
+│      PdfExportService::generate($html, $template)              │
 │   2. simpan ke storage + Fileable::create(...)  ← BARU         │
 │   3. return response($pdf, ...)  (tetap download ke browser)  │
 └─────────────────────────────────────────────────────────────┘
@@ -221,6 +222,9 @@ untuk diunduh; attach adalah efek samping tambahan.
   mengizinkan sembarang HTML/CSS dari role non-trusted, sanitasi yang sama
   (`PdfExportService::sanitizeRemoteUrls()`) tetap berlaku karena dipanggil
   di dalam `generate()`.
+- Trigger manual (`printPdf()`) merender di server sejak 26 Desember 2026
+  (keputusan no. 27 di requirements.md): HTML dari browser tidak diterima,
+  jadi isi lampiran tidak bisa dipalsukan.
 - Trigger manual (`printPdf()`) sudah punya proteksi permission `'print'`
   yang sama; attach tidak menambah permission baru — siapa pun yang boleh
   generate PDF dari dokumen tsb otomatis boleh attach-nya (bukan permission

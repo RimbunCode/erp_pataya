@@ -134,7 +134,7 @@ class SalesOrderPermissionTest extends TestCase {
     }
 
     public function test_amend_creates_new_revision_and_redirects_to_it(): void {
-        $salesOrder = $this->canceledSalesOrder();
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
 
         $response = $this->authenticatedRequest()
             ->put(route('salesOrders.amend', $salesOrder));
@@ -147,13 +147,12 @@ class SalesOrderPermissionTest extends TestCase {
     }
 
     public function test_sequential_amends_on_same_root_do_not_collide(): void {
-        $salesOrder = $this->canceledSalesOrder();
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
 
         $this->authenticatedRequest()->put(route('salesOrders.amend', $salesOrder));
         $firstAmend = SalesOrder::where('amended_from_id', $salesOrder->id)->first();
 
-        // Revisi hanya boleh dibuat dari dokumen batal atau ditolak.
-        DB::table('sales_orders')->where('id', $firstAmend->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $firstAmend->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $this->authenticatedRequest()->put(route('salesOrders.amend', $firstAmend));
 
         $salesOrder->refresh();
@@ -167,7 +166,7 @@ class SalesOrderPermissionTest extends TestCase {
     public function test_amend_remaps_split_item_parent_reference(): void {
         $this->actingAs($this->user);
 
-        $salesOrder  = SalesOrderFactory::new()->create();
+        $salesOrder  = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
         $itemVariant = ItemVariantFactory::new()->create();
 
         $parentItem = $salesOrder->items()->create([
@@ -199,7 +198,7 @@ class SalesOrderPermissionTest extends TestCase {
     }
 
     public function test_amend_throws_clear_error_on_code_collision(): void {
-        $salesOrder = SalesOrderFactory::new()->create();
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
 
         $collidingCode = $salesOrder->code . '-1';
         SalesOrderFactory::new()->create(['code' => $collidingCode]);
@@ -213,7 +212,7 @@ class SalesOrderPermissionTest extends TestCase {
     }
 
     public function test_submit_after_amend_preserves_revision_code(): void {
-        $salesOrder = $this->canceledSalesOrder();
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
 
         $this->authenticatedRequest()
             ->put(route('salesOrders.amend', $salesOrder));
@@ -252,14 +251,6 @@ class SalesOrderPermissionTest extends TestCase {
             ->assertSessionHasErrors(['status' => __('core/errors.amend_not_allowed')]);
 
         $this->assertDatabaseMissing('sales_orders', ['amended_from_id' => $salesOrder->id]);
-    }
-
-    /** Status ditulis langsung: menyimpan status batal lewat model memicu pembalikan ledger. */
-    private function canceledSalesOrder(): SalesOrder {
-        $salesOrder = SalesOrderFactory::new()->create();
-        DB::table('sales_orders')->where('id', $salesOrder->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
-
-        return $salesOrder;
     }
 
     /** @return array<string, array{0: FormStatus}> */

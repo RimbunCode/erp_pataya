@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatData,
   buildPrintLayoutCss,
   PRINT_TEMPLATE_SCOPES,
   scopeTemplateCss,
@@ -95,5 +96,18 @@ describe("printTemplateRender", () => {
       expect(css).toContain(".pt-scope { font-family: sans-serif; }");
       expect(css).not.toContain("Times New Roman");
     });
+  });
+});
+
+describe("formatData: nilai pilihan kosong", () => {
+  const columns = {
+    M: { party_type: { type: "string", valueTrans: "x.party_type.options" } },
+  };
+  const t = (key) => `TR:${key}`;
+
+  it.each([null, ""])("%o tidak diterjemahkan menjadi kunci", (value) => {
+    expect(
+      formatData({ party_type: value }, columns, { model: "M", t }),
+    ).toEqual({ party_type: value });
   });
 });

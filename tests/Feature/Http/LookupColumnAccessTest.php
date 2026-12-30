@@ -387,4 +387,14 @@ class LookupColumnAccessTest extends TestCase {
 
         $this->assertSame([], $data['datasets']);
     }
+
+    public function test_lookup_cannot_sort_by_a_column_it_may_not_filter_by(): void {
+        $sorted = fn (array $grants) => \array_filter(
+            $this->queriesDuring(fn () => $this->actingWith($grants)->postJson(route('model.selectData'), ['model' => Currency::class, 'sort' => '-symbol'])->assertOk()),
+            fn (string $sql) => \str_contains($sql, '"symbol" desc'),
+        );
+
+        $this->assertSame([], $sorted([]));
+        $this->assertNotSame([], $sorted([Currency::class]));
+    }
 }

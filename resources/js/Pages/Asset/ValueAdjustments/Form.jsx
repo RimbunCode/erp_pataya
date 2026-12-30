@@ -74,7 +74,7 @@ export default function Form() {
           label={t("asset.valueAdjustment.columns.new_asset_value")}
         >
           <NumberInput
-            value={data?.new_asset_value ?? 0}
+            value={data?.new_asset_value}
             decimalScale={2}
             onValueChange={(val) => setData("new_asset_value", val)}
             className="text-left"

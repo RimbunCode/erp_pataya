@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceiptItem;
@@ -32,6 +34,13 @@ class AssetRequest extends FormRequest {
                 $this->merge([$idKey => $this->input("{$field}.id")]);
             }
         }
+
+        // Isian opsional yang dikosongkan berarti 0; kolomnya NOT NULL.
+        foreach (['additional_asset_cost', 'expected_value_after_useful_life'] as $field) {
+            if ($this->exists($field) && $this->input($field) === null) {
+                $this->merge([$field => 0]);
+            }
+        }
     }
 
     public function rules(): array {
@@ -39,7 +48,7 @@ class AssetRequest extends FormRequest {
             'asset_name'                       => ['required', 'string', 'max:255'],
             'asset_category.id'                => ['required', 'string', 'exists:asset_categories,id'],
             'asset_category.*'                 => ['nullable'],
-            'asset_location.id'                => ['required', 'string', 'exists:asset_locations,id'],
+            'asset_location.id'                => ['required', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
             'asset_location.*'                 => ['nullable'],
             'asset_type'                       => ['string', Rule::in(['existing_asset', 'composite_asset', 'composite_component'])],
             'item_id'                          => ['required', 'string', 'exists:items,id'],
@@ -57,7 +66,7 @@ class AssetRequest extends FormRequest {
             'purchase_date'                    => ['nullable', 'date', ...InputBounds::DATE],
             'available_for_use_date'           => ['nullable', 'date', ...InputBounds::DATE],
             'net_purchase_amount'              => ['numeric', 'min:0'],
-            'gross_purchase_amount'            => ['numeric', 'min:0'],
+            'gross_purchase_amount'            => ['sometimes', 'required', 'numeric', 'min:0'],
             'additional_asset_cost'            => ['numeric', 'min:0'],
             'calculate_depreciation'           => ['boolean'],
             'is_depreciable'                   => ['nullable', 'boolean'],
@@ -134,6 +143,14 @@ class AssetRequest extends FormRequest {
      */
     private function validatePurchaseLinkConsistency(Validator $validator): void {
         $currentAssetId = $this->route('asset')?->id;
+        // Revisi (amend) membawa tautan pembelian dokumen asal/saudaranya. Hanya yang sudah ditolak atau dibatalkan yang
+        // tidak dihitung: yang masih hidup berarti dua aset dari satu baris pembelian.
+        $rootId = $this->route('asset')?->amended_from_id;
+        $others = fn ($query) => $query
+            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+            ->when($rootId, fn ($q) => $q->whereNot(fn ($dead) => $dead
+                ->where(fn ($family) => $family->where('id', $rootId)->orWhere(fn ($sibling) => $sibling->whereNotNull('amended_from_id')->where('amended_from_id', $rootId)))
+                ->where(fn ($status) => $status->whereJsonContains('status', FormStatus::REJECTED->value)->orWhereJsonContains('status', FormStatus::CANCELED->value))));
 
         $receiptItem = $this->filled('purchase_receipt_item_id')
             ? PurchaseReceiptItem::with('item.item')->find($this->input('purchase_receipt_item_id'))
@@ -142,13 +159,11 @@ class AssetRequest extends FormRequest {
             ? PurchaseInvoiceItem::with('item.item')->find($this->input('purchase_invoice_item_id'))
             : null;
 
-        if ($receiptItem && Asset::where('purchase_receipt_item_id', $receiptItem->id)
-            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+        if ($receiptItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id))
             ->exists()) {
             $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_already_converted'));
         }
-        if ($invoiceItem && Asset::where('purchase_invoice_item_id', $invoiceItem->id)
-            ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
+        if ($invoiceItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id))
             ->exists()) {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));
         }

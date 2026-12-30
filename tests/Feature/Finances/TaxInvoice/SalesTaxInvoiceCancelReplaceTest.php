@@ -217,6 +217,7 @@ class SalesTaxInvoiceCancelReplaceTest extends TestCase {
     private function amendedPair(string $creatorId, string $serial = self::FIRST): array {
         $original = $this->taxSalesInvoice(['created_by_id' => $creatorId]);
         $this->seedActiveTaxInvoice($original, $serial);
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
         DB::table('sales_invoices')->where('id', $revision->id)->update([
             'status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00', 'created_by_id' => $this->user->id,

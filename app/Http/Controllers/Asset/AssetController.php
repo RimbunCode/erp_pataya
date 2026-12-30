@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Asset;
 
-use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Asset\AssetRequest;
 use App\Http\Requests\Asset\CompleteAssetDataRequest;
@@ -96,7 +95,11 @@ class AssetController extends Controller {
     }
 
     public function update(AssetRequest $request, Asset $asset) {
-        $this->assetService->update($asset, $request->validated());
+        // Dijaga di sini, bukan di Service: sinkron faktur pembelian (`CreateAssetFromPurchase`) sah mengubah aset aktif.
+        DB::transaction(function () use ($request, $asset) {
+            $asset->lockDraft('core/errors.update_not_draft');
+            $this->assetService->update($asset, $request->validated());
+        });
 
         return back();
     }
@@ -123,18 +126,17 @@ class AssetController extends Controller {
     }
 
     public function completeData(CompleteAssetDataRequest $request, Asset $asset) {
-        // Guard: only DRAFT assets can be completed
-        if (! in_array(FormStatus::DRAFT, $asset->status ?? [])) {
-            abort(422, __('asset/asset.cannot_complete_after_submit'));
-        }
-
         $validated = $request->validated();
 
-        if ($validated['mode'] === 'split') {
-            $this->assetService->split($asset, $validated['rows']);
-        } else {
-            $this->assetService->update($asset, $validated);
-        }
+        DB::transaction(function () use ($asset, $validated) {
+            $asset->lockDraft('asset/asset.cannot_complete_after_submit');
+
+            if ($validated['mode'] === 'split') {
+                $this->assetService->split($asset, $validated['rows']);
+            } else {
+                $this->assetService->update($asset, $validated);
+            }
+        });
 
         return back();
     }

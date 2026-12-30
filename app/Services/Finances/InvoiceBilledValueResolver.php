@@ -63,7 +63,7 @@ class InvoiceBilledValueResolver {
      * @param  mixed  $documentDate  tanggal dokumen untuk memilih versi aturan pajak (null = hari ini)
      * @return array<int|string, float>
      */
-    public function netValues(array $rows, Closure $priceOf, mixed $discountOn, mixed $discountRate, mixed $discountAmount, mixed $documentDate = null): array {
+    public function netValues(array $rows, Closure $priceOf, mixed $discountOn, mixed $discountRate, mixed $discountAmount, mixed $documentDate = null, string $latestDiscountKey = 'discount_amount'): array {
         $gross = [];
         foreach ($rows as $index => $row) {
             $gross[$index] = (float) ($row['quantity'] ?? 0) * $priceOf($row);
@@ -111,7 +111,7 @@ class InvoiceBilledValueResolver {
         }
 
         try {
-            $allocated = DocumentDiscountCalculator::allocate($lines, $discountOn, (float) ($discountRate ?? 0), (float) ($discountAmount ?? 0), 'discount_amount', 1.0);
+            $allocated = DocumentDiscountCalculator::allocate($lines, $discountOn, (float) ($discountRate ?? 0), (float) ($discountAmount ?? 0), $latestDiscountKey, 1.0);
         } catch (ValidationException) {
             // Diskon melebihi basis ditolak oleh service saat disimpan; di sini cukup tanpa diskon.
             return $gross;

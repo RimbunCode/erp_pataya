@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Posting;
 
+use App\Enums\FormStatus;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
@@ -383,6 +384,7 @@ class DeliveryNoteApprovalWritebackTest extends TestCase {
         $line    = $this->addFreeLine($note, $fixture, 1);
         $line->forceFill(['posted_account_id' => $this->cogs->id, 'posted_stock_account_id' => $this->stock->id])->save();
 
+        $note->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $amended = $note->fresh()->amend();
 
         $this->assertNotSame($note->id, $amended->id);

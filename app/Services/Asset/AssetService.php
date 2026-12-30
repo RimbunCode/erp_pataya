@@ -14,6 +14,7 @@ use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class AssetService implements SubmitableService {
@@ -178,40 +179,33 @@ class AssetService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        $missingFields = [];
-        if (! $model->asset_category_id) {
-            $missingFields[] = __('asset/asset.columns.asset_category');
-        }
-        if (! $model->asset_location_id) {
-            $missingFields[] = __('asset/asset.columns.asset_location');
-        }
-        if (! $model->item_id) {
-            $missingFields[] = __('asset/asset.columns.item_id');
-        }
-        $hasPurchaseHistory = $model->purchase_receipt_id || $model->purchase_invoice_id;
-        if ($hasPurchaseHistory && ! ($model->purchase_receipt_id && $model->purchase_invoice_id)) {
-            $missingFields[] = __('asset/asset.purchase_receipt_or_invoice');
-        }
-        if ($missingFields !== []) {
-            throw new LogicException(__('asset/asset.cannot_submit_incomplete', [
-                'fields' => implode(', ', $missingFields),
-            ]));
-        }
+        return DB::transaction(function () use ($model) {
+            $model->lockDraft();
+            $missingFields = [];
+            if (! $model->asset_category_id) {
+                $missingFields[] = __('asset/asset.columns.asset_category');
+            }
+            if (! $model->asset_location_id) {
+                $missingFields[] = __('asset/asset.columns.asset_location');
+            }
+            if (! $model->item_id) {
+                $missingFields[] = __('asset/asset.columns.item_id');
+            }
+            $hasPurchaseHistory = $model->purchase_receipt_id || $model->purchase_invoice_id;
+            if ($hasPurchaseHistory && ! ($model->purchase_receipt_id && $model->purchase_invoice_id)) {
+                $missingFields[] = __('asset/asset.purchase_receipt_or_invoice');
+            }
+            if ($missingFields !== []) {
+                throw ValidationException::withMessages(['status' => __('asset/asset.cannot_submit_incomplete', [
+                    'fields' => implode(', ', $missingFields),
+                ])]);
+            }
 
-        DB::beginTransaction();
+            $model->update(['code' => FormatingSeries::generate(Asset::class, $model)]);
 
-        try {
-            $model->update([
-                'code' => FormatingSeries::generate(Asset::class, $model),
-            ]);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $model->checkApproval();
+            // Harus terakhir: `checkApproval` melakukan commit sendiri.
+            return $model->checkApproval();
+        });
     }
 
     public function cancel(Model $model): mixed {
@@ -227,7 +221,7 @@ class AssetService implements SubmitableService {
         $status = $model->status ?? [];
         // Remove DRAFT, add SUBMITTED
         $statusValues   = array_map(fn (FormStatus $s) => $s->value, $status);
-        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
+        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
         $statusValues[] = FormStatus::SUBMITTED->value;
 
         // available_for_use_date default ke sekarang kalau belum diisi -- Asset
@@ -256,9 +250,9 @@ class AssetService implements SubmitableService {
     }
 
     public function onRejected(Model $model): mixed {
-        // Kembalikan ke Draft
+        // Sama dengan dokumen lain: ditolak, perbaikan lewat amend (keputusan pemilik produk 30 Desember 2026).
         $model->update([
-            'status' => [FormStatus::DRAFT],
+            'status' => [FormStatus::REJECTED],
         ]);
 
         return null;

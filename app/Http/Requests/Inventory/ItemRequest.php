@@ -7,7 +7,9 @@ use App\Models\Core\File;
 use App\Models\Finances\Tax;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\FormatVariantValidation;
+use App\Services\Core\FileAccess;
 use App\Services\Finances\Tax\ItemTaxSelection;
+use Closure;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
@@ -129,12 +131,17 @@ class ItemRequest extends BaseFormRequest {
                 'min:3',
                 'max:255',
             ],
-            'attributes.*.values'         => ['required', 'array', 'min:1'],
-            'barcodes'                    => ['nullable', 'array'],
-            'barcodes.*.barcode'          => ['required', 'string', 'min:3', 'max:255'],
-            'barcodes.*.basic_unit.id'    => ['required', 'string', new ExistsExcludingTrashed('units')],
-            'image'                       => ['nullable', 'array'],
-            'image.*.id'                  => ['required', 'string', new ExistsExcludingTrashed('files'), Rule::exists(File::class, 'id')->whereIn('mime_type', File::IMAGE_MIME_TYPES)],
+            'attributes.*.values'      => ['required', 'array', 'min:1'],
+            'barcodes'                 => ['nullable', 'array'],
+            'barcodes.*.barcode'       => ['required', 'string', 'min:3', 'max:255'],
+            'barcodes.*.basic_unit.id' => ['required', 'string', new ExistsExcludingTrashed('units')],
+            'image'                    => ['nullable', 'array'],
+            'image.*.id'               => ['required', 'string', new ExistsExcludingTrashed('files'), Rule::exists(File::class, 'id')->whereIn('mime_type', File::IMAGE_MIME_TYPES), function (string $attribute, mixed $value, Closure $fail): void {
+                $file = File::find($value);
+                if ($file !== null && (FileAccess::isSignature($file) || ! FileAccess::allows($file, $this->user(), session('currentBranch')))) {
+                    $fail(__('validation.exists', ['attribute' => $attribute]));
+                }
+            }],
             'default_sales_taxes'         => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
             'default_sales_taxes.*.id'    => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'default_sales_taxes.*.*'     => ['nullable'],

@@ -2,20 +2,27 @@
 
 namespace App\Services\Core;
 
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
+use App\Models\Core\File;
 use App\Models\Core\GlPostingStatus;
+use App\Models\Core\Log;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
+use App\Models\User\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Pembatasan cabang untuk pencarian command dan daftar "terakhir dibuka" (lanjutan SEC-10, 13 Desember 2026).
@@ -51,6 +58,12 @@ class CommandBranchScope {
      * @param  Builder<Command>|Builder<CommandRecent>  $builder
      */
     public function constrainRecords(Builder $builder): void {
+        // Berkas tidak punya halaman; namanya hanya untuk yang boleh membukanya (`FileAccess`), jadi tidak diindeks ke pencarian.
+        $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', File::class));
+        // Log berkas juga tidak dicari sama sekali: menilainya per berkas terlalu mahal untuk tiap ketikan.
+        $fileLogs = DB::table('logs')->select('id')->where('loggable_type', File::class);
+        $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', Log::class)->orWhereNotIn('target_model_id', $fileLogs));
+
         foreach ($this->guardedModels() as $class) {
             $idQuery = $this->listingIdQuery($class);
             if ($idQuery === null) {
@@ -84,6 +97,11 @@ class CommandBranchScope {
      * @param  Builder<EloquentModel>  $builder
      */
     public function constrainMorphed(Builder $builder, string $typeColumn, string $idColumn): void {
+        // Sebelum jalan pintas cabang utama: log berkas mengikuti izin berkasnya untuk semua pengguna.
+        if ($typeColumn === 'loggable_type') {
+            $this->constrainFileLogs($builder, $typeColumn, $idColumn);
+        }
+
         if (! $this->constrainGuarded($builder, $typeColumn, $idColumn)) {
             return;
         }
@@ -97,6 +115,11 @@ class CommandBranchScope {
         $payments = $this->isGuarded(PaymentEntry::class) ? $this->listingIdQuery(PaymentEntry::class, true) : null;
         if ($payments !== null) {
             $visible[PaymentAllocation::class]->where(fn (Builder $paid) => $paid->whereNull('payment_entry_id')->orWhereIn('payment_entry_id', $payments));
+        }
+        // Tugas perawatan tidak punya kolom cabang: dinilai lewat maintenance induknya.
+        $maintenances = $this->isGuarded(AssetMaintenance::class) ? $this->listingIdQuery(AssetMaintenance::class, true) : null;
+        if ($maintenances !== null) {
+            $visible[AssetMaintenanceTask::class] = AssetMaintenanceTask::withTrashed()->select('id')->whereIn('asset_maintenance_id', $maintenances);
         }
         $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
             ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
@@ -118,6 +141,9 @@ class CommandBranchScope {
     public function loggedDocument(?string $class, ?string $id): array {
         if ($class === ApprovalInstanceStep::class) {
             [$class, $id] = [ApprovalInstance::class, ApprovalInstanceStep::withTrashed()->whereKey($id)->value('approval_instance_id')];
+        }
+        if ($class === AssetMaintenanceTask::class) {
+            return [AssetMaintenance::class, AssetMaintenanceTask::withTrashed()->whereKey($id)->value('asset_maintenance_id')];
         }
         $morph = self::CHILD_DOCUMENTS[$class] ?? null;
         $row   = $morph === null ? null : $class::query()->withoutGlobalScopes()->whereKey($id)->toBase()->first(["{$morph}_type as type", "{$morph}_id as id"]);
@@ -153,7 +179,30 @@ class CommandBranchScope {
      * tanpa dokumen selalu boleh.
      */
     public function canSeeDocument(?string $class, ?string $id): bool {
+        if ($class === File::class) {
+            $file = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->find($id);
+
+            return $file !== null && ($file->mime_type === 'folder' || FileAccess::allows($file, Auth::user(), session('currentBranch')));
+        }
+
         return $this->canSeeReference('record', $class, $id, true);
+    }
+
+    /**
+     * Log berkas hanya untuk yang boleh membuka berkasnya (folder selalu), sebagai satu subquery `FileAccess`.
+     *
+     * @param  Builder<covariant EloquentModel>  $builder
+     */
+    public function constrainFileLogs(Builder $builder, string $typeColumn = 'loggable_type', string $idColumn = 'loggable_id'): void {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return;
+        }
+        $logged = DB::table('logs')->select('loggable_id')->where('loggable_type', File::class);
+        $files  = File::withTrashed()->withoutGlobalScope('lookupOwnFiles')->select('files.id')
+            ->tap(fn (Builder $query) => FileAccess::constrainListing($query, $user, session('currentBranch'), $logged));
+
+        $builder->where(fn (Builder $logs) => $logs->whereNull($typeColumn)->orWhere($typeColumn, '!=', File::class)->orWhereIn($idColumn, $files));
     }
 
     /**

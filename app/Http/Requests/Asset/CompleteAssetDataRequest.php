@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetLocation;
 use Illuminate\Validation\Validator;
 
 class CompleteAssetDataRequest extends BaseFormRequest {
@@ -43,10 +44,10 @@ class CompleteAssetDataRequest extends BaseFormRequest {
             'source_document_type'     => ['required', 'in:purchase_receipt,purchase_invoice'],
             'source_document_id'       => ['required', 'string'],
             'asset_category_id'        => [$isSplit ? 'nullable' : 'required', 'string', 'exists:asset_categories,id'],
-            'asset_location_id'        => [$isSplit ? 'nullable' : 'required', 'string', 'exists:asset_locations,id'],
+            'asset_location_id'        => [$isSplit ? 'nullable' : 'required', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
             'rows'                     => [$isSplit ? 'required' : 'nullable', 'array', 'min:1'],
             'rows.*.asset_category_id' => ['required_with:rows', 'string', 'exists:asset_categories,id'],
-            'rows.*.asset_location_id' => ['required_with:rows', 'string', 'exists:asset_locations,id'],
+            'rows.*.asset_location_id' => ['required_with:rows', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
             'rows.*.quantity'          => ['required_with:rows', 'numeric', 'gt:0'],
         ];
     }

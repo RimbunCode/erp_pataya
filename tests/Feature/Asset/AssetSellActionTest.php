@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,6 +25,10 @@ class AssetSellActionTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+
+        // Aset dijaga menurut cabang (29 Desember 2026); skenario di sini bukan soal cabang, jadi penggunanya cabang utama.
+        $main = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
+        User::created(fn (User $user) => $user->branches()->attach($main->id));
 
         $this->withoutMiddleware([
             AppMiddleware::class,

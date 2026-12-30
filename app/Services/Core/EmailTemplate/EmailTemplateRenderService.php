@@ -3,9 +3,11 @@
 namespace App\Services\Core\EmailTemplate;
 
 use App\Models\Core\EmailTemplate;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
+use App\Utils;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
 
@@ -39,12 +41,13 @@ class EmailTemplateRenderService {
         if ($relations !== [] && $emailTemplate->model) {
             $validRelations = $this->relationTracker->validateRelations($emailTemplate->model, $relations);
             $doc->loadMissing($validRelations);
+            MovedAssetNames::apply($doc);
         }
 
         $data = [
             'doc'     => $doc,
             'docInfo' => [
-                'doc_name' => $doc->translateKey . '.name',
+                'doc_name' => Utils::documentName($doc->translateKey, $emailTemplate->default_language),
             ],
             'company' => $this->resolveCompanyDetails(),
         ];
