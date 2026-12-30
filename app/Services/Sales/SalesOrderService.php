@@ -2,7 +2,6 @@
 
 namespace App\Services\Sales;
 
-use App\Services\Finances\Settlement\FinancePermission;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
@@ -26,6 +25,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;

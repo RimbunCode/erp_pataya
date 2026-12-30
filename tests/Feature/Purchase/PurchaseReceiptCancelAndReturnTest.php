@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Purchase;
 
-use App\Models\User\User;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
@@ -29,6 +28,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Models\User\User;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Inventory\Fifo\StockQueue;

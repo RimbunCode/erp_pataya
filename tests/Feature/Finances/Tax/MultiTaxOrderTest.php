@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Finances\Tax;
 
-use Tests\Support\AffiliatesWithMainBranch;
 use App\Enums\FormStatus;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Purchase\PurchaseOrderRequest;
@@ -47,6 +46,7 @@ use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use ReflectionMethod;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
