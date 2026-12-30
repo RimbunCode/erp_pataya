@@ -26,6 +26,7 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Returns\ReturnedQuantityRestorer;
@@ -35,6 +36,7 @@ use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -179,6 +181,14 @@ class PurchaseReceiptService implements SubmitableService {
 
         DB::beginTransaction();
         $returnAgainst = $purchaseReceipt->returnAgainst;
+        // PO bisa dibatalkan selagi Purchase Receipt menunggu persetujuan.
+        // Header dikunci juga untuk retur (urutan kunci: header, baris, stok); hanya penerimaan yang ditolak.
+        $problem = SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if (! $returnAgainst && $problem !== null) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.source_order_not_active')]);
+        }
         $purchaseReceipt->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::RECEIVED,
         ]);
@@ -1041,6 +1051,11 @@ class PurchaseReceiptService implements SubmitableService {
         ]);
 
         return $purchaseReceipt;
+    }
+
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(PurchaseReceipt $purchaseReceipt): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery('purchase_orders', [$purchaseReceipt->purchase_order_id]);
     }
 
     public function cancel(Model $purchaseReceipt): mixed {

@@ -67,21 +67,14 @@ class WorkOrderController extends Controller {
      * Update the specified resource in storage.
      */
     public function update(WorkOrderRequest $request, WorkOrder $workOrder, mixed $level = null) {
-        DB::beginTransaction();
-        switch ($level) {
-            case 'start':
-                $wo = $this->service->start($workOrder);
-                break;
-            case 'complate':
-                $wo = $this->service->complate($workOrder);
-                break;
-            default:
-                $data = $request->validated();
-                $wo   = $this->service->update($workOrder, $data);
-                break;
-        }
-
-        DB::commit();
+        // Closure: penolakan di service membatalkan transaksinya sendiri.
+        DB::transaction(function () use ($request, $workOrder, $level): void {
+            match ($level) {
+                'start'    => $this->service->start($workOrder),
+                'complate' => $this->service->complate($workOrder),
+                default    => $this->service->update($workOrder, $request->validated()),
+            };
+        });
 
         return back();
     }

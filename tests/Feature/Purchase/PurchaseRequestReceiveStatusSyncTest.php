@@ -13,6 +13,8 @@ use App\Models\User\User;
 use App\Services\Purchase\PurchaseRequestService;
 use Database\Factories\Purchase\PurchaseOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
 /**
@@ -22,7 +24,7 @@ use Tests\TestCase;
  * kode manapun (kolom mati), jadi status PR mentok di ORDERED selamanya.
  */
 class PurchaseRequestReceiveStatusSyncTest extends TestCase {
-    use RefreshDatabase;
+    use RecordsRowLocks, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();
@@ -110,5 +112,22 @@ class PurchaseRequestReceiveStatusSyncTest extends TestCase {
         app(PurchaseRequestService::class)->updatePurchaseRequestReceiveStatus($poItem->purchaseOrder);
 
         $this->assertEquals(24.0, $prItem->fresh()->received_quantity);
+    }
+
+    public function test_the_sum_runs_after_commit_under_the_request_header_lock_without_locking_order_rows(): void {
+        $prItem = $this->makePurchaseRequestItem(quantity: 10.0);
+        $poItem = $this->makePurchaseOrderItem($prItem, quantity: 10.0, receivedQuantity: 4.0);
+
+        $log = $this->recordRowLocks(fn () => DB::transaction(function () use ($prItem, $poItem): void {
+            app(PurchaseRequestService::class)->updatePurchaseRequestReceiveStatus($poItem->purchaseOrder);
+            $this->assertEquals(0.0, (float) $prItem->fresh()->received_quantity, 'belum dihitung sebelum commit');
+        }));
+
+        $this->assertLessThan(
+            $this->firstTouch($log, 'purchase_request_items', $prItem->id),
+            $this->firstTouch($log, 'purchase_requests', $prItem->purchase_request_id),
+        );
+        $this->assertNotContains('purchase_order_items', array_column($log, 'table'));
+        $this->assertEquals(4.0, $prItem->fresh()->received_quantity);
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\CRM\QuotationService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
@@ -193,5 +194,18 @@ class Quotation extends Model {
 
     public function sections() {
         return $this->hasMany(QuotationSection::class)->orderBy('order');
+    }
+
+    /**
+     * Kueri turunan hanya saat halaman rincian, supaya daftar tidak N+1; jalur batal memanggil
+     * `hasActiveDownstream()` sendiri di bawah kunci baris.
+     */
+    public function canCancel(): bool {
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Sales Order yang berlaku. */
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\Customer;
+use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\User;
@@ -20,6 +21,14 @@ use Tests\TestCase;
 
 class SalesOrderRequestReferenceableTest extends TestCase {
     use RefreshDatabase;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        // Pemeriksaan sparepart terpakai membaca kolom status kedua jenis pesanan.
+        SalesOrder::initPermissions();
+        InternalOrder::initPermissions();
+    }
 
     /**
      * Validasi HANYA field referenceable (bagian custom withValidator() spec
@@ -68,6 +77,56 @@ class SalesOrderRequestReferenceableTest extends TestCase {
     }
 
     #[Test]
+    public function only_submitted_orders_hold_a_consumed_item(): void {
+        $consumedItem = AssetServiceConsumedItem::factory()->create();
+        $consumedItem->assetService->update(['status' => [FormStatus::APPROVED]]);
+        SalesOrder::initPermissions();
+        InternalOrder::initPermissions();
+        $salesOrder = SalesOrder::create([
+            'code'          => 'SO-HOLD',
+            'status'        => [FormStatus::DRAFT],
+            'date'          => now(),
+            'customer_id'   => Customer::query()->create(['name' => 'B', 'is_disabled' => false])->id,
+            'created_by_id' => User::factory()->create()->id,
+        ]);
+        SalesOrderItem::create([
+            'sales_order_id'     => $salesOrder->id,
+            'item_id'            => ItemVariant::factory()->create()->id,
+            'quantity'           => 1,
+            'price'              => 0,
+            'referenceable_type' => AssetServiceConsumedItem::class,
+            'referenceable_id'   => $consumedItem->id,
+        ]);
+        $row = ['id' => (string) Str::ulid(), 'referenceable' => ['type' => AssetServiceConsumedItem::class, 'id' => $consumedItem->id]];
+
+        foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $status) {
+            $salesOrder->update(['status' => [$status]]);
+            $this->assertFalse($this->validateReferenceable($row)->fails(), $status->value);
+        }
+
+        $salesOrder->update(['status' => [FormStatus::NEED_APPROVAL]]);
+        $this->assertTrue($this->validateReferenceable($row)->fails());
+    }
+
+    #[Test]
+    public function rejects_the_same_consumed_item_on_two_rows(): void {
+        SalesOrder::initPermissions();
+        InternalOrder::initPermissions();
+        $consumedItem = AssetServiceConsumedItem::factory()->create();
+        $consumedItem->assetService->update(['status' => [FormStatus::APPROVED]]);
+        $row  = ['referenceable' => ['type' => AssetServiceConsumedItem::class, 'id' => $consumedItem->id], 'tax' => ['id' => (string) Str::ulid()]];
+        $data = ['items' => [['id' => 'a'] + $row, ['id' => 'b'] + $row]];
+
+        $validator = ValidatorFacade::make($data, ['items.*.referenceable.id' => ['nullable', 'string']]);
+        $request   = SalesOrderRequest::create('/', 'POST', $data);
+        $request->setContainer(app());
+        $request->withValidator($validator);
+
+        $this->assertTrue($validator->fails());
+        $this->assertArrayHasKey('items.1.referenceable.id', $validator->errors()->toArray());
+    }
+
+    #[Test]
     public function rejects_referenceable_consumed_item_already_used(): void {
         $consumedItem = AssetServiceConsumedItem::factory()->create();
         $consumedItem->assetService->update(['status' => [FormStatus::APPROVED]]);
@@ -75,6 +134,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         SalesOrder::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => 'SO-EXISTING',
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'B', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,

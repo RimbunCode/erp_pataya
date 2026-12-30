@@ -67,7 +67,7 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 
 1. THE SalesOrderItem SHALL memiliki kolom nullable `referenceable_type` dan `referenceable_id` (morph generik).
 2. WHEN `referenceable_type` diisi `App\Models\Asset\AssetService`, THE SalesOrderItem SHALL dianggap sebagai baris jasa servis.
-3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE SalesOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` (tidak boleh dua SalesOrderItem menunjuk ke `AssetServiceConsumedItem` yang sama).
+3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE SalesOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` (tidak boleh dua SalesOrderItem menunjuk ke `AssetServiceConsumedItem` yang sama). (29 Desember 2026, disetujui pemilik produk: yang dihitung hanya pesanan yang tidak draft, ditolak, atau batal; diperiksa saat simpan, ajukan, dan approve.)
 4. IF `referenceable_type` kosong (null), THEN THE SalesOrderItem SHALL berperilaku persis seperti SalesOrderItem biasa sekarang (item-based, tidak ada perubahan perilaku existing).
 5. THE SalesOrderItem.item_id SHALL tetap wajib diisi meskipun `referenceable` terisi. Untuk baris jasa, user memilih ItemVariant apapun secara manual (TIDAK ada Item/ItemVariant "jasa servis" khusus yang di-seed oleh spec ini). Untuk baris part, ItemVariant SHALL diturunkan otomatis dari `AssetServiceConsumedItem.item`.
 
@@ -135,6 +135,7 @@ Spec ini adalah bagian dari rencana besar "Spec 7" (AssetService billing/procure
 2. THE AssetService model BOLEH mendapat field baru yang menunjuk ke master data lintas-domain (Customer, Branch — Requirement 6), karena itu bukan dokumen transaksi.
 3. THE AssetServiceConsumedItem model SHALL TIDAK mendapat field/relasi baru apapun ke Sales/Inventory domain (tidak ada pengecualian, berbeda dari AssetService).
 4. Semua relasi/referensi ke dokumen transaksi SHALL berasal dari sisi Sales/Inventory (SalesOrderItem, DeliveryNoteItem) menunjuk KE Asset domain, bukan sebaliknya.
+5. Pengecualian (29 Desember 2026): pembatalan AssetService SHALL membaca Sales Order dan Internal Order yang menunjuk kepadanya (tanpa field atau relasi baru) dan ditahan selama ada yang berlaku. Disetujui pemilik produk 29 Desember 2026 (pola ERP lazim: batal urut dari dokumen turunan).
 
 ## Non-Goals
 

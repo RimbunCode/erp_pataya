@@ -28,6 +28,9 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Receipt hanya 
 5. `replaced_quantity` (dijumlah lintas baris per X) SHALL tidak melebihi sisa X (`quantity − received_quantity`), divalidasi saat simpan dan ulang di bawah lock saat approve.
 6. Kuantitas barang aset (`is_fixed_asset`) SHALL bilangan bulat; 0 tetap boleh untuk barang yang tidak datang, dan retur dikecualikan (keputusan pemilik produk 24 Desember 2026: aset dicatat per unit, sama dengan Purchase Request, PO, dan PI).
 
+7. Selain retur, PO sumber SHALL sudah diajukan dan tidak berstatus draft, menunggu persetujuan, batal, ditolak, ditutup, nonaktif, atau terhapus, dan pemasoknya SHALL sama dengan pemasok receipt. Diperiksa saat simpan dan saat submit; saat approve PO yang sudah batal atau ditolak menggagalkan persetujuan (temuan QA PUR-23 dan GAPB-5, 29 Desember 2026).
+8. `purchase_order_item_id` tiap baris SHALL milik PO pada header (29 Desember 2026).
+
 ### Requirement 3: Approve baris substitusi
 
 1. WHEN X sudah ditagih (`billed_quantity > 0`), THE sistem SHALL menilai Y dari invoice item X (ALUR-2) hingga `replaced_quantity` terpenuhi.

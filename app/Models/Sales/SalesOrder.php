@@ -315,6 +315,8 @@ class SalesOrder extends Model {
             FormStatus::PARTIALLY_RECEIVED,
             FormStatus::BILLED,
             FormStatus::PARTIALLY_BILLED,
+            FormStatus::OVER_DELIVERED,
+            FormStatus::OVER_BILLED,
             FormStatus::COMPLETED,
         ];
 

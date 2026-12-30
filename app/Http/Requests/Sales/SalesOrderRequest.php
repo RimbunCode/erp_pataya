@@ -12,10 +12,13 @@ use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
-use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -40,9 +43,12 @@ class SalesOrderRequest extends BaseFormRequest {
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
         return [
-            'date'           => ['required', 'date', ...InputBounds::DATE],
-            'rent_date.from' => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
-            'rent_date.to'   => [
+            'date' => ['required', 'date', ...InputBounds::DATE],
+            // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
+            'referenceable_type' => ['nullable', 'required_with:referenceable_id', 'string'],
+            'referenceable_id'   => ['nullable', 'required_with:referenceable_type', 'string'],
+            'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
+            'rent_date.to'       => [
                 Rule::requiredIf($this->is_rent ?? false),
                 Rule::date()->afterOrEqual($this->start_date ?? now()),
                 'date',
@@ -97,6 +103,7 @@ class SalesOrderRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateHeaderSource($validator);
             $this->validateItemOrAsset($validator);
             $this->validateAssetServiceReferenceables($validator);
             $this->validateSourceWarehouseRequired($validator);
@@ -167,6 +174,7 @@ class SalesOrderRequest extends BaseFormRequest {
      * hanya boleh dipakai SATU baris SalesOrderItem (1:1, tidak boleh dobel).
      */
     private function validateAssetServiceReferenceables(Validator $validator): void {
+        $usedInPayload = [];
         foreach ([(array) $this->input('items', [])] as $rows) {
             foreach ($rows as $index => $item) {
                 $type = $item['referenceable']['type'] ?? null;
@@ -199,15 +207,11 @@ class SalesOrderRequest extends BaseFormRequest {
                         continue;
                     }
 
-                    // Requirement 2.3, spec asset-service-internal-order: 1:1 harus
-                    // dicek LINTAS SalesOrderItem DAN InternalOrderItem sekaligus.
-                    $alreadyUsed = SalesOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                        ->where('referenceable_id', $id)
-                        ->where('id', '!=', $item['id'] ?? null)
-                        ->exists()
-                        || InternalOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                            ->where('referenceable_id', $id)
-                            ->exists();
+                    // Requirement 2.3, spec asset-service-internal-order: 1:1 lintas Sales Order dan Internal Order, di antara
+                    // pesanan yang diajukan, dan di dalam dokumen yang sama.
+                    $alreadyUsed = \in_array($id, $usedInPayload, true)
+                        || SourceQuantityGuard::consumedItemInUse($id, $item['id'] ?? null);
+                    $usedInPayload[] = $id;
 
                     if ($alreadyUsed) {
                         $validator->errors()->add(
@@ -217,6 +221,27 @@ class SalesOrderRequest extends BaseFormRequest {
                     }
                 }
             }
+        }
+    }
+
+    /** Sumber header draft, batal, atau (Quotation) milik pelanggan lain ditolak. Saat ubah dipakai tautan tersimpan. */
+    private function validateHeaderSource(Validator $validator): void {
+        $order = $this->route('salesOrder');
+        $type  = $order ? $order->referenceable_type : $this->input('referenceable_type');
+        $id    = $order ? $order->referenceable_id : $this->input('referenceable_id');
+
+        // Id dari klien (buat baru) yang tidak terlihat pengguna ditolak `SalesOrderController`.
+        $visible = ! $order && \is_string($id) && \in_array($type, [Quotation::class, WorkOrder::class, AssetService::class], true)
+            && $type::query()->whereKey($id)->exists();
+        if (! $order && ! $visible) {
+            return;
+        }
+
+        $customerId = $this->input('customer.id');
+        $problem    = SourceDocumentGuard::headerProblem($type, $id, $customerId);
+        if ($problem !== null) {
+            $field = $problem === __('sales/salesOrder.source_quotation_other_customer') ? 'customer.id' : 'referenceable_id';
+            $validator->errors()->add($field, $problem);
         }
     }
 }

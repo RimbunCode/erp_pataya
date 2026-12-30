@@ -66,7 +66,7 @@ class FileController extends Controller {
      * Semua route `files/{file}/*` (pratinjau, rincian, komentar, lampiran, hapus) memakai aturan `FileAccess`;
      * penolakan 404 seragam.
      */
-    public function callAction($method, $parameters) {
+    public function callAction($method, $parameters): mixed {
         $value = request()->route()?->parameter('file');
         if ($value !== null) {
             $file = $value instanceof File ? $value : File::find($value);

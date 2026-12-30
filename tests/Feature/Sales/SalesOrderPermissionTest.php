@@ -3,18 +3,23 @@
 namespace Tests\Feature\Sales;
 
 use App\Enums\FormStatus;
+use App\Http\Controllers\Controller;
 use App\Models\Core\FormatingSeries;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Sales\SalesOrderService;
+use App\Traits\GuardsWidgetSourceRoutes;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
@@ -224,6 +229,58 @@ class SalesOrderPermissionTest extends TestCase {
         $response->assertStatus(302);
         $this->assertSame($codeBeforeSubmit, $amended->code);
         $this->assertNotContains(FormStatus::DRAFT, $amended->status);
+    }
+
+    #[DataProvider('finalStatuses')]
+    public function test_a_final_order_cannot_be_submitted_again(FormStatus $status): void {
+        $salesOrder = SalesOrderFactory::new()->create();
+        DB::table('sales_orders')->where('id', $salesOrder->id)->update(['status' => json_encode([$status->value])]);
+
+        $this->authenticatedRequest()
+            ->put(route('salesOrders.submit', $salesOrder))
+            ->assertSessionHasErrors(['status' => __('core/errors.submit_not_draft')]);
+
+        $this->assertSame($salesOrder->code, $salesOrder->fresh()->code);
+    }
+
+    public function test_an_active_order_cannot_be_amended(): void {
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]]);
+
+        $this->authenticatedRequest()
+            ->put(route('salesOrders.amend', $salesOrder))
+            ->assertSessionHasErrors(['status' => __('core/errors.amend_not_allowed')]);
+
+        $this->assertDatabaseMissing('sales_orders', ['amended_from_id' => $salesOrder->id]);
+    }
+
+    /** @return array<string, array{0: FormStatus}> */
+    public static function finalStatuses(): array {
+        return [
+            'menunggu persetujuan' => [FormStatus::NEED_APPROVAL],
+            'berjalan'             => [FormStatus::TO_DELIVER],
+            'selesai'              => [FormStatus::COMPLETED],
+            'batal'                => [FormStatus::CANCELED],
+        ];
+    }
+
+    /** `GuardsWidgetSourceRoutes` menimpa `callAction`; penjaga status induk harus tetap jalan. */
+    public function test_a_controller_using_the_widget_trait_keeps_the_status_guard(): void {
+        $salesOrder = SalesOrderFactory::new()->create();
+        $route      = new RoutingRoute('PUT', 'salesOrders/{salesOrder}/amend', []);
+        $route->bind(Request::create("salesOrders/{$salesOrder->id}/amend", 'PUT'));
+        request()->setRouteResolver(fn () => $route);
+        $controller = new class(request()) extends Controller
+        {
+            use GuardsWidgetSourceRoutes;
+
+            public function useModel(string $model): void {
+                $this->model = $model;
+            }
+        };
+        $controller->useModel(SalesOrder::class);
+
+        $this->expectException(ValidationException::class);
+        $controller->callAction('amend', ['id' => $salesOrder->id]);
     }
 
     public function test_amend_still_blocked_when_permission_missing(): void {

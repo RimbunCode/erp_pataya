@@ -14,6 +14,8 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
 use App\Models\Sales\Customer;
+use App\Models\Sales\InternalOrder;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Core\Setting\SettingsService;
 use Database\Factories\Core\BranchFactory;
@@ -81,6 +83,12 @@ abstract class QuotationTestCase extends TestCase {
     }
 
     protected function prepareQuotationSchema(): void {
+        // `initPermissions()` membangun ulang tabel di SQLite; view laporan menggagalkan penggantian nama. `TestCase` baru
+        // menyalakan flag ini sesudah `parent::setUp()`, sedangkan migrasi (dan method ini) jalan di dalamnya.
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('PRAGMA legacy_alter_table = ON');
+        }
+
         foreach (Schema::getTables() as $tableInfo) {
             $table = $tableInfo['name'];
             if (! Schema::hasColumn($table, 'is_example')) {
@@ -88,7 +96,7 @@ abstract class QuotationTestCase extends TestCase {
             }
         }
 
-        foreach ([User::class, FormatingSeries::class, Customer::class, Quotation::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, Customer::class, Quotation::class, SalesOrder::class, InternalOrder::class] as $model) {
             $model::initPermissions();
         }
     }

@@ -229,23 +229,38 @@ class PurchaseRequestService implements SubmitableService {
      * ter-update -- tidak perlu ditulis manual di sini.
      */
     public function updatePurchaseRequestReceiveStatus(PurchaseOrder $purchaseOrder): void {
-        $prItemIds = $purchaseOrder->items()
-            ->where('referenceable_type', PurchaseRequestItem::class)
-            ->pluck('referenceable_id')
-            ->unique();
+        // Dihitung sesudah commit, dalam transaksi sendiri yang lebih dulu mengunci header PR: penerimaan PO lain untuk PR
+        // yang sama bergantian, dan baca biasa sesudah kunci melihat commit terbaru tanpa mengunci baris PO lain (tanpa
+        // risiko deadlock; urutan PR lalu barisnya sama dengan pembatalan PR dan pembuatan PO).
+        // `rescue`: aksinya sudah tersimpan, jadi kegagalan di sini hanya dilaporkan, tidak membuat respons galat atau memotong callback lain.
+        DB::afterCommit(fn () => rescue(function () use ($purchaseOrder): void {
+            // Dibaca di luar transaksi supaya snapshot-nya tidak terbentuk sebelum kunci.
+            $prItemIds = $purchaseOrder->items()
+                ->where('referenceable_type', PurchaseRequestItem::class)
+                ->pluck('referenceable_id')
+                ->unique();
+            if ($prItemIds->isEmpty()) {
+                return;
+            }
+            $requestIds = PurchaseRequestItem::whereIn('id', $prItemIds)->pluck('purchase_request_id')->unique()->sort()->values();
 
-        foreach ($prItemIds as $prItemId) {
-            $prItem           = PurchaseRequestItem::whereKey($prItemId)->first(['quantity', 'conversion_factor']);
-            $receivedQuantity = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
-                ->where('referenceable_id', $prItemId)
-                ->get(['received_quantity', 'conversion_factor'])
-                ->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity * (float) ($item->conversion_factor ?: 1))
-                / (float) ($prItem?->conversion_factor ?: 1);
+            DB::transaction(function () use ($prItemIds, $requestIds): void {
+                DB::table('purchase_requests')->whereIn('id', $requestIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-            PurchaseRequestItem::where('id', $prItemId)->update([
-                'received_quantity' => DerivedQuantity::normalize((float) $receivedQuantity, $prItem === null ? null : (float) $prItem->quantity),
-            ]);
-        }
+                foreach ($prItemIds as $prItemId) {
+                    $prItem           = PurchaseRequestItem::whereKey($prItemId)->first(['quantity', 'conversion_factor']);
+                    $receivedQuantity = PurchaseOrderItem::where('referenceable_type', PurchaseRequestItem::class)
+                        ->where('referenceable_id', $prItemId)
+                        ->get(['received_quantity', 'conversion_factor'])
+                        ->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity * (float) ($item->conversion_factor ?: 1))
+                        / (float) ($prItem?->conversion_factor ?: 1);
+
+                    PurchaseRequestItem::where('id', $prItemId)->update([
+                        'received_quantity' => DerivedQuantity::normalize((float) $receivedQuantity, $prItem === null ? null : (float) $prItem->quantity),
+                    ]);
+                }
+            }, 3);
+        }));
     }
 
     public function onRejected(Model $purchaseRequest): mixed {

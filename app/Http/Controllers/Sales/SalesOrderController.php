@@ -10,15 +10,19 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\Branch;
 use App\Models\CRM\Quotation;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class SalesOrderController extends Controller {
@@ -66,6 +70,7 @@ class SalesOrderController extends Controller {
                             if ($so) {
                                 return redirect()->route('salesOrders.show', $so);
                             }
+                            $unordered   = $wo->unorderedLines();
                             $defaultData = [
                                 'date'               => now(),
                                 'customer'           => $wo->customer,
@@ -74,11 +79,12 @@ class SalesOrderController extends Controller {
                                 'referenceable_id'   => $wo->id,
                                 'referenceable'      => $wo,
                                 'external_note'      => $wo->external_note,
-                                'items'              => $wo->items->map(fn ($item) => [
+                                // Hanya sisa yang belum dipesan lewat Sales Order lain.
+                                'items' => $unordered->map(fn (array $line): array => [
                                     'id'       => Utils::generateRandom(5),
-                                    'item'     => $item->item,
-                                    'quantity' => $item->remaining_quantity,
-                                    'unit'     => $item->unit,
+                                    'item'     => $line['item']->item,
+                                    'quantity' => $line['quantity'],
+                                    'unit'     => $line['item']->unit,
                                 ]),
                             ];
                         }
@@ -96,20 +102,27 @@ class SalesOrderController extends Controller {
                                 return redirect()->route('salesOrders.show', $so);
                             }
                             $quotation->loadRelations();
+                            // Baris tanpa satuan dihitung faktor 1, jadi isiannya satuan barang berfaktor 1 (bukan
+                            // `defaultUom`, yang faktornya bisa lain). Tanpa satuan seperti itu, dibiarkan kosong.
+                            $baseUnits = ItemUnit::whereIn('item_units.item_id', $quotation->items->pluck('item.item_id')->filter()->all())
+                                ->where('item_units.conversion_factor', 1)
+                                ->get()
+                                ->sortByDesc('is_default')
+                                ->unique('item_id')
+                                ->keyBy('item_id');
                             $defaultData = [
                                 'date'               => now(),
                                 'customer'           => $quotation->customer,
                                 'referenceable_type' => Quotation::class,
                                 'referenceable_id'   => $quotation->id,
                                 'referenceable'      => $quotation,
-                                // unit & tax sengaja dikosongkan — diisi manual sebelum submit SO,
-                                // karena QuotationItem tidak menyimpan field ini (item sederhana).
                                 // Pajak baris Quotation disalin utuh (pajak majemuk, Requirement 14.5).
                                 'items' => $quotation->items->map(fn ($item) => [
                                     'id'          => Utils::generateRandom(5),
                                     'item'        => $item->item,
                                     'description' => $item->description,
                                     'quantity'    => $item->quantity,
+                                    'unit'        => $item->itemUnit ?? $baseUnits->get($item->item?->item_id),
                                     'price'       => $item->price,
                                     'taxes'       => DocumentTaxRules::prefillTaxes($item),
                                 ]),
@@ -178,6 +191,12 @@ class SalesOrderController extends Controller {
      */
     public function store(SalesOrderRequest $request) {
         $data = $request->validated();
+        // Sumber header hanya Quotation, Work Order, atau Asset Service yang terlihat oleh pengguna (scope cabang).
+        $sourceType = $data['referenceable_type'] ?? null;
+        if (filled($sourceType) && (! \in_array($sourceType, [Quotation::class, WorkOrder::class, AssetService::class], true)
+            || ! $sourceType::query()->whereKey($data['referenceable_id'] ?? null)->exists())) {
+            throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
+        }
         DB::beginTransaction();
 
         // branch dari session
@@ -205,6 +224,8 @@ class SalesOrderController extends Controller {
             'taxRuleVersions'         => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesOrder'              => function () use ($salesOrder) {
                 $salesOrder->loadRelations();
+                // Form memfilter pilihan barang dari sparepart Asset Service sumber.
+                $salesOrder->loadMorph('referenceable', [AssetService::class => ['consumedItems.item']]);
 
                 return $salesOrder;
             },
@@ -216,6 +237,8 @@ class SalesOrderController extends Controller {
      */
     public function update(SalesOrderRequest $request, SalesOrder $salesOrder) {
         $data = $request->validated();
+        // Sumber dokumen tidak bisa diganti lewat ubah.
+        unset($data['referenceable_type'], $data['referenceable_id']);
         DB::beginTransaction();
 
         $so = $this->service->update($salesOrder, $data);
@@ -229,6 +252,15 @@ class SalesOrderController extends Controller {
      * Submit Sales Order.
      */
     public function submit(Request $request, SalesOrder $salesOrder) {
+        // Kunci dokumen sumber dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
+        $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($salesOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
         $so = $this->service->submit($salesOrder);
 
         return redirect()->back();

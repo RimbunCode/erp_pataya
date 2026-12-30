@@ -15,6 +15,8 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
+use App\Models\Sales\InternalOrder;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +36,7 @@ class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
             LanguageMiddleware::class,
         ]);
 
-        foreach ([FormatingSeries::class, Asset::class, AssetService::class] as $model) {
+        foreach ([FormatingSeries::class, Asset::class, AssetService::class, SalesOrder::class, InternalOrder::class] as $model) {
             $model::initPermissions();
         }
 

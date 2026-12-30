@@ -40,7 +40,7 @@ use Tests\TestCase;
 /**
  * Spec module-defaults-and-controls, Requirement 7.1/7.4: toleransi pengiriman (over_delivery_tolerance_percent)
  * berlaku untuk baris Delivery Note dari Sales Order dan Internal Order (semua jenis baris), saat simpan
- * dan saat approve di bawah lock. Retur dikecualikan; toleransi null netral.
+ * dan saat approve di bawah lock. Retur dikecualikan; toleransi kosong = tidak boleh lebih.
  */
 class DeliveryNoteDeliveryToleranceTest extends TestCase {
     use RefreshDatabase;
@@ -86,6 +86,7 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
 
         return InternalOrder::create([
             'code'          => fake()->unique()->bothify('IO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'created_by_id' => User::factory()->create()->id,
         ]);
@@ -105,8 +106,9 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         SalesOrder::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
-            'customer_id'   => Customer::query()->create(['name' => 'Z', 'is_disabled' => false])->id,
+            'customer_id'   => Customer::query()->create(['name' => 'Z-' . Str::random(8), 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,
         ]);
 
@@ -226,7 +228,7 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
     }
 
     #[Test]
-    public function request_exempts_returns_and_null_tolerance(): void {
+    public function request_exempts_returns_and_null_tolerance_allows_no_excess(): void {
         $ioItem = $this->plainInternalOrderItem(10);
         $soItem = $this->makeSalesOrderItem(10);
 
@@ -239,9 +241,53 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
         $this->assertArrayNotHasKey('items.1.quantity', $return->errors()->toArray());
 
         SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
-        $neutral = $this->validate([$this->row(InternalOrderItem::class, $ioItem->id, 50), $this->row(SalesOrderItem::class, $soItem->id, 50)]);
-        $this->assertArrayNotHasKey('items.0.quantity', $neutral->errors()->toArray());
-        $this->assertArrayNotHasKey('items.1.quantity', $neutral->errors()->toArray());
+        $strict = $this->validate([$this->row(InternalOrderItem::class, $ioItem->id, 50), $this->row(SalesOrderItem::class, $soItem->id, 50)]);
+        $this->assertArrayHasKey('items.0.quantity', $strict->errors()->toArray());
+        $this->assertArrayHasKey('items.1.quantity', $strict->errors()->toArray());
+    }
+
+    #[Test]
+    public function empty_tolerance_does_not_block_delivering_a_rented_asset_again(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
+        // Sesudah satu kirim dan satu retur, `delivered_quantity` baris sewa sudah 2 dari 1.
+        $soItem = $this->makeSalesOrderItem(1, 2);
+        $line   = (new DeliveryNoteItem)->forceFill(['asset_id' => (string) Str::ulid(), 'quantity' => 1, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id]);
+        $line->setRelation('referenceable', $soItem->load('salesOrder'));
+
+        $this->assertNotEmpty((new DeliveryNoteService)->overDeliveryErrors(collect([$line])));
+
+        $soItem->salesOrder->forceFill(['is_rent' => true]);
+        $this->assertSame([], (new DeliveryNoteService)->overDeliveryErrors(collect([$line])));
+    }
+
+    #[Test]
+    public function quantities_are_compared_in_the_order_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
+        $box = $this->makeSalesOrderItem(1);
+        $box->forceFill(['conversion_factor' => 12])->save();
+        $line = fn (float $quantity, float $factor, ?SalesOrderItem $source = null): DeliveryNoteItem => (new DeliveryNoteItem)
+            ->forceFill(['quantity' => $quantity, 'conversion_factor' => $factor, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => ($source ?? $box)->id])
+            ->setRelation('referenceable', $source ?? $box);
+        $errors = fn (DeliveryNoteItem $item): array => (new DeliveryNoteService)->overDeliveryErrors(collect([$item]));
+
+        $this->assertSame([], $errors($line(12, 1)));
+        $this->assertNotEmpty($errors($line(13, 1)));
+
+        $pieces = $this->makeSalesOrderItem(10);
+        $this->assertNotEmpty($errors($line(1, 12, $pieces)));
+    }
+
+    #[Test]
+    public function request_compares_the_row_unit_with_the_order_line_unit(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
+        $box = $this->makeSalesOrderItem(1);
+        $box->forceFill(['conversion_factor' => 12])->save();
+        $unit   = Unit::create(['code' => 'PCS-' . Str::random(5), 'name' => 'Pcs', 'conversion_factor' => 1, 'is_default' => true]);
+        $pieces = ItemUnit::create(['item_id' => ItemVariant::findOrFail($box->item_id)->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1]);
+        $row    = fn (float $quantity): array => array_merge($this->row(SalesOrderItem::class, $box->id, $quantity), ['unit' => ['id' => $pieces->id]]);
+
+        $this->assertArrayNotHasKey('items.0.quantity', $this->validate([$row(12)])->errors()->toArray());
+        $this->assertArrayHasKey('items.0.quantity', $this->validate([$row(13)])->errors()->toArray());
     }
 
     // --- approve --------------------------------------------------------------------
@@ -308,16 +354,21 @@ class DeliveryNoteDeliveryToleranceTest extends TestCase {
     }
 
     #[Test]
-    public function approval_with_null_tolerance_does_not_limit_internal_order_quantity(): void {
+    public function approval_with_null_tolerance_rejects_excess_over_the_internal_order(): void {
         Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class]);
         SalesSetting::current()->update(['over_delivery_tolerance_percent' => null]);
         $variant = $this->makeItemVariantWithStock(20);
         $ioItem  = $this->plainInternalOrderItem(5, 0, $variant);
         $dn      = $this->makeDeliveryNote($ioItem, $variant, 9);
 
-        (new DeliveryNoteService)->onApproved($dn->fresh());
+        try {
+            (new DeliveryNoteService)->onApproved($dn->fresh());
+            $this->fail('kelebihan harus ditolak');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('items', $e->errors());
+        }
 
-        $this->assertEqualsWithDelta(9.0, $ioItem->fresh()->delivered_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, $ioItem->fresh()->delivered_quantity, 0.0001);
     }
 
     #[Test]

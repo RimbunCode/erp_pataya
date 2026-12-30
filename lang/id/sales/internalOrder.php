@@ -15,6 +15,7 @@ return [
     'status'  => 'Status',
     'source'  => 'Pilih Gudang Asal',
     'columns' => [
+        'referenceable'                => 'Referensi',
         'code'                         => 'Kode',
         'source_warehouse'             => 'Gudang Asal',
         'source_warehouse.placeholder' => 'Pilih Gudang Asal',

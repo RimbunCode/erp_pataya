@@ -37,6 +37,7 @@ use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -55,6 +56,7 @@ use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -426,6 +428,7 @@ class PurchaseInvoiceService implements SubmitableService {
     public function onApproved(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
+        $orderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
         DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026):
@@ -435,6 +438,7 @@ class PurchaseInvoiceService implements SubmitableService {
         $bookingDate = $periods->bookingDate($purchaseInvoice->date ?? now());
 
         try {
+            SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
 
             $purchaseInvoice->load([
@@ -595,7 +599,7 @@ class PurchaseInvoiceService implements SubmitableService {
             if ($returnAgainst) {
                 // Lock returnAgainst (PurchaseInvoice asal) untuk kalkulasi status retur (Req 1.6)
                 $returnAgainst      = PurchaseInvoice::where('id', $returnAgainst->id)->lockForUpdate()->first();
-                $unbilledItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->get();
+                $unbilledItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->lockForUpdate()->get();
                 $countReturnedItems = $unbilledItems->sum('returned_quantity');
                 $sumQuantity        = $unbilledItems->sum('quantity');
 
@@ -643,7 +647,7 @@ class PurchaseInvoiceService implements SubmitableService {
         }
     }
 
-    /** Urutan kunci approve dan pembatalan faktur: baris PO, baris receipt (urut id), baru stok dan kartu stok. */
+    /** Urutan kunci approve dan pembatalan faktur: header PO, baris PO, baris receipt (urut id), baru stok dan kartu stok. */
     private function lockBillingRows(Collection $orderItemIds, Collection $receiptRowIds): void {
         PurchaseOrderItem::query()->whereIn('id', $orderItemIds->filter()->unique())->orderBy('id')->lockForUpdate()->get(['id']);
         PurchaseReceiptItem::query()->whereIn('id', $receiptRowIds->filter()->unique())->orderBy('id')->lockForUpdate()->get(['id']);
@@ -1578,13 +1582,20 @@ class PurchaseInvoiceService implements SubmitableService {
         return $purchaseInvoice;
     }
 
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(PurchaseInvoice $purchaseInvoice): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery('purchase_orders', SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase'));
+    }
+
     public function cancel(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
-        DB::transaction(function () use ($purchaseInvoice): void {
+        $orderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
+        DB::transaction(function () use ($purchaseInvoice, $orderIds): void {
+            SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
             // Pemeriksaan mengunci baris faktur sampai status baru tersimpan.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
-            // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item PO/receipt, lalu PO.
+            // Urutan kunci sama dengan persetujuan retur: header PO (di atas), retur dan faktur asal, item faktur asal, item PO/receipt.
             app(PaymentAllocationService::class)->lockReturnDocuments($purchaseInvoice);
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).

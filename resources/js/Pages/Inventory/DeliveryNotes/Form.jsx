@@ -178,6 +178,7 @@ export default function Form() {
                   conversion_factor: val?.asset_id ? 1 : val?.conversion_factor,
                   quantity: val?.undelivered_quantity,
                   required_quantity: val?.undelivered_quantity,
+                  required_conversion_factor: val?.conversion_factor,
                 });
               }}
               {...attributes}
@@ -268,7 +269,14 @@ export default function Form() {
               onValueChange={(value) => {
                 setData("quantity", value);
               }}
-              max={dataRow.required_quantity}
+              // Batas dihitung dalam satuan yang dipilih (sisa pesanan dalam satuan baris sumber).
+              max={
+                dataRow.required_quantity == null
+                  ? undefined
+                  : (dataRow.required_quantity *
+                      (dataRow.required_conversion_factor || 1)) /
+                    (dataRow.conversion_factor || 1)
+              }
             />
           );
         },
@@ -425,6 +433,7 @@ export default function Form() {
                           : item.source_warehouse,
                         quantity: item.undelivered_quantity ?? 0,
                         required_quantity: item.undelivered_quantity ?? 0,
+                        required_conversion_factor: item.conversion_factor,
                       };
                     });
                     setData((prev) => {
@@ -506,6 +515,7 @@ export default function Form() {
                       return_against_item: item,
                       quantity: item.unreturned_quantity,
                       required_quantity: item.unreturned_quantity,
+                      required_conversion_factor: item.conversion_factor,
                     }));
                     setData((prev) => ({
                       ...prev,

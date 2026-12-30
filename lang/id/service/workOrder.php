@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'not_startable'      => 'Work Order tidak bisa dimulai: statusnya sudah berubah.',
+    'not_completable'    => 'Work Order tidak bisa diselesaikan: statusnya sudah berubah.',
     'title'              => 'Work Order',
     'add'                => 'Tambah Work Order',
     'work_orders'        => 'Work Order',

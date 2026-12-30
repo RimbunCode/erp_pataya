@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Services\Core;
+
+use App\Enums\FormStatus;
+use App\Models\Asset\AssetService;
+use App\Models\CRM\Quotation;
+use App\Models\Service\WorkOrder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Dokumen sumber (pesanan) dari pengiriman dan penerimaan (temuan QA akar H): harus aktif dan milik pihak yang sama.
+ */
+final class SourceDocumentGuard {
+    /** Status yang tidak boleh menjadi sumber dokumen baru (sama dengan `isValidStatus` di frontend). */
+    private const INACTIVE = [
+        FormStatus::DRAFT,
+        FormStatus::NEED_APPROVAL,
+        FormStatus::CANCELED,
+        FormStatus::REJECTED,
+        FormStatus::DELETED,
+        FormStatus::CLOSED,
+        FormStatus::INACTIVE,
+    ];
+
+    /** Saat persetujuan hanya sumber yang sudah batal atau ditolak yang menggagalkan. */
+    public const VOIDED = [FormStatus::CANCELED, FormStatus::REJECTED];
+
+    /**
+     * Urutan kunci semua dokumen turunan pesanan: header pesanan (urut id) dulu, baru faktur, baris, aset, dan stok.
+     *
+     * @param  iterable<?string>  $ids
+     */
+    public static function lockOrders(string $table, iterable $ids): void {
+        self::orderLockQuery($table, $ids)->lockForUpdate()->get(['id']);
+    }
+
+    /**
+     * Kueri yang sama untuk `cancelLockQuery` service: `Controller::cancel` menguncinya sebelum baris dokumen.
+     *
+     * @param  iterable<?string>  $ids
+     */
+    public static function orderLockQuery(string $table, iterable $ids): Builder {
+        return DB::table($table)->whereIn('id', collect($ids)->filter()->unique()->sort()->values()->all())->orderBy('id')->select('id');
+    }
+
+    /**
+     * Pesanan yang ditunjuk faktur dan faktur asalnya (retur), lewat header maupun baris. Di dalam transaksi luar
+     * (persetujuan lewat `checkApproval`) snapshot MariaDB sudah terbentuk sebelum kunci, jadi nilai baris pesanan yang
+     * dipakai berhitung sesudah kunci harus dibaca berkunci.
+     *
+     * @param  'sales'|'purchase'  $side
+     * @return list<?string>
+     */
+    public static function invoiceOrderIds(Model $invoice, string $side): array {
+        $invoiceIds = array_filter([$invoice->getKey(), $invoice->getAttribute('return_against_id')]);
+        $lineIds    = DB::table("{$side}_invoice_items")->whereIn("{$side}_invoice_id", $invoiceIds)->whereNotNull("{$side}_order_item_id")->select("{$side}_order_item_id");
+
+        return DB::table($invoice->getTable())->whereIn('id', $invoiceIds)->pluck("{$side}_order_id")
+            ->merge(DB::table("{$side}_order_items")->whereIn('id', $lineIds)->pluck("{$side}_order_id"))
+            ->all();
+    }
+
+    /**
+     * @param  ?string  $partyColumn  kolom pelanggan/pemasok pada dokumen sumber
+     * @param  list<FormStatus>  $blocked
+     * @return 'inactive'|'other_party'|null null bila sumber boleh dipakai atau tidak ditemukan (diurus aturan `exists`)
+     */
+    public static function problem(string $table, ?string $id, ?string $partyColumn = null, ?string $partyId = null, array $blocked = self::INACTIVE, bool $lock = false): ?string {
+        $query = DB::table($table)->where('id', (string) $id);
+        $row   = ($lock ? $query->lockForUpdate() : $query)->first();
+        if ($row === null) {
+            return null;
+        }
+
+        $statuses = (array) json_decode((string) $row->status, true);
+        if ($row->deleted_at !== null || array_intersect(array_column($blocked, 'value'), $statuses) !== []) {
+            return 'inactive';
+        }
+
+        $party = $partyColumn === null ? null : $row->{$partyColumn};
+
+        return $party !== null && strcasecmp($party, (string) $partyId) !== 0 ? 'other_party' : null;
+    }
+
+    /**
+     * Sumber header Sales Order atau Internal Order. Pelanggan hanya dibandingkan untuk Quotation.
+     *
+     * @param  list<FormStatus>  $blocked
+     * @return ?string pesan untuk pengguna; null bila sumber boleh dipakai atau jenisnya bukan sumber header
+     */
+    public static function headerProblem(?string $type, ?string $id, ?string $customerId = null, array $blocked = self::INACTIVE, bool $lock = false): ?string {
+        if (! \in_array($type, [Quotation::class, WorkOrder::class, AssetService::class], true)) {
+            return null;
+        }
+
+        $isQuotation = $type === Quotation::class;
+        $problem     = self::problem((new $type)->getTable(), $id, $isQuotation ? 'customer_id' : null, $customerId, $blocked, $lock);
+
+        return match (true) {
+            $problem === null       => null,
+            $problem !== 'inactive' => __('sales/salesOrder.source_quotation_other_customer'),
+            $isQuotation            => __('sales/salesOrder.source_quotation_not_active'),
+            default                 => __('core/errors.source_not_active'),
+        };
+    }
+
+    /**
+     * Adakah dokumen turunan yang masih berlaku (sudah disetujui dan tidak batal atau ditolak). Tanpa global scope,
+     * supaya turunan di cabang lain ikut terhitung. Draft dan yang menunggu persetujuan tidak menahan pembatalan;
+     * persetujuannya yang ditolak karena sumbernya batal.
+     */
+    public static function hasActiveDependent(string $table, string $sourceType, string $sourceId): bool {
+        return self::active(DB::table($table), $table)
+            ->where("{$table}.referenceable_type", $sourceType)
+            ->where("{$table}.referenceable_id", $sourceId)
+            ->exists();
+    }
+
+    /**
+     * Sama, untuk tautan di baris dokumen.
+     *
+     * @param  array<class-string, list<string>>  $sources  jenis sumber => id
+     */
+    public static function hasActiveLineDependent(string $lineTable, string $headerTable, string $foreignKey, array $sources): bool {
+        return self::active(DB::table($lineTable)->join($headerTable, "{$headerTable}.id", '=', "{$lineTable}.{$foreignKey}"), $headerTable)
+            ->whereNull("{$lineTable}.deleted_at")
+            ->where(function (Builder $query) use ($lineTable, $sources): void {
+                foreach ($sources as $type => $ids) {
+                    $query->orWhere(fn (Builder $query) => $query->where("{$lineTable}.referenceable_type", $type)->whereIn("{$lineTable}.referenceable_id", $ids));
+                }
+            })
+            ->exists();
+    }
+
+    private static function active(Builder $query, string $table): Builder {
+        $query->whereNull("{$table}.deleted_at")->whereNull("{$table}.canceled_at");
+        foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+            $query->whereJsonDoesntContain("{$table}.status", $inactive->value);
+        }
+
+        return $query;
+    }
+}

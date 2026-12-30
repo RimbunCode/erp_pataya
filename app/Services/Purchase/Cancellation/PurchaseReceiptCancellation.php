@@ -11,6 +11,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Core\DerivedQuantity;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Inventory\Fifo\StockQueue;
@@ -137,13 +138,15 @@ final class PurchaseReceiptCancellation {
             return;
         }
 
+        SourceDocumentGuard::lockOrders('purchase_orders', [$receipt->purchase_order_id]);
+
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($receipt->date ?? now()));
 
         $items         = $receipt->items()->with('item.defaultUom')->reorder('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
 
-        // Urutan kunci sama dengan persetujuan dan faktur: baris PO (urut id) sebelum stok.
+        // Urutan kunci sama dengan persetujuan dan faktur: header PO, baris PO (urut id), baru stok.
         PurchaseOrderItem::query()
             ->whereIn('id', $items->flatMap(static fn (PurchaseReceiptItem $row): array => [
                 $row->purchase_order_item_id,

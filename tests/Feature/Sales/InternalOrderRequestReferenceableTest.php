@@ -29,6 +29,14 @@ use Tests\TestCase;
 class InternalOrderRequestReferenceableTest extends TestCase {
     use RefreshDatabase;
 
+    protected function setUp(): void {
+        parent::setUp();
+
+        // Pemeriksaan sparepart terpakai membaca kolom status kedua jenis pesanan.
+        SalesOrder::initPermissions();
+        InternalOrder::initPermissions();
+    }
+
     private function makeItemUnit(): ItemUnit {
         $item = Item::factory()->create();
         $unit = Unit::create([
@@ -77,6 +85,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
         InternalOrder::initPermissions();
         $internalOrder = InternalOrder::create([
             'code'          => fake()->unique()->bothify('IO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'created_by_id' => User::factory()->create()->id,
         ]);
@@ -114,6 +123,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
         SalesOrder::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'A', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,

@@ -8,12 +8,15 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Sales\Customer;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Service\WorkOrderService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 class WorkOrder extends Model {
     use DataTable, HasUlids, SoftDeletes, Submitable;
@@ -155,6 +158,59 @@ class WorkOrder extends Model {
     }
 
     public function canCancel(): bool {
-        return ! \in_array(FormStatus::COMPLETED, (array) $this->status);
+        // Kueri turunan hanya di halaman rincian; jalur batal memanggil `hasActiveDownstream()` sendiri.
+        return ! \in_array(FormStatus::COMPLETED, (array) $this->status) && (! $this->isShowContext || ! $this->hasActiveDownstream());
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id)
+            || SourceDocumentGuard::hasActiveDependent('internal_orders', self::class, $this->id);
+    }
+
+    /**
+     * Jumlah (satuan dasar) per barang yang sudah dipesan lewat Sales Order yang diajukan dan tidak ditolak atau batal.
+     *
+     * @param  ?string  $currentOrderId  Sales Order yang sedang diajukan (statusnya masih draft)
+     * @return array<string, float>
+     */
+    public function orderedQuantities(?string $currentOrderId = null): array {
+        return SourceQuantityGuard::orderedLines(self::class, $this->id, $currentOrderId)
+            ->groupBy('item_id')
+            ->map(fn ($lines) => (float) $lines->sum(fn (object $line): float => (float) $line->quantity * ((float) $line->conversion_factor ?: 1)))
+            ->all();
+    }
+
+    /**
+     * Baris yang masih bersisa beserta jumlah sisanya (satuan baris). Barang yang berulang menghabiskan jumlah pesanan
+     * baris demi baris.
+     *
+     * @return Collection<int, array{item: WorkOrderItem, quantity: float}>
+     */
+    public function unorderedLines(): Collection {
+        $ordered = $this->orderedQuantities();
+
+        return $this->items->map(function (WorkOrderItem $item) use (&$ordered): array {
+            $factor = (float) $item->conversion_factor ?: 1;
+            $taken  = min($ordered[$item->item_variant_id] ?? 0, (float) $item->quantity * $factor);
+            if ($taken > 0) {
+                $ordered[$item->item_variant_id] -= $taken;
+            }
+
+            return ['item' => $item, 'quantity' => round((float) $item->quantity - $taken / $factor, 6)];
+        })->filter(fn (array $line): bool => $line['quantity'] > 0)->values()->toBase();
+    }
+
+    public function hasUnorderedQuantity(?string $currentOrderId = null): bool {
+        $required = $this->items()->get()
+            ->whereNotNull('item_variant_id')
+            ->groupBy('item_variant_id')
+            ->map(fn ($rows) => $rows->sum(fn ($row) => (float) $row->quantity * ((float) $row->conversion_factor ?: 1)));
+        // Tanpa baris barang yang bisa dihitung: satu Sales Order dianggap menghabiskan.
+        if ($required->isEmpty()) {
+            return SourceQuantityGuard::orderedLines(self::class, $this->id, $currentOrderId)->isEmpty();
+        }
+        $ordered = $this->orderedQuantities($currentOrderId);
+
+        return $required->contains(fn (float $quantity, string $itemId): bool => round($quantity - ($ordered[$itemId] ?? 0), 6) > 0);
     }
 }

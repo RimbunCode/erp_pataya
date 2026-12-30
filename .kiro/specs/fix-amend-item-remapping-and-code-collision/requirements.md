@@ -50,6 +50,24 @@ Root cause dan desain teknis sudah dirumuskan di `design.md` melalui pembacaan l
 3. WHEN submit dokumen hasil amend terjadi, THE sistem SHALL tidak menaikkan counter internal (`logs`) milik `FormatingSeries` untuk model tersebut, karena kode tidak benar-benar di-generate ulang.
 4. THE sistem SHALL menerapkan perbaikan ini pada satu titik terpusat (`FormatingSeries::generate()`) sehingga otomatis berlaku untuk seluruh modul submitable saat ini (12 modul) maupun modul baru di masa depan, tanpa perlu mengubah kode di setiap service satu per satu.
 
+### Requirement 4: Status dokumen menjaga ubah, ajukan, dan revisi
+
+Temuan QA e2e 24 Desember 2026, akar A dan B (dikerjakan 29 Desember 2026).
+
+1. WHEN dokumen tidak berstatus draft, THE sistem SHALL menolak `update` dan `submit` lewat HTTP dengan galat `status`, tanpa mengubah apa pun. Untuk `update`, `submit`, dan `amend` (butir 2) yang dijaga `Controller` dasar, galat `status` muncul sebelum galat isian form; dokumen di luar penjagaan itu (butir 5) tidak termasuk.
+2. WHEN dokumen tidak berstatus `canceled` atau `rejected`, THE sistem SHALL menolak `amend`.
+3. THE pemeriksaan SHALL berada di satu titik (`Controller::callAction`), mengunci baris dokumen dan membaca ulang statusnya di dalam transaksi yang membungkus seluruh aksi (pemeriksaan awal tanpa kunci oleh `BaseFormRequest` hanya menentukan urutan galat), sehingga dua pengajuan bersamaan hanya berefek sekali. Akibatnya submit yang gagal pada persetujuan otomatis juga menggulung efek submit-nya.
+4. Aksi Work Order `start` dan `complate` (lewat rute `update`) tidak terkena butir 1. Keduanya memeriksa status di bawah kunci barisnya: `start` hanya dari `pending`, `complate` hanya dari `in_progress`, selain itu ditolak dengan pesan sehingga klik ganda tidak menimpa waktunya (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: menutup risiko temuan review).
+5. Di luar titik ini: modul Asset (belum dijaga); Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya sendiri (hanya butir 2 yang dari titik ini); Stock Entry hanya butir 2; Journal Voucher memeriksa semuanya sendiri.
+
+6. THE revisi hasil amend SHALL tidak menyalin turunan pembayaran, retur, dan posting dokumen asal (`processed_at` baris Sales Invoice termasuk): `paid_amount` dan `credited_amount` header Sales/Purchase Invoice, `returned_quantity` baris faktur, `allocated_qty` baris Purchase Invoice, serta `paid_amount`, `credited_amount`, dan `logs` jadwal pembayaran (termasuk jadwal SO/PO). Kolom header diatur di `amendExcludedColumns()`; `allocated_qty` dan jadwal pembayaran di `replicate()` model; kolom baris di butir 7 di `Submitable::amend()`.
+
+7. THE revisi hasil amend SHALL memulai dari nol pada kolom baris `delivered_quantity`, `received_quantity`, `billed_quantity`, `returned_quantity`, dan `processed_at`, pada semua dokumen (SO, PO, Internal Order, Delivery Note, Purchase Receipt, faktur) (29 Desember 2026).
+
+### Keputusan pemilik produk 29 Desember 2026
+
+Perbaikan temuan QA mengikuti pola ERP lazim (Odoo, ERPNext, SAP): dokumen final tidak diubah (koreksi lewat batal lalu amend), pembatalan urut dari dokumen turunan, dan dokumen sumber draft atau batal tidak bisa dipakai. Disetujui pemilik produk; alasan: perilaku yang dikenal pengguna ERP. Perbedaan yang masih ada dengan pola itu dilaporkan dan menunggu keputusan, tidak diubah tanpa persetujuan.
+
 ## Out of Scope
 
 Ditegaskan dari `design.md`, TIDAK termasuk requirement di atas (butuh keputusan produk terpisah):

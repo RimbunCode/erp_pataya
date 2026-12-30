@@ -13,6 +13,7 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Services\Asset\AssetServiceService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -249,7 +250,8 @@ class AssetService extends Model {
      * customer/customerBranch di sini adalah master data (bukan dokumen
      * transaksi Sales), snapshot penyewa aktif Asset saat billToRenter()
      * dipanggil. AssetService TETAP TIDAK boleh punya relasi ke SalesOrder/
-     * SalesOrderItem/SalesInvoice/DeliveryNote manapun.
+     * SalesOrderItem/SalesInvoice/DeliveryNote manapun. Pengecualian (29 Desember 2026): `hasActiveDownstream()` hanya
+     * membaca SO/IO untuk menahan pembatalan; bukan relasi atau field.
      */
     public function customer(): BelongsTo {
         return $this->belongsTo(Customer::class);
@@ -288,6 +290,20 @@ class AssetService extends Model {
     }
 
     public function canCancel(): bool {
-        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true);
+        // Kueri turunan hanya di halaman rincian; jalur batal memanggil `hasActiveDownstream()` sendiri.
+        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true) && (! $this->isShowContext || ! $this->hasActiveDownstream());
+    }
+
+    /** Sales Order atau Internal Order yang berlaku, lewat tautan header maupun baris. */
+    public function hasActiveDownstream(): bool {
+        $sources = [
+            self::class                     => [$this->id],
+            AssetServiceConsumedItem::class => $this->consumedItems()->pluck('id')->all(),
+        ];
+
+        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id)
+            || SourceDocumentGuard::hasActiveDependent('internal_orders', self::class, $this->id)
+            || SourceDocumentGuard::hasActiveLineDependent('sales_order_items', 'sales_orders', 'sales_order_id', $sources)
+            || SourceDocumentGuard::hasActiveLineDependent('internal_order_items', 'internal_orders', 'internal_order_id', $sources);
     }
 }

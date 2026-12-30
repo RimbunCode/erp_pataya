@@ -148,7 +148,7 @@ sequenceDiagram
         Note over Sys: Otomatis, tanpa perlu tindakan tambahan
         Sys->>Sys: 1️⃣ Buat kode dokumen resmi
         Sys->>Sys: 2️⃣ Kunci stok yang dipesan di gudang asal
-        Sys->>Sys: 3️⃣ Batalkan draft SO lain untuk pesanan yang sama (jika ada)
+        Sys->>Sys: 3️⃣ Tolak bila jumlah melebihi sisa dokumen sumber
     end
 
     alt 🔔 Perusahaan mengaktifkan skema persetujuan

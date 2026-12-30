@@ -53,7 +53,7 @@ final class ReturnedQuantityRestorer {
     /**
      * Mengunci semua baris yang disentuh persetujuan dan pembatalan retur dalam urutan global: baris item faktur asal
      * (urut id), lalu baris SO/PO Item (urut id), lalu baris Purchase Receipt (urut id). Dipanggil sesudah
-     * `PaymentAllocationService::lockReturnDocuments` (faktur lebih dulu), baik oleh persetujuan (sebelum loop baris)
+     * header SO/PO (`SourceDocumentGuard::lockOrders`) dan `PaymentAllocationService::lockReturnDocuments` (faktur), baik oleh persetujuan (sebelum loop baris)
      * maupun pembatalan (sebelum `reverseReturnCredits`), sehingga retur multi-baris dan retur dari faktur asal berbeda
      * tidak saling menunggu terbalik. Jalur tiap baris dipilih dengan aturan yang sama dengan pembalikannya
      * (`billingTargets`). Tidak mengubah data.
@@ -466,14 +466,14 @@ final class ReturnedQuantityRestorer {
             return;
         }
 
-        $totals   = DB::table($itemsTable)->where($documentKey, $originId)->whereNull('deleted_at')->selectRaw('COALESCE(SUM(returned_quantity), 0) as returned, COALESCE(SUM(quantity), 0) as quantity')->first();
-        $returned = (float) $totals->returned;
+        $totals   = DB::table($itemsTable)->where($documentKey, $originId)->whereNull('deleted_at')->lockForUpdate()->get(['returned_quantity', 'quantity']);
+        $returned = (float) $totals->sum('returned_quantity');
         $money    = PaymentStatusResolver::resolve(PaymentStatusResolver::settled($origin->paid_amount, $origin->credited_amount), $origin->amount);
 
         $desired = match (true) {
-            $returned > self::EPSILON && abs($returned - (float) $totals->quantity) <= self::EPSILON => FormStatus::PAID,
-            $returned > self::EPSILON && $money === FormStatus::UNPAID                               => FormStatus::PARTIALLY_PAID,
-            default                                                                                  => $money,
+            $returned > self::EPSILON && abs($returned - (float) $totals->sum('quantity')) <= self::EPSILON => FormStatus::PAID,
+            $returned > self::EPSILON && $money === FormStatus::UNPAID                                      => FormStatus::PARTIALLY_PAID,
+            default                                                                                         => $money,
         };
 
         $new = Utils::replaceStatus($status, $paymentStatuses, $desired, forceInsert: true);

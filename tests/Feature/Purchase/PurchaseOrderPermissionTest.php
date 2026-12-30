@@ -130,6 +130,21 @@ class PurchaseOrderPermissionTest extends TestCase {
         $response->assertStatus(302);
     }
 
+    public function test_a_final_purchase_order_is_not_submitted_again(): void {
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::TO_RECEIVE]]);
+        $this->mockService()->shouldNotReceive('submit');
+
+        $this->authenticatedRequest()
+            ->put(route('purchaseOrders.submit', $purchaseOrder))
+            ->assertSessionHasErrors('status');
+    }
+
+    public function test_a_purchase_order_with_over_receipt_or_over_billing_cannot_be_canceled(): void {
+        foreach ([FormStatus::OVER_RECEIVED, FormStatus::OVER_BILLED] as $status) {
+            $this->assertFalse((new PurchaseOrder)->forceFill(['status' => [$status]])->canCancel(), $status->value);
+        }
+    }
+
     public function test_submit_after_amend_preserves_revision_code(): void {
         $country       = CountryFactory::new()->create();
         $supplier      = SupplierFactory::new()->create(['country_id' => $country->code]);

@@ -70,6 +70,7 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         DeliveryNote::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'Z', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,
@@ -241,6 +242,7 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
     public function rental_so_asset_row_must_be_rentable_but_free_asset_row_need_not_be(): void {
         $rentSo = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'R', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,
@@ -347,9 +349,22 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
     }
 
     #[Test]
+    public function a_draft_or_other_customers_sales_order_is_rejected_as_source(): void {
+        $orderId = $this->regularSoItem->sales_order_id;
+        $data    = ['referenceable_type' => SalesOrder::class, 'referenceable_id' => $orderId, 'items' => [$this->soRow($this->regularSoItem, 'r1')]];
+
+        $otherCustomer = $this->validate([...$data, 'customer' => ['id' => (string) Str::ulid()]]);
+        $this->assertSame(['customer.id'], array_keys($otherCustomer->errors()->toArray()));
+
+        DB::table('sales_orders')->where('id', $orderId)->update(['status' => json_encode([FormStatus::DRAFT->value])]);
+        $this->assertSame(['referenceable_id'], array_keys($this->validate($data)->errors()->toArray()));
+    }
+
+    #[Test]
     public function a_source_row_must_belong_to_the_header_order(): void {
         $other = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
+            'status'        => [FormStatus::TO_DELIVER],
             'date'          => now(),
             'customer_id'   => Customer::query()->create(['name' => 'Y', 'is_disabled' => false])->id,
             'created_by_id' => User::factory()->create()->id,
@@ -359,6 +374,7 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         $validator = $this->validate([
             'referenceable_type' => SalesOrder::class,
             'referenceable_id'   => $this->regularSoItem->sales_order_id,
+            'customer'           => ['id' => SalesOrder::find($this->regularSoItem->sales_order_id)->customer_id],
             'items'              => [$this->soRow($this->regularSoItem, 'r1'), $this->soRow($foreign, 'a1')],
         ]);
 

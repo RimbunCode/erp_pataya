@@ -227,6 +227,8 @@ class PurchaseOrder extends Model {
             FormStatus::PARTIALLY_RECEIVED,
             FormStatus::BILLED,
             FormStatus::PARTIALLY_BILLED,
+            FormStatus::OVER_RECEIVED,
+            FormStatus::OVER_BILLED,
             FormStatus::COMPLETED,
         ];
 

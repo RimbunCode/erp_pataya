@@ -9,12 +9,14 @@ use App\Models\Asset\Asset;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Purchase\PurchaseReceiptService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PurchaseReceiptController extends Controller {
@@ -200,6 +202,14 @@ class PurchaseReceiptController extends Controller {
     }
 
     public function submit(PurchaseReceipt $purchaseReceipt) {
+        // PO sumber bisa batal sesudah draft disimpan. Retur dinilai lewat dokumen asalnya.
+        if ($purchaseReceipt->return_against_id === null && $purchaseReceipt->purchase_order_id !== null) {
+            $problem = SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, 'supplier_id', $purchaseReceipt->supplier_id, lock: true);
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['status' => __($problem === 'inactive' ? 'purchase/purchaseReceipt.validation.source_order_not_active' : 'purchase/purchaseReceipt.validation.source_order_other_supplier')]);
+            }
+        }
+
         $this->service->submit($purchaseReceipt);
 
         return redirect()->back();

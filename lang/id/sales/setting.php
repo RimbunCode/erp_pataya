@@ -13,7 +13,7 @@ return [
     'transaction'                     => ['title' => 'Transaksi'],
     'over_delivery_tolerance_percent' => 'Toleransi Kelebihan Pengiriman',
     'over_billing_tolerance_percent'  => 'Toleransi Kelebihan Penagihan',
-    'over_delivery_tolerance_help'    => 'Mengizinkan pengiriman hingga persentase ini di atas sisa kuantitas pada item Sales Order.',
+    'over_delivery_tolerance_help'    => 'Mengizinkan pengiriman hingga persentase ini di atas sisa kuantitas pada item Sales Order. Kosong berarti tidak boleh lebih.',
     'over_billing_tolerance_help'     => 'Mengizinkan penagihan hingga persentase ini di atas sisa kuantitas atau nilai pada item sumber.',
     'reference_unavailable'           => 'Referensi default ini sudah tidak aktif. Pilih data aktif atau kosongkan pengaturan ini.',
     'rate_change_action'              => 'Perubahan Tarif Antar Dokumen',

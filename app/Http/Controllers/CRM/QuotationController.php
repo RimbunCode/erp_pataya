@@ -19,6 +19,7 @@ use App\Services\Finances\Tax\DocumentTaxRules;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class QuotationController extends Controller {
@@ -130,6 +131,11 @@ class QuotationController extends Controller {
      */
     public function store(QuotationRequest $request) {
         $data = $request->validated();
+        // Sumber header hanya Opportunity yang masih ada.
+        if (filled($data['referenceable_type'] ?? null) && ($data['referenceable_type'] !== Opportunity::class
+            || ! Opportunity::query()->whereKey($data['referenceable_id'] ?? null)->exists())) {
+            throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
+        }
         DB::beginTransaction();
         $data['branch_id']     = $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
@@ -161,6 +167,8 @@ class QuotationController extends Controller {
      */
     public function update(QuotationRequest $request, Quotation $quotation) {
         $data = $request->validated();
+        // Sumber dokumen tidak bisa diganti lewat ubah.
+        unset($data['referenceable_type'], $data['referenceable_id']);
         DB::beginTransaction();
         $this->service->update($quotation, $data);
         DB::commit();

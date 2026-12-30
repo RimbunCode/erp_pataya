@@ -13,6 +13,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\DerivedQuantity;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\PriceCorrections;
@@ -104,6 +105,8 @@ final class DeliveryNoteCancellation {
         if (! $approved || \in_array(FormStatus::CANCELED->value, $status, true)) {
             return;
         }
+
+        SourceDocumentGuard::lockOrders($deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders', [$deliveryNote->referenceable_id]);
 
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($deliveryNote->delivery_date ?? now()));
 

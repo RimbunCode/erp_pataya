@@ -13,7 +13,7 @@ return [
     'transaction'                     => ['title' => 'Transactions'],
     'over_delivery_tolerance_percent' => 'Over-delivery Tolerance',
     'over_billing_tolerance_percent'  => 'Over-billing Tolerance',
-    'over_delivery_tolerance_help'    => 'Allows delivering up to this percentage above the remaining quantity on a Sales Order item.',
+    'over_delivery_tolerance_help'    => 'Allows delivering up to this percentage above the remaining quantity on a Sales Order item. Empty means no excess.',
     'over_billing_tolerance_help'     => 'Allows billing up to this percentage above the remaining quantity or value on a source item.',
     'reference_unavailable'           => 'The selected default is no longer active. Choose an active record or clear this setting.',
     'rate_change_action'              => 'Rate Change Between Documents',

@@ -23,8 +23,11 @@ use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -248,18 +251,6 @@ class SalesOrderService implements SubmitableService {
 
         if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
             event(new DocumentSubmitted($salesOrder, $salesOrder->referenceable));
-            $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = true;
-            $salesOrder->referenceable->update(['additional_data' => $additionalData]);
-
-            SalesOrder::where('referenceable_type', $salesOrder->referenceable_type)
-                ->where('referenceable_id', $salesOrder->referenceable_id)
-                ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
-                ->whereNot('created_by_id', Auth::user()->id)
-                ->update([
-                    'status'      => 'canceled',
-                    'canceled_at' => now(),
-                ]);
         }
         $items = $salesOrder->items()
             ->with(['item', 'asset', 'sourceWarehouse', 'unit'])
@@ -332,6 +323,8 @@ class SalesOrderService implements SubmitableService {
 
         DB::commit();
         $salesOrder->checkApproval();
+        // Sesudah status pesanan ditulis, supaya pengajuan ini ikut terhitung.
+        $this->refreshSourceOrderFlag($salesOrder);
 
         return $salesOrder;
     }
@@ -341,6 +334,15 @@ class SalesOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $salesOrder): mixed {
+        // Dokumen sumber bisa dibatalkan selagi Sales Order menunggu persetujuan.
+        $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, SourceDocumentGuard::VOIDED, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($salesOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
         $salesOrder->update([
             'status' => [
                 FormStatus::TO_DELIVER,
@@ -353,7 +355,8 @@ class SalesOrderService implements SubmitableService {
 
     public function updateSalesOrderStatus(SalesOrder $salesOrder): void {
         $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
-        $salesOrder->loadMissing('items', 'items.taxLines');
+        // Dibaca berkunci: snapshot bisa lebih lama daripada kunci header.
+        $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines']);
         $totalQty       = $salesOrder->items->sum('quantity');
         $totalDelivered = $salesOrder->items->sum('delivered_quantity');
         $totalBilled    = $salesOrder->items->sum('billed_quantity');
@@ -448,6 +451,8 @@ class SalesOrderService implements SubmitableService {
 
     public function syncItems(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
+            // Header dulu, baru baris: urutan yang sama dengan approve dokumen turunan.
+            DB::table('sales_orders')->where('id', $salesOrder->id)->lockForUpdate()->value('id');
             // Kunci baris dulu: sisa qty untuk `reservations` dibaca dari baris ini (NFR2).
             $salesOrder->items()->lockForUpdate()->get();
             $salesOrder->load('items', 'items.taxLines');
@@ -543,7 +548,9 @@ class SalesOrderService implements SubmitableService {
 
     public function markDone(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
-            $items = $salesOrder->items()->with('item')->lockForUpdate()->get();
+            // Header dulu, baru baris; status akhirnya dihitung dari header yang terkunci.
+            $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
+            $items      = $salesOrder->items()->with('item')->lockForUpdate()->get();
 
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
                 ->where('model_id', $salesOrder->id)
@@ -617,11 +624,7 @@ class SalesOrderService implements SubmitableService {
     }
 
     private function rollbackItems(SalesOrder $salesOrder) {
-        if ($salesOrder->referenceable_type && $salesOrder->referenceable_id) {
-            $additionalData          = $salesOrder->referenceable->additional_data ?? [];
-            $additionalData['order'] = false;
-            $salesOrder->referenceable->update(['additional_data' => $additionalData]);
-        }
+        $this->refreshSourceOrderFlag($salesOrder);
         $items = $salesOrder->items()
             ->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
@@ -680,5 +683,43 @@ class SalesOrderService implements SubmitableService {
         DB::commit();
 
         return $salesOrder;
+    }
+
+    /**
+     * Penanda `additional_data.order` pada dokumen sumber. Dihitung sesudah commit, dalam transaksi baru yang mengunci baris
+     * sumber sebelum membaca apa pun: di dalam transaksi aksi, snapshot MariaDB sudah terbentuk sebelum kunci, sehingga dua
+     * pembatalan atau pembatalan bersama pengajuan dapat menulis nilai usang.
+     */
+    private function refreshSourceOrderFlag(SalesOrder $salesOrder): void {
+        if (! $salesOrder->referenceable_type || ! $salesOrder->referenceable_id) {
+            return;
+        }
+
+        DB::afterCommit(fn () => rescue(fn () => DB::transaction(function () use ($salesOrder): void {
+            // Kunci dulu lewat query polos: scope model sumber bisa menjalankan query sendiri sebelum kunci.
+            DB::table((new $salesOrder->referenceable_type)->getTable())->where('id', $salesOrder->referenceable_id)->lockForUpdate()->value('id');
+            // null bila sumber terhapus atau di luar cabang pengguna.
+            $source = $salesOrder->referenceable()->first();
+            if ($source === null) {
+                return;
+            }
+
+            $additionalData          = $source->additional_data ?? [];
+            $additionalData['order'] = $source instanceof WorkOrder
+                ? ! $source->hasUnorderedQuantity()
+                : $this->hasSubmittedOrder($salesOrder);
+            $source->update(['additional_data' => $additionalData]);
+        }, 3)));
+    }
+
+    /** Masih ada Sales Order yang diajukan dari sumber yang sama. */
+    private function hasSubmittedOrder(SalesOrder $salesOrder): bool {
+        $query = DB::table('sales_orders')
+            ->whereNull('deleted_at')
+            ->where('referenceable_type', $salesOrder->referenceable_type)
+            ->where('referenceable_id', $salesOrder->referenceable_id);
+        SourceQuantityGuard::whereSubmitted($query, 'sales_orders');
+
+        return $query->exists();
     }
 }

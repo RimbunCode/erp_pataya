@@ -24,17 +24,21 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
+use App\Services\Sales\InternalOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
 /**
@@ -43,7 +47,7 @@ use Tests\TestCase;
  * terpakai. Perbaikan retur: batas jumlah di server, satuan returned_quantity, layer retur sebagian, FIFO lintas layer.
  */
 class DeliveryNoteCancelAndReturnTest extends TestCase {
-    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RefreshDatabase;
+    use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RecordsRowLocks, RefreshDatabase;
 
     private DeliveryNoteService $service;
 
@@ -171,6 +175,53 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey($key, $exception->errors());
         }
+    }
+
+    /**
+     * Draft Delivery Note atas Internal Order yang sudah diajukan, siap diajukan lewat HTTP.
+     *
+     * @return array{0: DeliveryNote, 1: InternalOrder, 2: array<string, mixed>}
+     */
+    private function draftNoteForSubmit(): array {
+
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
+        $source  = $this->orderItem($order, $fixture, 10);
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value])]);
+        $note = $this->note($order);
+        $this->line($note, $fixture, 4, $source);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'branch_id' => $this->branch->id]);
+
+        return [$note, $order, $fixture];
+    }
+
+    private function submitOverHttp(DeliveryNote $note): TestResponse {
+        $permissions = [DeliveryNote::class => [0 => [['model' => DeliveryNote::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true, 'submit' => true]]]]];
+
+        return $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->putJson(route('deliveryNotes.submit', $note->id));
+    }
+
+    #[Test]
+    public function submitting_the_same_delivery_note_twice_moves_stock_once(): void {
+        [$note, , $fixture] = $this->draftNoteForSubmit();
+
+        $this->submitOverHttp($note)->assertRedirect();
+        $this->submitOverHttp($note)->assertStatus(422)->assertJsonValidationErrors('status');
+
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function a_draft_whose_order_was_canceled_is_neither_submitted_nor_approved(): void {
+        [$note, $order, $fixture] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->submitOverHttp($note)->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->assertMessage('status', fn () => $this->service->onApproved($note->fresh()));
+
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
     }
 
     #[Test]
@@ -308,17 +359,20 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     public function returned_quantity_is_kept_in_the_origin_line_unit_not_the_stock_unit(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]]);
-        $source  = $this->orderItem($order, $fixture, 5);
+        $source  = $this->orderItem($order, $fixture, 10);
         $note    = $this->note($order);
         $origin  = $this->line($note, $fixture, 3, $source, null, 2.0);
         $note    = $this->approve($note);
         $this->assertEqualsWithDelta(14.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+
+        $this->assertEqualsWithDelta(6.0, (float) $source->fresh()->delivered_quantity, 0.0001);
 
         $this->giveBack($order, $note, $fixture, $source, $origin->fresh(), 1, 2.0);
 
         $this->assertEqualsWithDelta(1.0, (float) $origin->fresh()->returned_quantity, 0.0001);
         $this->assertEqualsWithDelta(2.0, (float) $origin->fresh()->unreturned_quantity, 0.0001);
         $this->assertEqualsWithDelta(16.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) $source->fresh()->delivered_quantity, 0.0001);
     }
 
     #[Test]
@@ -516,6 +570,27 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function delivered_quantity_follows_the_order_line_unit_across_delivery_and_cancel(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 30]]);
+        $source  = $this->orderItem($order, $fixture, 1);
+        DB::table('internal_order_items')->where('id', $source->id)->update(['conversion_factor' => 12]);
+        $source = $source->fresh();
+
+        $notes = [];
+        foreach ([1, 2, 3] as $ignored) {
+            $note = $this->note($order);
+            $this->line($note, $fixture, 4, $source);
+            $notes[] = $this->approve($note);
+        }
+        // Tiga kali 4 pcs = tepat 1 box.
+        $this->assertSame(1.0, (float) $source->fresh()->delivered_quantity);
+
+        $this->service->cancel($notes[0]->fresh());
+        $this->assertEqualsWithDelta(2 / 3, (float) $source->fresh()->delivered_quantity, 0.0001);
+    }
+
+    #[Test]
     public function request_rejects_a_return_against_a_delivery_note_that_is_not_delivered(): void {
         $order         = $this->internalOrder();
         $fixture       = $this->stocked([['rate' => 10, 'quantity' => 10]]);
@@ -581,5 +656,82 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->assertArrayNotHasKey('items.0.quantity', $validate([$row(4)])->errors()->toArray());
         $this->assertArrayHasKey('items.0.quantity', $validate([$row(5)])->errors()->toArray());
+    }
+
+    private function cancelInternalOrderOverHttp(InternalOrder $order): TestResponse {
+        $permissions = [InternalOrder::class => [0 => [['model' => InternalOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'cancel' => true]]]]];
+
+        return $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->putJson(route('internalOrders.cancel', $order->id));
+    }
+
+    #[Test]
+    public function an_internal_order_with_an_active_delivery_note_cannot_be_canceled(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['branch_id' => $this->branch->id]);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DELIVERED->value])]);
+
+        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+        $this->assertContains(FormStatus::TO_DELIVER, (array) $order->fresh()->status);
+
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->cancelInternalOrderOverHttp($order)->assertRedirect();
+        $this->assertContains(FormStatus::CANCELED, (array) $order->fresh()->status);
+    }
+
+    #[Test]
+    public function amending_a_delivery_note_does_not_copy_processing_markers(): void {
+        [$note] = $this->draftNoteForSubmit();
+        DB::table('delivery_note_items')->where('delivery_note_id', $note->id)->update(['processed_at' => now(), 'returned_quantity' => 1]);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $revision = DeliveryNote::findOrFail($note->id)->amend();
+
+        $line = DB::table('delivery_note_items')->where('delivery_note_id', $revision->id)->first();
+        $this->assertNull($line->processed_at);
+        $this->assertEqualsWithDelta(0.0, (float) $line->returned_quantity, 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) $line->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function submitting_keeps_other_users_drafts_and_rejects_the_one_that_exceeds_the_order(): void {
+        [$note, $order, $fixture] = $this->draftNoteForSubmit();
+        $source                   = InternalOrderItem::query()->where('internal_order_id', $order->id)->firstOrFail();
+        $other                    = $this->note($order);
+        $this->line($other, $fixture, 8, $source);
+        DB::table('delivery_notes')->where('id', $other->id)->update(['status' => json_encode([FormStatus::DRAFT->value]), 'branch_id' => $this->branch->id, 'created_by_id' => User::factory()->create()->id]);
+
+        $this->submitOverHttp($note)->assertRedirect();
+        $this->assertSame('["draft"]', DB::table('delivery_notes')->where('id', $other->id)->value('status'));
+
+        // Pesanan 10, sudah terkirim 4: 8 berikutnya berlebih.
+        $this->submitOverHttp($other)->assertStatus(422)->assertJsonValidationErrors('items');
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function the_cancel_route_locks_the_order_header_before_the_delivery_note(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        $this->submitOverHttp($note)->assertRedirect();
+
+        $log = $this->recordRowLocks(fn () => $this->cancelOverHttp(DeliveryNote::class, 'deliveryNotes', $note->id)->assertRedirect());
+
+        $this->assertLessThan($this->firstTouch($log, 'delivery_notes', $note->id), $this->firstTouch($log, 'internal_orders', $order->id));
+    }
+
+    #[Test]
+    public function internal_order_status_locks_the_header_first_and_keeps_statuses_written_by_others(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 5]]);
+        $this->orderItem($order, $fixture, 5);
+        $stale = $order->fresh();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value, FormStatus::CLOSED->value])]);
+
+        $log = $this->recordRowLocks(fn () => app(InternalOrderService::class)->updateInternalOrderStatus($stale));
+
+        $this->assertLessThan($this->firstTouch($log, 'internal_order_items', $order->id), $this->firstTouch($log, 'internal_orders', $order->id));
+        $this->assertContains(FormStatus::CLOSED, $order->fresh()->status);
     }
 }

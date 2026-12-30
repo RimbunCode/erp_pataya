@@ -19,6 +19,8 @@ return [
     'sold_asset_cannot_be_returned'    => 'Aset yang dijual tidak bisa diretur lewat Delivery Note. Batalkan Delivery Note penjualannya.',
     'free_asset_cannot_be_returned'    => 'Asset di luar Sales Order tidak dapat diretur.',
     'over_delivery_tolerance_exceeded' => 'Kuantitas pengiriman melebihi batas yang diizinkan (:limit; sisa sebelum toleransi: :remaining).',
+    'source_order_not_active'          => 'Pesanan sumber harus sudah diajukan dan tidak boleh dibatalkan, ditolak, atau ditutup.',
+    'source_order_other_customer'      => 'Pesanan sumber milik pelanggan lain.',
     'return_origin_not_returnable'     => 'Delivery Note yang diretur harus sudah terkirim, tidak boleh sudah dibatalkan, dan tidak boleh berupa retur.',
     'return_source_invalid'            => 'Baris retur harus menunjuk baris Delivery Note yang diretur dengan barang yang sama.',
     'cancel_blocked_by_invoice'        => 'Delivery Note tidak dapat dibatalkan karena masih ada Sales Invoice aktif yang menagih pesanannya. Batalkan Sales Invoice tersebut lebih dulu.',

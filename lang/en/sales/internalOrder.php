@@ -15,6 +15,7 @@ return [
     'status'  => 'Status',
     'source'  => 'Select a Source Warehouse',
     'columns' => [
+        'referenceable'                => 'Reference To',
         'code'                         => 'Code',
         'source_warehouse'             => 'Source Warehouse',
         'source_warehouse.placeholder' => 'Select a Source Warehouse',

@@ -14,6 +14,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Purchase\PurchaseReceiptToleranceGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateSourceOrder($validator);
             $this->validateRowUnits($validator);
             $this->validateOffPoRows($validator);
             $this->validateFixedAssetQuantities($validator);
@@ -100,6 +102,29 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             $poItems[strtolower((string) ($row['purchase_order_item_id'] ?? ''))] ?? data_get($row, 'item.id'),
             data_get($row, 'unit.id'),
         ], $rows));
+    }
+
+    /**
+     * PO sumber harus aktif dan milik pemasok yang sama, dan tiap baris PO yang dirujuk harus milik PO itu.
+     */
+    private function validateSourceOrder(Validator $validator): void {
+        $purchaseOrderId = (string) $this->input('purchase_order.id');
+        $problem         = SourceDocumentGuard::problem('purchase_orders', $purchaseOrderId, 'supplier_id', $this->input('supplier.id'));
+        if ($problem === 'inactive') {
+            $validator->errors()->add('purchase_order.id', __('purchase/purchaseReceipt.validation.source_order_not_active'));
+        } elseif ($problem === 'other_party') {
+            $validator->errors()->add('supplier.id', __('purchase/purchaseReceipt.validation.source_order_other_supplier'));
+        }
+
+        $rows   = (array) $this->input('items', []);
+        $owners = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('purchase_order_id', 'id')->all();
+        $owners = array_change_key_case($owners);
+        foreach ($rows as $index => $row) {
+            $owner = $owners[strtolower((string) ($row['purchase_order_item_id'] ?? ''))] ?? null;
+            if ($owner !== null && strcasecmp($owner, $purchaseOrderId) !== 0) {
+                $validator->errors()->add("items.{$index}.purchase_order_item_id", __('purchase/purchaseReceipt.validation.line_of_other_order'));
+            }
+        }
     }
 
     /**

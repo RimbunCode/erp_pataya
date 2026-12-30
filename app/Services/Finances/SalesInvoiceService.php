@@ -38,6 +38,7 @@ use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
@@ -57,6 +58,7 @@ use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -438,6 +440,7 @@ class SalesInvoiceService implements SubmitableService {
     public function onApproved(Model $salesInvoice): mixed {
         $this->assertBranch($salesInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($salesInvoice);
+        $orderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
         DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026).
@@ -448,6 +451,7 @@ class SalesInvoiceService implements SubmitableService {
         $bookingDate = $periods->bookingDate($salesInvoice->date ?? now());
 
         try {
+            SourceDocumentGuard::lockOrders('sales_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
 
             $salesInvoice->load([
@@ -570,7 +574,9 @@ class SalesInvoiceService implements SubmitableService {
             ]);
 
             if ($returnAgainst) {
-                $returnedItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->get();
+                // Faktur asal dan barisnya dibaca ulang berkunci: statusnya bisa sudah ditulis transaksi lain.
+                $returnAgainst      = SalesInvoice::where('id', $returnAgainst->id)->lockForUpdate()->first();
+                $returnedItems      = $returnAgainst->items()->select(['returned_quantity', 'quantity'])->lockForUpdate()->get();
                 $countReturnedItems = $returnedItems->sum('returned_quantity');
                 $sumQuantity        = $returnedItems->sum('quantity');
 
@@ -650,6 +656,7 @@ class SalesInvoiceService implements SubmitableService {
         $sourceItems = SalesOrderItem::query()
             ->with('salesOrder:id,exchange_rate,currency_code')
             ->whereIn('id', $groupedItems->keys())
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy('id');
@@ -721,6 +728,7 @@ class SalesInvoiceService implements SubmitableService {
             : SalesOrderItem::query()
                 ->with('salesOrder:id,exchange_rate,currency_code,is_rent')
                 ->whereIn('id', $groupedItems->keys())
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
@@ -774,7 +782,7 @@ class SalesInvoiceService implements SubmitableService {
         $sourceIds   = $items->filter(fn ($item) => $item->sales_order_item_id)->pluck('sales_order_item_id')->unique();
         $sourceItems = $sourceIds->isEmpty()
             ? collect()
-            : SalesOrderItem::query()->whereIn('id', $sourceIds)->lockForUpdate()->get()->keyBy('id');
+            : SalesOrderItem::query()->whereIn('id', $sourceIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $eligibleItems = $items->filter(fn ($item) => $item->item_id && ! $item->asset_id && $sourceItems->get($item->sales_order_item_id)?->source_warehouse_id);
         if ($eligibleItems->isEmpty()) {
             return;
@@ -794,6 +802,7 @@ class SalesInvoiceService implements SubmitableService {
         $stocks       = Stock::query()
             ->whereIn('item_variant_id', $eligibleItems->pluck('item_id')->unique())
             ->whereIn('warehouse_id', $warehouseIds)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn (Stock $stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -857,11 +866,18 @@ class SalesInvoiceService implements SubmitableService {
         return $salesInvoice;
     }
 
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(SalesInvoice $salesInvoice): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery('sales_orders', SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales'));
+    }
+
     public function cancel(Model $salesInvoice): mixed {
         $this->assertBranch($salesInvoice);
-        DB::transaction(function () use ($salesInvoice): void {
+        $orderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
+        DB::transaction(function () use ($salesInvoice, $orderIds): void {
             $assetLines = $this->assetLinesOf($salesInvoice);
             ApprovalInstance::lockForDocument($salesInvoice);
+            SourceDocumentGuard::lockOrders('sales_orders', $orderIds);
 
             // Kunci baris aset (urut id agar tidak deadlock) sebelum membaca status apa pun: handler posting pelepasan
             // mengunci aset yang sama, sehingga cancel dan posting berjalan bergantian, bukan bersamaan.
@@ -870,9 +886,9 @@ class SalesInvoiceService implements SubmitableService {
             $this->assertNoApprovedAssetDelivery($salesInvoice, $assetLines);
 
             // Faktur dengan alokasi pembayaran aktif tidak dibatalkan (Finance Fase 4, Task 6): batalkan pembayarannya dulu.
-            // Diletakkan tepat sebelum update agar urutan kunci (aset, lalu faktur) tidak berubah.
+            // Diletakkan tepat sebelum update agar urutan kunci (header SO, aset, lalu faktur) tidak berubah.
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
-            // Urutan kunci sama dengan persetujuan retur: retur dan faktur asal, item faktur asal, item SO, lalu SO.
+            // Urutan kunci sama dengan persetujuan: header SO (di atas), aset, retur dan faktur asal, item faktur asal, item SO.
             app(PaymentAllocationService::class)->lockReturnDocuments($salesInvoice);
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).

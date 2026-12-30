@@ -23,9 +23,9 @@ import userEvent from "@testing-library/user-event";
 // PENTING beda dari SalesOrders/Show.jsx (versi lama yang jadi acuan pola):
 // - Tidak ada prop `flash` / banner error sama sekali di komponen ini.
 // - Tidak ada RentalStatusBadge/RentalDurationTable (bukan fitur PO).
-// - Dropdown actions SELALU muncul saat submitted_at ada (tidak bergantung
-//   status), dengan 2 opsi tetap: create_purchase_receipt &
-//   create_purchase_invoice.
+// - Dropdown actions muncul saat submitted_at ada dan statusnya masih berlaku
+//   (bukan canceled/rejected dan sejenisnya), dengan 2 opsi tetap:
+//   create_purchase_receipt & create_purchase_invoice.
 // - Tombol Mark Done tidak bergantung pada status tertentu, selalu ada saat
 //   submitted_at ada.
 //
@@ -346,7 +346,7 @@ describe("Show (PurchaseOrders)", () => {
       ).toBeInTheDocument();
     });
 
-    it("dropdown Actions muncul dengan 2 opsi tetap (create Purchase Receipt & Purchase Invoice) mengarah ke route + ref, tidak bergantung status", async () => {
+    it("dropdown Actions muncul dengan 2 opsi tetap (create Purchase Receipt & Purchase Invoice) mengarah ke route + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const purchaseOrder = basePurchaseOrder({ id: 42 });
       render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
@@ -370,6 +370,15 @@ describe("Show (PurchaseOrders)", () => {
         "href",
         `purchaseInvoices.create/${JSON.stringify({ ref: "purchaseOrder/42" })}`,
       );
+    });
+
+    it("PO batal: dropdown Actions tidak muncul", () => {
+      const purchaseOrder = basePurchaseOrder({ status: ["canceled"] });
+      render(<Show purchaseOrder={purchaseOrder} defaultData={{}} />);
+
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("tidak submitted_at: dropdown Actions & Mark Done tidak muncul sama sekali", () => {

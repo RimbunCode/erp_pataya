@@ -4,6 +4,7 @@ namespace App\Services\Sales;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Events\Core\DocumentSubmitted;
 use App\Events\Inventory\StockReservationChanged;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
@@ -11,6 +12,8 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Models\Sales\InternalOrder;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -162,6 +165,9 @@ class InternalOrderService implements SubmitableService {
         foreach ($referencedItems as $item) {
             $internalOrder->attachConnections($item, null);
         }
+        if ($internalOrder->referenceable_type && $internalOrder->referenceable_id) {
+            event(new DocumentSubmitted($internalOrder, $internalOrder->referenceable));
+        }
 
         DB::commit();
         $internalOrder->checkApproval();
@@ -170,10 +176,12 @@ class InternalOrderService implements SubmitableService {
     }
 
     public function updateInternalOrderStatus(InternalOrder $internalOrder): void {
+        // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
+        $internalOrder    = InternalOrder::where('id', $internalOrder->id)->lockForUpdate()->firstOrFail();
         $undeliveredItems = $internalOrder->items()
             ->leftJoin('item_variants', 'item_variants.id', '=', 'internal_order_items.item_id')
             ->where('is_stock_item', true)
-            ->select(['undelivered_quantity', 'quantity'])->get();
+            ->select(['undelivered_quantity', 'quantity'])->lockForUpdate()->get();
         $countUndeliveredItems = $undeliveredItems->sum('undelivered_quantity');
         $sumQuantity           = $undeliveredItems->sum('quantity');
         // Hasil konversi satuan (mis. 12 x 1/12) tidak persis nol atau sama dengan kuantitas pesanan.
@@ -201,6 +209,15 @@ class InternalOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $internalOrder): mixed {
+        // Dokumen sumber bisa dibatalkan selagi Internal Order menunggu persetujuan.
+        $problem = SourceDocumentGuard::headerProblem($internalOrder->referenceable_type, $internalOrder->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($internalOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
         $internalOrder->update([
             'status' => [
                 FormStatus::TO_DELIVER,

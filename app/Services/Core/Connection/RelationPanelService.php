@@ -2,6 +2,7 @@
 
 namespace App\Services\Core\Connection;
 
+use App\Enums\FormStatus;
 use App\Enums\Permission;
 use App\Models\Core\ModelConnection;
 use App\Models\Model;
@@ -257,6 +258,12 @@ class RelationPanelService {
      */
     private function resolveAction(?array $action, string $referenceType, Model $document, PermissionChecker $checker): ?array {
         if ($action === null) {
+            return null;
+        }
+
+        // Dokumen batal atau ditolak tidak boleh menjadi sumber dokumen baru.
+        $statuses = (array) $document->status;
+        if (in_array(FormStatus::CANCELED, $statuses, true) || in_array(FormStatus::REJECTED, $statuses, true)) {
             return null;
         }
 

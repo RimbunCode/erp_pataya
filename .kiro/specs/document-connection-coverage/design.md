@@ -263,8 +263,8 @@ Q1 dicatat hanya jika `AssetMaintenanceTask` tampil di tab Connections. Itu dipe
   tercatat ke receipt asal, koneksi PO yang sudah ada tetap, tanpa `return_against`
   tidak ada tautan retur, submit berulang tidak menggandakan.
 - `tests/Feature/Inventory/DeliveryNoteReturnConnectionTest.php` (4 test): sama dengan
-  PR. Test ini memakai shim `json_overlaps` untuk SQLite, karena `DeliveryNoteService::submit()`
-  memakai fungsi MySQL itu untuk membatalkan draft lain.
+  PR. Test ini memakai shim `json_overlaps` untuk SQLite (dulu dipakai auto-cancel draft di `DeliveryNoteService::submit()`,
+  dihapus 29 Desember 2026).
 - Regresi: `tests/Feature/Core/RelationPanelPagesTest.php` dan
   `tests/Feature/Core/DocumentConnectionTest.php` lulus bersama test di atas (45 test).
 

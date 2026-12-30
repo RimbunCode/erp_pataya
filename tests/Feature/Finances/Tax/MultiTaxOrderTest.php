@@ -539,6 +539,18 @@ class MultiTaxOrderTest extends TestCase {
         $this->assertSame([$soItem->id => [90_000.0]], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
     }
 
+    public function test_invoice_prices_are_limited_to_own_invoices_for_only_creator_readers(): void {
+        $ppn   = $this->ppn();
+        $order = $this->createSalesOrder([$ppn]);
+        $this->connectInvoiceTo($order, $order->items->first(), 90_000, [$ppn]);
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => true, 'permissions' => ['read' => true]]]]]]);
+        $this->actingAs(User::factory()->create());
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
+
+        $this->assertSame([], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
+    }
+
     public function test_invoice_prices_are_mapped_per_sales_order_row_with_one_fetch(): void {
         $ppn    = $this->ppn();
         $order  = $this->createSalesOrder([$ppn]);

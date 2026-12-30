@@ -7,10 +7,13 @@ use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Sales\InternalOrder;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use App\Services\Sales\InternalOrderService;
 use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class InternalOrderController extends Controller {
@@ -75,8 +78,14 @@ class InternalOrderController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(InternalOrderRequest $request) {
+        $data = $request->validated();
+        // Sumber header hanya Asset Service yang terlihat oleh pengguna (scope cabang).
+        if (filled($data['referenceable_type'] ?? null) && ($data['referenceable_type'] !== AssetService::class
+            || ! AssetService::query()->whereKey($data['referenceable_id'] ?? null)->exists())) {
+            throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
+        }
+
         try {
-            $data = $request->validated();
             DB::beginTransaction();
 
             $data['branch_id']     = $request->session()->get('currentBranch');
@@ -103,6 +112,8 @@ class InternalOrderController extends Controller {
         return Inertia::render('Sales/InternalOrders/Show', [
             'internalOrder' => function () use ($internalOrder) {
                 $internalOrder->loadRelations();
+                // Form memfilter pilihan barang dari sparepart Asset Service sumber.
+                $internalOrder->loadMorph('referenceable', [AssetService::class => ['consumedItems.item']]);
 
                 return $internalOrder;
             },
@@ -117,6 +128,8 @@ class InternalOrderController extends Controller {
 
         try {
             $data = $request->validated();
+            // Sumber dokumen tidak bisa diganti lewat ubah.
+            unset($data['referenceable_type'], $data['referenceable_id']);
             DB::beginTransaction();
 
             $so = $this->service->update($internalOrder, $data);
@@ -142,6 +155,15 @@ class InternalOrderController extends Controller {
      * Submit Sales Order.
      */
     public function submit(Request $request, InternalOrder $internalOrder) {
+        // Kunci dokumen sumber dipegang sampai transaksi penjaga status (`Controller::callAction`) selesai.
+        $problem = SourceDocumentGuard::headerProblem($internalOrder->referenceable_type, $internalOrder->referenceable_id, lock: true);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['status' => $problem]);
+        }
+        $errors = SourceQuantityGuard::errors($internalOrder);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
         $so = $this->service->submit($internalOrder);
 
         $so->logs()->create([

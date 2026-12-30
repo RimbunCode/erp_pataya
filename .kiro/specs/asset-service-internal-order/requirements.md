@@ -23,7 +23,7 @@ Spec ini menutup sub-area kedua dari rencana besar "Spec 7" (AssetService billin
 
 1. THE InternalOrderItem SHALL memiliki relasi `referenceable(): MorphTo` (kolom DB sudah ada, TIDAK perlu migration baru).
 2. WHEN `referenceable_type` diisi `App\Models\Asset\AssetService`, THE InternalOrderItem SHALL dianggap sebagai baris jasa servis.
-3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE InternalOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` — SATU AssetServiceConsumedItem TIDAK boleh dipakai lebih dari satu baris manapun (baik `InternalOrderItem` maupun `SalesOrderItem`, gabungan lintas kedua tabel).
+3. WHEN `referenceable_type` diisi `App\Models\Asset\AssetServiceConsumedItem`, THE InternalOrderItem SHALL dianggap sebagai baris part, dan HARUS 1:1 terhadap satu row `AssetServiceConsumedItem` — SATU AssetServiceConsumedItem TIDAK boleh dipakai lebih dari satu baris manapun (baik `InternalOrderItem` maupun `SalesOrderItem`, gabungan lintas kedua tabel). (29 Desember 2026, disetujui pemilik produk: yang dihitung hanya pesanan yang tidak draft, ditolak, atau batal; diperiksa saat simpan, ajukan, dan approve.)
 4. IF `referenceable_type` kosong (null), THEN THE InternalOrderItem SHALL berperilaku persis seperti sebelum spec ini ada — tidak ada perubahan perilaku existing.
 5. THE InternalOrderItem.item_id SHALL tetap wajib diisi meskipun `referenceable` terisi, sama pola Spec 7a (baris jasa: ItemVariant pilihan manual; baris part: ItemVariant diturunkan dari `AssetServiceConsumedItem.item`).
 
@@ -35,7 +35,7 @@ Spec ini menutup sub-area kedua dari rencana besar "Spec 7" (AssetService billin
 
 1. WHEN user membuat InternalOrderItem dengan `referenceable_type=AssetService`, THE sistem SHALL menolak jika `AssetService.status` TIDAK mengandung `FormStatus::APPROVED`.
 2. WHEN user membuat InternalOrderItem dengan `referenceable_type=AssetServiceConsumedItem`, THE sistem SHALL menolak jika status AssetService pemilik consumed item tersebut TIDAK mengandung `FormStatus::APPROVED`.
-3. THE validasi 1:1 pemakaian AssetServiceConsumedItem (Requirement 1.3) SHALL memeriksa GABUNGAN `SalesOrderItem` dan `InternalOrderItem` — satu consumed item yang sudah dipakai baris SalesOrderItem TIDAK boleh dipakai lagi oleh InternalOrderItem manapun, dan sebaliknya.
+3. THE validasi 1:1 pemakaian AssetServiceConsumedItem (Requirement 1.3) SHALL memeriksa GABUNGAN `SalesOrderItem` dan `InternalOrderItem` — satu consumed item yang sudah dipakai baris SalesOrderItem TIDAK boleh dipakai lagi oleh InternalOrderItem manapun, dan sebaliknya. (29 Desember 2026, disetujui pemilik produk: yang dihitung hanya pesanan yang tidak draft, ditolak, atau batal; diperiksa saat simpan, ajukan, dan approve.)
 
 ### Requirement 3: DeliveryNote — stok part & skip baris jasa
 

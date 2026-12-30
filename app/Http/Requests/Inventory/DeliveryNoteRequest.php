@@ -18,12 +18,16 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DeliveryNoteRequest extends BaseFormRequest {
+    /** @var array<string, float>|null */
+    private ?array $unitFactorCache = null;
+
     use ValidatesDerivedBranch;
 
     /**
@@ -77,6 +81,11 @@ class DeliveryNoteRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateSourceOrder($validator);
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
             $rows      = (array) $this->input('items', []);
             $assetIds  = $this->sourceAssetIdsOf($rows);
             $isReturn  = filled($this->input('return_against.id'));
@@ -117,7 +126,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             if (! $isReturn) {
                 $this->validateRowUnits($validator, $rows);
             }
-            $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn);
+            $this->validateSalesOrderDeliveryTolerance($validator, $rows, $isReturn, $rentRows);
             $this->validateReturnRows($validator, $rows, $assetIds, $rentRows);
         });
     }
@@ -134,6 +143,28 @@ class DeliveryNoteRequest extends BaseFormRequest {
             ($sources[$row['referenceable_type'] ?? ''] ?? collect())[strtolower((string) ($row['referenceable_id'] ?? ''))] ?? data_get($row, 'item.id'),
             filled(data_get($row, 'asset.id')) ? null : data_get($row, 'unit.id'),
         ], $rows));
+    }
+
+    /**
+     * Pesanan sumber harus aktif, dan Sales Order harus milik pelanggan yang sama. Retur dinilai lewat dokumen asalnya.
+     */
+    private function validateSourceOrder(Validator $validator): void {
+        if (filled($this->input('return_against.id'))) {
+            return;
+        }
+
+        $isSalesOrder = $this->input('referenceable_type') === SalesOrder::class;
+        $problem      = SourceDocumentGuard::problem(
+            $isSalesOrder ? 'sales_orders' : 'internal_orders',
+            $this->input('referenceable_id'),
+            $isSalesOrder ? 'customer_id' : null,
+            $this->input('customer.id'),
+        );
+        if ($problem === 'inactive') {
+            $validator->errors()->add('referenceable_id', __('inventory/deliveryNote.source_order_not_active'));
+        } elseif ($problem === 'other_party') {
+            $validator->errors()->add('customer.id', __('inventory/deliveryNote.source_order_other_customer'));
+        }
     }
 
     /**
@@ -183,16 +214,22 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * batas keras consumed item (validateAssetServiceConsumedItemQuantity) berjalan terpisah.
      *
      * @param  array<int|string, array<string,mixed>>  $rows
+     * @param  array<int|string, true>  $rentRows
      */
-    private function validateSalesOrderDeliveryTolerance(Validator $validator, array $rows, bool $isReturn): void {
-        $tolerance = SalesSetting::current()->over_delivery_tolerance_percent;
-        if ($isReturn || $tolerance === null) {
+    private function validateSalesOrderDeliveryTolerance(Validator $validator, array $rows, bool $isReturn, array $rentRows): void {
+        // Toleransi kosong = tidak boleh lebih dari sisa pesanan.
+        $configured = SalesSetting::current()->over_delivery_tolerance_percent;
+        $tolerance  = $configured ?? 0;
+        if ($isReturn) {
             return;
         }
+        // Baris sewa tanpa toleransi tidak dibatasi (lihat `DeliveryNoteService::overDeliveryErrors()`).
+        if ($configured === null) {
+            $rows = array_diff_key($rows, $rentRows);
+        }
 
-        $calculator  = app(ToleranceCalculator::class);
-        $unitFactors = ItemUnit::whereIn('item_units.id', collect($rows)->pluck('unit.id')->filter()->unique()->values())
-            ->pluck('item_units.conversion_factor', 'item_units.id');
+        $calculator = app(ToleranceCalculator::class);
+        $factors    = $this->unitFactors();
         foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
             $groups = collect($rows)
                 ->filter(fn (array $row): bool => ($row['referenceable_type'] ?? null) === $sourceClass && filled($row['referenceable_id'] ?? null))
@@ -204,11 +241,12 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $sourceItems = $sourceClass::whereIn('id', $groups->keys())->get()->keyBy('id');
             foreach ($groups as $sourceId => $sourceRows) {
                 $source = $sourceItems->get($sourceId);
-                // Kuantitas dibandingkan dalam satuan baris sumber.
-                $requested = $sourceRows->sum(fn (array $row): float => (float) ($row['quantity'] ?? 0)
-                    * (float) ($unitFactors[data_get($row, 'unit.id')] ?? $source?->conversion_factor ?: 1)
-                    / (float) ($source?->conversion_factor ?: 1));
-                if (! $source || ! $calculator->exceeds((float) $requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+                if (! $source) {
+                    continue;
+                }
+                // Dibandingkan dalam satuan baris pesanan.
+                $requested = (float) $sourceRows->sum(fn (array $row): float => (float) ($row['quantity'] ?? 0) * ($factors[$row['unit']['id'] ?? ''] ?? 1.0) / (float) ($source->conversion_factor ?: 1));
+                if (! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
                     continue;
                 }
 
@@ -379,30 +417,51 @@ class DeliveryNoteRequest extends BaseFormRequest {
      * tidak boleh mengambil quantity melebihi part yang sebenarnya dipakai.
      */
     private function validateAssetServiceConsumedItemQuantity(Validator $validator): void {
-        foreach ((array) $this->input('items', []) as $index => $item) {
-            $referenceableType = $item['referenceable_type'] ?? null;
-            if (! in_array($referenceableType, [SalesOrderItem::class, InternalOrderItem::class], true)) {
-                continue;
+        $rows    = array_filter((array) $this->input('items', []), fn ($row): bool => \in_array($row['referenceable_type'] ?? null, [SalesOrderItem::class, InternalOrderItem::class], true));
+        $sources = [];
+        foreach ([SalesOrderItem::class, InternalOrderItem::class] as $sourceClass) {
+            $ids = collect($rows)->where('referenceable_type', $sourceClass)->pluck('referenceable_id')->filter()->all();
+            foreach ($ids === [] ? [] : $sourceClass::whereIn('id', $ids)->where('referenceable_type', AssetServiceConsumedItem::class)->with('referenceable')->get() as $source) {
+                $sources[$source->id] = $source->referenceable;
             }
+        }
+        if (array_filter($sources) === []) {
+            return;
+        }
 
-            $sourceItem = $referenceableType === SalesOrderItem::class
-                ? SalesOrderItem::find($item['referenceable_id'] ?? null)
-                : InternalOrderItem::find($item['referenceable_id'] ?? null);
-            if (! $sourceItem || $sourceItem->referenceable_type !== AssetServiceConsumedItem::class) {
-                continue;
-            }
-
-            $consumedItem = $sourceItem->referenceable;
+        $factors         = $this->unitFactors();
+        $consumedFactors = ItemUnit::whereIn('item_units.id', collect($sources)->filter()->pluck('item_unit_id')->filter()->all())
+            ->get()->pluck('conversion_factor', 'id');
+        foreach ($rows as $index => $item) {
+            $consumedItem = $sources[$item['referenceable_id'] ?? ''] ?? null;
             if (! $consumedItem) {
                 continue;
             }
 
-            if ((float) ($item['quantity'] ?? 0) > (float) $consumedItem->quantity) {
+            $factor         = $factors[$item['unit']['id'] ?? ''] ?? 1.0;
+            $consumedFactor = (float) ($consumedFactors[$consumedItem->item_unit_id] ?? 1) ?: 1.0;
+            if (round((float) ($item['quantity'] ?? 0) * $factor / $consumedFactor - (float) $consumedItem->quantity, 4) > 0) {
                 $validator->errors()->add(
                     "items.{$index}.quantity",
                     __('asset/service.consumed_item_quantity_exceeded'),
                 );
             }
         }
+    }
+
+    /**
+     * Dimuat sekali untuk semua baris permintaan.
+     *
+     * @return array<string, float> faktor konversi per id ItemUnit
+     */
+    private function unitFactors(): array {
+        if ($this->unitFactorCache === null) {
+            $ids = array_values(array_filter(array_map(fn ($row) => $row['unit']['id'] ?? null, (array) $this->input('items', []))));
+
+            $this->unitFactorCache = $ids === [] ? [] : ItemUnit::whereIn('item_units.id', $ids)->get()
+                ->mapWithKeys(fn (ItemUnit $unit): array => [$unit->id => (float) ($unit->conversion_factor ?: 1)])->all();
+        }
+
+        return $this->unitFactorCache;
     }
 }

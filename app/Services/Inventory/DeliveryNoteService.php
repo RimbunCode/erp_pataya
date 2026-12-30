@@ -25,10 +25,12 @@ use App\Models\Inventory\Stock;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
 use App\Models\Sales\InternalOrderItem;
+use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
@@ -36,6 +38,7 @@ use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -166,7 +169,7 @@ class DeliveryNoteService implements SubmitableService {
     // submit function for delivery note
     public function submit(Model $deliveryNote): mixed {
         // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
-        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
+        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok).
         // Task 11.1, review 12 Desember 2026.
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($deliveryNote->delivery_date ?? now()), Auth::user(), $deliveryNote);
@@ -189,22 +192,45 @@ class DeliveryNoteService implements SubmitableService {
             ]);
         }
 
-        DeliveryNote::orWhere(function ($query) use ($deliveryNote) {
-            $query->where(function ($query) use ($deliveryNote) {
-                $query->where('referenceable_type', $deliveryNote->referenceable_type)
-                    ->where('referenceable_id', $deliveryNote->referenceable_id);
-            });
-            $query->where('return_against_id', $deliveryNote->return_against_id);
-        })->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
-            ->whereNot('created_by_id', Auth::user()->id)
-            ->update([
-                'status'      => 'canceled',
-                'canceled_at' => now(),
-            ]);
         DB::commit();
         $deliveryNote->checkApproval();
 
         return $deliveryNote;
+    }
+
+    /**
+     * Pengiriman melebihi baris pesanan sumber. Toleransi kosong = tidak boleh lebih (29 Desember 2026), kecuali baris sewa:
+     * retur sewa juga menaikkan `delivered_quantity`, jadi pengiriman ulang akan selalu dianggap lebih. Baris sumber
+     * dikunci; dipanggil di dalam transaksi ajukan dan setujui.
+     *
+     * @param  Collection<int, DeliveryNoteItem>  $items
+     * @return list<string>
+     */
+    public function overDeliveryErrors(Collection $items): array {
+        $configured = SalesSetting::current()->over_delivery_tolerance_percent;
+        $tolerance  = $configured ?? 0;
+        $calculator = app(ToleranceCalculator::class);
+        $errors     = [];
+        $sourceRows = $items
+            ->filter(fn (DeliveryNoteItem $item): bool => $item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
+            ->reject(fn (DeliveryNoteItem $item): bool => $configured === null && $this->isRentalLine($item))
+            ->groupBy(fn (DeliveryNoteItem $item): string => $item->referenceable::class . '|' . $item->referenceable_id)
+            ->sortKeys(); // urutan kunci baris sumber tetap
+        foreach ($sourceRows as $group) {
+            $sourceClass = $group->first()->referenceable::class;
+            $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
+            $requested   = $source ? (float) $group->sum(fn (DeliveryNoteItem $item): float => $item->quantityInSourceUnit($source)) : 0.0;
+            if (! $source || ! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+                continue;
+            }
+
+            $errors[] = __('inventory/deliveryNote.over_delivery_tolerance_exceeded', [
+                'remaining' => max(0, (float) $source->quantity - (float) $source->delivered_quantity),
+                'limit'     => $calculator->allowed((float) $source->quantity, (float) $source->delivered_quantity, $tolerance),
+            ]);
+        }
+
+        return $errors;
     }
 
     public function onApproved(Model $deliveryNote): mixed {
@@ -217,6 +243,15 @@ class DeliveryNoteService implements SubmitableService {
 
         DB::beginTransaction();
         $returnAgainst = $deliveryNote->returnAgainst;
+        // Pesanan bisa dibatalkan selagi Delivery Note menunggu persetujuan.
+        $orderTable = $deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders';
+        // Header dikunci juga untuk retur (urutan kunci: header, baris, stok); hanya pengiriman yang ditolak.
+        $problem = SourceDocumentGuard::problem($orderTable, $deliveryNote->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if (! $returnAgainst && $problem !== null) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);
+        }
         $deliveryNote->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::DELIVERED,
         ]);
@@ -236,30 +271,11 @@ class DeliveryNoteService implements SubmitableService {
             ])
             ->get();
 
-        $deliveryTolerance = SalesSetting::current()->over_delivery_tolerance_percent;
-        if (! $returnAgainst && $deliveryTolerance !== null) {
-            $sourceRows = $items
-                ->filter(fn (DeliveryNoteItem $item): bool => $item->referenceable instanceof SalesOrderItem || $item->referenceable instanceof InternalOrderItem)
-                ->groupBy(fn (DeliveryNoteItem $item): string => $item->referenceable::class . '|' . $item->referenceable_id);
-            $calculator      = app(ToleranceCalculator::class);
-            $toleranceErrors = [];
-            foreach ($sourceRows as $group) {
-                $sourceClass = $group->first()->referenceable::class;
-                $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
-                $requested   = (float) $group->sum(fn (DeliveryNoteItem $item): float => $item->quantityInSourceUnit($source));
-                if (! $source || ! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $deliveryTolerance)) {
-                    continue;
-                }
+        $toleranceErrors = $returnAgainst ? [] : $this->overDeliveryErrors($items);
+        if ($toleranceErrors !== []) {
+            DB::rollBack();
 
-                $toleranceErrors[] = __('inventory/deliveryNote.over_delivery_tolerance_exceeded', [
-                    'remaining' => max(0, (float) $source->quantity - (float) $source->delivered_quantity),
-                    'limit'     => $calculator->allowed((float) $source->quantity, (float) $source->delivered_quantity, $deliveryTolerance),
-                ]);
-            }
-            if ($toleranceErrors !== []) {
-                DB::rollBack();
-                throw ValidationException::withMessages(['items' => $toleranceErrors]);
-            }
+            throw ValidationException::withMessages(['items' => $toleranceErrors]);
         }
 
         // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
@@ -280,6 +296,7 @@ class DeliveryNoteService implements SubmitableService {
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
             ->with(['unit'])
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -340,7 +357,7 @@ class DeliveryNoteService implements SubmitableService {
                 // Retur sewa: baris asal mencatat yang sudah diretur (sudah diperiksa `collectReturnErrors`).
                 if ($returnAgainst && $this->isRentalLine($item)) {
                     $origin = $item->returnAgainstItem()->lockForUpdate()->first();
-                    DerivedQuantity::add($origin, 'returned_quantity', $this->quantityInOriginUnit($item, $origin));
+                    DerivedQuantity::add($origin, 'returned_quantity', $item->quantityInSourceUnit($origin));
                 }
 
                 try {
@@ -383,7 +400,7 @@ class DeliveryNoteService implements SubmitableService {
             $originQuantity    = 0.0;
             if ($returnAgainst) {
                 $returnAgainstItem = $item->returnAgainstItem()->lockForUpdate()->first();
-                $originQuantity    = $this->quantityInOriginUnit($item, $returnAgainstItem);
+                $originQuantity    = $item->quantityInSourceUnit($returnAgainstItem);
                 $returnAgainstItem->update([
                     'returned_quantity' => DerivedQuantity::normalize($returnAgainstItem->returned_quantity + $originQuantity, (float) $returnAgainstItem->quantity),
                 ]);
@@ -613,7 +630,7 @@ class DeliveryNoteService implements SubmitableService {
                 continue;
             }
 
-            $requested[$source->id] = ($requested[$source->id] ?? 0.0) + $this->quantityInOriginUnit($item, $source);
+            $requested[$source->id] = ($requested[$source->id] ?? 0.0) + $item->quantityInSourceUnit($source);
             $remaining              = (float) $source->quantity - (float) $source->returned_quantity;
             if ($requested[$source->id] > $remaining + 0.0001) {
                 $errors[] = __('finances/returnAgainst.quantity_exceeds_remaining', ['max' => max(0.0, $remaining)]);
@@ -628,11 +645,6 @@ class DeliveryNoteService implements SubmitableService {
         return $item->asset_id
             && $item->referenceable instanceof SalesOrderItem
             && (bool) ($item->referenceable->salesOrder?->is_rent ?? false);
-    }
-
-    /** Kuantitas baris retur dalam satuan baris asal (satuan `returned_quantity` dan `unreturned_quantity`). */
-    private function quantityInOriginUnit(DeliveryNoteItem $item, DeliveryNoteItem $origin): float {
-        return (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($origin->conversion_factor ?: 1);
     }
 
     /**
@@ -735,6 +747,11 @@ class DeliveryNoteService implements SubmitableService {
         ]);
 
         return $deliveryNote;
+    }
+
+    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
+    public function cancelLockQuery(DeliveryNote $deliveryNote): QueryBuilder {
+        return SourceDocumentGuard::orderLockQuery($deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders', [$deliveryNote->referenceable_id]);
     }
 
     public function cancel(Model $deliveryNote): mixed {

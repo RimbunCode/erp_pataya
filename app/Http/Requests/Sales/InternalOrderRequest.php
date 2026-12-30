@@ -10,6 +10,8 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
@@ -28,11 +30,14 @@ class InternalOrderRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'            => ['required', 'date', ...InputBounds::DATE],
-            'external_note'   => ['nullable', 'string'],
-            'items'           => ['required', 'array', 'min:1'],
-            'items.*.id'      => ['required', 'string'],
-            'items.*.item.id' => [
+            'date' => ['required', 'date', ...InputBounds::DATE],
+            // Sumber header; jenis yang disimpan ditentukan `InternalOrderController`.
+            'referenceable_type' => ['nullable', 'required_with:referenceable_id', 'string'],
+            'referenceable_id'   => ['nullable', 'required_with:referenceable_type', 'string'],
+            'external_note'      => ['nullable', 'string'],
+            'items'              => ['required', 'array', 'min:1'],
+            'items.*.id'         => ['required', 'string'],
+            'items.*.item.id'    => [
                 'required',
                 new ExistsExcludingTrashed('item_variants'),
                 // Requirement 4, spec asset-service-internal-order: distinct
@@ -85,8 +90,26 @@ class InternalOrderRequest extends BaseFormRequest {
             }
 
             $this->validateAssetServiceReferenceables($validator);
+            $this->validateHeaderSource($validator);
             $this->validateSourceWarehouseRequired($validator);
         });
+    }
+
+    /** Asset Service sumber yang draft atau batal ditolak. Saat ubah dipakai tautan tersimpan. */
+    private function validateHeaderSource(Validator $validator): void {
+        $order = $this->route('internalOrder');
+        $type  = $order ? $order->referenceable_type : $this->input('referenceable_type');
+        $id    = $order ? $order->referenceable_id : $this->input('referenceable_id');
+
+        // Id dari klien (buat baru) yang tidak terlihat pengguna ditolak `InternalOrderController`.
+        if ($type !== AssetService::class || (! $order && ! (\is_string($id) && AssetService::query()->whereKey($id)->exists()))) {
+            return;
+        }
+
+        $problem = SourceDocumentGuard::headerProblem($type, $id);
+        if ($problem !== null) {
+            $validator->errors()->add('referenceable_id', $problem);
+        }
     }
 
     /**
@@ -123,6 +146,7 @@ class InternalOrderRequest extends BaseFormRequest {
      * SalesOrderItem dan InternalOrderItem (Requirement 2.3).
      */
     private function validateAssetServiceReferenceables(Validator $validator): void {
+        $usedInPayload = [];
         foreach ((array) $this->input('items', []) as $index => $item) {
             $type = $item['referenceable']['type'] ?? null;
             $id   = $item['referenceable']['id'] ?? null;
@@ -154,13 +178,11 @@ class InternalOrderRequest extends BaseFormRequest {
                     continue;
                 }
 
-                $alreadyUsed = InternalOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                    ->where('referenceable_id', $id)
-                    ->where('id', '!=', $item['id'] ?? null)
-                    ->exists()
-                    || SalesOrderItem::where('referenceable_type', AssetServiceConsumedItem::class)
-                        ->where('referenceable_id', $id)
-                        ->exists();
+                // Requirement 2.3, spec asset-service-internal-order: 1:1 lintas Sales Order dan Internal Order, di antara
+                // pesanan yang diajukan, dan di dalam dokumen yang sama.
+                $alreadyUsed = \in_array($id, $usedInPayload, true)
+                    || SourceQuantityGuard::consumedItemInUse($id, $item['id'] ?? null);
+                $usedInPayload[] = $id;
 
                 if ($alreadyUsed) {
                     $validator->errors()->add(
