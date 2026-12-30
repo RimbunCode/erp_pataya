@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Mengatur sandi pengguna dari terminal server, tanpa sandi lewat argumen atau env perintah.
@@ -76,7 +77,8 @@ class SetUserPasswordCommand extends Command {
 
         $this->info('Sandi pengguna diperbarui.');
         if ($generated) {
-            $this->line("Sandi baru (tampil sekali, simpan sekarang): {$password}");
+            // Tanpa format: `<...>` di sandi acak akan ditelan formatter konsol.
+            $this->output->writeln("Sandi baru (tampil sekali, simpan sekarang): {$password}", OutputInterface::OUTPUT_RAW);
         }
 
         return self::SUCCESS;
