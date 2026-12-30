@@ -544,7 +544,7 @@ class ReturnQuantityOnCancelTest extends TestCase {
             $invoice   = $this->firstTouch($log, 'purchase_invoices', $original->id);
             $item      = $this->firstTouch($log, 'purchase_invoice_items', $originItemId);
             $orderItem = $this->firstTouch($log, 'purchase_order_items', $poItemId);
-            $order = $this->firstTouch($log, 'purchase_orders', $this->purchaseOrder->id);
+            $order     = $this->firstTouch($log, 'purchase_orders', $this->purchaseOrder->id);
 
             $this->assertLessThan($item, $invoice, "{$name}: faktur asal dikunci sebelum item asal");
             $this->assertLessThan($orderItem, $item, "{$name}: item asal dikunci sebelum item PO");

@@ -2,7 +2,6 @@
 
 namespace App\Services\Finances;
 
-use App\Services\Core\SourceDocumentGuard;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -38,6 +37,7 @@ use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\WithholdingRoleGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\FiscalPeriodService;
