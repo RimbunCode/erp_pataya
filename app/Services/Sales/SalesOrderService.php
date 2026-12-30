@@ -695,7 +695,7 @@ class SalesOrderService implements SubmitableService {
             return;
         }
 
-        DB::afterCommit(fn () => DB::transaction(function () use ($salesOrder): void {
+        DB::afterCommit(fn () => rescue(fn () => DB::transaction(function () use ($salesOrder): void {
             // Kunci dulu lewat query polos: scope model sumber bisa menjalankan query sendiri sebelum kunci.
             DB::table((new $salesOrder->referenceable_type)->getTable())->where('id', $salesOrder->referenceable_id)->lockForUpdate()->value('id');
             // null bila sumber terhapus atau di luar cabang pengguna.
@@ -709,7 +709,7 @@ class SalesOrderService implements SubmitableService {
                 ? ! $source->hasUnorderedQuantity()
                 : $this->hasSubmittedOrder($salesOrder);
             $source->update(['additional_data' => $additionalData]);
-        }));
+        }, 3)));
     }
 
     /** Masih ada Sales Order yang diajukan dari sumber yang sama. */

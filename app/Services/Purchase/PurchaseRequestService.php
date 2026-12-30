@@ -232,7 +232,8 @@ class PurchaseRequestService implements SubmitableService {
         // Dihitung sesudah commit, dalam transaksi sendiri yang lebih dulu mengunci header PR: penerimaan PO lain untuk PR
         // yang sama bergantian, dan baca biasa sesudah kunci melihat commit terbaru tanpa mengunci baris PO lain (tanpa
         // risiko deadlock; urutan PR lalu barisnya sama dengan pembatalan PR dan pembuatan PO).
-        DB::afterCommit(function () use ($purchaseOrder): void {
+        // `rescue`: aksinya sudah tersimpan, jadi kegagalan di sini hanya dilaporkan, tidak membuat respons galat atau memotong callback lain.
+        DB::afterCommit(fn () => rescue(function () use ($purchaseOrder): void {
             // Dibaca di luar transaksi supaya snapshot-nya tidak terbentuk sebelum kunci.
             $prItemIds = $purchaseOrder->items()
                 ->where('referenceable_type', PurchaseRequestItem::class)
@@ -258,8 +259,8 @@ class PurchaseRequestService implements SubmitableService {
                         'received_quantity' => DerivedQuantity::normalize((float) $receivedQuantity, $prItem === null ? null : (float) $prItem->quantity),
                     ]);
                 }
-            });
-        });
+            }, 3);
+        }));
     }
 
     public function onRejected(Model $purchaseRequest): mixed {
