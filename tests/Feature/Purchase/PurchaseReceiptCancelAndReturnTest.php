@@ -1040,6 +1040,18 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $service->item->update(['is_fixed_asset' => true]);
         $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
         $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        // Diterima melebihi difaktur juga menahan; sama banyak lolos, juga bila Item induknya sudah dihapus.
+        $asset = PurchaseReceiptItem::create([
+            'purchase_receipt_id' => $other->id, 'item_id' => $service->id, 'item_unit_id' => $this->itemUnit->id, 'quantity' => 3, 'target_warehouse_id' => $this->warehouse->id,
+        ]);
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        $asset->update(['quantity' => 2]);
+        DB::table('items')->where('id', $service->item_id)->update(['deleted_at' => now()]);
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
     }
 
     #[Test]

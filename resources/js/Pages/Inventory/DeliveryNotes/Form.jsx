@@ -642,8 +642,6 @@ export default function Form() {
       <FormPageContent value="detail" title={t("inventory.deliveryNote.items")}>
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           <FormTable
-            // FormTable tidak menyusun ulang baris kosongnya saat hanya `readOnly` berubah.
-            key={loadingRows ? "loading" : "ready"}
             name="DeliveryNoteItems"
             className="col-start-1 col-span-2"
             columns={itemColumns}

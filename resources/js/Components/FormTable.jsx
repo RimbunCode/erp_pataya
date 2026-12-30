@@ -993,6 +993,23 @@ export default memo(
       seenVersion,
     ]);
 
+    // Baris kosong di akhir hanya ada saat tabel bisa diisi. Status kunci bisa berubah tanpa `value` berubah, jadi baris
+    // kosong dipasang atau dilepas di sini; tanpa itu `updateParent` membuang baris asli terakhir. Induk tidak diberi tahu.
+    const noBlankRow = !!(
+      fixedRows ||
+      effectiveReadOnly ||
+      (disabled && value.length > 0)
+    );
+    useLayoutEffect(() => {
+      const realCount = (prevValueRef.current ?? []).length;
+      _setData((prev) => {
+        if (prev.length > realCount !== noBlankRow) return prev;
+        return noBlankRow
+          ? prev.slice(0, realCount)
+          : [...prev, withItemKey({ ...(defaultValueRow ?? {}) })];
+      });
+    }, [noBlankRow]);
+
     // Kirim perubahan ke parent hanya jika ada perubahan nyata
 
     const updateParent = useCallback(

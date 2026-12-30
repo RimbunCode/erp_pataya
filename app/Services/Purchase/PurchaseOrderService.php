@@ -772,11 +772,13 @@ class PurchaseOrderService implements SubmitableService {
             // stok dan aset tetap juga tidak boleh difaktur melebihi diterima. Jasa/ongkir yang difaktur tidak perlu penerimaan
             // (keputusan pemilik produk 30 Desember 2026). Dihitung dari dokumen: `allocated_qty` tidak turun saat retur.
             // Kedua sisi menurut header, sama dengan penautan faktur ke penerimaan.
+            // Barang atau induknya yang sudah dihapus tetap dinilai menurut jenisnya.
+            $withItem = ['item' => fn ($query) => $query->withTrashed(), 'item.item' => fn ($query) => $query->withTrashed(), 'item.defaultUom'];
             $offOrder = [
-                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom', 'item.item')->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
+                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with($withItem)->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id')
                     ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt'),
-                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with('item.defaultUom', 'item.item')
+                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with($withItem)
                     ->whereIn('purchase_invoice_id', DB::table('purchase_invoices')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id'), 'purchaseInvoice'),
             ];
