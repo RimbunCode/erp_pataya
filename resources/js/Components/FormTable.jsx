@@ -1006,7 +1006,17 @@ export default memo(
         if (prev.length > realCount !== noBlankRow) return prev;
         return noBlankRow
           ? prev.slice(0, realCount)
-          : [...prev, withItemKey({ ...(defaultValueRow ?? {}) })];
+          : [
+              // Baris asli disiapkan sama seperti saat tabel dirender terbuka.
+              ...prev.map((x, index) =>
+                applyMapItem(
+                  withItemKey({ ...(defaultValueRow ?? {}), ...x }),
+                  prev,
+                  index,
+                ),
+              ),
+              withItemKey({ ...(defaultValueRow ?? {}) }),
+            ];
       });
     }, [noBlankRow]);
 
