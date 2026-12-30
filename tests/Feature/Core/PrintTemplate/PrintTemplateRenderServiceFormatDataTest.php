@@ -160,4 +160,24 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
 
         $this->assertSame($data, $this->formatData($data, $columns, ['model' => 'SalesOrder']));
     }
+
+    public function test_translates_values_from_nested_language_files(): void {
+        app()->setLocale('id');
+
+        $result = $this->formatData(
+            ['purpose' => 'transfer', 'other' => 'x'],
+            ['Movement' => [
+                'purpose' => ['type' => 'string', 'valueTrans' => 'asset.movement.purpose'],
+                'other'   => ['type' => 'string', 'valueTrans' => 'tidak.ada'],
+            ]],
+            ['model' => 'Movement'],
+        );
+
+        $this->assertSame(__('asset/movement.purpose.transfer'), $result['purpose']);
+        $this->assertNotSame('asset/movement.purpose.transfer', $result['purpose']);
+        $this->assertSame('tidak.ada.x', $result['other']);
+        // Kunci bertitik di dalam array berkas bahasa, dan awalan yang sudah benar.
+        $this->assertSame('Aset Existing', \App\Utils::translate('asset.asset.columns.asset_type.options.existing_asset'));
+        $this->assertSame(__('status.draft'), \App\Utils::translate('status.draft'));
+    }
 }

@@ -19,6 +19,7 @@ import {
   useDocumentDefaults,
 } from "@/lib/documentDefaults";
 import {
+  discountKeyOf,
   previewInvoiceLine,
   previewInvoiceLines,
   summarizeTaxLines,
@@ -160,7 +161,7 @@ export default function Form() {
           on: data.discount_on,
           rate: data.discount_rate ?? 0,
           amount: data.discount_amount ?? 0,
-          latestKey: data.latestDiscountKey ?? "discount_rate",
+          latestKey: discountKeyOf(data, !!data.sales_order),
         },
       }),
     [
@@ -169,7 +170,7 @@ export default function Form() {
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
-      data.latestDiscountKey,
+      data.sales_order,
     ],
   );
   // Baris impor Sales Order (`sales_order_item`) yang belum dihitung ulang mapItem (belum punya `tax_lines`) masih
@@ -673,7 +674,7 @@ export default function Form() {
         on: data.discount_on,
         rate: data.discount_rate ?? 0,
         amount: data.discount_amount ?? 0,
-        latestKey: data.latestDiscountKey ?? "discount_rate",
+        latestKey: discountKeyOf(data, !!data.sales_order),
       },
     });
     return {

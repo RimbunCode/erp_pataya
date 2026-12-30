@@ -836,6 +836,7 @@ describe("SalesInvoice Form", () => {
     it("baris SO berdiskon yang belum dihitung mapItem memakai pratinjau diskon faktur, bukan diskon baris SO", () => {
       formPageState = makeFormPageState({
         data: {
+          sales_order: { id: "so1" },
           // Baris sewa sebagian: diskon SO (100) berlaku untuk nilai SO penuh, harga faktur 500.
           items: [
             {
@@ -885,6 +886,26 @@ describe("SalesInvoice Form", () => {
 
       const updater = setData.mock.calls.at(-1)[0];
       expect(updater(formPageState.data).discount_amount).toBe(100000);
+    });
+
+    it.each([
+      ["form baru", {}],
+      ["draft dibuka ulang", { id: "si1" }],
+    ])("diskon header nominal ikut memotong total: %s", (_name, extra) => {
+      // Tanpa `latestDiscountKey` (tidak disimpan) dan persen 0, sama dengan server: nominal yang dipakai.
+      formPageState = makeFormPageState({
+        data: {
+          ...extra,
+          sales_order: { id: "so1" },
+          items: [{ quantity: 1, price: 1000 }],
+          discount_on: "net_total",
+          discount_rate: 0,
+          discount_amount: 100,
+        },
+      });
+      render(<Form />);
+
+      expect(screen.getAllByDisplayValue("900").length).toBeGreaterThan(0);
     });
 
     it("mode edit: mengubah atau menghapus diskon header ikut mengubah total", () => {

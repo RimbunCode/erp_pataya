@@ -42,6 +42,19 @@ export function allocationLine(basicAmount, entries) {
 }
 
 /**
+ * Isian diskon yang menentukan, sama dengan server: nominal yang tersimpan; persen hanya untuk faktur dari Sales Order
+ * berdiskon persen (`fromOrder`) atau bila nominalnya belum ada.
+ * @param {{discount_rate?: number, discount_amount?: number}} data
+ * @param {boolean} fromOrder
+ * @returns {"discount_rate"|"discount_amount"}
+ */
+export function discountKeyOf(data, fromOrder = false) {
+  if (fromOrder && data?.discount_rate > 0) return "discount_rate";
+
+  return data?.discount_amount > 0 ? "discount_amount" : "discount_rate";
+}
+
+/**
  * Pratinjau SEMUA baris setelah alokasi diskon dokumen (satu kali alokasi).
  * @param {object} params
  * @param {number[]} params.grossAmounts nilai kotor semua baris tabel

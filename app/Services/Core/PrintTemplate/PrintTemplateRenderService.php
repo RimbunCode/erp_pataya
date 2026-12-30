@@ -60,7 +60,7 @@ class PrintTemplateRenderService {
         app()->setLocale($template->default_language ?: 'en');
 
         try {
-            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => __($doc->translateKey . '.name')]);
+            return $this->render($doc, $template, collect($columns)->toArray(), ['doc_name' => Utils::translate($doc->translateKey . '.name')]);
         } finally {
             app()->setLocale($locale);
         }
@@ -216,8 +216,8 @@ class PrintTemplateRenderService {
             },
             'trans' => function ($payload) {
                 return is_string($payload)
-                    ? __($payload)
-                    : ($payload['title'] ?? __($payload['titleTrans'] ?? '') ?? $payload['name'] ?? '');
+                    ? \call_user_func(['App\Utils', 'translate'], $payload)
+                    : ($payload['title'] ?? \call_user_func(['App\Utils', 'translate'], $payload['titleTrans'] ?? '') ?? $payload['name'] ?? '');
             },
             'companyDetail' => function ($key, $options) {
                 return $options['data']['root']['company'][$key] ?? '';
@@ -473,7 +473,7 @@ class PrintTemplateRenderService {
      */
     protected function formatStringValue(mixed $value, array $col): mixed {
         if (isset($col['valueTrans'])) {
-            return __("{$col['valueTrans']}.{$value}");
+            return Utils::translate("{$col['valueTrans']}.{$value}");
         }
         if (isset($col['parse'])) {
             return $col['parse'][(string) $value] ?? '';

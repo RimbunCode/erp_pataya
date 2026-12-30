@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Enums\FormStatus;
+use Illuminate\Support\Arr;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -15,6 +16,28 @@ class Utils {
      * @param  array<array-key, array<string, mixed>>  $rows
      * @return array<array-key, array<string, mixed>>
      */
+    /**
+     * Terjemahkan kunci gaya frontend. Di PHP, berkas di subfolder `lang/` ditulis `asset/movement.…`, dan kunci
+     * bertitik di dalam array (`'asset_type.options' => [...]`) tidak terbaca `__()`; keduanya diratakan di sini, sama
+     * dengan frontend. Kunci yang tidak ada dikembalikan apa adanya.
+     */
+    public static function translate(string $key, ?string $locale = null): string {
+        $parts = explode('.', $key);
+        foreach ([1, 2] as $depth) {
+            if (count($parts) <= $depth) {
+                break;
+            }
+            $lines = trans()->get(implode('/', array_slice($parts, 0, $depth)), [], $locale);
+            $value = is_array($lines) ? (Arr::dot($lines)[implode('.', array_slice($parts, $depth))] ?? null) : null;
+            if (is_string($value)) {
+                return $value;
+            }
+        }
+        $value = trans()->get($key, [], $locale);
+
+        return is_string($value) ? $value : $key;
+    }
+
     public static function numberRows(array $rows): array {
         $position = 0;
         foreach ($rows as &$row) {

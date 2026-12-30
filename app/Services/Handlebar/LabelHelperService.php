@@ -2,6 +2,8 @@
 
 namespace App\Services\Handlebar;
 
+use App\Utils;
+
 /**
  * LabelHelperService
  *
@@ -34,7 +36,7 @@ class LabelHelperService {
             // Try to translate, but fall back gracefully if translator is not available
             try {
                 if (function_exists('trans')) {
-                    $translated = trans($resolved['titleTrans'], [], $locale);
+                    $translated = Utils::translate($resolved['titleTrans'], $locale);
                     // If translation exists and is not the key itself, return it
                     if ($translated !== $resolved['titleTrans']) {
                         return $translated;
