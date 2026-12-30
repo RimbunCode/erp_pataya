@@ -89,7 +89,7 @@ Tombol **Sync Items** di halaman Show SO. Sinkron **tidak memecah baris** dan ti
 1. Yang dibaca hanya faktur dan pengiriman yang berlaku (lihat "Perbaikan temuan QA e2e")
 2. Baris SO, `delivered_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
 3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan)
-4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`source_warehouse_id`) mengikuti pengiriman bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `reservations` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru
+4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`source_warehouse_id`) mengikuti pengiriman bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `reservations` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru. Pemindahan ini **tetap dilakukan walau stok bebas gudang tujuan tidak cukup** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk). Ini sengaja berbeda dari pengajuan SO, yang menolak bila stok siap kurang: sinkron tidak memeriksa kecukupan stok, sehingga reservasi di gudang tujuan boleh melebihi stoknya
 5. Total SO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
 **AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", items: [...]}`
@@ -158,7 +158,7 @@ Status untuk SalesOrder (disimpan sebagai array JSON via Submitable):
 | AC5 | >1 DeliveryNote per SO item: delivered_quantity akumulasi |
 | AC6 | >1 SalesInvoice per SO item: billed_quantity akumulasi |
 | AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
-| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); FK dokumen turunan tidak berubah |
+| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); reservasi sisa qty pindah ke gudang baru tanpa cek stok bebas; FK dokumen turunan tidak berubah |
 | AC9 | Mark Done: validasi gagal (delivered≠billed) → ValidationException dengan mismatches |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
 | AC11 | Over-deliver: status OVER_DELIVERED, tidak ada error |

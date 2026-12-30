@@ -249,3 +249,4 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 1. Sinkron PO dan SO tidak memecah baris pesanan. Qty dan harga pesanan tetap; qty terima, kirim, dan tagih tetap di baris itu. Selisih harga hanya ditampilkan.
 2. Harga pesanan juga tidak ditimpa bila hanya ada satu harga faktur yang berbeda.
 3. Sinkron tetap mengubah pajak dan gudang pesanan bila semua dokumennya sama (FR5 langkah 4).
+4. Sinkron SO tetap memindahkan reservasi walau stok bebas gudang tujuan tidak cukup. Sengaja berbeda dari cek stok saat pengajuan SO (spek `sales-dual-flow` FR5 langkah 4).
