@@ -2,24 +2,24 @@
 
 namespace Tests\Feature\Sales;
 
-use App\Models\Asset\Asset;
-use App\Models\Inventory\ItemUnit;
-use App\Models\Inventory\Unit;
-use Database\Factories\Inventory\WarehouseFactory;
-use App\Models\Inventory\Stock;
 use App\Enums\FormStatus;
+use App\Models\Asset\Asset;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\Stock;
+use App\Models\Inventory\Unit;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Sales\SalesOrderService;
 use Database\Factories\Inventory\ItemVariantFactory;
+use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -194,7 +194,7 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
 
     public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {
         Auth::login($this->makeUser());
-        $variant = ItemVariantFactory::new()->create();
+        $variant     = ItemVariantFactory::new()->create();
         [$from, $to] = [WarehouseFactory::new()->create(), WarehouseFactory::new()->create()];
         $salesOrder  = SalesOrder::create(['code' => 'SO-SYNC-WH', 'date' => now()]);
         $soItem      = $salesOrder->items()->create(['item_id' => $variant->id, 'quantity' => 10, 'delivered_quantity' => 4, 'price' => 0, 'source_warehouse_id' => $from->id]);

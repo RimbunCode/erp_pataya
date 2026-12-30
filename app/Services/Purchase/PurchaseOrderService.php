@@ -27,12 +27,12 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
-use App\Services\Inventory\OrderStockHold;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
+use App\Services\Inventory\OrderStockHold;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Collection;
@@ -651,7 +651,7 @@ class PurchaseOrderService implements SubmitableService {
                     continue;
                 }
 
-                $oldTaxIds = array_column(InvoiceItemTaxLines::of($poItem), 'tax_id');
+                $oldTaxIds       = array_column(InvoiceItemTaxLines::of($poItem), 'tax_id');
                 $fromWarehouseId = $poItem->target_warehouse_id;
                 $poItem->update($changes);
                 OrderStockHold::move($purchaseOrder, $poItem, 'incomings', 'target_warehouse_id', $fromWarehouseId, 'received_quantity', $recItems, 'incoming_released');
