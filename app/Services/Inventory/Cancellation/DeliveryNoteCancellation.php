@@ -8,12 +8,14 @@ use App\Models\Asset\AssetService;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Stock;
+use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Database\Eloquent\Model;
@@ -136,6 +138,9 @@ final class DeliveryNoteCancellation {
         $this->lockSources($items);
         $stocks      = $this->lockStocks($items);
         $reservation = $this->shouldRestoreReservation($header);
+        $prices      = app(PriceCorrections::class);
+        $corrections = [];
+        $issuedRowId = (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $deliveryNote->getKey())->min('id');
 
         foreach ($items as $item) {
             if ($item->asset_id) {
@@ -156,10 +161,12 @@ final class DeliveryNoteCancellation {
                 continue;
             }
 
-            $quantity = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+            $quantity            = (float) $item->quantity * (float) ($item->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1);
+            [$layers, $repriced] = $prices->repriceIssued(array_values((array) ($item->valuation_rates ?? [])), $stock->warehouse_id, $issuedRowId);
+            $corrections         = [...$corrections, ...$repriced];
             $stock->fill([
                 'quantity'    => $stock->quantity + $quantity,
-                'stock_queue' => StockQueue::restore((array) ($stock->stock_queue ?? []), array_values((array) ($item->valuation_rates ?? [])), (float) ($stock->rented_quantity ?? 0)),
+                'stock_queue' => StockQueue::restore((array) ($stock->stock_queue ?? []), $layers, (float) ($stock->rented_quantity ?? 0)),
             ]);
             $restore = 0.0;
             if ($reservation && $source !== null) {
@@ -175,6 +182,8 @@ final class DeliveryNoteCancellation {
                 $stock->save();
             }
         }
+
+        $prices->reverseIssued($corrections, (string) $deliveryNote->getKey());
     }
 
     /**
