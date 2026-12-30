@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Purchase;
 
-use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
 use App\Models\Asset\Asset;

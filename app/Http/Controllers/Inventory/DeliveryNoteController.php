@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Inventory;
 
-use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
 use App\Models\Inventory\DeliveryNote;

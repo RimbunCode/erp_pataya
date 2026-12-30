@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Finances;
 
-use App\Enums\FormStatus;
 use App\Enums\DefaultsDocumentType;
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Finances\SalesTaxInvoiceReplaceRequest;
