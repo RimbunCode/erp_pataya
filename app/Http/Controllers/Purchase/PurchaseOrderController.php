@@ -218,7 +218,7 @@ class PurchaseOrderController extends Controller {
     public function reopen(PurchaseOrder $purchaseOrder) {
         $this->service->reopen($purchaseOrder);
 
-        return back();
+        return back()->with('success', true);
     }
 
     /**

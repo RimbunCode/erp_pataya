@@ -255,4 +255,13 @@ class PurchaseOrderPermissionTest extends TestCase {
         $this->assertNotSame($parentItem->id, $newChildItem->parent_item_id);
         $this->assertNull($newPlainItem->parent_item_id);
     }
+
+    public function test_reopen_of_a_not_completed_order_is_rejected(): void {
+        $order = PurchaseOrderFactory::new()->create();
+
+        $this->authenticatedRequest()
+            ->postJson(route('purchaseOrders.reopen', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
 }

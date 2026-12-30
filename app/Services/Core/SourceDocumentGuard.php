@@ -90,7 +90,7 @@ final class SourceDocumentGuard {
 
     /**
      * Tandai Selesai ditolak selama masih ada dokumen draft atau menunggu persetujuan atas pesanan itu: sesudah Selesai
-     * dokumen itu tidak bisa disetujui lagi (keputusan pemilik produk 30 Desember 2026). Retur tidak dihitung (tafsiran) karena tetap
+     * dokumen itu tidak bisa disetujui lagi (keputusan pemilik produk 30 Desember 2026). Retur tidak dihitung karena tetap
      * boleh sesudah Selesai. Tanpa global scope, supaya dokumen cabang lain ikut menahan.
      *
      * @param  'sales'|'purchase'  $side

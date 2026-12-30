@@ -979,23 +979,57 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
-    public function mark_done_is_rejected_while_goods_outside_the_order_are_not_invoiced(): void {
+    public function mark_done_is_rejected_while_goods_outside_the_order_differ_from_their_invoice(): void {
         $receipt = $this->approveReceipt(4);
         $this->approveInvoice(4);
-        $extra = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => true]);
-        $row   = PurchaseReceiptItem::create([
-            'purchase_receipt_id' => $receipt->id,
-            'item_id'             => $extra->id,
-            'item_unit_id'        => $this->itemUnit->id,
-            'quantity'            => 2,
-            'target_warehouse_id' => $this->warehouse->id,
-        ]);
+        $extra    = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => true]);
+        $rowData  = ['item_id' => $extra->id, 'item_unit_id' => $this->itemUnit->id, 'quantity' => 2, 'target_warehouse_id' => $this->warehouse->id];
+        $markDone = fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh());
         $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
-        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
 
-        $row->forceFill(['billed_quantity' => 2])->save();
+        // Difaktur, belum diterima.
+        $invoice = $this->approveInvoice(2, false, itemAttributes: ['purchase_order_item_id' => null, 'item_id' => $extra->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->save();
+        $this->assertRejected($markDone, 'mismatches');
+
+        // Diterima lalu diretur: tetap difaktur tetapi barangnya tidak ada.
+        $row    = PurchaseReceiptItem::create(['purchase_receipt_id' => $receipt->id, ...$rowData]);
+        $return = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code' => 'PR-RET', 'date' => now(), 'purchase_order_id' => $this->po->id, 'created_by_id' => $this->user->id, 'return_against_id' => $receipt->id,
+        ]));
+        $return->forceFill(['status' => [FormStatus::RETURNED]])->saveQuietly();
+        PurchaseReceiptItem::create(['purchase_receipt_id' => $return->id, 'return_against_item_id' => $row->id, ...$rowData]);
+        $this->assertRejected($markDone, 'mismatches');
+
+        // Diterima, belum difaktur.
+        $return->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        $invoice->forceFill(['status' => [FormStatus::CANCELED]])->save();
+        $this->assertRejected($markDone, 'mismatches');
+
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->save();
+        $markDone();
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
+    #[Test]
+    public function mark_done_names_a_draft_receipt_but_ignores_a_draft_return(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->approveInvoice(4);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        $draft = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code' => 'PR-OPEN', 'date' => now(), 'purchase_order_id' => $this->po->id, 'created_by_id' => $this->user->id,
+        ]));
+        $draft->forceFill(['status' => [FormStatus::DRAFT]])->saveQuietly();
+
+        try {
+            app(PurchaseOrderService::class)->markDone($this->po->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('PR-OPEN', $exception->errors()['status'][0]);
+        }
+
+        $draft->forceFill(['return_against_id' => $receipt->id])->saveQuietly();
         app(PurchaseOrderService::class)->markDone($this->po->fresh());
-
         $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
     }
 

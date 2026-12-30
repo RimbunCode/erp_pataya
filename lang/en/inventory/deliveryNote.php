@@ -64,5 +64,5 @@ return [
     'actions' => [
         'create_sales_return' => 'Create Sales Return',
     ],
-
+    'redeliverable_failed' => 'Failed to load the rental quantities. Returned assets may be missing; select the Sales Order again.',
 ];

@@ -275,7 +275,7 @@ class SalesOrderController extends Controller {
     public function reopen(SalesOrder $salesOrder) {
         $this->service->reopen($salesOrder);
 
-        return back();
+        return back()->with('success', true);
     }
 
     public function markDone(SalesOrder $salesOrder) {

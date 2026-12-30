@@ -631,6 +631,33 @@ describe("Show (SalesOrders)", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("Buka Kembali mengirim POST sesudah dikonfirmasi, lalu dialog tertutup", async () => {
+      routerPost.mockReset();
+      routerPost.mockImplementation((_url, _data, options) =>
+        options?.onSuccess?.(),
+      );
+      const user = userEvent.setup({ delay: null });
+      render(
+        <Show
+          salesOrder={baseSalesOrder({ status: "completed" })}
+          defaultData={{}}
+          flash={{}}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.reopen" }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(routerPost).not.toHaveBeenCalled();
+      await user.click(
+        within(dialog).getByRole("button", { name: "core.reconcile.reopen" }),
+      );
+
+      expect(routerPost.mock.calls[0][0]).toContain("salesOrders.reopen");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
     it("status 'to_deliver': dropdown Actions muncul dengan opsi 'Buat Delivery Note' mengarah ke route deliveryNotes.create + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const salesOrder = baseSalesOrder({ id: 55, status: "to_deliver" });

@@ -768,18 +768,27 @@ class PurchaseOrderService implements SubmitableService {
                 }
             }
 
-            // Barang di luar PO yang berdiri sendiri ditagih lewat baris penerimaannya; yang belum difaktur ikut menahan
-            // (keputusan pemilik produk 30 Desember 2026).
-            $standalone = EffectiveLines::of(PurchaseReceiptItem::with('item')->whereIn('purchase_receipt_id', $receiptIds)
-                ->whereNull('purchase_order_item_id')
-                ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt');
-            foreach ($standalone as $row) {
-                if ((float) $row->quantity - (float) $row->billed_quantity >= 0.0001) {
-                    $mismatches[] = [
-                        'item_name'    => "{$row->item->code} - {$row->item->item_name}",
-                        'received_qty' => (float) $row->quantity,
-                        'billed_qty'   => (float) $row->billed_quantity,
-                    ];
+            // Barang di luar PO: diterima (berdiri sendiri) harus sama dengan difaktur, per barang dalam satuan dasar
+            // (keputusan pemilik produk 30 Desember 2026). Dihitung dari dokumen: `allocated_qty` tidak turun saat retur.
+            $offOrder = [
+                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom')->whereIn('purchase_receipt_id', $receiptIds)
+                    ->whereNull('purchase_order_item_id')
+                    ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt'),
+                // Menurut header, bukan ModelConnection: faktur PO lain bisa terhubung lewat barisnya dan terhitung dua kali.
+                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with('item.defaultUom')
+                    ->whereIn('purchase_invoice_id', DB::table('purchase_invoices')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
+                    ->whereNull('purchase_order_item_id'), 'purchaseInvoice'),
+            ];
+            $byItem = [];
+            foreach ($offOrder as $side => $rows) {
+                foreach ($rows as $row) {
+                    $byItem[$row->item_id] ??= ['item_name' => "{$row->item->code} - {$row->item->item_name}", 'received_qty' => 0.0, 'billed_qty' => 0.0];
+                    $byItem[$row->item_id][$side] += (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($row->item->defaultUom?->conversion_factor ?: 1);
+                }
+            }
+            foreach ($byItem as $totals) {
+                if (abs($totals['received_qty'] - $totals['billed_qty']) >= 0.0001) {
+                    $mismatches[] = $totals;
                 }
             }
 

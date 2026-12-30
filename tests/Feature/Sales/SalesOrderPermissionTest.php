@@ -327,4 +327,13 @@ class SalesOrderPermissionTest extends TestCase {
 
         $response->assertForbidden();
     }
+
+    public function test_reopen_of_a_not_completed_order_is_rejected(): void {
+        $order = SalesOrderFactory::new()->create();
+
+        $this->authenticatedRequest()
+            ->postJson(route('salesOrders.reopen', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
 }

@@ -30,12 +30,16 @@ class DeliveryNoteController extends Controller {
         parent::__construct($request, DeliveryNote::class);
     }
 
-    protected function enforcePermission(string $method): ?string {
-        return $method === 'redeliverable' ? 'create' : null;
+    protected function enforcePermission(string $method): ?array {
+        return $method === 'redeliverable' ? ['create', 'write'] : null;
     }
 
     /** Sisa kirim baris aset SO sewa, untuk form yang memilih Sales Order lewat LinkModel. */
     public function redeliverable(SalesOrder $salesOrder): JsonResponse {
+        // Izin baca SO, termasuk "hanya milik sendiri"; cabang disaring scope saat route binding.
+        $onlyCreator = SalesOrder::_checkPermission(['select', 'read']);
+        abort_if($onlyCreator && $salesOrder->created_by_id != request()->user()->id, 403);
+
         return response()->json($this->service->redeliverableQuantities($salesOrder));
     }
 

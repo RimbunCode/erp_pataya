@@ -119,6 +119,7 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
 
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [markDoneDialogOpen, setMarkDoneDialogOpen] = useState(false);
+  const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mismatchErrors, setMismatchErrors] = useState([]);
 
@@ -147,7 +148,10 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
     router.post(
       route("purchaseOrders.reopen", purchaseOrder.id),
       {},
-      { onFinish: () => setLoading(false) },
+      {
+        onSuccess: () => setReopenDialogOpen(false),
+        onFinish: () => setLoading(false),
+      },
     );
   };
 
@@ -205,8 +209,7 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={loading}
-                    onClick={handleReopen}
+                    onClick={() => setReopenDialogOpen(true)}
                   >
                     {t("core.reconcile.reopen")}
                   </Button>
@@ -310,6 +313,31 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
       </Dialog>
 
       {/* Dialog konfirmasi Mark Done */}
+      <Dialog open={reopenDialogOpen} onOpenChange={setReopenDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("core.reconcile.reopen")}</DialogTitle>
+            <DialogDescription>
+              {t("core.reconcile.reopen_description")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setReopenDialogOpen(false)}
+              disabled={loading}
+            >
+              {t("core.reconcile.cancel")}
+            </Button>
+            <Button onClick={handleReopen} disabled={loading}>
+              {loading
+                ? t("core.reconcile.processing")
+                : t("core.reconcile.reopen")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={markDoneDialogOpen} onOpenChange={setMarkDoneDialogOpen}>
         <DialogContent>
           <DialogHeader>

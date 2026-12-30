@@ -1,5 +1,5 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
 import axios from "axios";
 
 import BranchLinkModel from "@/Pages/Settings/Branches/BranchLinkModel";
@@ -17,6 +17,7 @@ import SalesOrderItemLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderItemLin
 import { Textarea } from "@/Components/ui/textarea";
 import WarehouseLinkModel from "@/Pages/Inventory/Warehouses/WarehouseLinkModel";
 import { generateRandom } from "@/lib/utils";
+import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { EMPTY_DEFAULTS, useDocumentDefaults } from "@/lib/documentDefaults";
 import usePermission from "@/Hooks/usePermission";
 import { usePage } from "@inertiajs/react";
@@ -27,6 +28,7 @@ const ITEM_VARIANT_CLASS = "App\\Models\\Inventory\\ItemVariant";
 
 export default function Form() {
   const { t } = useLaravelReactI18n();
+  const latestOrder = useRef(0);
   const defaults = usePage().props.defaults ?? EMPTY_DEFAULTS;
   // Baris di luar dokumen sumber (sub model ItemVariant/Asset) butuh izin khusus.
   const canOffSource = usePermission(
@@ -422,49 +424,66 @@ export default function Form() {
                   ]}
                   value={data.referenceable}
                   onValueChange={async (val) => {
-                    // Aset SO sewa: retur sewa juga menaikkan qty terkirim, jadi sisa kirimnya dihitung server.
-                    const redeliverable = val?.is_rent
-                      ? (
-                          await axios.get(
-                            window.route("deliveryNotes.redeliverable", val.id),
-                          )
-                        ).data
-                      : {};
+                    // Respons pilihan lama tidak boleh menimpa pilihan yang lebih baru.
+                    const request = ++latestOrder.current;
                     // Baris tanpa sisa tidak dimuat (qty 0 ditolak).
-                    const openItems = val?.items
-                      ?.map((item) => ({
-                        ...item,
-                        undelivered_quantity:
-                          redeliverable[item.id] ?? item.undelivered_quantity,
-                      }))
-                      .filter((item) => (item.undelivered_quantity ?? 0) > 0);
-                    const referenceableRows = openItems?.map((item) => {
-                      return {
-                        ...item,
-                        id: generateRandom(8),
-                        referenceable: item,
-                        referenceable_type: data.reference_to?.model + "Item",
-                        referenceable_id: item.id,
-                        source_warehouse: item.asset_id
-                          ? null
-                          : item.source_warehouse,
-                        quantity: item.undelivered_quantity ?? 0,
-                        required_quantity: item.undelivered_quantity ?? 0,
-                        required_conversion_factor: item.conversion_factor,
-                      };
-                    });
-                    setData((prev) => {
-                      return {
-                        ...prev,
-                        referenceable: val,
-                        referenceable_type: data.reference_to?.model,
-                        referenceable_id: val?.id,
-                        customer: val?.customer,
-                        customer_branch: val?.customer_branch ?? val?.branch,
-                        items: referenceableRows ?? [],
-                        external_note: val?.external_note,
-                      };
-                    });
+                    const rowsFrom = (redeliverable) =>
+                      val?.items
+                        ?.map((item) => ({
+                          ...item,
+                          undelivered_quantity:
+                            redeliverable[item.id] ?? item.undelivered_quantity,
+                        }))
+                        .filter((item) => (item.undelivered_quantity ?? 0) > 0)
+                        .map((item) => ({
+                          ...item,
+                          id: generateRandom(8),
+                          referenceable: item,
+                          referenceable_type: data.reference_to?.model + "Item",
+                          referenceable_id: item.id,
+                          source_warehouse: item.asset_id
+                            ? null
+                            : item.source_warehouse,
+                          quantity: item.undelivered_quantity ?? 0,
+                          required_quantity: item.undelivered_quantity ?? 0,
+                          required_conversion_factor: item.conversion_factor,
+                        })) ?? [];
+                    setData((prev) => ({
+                      ...prev,
+                      referenceable: val,
+                      referenceable_type: data.reference_to?.model,
+                      referenceable_id: val?.id,
+                      customer: val?.customer,
+                      customer_branch: val?.customer_branch ?? val?.branch,
+                      items: val?.is_rent ? [] : rowsFrom({}),
+                      external_note: val?.external_note,
+                    }));
+                    if (!val?.is_rent) {
+                      return;
+                    }
+
+                    // Aset SO sewa: retur sewa juga menaikkan qty terkirim, jadi sisa kirimnya dihitung server.
+                    let redeliverable = {};
+                    try {
+                      redeliverable = (
+                        await axios.get(
+                          window.route("deliveryNotes.redeliverable", val.id),
+                        )
+                      ).data;
+                    } catch {
+                      if (request === latestOrder.current) {
+                        toast.error(
+                          t("inventory.deliveryNote.redeliverable_failed"),
+                        );
+                      }
+                    }
+                    setData((prev) =>
+                      request !== latestOrder.current ||
+                      prev.referenceable?.id !== val.id ||
+                      prev.is_return
+                        ? prev
+                        : { ...prev, items: rowsFrom(redeliverable) },
+                    );
                   }}
                 />
               </FormInput>

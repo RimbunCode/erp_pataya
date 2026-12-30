@@ -338,6 +338,7 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
     vi.clearAllMocks();
     pageDefaults = {};
     axiosPost.mockReset();
+    axiosGet.mockReset();
     Object.keys(captured).forEach((k) => delete captured[k]);
     globalThis.__linkModelPayload = undefined;
     globalThis.__returnAgainstPayload = undefined;
@@ -1167,7 +1168,6 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
         payload.items[1].undelivered_quantity = -1;
         globalThis.__linkModelPayload = payload;
         axiosGet.mockResolvedValue({ data: { 101: remaining } });
-        window.route = (name, params) => `${name}/${params}`;
         const { stateRef } = renderForm({
           data: {
             delivery_date: new Date("2026-01-01"),
@@ -1183,6 +1183,55 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
             quantities,
           ),
         );
+      });
+
+      const rentOrder = (id) => ({
+        ...referenceablePayload(),
+        id,
+        is_rent: true,
+      });
+      const rentData = () => ({
+        data: {
+          delivery_date: new Date("2026-01-01"),
+          reference_to: { model: SALES_ORDER, name: "x" },
+          items: [],
+        },
+      });
+
+      it("respons sisa kirim SO lama tidak menimpa pilihan yang lebih baru", async () => {
+        const user = userEvent.setup({ delay: null });
+        let resolveFirst;
+        axiosGet
+          .mockReturnValueOnce(
+            new Promise((resolve) => (resolveFirst = resolve)),
+          )
+          .mockResolvedValue({ data: {} });
+        const { stateRef } = renderForm(rentData());
+
+        globalThis.__linkModelPayload = rentOrder(1);
+        await clickReferenceable(user);
+        expect(stateRef.data.referenceable_id).toBe(1);
+        expect(stateRef.data.items).toEqual([]);
+        globalThis.__linkModelPayload = rentOrder(2);
+        await clickReferenceable(user);
+        await waitFor(() => expect(stateRef.data.items).toHaveLength(2));
+        const rows = stateRef.data.items;
+
+        await act(async () => resolveFirst({ data: { 101: 0 } }));
+
+        expect(stateRef.data.referenceable_id).toBe(2);
+        expect(stateRef.data.items).toBe(rows);
+      });
+
+      it("sisa kirim gagal dimuat: kembali ke undelivered_quantity", async () => {
+        const user = userEvent.setup({ delay: null });
+        axiosGet.mockRejectedValue(new Error("gagal"));
+        globalThis.__linkModelPayload = rentOrder(1);
+        const { stateRef } = renderForm(rentData());
+
+        await clickReferenceable(user);
+
+        await waitFor(() => expect(stateRef.data.items).toHaveLength(2));
       });
 
       it("baris SO biasa dan ber-asset_id masuk satu items", async () => {

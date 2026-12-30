@@ -201,6 +201,15 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         } catch (ValidationException $e) {
             $this->assertStringContainsString(__('core/reconcile.document.invoice'), $e->errors()['status'][0]);
         }
+
+        $note = DeliveryNote::factory()->create(['referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
+        $note->forceFill(['code' => 'DN-OPEN', 'status' => [FormStatus::DRAFT]])->saveQuietly();
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('DN-OPEN', $e->errors()['status'][0]);
+        }
     }
 
     public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {

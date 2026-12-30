@@ -31,6 +31,7 @@ return [
     'mismatch'             => 'Quantities do not match for some items:',
     'reopen'               => 'Reopen',
     'reopen_not_completed' => 'Only Completed orders can be reopened.',
-    'open_documents'       => 'There are still draft or pending approval documents: :documents',
-    'document'             => ['receipt' => 'Receipt', 'delivery' => 'Delivery', 'invoice' => 'Invoice'],
+    'open_documents'      => 'There are still draft or pending approval documents: :documents',
+    'document'            => ['receipt' => 'Receipt', 'delivery' => 'Delivery', 'invoice' => 'Invoice'],
+    'reopen_description'  => 'The Completed status is removed and recalculated from received or delivered and billed quantities. Tax, warehouse, total, and payment terms synced by Mark Done are not restored.',
 ];

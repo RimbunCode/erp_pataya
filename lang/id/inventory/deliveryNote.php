@@ -64,4 +64,5 @@ return [
     'actions' => [
         'create_sales_return' => 'Buat Sales Return',
     ],
+    'redeliverable_failed' => 'Sisa kirim aset sewa gagal dimuat. Aset yang sudah diretur mungkin tidak tampil; pilih ulang Sales Order.',
 ];
