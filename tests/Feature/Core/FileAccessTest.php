@@ -647,7 +647,7 @@ class FileAccessTest extends TestCase {
     public function test_backfill_attaches_saved_images_once(): void {
         $owner                                                    = $this->uploader;
         [$print, $mail, $comment, $todoImage, $widget, $response] = array_map(fn () => $this->file($owner), range(1, 6));
-        [$signature, $generated, $elsewhere, $removed, $text]     = array_map(fn ()     => $this->file($owner), range(1, 5));
+        [$signature, $generated, $elsewhere, $removed, $text]     = array_map(fn () => $this->file($owner), range(1, 5));
         $owner->forceFill(['signature_file_id' => $signature->id])->save();
         $text->forceFill(['mime_type' => 'application/pdf'])->saveQuietly();
         $order = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
