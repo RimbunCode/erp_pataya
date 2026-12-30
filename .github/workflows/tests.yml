@@ -150,7 +150,7 @@ jobs:
         run: php artisan shards:patch-phpunit --no-interaction
 
       - name: Run PHPUnit (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-        run: SHARD=${{ matrix.shard }}/${{ strategy.job-total }} SEED=1 vendor/bin/paratest --functional
+        run: SHARD=${{ matrix.shard }}/${{ strategy.job-total }} SEED=1 vendor/bin/paratest --functional --verbose
 
   frontend:
     name: Frontend (Vitest) shard ${{ matrix.shard }}/${{ strategy.job-total }}
