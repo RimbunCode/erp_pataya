@@ -768,6 +768,8 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             $syncLog = $this->syncItems($purchaseOrder);
+            // Sinkron menulis status lewat instance lain; tanpa muat ulang, status lama yang ditulis balik.
+            $purchaseOrder->refresh();
 
             $purchaseOrder->update([
                 'status' => Utils::replaceStatus(

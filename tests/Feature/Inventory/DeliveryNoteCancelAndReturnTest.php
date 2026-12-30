@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Services\Sales\InternalOrderService;
 use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
@@ -28,6 +27,7 @@ use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
+use App\Services\Sales\InternalOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;

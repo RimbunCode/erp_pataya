@@ -939,6 +939,13 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         app(PurchaseOrderService::class)->markDone($this->po->fresh());
 
         $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+
+        // Status hasil sinkron tidak tertimpa status lama: tanda kelebihan basi ikut hilang.
+        $this->po->forceFill(['status' => [FormStatus::SUBMITTED, FormStatus::OVER_RECEIVED, FormStatus::OVER_BILLED]])->saveQuietly();
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertNotContains(FormStatus::OVER_RECEIVED, $this->po->fresh()->status);
+        $this->assertNotContains(FormStatus::OVER_BILLED, $this->po->fresh()->status);
     }
 
     #[Test]
