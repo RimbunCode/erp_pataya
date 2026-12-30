@@ -51,7 +51,10 @@ class ApprovalPendingNotification extends Notification {
 
     /** Tanpa scope cabang: pengirim (mis. penyetuju cabang utama) belum tentu punya cabang dokumen di daftarnya. */
     private function document(): Model {
-        return $this->step->approvalInstance->document()->withoutGlobalScope('branch')->firstOrFail();
+        $approval = $this->step->approvalInstance;
+        $loaded   = $approval->relationLoaded('document') ? $approval->getRelation('document') : null;
+
+        return $loaded ?? $approval->document()->withoutGlobalScope('branch')->firstOrFail();
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {
