@@ -14,7 +14,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\User\User;
 use App\Services\Asset\AssetService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use LogicException;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -50,7 +50,7 @@ class AssetServiceSubmitGuardTest extends TestCase {
             'status'            => [FormStatus::DRAFT],
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('asset/asset.cannot_submit_incomplete', [
             'fields' => __('asset/asset.columns.asset_category'),
         ]));
@@ -70,7 +70,7 @@ class AssetServiceSubmitGuardTest extends TestCase {
             'status'            => [FormStatus::DRAFT],
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('asset/asset.cannot_submit_incomplete', [
             'fields' => __('asset/asset.columns.asset_location'),
         ]));
@@ -88,7 +88,7 @@ class AssetServiceSubmitGuardTest extends TestCase {
             'status'            => [FormStatus::DRAFT],
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('asset/asset.cannot_submit_incomplete', [
             'fields' => implode(', ', [
                 __('asset/asset.columns.asset_category'),
@@ -154,7 +154,7 @@ class AssetServiceSubmitGuardTest extends TestCase {
             'status'              => [FormStatus::DRAFT],
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('asset/asset.cannot_submit_incomplete', [
             'fields' => __('asset/asset.purchase_receipt_or_invoice'),
         ]));
@@ -219,8 +219,8 @@ class AssetServiceSubmitGuardTest extends TestCase {
 
         try {
             $this->service->submit($asset);
-            $this->fail('Diharapkan LogicException, tidak ada exception yang dilempar.');
-        } catch (LogicException) {
+            $this->fail('Diharapkan ValidationException, tidak ada exception yang dilempar.');
+        } catch (ValidationException) {
             // expected
         }
 
