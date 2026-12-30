@@ -66,6 +66,7 @@ class TaxInvoicePanelTest extends TestCase {
         [$limited, $own, $other] = $this->limitedTaxUser();
         $original                = $this->taxSalesInvoice(['branch_id' => $other->id]);
         $this->seedActiveTaxInvoice($original, '010.000-26.00000001');
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
         DB::table('sales_invoices')->where('id', $revision->id)->update([
             'branch_id' => $own->id, 'status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00',
@@ -83,6 +84,7 @@ class TaxInvoicePanelTest extends TestCase {
         [$limited, $own] = $this->limitedTaxUser();
         $original        = $this->taxSalesInvoice(['branch_id' => $own->id]);
         $this->seedActiveTaxInvoice($original, '010.000-26.00000001');
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
         DB::table('sales_invoices')->where('id', $revision->id)->update([
             'branch_id' => $own->id, 'status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00',
@@ -110,6 +112,7 @@ class TaxInvoicePanelTest extends TestCase {
     public function test_replace_is_offered_when_the_amend_source_is_reachable(): void {
         $original = $this->taxSalesInvoice();
         $this->seedActiveTaxInvoice($original, '010.000-26.00000001');
+        $original->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->fresh()->amend();
         DB::table('sales_invoices')->where('id', $revision->id)->update(['status' => json_encode([FormStatus::UNPAID->value]), 'submitted_at' => '2026-12-02 09:00:00']);
 

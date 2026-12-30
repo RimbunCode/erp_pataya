@@ -304,6 +304,7 @@ class PurchaseReceiptPostedAccountWritebackTest extends TestCase {
         $first->forceFill(['posted_account_id' => $this->stock->id])->save();
         $receipt->update(['code' => 'PR-AMD-1']);
 
+        $receipt->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $amended = $receipt->fresh()->amend();
 
         $this->assertNotSame($receipt->id, $amended->id);

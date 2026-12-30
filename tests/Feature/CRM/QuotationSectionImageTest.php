@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\CRM;
 
+use App\Enums\FormStatus;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\CRM\Quotation;
@@ -41,6 +42,7 @@ class QuotationSectionImageTest extends QuotationTestCase {
             'content' => '<p><img src="/files/' . $inserted->id . '/preview"><img src="/files/' . $planted->id . '/preview"></p>',
         ]);
         $this->actingAs($this->user)->withSession($this->permissionSession());
+        $source->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $source->fresh()->amend();
 
         $this->assertSame(1, $revision->sections()->count());

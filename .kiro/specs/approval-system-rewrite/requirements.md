@@ -87,3 +87,4 @@ Disetujui pemilik produk. Alasan: pola ERP lazim (pengajuan ulang lewat amend; n
 2. Submit dokumen aset mengunci dokumen dan hanya menerima status draft.
 3. Keputusan manual mengeksekusi Service dokumen: properti `$service` pada model wajib publik (Requirement 4).
 4. Keputusan persetujuan mengikuti Aturan Cabang butir 3: cabang aktif wajib sama dengan cabang dokumen (404 seragam); pengguna cabang utama boleh memutuskan dokumen cabang lain.
+5. Dokumen yang bukan draft tidak dapat diubah atau diajukan (dokumen terkunci), dan amend hanya untuk dokumen `canceled` atau `rejected` (semua modul). Sinkron faktur pembelian ke aset yang sudah aktif tetap berjalan.

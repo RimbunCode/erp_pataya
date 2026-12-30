@@ -96,7 +96,11 @@ class AssetController extends Controller {
     }
 
     public function update(AssetRequest $request, Asset $asset) {
-        $this->assetService->update($asset, $request->validated());
+        // Dijaga di sini, bukan di Service: sinkron faktur pembelian (`CreateAssetFromPurchase`) sah mengubah aset aktif.
+        DB::transaction(function () use ($request, $asset) {
+            $asset->lockDraft('core/errors.update_not_draft');
+            $this->assetService->update($asset, $request->validated());
+        });
 
         return back();
     }

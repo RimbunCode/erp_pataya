@@ -32,8 +32,12 @@ class ApprovalSchemeManageTest extends TestCase {
             'is_active' => true, 'steps' => [$step], ...$extra,
         ];
 
+        $unnamed = ['permission' => ['id' => $permission->id, 'model' => $permission->model]];
+        $this->postJson(route('approvalSchemes.store'), $payload('Satu', $unnamed))->assertUnprocessable()->assertJsonValidationErrors('permission.name');
+
         $this->post(route('approvalSchemes.store'), $payload('Satu'))->assertSessionHasNoErrors();
         $first = ApprovalScheme::sole();
+        $this->putJson(route('approvalSchemes.update', $first), [...$payload('Satu', $unnamed), 'id' => $first->id])->assertUnprocessable()->assertJsonValidationErrors('permission.name');
 
         // Ubah nama dan tambah langkah tanpa `id`.
         $existing = ['id' => $first->steps()->sole()->id, ...$step];

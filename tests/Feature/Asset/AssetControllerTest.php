@@ -497,6 +497,37 @@ class AssetControllerTest extends TestCase {
             ->assertJsonValidationErrors(['purchase_receipt_item_id']);
     }
 
+    public function test_a_revision_may_keep_the_purchase_link_only_while_its_origin_is_dead(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $receiptItem      = $this->makeReceiptItem($variant);
+        $origin           = Asset::factory()->create(['item_id' => $item->id, 'purchase_receipt_item_id' => $receiptItem->id, 'status' => [FormStatus::ACTIVE]]);
+        $revision         = Asset::factory()->create(['item_id' => $item->id, 'purchase_receipt_item_id' => $receiptItem->id, 'amended_from_id' => $origin->id]);
+        $save             = fn (array $extra = []) => $this->actingAs($user)->withSession($this->permissions())->putJson(route('assets.update', $revision), [
+            'asset_name'               => 'Revisi',
+            'asset_category'           => ['id' => $revision->asset_category_id],
+            'asset_location'           => ['id' => $revision->asset_location_id],
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'asset_quantity'           => 1,
+            ...$extra,
+        ]);
+
+        $save()->assertUnprocessable()->assertJsonValidationErrors(['purchase_receipt_item_id']);
+
+        $origin->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+        $save()->assertRedirect();
+
+        // Isian opsional yang dikosongkan menjadi 0; harga perolehan yang dikosongkan ditolak.
+        $save(['additional_asset_cost' => null, 'expected_value_after_useful_life' => null])->assertRedirect();
+        $this->assertSame([0.0, 0.0], [(float) $revision->fresh()->additional_asset_cost, (float) $revision->fresh()->expected_value_after_useful_life]);
+        $save(['gross_purchase_amount' => null])->assertUnprocessable()->assertJsonValidationErrors(['gross_purchase_amount']);
+
+        // Dokumen yang sudah keluar dari draft tidak dapat diubah.
+        $revision->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
+        $save()->assertUnprocessable()->assertJsonValidationErrors(['status' => __('core/errors.update_not_draft')]);
+    }
+
     public function test_purchase_receipt_item_mismatched_item_rejected(): void {
         $user         = User::factory()->create();
         $category     = AssetCategory::factory()->create();

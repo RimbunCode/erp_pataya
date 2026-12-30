@@ -180,7 +180,7 @@ class AssetService implements SubmitableService {
 
     public function submit(Model $model): mixed {
         return DB::transaction(function () use ($model) {
-            $model->lockDraftForSubmit();
+            $model->lockDraft();
             $missingFields = [];
             if (! $model->asset_category_id) {
                 $missingFields[] = __('asset/asset.columns.asset_category');

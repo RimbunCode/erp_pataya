@@ -247,6 +247,29 @@ class AssetApprovalDecisionTest extends TestCase {
     }
 
     #[Test]
+    #[DataProvider('assetDocuments')]
+    public function a_document_that_left_draft_can_neither_be_updated_nor_amended(string $type): void {
+        [$document] = $this->draft($type);
+        $document->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->saveQuietly();
+        $document = $document->fresh();
+
+        foreach ([
+            'core/errors.amend_not_allowed' => fn () => $document->amend(),
+            'core/errors.update_not_draft'  => fn () => $type === 'asset'
+                ? DB::transaction(fn () => $document->lockDraft('core/errors.update_not_draft'))
+                : app($document::$service)->update($document, []),
+        ] as $message => $attempt) {
+            try {
+                $attempt();
+                $this->fail("Seharusnya ditolak: {$message}");
+            } catch (ValidationException $e) {
+                $this->assertSame(__($message), $e->validator->errors()->first());
+            }
+        }
+        $this->assertSame(1, $document::class::withoutGlobalScope('branch')->count());
+    }
+
+    #[Test]
     public function submitting_a_movement_of_an_inactive_asset_is_a_validation_error_not_a_server_error(): void {
         [$movement, $asset] = $this->draftMovement();
         $this->numbered($movement);

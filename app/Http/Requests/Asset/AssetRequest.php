@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Enums\FormStatus;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetLocation;
@@ -31,6 +32,13 @@ class AssetRequest extends FormRequest {
             $idKey = "{$field}_id";
             if (! $this->filled($idKey) && $this->filled("{$field}.id")) {
                 $this->merge([$idKey => $this->input("{$field}.id")]);
+            }
+        }
+
+        // Isian opsional yang dikosongkan berarti 0; kolomnya NOT NULL.
+        foreach (['additional_asset_cost', 'expected_value_after_useful_life'] as $field) {
+            if ($this->exists($field) && $this->input($field) === null) {
+                $this->merge([$field => 0]);
             }
         }
     }
@@ -135,12 +143,14 @@ class AssetRequest extends FormRequest {
      */
     private function validatePurchaseLinkConsistency(Validator $validator): void {
         $currentAssetId = $this->route('asset')?->id;
-        // Revisi (amend) membawa tautan pembelian dokumen asalnya yang ditolak; keduanya satu aset yang sama.
+        // Revisi (amend) membawa tautan pembelian dokumen asal/saudaranya. Hanya yang sudah ditolak atau dibatalkan yang
+        // tidak dihitung: yang masih hidup berarti dua aset dari satu baris pembelian.
         $rootId = $this->route('asset')?->amended_from_id;
         $others = fn ($query) => $query
             ->when($currentAssetId, fn ($q) => $q->where('id', '!=', $currentAssetId))
-            ->when($rootId, fn ($q) => $q->where('id', '!=', $rootId)
-                ->where(fn ($w) => $w->whereNull('amended_from_id')->orWhere('amended_from_id', '!=', $rootId)));
+            ->when($rootId, fn ($q) => $q->whereNot(fn ($dead) => $dead
+                ->where(fn ($family) => $family->where('id', $rootId)->orWhere(fn ($sibling) => $sibling->whereNotNull('amended_from_id')->where('amended_from_id', $rootId)))
+                ->where(fn ($status) => $status->whereJsonContains('status', FormStatus::REJECTED->value)->orWhereJsonContains('status', FormStatus::CANCELED->value))));
 
         $receiptItem = $this->filled('purchase_receipt_item_id')
             ? PurchaseReceiptItem::with('item.item')->find($this->input('purchase_receipt_item_id'))

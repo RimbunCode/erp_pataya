@@ -520,6 +520,7 @@ class InvoiceTaxSnapshotTest extends TestCase {
         $original = $this->approveSales($invoice);
         $this->assertSame('183.33', $original->tax_breakdown['total_additive']);
 
+        $original->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $original->amend();
 
         $this->assertNull($revision->fresh()->tax_breakdown, 'Revisi tidak boleh membawa snapshot dokumen asal (Requirement 5.3).');
@@ -561,6 +562,7 @@ class InvoiceTaxSnapshotTest extends TestCase {
             'tax_rate'            => 10,
         ]);
 
+        $invoice->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $invoice->fresh()->amend();
 
         $this->assertNull($revision->fresh()->tax_breakdown);

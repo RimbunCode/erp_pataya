@@ -49,6 +49,7 @@ class AssetMovementService implements SubmitableService {
         DB::beginTransaction();
 
         try {
+            $model->lockDraft('core/errors.update_not_draft');
             $model->update(Arr::only($data, ['purpose', 'transaction_date', 'branch_id', 'reference_type', 'reference_id']));
 
             if (array_key_exists('items', $data)) {
@@ -102,7 +103,7 @@ class AssetMovementService implements SubmitableService {
 
     public function submit(Model $model): mixed {
         return DB::transaction(function () use ($model) {
-            $model->lockDraftForSubmit();
+            $model->lockDraft();
             $this->validateItems($model);
             $model->update(['code' => FormatingSeries::generate(AssetMovement::class, $model)]);
 

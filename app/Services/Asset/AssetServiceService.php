@@ -61,6 +61,7 @@ class AssetServiceService implements SubmitableService {
 
     public function update(Model $model, array $data): Model {
         return DB::transaction(function () use ($model, $data) {
+            $model->lockDraft('core/errors.update_not_draft');
             $data = $this->flattenRelationFields($data);
             $this->assertMaintenanceAssetInBranch($data + $model->only(['type', 'asset_maintenance_task_id', 'branch_id']));
             $model->update(Arr::only($data, [

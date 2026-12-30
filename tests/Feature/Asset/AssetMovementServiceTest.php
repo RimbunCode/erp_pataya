@@ -179,6 +179,7 @@ class AssetMovementServiceTest extends TestCase {
 
         $again = $this->approved($asset, AssetMovementPurpose::TRANSFER, ['target_location_id' => $site->id]);
         $this->assertNotNull($again->items()->sole()->applied_state);
+        $again->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $copy = $again->load('items')->amend();
         $this->assertNull($copy->items()->sole()->applied_state);
     }

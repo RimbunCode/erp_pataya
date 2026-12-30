@@ -10,23 +10,40 @@ use Symfony\Component\HttpFoundation\Response;
  * Permintaan latar (polling notifikasi, lookup JSON) bukan navigasi halaman. Tanpa ini, permintaan latar yang menyelip
  * antara redirect `POST` dan `GET` tujuannya menghabiskan flash session (errors validasi, pesan), sehingga antarmuka
  * menampilkan "Berhasil" padahal data tidak tersimpan (V-20). Flash dipertahankan sampai navigasi Inertia berikutnya.
+ *
+ * GET lanjutan redirect dari permintaan ubah data ber-`only`/`reset` mewarisi header parsialnya, padahal ia navigasi yang
+ * menampilkan flash itu. Ia ditandai di session supaya flash-nya habis di situ, tidak muncul lagi di halaman berikutnya.
  */
 class PreserveFlashOnBackgroundRequests {
+    private const REDIRECTED_PARTIAL = 'inertia_redirected_partial';
+
     public function handle(Request $request, Closure $next): Response {
         $response = $next($request);
 
-        if ($request->hasSession() && $this->isBackground($request)) {
+        if (! $request->hasSession()) {
+            return $response;
+        }
+
+        $partial = $request->header('X-Inertia') ? $request->header('X-Inertia-Partial-Data') : null;
+
+        if (! $request->isMethod('GET')) {
+            if ($partial !== null && $response->isRedirect()) {
+                $request->session()->put(self::REDIRECTED_PARTIAL, $partial);
+            }
+        } elseif ($partial !== null && $request->session()->get(self::REDIRECTED_PARTIAL) === $partial) {
+            $request->session()->forget(self::REDIRECTED_PARTIAL);
+
+            return $response;
+        }
+
+        if ($this->isBackground($request)) {
             $request->session()->reflash();
         }
 
         return $response;
     }
 
-    /**
-     * JSON biasa (polling, lookup) atau GET Inertia yang bukan navigasi: prefetch, deferred, dan reload parsial.
-     * Keterbatasan: redirect sesudah POST ber-`only` juga GET parsial, sehingga errornya bertahan satu navigasi lagi. Aplikasi
-     * ini hanya memakai `only` pada `router.reload` (GET).
-     */
+    /** JSON biasa (polling, lookup) atau GET Inertia yang bukan navigasi: prefetch, deferred, dan reload parsial. */
     private function isBackground(Request $request): bool {
         if (! $request->header('X-Inertia')) {
             return $request->expectsJson();

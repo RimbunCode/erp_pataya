@@ -44,6 +44,7 @@ class AssetValueAdjustmentService implements SubmitableService {
         DB::beginTransaction();
 
         try {
+            $model->lockDraft('core/errors.update_not_draft');
             $data = $this->flattenRelationFields($data);
             // Ganti aset pada draft: snapshot nilai saat ini mengikuti aset baru.
             if (isset($data['asset_id']) && $data['asset_id'] !== $model->asset_id) {
@@ -87,7 +88,7 @@ class AssetValueAdjustmentService implements SubmitableService {
 
     public function submit(Model $model): mixed {
         return DB::transaction(function () use ($model) {
-            $model->lockDraftForSubmit();
+            $model->lockDraft();
             // Draft bisa berumur lama atau diajukan ulang sesudah ditolak: selisih dihitung dari nilai buku saat ini.
             $model->update(['current_asset_value' => Asset::withoutGlobalScope('branch')->findOrFail($model->asset_id)->bookValue()]);
             $this->assertAccounts($model);
