@@ -16,6 +16,7 @@ use App\Models\Finances\PostingProfile;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
@@ -985,6 +986,26 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         return $note->fresh();
     }
 
+    /** Retur `$quantity` unit dari DN `$origin`. */
+    private function giveBack(DeliveryNote $origin, float $quantity): DeliveryNote {
+        $line = DeliveryNoteItem::query()->where('delivery_note_id', $origin->id)->firstOrFail();
+        $id   = (string) Str::ulid();
+        DB::table('delivery_notes')->insert([
+            'id'              => $id, 'code' => 'DNR-' . Str::random(5), 'created_by_id' => $this->user->id, 'delivery_date' => now(), 'return_against_id' => $origin->id,
+            'reference_to_id' => $origin->reference_to_id, 'referenceable_type' => $origin->referenceable_type, 'referenceable_id' => $origin->referenceable_id,
+            'created_at'      => now(), 'updated_at' => now(),
+        ]);
+        DB::table('delivery_note_items')->insert([
+            'id'                     => (string) Str::ulid(), 'delivery_note_id' => $id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnit->id,
+            'source_warehouse_id'    => $this->warehouse->id, 'referenceable_type' => $line->referenceable_type, 'referenceable_id' => $line->referenceable_id,
+            'return_against_item_id' => $line->id, 'quantity' => $quantity, 'conversion_factor' => 1, 'valuation_rates' => json_encode([]), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $note = DeliveryNote::withoutEvents(fn () => DeliveryNote::findOrFail($id));
+        app(DeliveryNoteService::class)->onApproved($note);
+
+        return $note->fresh();
+    }
+
     private function cancelNote(DeliveryNote $note): void {
         app(DeliveryNoteService::class)->cancel($note->fresh());
     }
@@ -1106,6 +1127,59 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->cancelNote($this->deliver(3));
 
         $this->assertLedger(1060.0, 0.0, [10.0, 1060.0, 0.0]);
+    }
+
+    #[Test]
+    public function a_return_after_the_invoice_was_cancelled_takes_its_share_of_the_correction_back(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(2);
+        $this->cancelInvoice($invoice);
+
+        $return = $this->giveBack($note, 1);
+        $this->assertLedger(800.0, 200.0, [8.0, 800.0, 0.0]);
+
+        $this->cancelNote($return);
+        $this->assertLedger(700.0, 300.0, [7.0, 700.0, 0.0]);
+
+        $this->giveBack($note, 3);
+        $this->assertLedger(1000.0, 0.0, [10.0, 1000.0, 0.0]);
+    }
+
+    #[Test]
+    public function alur1_return_after_the_invoice_was_cancelled(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(1);
+        $this->cancelInvoice($invoice);
+
+        $return = $this->giveBack($note, 3);
+        $this->assertLedger(300.0, 0.0, [3.0, 300.0, 7.0]);
+
+        $this->cancelNote($return);
+        $this->assertLedger(0.0, 300.0, [0.0, 0.0, 7.0]);
+    }
+
+    #[Test]
+    public function invoice_approval_and_cancellation_lock_order_and_receipt_rows_before_stock(): void {
+        $this->approveReceipt(4);
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+        // SQLite tidak menulis "for update": urutan kueri berkuncinya (`order by "id"`) yang diperiksa.
+        $first = function (string $table, string $order = 'id') use (&$queries): int {
+            $found = array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, "from \"{$table}\"") && str_contains($sql, "order by \"{$order}\""));
+            $this->assertNotEmpty($found, $table);
+
+            return array_key_first($found);
+        };
+
+        $invoice = $this->approveInvoice(4);
+        $this->assertLessThan($first('purchase_receipt_items'), $first('purchase_order_items'));
+        $this->assertLessThan($first('stocks'), $first('purchase_receipt_items'));
+        $this->assertLessThan($first('stock_ledger_entries', 'transaction_date'), $first('stocks'));
+
+        $queries = [];
+        $this->cancelInvoice($invoice);
+        $this->assertLessThan($first('stocks'), $first('purchase_order_items'));
+        $this->assertLessThan($first('stocks'), $first('purchase_receipt_items'));
     }
 
     #[Test]

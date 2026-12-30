@@ -534,7 +534,7 @@ class PurchaseReceiptService implements SubmitableService {
 
                     // Jejak untuk pembatalan faktur: harga pesanan yang dipakai koreksi (hanya barang ber-PO Item).
                     if ($poItem) {
-                        app(StockReturnApplications::class)->record($invoiceItem->purchaseInvoice, $sle->id, null, $stock->id, (float) $allocateQty, 0, 0, [], [
+                        app(StockReturnApplications::class)->record($invoiceItem->purchaseInvoice, $sle->id, $sle->id, $stock->id, (float) $allocateQty, 0, 0, [], [
                             'sle_id'     => $sle->id,
                             'rate'       => $rate,
                             'in_queue'   => (float) $allocateQty,

@@ -472,6 +472,10 @@ class PurchaseInvoiceService implements SubmitableService {
                 $this->assertBillingTolerance($purchaseInvoice, $items);
             }
 
+            if (! $returnAgainst) {
+                $this->lockValuationStocks($items, $purchaseOrder);
+            }
+
             $basicAmount       = 0;
             $taxAmount         = 0;
             $withholdingAmount = 0;
@@ -637,6 +641,41 @@ class PurchaseInvoiceService implements SubmitableService {
             DB::rollBack();
             throw $e;
         }
+    }
+
+    /** Urutan kunci approve dan pembatalan faktur: baris PO, baris receipt (urut id), baru stok dan kartu stok. */
+    private function lockBillingRows(Collection $orderItemIds, Collection $receiptRowIds): void {
+        PurchaseOrderItem::query()->whereIn('id', $orderItemIds->filter()->unique())->orderBy('id')->lockForUpdate()->get(['id']);
+        PurchaseReceiptItem::query()->whereIn('id', $receiptRowIds->filter()->unique())->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    /** Stok dikunci sekali untuk semua baris faktur (urut id), sebelum kartu stok pending di bawahnya. */
+    private function lockValuationStocks(Collection $items, ?PurchaseOrder $purchaseOrder): void {
+        $receiptIds = $items->pluck('purchaseReceiptItem.purchase_receipt_id')->filter();
+        if ($purchaseOrder) {
+            $receiptIds = $receiptIds
+                ->merge(PurchaseReceipt::query()->where('purchase_order_id', $purchaseOrder->id)->pluck('id'))
+                ->merge(ModelConnection::where('model_type', PurchaseOrder::class)->where('model_id', $purchaseOrder->id)->where('reference_type', PurchaseReceipt::class)->pluck('reference_id'));
+        }
+        // Termasuk baris di luar PO yang bisa dicocokkan `billFreeItem`.
+        $freeRowIds = PurchaseReceiptItem::query()->whereIn('purchase_receipt_id', $receiptIds->unique())->whereNull('purchase_order_item_id')->whereIn('item_id', $items->pluck('item_id'))->pluck('id');
+        $this->lockBillingRows($items->pluck('purchase_order_item_id'), $items->pluck('purchase_receipt_item_id')->merge($freeRowIds));
+
+        $pending = StockLedgerEntry::query()
+            ->where('is_valuated', false)
+            ->where('referenceable_type', PurchaseReceipt::class)
+            ->whereIn('referenceable_id', $receiptIds->unique())
+            ->get(['item_id', 'warehouse_id']);
+        if ($pending->isEmpty()) {
+            return;
+        }
+
+        Stock::query()
+            ->whereIn('item_variant_id', $pending->pluck('item_id')->unique())
+            ->whereIn('warehouse_id', $pending->pluck('warehouse_id')->unique())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
     }
 
     private function assertBillingTolerance(PurchaseInvoice $purchaseInvoice, Collection $items): void {
@@ -1005,7 +1044,7 @@ class PurchaseInvoiceService implements SubmitableService {
 
             // Jejak untuk pembatalan faktur: kartu stok mana yang dinilai, pada harga berapa.
             $valued = $newSle ?? $sle;
-            app(StockReturnApplications::class)->record($purchaseInvoice, $valued->id, null, $stock?->id, (float) $allocateQty, 0, 0, [], [
+            app(StockReturnApplications::class)->record($purchaseInvoice, $valued->id, $valued->id, $stock?->id, (float) $allocateQty, 0, 0, [], [
                 'sle_id' => $valued->id,
                 'rate'   => $rate,
                 // Yang masih di stok saat dinilai; selisihnya dengan saat pembatalan sudah keluar pada harga faktur.
@@ -1562,6 +1601,9 @@ class PurchaseInvoiceService implements SubmitableService {
 
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
+            // `restoreInvoiceBilling` menulis baris ini sesudah stok, jadi dikunci dulu.
+            $targets = DB::table('return_billing_applications')->where('return_type', $purchaseInvoice::class)->where('return_id', $purchaseInvoice->getKey())->get(['target_type', 'target_id']);
+            $this->lockBillingRows($targets->where('target_type', 'order_item')->pluck('target_id'), $targets->where('target_type', 'receipt_item')->pluck('target_id'));
             $this->revertStockValuation($purchaseInvoice);
             $this->restoreInvoiceBilling($purchaseInvoice);
 

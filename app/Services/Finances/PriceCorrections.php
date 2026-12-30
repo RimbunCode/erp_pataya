@@ -82,7 +82,8 @@ class PriceCorrections {
 
             $application = DB::table('stock_return_applications')
                 ->where('return_type', PurchaseInvoice::class)
-                ->where('effects->sle_id', $layer['sle_id'])
+                // Baris faktur menyimpan id kartu stoknya di sini: kunci menyempit lewat indeks (return_type, origin_item_id).
+                ->where('origin_item_id', $layer['sle_id'])
                 ->lockForUpdate()
                 ->get()
                 ->filter(fn (object $row): bool => strcasecmp($row->id, $issuedRowId) < 0

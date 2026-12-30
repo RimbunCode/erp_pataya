@@ -30,6 +30,7 @@ use App\Models\Sales\SalesSetting;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\PriceCorrections;
 use App\Services\Inventory\Cancellation\DeliveryNoteCancellation;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
@@ -409,7 +410,14 @@ class DeliveryNoteService implements SubmitableService {
             if ($returnAgainst) {
                 // Layer yang kembali ke queue hanya porsi yang diretur dari layer baris asal (bukan seluruh layer asal),
                 // dan hanya sebesar kapasitas yang belum dipakai retur aktif lain atas baris asal yang sama.
-                $layers       = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                $layers = $this->returnLayers($returnAgainstItem, (float) $quantity, $applications);
+                // Faktur yang menilai barang ini batal sesudah barang keluar: kembali pada harga koreksinya. Jurnal retur
+                // memakai harga layer, jadi porsi HPP ikut terbalik tanpa jurnal koreksi tersendiri.
+                [$layers] = app(PriceCorrections::class)->repriceIssued(
+                    $layers,
+                    (string) $returnAgainstItem->source_warehouse_id,
+                    (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $returnAgainst->getKey())->min('id'),
+                );
                 $amountPicked = StockQueue::value($layers);
                 $totalPicked += $amountPicked;
                 $item->update(['valuation_rates' => $layers]);
