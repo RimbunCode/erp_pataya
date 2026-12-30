@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase\Cancellation;
 
+use App\Services\Core\SourceDocumentGuard;
 use App\Enums\FormStatus;
 use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
@@ -137,13 +138,15 @@ final class PurchaseReceiptCancellation {
             return;
         }
 
+        SourceDocumentGuard::lockOrders('purchase_orders', [$receipt->purchase_order_id]);
+
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($receipt->date ?? now()));
 
         $items         = $receipt->items()->with('item.defaultUom')->reorder('id')->get();
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
 
-        // Urutan kunci sama dengan persetujuan dan faktur: baris PO (urut id) sebelum stok.
+        // Urutan kunci sama dengan persetujuan dan faktur: header PO, baris PO (urut id), baru stok.
         PurchaseOrderItem::query()
             ->whereIn('id', $items->flatMap(static fn (PurchaseReceiptItem $row): array => [
                 $row->purchase_order_item_id,

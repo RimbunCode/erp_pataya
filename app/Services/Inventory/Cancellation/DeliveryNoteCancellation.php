@@ -2,6 +2,7 @@
 
 namespace App\Services\Inventory\Cancellation;
 
+use App\Services\Core\SourceDocumentGuard;
 use App\Enums\FormStatus;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Models\Asset\AssetService;
@@ -104,6 +105,8 @@ final class DeliveryNoteCancellation {
         if (! $approved || \in_array(FormStatus::CANCELED->value, $status, true)) {
             return;
         }
+
+        SourceDocumentGuard::lockOrders($deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders', [$deliveryNote->referenceable_id]);
 
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($deliveryNote->delivery_date ?? now()));
 

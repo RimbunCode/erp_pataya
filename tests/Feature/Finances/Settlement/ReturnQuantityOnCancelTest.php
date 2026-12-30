@@ -483,16 +483,16 @@ class ReturnQuantityOnCancelTest extends TestCase {
         return [$return, $original->id, $original->items()->sole()->id, $order, $orderId];
     }
 
-    /** Urutan kunci global: faktur asal, item asal, item SO, lalu SO. */
+    /** Urutan kunci global: header SO, faktur asal, item asal, lalu item SO. */
     private function assertSalesLockOrder(array $log, string $originId, string $originItemId, string $orderItemId, string $orderId): void {
         $invoice   = $this->firstTouch($log, 'sales_invoices', $originId);
         $item      = $this->firstTouch($log, 'sales_invoice_items', $originItemId);
         $orderItem = $this->firstTouch($log, 'sales_order_items', $orderItemId);
         $order     = $this->firstTouch($log, 'sales_orders', $orderId);
 
+        $this->assertLessThan($invoice, $order, 'header SO dikunci sebelum faktur asal');
         $this->assertLessThan($item, $invoice, 'faktur asal dikunci sebelum item asal');
         $this->assertLessThan($orderItem, $item, 'item asal dikunci sebelum item SO');
-        $this->assertLessThan($order, $orderItem, 'item SO dikunci sebelum SO');
     }
 
     public static function switchModes(): array {
@@ -544,14 +544,40 @@ class ReturnQuantityOnCancelTest extends TestCase {
             $invoice   = $this->firstTouch($log, 'purchase_invoices', $original->id);
             $item      = $this->firstTouch($log, 'purchase_invoice_items', $originItemId);
             $orderItem = $this->firstTouch($log, 'purchase_order_items', $poItemId);
-            // Status PO hanya ditulis (dan baru terkunci) bila berubah; bila tersentuh, harus sesudah item PO.
-            $order = $this->findTouch($log, 'purchase_orders', $this->purchaseOrder->id);
+            $order = $this->firstTouch($log, 'purchase_orders', $this->purchaseOrder->id);
 
             $this->assertLessThan($item, $invoice, "{$name}: faktur asal dikunci sebelum item asal");
             $this->assertLessThan($orderItem, $item, "{$name}: item asal dikunci sebelum item PO");
-            if ($order !== null) {
-                $this->assertLessThan($order, $orderItem, "{$name}: item PO dikunci sebelum PO");
+            $this->assertLessThan($invoice, $order, "{$name}: header PO dikunci sebelum faktur asal");
+        }
+    }
+
+    public function test_approving_and_canceling_an_invoice_lock_the_order_header_first(): void {
+        [$order, $orderItemId] = $this->billedSalesOrderItem();
+        $invoice               = $this->makeSalesInvoice($this->receivable, $this->sales, [
+            'customer_id' => $this->customerId, 'amount' => 1000, 'sales_order_id' => $order->id,
+        ], ['quantity' => 1, 'price' => 1000, 'tax_rate' => 0, 'sales_order_item_id' => $orderItemId]);
+        $sales = app(SalesInvoiceService::class);
+
+        $approveSales = $this->recordRowLocks(fn () => $sales->onApproved($invoice));
+        $cancelSales  = $this->recordRowLocks(fn () => $sales->cancel($invoice->fresh()));
+
+        foreach ([$approveSales, $cancelSales] as $log) {
+            $header = $this->firstTouch($log, 'sales_orders', $order->id);
+            foreach ([['sales_invoices', $invoice->id], ['sales_order_items', $orderItemId]] as [$table, $id]) {
+                $this->assertLessThan($this->findTouch($log, $table, $id) ?? PHP_INT_MAX, $header, "header SO sebelum {$table}");
             }
+        }
+
+        $purchase        = null;
+        $approvePurchase = $this->recordRowLocks(function () use (&$purchase): void {
+            $purchase = $this->bookedPurchaseInvoice(1000, null, null);
+        });
+        $cancelPurchase = $this->recordRowLocks(fn () => app(PurchaseInvoiceService::class)->cancel($purchase->fresh()));
+
+        foreach ([$approvePurchase, $cancelPurchase] as $log) {
+            $header = $this->firstTouch($log, 'purchase_orders', $this->purchaseOrder->id);
+            $this->assertLessThan($this->findTouch($log, 'purchase_invoices', $purchase->id) ?? PHP_INT_MAX, $header, 'header PO sebelum faktur');
         }
     }
 

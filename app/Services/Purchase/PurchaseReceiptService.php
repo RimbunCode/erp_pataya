@@ -181,7 +181,9 @@ class PurchaseReceiptService implements SubmitableService {
         DB::beginTransaction();
         $returnAgainst = $purchaseReceipt->returnAgainst;
         // PO bisa dibatalkan selagi Purchase Receipt menunggu persetujuan.
-        if (! $returnAgainst && SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+        // Header dikunci juga untuk retur (urutan kunci: header, baris, stok); hanya penerimaan yang ditolak.
+        $problem = SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if (! $returnAgainst && $problem !== null) {
             DB::rollBack();
 
             throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.source_order_not_active')]);

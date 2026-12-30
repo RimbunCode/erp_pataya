@@ -53,7 +53,7 @@ final class ReturnedQuantityRestorer {
     /**
      * Mengunci semua baris yang disentuh persetujuan dan pembatalan retur dalam urutan global: baris item faktur asal
      * (urut id), lalu baris SO/PO Item (urut id), lalu baris Purchase Receipt (urut id). Dipanggil sesudah
-     * `PaymentAllocationService::lockReturnDocuments` (faktur lebih dulu), baik oleh persetujuan (sebelum loop baris)
+     * header SO/PO (`SourceDocumentGuard::lockOrders`) dan `PaymentAllocationService::lockReturnDocuments` (faktur), baik oleh persetujuan (sebelum loop baris)
      * maupun pembatalan (sebelum `reverseReturnCredits`), sehingga retur multi-baris dan retur dari faktur asal berbeda
      * tidak saling menunggu terbalik. Jalur tiap baris dipilih dengan aturan yang sama dengan pembalikannya
      * (`billingTargets`). Tidak mengubah data.

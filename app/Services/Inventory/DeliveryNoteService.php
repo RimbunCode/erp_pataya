@@ -244,7 +244,9 @@ class DeliveryNoteService implements SubmitableService {
         $returnAgainst = $deliveryNote->returnAgainst;
         // Pesanan bisa dibatalkan selagi Delivery Note menunggu persetujuan.
         $orderTable = $deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders';
-        if (! $returnAgainst && SourceDocumentGuard::problem($orderTable, $deliveryNote->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+        // Header dikunci juga untuk retur (urutan kunci: header, baris, stok); hanya pengiriman yang ditolak.
+        $problem = SourceDocumentGuard::problem($orderTable, $deliveryNote->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        if (! $returnAgainst && $problem !== null) {
             DB::rollBack();
 
             throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);

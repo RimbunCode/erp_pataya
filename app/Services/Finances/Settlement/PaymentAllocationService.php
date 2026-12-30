@@ -404,8 +404,8 @@ final class PaymentAllocationService {
     /**
      * Langkah pertama urutan kunci persetujuan dan pembatalan retur: mengunci retur, faktur asalnya, dan faktur lain yang
      * menjadi target alokasi aktif kredit retur itu, dalam satu urutan jenis lalu id (sama dengan jalur alokasi
-     * pembayaran dan kredit), tanpa bergantung pada sakelar pelunasan. Urutan global kedua jalur: faktur (beserta retur),
-     * item faktur asal, item SO/PO atau baris receipt, lalu SO/PO. Target alokasi dibaca tanpa kunci hanya untuk
+     * pembayaran dan kredit), tanpa bergantung pada sakelar pelunasan. Urutan global kedua jalur: header SO/PO, faktur (beserta retur),
+     * item faktur asal, lalu item SO/PO atau baris receipt. Target alokasi dibaca tanpa kunci hanya untuk
      * menentukan dokumen yang dikunci; `reverseReturnCredits` membaca ulang alokasinya di bawah kunci. Tidak menulis
      * apa pun. Harus dipanggil di dalam transaksi.
      *

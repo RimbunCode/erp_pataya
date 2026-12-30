@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
 use App\Models\Service\WorkOrder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +27,34 @@ final class SourceDocumentGuard {
 
     /** Saat persetujuan hanya sumber yang sudah batal atau ditolak yang menggagalkan. */
     public const VOIDED = [FormStatus::CANCELED, FormStatus::REJECTED];
+
+    /**
+     * Urutan kunci semua dokumen turunan pesanan: header pesanan (urut id) dulu, baru faktur, baris, aset, dan stok.
+     *
+     * @param  iterable<?string>  $ids
+     */
+    public static function lockOrders(string $table, iterable $ids): void {
+        $ids = collect($ids)->filter()->unique()->sort()->values()->all();
+        if ($ids !== []) {
+            DB::table($table)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
+    }
+
+    /**
+     * Pesanan yang ditunjuk faktur dan faktur asalnya (retur), lewat header maupun baris. Dibaca sebelum transaksi supaya
+     * snapshot MariaDB tidak terbentuk sebelum menunggu kunci.
+     *
+     * @param  'sales'|'purchase'  $side
+     * @return list<?string>
+     */
+    public static function invoiceOrderIds(Model $invoice, string $side): array {
+        $invoiceIds = array_filter([$invoice->getKey(), $invoice->getAttribute('return_against_id')]);
+        $lineIds    = DB::table("{$side}_invoice_items")->whereIn("{$side}_invoice_id", $invoiceIds)->whereNotNull("{$side}_order_item_id")->select("{$side}_order_item_id");
+
+        return DB::table($invoice->getTable())->whereIn('id', $invoiceIds)->pluck("{$side}_order_id")
+            ->merge(DB::table("{$side}_order_items")->whereIn('id', $lineIds)->pluck("{$side}_order_id"))
+            ->all();
+    }
 
     /**
      * @param  ?string  $partyColumn  kolom pelanggan/pemasok pada dokumen sumber
