@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Purchase;
 
+use App\Models\User\User;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Core\ModelConnection;
 use App\Models\Finances\Account;
 use App\Models\Finances\GeneralLedger;
@@ -825,6 +827,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
             ->map(fn (PurchaseOrderItem $row) => [$row->id, (float) $row->rate, (float) $row->quantity, (float) $row->received_quantity, (float) $row->billed_quantity])
             ->all();
         $this->assertSame([[$this->poItem->id, 1000.0, 10.0, 10.0, 10.0]], $rows);
+        $this->allowInvoiceRead();
         $this->assertSame([$this->poItem->id => [1500.0]], app(PurchaseOrderService::class)->invoicePriceDifferences($this->po->fresh()));
     }
 
@@ -853,6 +856,50 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->service->cancel($receipt->fresh());
 
         $this->assertSame([0.0, 10.0], [$held($this->warehouse->id), $held($other->id)]);
+    }
+
+    #[Test]
+    public function invoice_prices_follow_the_invoice_read_permission_and_branch(): void {
+        $this->approveInvoice(4, true, 1500);
+        $prices = function (): array {
+            app()->forgetScopedInstances();
+
+            return app(PurchaseOrderService::class)->invoicePriceDifferences($this->po->fresh());
+        };
+        $this->assertSame([], $prices(), 'Tanpa izin baca faktur.');
+
+        $this->allowInvoiceRead(onlyCreator: true);
+        DB::table('purchase_invoices')->update(['created_by_id' => User::factory()->create()->id]);
+        $this->assertSame([], $prices(), 'Hanya faktur buatan sendiri.');
+
+        $this->allowInvoiceRead();
+        $this->assertSame([$this->poItem->id => [1500.0]], $prices(), 'Izin tanpa batas pembuat.');
+
+        $this->useUnaffiliatedUser();
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Lain', 'code' => 'CL'])->id);
+        $this->assertSame([], $prices(), 'Faktur di cabang yang bukan milik pengguna.');
+    }
+
+    #[Test]
+    public function invoice_prices_are_mapped_per_order_row_with_one_fetch(): void {
+        $second = PurchaseOrderItem::create([...$this->poItem->only(['purchase_order_id', 'item_id', 'item_unit_id', 'target_warehouse_id']), 'quantity' => 5, 'rate' => 1000]);
+        foreach ([[$this->poItem->id, 1500], [$second->id, 1200]] as [$rowId, $rate]) {
+            $this->approveInvoice(1, false, $rate, ['purchase_order_item_id' => $rowId])->forceFill(['status' => [FormStatus::UNPAID]])->save();
+        }
+        $this->allowInvoiceRead();
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            $queries += (int) str_contains($query->sql, 'from "purchase_invoice_items"');
+        });
+
+        $prices = app(PurchaseOrderService::class)->invoicePriceDifferences($this->po->fresh());
+
+        $this->assertEquals([$this->poItem->id => [1500.0], $second->id => [1200.0]], $prices);
+        $this->assertSame(2, $queries, 'Baris dan retur, berapa pun jumlah baris pesanan.');
+    }
+
+    private function allowInvoiceRead(bool $onlyCreator = false): void {
+        session(['permissions' => [PurchaseInvoice::class => [0 => [['only_creator' => $onlyCreator, 'permissions' => ['read' => true]]]]]]);
     }
 
     #[Test]

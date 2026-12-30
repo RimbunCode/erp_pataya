@@ -2,6 +2,8 @@
 
 namespace App\Services\Purchase;
 
+use Illuminate\Support\Facades\Auth;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Inventory\StockReservationChanged;
@@ -586,13 +588,27 @@ class PurchaseOrderService implements SubmitableService {
      * @return array<string, list<float>> id baris pesanan => harga
      */
     public function invoicePriceDifferences(PurchaseOrder $purchaseOrder): array {
-        $invoiceIds = ModelConnection::where('model_type', PurchaseOrder::class)
-            ->where('model_id', $purchaseOrder->id)
-            ->where('reference_type', PurchaseInvoice::class)
-            ->pluck('reference_id');
+        // Harga faktur hanya untuk pembaca faktur, dengan aturan daftar faktur (hanya milik sendiri dan cabang).
+        $onlyCreator = FinancePermission::onlyCreator(PurchaseInvoice::class, 'read');
+        if ($onlyCreator === null) {
+            return [];
+        }
+
+        $invoices = PurchaseInvoice::query()
+            ->whereIn('id', ModelConnection::where('model_type', PurchaseOrder::class)
+                ->where('model_id', $purchaseOrder->id)
+                ->where('reference_type', PurchaseInvoice::class)
+                ->pluck('reference_id'))
+            ->when($onlyCreator, fn ($query) => $query->where('created_by_id', Auth::id()));
+        PurchaseInvoice::constrainFinanceBranch($invoices);
+
+        $rows = EffectiveLines::of(
+            PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoices->pluck('id'))->whereIn('purchase_order_item_id', $purchaseOrder->items->modelKeys()),
+            'purchaseInvoice',
+        )->groupBy('purchase_order_item_id');
 
         return $purchaseOrder->items->mapWithKeys(fn (Model $item): array => [
-            $item->id => EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)->where('purchase_order_item_id', $item->id), 'purchaseInvoice')
+            $item->id => $rows->get($item->id, collect())
                 ->reject(fn (Model $row): bool => ($row->purchaseInvoice->currency_code ?? $purchaseOrder->currency_code) !== $purchaseOrder->currency_code)
                 ->map(fn (Model $row): float => round((float) $row->rate * (float) ($item->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1), 6))
                 ->filter(fn (float $value): bool => abs($value - (float) $item->rate) >= 0.0001)

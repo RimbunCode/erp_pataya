@@ -2,6 +2,7 @@
 
 namespace App\Services\Sales;
 
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
@@ -417,13 +418,27 @@ class SalesOrderService implements SubmitableService {
      * @return array<string, list<float>> id baris pesanan => harga
      */
     public function invoicePriceDifferences(SalesOrder $salesOrder): array {
-        $invoiceIds = ModelConnection::where('model_type', SalesOrder::class)
-            ->where('model_id', $salesOrder->id)
-            ->where('reference_type', SalesInvoice::class)
-            ->pluck('reference_id');
+        // Harga faktur hanya untuk pembaca faktur, dengan aturan daftar faktur (hanya milik sendiri dan cabang).
+        $onlyCreator = FinancePermission::onlyCreator(SalesInvoice::class, 'read');
+        if ($onlyCreator === null) {
+            return [];
+        }
+
+        $invoices = SalesInvoice::query()
+            ->whereIn('id', ModelConnection::where('model_type', SalesOrder::class)
+                ->where('model_id', $salesOrder->id)
+                ->where('reference_type', SalesInvoice::class)
+                ->pluck('reference_id'))
+            ->when($onlyCreator, fn ($query) => $query->where('created_by_id', Auth::id()));
+        SalesInvoice::constrainFinanceBranch($invoices);
+
+        $rows = EffectiveLines::of(
+            SalesInvoiceItem::whereIn('sales_invoice_id', $invoices->pluck('id'))->whereIn('sales_order_item_id', $salesOrder->items->modelKeys()),
+            'salesInvoice',
+        )->groupBy('sales_order_item_id');
 
         return $salesOrder->items->mapWithKeys(fn (Model $item): array => [
-            $item->id => EffectiveLines::of(SalesInvoiceItem::whereIn('sales_invoice_id', $invoiceIds)->where('sales_order_item_id', $item->id), 'salesInvoice')
+            $item->id => $rows->get($item->id, collect())
                 ->reject(fn (Model $row): bool => ($row->salesInvoice->currency_code ?? $salesOrder->currency_code) !== $salesOrder->currency_code)
                 ->map(fn (Model $row): float => round((float) $row->price * (float) ($item->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1), 6))
                 ->filter(fn (float $value): bool => abs($value - (float) $item->price) >= 0.0001)

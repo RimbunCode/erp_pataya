@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Tax;
 
+use Tests\Support\AffiliatesWithMainBranch;
 use App\Enums\FormStatus;
 use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Purchase\PurchaseOrderRequest;
@@ -54,6 +55,7 @@ use Tests\TestCase;
  * pajak potong terpisah, gagal tertutup, sinkronisasi baris dari invoice, backfill berparitas, dan kontrak props/request.
  */
 class MultiTaxOrderTest extends TestCase {
+    use AffiliatesWithMainBranch;
     use RefreshDatabase;
 
     protected function setUp(): void {
@@ -528,7 +530,33 @@ class MultiTaxOrderTest extends TestCase {
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $this->assertSame($ppn->getKey(), $soItem->fresh()->tax_id);
+        $this->assertSame([], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()), 'Tanpa izin baca faktur.');
+
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => false, 'permissions' => ['read' => true]]]]]]);
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
         $this->assertSame([$soItem->id => [90_000.0]], app(SalesOrderService::class)->invoicePriceDifferences($order->fresh()));
+    }
+
+    public function test_invoice_prices_are_mapped_per_sales_order_row_with_one_fetch(): void {
+        $ppn    = $this->ppn();
+        $order  = $this->createSalesOrder([$ppn]);
+        $first  = $order->items->first();
+        $second = $order->items()->create($first->only(['item_id', 'item_unit_id', 'source_warehouse_id']) + ['quantity' => 1, 'price' => 50_000, 'tax_id' => $ppn->getKey(), 'tax_rate' => 12]);
+        $this->connectInvoiceTo($order, $first, 90_000, [$ppn]);
+        $this->connectInvoiceTo($order, $second, 60_000, [$ppn]);
+        session(['permissions' => [SalesInvoice::class => [0 => [['only_creator' => false, 'permissions' => ['read' => true]]]]]]);
+        $this->affiliateWithMainBranch(Auth::user());
+        app()->forgetScopedInstances();
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            $queries += (int) str_contains($query->sql, 'from "sales_invoice_items"');
+        });
+
+        $prices = app(SalesOrderService::class)->invoicePriceDifferences($order->fresh());
+
+        $this->assertEquals([$first->id => [90_000.0], $second->id => [60_000.0]], $prices);
+        $this->assertSame(2, $queries, 'Baris dan retur, berapa pun jumlah baris pesanan.');
     }
 
     private function connectPurchaseInvoiceTo(PurchaseOrder $order, PurchaseOrderItem $poItem, float $rate, array $taxes): void {

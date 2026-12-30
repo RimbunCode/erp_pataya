@@ -92,7 +92,7 @@ Tombol **Sync** di halaman Show PO. Sinkron **tidak memecah baris** dan tidak me
 
 1. Yang dibaca hanya faktur dan penerimaan yang berlaku (lihat "Perbaikan temuan QA e2e")
 2. Baris PO, `received_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
-3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan)
+3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan). Harga faktur hanya diisi bagi pengguna yang berizin baca Purchase Invoice (bila izinnya hanya milik sendiri, hanya faktur buatannya) dan hanya dari faktur yang lolos aturan cabang daftar faktur; selain itu kolomnya menampilkan `-`, sama seperti bila tidak ada selisih
 4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`target_warehouse_id`) mengikuti penerimaan bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `incomings` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru
 5. Total PO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
