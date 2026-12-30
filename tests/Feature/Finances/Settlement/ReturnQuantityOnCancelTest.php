@@ -3,8 +3,8 @@
 namespace Tests\Feature\Finances\Settlement;
 
 use App\Enums\FormStatus;
-use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Model as BaseModel;

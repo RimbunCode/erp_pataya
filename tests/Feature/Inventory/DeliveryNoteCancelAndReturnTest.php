@@ -36,8 +36,8 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
-use Tests\Support\RecordsRowLocks;
 use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
 /**

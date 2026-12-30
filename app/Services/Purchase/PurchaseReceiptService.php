@@ -2,7 +2,6 @@
 
 namespace App\Services\Purchase;
 
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
@@ -37,6 +36,7 @@ use App\Services\Purchase\Cancellation\PurchaseReceiptCancellation;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;

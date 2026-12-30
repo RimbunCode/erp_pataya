@@ -2,7 +2,6 @@
 
 namespace App\Services\Finances;
 
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -59,6 +58,7 @@ use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
