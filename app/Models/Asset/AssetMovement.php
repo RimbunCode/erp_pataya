@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class AssetMovement extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
 
-    protected static $service    = AssetMovementService::class;
+    public static string $service    = AssetMovementService::class;
     public string $formComponent = 'Asset/Movements/Form';
     public string $translateKey  = 'asset.movement';
     protected $guarded           = ['id'];

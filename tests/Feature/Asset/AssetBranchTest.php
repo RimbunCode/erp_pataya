@@ -39,6 +39,7 @@ use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use App\Services\Asset\AssetServiceService;
 use Illuminate\Validation\ValidationException;
 use App\Services\Asset\MovedAssetNames;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Cabang aset = cabang lokasi asetnya (keputusan pemilik produk 29 Desember 2026). */
@@ -286,6 +287,37 @@ class AssetBranchTest extends TestCase {
         MovedAssetNames::apply($planned);
         $shown = $planned->assetMaintenanceTask->assetMaintenance->asset;
         $this->assertSame([$moved->code, $moved->asset_name, null], [$shown->code, $shown->asset_name, $shown->asset_location_id]);
+    }
+
+    /** Baris sewa/jual aset tidak punya barang: cetakan memakai kode dan nama aset untuk Part No dan Description. */
+    #[DataProvider('printUsers')]
+    public function test_printed_asset_lines_use_the_asset_code_and_name_as_item(bool $queued): void {
+        $mine  = $this->asset($this->here);
+        $moved = $this->asset($this->here);
+        $order = SalesOrderFactory::new()->create(['branch_id' => $this->own->id]);
+        foreach ([$mine, $moved] as $asset) {
+            $order->items()->create(['asset_id' => $asset->id, 'quantity' => 1, 'price' => 1]);
+        }
+        $moved->update(['asset_location_id' => $this->there->id]);
+        if (! $queued) {
+            $this->asLimitedUser();
+        }
+        $template                 = new PrintTemplate(['model' => SalesOrder::class, 'html' => '{{#each doc.items}}[{{this.item.item_code}}|{{this.item.item_name}}|{{this.asset_id}}]{{/each}}']);
+        $template->used_relations = ['items', 'items.item'];
+
+        $html = app(PrintTemplateRenderService::class)->renderDocument($order->fresh(), $template);
+
+        foreach ([$mine, $moved] as $asset) {
+            $this->assertStringContainsString("[{$asset->code}|{$asset->asset_name}|{$asset->id}]", $html);
+        }
+        $this->assertStringNotContainsString($this->there->id, $html);
+        $line = $order->fresh()->load('items.item');
+        MovedAssetNames::fillAssetLineItems($line);
+        $this->assertSame(['item_code', 'item_name'], array_keys($line->items->first()->item->toArray()));
+    }
+
+    public static function printUsers(): array {
+        return ['pengguna cabang' => [false], 'job antrean' => [true]];
     }
 
     public function test_repair_uses_the_asset_branch_even_without_a_location(): void {

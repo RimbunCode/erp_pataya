@@ -47,6 +47,7 @@ class PrintTemplateRenderService {
         ['relations' => $relations, 'modelColumns' => $columns] = $this->relationTracker->validateRelations($doc::class, $template->getUsedRelations(), true);
         $doc->load($relations);
         MovedAssetNames::apply($doc);
+        MovedAssetNames::fillAssetLineItems($doc);
         // Tanpa ini penanda tangan memicu satu kueri per langkah. `loadMissing()` melempar untuk relasi yang tidak ada.
         if (method_exists($doc, 'approvalable')) {
             $doc->loadMissing('approvalable.steps.actedBy.signatureFile');
@@ -472,7 +473,8 @@ class PrintTemplateRenderService {
      * @param  array<string, mixed>  $col
      */
     protected function formatStringValue(mixed $value, array $col): mixed {
-        if (isset($col['valueTrans'])) {
+        // Isian kosong tetap kosong, bukan kunci bahasa (dan baris bersyarat di template tetap tersembunyi).
+        if (isset($col['valueTrans']) && $value !== null && $value !== '') {
             return Utils::translate("{$col['valueTrans']}.{$value}");
         }
         if (isset($col['parse'])) {

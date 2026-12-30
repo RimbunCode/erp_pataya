@@ -3,6 +3,7 @@
 namespace App\Services\Asset;
 
 use App\Models\Asset\Asset;
+use App\Models\Inventory\ItemVariant;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -50,6 +51,31 @@ class MovedAssetNames {
             $assetId = (string) $holder->getAttribute('asset_id');
             if (\in_array($assetId, $hidden, true)) {
                 $holder->setRelation('asset', $names->get($assetId));
+            }
+        }
+    }
+
+    /**
+     * Cetakan saja: baris dokumen beraset tanpa barang (sewa/jual aset) mengisi `item` dengan kode dan nama asetnya,
+     * karena template membaca `item.item_code`/`item.item_name`. Hanya kode dan nama, jadi aman juga untuk aset yang
+     * sudah pindah cabang. Tidak disimpan ke database.
+     */
+    public static function fillAssetLineItems(Model $document): void {
+        if (! $document->relationLoaded('items')) {
+            return;
+        }
+        $lines = $document->getRelation('items')->filter(fn (Model $line) => $line->getAttribute('asset_id') !== null
+            && $line->relationLoaded('item') && $line->getRelation('item') === null);
+        if ($lines->isEmpty()) {
+            return;
+        }
+
+        $assets = Asset::withoutGlobalScope('branch')->withTrashed()->whereKey($lines->pluck('asset_id')->all())
+            ->get(['id', 'code', 'asset_name'])->keyBy('id');
+
+        foreach ($lines as $line) {
+            if ($asset = $assets->get($line->getAttribute('asset_id'))) {
+                $line->setRelation('item', (new ItemVariant)->forceFill(['item_code' => $asset->code, 'item_name' => $asset->asset_name])->setVisible(['item_code', 'item_name']));
             }
         }
     }

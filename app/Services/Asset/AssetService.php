@@ -227,7 +227,7 @@ class AssetService implements SubmitableService {
         $status = $model->status ?? [];
         // Remove DRAFT, add SUBMITTED
         $statusValues   = array_map(fn (FormStatus $s) => $s->value, $status);
-        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
+        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
         $statusValues[] = FormStatus::SUBMITTED->value;
 
         // available_for_use_date default ke sekarang kalau belum diisi -- Asset

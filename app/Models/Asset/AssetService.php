@@ -37,7 +37,7 @@ class AssetService extends Model {
     // Format "WO-@[iiii]/@[yy]" tetap mirip WorkOrder tanpa butuh resolusi
     // relasi apa pun (placeholder bawaan doang).
     protected static string $defaultFormatCode = 'WO-@[iiii]/@[yy]';
-    protected static $service                  = AssetServiceService::class;
+    public static string $service                  = AssetServiceService::class;
     public string $formComponent               = 'Asset/Services/Form';
     public string $translateKey                = 'asset.service';
     protected $guarded                         = ['id'];

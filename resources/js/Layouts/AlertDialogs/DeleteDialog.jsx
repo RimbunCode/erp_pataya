@@ -28,6 +28,12 @@ function DeleteDialog() {
     attributes: deleteAttributes,
   } = useDeleteModal();
   const [password, setPassword] = useState("");
+  // Banyak berkas bahasa tidak punya blok `delete`; pakai teks umum daripada menampilkan kunci mentah.
+  const label = (suffix) => {
+    const key = `${translateKey}.${suffix}`;
+    const translated = t(key);
+    return translated === key ? t(`core.common.${suffix}`) : translated;
+  };
 
   useEffect(() => {
     if (!isOpenDeleteDialog) {
@@ -63,9 +69,9 @@ function DeleteDialog() {
   const dialogForm = (
     <form onSubmit={onDelete}>
       <AlertDialogHeader>
-        <AlertDialogTitle>{t(`${translateKey}.delete`)}</AlertDialogTitle>
+        <AlertDialogTitle>{label("delete")}</AlertDialogTitle>
         <AlertDialogDescription>
-          {t(`${translateKey}.delete.description`)}
+          {label("delete.description")}
         </AlertDialogDescription>
       </AlertDialogHeader>
       {deleteAttributes?.usePasswordConfirmation && (
@@ -87,7 +93,7 @@ function DeleteDialog() {
           size="lg"
           className="p-2 md:size-fit"
         >
-          {t(`${translateKey}.delete.confirm`)}
+          {label("delete.confirm")}
         </Button>
       </AlertDialogFooter>
     </form>

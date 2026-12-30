@@ -181,7 +181,7 @@ class AssetMovementService implements SubmitableService {
 
     private function approve(Model $model): void {
         $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
-        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value]));
+        $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
         $statusValues[] = FormStatus::SUBMITTED->value;
 
         $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);

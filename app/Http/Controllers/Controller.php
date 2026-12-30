@@ -474,6 +474,7 @@ abstract class Controller {
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
         MovedAssetNames::apply($data);
+        MovedAssetNames::fillAssetLineItems($data);
         $this->hideRestrictedColumns($data);
 
         $printTemplate->loadRelations();

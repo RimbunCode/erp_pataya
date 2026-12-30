@@ -47,7 +47,7 @@ class Asset extends Model {
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 
-    protected static $service    = AssetService::class;
+    public static string $service    = AssetService::class;
     public string $formComponent = 'Asset/Assets/Form';
     public string $translateKey  = 'asset.asset';
     protected $guarded           = ['id'];
@@ -115,6 +115,9 @@ class Asset extends Model {
         ],
         'is_depreciable' => [
             'groupable' => true,
+        ],
+        'depreciation_method' => [
+            'valueTrans' => 'asset.asset.columns.depreciation_method.options',
         ],
         'is_rentable' => [
             'groupable' => true,
