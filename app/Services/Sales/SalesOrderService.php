@@ -23,6 +23,7 @@ use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Inventory\OrderStockHold;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
@@ -432,7 +433,9 @@ class SalesOrderService implements SubmitableService {
 
     public function syncItems(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
-            $salesOrder->loadMissing('items', 'items.taxLines');
+            // Kunci baris dulu: sisa qty untuk `reservations` dibaca dari baris ini (NFR2).
+            $salesOrder->items()->lockForUpdate()->get();
+            $salesOrder->load('items', 'items.taxLines');
             $changedItemIds = [];
 
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
@@ -480,7 +483,9 @@ class SalesOrderService implements SubmitableService {
                 }
 
                 $oldTaxIds = array_column(InvoiceItemTaxLines::of($soItem), 'tax_id');
+                $fromWarehouseId = $soItem->source_warehouse_id;
                 $soItem->update($changes);
+                OrderStockHold::move($salesOrder, $soItem, 'reservations', 'source_warehouse_id', $fromWarehouseId, 'delivered_quantity', $delItems, 'reservation_released');
                 if ($taxSet) {
                     // Item yang pajaknya tidak berubah tidak dihitung ulang (Q-MT-12: dokumen lama tetap pada angka tersimpan).
                     if ($soItem->wasChanged(['tax_id', 'tax_rate']) || $oldTaxIds !== $taxSet['ids']) {

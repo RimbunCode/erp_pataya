@@ -93,7 +93,7 @@ Tombol **Sync** di halaman Show PO. Sinkron **tidak memecah baris** dan tidak me
 1. Yang dibaca hanya faktur dan penerimaan yang berlaku (lihat "Perbaikan temuan QA e2e")
 2. Baris PO, `received_quantity`, dan `billed_quantity` tetap di baris itu; dokumen turunan tetap menunjuk baris yang sama
 3. Harga faktur yang berbeda dari harga pesanan **tidak** menimpa harga pesanan, termasuk bila hanya ada satu harga; selisih harga ditampilkan di tabel qty halaman rincian (kolom "Harga Faktur Berbeda": harga faktur berlaku per satuan baris pesanan, sebelum diskon; faktur bermata uang lain tidak dibandingkan)
-4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`target_warehouse_id`) mengikuti penerimaan bila semuanya sama. Bila berbeda-beda, tidak diubah. Ini perilaku lama yang dipertahankan; keputusan 30 Desember 2026 hanya mengatur qty dan harga, pajak/gudang menunggu keputusan pemilik produk
+4. Pajak (himpunan `tax_id` dan `tax_rate`) mengikuti faktur bila semua faktur baris itu sama; gudang (`target_warehouse_id`) mengikuti penerimaan bila semuanya sama. Bila berbeda-beda, tidak diubah. Keputusan pemilik produk 30 Desember 2026: sinkron tetap mengubah pajak dan gudang bila semua dokumennya sama. Saat gudang berubah, `incomings` pesanan untuk sisa qty ikut pindah ke gudang baru, dan pembatalan dokumen yang sudah ada mengembalikannya ke gudang baru
 5. Total PO dan termin pembayaran dihitung ulang hanya bila pajak berubah
 
 **AUDIT TRAIL:** ModelConnection dengan data `{type: "items_sync", items: [...]}`
@@ -161,7 +161,7 @@ Tambah status untuk PurchaseOrder:
 | AC5 | >1 invoice per PO item: SLE split per rate invoice |
 | AC6 | >1 receipt per PO item: received_quantity akumulasi |
 | AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
-| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (perilaku lama, menunggu keputusan pemilik produk); FK dokumen turunan tidak berubah |
+| AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); FK dokumen turunan tidak berubah |
 | AC9 | Mark Done: validasi gagal → toast warning |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
 | AC11 | Over-receipt hanya dalam toleransi (kosong = 0): status OVER_RECEIVED; di atas toleransi ditolak (diubah 29 Desember 2026, disetujui pemilik produk) |
@@ -248,3 +248,4 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 
 1. Sinkron PO dan SO tidak memecah baris pesanan. Qty dan harga pesanan tetap; qty terima, kirim, dan tagih tetap di baris itu. Selisih harga hanya ditampilkan.
 2. Harga pesanan juga tidak ditimpa bila hanya ada satu harga faktur yang berbeda.
+3. Sinkron tetap mengubah pajak dan gudang pesanan bila semua dokumennya sama (FR5 langkah 4).

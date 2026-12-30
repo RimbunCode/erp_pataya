@@ -46,6 +46,7 @@ window.route = (name, params) =>
 
 const routerPost = vi.fn();
 vi.mock("@inertiajs/react", () => ({
+  usePage: () => ({ props: {} }),
   router: {
     post: (...a) => routerPost(...a),
   },
@@ -266,6 +267,27 @@ describe("Show (PurchaseOrders)", () => {
   });
 
   // --- controls(): tombol Sync Items / Mark Done / dropdown actions -------
+  describe("kolom Harga Faktur Berbeda", () => {
+    it("menampilkan harga faktur baris yang berbeda dan '-' untuk yang sama", () => {
+      const purchaseOrder = basePurchaseOrder({
+        items: [
+          { id: 1, item_name: "Beda", quantity: 1 },
+          { id: 2, item_name: "Sama", quantity: 1 },
+        ],
+      });
+      render(
+        <Show purchaseOrder={purchaseOrder} invoicePrices={{ 1: [1500] }} />,
+      );
+
+      const lastCell = (name) =>
+        within(screen.getByRole("row", { name: new RegExp(name) }))
+          .getAllByRole("cell")
+          .at(-1);
+      expect(lastCell("Beda")).toHaveTextContent(/1[.,]?500/);
+      expect(lastCell("Sama")).toHaveTextContent("-");
+    });
+  });
+
   describe("controls() -- tombol aksi header", () => {
     it("submitted_at tapi tidak ada mismatch: tombol Sync Items tidak muncul, Mark Done muncul", () => {
       const purchaseOrder = basePurchaseOrder({

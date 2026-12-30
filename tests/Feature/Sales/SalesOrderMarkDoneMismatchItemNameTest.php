@@ -2,6 +2,11 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Models\Asset\Asset;
+use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\Unit;
+use Database\Factories\Inventory\WarehouseFactory;
+use App\Models\Inventory\Stock;
 use App\Enums\FormStatus;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
@@ -185,6 +190,32 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         app(SalesOrderService::class)->markDone($salesOrder->fresh());
 
         $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
+    }
+
+    public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {
+        Auth::login($this->makeUser());
+        $variant = ItemVariantFactory::new()->create();
+        [$from, $to] = [WarehouseFactory::new()->create(), WarehouseFactory::new()->create()];
+        $salesOrder  = SalesOrder::create(['code' => 'SO-SYNC-WH', 'date' => now()]);
+        $soItem      = $salesOrder->items()->create(['item_id' => $variant->id, 'quantity' => 10, 'delivered_quantity' => 4, 'price' => 0, 'source_warehouse_id' => $from->id]);
+        $unit        = Unit::create(['code' => 'PCS-SYNC', 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
+        $itemUnit    = ItemUnit::create(['item_id' => $variant->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
+        $stock       = fn (string $warehouseId): Stock => Stock::query()->firstOrCreate(['item_variant_id' => $variant->id, 'warehouse_id' => $warehouseId], ['item_unit_id' => $itemUnit->id, 'conversion_factor' => 1, 'stock_queue' => []]);
+        $stock($from->id)->updateDetails('increment', 'reservations', $salesOrder->code, 10);
+        $stock($to->id);
+        // Baris aset (tidak direservasi) di gudang tujuan tidak boleh ikut dihitung.
+        $salesOrder->items()->create(['item_id' => $variant->id, 'asset_id' => Asset::factory()->create(['item_id' => $variant->item_id])->id, 'quantity' => 1, 'price' => 0, 'source_warehouse_id' => $to->id]);
+        $permission   = Permission::create(['module' => 'inventory', 'name' => 'delivery_note_sync_wh', 'model' => DeliveryNote::class]);
+        $deliveryNote = DeliveryNote::create(['code' => 'DN-SYNC-WH', 'delivery_date' => now(), 'reference_to_id' => $permission->id, 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
+        $row          = DeliveryNoteItem::create(['delivery_note_id' => $deliveryNote->id, 'item_id' => $variant->id, 'source_warehouse_id' => $to->id, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $soItem->id, 'quantity' => 4, 'valuation_rates' => []]);
+        $deliveryNote->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
+        ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $salesOrder->id, 'reference_type' => DeliveryNote::class, 'reference_id' => $deliveryNote->id]);
+
+        app(SalesOrderService::class)->syncItems($salesOrder->fresh());
+
+        $held = fn (string $warehouseId): float => (float) ($stock($warehouseId)->details['reservations'][$salesOrder->code] ?? 0);
+        $this->assertSame([0.0, 6.0], [$held($from->id), $held($to->id)]);
+        $this->assertSame(4.0, (float) $row->fresh()->reservation_released);
     }
 
     private function connectInvoice(SalesOrder $salesOrder, SalesOrderItem $soItem, FormStatus $status): void {

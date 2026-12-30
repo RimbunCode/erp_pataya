@@ -840,6 +840,22 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function sync_moves_the_outstanding_incomings_to_the_new_warehouse(): void {
+        $other   = WarehouseFactory::new()->create(['branch_id' => $this->branch->id]);
+        $receipt = $this->approveReceipt(4, ['target_warehouse_id' => $other->id]);
+        $held    = fn (string $warehouseId): float => (float) (Stock::query()->where('item_variant_id', $this->variant->id)->where('warehouse_id', $warehouseId)->firstOrFail()->details['incomings'][$this->po->code] ?? 0);
+
+        app(PurchaseOrderService::class)->syncItems($this->po->fresh());
+
+        $this->assertSame($other->id, $this->poItem->fresh()->target_warehouse_id);
+        $this->assertSame([0.0, 6.0], [$held($this->warehouse->id), $held($other->id)]);
+
+        $this->service->cancel($receipt->fresh());
+
+        $this->assertSame([0.0, 10.0], [$held($this->warehouse->id), $held($other->id)]);
+    }
+
+    #[Test]
     public function amending_a_canceled_invoice_starts_with_nothing_allocated(): void {
         $this->approveReceipt(4);
         $invoice = $this->approveInvoice(4);
