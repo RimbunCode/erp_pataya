@@ -966,7 +966,9 @@ class PurchaseInvoiceService implements SubmitableService {
                 continue;
             }
 
-            $balance = $sle->balance_stock_value + $this->shiftStockBalances($sle, $rate, (float) $allocateQty);
+            // Pecahan yang dinilai ulang: snapshot sebelum pecahan dibuat masih memegang id baris asalnya.
+            $splitTrace = $this->invoiceTraces([$sle->id])->first(fn (object $trace): bool => filled($trace->effects['origin_id'] ?? null));
+            $balance    = $sle->balance_stock_value + $this->shiftStockBalances($sle, $rate, (float) $allocateQty, 1, $splitTrace?->effects['origin_id']);
 
             $newSle = null;
             if ($allocateQty < $sleQty) {
@@ -1303,12 +1305,21 @@ class PurchaseInvoiceService implements SubmitableService {
         // Pecahan `$sle` yang sudah dinilai tagihan sebelumnya (memegang `sle_id` sendiri, bukan `$sle->id`).
         $splits = $others->filter(fn (StockLedgerEntry $row) => $row->referenceable_id === $sle->referenceable_id
             && (float) $row->quantity_after_transaction === (float) $sle->quantity_after_transaction);
+        // Hanya pecahan hasil penilaian (punya jejak faktur). Baris "sudah keluar" buatan pembatalan faktur bukan pecahan:
+        // unitnya tidak pernah pindah id di snapshot mana pun.
+        // Kuantitas diambil dari jejaknya: `quantity_change` pecahan sudah berkurang bila fakturnya dibatalkan.
+        $valuedSplits = $this->invoiceTraces($splits->pluck('id')->all())
+            ->filter(fn (object $trace): bool => ($trace->effects['origin_id'] ?? null) === $sle->id)
+            ->mapWithKeys(fn (object $trace): array => [$trace->origin_item_id => (float) $trace->stock_quantity]);
 
         foreach ($others as $other) {
-            $held = collect($other->stock_queue)->firstWhere('sle_id', $sle->id);
+            // Retur menambah entri kedua ber-id sama; entri `corrected` tidak pernah dinilai faktur pengganti.
+            $entries = collect($other->stock_queue)->where('sle_id', $sle->id);
+            $held    = $entries->first();
             if ($held === null && $originId !== null && ! $splits->contains('id', $other->id)) {
                 // Baris sesudah penilaian yang hanya memegang baris asal tidak lagi memuat unit ini.
-                $held = $other->id < $sle->id ? collect($other->stock_queue)->firstWhere('sle_id', $originId) : false;
+                $entries = collect($other->stock_queue)->where('sle_id', $originId);
+                $held    = $other->id < $sle->id ? $entries->first() : false;
                 if (! $held) {
                     continue;
                 }
@@ -1317,10 +1328,12 @@ class PurchaseInvoiceService implements SubmitableService {
                 $shift = $delta;
             } else {
                 // Baris yang ditulis sebelum pecahan dibuat masih menghitung unit pecahan itu di snapshot-nya.
-                $valued = $splits->filter(fn (StockLedgerEntry $split) => $split->id > $other->id)->sum('quantity_change');
-                // Baris sesudah penilaian menyimpan layer ini pada harga faktur; yang dibalik tetap selisih terhadap taksiran.
-                $from  = $sign < 0 && ($held['is_valuated'] ?? false) ? (float) $own['rate'] : (float) $held['rate'];
-                $shift = ($rate - $from) * min($qty, max(0.0, (float) $held['quantity'] - $valued));
+                $valued   = $splits->filter(fn (StockLedgerEntry $split) => $split->id > $other->id)->sum(fn (StockLedgerEntry $split): float => $valuedSplits[$split->id] ?? 0.0);
+                $quantity = (float) $entries->reject(fn (array $entry): bool => $entry['corrected'] ?? false)->sum('quantity');
+                // Snapshot sesudah penilaian menyimpan layer ini pada harga faktur, tetapi saldonya dihitung terhadap
+                // taksiran: saat dibalik yang digeser selisih itu, dan sesudah dibalik saldonya kembali ke taksiran.
+                $from  = ($held['is_valuated'] ?? false) ? (float) $own['rate'] : (float) $held['rate'];
+                $shift = ($rate - $from) * min($qty, max(0.0, $quantity - $valued));
             }
             if ($shift != 0) {
                 $other->update(['balance_stock_value' => $other->balance_stock_value + $sign * $shift]);
@@ -1328,6 +1341,16 @@ class PurchaseInvoiceService implements SubmitableService {
         }
 
         return $delta;
+    }
+
+    /** Jejak penilaian faktur atas kartu stok ini, termasuk yang sudah dibalik (`origin_item_id` = id kartu stok). */
+    private function invoiceTraces(array $sleIds): Collection {
+        return DB::table('stock_return_applications')
+            ->where('return_type', PurchaseInvoice::class)
+            ->whereIn('origin_item_id', $sleIds)
+            ->orderBy('id')
+            ->get(['origin_item_id', 'stock_quantity', 'effects'])
+            ->each(fn (object $trace) => $trace->effects = (array) json_decode((string) $trace->effects, true));
     }
 
     /**

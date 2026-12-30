@@ -1265,8 +1265,8 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     /** Saldo kartu stok terakhir tiap gudang harus sama dengan nilai antreannya. */
-    private function assertCardBalances(?string $warehouseId = null): void {
-        foreach (Stock::query()->where('item_variant_id', $this->variant->id)->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId))->get() as $stock) {
+    private function assertCardBalances(): void {
+        foreach (Stock::query()->where('item_variant_id', $this->variant->id)->get() as $stock) {
             $last = StockLedgerEntry::query()->where('item_id', $this->variant->id)->where('warehouse_id', $stock->warehouse_id)->latest('id')->firstOrFail();
             $this->assertEqualsWithDelta(StockQueue::value((array) $stock->stock_queue), (float) $last->balance_stock_value, 1e-6, 'saldo kartu stok');
         }
@@ -1355,8 +1355,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->approveInvoice(10, true, 120);
         $this->assertSame([1200.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
         $this->assertSame([1200.0, 0.0], $this->allCards());
-        // Gudang penerimaan tidak diperiksa di sini: saldo baris lama sesudah faktur pengganti belum digeser (perilaku lama).
-        $this->assertCardBalances($other->id);
+        $this->assertCardBalances();
     }
 
     #[Test]
@@ -1387,6 +1386,61 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $stocks    = array_key_first(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, 'from "stocks"')));
         $this->assertNotNull($orderRows);
         $this->assertLessThan($stocks, $orderRows);
+    }
+
+    /** @return list<float> saldo kartu stok baris penerimaan, pengiriman, dan (sesudah faktur batal) porsi yang sudah keluar */
+    private function cardBalances(): array {
+        return StockLedgerEntry::query()->where('item_id', $this->variant->id)->orderBy('id')->pluck('balance_stock_value')->map(fn ($value): float => round((float) $value, 2))->all();
+    }
+
+    #[Test]
+    public function stock_card_balances_follow_every_replacement_invoice(): void {
+        [$invoice] = $this->issuedAtInvoicePrice(1);
+        $this->assertSame([1200.0, 840.0], $this->cardBalances());
+
+        $this->cancelInvoice($invoice);
+        $this->assertSame([1060.0, 700.0, 1060.0], $this->cardBalances());
+
+        $second = $this->approveInvoice(10, true, 130);
+        $this->assertSame([1270.0, 910.0, 1270.0], $this->cardBalances());
+
+        $this->cancelInvoice($second);
+        $this->assertSame([1060.0, 700.0, 1060.0], $this->cardBalances());
+
+        $this->approveInvoice(10, true, 120);
+        $this->assertSame([1200.0, 840.0, 1200.0], $this->cardBalances());
+        $this->assertEqualsWithDelta(840.0, StockQueue::value($this->stock()->stock_queue), 1e-6);
+    }
+
+    #[Test]
+    public function stock_card_balances_count_every_queue_entry_of_a_returned_unit(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(1);
+        $this->giveBack($note, 1);
+        $this->assertSame([1200.0, 840.0, 960.0], $this->cardBalances());
+
+        $this->cancelInvoice($invoice);
+        $this->assertSame([1040.0, 700.0, 800.0, 1040.0], $this->cardBalances());
+
+        $this->approveInvoice(10, true, 130);
+        $this->assertSame([1280.0, 910.0, 1040.0, 1280.0], $this->cardBalances());
+        $this->assertEqualsWithDelta(1040.0, StockQueue::value($this->stock()->stock_queue), 1e-6);
+    }
+
+    #[Test]
+    public function stock_card_balances_follow_a_replacement_of_a_partial_invoice(): void {
+        $this->poItem->update(['rate' => 100]);
+        $this->approveReceipt(10);
+        $this->deliver(2);
+        $invoice = $this->approveInvoice(4, true, 120);
+        $this->deliver(3);
+        $this->cancelInvoice($invoice);
+        $first = fn (): float => (float) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->orderBy('id')->firstOrFail()->balance_stock_value;
+        $this->assertEqualsWithDelta(860.0, $first(), 1e-6);
+
+        $this->approveInvoice(10, true, 130);
+
+        // 3 unit sudah keluar pada 120, 5 unit dinilai 130.
+        $this->assertEqualsWithDelta(1010.0, $first(), 1e-6);
     }
 
     #[Test]
