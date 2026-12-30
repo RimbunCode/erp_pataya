@@ -31,7 +31,7 @@ return [
     'mismatch'             => 'Qty tidak cocok untuk beberapa item:',
     'reopen'               => 'Buka Kembali',
     'reopen_not_completed' => 'Hanya pesanan berstatus Selesai yang dapat dibuka kembali.',
-    'open_documents'      => 'Masih ada dokumen draft atau menunggu persetujuan: :documents',
-    'document'            => ['receipt' => 'Penerimaan', 'delivery' => 'Pengiriman', 'invoice' => 'Faktur'],
-    'reopen_description'  => 'Status Selesai dicabut dan dihitung ulang dari qty diterima atau dikirim dan ditagih. Pajak, gudang, total, dan termin hasil Tandai Selesai tidak dikembalikan.',
+    'open_documents'       => 'Masih ada dokumen draft atau menunggu persetujuan: :documents',
+    'document'             => ['receipt' => 'Penerimaan', 'delivery' => 'Pengiriman', 'invoice' => 'Faktur'],
+    'reopen_description'   => 'Status Selesai dicabut dan dihitung ulang dari qty diterima atau dikirim dan ditagih. Pajak, gudang, total, dan termin hasil Tandai Selesai tidak dikembalikan.',
 ];
