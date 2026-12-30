@@ -116,9 +116,9 @@ class PriceCorrections {
                 'pending'   => $pending,
             ];
             $layers[$index] = [...$layer, 'rate' => (float) $corrected, ...match (true) {
-                ! $asQueued => ['corrected' => true],
-                $pending    => ['is_valuated' => false],
-                default     => [],
+                ! $asQueued                      => ['corrected' => true],
+                $pending                         => ['is_valuated' => false],
+                default                          => [],
             }];
         }
 
