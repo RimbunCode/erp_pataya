@@ -591,7 +591,8 @@ class HTMLSanitizerServiceTest extends TestCase {
     /** @return iterable<string, array{string, bool}> */
     public static function urls(): iterable {
         foreach (['ms-msdt:x', 'search-ms:query=x', 'vnd.ms-excel:x', 'web+x:y', "java\nscript:alert(1)", 'data:image/png;base64,AA', 'file:///etc/passwd'] as $url) {
-            yield $url => [$url, false];
+            // Nama data set tanpa baris baru: paratest mengirim satu test per baris lewat STDIN.
+            yield str_replace("\n", '\\n', $url) => [$url, false];
         }
         foreach (['https://x.test', 'HTTP://x.test', 'mailto:a@x.test', 'tel:+62', '/a:b', 'halaman?x=a:b', '#a:b', 'gambar.png', '{{doc.url}}', ''] as $url) {
             yield 'ok ' . $url => [$url, true];
