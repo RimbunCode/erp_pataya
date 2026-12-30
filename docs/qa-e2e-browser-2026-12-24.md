@@ -577,7 +577,7 @@ Test otomatis dijalankan GitHub Actions; belum diulang di browser.
 | RT31-4 | Diperbaiki | Form Delivery Note tidak memuat baris yang sudah terkirim penuh. |
 | RT30D-3 | Belum diperbaiki | Penyebab belum diketahui. |
 | RT31-1 | Belum diperbaiki | Penyebab toast "Gagal" ganda belum diketahui. |
-| RT31-3 | Diperbaiki | Keputusan pemilik produk 30 Desember 2026: PO dan SO Selesai menolak penerimaan, pengiriman, dan faktur baru; retur tetap boleh. Ada tombol Buka Kembali dengan konfirmasi. Tandai Selesai ditolak selama ada dokumen draft atau menunggu persetujuan (retur draft tidak dihitung), dan untuk PO selama barang di luar PO yang diterima tidak sama dengan yang difaktur. Batas: baris pengiriman di luar SO belum ikut diperiksa (backlog). |
+| RT31-3 | Diperbaiki | Keputusan pemilik produk 30 Desember 2026: PO dan SO Selesai menolak penerimaan, pengiriman, dan faktur baru; retur tetap boleh. Ada tombol Buka Kembali dengan konfirmasi. Tandai Selesai ditolak selama ada dokumen draft atau menunggu persetujuan (retur draft tidak dihitung), dan untuk PO selama barang stok di luar PO yang diterima tidak sama dengan yang difaktur, atau non-stok di luar PO diterima belum difaktur. Batas: baris pengiriman di luar SO belum ikut diperiksa (backlog). |
 
 ## Lampiran: semua temuan
 

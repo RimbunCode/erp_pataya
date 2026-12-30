@@ -768,26 +768,30 @@ class PurchaseOrderService implements SubmitableService {
                 }
             }
 
-            // Barang di luar PO: diterima (berdiri sendiri) harus sama dengan difaktur, per barang dalam satuan dasar
+            // Barang di luar PO, per barang dalam satuan dasar: diterima (berdiri sendiri) tidak boleh melebihi difaktur; barang
+            // stok juga tidak boleh difaktur melebihi diterima. Non-stok yang difaktur tidak perlu penerimaan
             // (keputusan pemilik produk 30 Desember 2026). Dihitung dari dokumen: `allocated_qty` tidak turun saat retur.
+            // Kedua sisi menurut header, sama dengan penautan faktur ke penerimaan.
             $offOrder = [
-                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom')->whereIn('purchase_receipt_id', $receiptIds)
+                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom')->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id')
                     ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt'),
-                // Menurut header, bukan ModelConnection: faktur PO lain bisa terhubung lewat barisnya dan terhitung dua kali.
                 'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with('item.defaultUom')
                     ->whereIn('purchase_invoice_id', DB::table('purchase_invoices')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id'), 'purchaseInvoice'),
             ];
-            $byItem = [];
+            $byItem     = [];
+            $stockItems = [];
             foreach ($offOrder as $side => $rows) {
                 foreach ($rows as $row) {
+                    $stockItems[$row->item_id] = (bool) $row->item->is_stock_item;
                     $byItem[$row->item_id] ??= ['item_name' => "{$row->item->code} - {$row->item->item_name}", 'received_qty' => 0.0, 'billed_qty' => 0.0];
                     $byItem[$row->item_id][$side] += (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($row->item->defaultUom?->conversion_factor ?: 1);
                 }
             }
-            foreach ($byItem as $totals) {
-                if (abs($totals['received_qty'] - $totals['billed_qty']) >= 0.0001) {
+            foreach ($byItem as $itemId => $totals) {
+                $difference = $totals['received_qty'] - $totals['billed_qty'];
+                if (($stockItems[$itemId] ? abs($difference) : $difference) >= 0.0001) {
                     $mismatches[] = $totals;
                 }
             }

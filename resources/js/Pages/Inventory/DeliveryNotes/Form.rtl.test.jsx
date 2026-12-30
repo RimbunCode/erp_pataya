@@ -1210,7 +1210,7 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
 
         globalThis.__linkModelPayload = rentOrder(1);
         await clickReferenceable(user);
-        expect(stateRef.data.referenceable_id).toBe(1);
+        expect(stateRef.data.referenceable.id).toBe(1);
         expect(stateRef.data.items).toEqual([]);
         globalThis.__linkModelPayload = rentOrder(2);
         await clickReferenceable(user);
@@ -1221,6 +1221,25 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
 
         expect(stateRef.data.referenceable_id).toBe(2);
         expect(stateRef.data.items).toBe(rows);
+      });
+
+      it("selama sisa kirim dimuat tabel terkunci dan sumber belum bisa disimpan", async () => {
+        const user = userEvent.setup({ delay: null });
+        let resolveRows;
+        axiosGet.mockReturnValue(
+          new Promise((resolve) => (resolveRows = resolve)),
+        );
+        globalThis.__linkModelPayload = rentOrder(1);
+        const { stateRef } = renderForm(rentData());
+
+        await clickReferenceable(user);
+        expect(captured.formTableProps.readOnly).toBe(true);
+        expect(stateRef.data.referenceable_id).toBeUndefined();
+
+        await act(async () => resolveRows({ data: {} }));
+
+        expect(captured.formTableProps.readOnly).toBe(false);
+        expect(stateRef.data.referenceable_id).toBe(1);
       });
 
       it("sisa kirim gagal dimuat: kembali ke undelivered_quantity", async () => {

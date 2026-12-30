@@ -1011,6 +1011,32 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
     }
 
+    /** Non-stok di luar PO: faktur tanpa penerimaan tidak menahan; penerimaan tanpa faktur menahan. */
+    #[Test]
+    public function mark_done_requires_an_invoice_but_no_receipt_for_non_stock_goods_outside_the_order(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->approveInvoice(4);
+        $service = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => false]);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+
+        // Tanpa ModelConnection: penerimaan dikenali dari header.
+        $other = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code' => 'PR-HDR', 'date' => now(), 'purchase_order_id' => $this->po->id, 'created_by_id' => $this->user->id,
+        ]));
+        $other->forceFill(['status' => $receipt->status])->saveQuietly();
+        $row = PurchaseReceiptItem::create([
+            'purchase_receipt_id' => $other->id, 'item_id' => $service->id, 'item_unit_id' => $this->itemUnit->id, 'quantity' => 1, 'target_warehouse_id' => $this->warehouse->id,
+        ]);
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        $row->delete();
+        $invoice = $this->approveInvoice(2, false, itemAttributes: ['purchase_order_item_id' => null, 'item_id' => $service->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->save();
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
     #[Test]
     public function mark_done_names_a_draft_receipt_but_ignores_a_draft_return(): void {
         $receipt = $this->approveReceipt(4);

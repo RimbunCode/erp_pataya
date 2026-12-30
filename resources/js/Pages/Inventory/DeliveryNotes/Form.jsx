@@ -1,5 +1,5 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import axios from "axios";
 
 import BranchLinkModel from "@/Pages/Settings/Branches/BranchLinkModel";
@@ -29,6 +29,8 @@ const ITEM_VARIANT_CLASS = "App\\Models\\Inventory\\ItemVariant";
 export default function Form() {
   const { t } = useLaravelReactI18n();
   const latestOrder = useRef(0);
+  // Selama sisa kirim dimuat tabel terkunci: barisnya akan diganti.
+  const [loadingRows, setLoadingRows] = useState(false);
   const defaults = usePage().props.defaults ?? EMPTY_DEFAULTS;
   // Baris di luar dokumen sumber (sub model ItemVariant/Asset) butuh izin khusus.
   const canOffSource = usePermission(
@@ -426,6 +428,7 @@ export default function Form() {
                   onValueChange={async (val) => {
                     // Respons pilihan lama tidak boleh menimpa pilihan yang lebih baru.
                     const request = ++latestOrder.current;
+                    setLoadingRows(!!val?.is_rent);
                     // Baris tanpa sisa tidak dimuat (qty 0 ditolak).
                     const rowsFrom = (redeliverable) =>
                       val?.items
@@ -452,7 +455,8 @@ export default function Form() {
                       ...prev,
                       referenceable: val,
                       referenceable_type: data.reference_to?.model,
-                      referenceable_id: val?.id,
+                      // Kosong selama dimuat: server menolak simpan, juga dari dialog tambah.
+                      referenceable_id: val?.is_rent ? undefined : val?.id,
                       customer: val?.customer,
                       customer_branch: val?.customer_branch ?? val?.branch,
                       items: val?.is_rent ? [] : rowsFrom({}),
@@ -477,12 +481,19 @@ export default function Form() {
                         );
                       }
                     }
+                    if (request === latestOrder.current) {
+                      setLoadingRows(false);
+                    }
                     setData((prev) =>
                       request !== latestOrder.current ||
                       prev.referenceable?.id !== val.id ||
                       prev.is_return
                         ? prev
-                        : { ...prev, items: rowsFrom(redeliverable) },
+                        : {
+                            ...prev,
+                            referenceable_id: val.id,
+                            items: rowsFrom(redeliverable),
+                          },
                     );
                   }}
                 />
@@ -631,10 +642,13 @@ export default function Form() {
       <FormPageContent value="detail" title={t("inventory.deliveryNote.items")}>
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           <FormTable
+            // FormTable tidak menyusun ulang baris kosongnya saat hanya `readOnly` berubah.
+            key={loadingRows ? "loading" : "ready"}
             name="DeliveryNoteItems"
             className="col-start-1 col-span-2"
             columns={itemColumns}
             value={data?.items ?? []}
+            readOnly={loadingRows}
             onValueChange={(v) => setData("items", v)}
           />
         </div>
