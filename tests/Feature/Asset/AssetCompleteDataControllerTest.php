@@ -157,7 +157,8 @@ class AssetCompleteDataControllerTest extends TestCase {
                 'asset_category'       => ['id' => $category->id],
                 'asset_location'       => ['id' => $location->id],
             ])
-            ->assertStatus(422);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['status' => __('asset/asset.cannot_complete_after_submit')]);
     }
 
     public function test_rejects_split_rows_quantity_mismatch(): void {

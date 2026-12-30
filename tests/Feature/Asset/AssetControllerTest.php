@@ -521,7 +521,8 @@ class AssetControllerTest extends TestCase {
         // Isian opsional yang dikosongkan menjadi 0; harga perolehan yang dikosongkan ditolak.
         $save(['additional_asset_cost' => null, 'expected_value_after_useful_life' => null])->assertRedirect();
         $this->assertSame([0.0, 0.0], [(float) $revision->fresh()->additional_asset_cost, (float) $revision->fresh()->expected_value_after_useful_life]);
-        $save(['gross_purchase_amount' => null])->assertUnprocessable()->assertJsonValidationErrors(['gross_purchase_amount']);
+        $blank = $save(['gross_purchase_amount' => null])->assertUnprocessable();
+        $this->assertStringContainsString('required', $blank->json('errors.gross_purchase_amount.0'));
 
         // Dokumen yang sudah keluar dari draft tidak dapat diubah.
         $revision->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();

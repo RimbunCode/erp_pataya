@@ -106,15 +106,19 @@ class QaE2eRequestRulesTest extends TestCase {
 
         $session->flash('errors', 'x');
         $send('POST', 'name,logs', new Response('', 302));
-        // Reload parsial lain yang menyelip tidak memakan penanda dan tetap menjaga flash.
-        $send('GET', 'assetBookValue', new Response);
-        $this->assertTrue($session->has('errors'));
-
         $send('GET', 'name,logs', new Response);
         $this->assertFalse($session->has('errors'));
 
         // Sesudahnya, reload parsial biasa dengan props yang sama kembali dianggap latar.
         $session->flash('errors', 'y');
+        $session->ageFlashData();
+        $send('GET', 'name,logs', new Response);
+        $this->assertTrue($session->has('errors'));
+
+        // GET lanjutan batal: GET Inertia lain menghapus penanda yang tertinggal.
+        $send('POST', 'name,logs', new Response('', 302));
+        $send('GET', 'assetBookValue', new Response);
+        $session->flash('errors', 'z');
         $session->ageFlashData();
         $send('GET', 'name,logs', new Response);
         $this->assertTrue($session->has('errors'));

@@ -30,10 +30,12 @@ class PreserveFlashOnBackgroundRequests {
             if ($partial !== null && $response->isRedirect()) {
                 $request->session()->put(self::REDIRECTED_PARTIAL, $partial);
             }
-        } elseif ($partial !== null && $request->session()->get(self::REDIRECTED_PARTIAL) === $partial) {
-            $request->session()->forget(self::REDIRECTED_PARTIAL);
-
-            return $response;
+        } elseif ($request->header('X-Inertia')) {
+            // GET Inertia apa pun menghabiskan penanda, supaya sisa dari GET lanjutan yang batal tidak terpakai belakangan.
+            $redirected = $request->session()->pull(self::REDIRECTED_PARTIAL);
+            if ($partial !== null && $redirected === $partial) {
+                return $response;
+            }
         }
 
         if ($this->isBackground($request)) {

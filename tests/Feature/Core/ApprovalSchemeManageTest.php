@@ -32,12 +32,16 @@ class ApprovalSchemeManageTest extends TestCase {
             'is_active' => true, 'steps' => [$step], ...$extra,
         ];
 
-        $unnamed = ['permission' => ['id' => $permission->id, 'model' => $permission->model]];
-        $this->postJson(route('approvalSchemes.store'), $payload('Satu', $unnamed))->assertUnprocessable()->assertJsonValidationErrors('permission.name');
+        // Model dan nama dari klien diabaikan: diambil dari baris izin.
+        $forged    = ['permission' => ['id' => $permission->id, 'model' => 'App\\Models\\User\\User']];
+        $fromRow   = fn (ApprovalScheme $scheme): array => [$scheme->model, $scheme->name_model];
+        $fromTable = [$permission->model, $permission->name];
 
-        $this->post(route('approvalSchemes.store'), $payload('Satu'))->assertSessionHasNoErrors();
+        $this->post(route('approvalSchemes.store'), $payload('Satu', $forged))->assertSessionHasNoErrors();
         $first = ApprovalScheme::sole();
-        $this->putJson(route('approvalSchemes.update', $first), [...$payload('Satu', $unnamed), 'id' => $first->id])->assertUnprocessable()->assertJsonValidationErrors('permission.name');
+        $this->assertSame($fromTable, $fromRow($first));
+        $this->put(route('approvalSchemes.update', $first), [...$payload('Satu', $forged), 'id' => $first->id])->assertSessionHasNoErrors();
+        $this->assertSame($fromTable, $fromRow($first->fresh()));
 
         // Ubah nama dan tambah langkah tanpa `id`.
         $existing = ['id' => $first->steps()->sole()->id, ...$step];

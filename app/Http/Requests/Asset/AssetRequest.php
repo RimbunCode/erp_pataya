@@ -66,7 +66,7 @@ class AssetRequest extends FormRequest {
             'purchase_date'                    => ['nullable', 'date', ...InputBounds::DATE],
             'available_for_use_date'           => ['nullable', 'date', ...InputBounds::DATE],
             'net_purchase_amount'              => ['numeric', 'min:0'],
-            'gross_purchase_amount'            => ['numeric', 'min:0'],
+            'gross_purchase_amount'            => ['sometimes', 'required', 'numeric', 'min:0'],
             'additional_asset_cost'            => ['numeric', 'min:0'],
             'calculate_depreciation'           => ['boolean'],
             'is_depreciable'                   => ['nullable', 'boolean'],
