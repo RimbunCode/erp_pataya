@@ -179,5 +179,11 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         // Kunci bertitik di dalam array berkas bahasa, dan awalan yang sudah benar.
         $this->assertSame('Aset Existing', \App\Utils::translate('asset.asset.columns.asset_type.options.existing_asset'));
         $this->assertSame(__('status.draft'), \App\Utils::translate('status.draft'));
+
+        // Bahasa aktif punya berkasnya tetapi tidak kuncinya: ambil bahasa cadangan.
+        app('translator')->addLines(['cadangan.ada' => 'x'], 'id');
+        app('translator')->addLines(['cadangan.daftar' => ['a.options' => ['b' => 'Fallback']]], 'en');
+        app()->setFallbackLocale('en');
+        $this->assertSame('Fallback', \App\Utils::translate('cadangan.daftar.a.options.b', 'id'));
     }
 }
