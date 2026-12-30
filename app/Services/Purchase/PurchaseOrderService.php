@@ -769,14 +769,14 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             // Barang di luar PO, per barang dalam satuan dasar: diterima (berdiri sendiri) tidak boleh melebihi difaktur; barang
-            // stok juga tidak boleh difaktur melebihi diterima. Non-stok yang difaktur tidak perlu penerimaan
+            // stok dan aset tetap juga tidak boleh difaktur melebihi diterima. Jasa/ongkir yang difaktur tidak perlu penerimaan
             // (keputusan pemilik produk 30 Desember 2026). Dihitung dari dokumen: `allocated_qty` tidak turun saat retur.
             // Kedua sisi menurut header, sama dengan penautan faktur ke penerimaan.
             $offOrder = [
-                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom')->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
+                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with('item.defaultUom', 'item.item')->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id')
                     ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt'),
-                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with('item.defaultUom')
+                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with('item.defaultUom', 'item.item')
                     ->whereIn('purchase_invoice_id', DB::table('purchase_invoices')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
                     ->whereNull('purchase_order_item_id'), 'purchaseInvoice'),
             ];
@@ -784,7 +784,7 @@ class PurchaseOrderService implements SubmitableService {
             $stockItems = [];
             foreach ($offOrder as $side => $rows) {
                 foreach ($rows as $row) {
-                    $stockItems[$row->item_id] = (bool) $row->item->is_stock_item;
+                    $stockItems[$row->item_id] = $row->item->is_stock_item || $row->item->item->is_fixed_asset;
                     $byItem[$row->item_id] ??= ['item_name' => "{$row->item->code} - {$row->item->item_name}", 'received_qty' => 0.0, 'billed_qty' => 0.0];
                     $byItem[$row->item_id][$side] += (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($row->item->defaultUom?->conversion_factor ?: 1);
                 }

@@ -1035,6 +1035,11 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         app(PurchaseOrderService::class)->markDone($this->po->fresh());
 
         $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+
+        // Aset tetap diperlakukan seperti barang stok: difaktur tanpa diterima menahan.
+        $service->item->update(['is_fixed_asset' => true]);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
     }
 
     #[Test]

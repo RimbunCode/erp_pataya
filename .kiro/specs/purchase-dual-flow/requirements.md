@@ -104,7 +104,7 @@ Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 Tombol **Mark Done** di halaman Show PO. Fungsi:
 
-1. **Validasi**: untuk setiap PO item, qty diterima == qty ditagih (keduanya dalam satuan baris PO, toleransi 0,0001); qty diterima mencakup barang pengganti (`replaced_quantity`). Barang di luar PO yang berdiri sendiri, per barang dalam satuan dasar: barang stok harus sama qty diterima dan difaktur; non-stok hanya tidak boleh diterima melebihi yang difaktur (30 Desember 2026)
+1. **Validasi**: untuk setiap PO item, qty diterima == qty ditagih (keduanya dalam satuan baris PO, toleransi 0,0001); qty diterima mencakup barang pengganti (`replaced_quantity`). Barang di luar PO yang berdiri sendiri, per barang dalam satuan dasar: barang stok dan aset tetap harus sama qty diterima dan difaktur; non-stok lain (jasa, ongkir) hanya tidak boleh diterima melebihi yang difaktur (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim, dan data aset baru dibuat saat penerimaan disetujui)
 2. Jika ada mismatch → **toast warning** daftar item yang tidak match:
    ```
    {item_name, received_qty, billed_qty}
