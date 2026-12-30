@@ -390,7 +390,7 @@ Komponen proyek sendiri punya cacat yang berdampak ke semua form: W5A-1 (`Number
 
 ## 7. Keputusan pemilik produk
 
-Pemilik produk menyetujui semua rekomendasi di bawah pada 26 Desember 2026. Keputusannya dicatat di spec terkait (bagian "Keputusan pemilik produk 26 Desember 2026"), dan butir spec yang bertentangan sudah diubah. **Kodenya belum diubah**, kecuali yang memang mempertahankan perilaku sekarang (35, 36, 43, 44). Untuk yang menawarkan dua pilihan: nomor 9 memakai tarif efektif, 32 menyimpan urutannya, 37 menjalankan proses selesai yang sama, dan 44 tidak ditambah. Nomor yang rinciannya disamarkan dicatat di luar repo.
+Pemilik produk menyetujui semua rekomendasi di bawah pada 26 Desember 2026. Keputusannya dicatat di spec terkait (bagian "Keputusan pemilik produk 26 Desember 2026"), dan butir spec yang bertentangan sudah diubah. **Semua sudah diterapkan di kode** (diperiksa 30 Desember 2026); nomor 35, 36, 43, dan 44 memang mempertahankan perilaku sekarang. Untuk yang menawarkan dua pilihan: nomor 9 memakai tarif efektif, 32 menyimpan urutannya, 37 menjalankan proses selesai yang sama, dan 44 tidak ditambah. Nomor yang rinciannya disamarkan dicatat di luar repo.
 
 | No | Hal | ID | Rekomendasi |
 |---|---|---|---|
@@ -439,7 +439,7 @@ Pemilik produk menyetujui semua rekomendasi di bawah pada 26 Desember 2026. Kepu
 | 43 | Nomor dokumen memakai bulan saat pengajuan, bukan tanggal dokumen | GAPA-109 | Tetap |
 | 44 | Tidak ada tombol membuat Sales Invoice dari Delivery Note | SAL-4 | Terserah kebutuhan; alurnya bisa lewat Sales Invoice |
 
-FIN-19 (severity 1) masih menunggu keputusan.
+FIN-19 (severity 1) diputuskan 26 Desember 2026 dan sudah diterapkan: versi pajak dengan faktor DPP lebih dari 1 ditolak (spec `finance-p3-tax-engine`).
 
 ## 8. Yang lulus
 
@@ -543,6 +543,16 @@ Sebaiknya setiap akar di bagian 3 mendapat test sebelum diperbaiki. Test otomati
 - Database `erp` dan `erp_test` berisi data uji. Isi lama ada di `/home/dev/projects/.qa-e2e-2026-12-24/backup-*-sebelum-reset.sql.gz`.
 - Dari uji Safari dan Firefox, di `erp_test`: Purchase Request DRAFT/0076 sampai DRAFT/0080, Sales Order DRAFT/0119 sampai DRAFT/0121, serta satu lampiran PDF dan komentar pada DRAFT/0119.
 - Langkah ulang, bukti, dan cakupan rinci setiap temuan ada di `/home/dev/projects/.qa-e2e-2026-12-24/notes/`, di luar repo. Ringkasan bukti severity 3 dan 4 ada di `rincian-sev-3-4.md` pada folder yang sama.
+
+## 12. Backlog dari uji ulang 30 Desember 2026
+
+Diuji pada branch `fix/qa-keamanan-2026-12-26` (commit `044b1aab`). Belum diperbaiki. RT30D-1 dan RT30D-2 juga ada di `main`; RT30D-3 tidak dibandingkan.
+
+| ID | Severity | Temuan | Sebab (dari pembacaan kode) |
+|---|---|---|---|
+| RT30D-1 | 4 | Ajukan Purchase Request tanpa dokumen sumber berakhir 500 sesudah batas waktu 30 detik (2 dari 2 percobaan, tanpa skema persetujuan aktif). Status tetap Draf, tetapi nomor seri terpakai tiap percobaan. | `PurchaseRequestService::onApproved` memanggil `ModelConnection::search()` dengan daftar id kosong, sehingga filternya hilang dan semua baris `model_connections` diproses. |
+| RT30D-2 | 3 | Sesudah dokumen baru dibuat, tombol Batal tidak jalan sampai halaman dimuat ulang, tanpa pesan (terbukti pada Quotation). | `onCancel` di `FormPage.jsx` memakai data dokumen yang basi. `amend` berpola sama, belum diuji. |
+| RT30D-3 | 1 | Toast "Berhasil" muncul saat halaman dibuka tanpa aksi (terlihat pada Asset Movement). | Belum diketahui. |
 
 ## Lampiran: semua temuan
 

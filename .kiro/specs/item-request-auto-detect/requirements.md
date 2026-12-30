@@ -95,7 +95,7 @@ Fitur **Item Request** mendeteksi otomatis kebutuhan Item yang tidak tersedia (s
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 
-Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Selama statusnya "Kode belum diubah", perbedaan kode dengan keputusan ini sudah diketahui.
+Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk menyetujui semua rekomendasi pada bagian itu. Penerapan di kode diperiksa 30 Desember 2026; keadaan tiap keputusan ada di kolom Status.
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
