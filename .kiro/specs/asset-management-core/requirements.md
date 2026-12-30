@@ -85,7 +85,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 
 1. THE `Asset` SHALL memiliki field `purchase_date`, `available_for_use_date`, dan `disposal_date` (nullable, read-only, terisi otomatis saat aset di-scrap/dijual). Tanggal input form Asset dibatasi 1970-01-02 sampai 2037-12-31; `available_for_use_date` tidak boleh sebelum `purchase_date`, dan akhir asuransi tidak boleh sebelum awalnya (dibandingkan per hari; 23 Desember 2026, temuan QA).
 2. THE `Asset` SHALL memiliki field `purchase_receipt_id` dan `purchase_invoice_id` (FK nullable) yang disiapkan untuk integrasi Fase 2.
-3. THE `Asset` SHALL memiliki field `net_purchase_amount`, `gross_purchase_amount`, `additional_asset_cost` (default `0`), dan `total_asset_cost` (read-only, computed sebagai penjumlahan `gross_purchase_amount` dan `additional_asset_cost`).
+3. THE `Asset` SHALL memiliki field `net_purchase_amount`, `gross_purchase_amount`, `additional_asset_cost` (default `0`), dan `total_asset_cost` (read-only, computed sebagai penjumlahan `gross_purchase_amount` dan `additional_asset_cost`). `gross_purchase_amount` (harga perolehan): isian yang dikosongkan pengguna ditolak saat disimpan; 0 sah. Isian yang tidak disentuh pada form baru tampil 0 dan tersimpan 0 (30 Desember 2026, disetujui pemilik produk; alasan: isian yang dikosongkan tidak boleh diam-diam tersimpan 0). `additional_asset_cost` opsional; kosong berarti `0`.
 
 ### Requirement 6: Model Asset — konfigurasi depresiasi (skema, tanpa kalkulasi)
 

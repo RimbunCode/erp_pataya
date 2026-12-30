@@ -367,7 +367,7 @@ TIDAK ADA kolom `posted`/`journal_entry_id` — dilacak via `GlPostingStatus` (m
 | `asset_id` | FK → assets, restrictOnDelete | |
 | `date` | date | |
 | `current_asset_value` | decimal(15,2) | snapshot read-only |
-| `new_asset_value` | decimal(15,2) | |
+| `new_asset_value` | decimal(15,2) | wajib, minimal 0; 0 = penurunan nilai penuh (30 Desember 2026, disetujui pemilik produk) |
 | `difference_amount` | decimal(15,2) | computed accessor, bukan kolom fisik |
 | `difference_account_id` | FK → accounts, restrictOnDelete | |
 | `branch_id` | FK → branches | |
