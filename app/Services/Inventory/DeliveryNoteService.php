@@ -2,6 +2,7 @@
 
 namespace App\Services\Inventory;
 
+use App\Services\Core\EffectiveLines;
 use App\Contracts\SubmitableService;
 use App\Enums\AssetMovementPurpose;
 use App\Enums\FormStatus;
@@ -650,6 +651,28 @@ class DeliveryNoteService implements SubmitableService {
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Sisa yang masih bisa dikirim per baris aset SO sewa: qty pesanan dikurangi yang sedang di luar (pengiriman yang
+     * berlaku, bersih dari retur). `undelivered_quantity` tidak bisa dipakai: retur sewa juga menaikkan `delivered_quantity`.
+     *
+     * @return array<string, float> id baris SO => sisa (satuan baris SO)
+     */
+    public function redeliverableQuantities(SalesOrder $salesOrder): array {
+        if (! $salesOrder->is_rent) {
+            return [];
+        }
+
+        $remaining = [];
+        foreach ($salesOrder->items()->whereNotNull('asset_id')->get() as $soItem) {
+            $out = EffectiveLines::of(DeliveryNoteItem::where('referenceable_type', SalesOrderItem::class)
+                ->where('referenceable_id', $soItem->id), 'deliveryNote')
+                ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
+            $remaining[$soItem->id] = max(0.0, round((float) $soItem->quantity - $out, 6));
+        }
+
+        return $remaining;
     }
 
     /** Baris sewa aset (SO rental). */

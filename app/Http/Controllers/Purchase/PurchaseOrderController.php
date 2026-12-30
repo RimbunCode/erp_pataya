@@ -31,7 +31,7 @@ class PurchaseOrderController extends Controller {
 
     protected function enforcePermission(string $method): ?string {
         return match ($method) {
-            'markDone', 'syncItems' => 'write',
+            'markDone', 'syncItems', 'reopen' => 'write',
             default                 => null,
         };
     }
@@ -213,6 +213,12 @@ class PurchaseOrderController extends Controller {
         $syncLog = $this->service->syncItems($purchaseOrder);
 
         return back()->with('success', 'Items berhasil disinkronisasi.');
+    }
+
+    public function reopen(PurchaseOrder $purchaseOrder) {
+        $this->service->reopen($purchaseOrder);
+
+        return back();
     }
 
     /**

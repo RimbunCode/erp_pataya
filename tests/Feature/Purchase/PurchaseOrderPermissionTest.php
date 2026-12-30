@@ -205,6 +205,21 @@ class PurchaseOrderPermissionTest extends TestCase {
         $response->assertForbidden();
     }
 
+    public function test_reopen_is_blocked_when_permission_missing(): void {
+        $purchaseOrder = PurchaseOrderFactory::new()->create();
+
+        $sessionWithoutWrite                                                                    = $this->sessionData;
+        $sessionWithoutWrite['permissions'][PurchaseOrder::class][0][0]['permissions']['write'] = false;
+
+        $response = $this
+            ->withSession($sessionWithoutWrite)
+            ->withCookie('lang', 'en')
+            ->actingAs($this->user)
+            ->post(route('purchaseOrders.reopen', $purchaseOrder));
+
+        $response->assertForbidden();
+    }
+
     public function test_amend_remaps_split_item_parent_reference(): void {
         $this->actingAs($this->user);
 

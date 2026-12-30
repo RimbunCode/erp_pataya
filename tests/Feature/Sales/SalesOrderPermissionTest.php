@@ -312,4 +312,19 @@ class SalesOrderPermissionTest extends TestCase {
 
         $response->assertForbidden();
     }
+
+    public function test_reopen_is_blocked_when_permission_missing(): void {
+        $salesOrder = SalesOrderFactory::new()->create();
+
+        $sessionWithoutWrite                                                                 = $this->sessionData;
+        $sessionWithoutWrite['permissions'][SalesOrder::class][0][0]['permissions']['write'] = false;
+
+        $response = $this
+            ->withSession($sessionWithoutWrite)
+            ->withCookie('lang', 'en')
+            ->actingAs($this->user)
+            ->post(route('salesOrders.reopen', $salesOrder));
+
+        $response->assertForbidden();
+    }
 }

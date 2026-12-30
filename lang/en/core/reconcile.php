@@ -29,4 +29,8 @@ return [
     'done_so_description' => 'Checks that delivered and billed quantities match for every item, then completes the Sales Order.',
     'done_po_description' => 'Checks that received and billed quantities match for every item, then completes the Purchase Order.',
     'mismatch'            => 'Quantities do not match for some items:',
+    'reopen'              => 'Reopen',
+    'reopen_not_completed' => 'Only Completed orders can be reopened.',
+    'open_documents'      => 'There are still draft or pending approval documents: :documents',
+    'document'            => ['receipt' => 'Receipt', 'delivery' => 'Delivery', 'invoice' => 'Invoice'],
 ];

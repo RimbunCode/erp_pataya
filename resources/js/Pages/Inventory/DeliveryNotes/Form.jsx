@@ -1,5 +1,6 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 import React, { useMemo } from "react";
+import axios from "axios";
 
 import BranchLinkModel from "@/Pages/Settings/Branches/BranchLinkModel";
 import NumberInput from "@/Components/NumberInput";
@@ -410,7 +411,7 @@ export default function Form() {
                     "items.item",
                     ...(data.reference_to?.model ===
                     "App\\Models\\Sales\\SalesOrder"
-                      ? ["items.asset_id"]
+                      ? ["is_rent", "items.asset_id"]
                       : []),
                     "items.unit",
                     "items.source_warehouse",
@@ -420,11 +421,23 @@ export default function Form() {
                     "items.conversion_factor",
                   ]}
                   value={data.referenceable}
-                  onValueChange={(val) => {
-                    // Baris yang sudah terkirim penuh tidak dimuat (qty 0 ditolak).
-                    const openItems = val?.items?.filter(
-                      (item) => (item.undelivered_quantity ?? 0) > 0,
-                    );
+                  onValueChange={async (val) => {
+                    // Aset SO sewa: retur sewa juga menaikkan qty terkirim, jadi sisa kirimnya dihitung server.
+                    const redeliverable = val?.is_rent
+                      ? (
+                          await axios.get(
+                            window.route("deliveryNotes.redeliverable", val.id),
+                          )
+                        ).data
+                      : {};
+                    // Baris tanpa sisa tidak dimuat (qty 0 ditolak).
+                    const openItems = val?.items
+                      ?.map((item) => ({
+                        ...item,
+                        undelivered_quantity:
+                          redeliverable[item.id] ?? item.undelivered_quantity,
+                      }))
+                      .filter((item) => (item.undelivered_quantity ?? 0) > 0);
                     const referenceableRows = openItems?.map((item) => {
                       return {
                         ...item,

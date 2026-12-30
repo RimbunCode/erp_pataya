@@ -142,6 +142,15 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
     );
   };
 
+  const handleReopen = () => {
+    setLoading(true);
+    router.post(
+      route("purchaseOrders.reopen", purchaseOrder.id),
+      {},
+      { onFinish: () => setLoading(false) },
+    );
+  };
+
   const handleMarkDone = () => {
     setLoading(true);
     setMismatchErrors([]);
@@ -191,14 +200,26 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
                     {t("core.reconcile.sync_items")}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => setMarkDoneDialogOpen(true)}
-                >
-                  {t("core.reconcile.mark_done")}
-                </Button>
+                {inArray(purchaseOrder?.status, "completed") ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loading}
+                    onClick={handleReopen}
+                  >
+                    {t("core.reconcile.reopen")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => setMarkDoneDialogOpen(true)}
+                  >
+                    {t("core.reconcile.mark_done")}
+                  </Button>
+                )}
 
                 {isValidStatus(purchaseOrder?.status) &&
                   !inArray(purchaseOrder?.status, "completed") && (

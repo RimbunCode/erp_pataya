@@ -397,6 +397,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     // Stock Entries
     Route::resourceDetail('stockEntry', StockEntryController::class, isSubmmitable: true);
     // Delivery Notes
+    Route::get('deliveryNotes/redeliverable/{salesOrder}', [DeliveryNoteController::class, 'redeliverable'])->name('deliveryNotes.redeliverable');
     Route::resourceDetail('deliveryNote', DeliveryNoteController::class, isSubmmitable: true);
     // Stock Ledgers
     Route::resourceDetail('stockLedger', StockLedgerController::class);
@@ -451,6 +452,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::resourceDetail('purchaseOrder', PurchaseOrderController::class, isSubmmitable: true);
     Route::post('purchaseOrders/{purchaseOrder}/sync-items', [PurchaseOrderController::class, 'syncItems'])->name('purchaseOrders.syncItems');
     Route::post('purchaseOrders/{purchaseOrder}/mark-done', [PurchaseOrderController::class, 'markDone'])->name('purchaseOrders.markDone');
+    Route::post('purchaseOrders/{purchaseOrder}/reopen', [PurchaseOrderController::class, 'reopen'])->name('purchaseOrders.reopen');
     // Purchase Receipt
     Route::resourceDetail('purchaseReceipt', PurchaseReceiptController::class, isSubmmitable: true);
     // / Purchase Group End
@@ -520,6 +522,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::resourceDetail('salesOrder', SalesOrderController::class, isSubmmitable: true);
     Route::post('salesOrders/{salesOrder}/sync-items', [SalesOrderController::class, 'syncItems'])->name('salesOrders.syncItems');
     Route::post('salesOrders/{salesOrder}/mark-done', [SalesOrderController::class, 'markDone'])->name('salesOrders.markDone');
+    Route::post('salesOrders/{salesOrder}/reopen', [SalesOrderController::class, 'reopen'])->name('salesOrders.reopen');
     // Internal Orders
     Route::resourceDetail('internalOrder', InternalOrderController::class, isSubmmitable: true);
     // / Sales Groups End

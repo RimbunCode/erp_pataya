@@ -357,6 +357,12 @@ describe("Show (PurchaseOrders)", () => {
       expect(
         screen.queryByRole("button", { name: /core.form.actions/ }),
       ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "core.reconcile.reopen" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+      ).not.toBeInTheDocument();
     });
 
     it("dropdown Actions muncul dengan 2 opsi tetap (create Purchase Receipt & Purchase Invoice) mengarah ke route + ref", async () => {

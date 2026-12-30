@@ -5,6 +5,7 @@ namespace App\Services\Core;
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
+use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
@@ -85,6 +86,43 @@ final class SourceDocumentGuard {
 
     public static function completedOrderError(string $key = 'status'): ValidationException {
         return ValidationException::withMessages([$key => __('core/errors.source_completed')]);
+    }
+
+    /**
+     * Tandai Selesai ditolak selama masih ada dokumen draft atau menunggu persetujuan atas pesanan itu: sesudah Selesai
+     * dokumen itu tidak bisa disetujui lagi (keputusan pemilik produk 30 Desember 2026). Retur tidak dihitung (tafsiran) karena tetap
+     * boleh sesudah Selesai. Tanpa global scope, supaya dokumen cabang lain ikut menahan.
+     *
+     * @param  'sales'|'purchase'  $side
+     */
+    public static function assertNoOpenDocuments(string $side, string $orderId): void {
+        $lineInvoices = DB::table("{$side}_invoice_items")->whereNull('deleted_at')
+            ->whereIn("{$side}_order_item_id", DB::table("{$side}_order_items")->where("{$side}_order_id", $orderId)->select('id'))
+            ->select("{$side}_invoice_id");
+
+        $queries = [
+            'invoice' => DB::table("{$side}_invoices")->where(fn (Builder $query) => $query
+                ->where("{$side}_order_id", $orderId)->orWhereIn('id', $lineInvoices)),
+            ...($side === 'sales'
+                ? ['delivery' => DB::table('delivery_notes')->where('referenceable_type', SalesOrder::class)->where('referenceable_id', $orderId)]
+                : ['receipt' => DB::table('purchase_receipts')->where('purchase_order_id', $orderId)]),
+        ];
+
+        $documents = [];
+        foreach ($queries as $type => $query) {
+            $rows = $query->whereNull('deleted_at')->whereNull('return_against_id')
+                ->where(fn (Builder $query) => $query
+                    ->whereJsonContains('status', FormStatus::DRAFT->value)
+                    ->orWhereJsonContains('status', FormStatus::NEED_APPROVAL->value))
+                ->orderBy('id')->get(['id', 'code']);
+            foreach ($rows as $row) {
+                $documents[] = __("core/reconcile.document.{$type}") . ' ' . ($row->code ?: $row->id);
+            }
+        }
+
+        if ($documents !== []) {
+            throw ValidationException::withMessages(['status' => __('core/reconcile.open_documents', ['documents' => implode(', ', $documents)])]);
+        }
     }
 
     /**

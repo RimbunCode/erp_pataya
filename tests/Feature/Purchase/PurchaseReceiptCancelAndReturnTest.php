@@ -928,7 +928,11 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     public function mark_done_compares_only_documents_in_effect(): void {
         $this->approveReceipt(10);
         $this->approveInvoice(4);
-        $this->approveInvoice(6, false)->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->save();
+        $pending = $this->approveInvoice(6, false);
+        $pending->forceFill(['status' => [FormStatus::NEED_APPROVAL]])->save();
+        // Dokumen menunggu persetujuan menolak Tandai Selesai lebih dulu (30 Desember 2026).
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()));
+        $pending->forceFill(['status' => [FormStatus::CANCELED]])->save();
         $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
 
         $this->approveInvoice(6);
@@ -963,10 +967,66 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
         $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id], returnAgainst: $receipt);
         $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+
+        app(PurchaseOrderService::class)->reopen($this->po->fresh());
+        $status = $this->po->fresh()->status;
+        $this->assertNotContains(FormStatus::COMPLETED, $status);
+        $this->assertContains(FormStatus::PARTIALLY_RECEIVED, $status);
+        $this->assertContains(FormStatus::PARTIALLY_BILLED, $status);
+        $this->assertDatabaseHas('model_connections', ['model_id' => $this->po->id, 'reference_type' => 'reopen']);
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->reopen($this->po->fresh()));
+        $this->approveReceipt(1);
+    }
+
+    #[Test]
+    public function mark_done_is_rejected_while_goods_outside_the_order_are_not_invoiced(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->approveInvoice(4);
+        $extra = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => true]);
+        $row   = PurchaseReceiptItem::create([
+            'purchase_receipt_id' => $receipt->id,
+            'item_id'             => $extra->id,
+            'item_unit_id'        => $this->itemUnit->id,
+            'quantity'            => 2,
+            'target_warehouse_id' => $this->warehouse->id,
+        ]);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        $row->forceFill(['billed_quantity' => 2])->save();
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
+    }
+
+    #[Test]
+    public function mark_done_counts_replacement_goods_for_the_replaced_order_line(): void {
+        $receipt = $this->approveReceipt(6);
+        $extra   = ItemVariantFactory::new()->create(['item_id' => ItemFactory::new()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => true]);
+        PurchaseReceiptItem::create([
+            'purchase_receipt_id'             => $receipt->id,
+            'item_id'                         => $extra->id,
+            'item_unit_id'                    => $this->itemUnit->id,
+            'quantity'                        => 4,
+            'replaces_purchase_order_item_id' => $this->poItem->id,
+            'replaced_quantity'               => 4,
+            'target_warehouse_id'             => $this->warehouse->id,
+        ]);
+        $this->approveInvoice(6);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        // Faktur 6 belum menagih 4 barang pengganti.
+        $this->assertRejected(fn () => app(PurchaseOrderService::class)->markDone($this->po->fresh()), 'mismatches');
+
+        $this->approveInvoice(4);
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+
+        $this->assertContains(FormStatus::COMPLETED, $this->po->fresh()->status);
     }
 
     #[Test]
     public function mark_done_completes_an_over_received_and_over_billed_order(): void {
+        // Toleransi kosong = 0: tanpa ini penerimaan 12 dari 10 ditolak.
+        PurchaseSetting::current()->update(['over_receipt_tolerance_percent' => 20]);
         $this->approveReceipt(12);
         $this->approveInvoice(12);
         $this->po->forceFill(['status' => [FormStatus::OVER_RECEIVED, FormStatus::OVER_BILLED]])->saveQuietly();

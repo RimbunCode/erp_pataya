@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use Illuminate\Http\JsonResponse;
 use App\Enums\DefaultsDocumentType;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
@@ -27,6 +28,15 @@ class DeliveryNoteController extends Controller {
     public function __construct(Request $request, DeliveryNoteService $service) {
         $this->service = $service;
         parent::__construct($request, DeliveryNote::class);
+    }
+
+    protected function enforcePermission(string $method): ?string {
+        return $method === 'redeliverable' ? 'create' : null;
+    }
+
+    /** Sisa kirim baris aset SO sewa, untuk form yang memilih Sales Order lewat LinkModel. */
+    public function redeliverable(SalesOrder $salesOrder): JsonResponse {
+        return response()->json($this->service->redeliverableQuantities($salesOrder));
     }
 
     /**
@@ -63,13 +73,15 @@ class DeliveryNoteController extends Controller {
                                 return redirect()->route('deliveryNotes.show', $do);
                             }
                             $so->loadRelations();
+                            $redeliverable = $this->service->redeliverableQuantities($so);
+                            $openQuantity  = fn ($item): float => round((float) ($redeliverable[$item->id] ?? $item->undelivered_quantity), 6);
 
                             $mapSalesOrderItem = fn ($item) => [
                                 'id'                 => Utils::generateRandom(5),
                                 'source_warehouse'   => $item->asset_id ? null : $item->sourceWarehouse,
                                 'asset'              => $item->asset,
-                                'quantity'           => round((float) $item->undelivered_quantity, 6),
-                                'required_quantity'  => round((float) $item->undelivered_quantity, 6),
+                                'quantity'           => $openQuantity($item),
+                                'required_quantity'  => $openQuantity($item),
                                 'unit'               => $item->unit,
                                 'referenceable'      => $item,
                                 'referenceable_type' => SalesOrderItem::class,
@@ -88,7 +100,7 @@ class DeliveryNoteController extends Controller {
                                 // Baris SO dengan asset_id ikut prefill (relasi Asset ikut dibawa
                                 // agar source LinkModel menampilkan aset); item non-stok dan baris yang sudah terkirim penuh dilewati.
                                 'items' => $so->items
-                                    ->filter(fn ($item) => ($item->asset_id || $item->item->is_stock_item) && round((float) $item->undelivered_quantity, 6) > 0)
+                                    ->filter(fn ($item) => ($item->asset_id || $item->item->is_stock_item) && $openQuantity($item) > 0)
                                     ->map($mapSalesOrderItem)
                                     ->values(),
                             ];

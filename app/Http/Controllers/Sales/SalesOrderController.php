@@ -33,7 +33,7 @@ class SalesOrderController extends Controller {
 
     protected function enforcePermission(string $method): ?string {
         return match ($method) {
-            'markDone', 'syncItems' => 'write',
+            'markDone', 'syncItems', 'reopen' => 'write',
             default                 => null,
         };
     }
@@ -270,6 +270,12 @@ class SalesOrderController extends Controller {
         $this->service->syncItems($salesOrder);
 
         return redirect()->back()->with('success', true);
+    }
+
+    public function reopen(SalesOrder $salesOrder) {
+        $this->service->reopen($salesOrder);
+
+        return back();
     }
 
     public function markDone(SalesOrder $salesOrder) {

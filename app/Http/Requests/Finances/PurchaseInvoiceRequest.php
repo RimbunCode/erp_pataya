@@ -109,8 +109,9 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     }
 
     public function withValidator(Validator $validator): void {
+        $this->validateDerivedBranch($validator, 'forPurchaseInvoice');
         $validator->after(function (Validator $validator): void {
-            if (filled($this->input('return_against.id'))) {
+            if ($validator->errors()->isNotEmpty() || filled($this->input('return_against.id'))) {
                 return;
             }
             $lineIds  = collect((array) $this->input('items', []))->pluck('purchase_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
@@ -119,7 +120,6 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 $validator->errors()->add('purchase_order.id', __('core/errors.source_completed'));
             }
         });
-        $this->validateDerivedBranch($validator, 'forPurchaseInvoice');
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

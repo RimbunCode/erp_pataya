@@ -29,4 +29,8 @@ return [
     'done_so_description' => 'Validasi bahwa qty terkirim sama dengan qty ditagih untuk semua item, lalu finalisasi Sales Order sebagai selesai.',
     'done_po_description' => 'Validasi bahwa qty diterima sama dengan qty ditagih untuk semua item, lalu finalisasi Purchase Order sebagai selesai.',
     'mismatch'            => 'Qty tidak cocok untuk beberapa item:',
+    'reopen'              => 'Buka Kembali',
+    'reopen_not_completed' => 'Hanya pesanan berstatus Selesai yang dapat dibuka kembali.',
+    'open_documents'      => 'Masih ada dokumen draft atau menunggu persetujuan: :documents',
+    'document'            => ['receipt' => 'Penerimaan', 'delivery' => 'Pengiriman', 'invoice' => 'Faktur'],
 ];

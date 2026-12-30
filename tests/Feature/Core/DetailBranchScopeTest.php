@@ -186,6 +186,7 @@ class DetailBranchScopeTest extends TestCase {
             ['delete', 'salesOrders.destroy'],
             ['post', 'salesOrders.addComment'],
             ['post', 'salesOrders.markDone'],
+            ['post', 'salesOrders.reopen'],
         ] as [$verb, $route]) {
             $this->httpAs()->{$verb . 'Json'}(route($route, $other))->assertNotFound();
         }

@@ -134,10 +134,8 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'reference_id'   => $deliveryNote->id,
         ]);
 
-        // Faktur yang menunggu persetujuan atau batal tidak membuat jumlahnya cocok.
-        foreach ([FormStatus::NEED_APPROVAL, FormStatus::CANCELED] as $status) {
-            $this->connectInvoice($salesOrder, $soItem, $status);
-        }
+        // Faktur batal tidak membuat jumlahnya cocok.
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::CANCELED);
 
         // Tidak ada faktur yang berlaku -> billedQty = 0,
         // deliveredQty = 5 -> mismatch.
@@ -178,7 +176,6 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         $salesOrder = SalesOrder::create(['code' => 'SO-MD-TEST-2', 'date' => now()]);
         $soItem     = $salesOrder->items()->create(['item_id' => ItemVariantFactory::new()->create()->id, 'quantity' => 5, 'price' => 0]);
         $this->connectInvoice($salesOrder, $soItem, FormStatus::UNPAID);
-        $this->connectInvoice($salesOrder, $soItem, FormStatus::NEED_APPROVAL);
         $this->connectInvoice($salesOrder, $soItem, FormStatus::CANCELED);
         $permission   = Permission::create(['module' => 'inventory', 'name' => 'delivery_note_mark_done_ok', 'model' => DeliveryNote::class]);
         $deliveryNote = DeliveryNote::create(['code' => 'DN-MD-TEST-2', 'delivery_date' => now(), 'reference_to_id' => $permission->id, 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
@@ -191,6 +188,19 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         app(SalesOrderService::class)->markDone($salesOrder->fresh());
 
         $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
+
+        app(SalesOrderService::class)->reopen($salesOrder->fresh());
+        $status = $salesOrder->fresh()->status;
+        $this->assertNotContains(FormStatus::COMPLETED, $status);
+
+        // Dokumen menunggu persetujuan menolak Tandai Selesai dan disebut dalam pesan.
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::NEED_APPROVAL);
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString(__('core/reconcile.document.invoice'), $e->errors()['status'][0]);
+        }
     }
 
     public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {

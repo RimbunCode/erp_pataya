@@ -610,6 +610,27 @@ describe("Show (SalesOrders)", () => {
       ).toBeInTheDocument();
     });
 
+    it("status completed: hanya 'Buka Kembali', tanpa Mark Done dan Actions walau ada periode sewa", () => {
+      render(
+        <Show
+          salesOrder={baseSalesOrder({ status: "completed" })}
+          defaultData={{}}
+          flash={{}}
+          hasUnbilledRentalPeriod
+        />,
+      );
+
+      expect(
+        screen.getByRole("button", { name: "core.reconcile.reopen" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+    });
+
     it("status 'to_deliver': dropdown Actions muncul dengan opsi 'Buat Delivery Note' mengarah ke route deliveryNotes.create + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const salesOrder = baseSalesOrder({ id: 55, status: "to_deliver" });

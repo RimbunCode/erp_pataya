@@ -54,8 +54,12 @@ vi.mock("@inertiajs/react", () => ({
 }));
 
 const axiosPost = vi.fn();
+const axiosGet = vi.fn();
 vi.mock("axios", () => ({
-  default: { post: (...args) => axiosPost(...args) },
+  default: {
+    post: (...args) => axiosPost(...args),
+    get: (...args) => axiosGet(...args),
+  },
 }));
 
 // Izin `manage_off_source_items` (baris di luar dokumen sumber): default diizinkan,
@@ -1152,6 +1156,33 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
 
         await waitFor(() => expect(stateRef.data.items).toHaveLength(1));
         expect(stateRef.data.items[0].referenceable_id).toBe(101);
+      });
+
+      it.each([
+        ["sudah diretur: dimuat dengan sisa dari server", 1, [3, 1]],
+        ["masih di luar: tidak dimuat", 0, [3]],
+      ])("aset SO sewa %s", async (_, remaining, quantities) => {
+        const user = userEvent.setup({ delay: null });
+        const payload = { ...referenceablePayload(), is_rent: true };
+        payload.items[1].undelivered_quantity = -1;
+        globalThis.__linkModelPayload = payload;
+        axiosGet.mockResolvedValue({ data: { 101: remaining } });
+        window.route = (name, params) => `${name}/${params}`;
+        const { stateRef } = renderForm({
+          data: {
+            delivery_date: new Date("2026-01-01"),
+            reference_to: { model: SALES_ORDER, name: "x" },
+            items: [],
+          },
+        });
+
+        await clickReferenceable(user);
+
+        await waitFor(() =>
+          expect(stateRef.data.items.map((row) => row.quantity)).toEqual(
+            quantities,
+          ),
+        );
       });
 
       it("baris SO biasa dan ber-asset_id masuk satu items", async () => {

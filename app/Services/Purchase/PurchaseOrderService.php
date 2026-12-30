@@ -36,6 +36,7 @@ use App\Services\Finances\Tax\OrderTaxApplier;
 use App\Services\Inventory\OrderStockHold;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -731,6 +732,8 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
             $purchaseOrder->items()->lockForUpdate()->get();
 
+            SourceDocumentGuard::assertNoOpenDocuments('purchase', (string) $purchaseOrder->id);
+
             $receiptIds = ModelConnection::where('model_type', PurchaseOrder::class)
                 ->where('model_id', $purchaseOrder->id)
                 ->where('reference_type', PurchaseReceipt::class)
@@ -747,6 +750,10 @@ class PurchaseOrderService implements SubmitableService {
                 $receivedQty = EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
                     ->where('purchase_order_item_id', $poItem->id), 'purchaseReceipt')
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
+                // Barang pengganti memenuhi baris PO yang digantikan (porsi `replaced_quantity`, satuan baris PO, dikurangi retur).
+                $receivedQty += EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
+                    ->where('replaces_purchase_order_item_id', $poItem->id), 'purchaseReceipt')
+                    ->sum(fn ($row) => (float) $row->replaced_quantity * (float) $row->quantity / (float) $row->getRawOriginal('quantity'));
 
                 $billedQty = EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
                     ->where('purchase_order_item_id', $poItem->id), 'purchaseInvoice')
@@ -757,6 +764,21 @@ class PurchaseOrderService implements SubmitableService {
                         'item_name'    => $poItem->item_name,
                         'received_qty' => $receivedQty,
                         'billed_qty'   => $billedQty,
+                    ];
+                }
+            }
+
+            // Barang di luar PO yang berdiri sendiri ditagih lewat baris penerimaannya; yang belum difaktur ikut menahan
+            // (keputusan pemilik produk 30 Desember 2026).
+            $standalone = EffectiveLines::of(PurchaseReceiptItem::with('item')->whereIn('purchase_receipt_id', $receiptIds)
+                ->whereNull('purchase_order_item_id')
+                ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt');
+            foreach ($standalone as $row) {
+                if ((float) $row->quantity - (float) $row->billed_quantity >= 0.0001) {
+                    $mismatches[] = [
+                        'item_name'    => "{$row->item->code} - {$row->item->item_name}",
+                        'received_qty' => (float) $row->quantity,
+                        'billed_qty'   => (float) $row->billed_quantity,
                     ];
                 }
             }
@@ -796,6 +818,33 @@ class PurchaseOrderService implements SubmitableService {
             ]);
 
             return ['success' => true, 'sync_log' => $syncLog];
+        });
+    }
+
+    /**
+     * Membuka kembali PO "Selesai" (pola Re-open ERPNext): status dihitung ulang dari qty diterima dan ditagih baris PO.
+     * Pajak, gudang, total, dan termin hasil sinkron saat Tandai Selesai mengikuti dokumen yang berlaku dan tidak
+     * dikembalikan (pilihan implementasi: nilai lama tidak disimpan utuh).
+     */
+    public function reopen(PurchaseOrder $purchaseOrder): void {
+        DB::transaction(function () use ($purchaseOrder): void {
+            $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
+            if (! \in_array(FormStatus::COMPLETED, (array) $purchaseOrder->status, true)) {
+                throw ValidationException::withMessages(['status' => __('core/reconcile.reopen_not_completed')]);
+            }
+
+            $purchaseOrder->update([
+                'status' => Utils::replaceStatus($purchaseOrder->status, FormStatus::COMPLETED, [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]),
+            ]);
+            $this->updatePurchaseOrderStatus($purchaseOrder);
+
+            ModelConnection::create([
+                'model_type'     => PurchaseOrder::class,
+                'model_id'       => $purchaseOrder->id,
+                'reference_type' => 'reopen',
+                'reference_id'   => (string) Str::ulid(),
+                'data'           => ['type' => 'reopen', 'timestamp' => now()->toISOString()],
+            ]);
         });
     }
 

@@ -219,6 +219,15 @@ export default function Show({
     );
   };
 
+  const handleReopen = () => {
+    setLoading(true);
+    router.post(
+      route("salesOrders.reopen", salesOrder.id),
+      {},
+      { onFinish: () => setLoading(false) },
+    );
+  };
+
   const handleMarkDone = () => {
     setLoading(true);
     setMismatchErrors([]);
@@ -284,14 +293,26 @@ export default function Show({
                     {t("core.reconcile.sync_items")}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => setMarkDoneDialogOpen(true)}
-                >
-                  {t("core.reconcile.mark_done")}
-                </Button>
+                {inArray(salesOrder?.status, "completed") ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loading}
+                    onClick={handleReopen}
+                  >
+                    {t("core.reconcile.reopen")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => setMarkDoneDialogOpen(true)}
+                  >
+                    {t("core.reconcile.mark_done")}
+                  </Button>
+                )}
 
                 {((isValidStatus(salesOrder?.status) &&
                   inArray(salesOrder?.status, [
@@ -303,7 +324,7 @@ export default function Show({
                     "over_delivered",
                     "over_billed",
                   ])) ||
-                  // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"/"completed".
+                  // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"; SO "completed" (ditutup manual) tidak.
                   (hasUnbilledRentalPeriod &&
                     !inArray(salesOrder?.status, [
                       "draft",
@@ -312,6 +333,7 @@ export default function Show({
                       "rejected",
                       "deleted",
                       "closed",
+                      "completed",
                     ]))) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

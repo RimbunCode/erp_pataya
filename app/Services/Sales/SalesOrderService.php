@@ -552,6 +552,8 @@ class SalesOrderService implements SubmitableService {
             $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
             $items      = $salesOrder->items()->with('item')->lockForUpdate()->get();
 
+            SourceDocumentGuard::assertNoOpenDocuments('sales', (string) $salesOrder->id);
+
             $deliveryIds = ModelConnection::where('model_type', SalesOrder::class)
                 ->where('model_id', $salesOrder->id)
                 ->where('reference_type', DeliveryNote::class)
@@ -625,6 +627,33 @@ class SalesOrderService implements SubmitableService {
             ]);
 
             return ['success' => true, 'sync_log' => $syncLog];
+        });
+    }
+
+    /**
+     * Membuka kembali SO "Selesai" (pola Re-open ERPNext): status dihitung ulang dari qty dikirim dan ditagih baris SO.
+     * Pajak, gudang, total, dan termin hasil sinkron saat Tandai Selesai mengikuti dokumen yang berlaku dan tidak
+     * dikembalikan (pilihan implementasi: nilai lama tidak disimpan utuh).
+     */
+    public function reopen(SalesOrder $salesOrder): void {
+        DB::transaction(function () use ($salesOrder): void {
+            $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
+            if (! \in_array(FormStatus::COMPLETED, (array) $salesOrder->status, true)) {
+                throw ValidationException::withMessages(['status' => __('core/reconcile.reopen_not_completed')]);
+            }
+
+            $salesOrder->update([
+                'status' => Utils::replaceStatus($salesOrder->status, FormStatus::COMPLETED, [FormStatus::TO_DELIVER, FormStatus::TO_BILL]),
+            ]);
+            $this->updateSalesOrderStatus($salesOrder);
+
+            ModelConnection::create([
+                'model_type'     => SalesOrder::class,
+                'model_id'       => $salesOrder->id,
+                'reference_type' => 'reopen',
+                'reference_id'   => (string) Str::ulid(),
+                'data'           => ['type' => 'reopen', 'timestamp' => now()->toISOString()],
+            ]);
         });
     }
 
