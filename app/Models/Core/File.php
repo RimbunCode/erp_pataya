@@ -189,14 +189,14 @@ class File extends Model {
             foreach ($validatedData['files'] as $key => $file) {
                 $extension = $file->getClientOriginalExtension();
                 $file      = File::create([
-                    'name'      => \strlen(trim($validatedData['name'][$key])) > 0 ? $validatedData['name'][$key] : str_replace(".$extension", '', $file->getClientOriginalName()),
-                    'path'      => $file->store('files'),
-                    'is_public' => $validatedData['isPublic'][$key] == 'true',
-                    'extension' => $extension,
-                    'mime_type' => $file->getMimeType(),
+                    'name'          => \strlen(trim($validatedData['name'][$key])) > 0 ? $validatedData['name'][$key] : str_replace(".$extension", '', $file->getClientOriginalName()),
+                    'path'          => $file->store('files'),
+                    'is_public'     => $validatedData['isPublic'][$key] == 'true',
+                    'extension'     => $extension,
+                    'mime_type'     => $file->getMimeType(),
                     'user_id'       => $request->user()->id,
                     'created_by_id' => $request->user()->id,
-                    'parent_id' => $parentId,
+                    'parent_id'     => $parentId,
                     ...$defaultValue,
                 ]);
                 $onUploadedFile($file);

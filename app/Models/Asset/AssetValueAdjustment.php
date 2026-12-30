@@ -19,11 +19,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class AssetValueAdjustment extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
 
-    public static string $service    = AssetValueAdjustmentService::class;
-    public string $formComponent = 'Asset/ValueAdjustments/Form';
-    public string $translateKey  = 'asset.valueAdjustment';
-    protected $guarded           = ['id'];
-    protected $casts             = [
+    public static string $service = AssetValueAdjustmentService::class;
+    public string $formComponent  = 'Asset/ValueAdjustments/Form';
+    public string $translateKey   = 'asset.valueAdjustment';
+    protected $guarded            = ['id'];
+    protected $casts              = [
         'date'                => 'date',
         'current_asset_value' => 'decimal:2',
         'new_asset_value'     => 'decimal:2',

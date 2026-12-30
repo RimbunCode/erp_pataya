@@ -2,12 +2,12 @@
 
 namespace App\Notifications;
 
-use Symfony\Component\Mime\Email;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Mime\Email;
 
 class EmailTemplateSendNotification extends Notification implements ShouldQueue {
     use Queueable;

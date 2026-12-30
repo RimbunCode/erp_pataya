@@ -3,13 +3,13 @@
 namespace App\Jobs\Core;
 
 use App\Models\Core\EmailTemplate;
-use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
 use App\Models\User\User;
 use App\Notifications\AnonymousEmailNotifiable;
 use App\Notifications\EmailTemplateSendNotification;
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
@@ -37,8 +37,7 @@ class SendEmailWithPdfJob implements ShouldQueue {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     // Pemicu dan cabang aktifnya, untuk izin gambar privat di PDF. Bukan promoted: aman bagi payload lama.
-    public ?string $userId = null;
-
+    public ?string $userId   = null;
     public ?string $branchId = null;
 
     public function __construct(

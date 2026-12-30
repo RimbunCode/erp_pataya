@@ -128,7 +128,7 @@ class FilterColumnResolver {
             ];
 
             $owner = $this->relatedClassFor($column, $itemValue);
-            $cols = $this->childColumns($column, $itemValue);
+            $cols  = $this->childColumns($column, $itemValue);
             if ($cols === null) {
                 return null;
             }

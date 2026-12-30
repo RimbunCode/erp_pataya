@@ -5,8 +5,8 @@ namespace Tests\Unit\Services\Core\PrintTemplate;
 use App\Http\Requests\CRM\QuotationSectionContent;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\PrintTemplate\InlineStyleFilter;
-use PHPUnit\Framework\Attributes\DataProvider;
 use App\Services\Core\PrintTemplate\SanitizationResult;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class HTMLSanitizerServiceTest extends TestCase {

@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\Auth;
 class ApprovalDecided {
     use Dispatchable, SerializesModels;
 
-    public ?string $actorId = null;
-
+    public ?string $actorId  = null;
     public ?string $branchId = null;
 
     public function __construct(

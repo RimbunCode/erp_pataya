@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Core;
 
-use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\EmailTemplateRequest;
 use App\Jobs\SendEmailNotificationJob;
@@ -11,6 +10,7 @@ use App\Models\User\Permission;
 use App\Notifications\EmailTemplateTestNotification;
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

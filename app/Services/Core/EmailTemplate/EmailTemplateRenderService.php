@@ -2,12 +2,12 @@
 
 namespace App\Services\Core\EmailTemplate;
 
-use App\Services\Asset\MovedAssetNames;
-use App\Utils;
 use App\Models\Core\EmailTemplate;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
+use App\Utils;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
 

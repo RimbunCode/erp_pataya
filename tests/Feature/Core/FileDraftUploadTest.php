@@ -91,11 +91,11 @@ class FileDraftUploadTest extends TestCase {
         $this->app->instance('request', $request);
 
         $file = File::create([
-            'name'      => 'standalone',
-            'path'      => 'files/s.pdf',
-            'extension' => 'pdf',
-            'mime_type' => 'application/pdf',
-            'is_draft'  => true,
+            'name'          => 'standalone',
+            'path'          => 'files/s.pdf',
+            'extension'     => 'pdf',
+            'mime_type'     => 'application/pdf',
+            'is_draft'      => true,
             'created_by_id' => $user->id,
         ]);
 
@@ -108,11 +108,11 @@ class FileDraftUploadTest extends TestCase {
         $user = User::factory()->create();
         $this->actingAs($user);
         $draft = File::create([
-            'name'      => 'doc',
-            'path'      => 'files/doc.pdf',
-            'extension' => 'pdf',
-            'mime_type' => 'application/pdf',
-            'is_draft'  => true,
+            'name'          => 'doc',
+            'path'          => 'files/doc.pdf',
+            'extension'     => 'pdf',
+            'mime_type'     => 'application/pdf',
+            'is_draft'      => true,
             'created_by_id' => $user->id,
         ]);
         $unit = Unit::create(['code' => 'BX', 'name' => 'Box', 'group' => 'Others']);

@@ -116,8 +116,7 @@ class PrintTemplateRenderServiceHelpersTest extends TestCase {
         $document = new class extends Model
         {
             protected $guarded = [];
-
-            protected $casts = ['status' => FormStatus::class];
+            protected $casts   = ['status' => FormStatus::class];
         };
         $document->id     = 1;
         $document->status = FormStatus::cases()[0];

@@ -560,7 +560,7 @@ class MultiTaxOrderTest extends TestCase {
         $ppn = $this->ppn();
         $pph = $this->pph();
 
-        $order    = app(PurchaseOrderService::class)->create($this->purchasePayload([$ppn, $pph]))->fresh(['items.taxLines']);
+        $order = app(PurchaseOrderService::class)->create($this->purchasePayload([$ppn, $pph]))->fresh(['items.taxLines']);
         $order->fresh()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
         $revision = $order->fresh()->amend();
 

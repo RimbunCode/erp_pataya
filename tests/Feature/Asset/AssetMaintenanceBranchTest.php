@@ -104,8 +104,8 @@ class AssetMaintenanceBranchTest extends TestCase {
         }
         $this->assertNotSoftDeleted($task);
 
-        $main  = User::factory()->create();
-        $head  = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
+        $main = User::factory()->create();
+        $head = Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true]);
         $main->branches()->attach([$head->id, $this->own->id]);
         BranchScopeCache::forget();
         $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), [], $main)->assertRedirect();
@@ -129,8 +129,8 @@ class AssetMaintenanceBranchTest extends TestCase {
         $this->assertSame($other->id, $otherT->assetMaintenance->id);
         $this->assertNotNull($mine->asset);
 
-        $log = fn (AssetMaintenanceTask $task) => Log::create(['user_id' => $this->user->id, 'loggable_type' => AssetMaintenanceTask::class, 'loggable_id' => $task->id, 'action' => 'created', 'activity' => ['en' => 'Dibuat']]);
-        $ids = [$log($mineT)->id, $log($otherT)->id];
+        $log   = fn (AssetMaintenanceTask $task) => Log::create(['user_id' => $this->user->id, 'loggable_type' => AssetMaintenanceTask::class, 'loggable_id' => $task->id, 'action' => 'created', 'activity' => ['en' => 'Dibuat']]);
+        $ids   = [$log($mineT)->id, $log($otherT)->id];
         $query = Log::query()->whereIn('id', $ids);
         $scope->constrainMorphed($query, 'loggable_type', 'loggable_id');
         $this->assertSame([$ids[0]], $query->pluck('id')->all());

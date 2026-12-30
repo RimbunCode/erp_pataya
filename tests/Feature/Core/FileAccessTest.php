@@ -2,37 +2,36 @@
 
 namespace Tests\Feature\Core;
 
+use App\Enums\DeskType;
 use App\Events\Core\ApprovalDecided;
 use App\Jobs\Core\AttachGeneratedPdfJob;
 use App\Jobs\Core\SendEmailWithPdfJob;
-use App\Notifications\EmailTemplateSendNotification;
-use App\Notifications\EmailTemplateTestNotification;
 use App\Models\Core\ApprovalInstance;
-use App\Enums\DeskType;
-use App\Models\CRM\Quotation;
-use App\Models\CRM\QuotationSection;
-use App\Models\CRM\QuotationSectionTemplate;
+use App\Models\Core\Branch;
 use App\Models\Core\Chart;
-use App\Models\Core\NumberCard;
 use App\Models\Core\Command;
 use App\Models\Core\Dashboard;
 use App\Models\Core\Desk;
 use App\Models\Core\EmailTemplate;
-use App\Models\Core\Log;
-use App\Models\Helpdesk\TicketResponse;
-use Illuminate\Support\Facades\URL;
-use App\Models\Core\Branch;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
+use App\Models\Core\Log;
+use App\Models\Core\NumberCard;
 use App\Models\Core\PrintTemplate;
 use App\Models\Core\Todo;
-use App\Models\Inventory\Item;
+use App\Models\CRM\Quotation;
+use App\Models\CRM\QuotationSection;
+use App\Models\CRM\QuotationSectionTemplate;
 use App\Models\Helpdesk\Ticket;
+use App\Models\Helpdesk\TicketResponse;
+use App\Models\Inventory\Item;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\RolePermission;
 use App\Models\User\User;
+use App\Notifications\EmailTemplateSendNotification;
+use App\Notifications\EmailTemplateTestNotification;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\BufferedAttachmentService;
 use App\Services\Core\CommandBranchScope;
@@ -41,17 +40,19 @@ use App\Services\Core\EditorImages;
 use App\Services\Core\FileAccess;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
-use App\Services\Core\PrintTemplate\OwnImageInliner;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
@@ -516,7 +517,7 @@ class FileAccessTest extends TestCase {
     public function test_upload_records_the_uploader(): void {
         $user = $this->user(read: null);
         $this->actingAs($user);
-        $request = Request::create('/', 'POST', ['name' => ['a'], 'isPublic' => ['false']], files: ['files' => [\Illuminate\Http\UploadedFile::fake()->image('a.png')]]);
+        $request = Request::create('/', 'POST', ['name' => ['a'], 'isPublic' => ['false']], files: ['files' => [UploadedFile::fake()->image('a.png')]]);
         $request->setUserResolver(fn () => $user);
 
         File::uploadFile($request, 'drafts', function (): void {}, useFolder: false);
@@ -586,7 +587,7 @@ class FileAccessTest extends TestCase {
     }
 
     public function test_repeated_image_is_one_part_and_a_file_gone_by_send_time_is_skipped(): void {
-        $image = $this->file($this->uploader, public: true);
+        $image           = $this->file($this->uploader, public: true);
         [$html, $embeds] = $this->inliner($this->uploader, $this->branchA->id)->embedInMail($this->img($image, $image));
         $this->assertCount(1, $embeds);
         $this->assertSame(2, substr_count($html, 'cid:img-' . $image->id));
@@ -644,9 +645,9 @@ class FileAccessTest extends TestCase {
     }
 
     public function test_backfill_attaches_saved_images_once(): void {
-        $owner = $this->uploader;
+        $owner                                                    = $this->uploader;
         [$print, $mail, $comment, $todoImage, $widget, $response] = array_map(fn () => $this->file($owner), range(1, 6));
-        [$signature, $generated, $elsewhere, $removed, $text] = array_map(fn () => $this->file($owner), range(1, 5));
+        [$signature, $generated, $elsewhere, $removed, $text]     = array_map(fn ()     => $this->file($owner), range(1, 5));
         $owner->forceFill(['signature_file_id' => $signature->id])->save();
         $text->forceFill(['mime_type' => 'application/pdf'])->saveQuietly();
         $order = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
@@ -655,7 +656,7 @@ class FileAccessTest extends TestCase {
         Fileable::query()->where('file_id', $generated->id)->delete();
 
         $template = PrintTemplate::forceCreate(['name' => 'T', 'model' => SalesOrder::class, 'permission_id' => Permission::where('model', SalesOrder::class)->value('id'),
-            'html' => $this->img($print, $signature, $generated, $elsewhere, $removed, $text)]);
+            'html'                                     => $this->img($print, $signature, $generated, $elsewhere, $removed, $text)]);
         Fileable::create(['fileable_type' => PrintTemplate::class, 'fileable_id' => $template->id, 'file_id' => $removed->id]);
         Fileable::query()->where('file_id', $removed->id)->delete();
         $email = EmailTemplate::create(['name' => 'E', 'subject' => 'S', 'body_html' => $this->img($mail)]);
@@ -665,7 +666,7 @@ class FileAccessTest extends TestCase {
         $dashboard->widgets()->create(['type' => 'text', 'order' => 0, 'width' => 'full', 'config' => ['html' => $this->img($widget)]]);
         $ticket = Ticket::factory()->create();
         TicketResponse::create(['ticket_id' => $ticket->id, 'type' => 'comment', 'subject' => 's', 'status' => 'open', 'user_id' => $owner->id, 'content' => 'x',
-            'content_json' => ['content' => [['attrs' => ['src' => "/files/{$response->id}/preview"]]]]]);
+            'content_json'                  => ['content' => [['attrs' => ['src' => "/files/{$response->id}/preview"]]]]]);
 
         $migration = require database_path('migrations/2026_12_29_000000_attach_embedded_editor_images.php');
         $migration->up();

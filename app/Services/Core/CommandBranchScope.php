@@ -4,26 +4,25 @@ namespace App\Services\Core;
 
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
-use App\Models\Core\File;
-use App\Models\Core\Log;
-use App\Models\User\User;
-use App\Services\Core\FileAccess;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Command;
 use App\Models\Core\CommandRecent;
+use App\Models\Core\File;
 use App\Models\Core\GlPostingStatus;
+use App\Models\Core\Log;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
+use App\Models\User\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Pembatasan cabang untuk pencarian command dan daftar "terakhir dibuka" (lanjutan SEC-10, 13 Desember 2026).

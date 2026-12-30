@@ -16,12 +16,16 @@ use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetMovement;
 use App\Models\Asset\AssetMovementItem;
 use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\Branch;
+use App\Models\Inventory\Item;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Asset\AssetValueAdjustmentService;
+use App\Services\Core\BranchScopeCache;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,14 +34,10 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use App\Models\Inventory\Item;
-use App\Services\Asset\AssetValueAdjustmentService;
-use App\Services\Core\BranchScopeCache;
-use Illuminate\Validation\ValidationException;
 use Tests\Support\AffiliatesWithMainBranch;
-use App\Models\Asset\AssetServiceConsumedItem;
 use Tests\TestCase;
 
 /** Keputusan persetujuan manual harus mengeksekusi dokumen aset (approve) atau mengembalikannya ke draft (reject). */
@@ -123,7 +123,7 @@ class AssetApprovalDecisionTest extends TestCase {
     public function value_adjustment(string $decision): void {
         $asset   = Asset::factory()->create(['gross_purchase_amount' => 5000]);
         $account = fn (string $root, string $type): string => tap((string) Str::ulid(), fn (string $id) => DB::table('accounts')->insert([
-            'id' => $id, 'account_name' => $type, 'account_number' => $type, 'root_type' => $root, 'account_type' => $type,
+            'id'          => $id, 'account_name' => $type, 'account_number' => $type, 'root_type' => $root, 'account_type' => $type,
             'report_type' => 'balance_sheet', 'created_at' => now(), 'updated_at' => now(),
         ]));
         AssetCategoryAccount::factory()->create([
@@ -162,18 +162,18 @@ class AssetApprovalDecisionTest extends TestCase {
             $this->assertSame(__('core/errors.submit_not_draft'), $e->validator->errors()->first());
         }
 
-        $code    = $document->fresh()->code;
-        $rows    = $type === 'movement' ? $document->items()->count() : 0;
+        $code     = $document->fresh()->code;
+        $rows     = $type === 'movement' ? $document->items()->count() : 0;
         $consumed = $type === 'repair' ? AssetServiceConsumedItem::factory()->create(['asset_service_id' => $document->id]) : null;
 
         // Lewat route amend sungguhan.
         $class = $document::class;
         $flags = [['model' => $class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true, 'write' => true, 'create' => true, 'amend' => true]]];
-        $route = \Illuminate\Support\Str::camel(class_basename($class));
+        $route = Str::camel(class_basename($class));
         $this->actingAs($this->approver)
             ->withSession(['currentBranch' => session('currentBranch'), 'permissions' => [$class => [0 => $flags]]])
             ->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, LanguageMiddleware::class])
-            ->put(route(\Illuminate\Support\Str::plural($route) . '.amend', $document->id))
+            ->put(route(Str::plural($route) . '.amend', $document->id))
             ->assertRedirect();
         $revised = $class::withoutGlobalScope('branch')->where('amended_from_id', $document->id)->firstOrFail();
         if ($consumed) {
@@ -286,8 +286,8 @@ class AssetApprovalDecisionTest extends TestCase {
 
     #[Test]
     public function a_user_outside_the_document_branch_gets_404_and_a_main_branch_user_can_decide(): void {
-        $main = $this->approver->branches()->firstOrFail();
-        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $main       = $this->approver->branches()->firstOrFail();
+        $other      = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
         [$movement] = $this->draftMovement();
         $movement->forceFill(['branch_id' => $other->id])->saveQuietly();
         $this->scheme($movement);

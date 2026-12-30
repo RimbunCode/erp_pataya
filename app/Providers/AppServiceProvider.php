@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Services\Core\EditorImages;
-use Illuminate\Support\Facades\Event;
 use App\Enums\PostingDocumentType;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Finances\PaymentEntry;
@@ -14,6 +12,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Services\Asset\Accounting\AssetBranchSource;
 use App\Services\Asset\Accounting\AssetValueAdjustmentPanelSource;
+use App\Services\Core\EditorImages;
 use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Core\LabelledValidator;
 use App\Services\Core\Setting\SettingsService;
@@ -39,6 +38,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Vite;

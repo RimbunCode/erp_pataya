@@ -94,7 +94,7 @@ class QuotationPrintTemplateTest extends QuotationTestCase {
         $this->seedTemplates();
         $quotation = $this->quotationOfType('spare_part', [
             'items' => [[
-                'id' => 'a', 'item' => ['id' => $this->variant->id], 'tax' => ['id' => $this->taxIdForPayload()],
+                'id'        => 'a', 'item' => ['id' => $this->variant->id], 'tax' => ['id' => $this->taxIdForPayload()],
                 'item_unit' => ['id' => $this->makeItemUnit()->id], 'quantity' => 2, 'price' => 1000,
             ]],
         ]);

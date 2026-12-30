@@ -3,9 +3,6 @@
 namespace Tests\Feature\Helpdesk;
 
 use App\Models\Core\File as FileModel;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Http\UploadedFile;
-use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
@@ -14,10 +11,13 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Helpdesk\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -386,12 +386,12 @@ class TicketTest extends TestCase {
     public function test_update_ticket_attaches_uploaded_file_via_files_id(): void {
         $ticket = Ticket::factory()->create();
         $file   = FileModel::create([
-            'name'      => 'doc',
-            'path'      => 'files/doc.pdf',
-            'extension' => 'pdf',
-            'mime_type' => 'application/pdf',
-            'is_public' => false,
-            'is_draft'  => true,
+            'name'          => 'doc',
+            'path'          => 'files/doc.pdf',
+            'extension'     => 'pdf',
+            'mime_type'     => 'application/pdf',
+            'is_public'     => false,
+            'is_draft'      => true,
             'created_by_id' => $this->user->id,
         ]);
 

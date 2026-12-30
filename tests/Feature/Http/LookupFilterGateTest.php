@@ -69,10 +69,10 @@ class LookupFilterGateTest extends TestCase {
     /** @return array<string, array{0: array<string, mixed>}> */
     public static function hiddenStockFilters(): array {
         return [
-            'nilai persediaan'  => [['valuation_rate' => ['>' => 7000]]],
-            'antrean stok'      => [['stock_queue' => ['like' => '7149']]],
-            'jumlah'            => [['actual_quantity' => 1]],
-            'di dalam or'       => [['or' => ['id' => 'x', 'valuation_rate' => ['>' => 7000]]]],
+            'nilai persediaan' => [['valuation_rate' => ['>' => 7000]]],
+            'antrean stok'     => [['stock_queue' => ['like' => '7149']]],
+            'jumlah'           => [['actual_quantity' => 1]],
+            'di dalam or'      => [['or' => ['id' => 'x', 'valuation_rate' => ['>' => 7000]]]],
         ];
     }
 

@@ -47,11 +47,11 @@ class Asset extends Model {
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 
-    public static string $service    = AssetService::class;
-    public string $formComponent = 'Asset/Assets/Form';
-    public string $translateKey  = 'asset.asset';
-    protected $guarded           = ['id'];
-    protected $casts             = [
+    public static string $service = AssetService::class;
+    public string $formComponent  = 'Asset/Assets/Form';
+    public string $translateKey   = 'asset.asset';
+    protected $guarded            = ['id'];
+    protected $casts              = [
         'asset_type'              => AssetType::class,
         'ownership_type'          => AssetOwnershipType::class,
         'calculate_depreciation'  => 'boolean',

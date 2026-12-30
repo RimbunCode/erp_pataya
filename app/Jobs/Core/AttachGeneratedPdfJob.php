@@ -28,8 +28,7 @@ class AttachGeneratedPdfJob implements ShouldQueue {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     // Bukan promoted: payload yang sudah antre sebelum properti ini ada tetap bisa dibaca.
-    public ?string $userId = null;
-
+    public ?string $userId   = null;
     public ?string $branchId = null;
 
     public function __construct(

@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\ApprovalSchemeRequest;
-use App\Models\User\Permission;
 use App\Models\Core\ApprovalScheme;
+use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Http\Request;

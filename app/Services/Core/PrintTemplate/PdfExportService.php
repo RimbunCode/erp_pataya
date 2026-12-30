@@ -2,11 +2,11 @@
 
 namespace App\Services\Core\PrintTemplate;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Models\Core\PrintTemplate;
+use App\Models\User\User;
 use Dompdf\Dompdf;
 use Dompdf\Options;
-use App\Models\User\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessFailedException;

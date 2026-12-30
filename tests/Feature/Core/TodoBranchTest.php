@@ -149,8 +149,8 @@ class TodoBranchTest extends TestCase {
     }
 
     public function test_generic_lookup_only_returns_todos_of_documents_in_the_active_branch(): void {
-        $own   = $this->todoOn($this->branchA);
-        $other = $this->todoOn($this->branchB);
+        $own    = $this->todoOn($this->branchA);
+        $other  = $this->todoOn($this->branchB);
         $select = [Todo::class => [0 => [['model' => Todo::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]]];
         $free   = Todo::factory()->create(['allocated_to_id' => $this->limited->id, 'allocated_to_type' => 'user']);
 
@@ -166,9 +166,9 @@ class TodoBranchTest extends TestCase {
     }
 
     public function test_generic_lookup_without_select_permission_only_returns_the_users_own_tasks(): void {
-        $mine    = $this->todoOn($this->branchA);
-        $theirs  = Todo::factory()->create(['allocated_to_id' => User::factory()->create()->id, 'allocated_to_type' => 'user']);
-        $lookup  = fn (string $route, array $permissions, array $body = []) => (string) $this->asLimited()->withSession(['permissions' => $permissions])
+        $mine   = $this->todoOn($this->branchA);
+        $theirs = Todo::factory()->create(['allocated_to_id' => User::factory()->create()->id, 'allocated_to_type' => 'user']);
+        $lookup = fn (string $route, array $permissions, array $body = []) => (string) $this->asLimited()->withSession(['permissions' => $permissions])
             ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route($route), ['model' => Todo::class, ...$body])->getContent();
         $select = [Todo::class => [0 => [['model' => Todo::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]]];
 

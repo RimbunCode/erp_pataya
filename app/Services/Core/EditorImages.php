@@ -2,11 +2,6 @@
 
 namespace App\Services\Core;
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\DB;
-use App\Models\CRM\Quotation;
-use App\Models\CRM\QuotationSection;
-use App\Models\CRM\QuotationSectionTemplate;
 use App\Models\Core\Chart;
 use App\Models\Core\Dashboard;
 use App\Models\Core\EmailTemplate;
@@ -16,6 +11,9 @@ use App\Models\Core\Log;
 use App\Models\Core\NumberCard;
 use App\Models\Core\PrintTemplate;
 use App\Models\Core\Todo;
+use App\Models\CRM\Quotation;
+use App\Models\CRM\QuotationSection;
+use App\Models\CRM\QuotationSectionTemplate;
 use App\Models\DashboardWidget;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
@@ -23,6 +21,8 @@ use App\Models\User\User;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Gambar unggahan yang disisipkan lewat editor dilampirkan ke dokumennya saat disimpan, supaya pembaca dokumen itu bisa

@@ -127,10 +127,10 @@ class PrintPdfControllerTest extends TestCase {
     /** @return array<string, array{0: array<string, mixed>}> */
     public static function invalidSettings(): array {
         return [
-            'orientasi'       => [['orientation' => 'miring']],
-            'ukuran'          => [['width' => -1]],
-            'bahasa'          => [['default_language' => '../en']],
-            'kop tidak ada'   => [['letter_head_id' => 'tidak-ada']],
+            'orientasi'     => [['orientation' => 'miring']],
+            'ukuran'        => [['width' => -1]],
+            'bahasa'        => [['default_language' => '../en']],
+            'kop tidak ada' => [['letter_head_id' => 'tidak-ada']],
         ];
     }
 

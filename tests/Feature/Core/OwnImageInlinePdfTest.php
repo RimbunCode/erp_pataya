@@ -7,8 +7,8 @@ use App\Models\Core\Fileable;
 use App\Models\Core\PrintTemplate;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
-use App\Services\Core\PermissionChecker;
 use App\Models\User\User;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,7 +58,7 @@ class OwnImageInlinePdfTest extends TestCase {
 
     private function template(): PrintTemplate {
         return $this->template ??= PrintTemplate::forceCreate(['name' => 'T', 'model' => SalesOrder::class,
-            'permission_id' => Permission::where('model', SalesOrder::class)->value('id'), 'width' => 21, 'height' => 29.7, 'unit' => 'cm']);
+            'permission_id'                                           => Permission::where('model', SalesOrder::class)->value('id'), 'width' => 21, 'height' => 29.7, 'unit' => 'cm']);
     }
 
     /** Izin diambil dari permintaan bila pemicunya pengguna yang sedang login. */
@@ -127,7 +127,7 @@ class OwnImageInlinePdfTest extends TestCase {
         $user  = $this->actingUser();
         $file  = $this->file(base64_decode(self::PNG), owner: $user, attached: false);
         $extra = fn (array $values): PrintTemplate => PrintTemplate::forceCreate($values + ['name' => 'L', 'model' => SalesOrder::class,
-            'permission_id' => Permission::where('model', SalesOrder::class)->value('id')]);
+            'permission_id'                                                                        => Permission::where('model', SalesOrder::class)->value('id')]);
         $other = $extra([]);
         Fileable::create(['fileable_type' => PrintTemplate::class, 'fileable_id' => $other->id, 'file_id' => $file->id]);
         $src = "/files/{$file->id}/preview";
@@ -139,8 +139,8 @@ class OwnImageInlinePdfTest extends TestCase {
 
     public function test_dompdf_output_contains_the_image(): void {
         config(['pdf.wkhtmltopdf_binary' => null]);
-        $user     = $this->actingUser();
-        $file     = $this->file(base64_decode(self::PNG), owner: $user);
+        $user = $this->actingUser();
+        $file = $this->file(base64_decode(self::PNG), owner: $user);
 
         $pdf = (new PdfExportService)->generate('<p>x</p><img src="/files/' . $file->id . '/preview" width="10" height="10">', $this->template(), $user);
 

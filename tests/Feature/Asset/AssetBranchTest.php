@@ -4,42 +4,42 @@ namespace Tests\Feature\Asset;
 
 use App\Enums\AssetMovementPurpose;
 use App\Enums\AssetServiceType;
+use App\Enums\FormStatus;
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LanguageMiddleware;
+use App\Http\Requests\Asset\AssetMovementRequest;
 use App\Http\Requests\Asset\AssetRequest;
 use App\Http\Requests\Asset\CompleteAssetDataRequest;
-use App\Models\Asset\AssetService as AssetServiceDocument;
-use App\Models\Asset\Maintenance\AssetMaintenance;
-use App\Models\Asset\Maintenance\AssetMaintenanceTask;
-use App\Models\Model;
-use App\Models\Purchase\PurchaseReceipt;
-use Database\Factories\Sales\SalesOrderFactory;
-use App\Enums\FormStatus;
-use Illuminate\Support\Facades\Route;
-use App\Http\Middleware\LanguageMiddleware;
-use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Middleware\EnsureUserIsOnboarded;
-use App\Http\Requests\Asset\AssetMovementRequest;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetMovement;
 use App\Models\Asset\AssetMovementItem;
+use App\Models\Asset\AssetService as AssetServiceDocument;
+use App\Models\Asset\Maintenance\AssetMaintenance;
+use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\Branch;
+use App\Models\Core\PrintTemplate;
+use App\Models\Model;
+use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use App\Services\Asset\AssetMovementService;
 use App\Services\Asset\AssetService;
+use App\Services\Asset\AssetServiceService;
+use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
+use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use App\Models\Core\PrintTemplate;
-use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
-use App\Services\Asset\AssetServiceService;
 use Illuminate\Validation\ValidationException;
-use App\Services\Asset\MovedAssetNames;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /** Cabang aset = cabang lokasi asetnya (keputusan pemilik produk 29 Desember 2026). */
@@ -160,9 +160,9 @@ class AssetBranchTest extends TestCase {
         $second = Branch::create(['name' => 'Cabang C', 'code' => 'CC']);
         $this->user->branches()->attach($second->id);
         BranchScopeCache::forget();
-        $reachable = $this->asset(AssetLocation::factory()->create(['branch_id' => $second->id]));
+        $reachable   = $this->asset(AssetLocation::factory()->create(['branch_id' => $second->id]));
         $permissions = [Asset::class => [0 => [['model' => Asset::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
-        $open = function (Asset $asset) use ($permissions) {
+        $open        = function (Asset $asset) use ($permissions) {
             foreach (Route::getRoutes() as $route) {
                 $route->flushController();
             }

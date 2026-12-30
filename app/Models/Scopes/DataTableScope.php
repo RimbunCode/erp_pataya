@@ -252,7 +252,7 @@ class DataTableScope implements Scope {
 
             $dataTableColumns = \get_class($query->getModel())::getColumns(1);
             // Kolom yang tidak boleh dilihat pengguna ini tidak ditawarkan, dikirim, disaring, maupun diurutkan.
-            $visibleColumns   = \array_filter($dataTableColumns, fn (array $column) => empty($column['visibleFor'])
+            $visibleColumns = \array_filter($dataTableColumns, fn (array $column) => empty($column['visibleFor'])
                 || PermissionChecker::forUser($request)->satisfies((array) $column['visibleFor']));
             $dataTableColumns = \array_is_list($dataTableColumns) ? \array_values($visibleColumns) : $visibleColumns;
             $dataTableColumns = GroupColumnGate::sanitizeColumns($dataTableColumns, $query->getModel());

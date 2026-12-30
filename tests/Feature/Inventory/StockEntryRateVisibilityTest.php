@@ -17,8 +17,8 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\Permission;
-use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -172,7 +172,7 @@ class StockEntryRateVisibilityTest extends TestCase {
 
     public function test_readers_cannot_filter_by_a_child_rate(): void {
         $filter = SavedFilter::create([
-            'name' => 'Uji', 'model' => StockEntry::class, 'user_id' => $this->user->id,
+            'name'   => 'Uji', 'model' => StockEntry::class, 'user_id' => $this->user->id,
             'filter' => ['root' => ['k' => 'and', 'c' => ['a' => ['k' => 'items.basic_rate', 'o' => '>', 'v' => 999999]]]],
         ]);
         $count = fn (array $flags) => \count($this->acting($flags)->get(route('stockEntries.index', ['fid' => $filter->id]))->assertOk()->inertiaProps('data.data'));
@@ -183,8 +183,8 @@ class StockEntryRateVisibilityTest extends TestCase {
 
     public function test_activity_log_snapshots_hide_rates_from_readers(): void {
         $log = Log::create([
-            'user_id' => $this->user->id, 'loggable_type' => StockEntry::class, 'loggable_id' => $this->entry->id, 'action' => 'updated',
-            'activity' => ['en' => 'x', 'id' => 'x'],
+            'user_id'    => $this->user->id, 'loggable_type' => StockEntry::class, 'loggable_id' => $this->entry->id, 'action' => 'updated',
+            'activity'   => ['en' => 'x', 'id' => 'x'],
             'data_after' => ['reference_type' => StockEntry::class, 'reference' => ['total_incoming_value' => 43882], 'total_incoming_value' => 43882, 'items' => [['basic_rate' => 7149, 'quantity' => 5]], 'additional_costs' => [['amount' => 8137]]],
         ]);
         $read = function (array $flags) use ($log): string {
@@ -238,7 +238,7 @@ class StockEntryRateVisibilityTest extends TestCase {
             StockEntry::class => [0 => [['model' => StockEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => $flags]]],
             Chart::class      => [0 => [['model' => Chart::class, 'level' => 0, 'only_creator' => false, 'permissions' => self::EDITOR]]],
         ]])->postJson(route('charts.store'), [
-            'chart_name' => 'Grup ' . $column, 'model' => ['id' => Permission::where('model', StockEntry::class)->value('id'), 'model' => StockEntry::class],
+            'chart_name'        => 'Grup ' . $column, 'model' => ['id' => Permission::where('model', StockEntry::class)->value('id'), 'model' => StockEntry::class],
             'chart_source_type' => 'group_by', 'group_by_based_on' => $column, 'group_by_type' => 'count', 'visual_type' => 'bar',
         ]);
 
@@ -259,7 +259,7 @@ class StockEntryRateVisibilityTest extends TestCase {
         $value(self::READER)->assertForbidden();
 
         $list = fn (array $flags) => (string) $this->acting($flags)->postJson(route('dashboard.quickList'), [
-            'model' => StockEntry::class, 'columns' => ['code', 'total_incoming_value'],
+            'model'   => StockEntry::class, 'columns' => ['code', 'total_incoming_value'],
             'filters' => [['total_incoming_value', '>', 1]], 'sort_by' => 'total_incoming_value',
         ])->assertOk()->getContent();
         $this->assertFalse($this->leaks($list(self::READER)));

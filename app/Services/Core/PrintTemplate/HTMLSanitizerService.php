@@ -87,7 +87,7 @@ class HTMLSanitizerService {
      */
     public function __construct(array $extraAllowedTags = [], ?array $allowedTagsOverride = null, ?array $allowedAttributesOverride = null, private bool $filterStyle = false) {
         $this->allowedAttributes = $allowedAttributesOverride ?? $this->allowedAttributes;
-        $this->allowedTags = $allowedTagsOverride !== null
+        $this->allowedTags       = $allowedTagsOverride !== null
             ? \array_values(\array_unique($allowedTagsOverride))
             : \array_values(\array_unique([...$this->allowedTags, ...$extraAllowedTags]));
     }

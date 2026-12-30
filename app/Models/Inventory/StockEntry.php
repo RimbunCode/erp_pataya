@@ -72,7 +72,7 @@ class StockEntry extends Model {
             'order' => 3,
         ],
         'total_incoming_value' => [
-            'type' => 'currency',
+            'type'       => 'currency',
             'visibleFor' => StockEntryItem::RATE_VISIBILITY,
         ],
         'total_outgoing_value' => [

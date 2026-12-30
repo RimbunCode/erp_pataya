@@ -6,8 +6,8 @@ use App\Http\Requests\CRM\QuotationRequest;
 use App\Http\Requests\CRM\QuotationSectionTemplateRequest;
 use App\Http\Requests\Helpdesk\TicketRequest;
 use App\Http\Requests\Helpdesk\TicketResponseRequest;
-use Illuminate\Foundation\Http\FormRequest;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -55,7 +55,7 @@ class OwnImageContentTest extends TestCase {
     #[DataProvider('requests')]
     public function test_own_images_and_mentions_are_kept(string $class, bool $inSections): void {
         foreach ([self::OWN, 'https://erp.test/storage/a.png'] as $src) {
-            $json          = ['type' => 'doc', 'content' => [['type' => 'image', 'attrs' => ['src' => $src]], self::MENTION]];
+            $json               = ['type' => 'doc', 'content' => [['type' => 'image', 'attrs' => ['src' => $src]], self::MENTION]];
             [$rejected, $input] = $this->submit($class, $inSections, ['content' => '<p><img src="' . $src . '"></p>', 'content_json' => $json]);
 
             $this->assertFalse($rejected, $src);

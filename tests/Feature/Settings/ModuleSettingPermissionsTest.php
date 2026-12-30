@@ -409,12 +409,12 @@ class ModuleSettingPermissionsTest extends TestCase {
     public function test_company_logo_assignment_and_removal_use_settings_only(): void {
         $fileId = (string) Str::ulid();
         DB::table('files')->insert([
-            'id'         => $fileId,
-            'name'       => 'Company logo',
+            'id'            => $fileId,
+            'name'          => 'Company logo',
             'created_by_id' => $this->user->id,
-            'mime_type'  => 'image/png',
-            'created_at' => now(),
-            'updated_at' => now(),
+            'mime_type'     => 'image/png',
+            'created_at'    => now(),
+            'updated_at'    => now(),
         ]);
         $this->actingAs($this->user)->withSession($this->sessionWithPermission(CoreSetting::class, ['write' => true]));
 

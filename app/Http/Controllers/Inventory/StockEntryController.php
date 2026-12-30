@@ -95,7 +95,7 @@ class StockEntryController extends Controller {
 
         return Inertia::render('Inventory/StockEntries/Show', [
             'canSeeRates' => PermissionChecker::forUser(request())->satisfies(StockEntryItem::RATE_VISIBILITY),
-            'stockEntry' => function () use ($stockEntry) {
+            'stockEntry'  => function () use ($stockEntry) {
                 $stockEntry->loadRelations();
                 $this->hideRestrictedColumns($stockEntry);
 

@@ -2,13 +2,13 @@
 
 namespace Tests\Feature\Asset;
 
-use App\Models\Core\Branch;
 use App\Enums\FormStatus;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Asset\Asset;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
