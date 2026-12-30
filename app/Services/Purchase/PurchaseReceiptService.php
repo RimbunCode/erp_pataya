@@ -214,6 +214,18 @@ class PurchaseReceiptService implements SubmitableService {
             ]);
         }
 
+        // Urutan kunci sama dengan faktur: baris PO (urut id), baru baris receipt dan stok.
+        PurchaseOrderItem::query()
+            ->whereIn('id', $items->flatMap(static fn (PurchaseReceiptItem $row): array => [
+                $row->purchase_order_item_id,
+                $row->replaces_purchase_order_item_id,
+                $row->returnAgainstItem?->purchase_order_item_id,
+                $row->returnAgainstItem?->replaces_purchase_order_item_id,
+            ])->filter()->unique()->values())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+
         // Guard sisa PO Item yang digantikan: dihitung ulang di bawah lock (validasi
         // request hanya melihat snapshot saat simpan). Gagal jelas via error bag.
         $replacedByItem = $returnAgainst
@@ -284,6 +296,7 @@ class PurchaseReceiptService implements SubmitableService {
 
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");

@@ -415,7 +415,7 @@ class DeliveryNoteService implements SubmitableService {
                 // memakai harga layer, jadi porsi HPP ikut terbalik tanpa jurnal koreksi tersendiri.
                 [$layers] = app(PriceCorrections::class)->repriceIssued(
                     $layers,
-                    (string) $returnAgainstItem->source_warehouse_id,
+                    (string) $item->source_warehouse_id,
                     (string) StockLedgerEntry::query()->where('referenceable_type', DeliveryNote::class)->where('referenceable_id', $returnAgainst->getKey())->min('id'),
                 );
                 $amountPicked = StockQueue::value($layers);

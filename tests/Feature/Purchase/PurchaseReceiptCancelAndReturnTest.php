@@ -963,7 +963,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         return [$invoice, $this->deliver(3)];
     }
 
-    private function deliver(float $quantity): DeliveryNote {
+    private function deliver(float $quantity, ?Warehouse $from = null): DeliveryNote {
         $order  = InternalOrder::create(['code' => 'IO-' . Str::random(5), 'date' => now(), 'created_by_id' => $this->user->id]);
         $source = InternalOrderItem::create(['internal_order_id' => $order->id, 'item_id' => $this->variant->id, 'quantity' => $quantity]);
 
@@ -977,7 +977,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         ]);
         DB::table('delivery_note_items')->insert([
             'id'                  => (string) Str::ulid(), 'delivery_note_id' => $id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnit->id,
-            'source_warehouse_id' => $this->warehouse->id, 'referenceable_type' => InternalOrderItem::class, 'referenceable_id' => $source->id,
+            'source_warehouse_id' => ($from ?? $this->warehouse)->id, 'referenceable_type' => InternalOrderItem::class, 'referenceable_id' => $source->id,
             'quantity'            => $quantity, 'conversion_factor' => 1, 'valuation_rates' => json_encode([]), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $note = DeliveryNote::withoutEvents(fn () => DeliveryNote::findOrFail($id));
@@ -987,7 +987,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     /** Retur `$quantity` unit dari DN `$origin`. */
-    private function giveBack(DeliveryNote $origin, float $quantity): DeliveryNote {
+    private function giveBack(DeliveryNote $origin, float $quantity, ?Warehouse $into = null): DeliveryNote {
         $line = DeliveryNoteItem::query()->where('delivery_note_id', $origin->id)->firstOrFail();
         $id   = (string) Str::ulid();
         DB::table('delivery_notes')->insert([
@@ -997,7 +997,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         ]);
         DB::table('delivery_note_items')->insert([
             'id'                     => (string) Str::ulid(), 'delivery_note_id' => $id, 'item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnit->id,
-            'source_warehouse_id'    => $this->warehouse->id, 'referenceable_type' => $line->referenceable_type, 'referenceable_id' => $line->referenceable_id,
+            'source_warehouse_id'    => ($into ?? $this->warehouse)->id, 'referenceable_type' => $line->referenceable_type, 'referenceable_id' => $line->referenceable_id,
             'return_against_item_id' => $line->id, 'quantity' => $quantity, 'conversion_factor' => 1, 'valuation_rates' => json_encode([]), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $note = DeliveryNote::withoutEvents(fn () => DeliveryNote::findOrFail($id));
@@ -1252,6 +1252,141 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $this->cancelNote($this->everythingIssuedAgainAfterTheInvoiceWasCancelled());
         $this->service->cancel(PurchaseReceipt::query()->firstOrFail());
         $this->assertSame([0.0, 0.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs), $this->balance($this->srnb)]);
+    }
+
+    /** @return array{0: float, 1: float} [nilai kartu stok bernilai, unit belum dinilai] di semua gudang */
+    private function allCards(): array {
+        $queue = Stock::query()->where('item_variant_id', $this->variant->id)->get()->flatMap(fn (Stock $stock): array => (array) $stock->stock_queue);
+
+        return [
+            (float) $queue->filter(fn (array $layer): bool => (bool) ($layer['is_valuated'] ?? true))->sum(fn (array $layer): float => $layer['rate'] * $layer['quantity']),
+            (float) $queue->reject(fn (array $layer): bool => (bool) ($layer['is_valuated'] ?? true))->sum('quantity'),
+        ];
+    }
+
+    /** Saldo kartu stok terakhir tiap gudang harus sama dengan nilai antreannya. */
+    private function assertCardBalances(?string $warehouseId = null): void {
+        foreach (Stock::query()->where('item_variant_id', $this->variant->id)->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId))->get() as $stock) {
+            $last = StockLedgerEntry::query()->where('item_id', $this->variant->id)->where('warehouse_id', $stock->warehouse_id)->latest('id')->firstOrFail();
+            $this->assertEqualsWithDelta(StockQueue::value((array) $stock->stock_queue), (float) $last->balance_stock_value, 1e-6, 'saldo kartu stok');
+        }
+    }
+
+    #[Test]
+    public function transferred_units_keep_the_invoice_price_and_need_no_correction(): void {
+        $this->poItem->update(['rate' => 100]);
+        $invoice = $this->approveInvoice(10, true, 120);
+        $this->approveReceipt(10);
+        $other = WarehouseFactory::new()->create();
+        $entry = StockEntry::create(['code' => 'SE-' . Str::random(6), 'date' => now()->toDateString(), 'type' => 'item_transfer', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id]);
+        $entry->items()->create(['item_id' => $this->variant->id, 'item_unit_id' => $this->itemUnit->id, 'conversion_factor' => 1, 'quantity' => 3, 'source_warehouse_id' => $this->warehouse->id, 'target_warehouse_id' => $other->id]);
+        app(StockEntryService::class)->onApproved($entry->fresh());
+        $note = $this->deliver(2, $other);
+
+        $this->cancelInvoice($invoice);
+        // 3 unit dipindah (2 lalu keluar) tetap 120: stok 700 + 120, HPP 240.
+        $this->assertSame([820.0, 240.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+
+        $this->cancelNote($note);
+        $this->assertSame([1060.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+        $this->assertSame([1060.0, 0.0], $this->allCards());
+    }
+
+    #[Test]
+    public function invoice_cancellation_rereads_its_traces_under_the_stock_lock(): void {
+        $invoice = $this->approveInvoice(4);
+        $this->approveReceipt(4);
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->cancelInvoice($invoice);
+
+        $stock  = array_key_first(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, 'from "stocks"')));
+        $traces = array_keys(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select * from "stock_return_applications" where "return_type" = ? and "return_id" = ?')));
+        $this->assertCount(2, $traces);
+        $this->assertLessThan($traces[1], $stock);
+    }
+
+    #[Test]
+    public function receipt_cancellation_locks_order_rows_before_stock(): void {
+        $receipt = $this->approveReceipt(4);
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->service->cancel($receipt);
+
+        $orderRows = array_key_first(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "purchase_order_items"') && str_contains($sql, 'order by "id"')));
+        $stocks    = array_key_first(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, 'from "stocks"')));
+        $this->assertNotNull($orderRows);
+        $this->assertLessThan($stocks, $orderRows);
+    }
+
+    #[Test]
+    public function units_returned_to_another_warehouse_count_as_stock_when_the_invoice_is_cancelled(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(2);
+        $other            = WarehouseFactory::new()->create();
+        $this->giveBack($note, 3, $other);
+
+        $this->cancelInvoice($invoice);
+
+        $this->assertSame([1000.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+        $this->assertSame([1000.0, 0.0], $this->allCards());
+        $this->assertCardBalances();
+        $row = StockLedgerEntry::query()->where('warehouse_id', $other->id)->where('quantity_change', 0)->sole();
+        $this->assertEqualsWithDelta(-60.0, (float) $row->change_in_stock_value, 1e-6);
+        $this->assertEqualsWithDelta(100.0, (float) $row->valuation_rate, 1e-6);
+    }
+
+    #[Test]
+    public function alur1_units_returned_to_another_warehouse_are_pending_again_and_valued_by_the_replacement(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(1);
+        $other            = WarehouseFactory::new()->create();
+        $this->giveBack($note, 3, $other);
+
+        $this->cancelInvoice($invoice);
+        $this->assertSame([0.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+        $this->assertSame([0.0, 10.0], $this->allCards());
+        $this->assertCardBalances();
+
+        $this->approveInvoice(10, true, 120);
+        $this->assertSame([1200.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+        $this->assertSame([1200.0, 0.0], $this->allCards());
+        // Gudang penerimaan tidak diperiksa di sini: saldo baris lama sesudah faktur pengganti belum digeser (perilaku lama).
+        $this->assertCardBalances($other->id);
+    }
+
+    #[Test]
+    public function a_delivery_from_the_other_warehouse_takes_its_price_correction_back(): void {
+        [$invoice, $note] = $this->issuedAtInvoicePrice(2);
+        $other            = WarehouseFactory::new()->create();
+        $this->giveBack($note, 3, $other);
+        $second = $this->deliver(2, $other);
+        $this->cancelInvoice($invoice);
+        $this->assertSame([800.0, 200.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+
+        $this->cancelNote($second);
+
+        $this->assertSame([1000.0, 0.0], [$this->balance($this->stockAccount), $this->balance($this->cogs)]);
+        $this->assertSame([1000.0, 0.0], $this->allCards());
+    }
+
+    #[Test]
+    public function receipt_approval_locks_order_rows_before_stock(): void {
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->approveReceipt(4);
+
+        $orderRows = array_key_first(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "purchase_order_items"') && str_contains($sql, 'order by "id"')));
+        $stocks    = array_key_first(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, 'from "stocks"')));
+        $this->assertNotNull($orderRows);
+        $this->assertLessThan($stocks, $orderRows);
     }
 
     #[Test]

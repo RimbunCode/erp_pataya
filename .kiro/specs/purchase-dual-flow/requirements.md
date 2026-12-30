@@ -238,7 +238,7 @@ Batasan lain: bila harga faktur pengganti berbeda dari harga pesanan, selisihnya
 Perbaikan mengikuti keputusan 30 dan butir 6 (29 Desember 2026, temuan teknis, bukan keputusan pemilik produk baru):
 
 10. Faktur yang disetujui sesudah penerimaan menaikkan `allocated_qty` baris faktur (satuan faktur) sebesar porsi atas barang yang sudah datang, termasuk yang sudah dinilai harga PO (keputusan 30). Alasan: porsi itu tidak boleh menilai penerimaan berikutnya pada harga faktur. Revisi (amend) mulai dari 0.
-12. Penilaian faktur menilai semua entri antrean belum dinilai milik kartu stok itu, termasuk yang terpisah karena retur (30 Desember 2026, perbaikan bug).
+12. Penilaian dan pembatalan faktur menghitung semua entri antrean milik kartu stok itu di semua gudang, termasuk yang terpisah atau pindah gudang karena retur Delivery Note (30 Desember 2026, perbaikan bug). Stok sisa di gudang lain dinilai ulang dan tidak dihitung terpakai. Transfer gudang tidak membawa layer itu (butir 5).
 11. Sinkron dan Mark Done PO dan SO hanya menghitung faktur, penerimaan, dan pengiriman yang berlaku (sudah disetujui: `unpaid`/`partially_paid`/`paid`/`overdue`, `received`, `delivered`, atau `returned`; draft, menunggu persetujuan, ditolak, dan batal tidak), dikurangi retur yang berlaku atas baris itu (`EffectiveLines`). Pola ERP lazim: hanya dokumen yang sudah diposting membentuk qty tertagih/diterima/terkirim.
 
 Batas butir 10: barang yang diretur sesudah ditagih lalu diterima lagi dinilai harga PO.

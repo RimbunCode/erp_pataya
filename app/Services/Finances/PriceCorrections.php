@@ -54,7 +54,8 @@ class PriceCorrections {
     /** Nilai ulang sebagai baris kartu stok baru tanpa kuantitas; snapshot kosong agar tidak ikut hitung ulang jurnal. */
     public function revaluation(StockLedgerEntry $sle, ?Stock $stock, float $amount): void {
         StockLedgerEntry::create([
-            ...$sle->only(['item_id', 'warehouse_id', 'item_unit_id', 'conversion_factor', 'referenceable_type', 'referenceable_id']),
+            ...$sle->only(['item_id', 'item_unit_id', 'conversion_factor', 'referenceable_type', 'referenceable_id']),
+            'warehouse_id'               => $stock?->warehouse_id ?? $sle->warehouse_id,
             'quantity_change'            => 0,
             'quantity_after_transaction' => (float) $stock?->actual_quantity,
             'valuation_rate'             => (float) $stock?->valuation_rate,
@@ -98,26 +99,26 @@ class PriceCorrections {
             if ($corrected === null || $application->reversed_at === null || strcasecmp($issuedRowId, $effects['corrected_marker']) > 0) {
                 continue;
             }
-            // Porsi yang dipindah gudang lalu keluar di sana tidak pernah dikoreksi.
             $sle = StockLedgerEntry::query()->whereKey($layer['sle_id'])->first();
-            if ($sle?->warehouse_id !== $warehouseId) {
+            if ($sle === null) {
                 continue;
             }
 
             $pending       = ! isset($effects['order_rate']);
             $corrections[] = [
-                'sle'      => $sle,
-                'invoice'  => $application->return_id,
-                'line'     => $layer['receipt_item_id'] ?? '',
-                'amount'   => ((float) $layer['rate'] - (float) $corrected) * (float) $layer['quantity'],
-                'rate'     => (float) $layer['rate'],
-                'quantity' => (float) $layer['quantity'],
-                'pending'  => $pending,
+                'sle'       => $sle,
+                'warehouse' => $warehouseId,
+                'invoice'   => $application->return_id,
+                'line'      => $layer['receipt_item_id'] ?? '',
+                'amount'    => ((float) $layer['rate'] - (float) $corrected) * (float) $layer['quantity'],
+                'rate'      => (float) $layer['rate'],
+                'quantity'  => (float) $layer['quantity'],
+                'pending'   => $pending,
             ];
             $layers[$index] = [...$layer, 'rate' => (float) $corrected, ...match (true) {
-                ! $asQueued                      => ['corrected' => true],
-                $pending                         => ['is_valuated' => false],
-                default                          => [],
+                ! $asQueued => ['corrected' => true],
+                $pending    => ['is_valuated' => false],
+                default     => [],
             }];
         }
 
@@ -136,7 +137,7 @@ class PriceCorrections {
             $lines                   = [];
             foreach ($group as $correction) {
                 $lines[$correction['line']] = ($lines[$correction['line']] ?? 0.0) - $correction['amount'];
-                $this->revalueRow($correction['sle'], -$correction['amount']);
+                $this->revalueRow($correction, -$correction['amount']);
             }
             $this->post($receiptId, $lines, (float) $group->sum('amount'), "{$invoiceId}:{$documentId}");
         }
@@ -158,7 +159,7 @@ class PriceCorrections {
                 $delta                                                                         = $correction['pending'] ? $rate * $quantity : $amount;
                 $lines[$correction['line']]                                                    = ($lines[$correction['line']] ?? 0.0) + $delta;
                 if (! $correction['pending']) {
-                    $this->revalueRow($sle, $amount);
+                    $this->revalueRow($correction, $amount);
 
                     continue;
                 }
@@ -180,9 +181,11 @@ class PriceCorrections {
         return collect($corrections)->groupBy(fn (array $c): string => "{$c['sle']->referenceable_id}|{$c['invoice']}");
     }
 
-    private function revalueRow(StockLedgerEntry $sle, float $amount): void {
+    /** @param  array<string, mixed>  $correction  baris nilai ulang dicatat di gudang tempat unitnya keluar atau kembali */
+    private function revalueRow(array $correction, float $amount): void {
         if (abs($amount) >= 0.000001) {
-            $this->revaluation($sle, Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $sle->warehouse_id)->first(), $amount);
+            $sle = $correction['sle'];
+            $this->revaluation($sle, Stock::where('item_variant_id', $sle->item_id)->where('warehouse_id', $correction['warehouse'])->first(), $amount);
         }
     }
 }

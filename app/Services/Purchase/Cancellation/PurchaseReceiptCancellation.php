@@ -143,6 +143,18 @@ final class PurchaseReceiptCancellation {
         $purchaseOrder = $receipt->purchaseOrder;
         $stocks        = null;
 
+        // Urutan kunci sama dengan persetujuan dan faktur: baris PO (urut id) sebelum stok.
+        PurchaseOrderItem::query()
+            ->whereIn('id', $items->flatMap(static fn (PurchaseReceiptItem $row): array => [
+                $row->purchase_order_item_id,
+                $row->replaces_purchase_order_item_id,
+                $row->returnAgainstItem?->purchase_order_item_id,
+                $row->returnAgainstItem?->replaces_purchase_order_item_id,
+            ])->filter()->unique()->values())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+
         if (! $isReturn) {
             // Kunci stok dulu, baru periksa faktur: persetujuan faktur menilai queue di bawah kunci stok yang sama.
             $stocks = $this->lockStocks($items);
