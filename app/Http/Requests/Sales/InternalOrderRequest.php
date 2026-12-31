@@ -10,6 +10,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
 use Illuminate\Contracts\Validation\Validator;
@@ -76,7 +77,7 @@ class InternalOrderRequest extends BaseFormRequest {
             'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
-            'items.*.source_warehouse.id' => ['nullable', 'exists:warehouses,id'],
+            'items.*.source_warehouse.id' => ['nullable', new UsableWarehouse],
             'items.*.source_warehouse.*'  => ['nullable'],
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],

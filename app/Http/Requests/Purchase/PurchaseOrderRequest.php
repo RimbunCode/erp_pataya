@@ -9,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use DateTimeInterface;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -84,7 +85,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
-            'items.*.target_warehouse.id' => ['required', new ExistsExcludingTrashed('warehouses')],
+            'items.*.target_warehouse.id' => ['required', new UsableWarehouse],
             'items.*.target_warehouse.*'  => ['nullable'],
             'items.*.tax.id'              => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.tax.*'               => ['nullable'],

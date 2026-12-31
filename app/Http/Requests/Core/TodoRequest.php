@@ -20,7 +20,7 @@ class TodoRequest extends BaseFormRequest {
 
     public function rules(): array {
         return [
-            'reference_type'       => ['nullable', 'string'],
+            'reference_type'       => ['nullable', 'string', 'required_with:reference_id'],
             'reference_id'         => ['nullable', 'string', 'required_with:reference_type'],
             'allocated_to'         => ['nullable', 'array'],
             'allocated_to.id'      => ['required_with:allocated_to', 'string', new ExistsExcludingTrashed('assignables')],

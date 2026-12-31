@@ -78,9 +78,36 @@ class TodoBranchTest extends TestCase {
         $this->asLimited()->get(route('todos.show', $todo))->assertOk();
         $this->asLimited()->put(route('todos.update', $todo), $this->payload($ref))->assertRedirect();
         $this->assertSame('high', $todo->refresh()->priority);
-        $this->asLimited()->post(route('todos.store'), $this->payload($ref))->assertRedirect();
+        $this->asLimited()->withSession(['permissions' => $this->canReadOrders()])
+            ->post(route('todos.store'), $this->payload($ref))->assertRedirect();
         $this->asLimited()->delete(route('todos.destroy', $todo))->assertRedirect();
         $this->assertSoftDeleted('todos', ['id' => $todo->id]);
+    }
+
+    /** @return array<string, mixed> */
+    private function canReadOrders(): array {
+        return [SalesOrder::class => [0 => [['model' => SalesOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true]]]]];
+    }
+
+    public function test_linking_a_todo_to_a_document_needs_read_permission(): void {
+        $reference = $this->todoOn($this->branchA)->reference_id;
+        $ref       = ['reference_type' => SalesOrder::class, 'reference_id' => $reference];
+        $free      = Todo::factory()->create(['allocated_to_id' => $this->limited->id, 'allocated_to_type' => 'user', 'reference_type' => null, 'reference_id' => null]);
+
+        $this->asLimited()->post(route('todos.store'), $this->payload($ref))->assertForbidden();
+        $this->asLimited()->put(route('todos.update', $free), $this->payload($ref))->assertForbidden();
+        $this->asLimited()->put(route('todos.update', $free), $this->payload(['reference_id' => $reference]))->assertSessionHasErrors('reference_type');
+        $this->asLimited()->post(route('todos.store'), $this->payload(['reference_type' => 'BukanModel', 'reference_id' => $reference]))->assertForbidden();
+    }
+
+    public function test_reference_is_shown_as_identity_only(): void {
+        $todo = $this->todoOn($this->branchA);
+
+        $props = $this->asLimited()->get(route('todos.show', $todo))->assertOk()->inertiaProps('todo.reference');
+
+        $this->assertArrayHasKey('code', $props);
+        $this->assertArrayNotHasKey('branch_id', $props);
+        $this->assertArrayNotHasKey('customer_id', $props);
     }
 
     public function test_todo_on_a_document_of_an_unreachable_branch_is_not_found(): void {

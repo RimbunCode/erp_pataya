@@ -4,6 +4,7 @@ namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -36,9 +37,9 @@ class StockEntryRequest extends BaseFormRequest {
             'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'              => ['nullable'],
-            'items.*.source_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_issue,item_consumption', new ExistsExcludingTrashed('warehouses')],
+            'items.*.source_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_issue,item_consumption', new UsableWarehouse],
             'items.*.source_warehouse.*'  => ['nullable'],
-            'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new ExistsExcludingTrashed('warehouses'), Rule::when($this->input('type') === 'item_transfer', 'different:items.*.source_warehouse.id')],
+            'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new UsableWarehouse, Rule::when($this->input('type') === 'item_transfer', 'different:items.*.source_warehouse.id')],
             'items.*.target_warehouse.*'  => ['nullable'],
             'items.*.basic_rate'          => ['nullable', 'required_if:type,item_receipt', 'numeric', 'min:0', InputBounds::MONEY],
             'items.*.conversion_factor'   => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],

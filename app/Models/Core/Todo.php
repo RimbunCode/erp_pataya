@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 class Todo extends Model {
@@ -111,6 +112,26 @@ class Todo extends Model {
 
     protected static function loadRelationsOnShow(): array {
         return ['reference', 'allocatedTo', 'assignedBy'];
+    }
+
+    /**
+     * Dokumen rujukan hanya keluar sebagai identitas (spec `todo-feature` 4.8): di rincian, daftar, lookup, dan log.
+     * Isi dokumennya mengikuti izin dokumen itu sendiri.
+     */
+    public function relationsToArray(): array {
+        $data      = parent::relationsToArray();
+        $reference = $this->relationLoaded('reference') ? $this->getRelation('reference') : null;
+
+        if ($reference !== null && \array_key_exists('reference', $data)) {
+            // Identitas saja: kunci tautan baris dan kolom yang dipakai `templateLink` untuk menamainya.
+            \preg_match_all('/\w+/', (string) ($data['reference']['templateLink'] ?? ''), $label);
+            $data['reference'] = \array_filter(
+                Arr::only($data['reference'], ['id', 'code', 'name', 'templateLink', 'thisModel', 'route', 'created_by_id', ...$label[0]]),
+                fn (mixed $value): bool => ! \is_array($value),
+            );
+        }
+
+        return $data;
     }
 
     public function reference(): MorphTo {

@@ -27,6 +27,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Service\WorkOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Rules\UsableWarehouse;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
@@ -261,6 +262,11 @@ abstract class Controller {
      * @param  array<string, mixed>  $parameters
      */
     public function callAction($method, $parameters): mixed {
+        // Sebelum transaksi penjaga status: pembacaan biasa di dalamnya membuat snapshot sebelum dokumen sumber terkunci.
+        if ($method === 'submit') {
+            $this->assertSubmittedWarehouses();
+        }
+
         $run      = fn (): mixed => $this->{$method}(...array_values($parameters));
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
         if ($document === null) {
@@ -293,6 +299,17 @@ abstract class Controller {
             DB::rollBack($level);
 
             throw $e;
+        }
+    }
+
+    /** Berlaku juga untuk Stock Entry, yang tidak lewat penjaga status di `callAction`. */
+    private function assertSubmittedWarehouses(): void {
+        $document = isset($this->model) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        if (\is_string($document)) {
+            $document = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($document)->first();
+        }
+        if ($document instanceof Model) {
+            UsableWarehouse::assertDocument($document);
         }
     }
 

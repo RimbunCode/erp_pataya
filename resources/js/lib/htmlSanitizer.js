@@ -73,6 +73,10 @@ function isValidUrl(url) {
     return true;
   }
 
+  // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang dulu (sama dengan backend).
+  // eslint-disable-next-line no-control-regex
+  url = url.replace(/[\x00-\x20]+/g, "");
+
   // Check for javascript: protocol
   if (/^\s*javascript:/i.test(url)) {
     return false;
@@ -147,17 +151,8 @@ export function sanitizeHTML(html) {
     processNode(wrapper, removedTags, removedAttributes);
   }
 
-  // Extract sanitized HTML from wrapper's children
-  let sanitizedHTML = "";
-  if (wrapper && wrapper.hasChildNodes()) {
-    for (const child of wrapper.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        sanitizedHTML += child.textContent;
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        sanitizedHTML += child.outerHTML;
-      }
-    }
-  }
+  // Serialisasi oleh browser: simpul teks tetap di-escape.
+  const sanitizedHTML = wrapper?.innerHTML ?? "";
 
   // Generate warnings
   const uniqueRemovedTags = [...new Set(removedTags)];

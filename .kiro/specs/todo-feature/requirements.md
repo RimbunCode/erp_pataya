@@ -70,6 +70,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 5. THE sistem SHALL menyediakan halaman detail/edit ToDo yang menampilkan link ke dokumen reference-nya (jika ada).
 6. THE sistem SHALL mengizinkan pengguna menghapus record ToDo (soft-delete).
 7. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi ToDo di semua jalur simpan.
+8. Dokumen rujukan pada data ToDo (rincian, daftar, lookup, log) SHALL hanya memuat identitasnya (id, kode, nama); isinya mengikuti izin dokumen itu sendiri.
 
 ### Requirement 5: Notifikasi assignment
 
@@ -94,7 +95,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 1. THE modul ToDo standalone SHALL dapat diakses (create, read, update, delete) oleh semua pengguna yang sudah login, terlepas dari role/permission yang di-assign kepadanya — dengan dua batas:
    - mengubah, menghapus, dan melepas lampiran, tag, atau penerima hanya boleh dilakukan penerima tugas, pemberi tugas, atau pemegang izin ToDo yang sesuai (selain itu 403);
    - ToDo pada dokumen ber-cabang mengikuti cabang dokumennya (kriteria 4).
-2. THE aksi assign/unassign via sidebar SHALL tetap mensyaratkan permission `read` terhadap dokumen target (bukan terhadap ToDo itu sendiri) — permission dokumen yang di-assign tetap dihormati.
+2. THE aksi assign/unassign via sidebar SHALL tetap mensyaratkan permission `read` terhadap dokumen target (bukan terhadap ToDo itu sendiri) — permission dokumen yang di-assign tetap dihormati. Membuat ToDo dengan rujukan, atau mengganti rujukannya, dari form ToDo SHALL mensyaratkan izin `read` yang sama (termasuk "hanya milik sendiri"), selain itu 403; rujukan yang tidak berubah tidak dinilai ulang.
 3. Keterbukaan akses pada Requirement ini SHALL berlaku untuk aksi CRUD (403 gate), TERPISAH dari pembatasan baris data yang ditampilkan di halaman list — lihat Requirement 8 untuk visibility scoping baris data.
 4. THE ToDo yang merujuk dokumen ber-cabang SHALL mengikuti Aturan Cabang dokumen itu, juga bagi penerima tugasnya: rincian dokumen cabang lain yang boleh dipakai pengguna meminta konfirmasi pindah cabang; rincian di luar jangkauan dan semua aksi ubah, hapus, komentar, tag, dan lampiran dijawab 404. ToDo tidak bisa dibuat pada atau dipindahkan ke dokumen cabang lain. ToDo tanpa dokumen, atau pada dokumen tanpa cabang, tidak dibatasi.
 
