@@ -255,7 +255,9 @@ describe("Show (SalesOrders)", () => {
       });
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
-      expect(screen.queryByText(/core\.reconcile\.under/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/core\.reconcile\.under/),
+      ).not.toBeInTheDocument();
       expect(
         screen.queryByText("core.reconcile.sync_items"),
       ).not.toBeInTheDocument();

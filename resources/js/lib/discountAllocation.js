@@ -40,8 +40,7 @@ function undiscounted(lines, taxAmounts) {
   return lines.map((line, i) => ({
     basic_amount: line.basic_amount,
     tax_amount: roundedTax[i],
-    amount:
-      Math.round((line.basic_amount + roundedTax[i]) * 10000) / 10000,
+    amount: Math.round((line.basic_amount + roundedTax[i]) * 10000) / 10000,
   }));
 }
 
